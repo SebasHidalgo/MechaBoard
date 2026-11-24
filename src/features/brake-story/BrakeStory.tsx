@@ -146,6 +146,13 @@ export function BrakeStory({
     if (!el || reduced || weakGl()) return;
     const cardEls = [...el.querySelectorAll<HTMLElement>("[data-story-card]")];
     const counters = [...el.querySelectorAll<HTMLElement>("[data-count]")];
+    // Counters hold the width of their final value (server-rendered), so counting never shifts the line.
+    for (const c of counters) {
+      const cs = getComputedStyle(c);
+      if (cs.display === "inline") c.style.display = "inline-block";
+      c.style.minInlineSize = `${(c.getBoundingClientRect().width / parseFloat(cs.fontSize)).toFixed(3)}em`;
+      c.style.textAlign = "end";
+    }
     const states: string[] = [];
 
     const apply = (p: number) => {

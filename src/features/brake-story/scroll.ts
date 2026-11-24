@@ -10,14 +10,20 @@ let tick: ((time: number) => void) | null = null;
 
 export function registerScroll() {
   gsap.registerPlugin(ScrollTrigger);
+  // Address-bar resizes on phones must never trigger a refresh mid-scroll.
+  ScrollTrigger.config({ ignoreMobileResize: true });
   return { gsap, ScrollTrigger };
 }
 
-// One Lenis per page, shared by every story section; touch stays native.
+// Smooth wheel only: on touch, Lenis adds nothing and its non-passive touch listeners can stall native scrolling.
+const wheelOnly = () =>
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+// One Lenis per page, shared by every story section.
 export function acquireLenis() {
   registerScroll();
   users++;
-  if (!lenis) {
+  if (!lenis && wheelOnly()) {
     lenis = new Lenis({
       duration: 1.1,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),

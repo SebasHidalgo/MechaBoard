@@ -24,6 +24,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop-chromium",
+      testIgnore: /scroll-jump/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },
@@ -31,6 +32,18 @@ export default defineConfig({
     },
     {
       name: "mobile-chromium",
+      testIgnore: /scroll-jump/,
+      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+    },
+    // Scroll-jump detector: iOS engine first, then Android Chrome.
+    {
+      name: "iphone-webkit",
+      testMatch: /scroll-jump\.spec/,
+      use: { ...devices["iPhone 15"], launchOptions: {} },
+    },
+    {
+      name: "android-chromium",
+      testMatch: /scroll-jump\.spec/,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
   ],
