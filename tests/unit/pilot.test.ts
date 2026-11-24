@@ -14,7 +14,6 @@ const valid = {
   whatsapp: "+506 8123-4567",
   mecanicos: "3-5",
   consentimiento: "si",
-  inicio: String(T0 - 10_000),
   [HONEYPOT]: "",
 };
 
@@ -25,7 +24,7 @@ function deps(over: Partial<PilotDeps> = {}) {
     countSince: vi.fn(async () => 0),
     save: vi.fn(async (r) => void saved.push(r)),
     notify: vi.fn(async () => {}),
-    logError: vi.fn(),
+    log: vi.fn(),
     ...over,
   };
   return { d, saved };
@@ -88,19 +87,26 @@ describe("submitPilot", () => {
     expect(r).toEqual({ status: "ok" });
     expect(saved).toHaveLength(0);
     expect(d.notify).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledWith("pilot.dropped", "honeypot");
   });
 
-  it("a form sent faster than a person can fill it saves nothing", async () => {
+  it("there is no fill-time check: an instant, autofilled send is saved", async () => {
     const { d, saved } = deps();
-    await submitPilot({ ...valid, inicio: String(T0 - 500) }, "h1", d);
-    await submitPilot({ ...valid, inicio: "" }, "h1", d);
-    expect(saved).toHaveLength(0);
+    expect(await submitPilot(valid, "h1", d)).toEqual({ status: "ok" });
+    expect(saved).toHaveLength(1);
+  });
+
+  it("accepts more than 10 mechanics", () => {
+    expect(pilotSchema.parse({ ...valid, mecanicos: "11+" }).mecanicos).toBe(
+      "11+",
+    );
   });
 
   it("allows 5 requests per hour per IP hash, then refuses", async () => {
     const { d } = deps({ countSince: vi.fn(async () => 5) });
     expect(await submitPilot(valid, "h1", d)).toEqual({ status: "limited" });
     expect(d.save).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledWith("pilot.dropped", "rate_limit");
     expect(d.countSince).toHaveBeenCalledWith("h1", new Date(T0 - 3_600_000));
     const four = deps({ countSince: vi.fn(async () => 4) });
     expect(await submitPilot(valid, "h1", four.d)).toEqual({ status: "ok" });
@@ -121,8 +127,8 @@ describe("submitPilot", () => {
     });
     expect(await submitPilot(valid, "h1", d)).toEqual({ status: "ok" });
     expect(saved).toHaveLength(1);
-    expect(d.logError).toHaveBeenCalledWith("pilot.notify_failed", "Error");
-    expect(JSON.stringify(vi.mocked(d.logError).mock.calls)).not.toMatch(
+    expect(d.log).toHaveBeenCalledWith("pilot.notify_failed", "Error");
+    expect(JSON.stringify(vi.mocked(d.log).mock.calls)).not.toMatch(
       /Ñandú|8123/,
     );
   });

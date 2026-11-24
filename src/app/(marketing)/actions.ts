@@ -14,13 +14,17 @@ export async function requestPilot(
     h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     h.get("x-real-ip") ||
     "unknown";
-  const deps = pilotDeps();
   let ipHash: string;
   try {
     ipHash = hashIp(ip);
   } catch (e) {
-    deps.logError("pilot.config", e instanceof Error ? e.message : "unknown");
+    console.error(
+      JSON.stringify({
+        event: "pilot.config",
+        detail: e instanceof Error ? e.message : "unknown",
+      }),
+    );
     return { status: "error" };
   }
-  return submitPilot(Object.fromEntries(formData), ipHash, deps);
+  return submitPilot(Object.fromEntries(formData), ipHash, pilotDeps(ipHash));
 }

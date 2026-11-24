@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import {
   HONEYPOT,
+  MECHANICS,
   SUCCESS,
   fieldErrors,
   pilotSchema,
@@ -53,13 +54,8 @@ export function Demo() {
       ? { "aria-invalid": true, "aria-describedby": `err-${name}` }
       : {};
   const panel = useRef<HTMLDivElement>(null);
-  const started = useRef<HTMLInputElement>(null);
   const sent = state.status === "ok";
 
-  // Fill time starts when the page is ready, not when the server rendered it.
-  useEffect(() => {
-    if (started.current) started.current.value = String(Date.now());
-  }, []);
   // The server has the last word on each field.
   const [seen, setSeen] = useState(state);
   if (seen !== state) {
@@ -134,15 +130,9 @@ export function Demo() {
                   ?.focus();
               }}
             >
-              <input
-                ref={started}
-                type="hidden"
-                name="inicio"
-                defaultValue=""
-              />
               <div className="hp" aria-hidden="true">
                 <label>
-                  Sitio web
+                  Deje este campo vacío
                   <input
                     name={HONEYPOT}
                     tabIndex={-1}
@@ -198,9 +188,11 @@ export function Demo() {
                   <option value="" disabled>
                     Elija una opción
                   </option>
-                  <option value="1-2">1 a 2</option>
-                  <option value="3-5">3 a 5</option>
-                  <option value="6-10">6 a 10</option>
+                  {MECHANICS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
                 </select>
                 <Err name="mecanicos" errors={errors} />
               </label>

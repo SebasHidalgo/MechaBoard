@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Resend } from "resend";
 import { PrismaClient } from "@/generated/prisma/client";
@@ -10,25 +11,37 @@ const fakeBoundary = () =>
   process.env.PILOT_FAKE === "1" && process.env.VERCEL_ENV !== "production";
 
 export function hashIp(ip: string) {
-  const salt =
-    process.env.IP_HASH_SALT || (fakeBoundary() ? "e2e-salt" : undefined);
+  // e2e uses a known salt so tests can find their own requests in the fake log.
+  const salt = fakeBoundary() ? "e2e-salt" : process.env.IP_HASH_SALT;
   if (!salt) throw new Error("IP_HASH_SALT is not set");
   return createHmac("sha256", salt).update(ip).digest("hex");
 }
 
-const logError = (event: string, kind: string) =>
-  console.error(JSON.stringify({ event, kind }));
+const log = (event: string, detail: string) =>
+  console.info(JSON.stringify({ event, detail }));
 
 // On globalThis: the dev server can load this module more than once.
 const memory = ((globalThis as { pilotFake?: PilotRecord[] }).pilotFake ??= []);
-const fake: PilotDeps = {
-  now: Date.now,
-  countSince: async (ipHash, since) =>
-    memory.filter((r) => r.ipHash === ipHash && r.consentAt >= since).length,
-  save: async (r) => void memory.push(r),
-  notify: async () => {},
-  logError,
+// Every fake save, email and drop goes to PILOT_FAKE_LOG, so e2e sees what really happened.
+const record = (event: string, ipHash: string, detail = "") => {
+  const file = process.env.PILOT_FAKE_LOG;
+  if (file)
+    appendFileSync(file, `${JSON.stringify({ event, ipHash, detail })}\n`);
 };
+const fake = (ipHash: string): PilotDeps => ({
+  now: Date.now,
+  countSince: async (h, since) =>
+    memory.filter((r) => r.ipHash === h && r.consentAt >= since).length,
+  save: async (r) => {
+    memory.push(r);
+    record("saved", ipHash, r.mecanicos);
+  },
+  notify: async () => record("emailed", ipHash),
+  log: (event, detail) => {
+    log(event, detail);
+    record(event, ipHash, detail);
+  },
+});
 
 const globalDb = globalThis as unknown as { prisma?: PrismaClient };
 function db() {
@@ -75,8 +88,9 @@ function real(): PilotDeps {
       });
       if (error) throw new Error(error.name);
     },
-    logError,
+    log,
   };
 }
 
-export const pilotDeps = (): PilotDeps => (fakeBoundary() ? fake : real());
+export const pilotDeps = (ipHash: string): PilotDeps =>
+  fakeBoundary() ? fake(ipHash) : real();

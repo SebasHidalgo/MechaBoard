@@ -4,15 +4,22 @@ import { z } from "zod";
 
 // Stored with each request; bump the version whenever /privacidad changes.
 export const PRIVACY = { version: "1.0", date: "24 de noviembre de 2026" };
-// A person needs more than this to fill four fields; bots post at once.
-export const MIN_FILL_MS = 3000;
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 export const SUCCESS =
   "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
-// The honeypot field: hidden from people, filled by bots.
-export const HONEYPOT = "sitio_web";
+// The honeypot field: hidden from people, filled by bots. A name no autofill matches.
+export const HONEYPOT = "campo_extra";
 
-const MECHANICS = ["1-2", "3-5", "6-10"] as const;
+export const MECHANICS = [
+  { value: "1-2", label: "1 a 2" },
+  { value: "3-5", label: "3 a 5" },
+  { value: "6-10", label: "6 a 10" },
+  { value: "11+", label: "Más de 10" },
+] as const;
+const MECHANIC_VALUES = MECHANICS.map((m) => m.value) as [
+  (typeof MECHANICS)[number]["value"],
+  ...(typeof MECHANICS)[number]["value"][],
+];
 
 const text = (msg: string, max: number) =>
   z
@@ -41,7 +48,7 @@ export const pilotSchema = z.object({
   nombre: text("Escriba su nombre.", 80),
   taller: text("Escriba el nombre de su taller.", 120),
   whatsapp,
-  mecanicos: z.enum(MECHANICS, {
+  mecanicos: z.enum(MECHANIC_VALUES, {
     error: "Elija cuántos mecánicos trabajan en su taller.",
   }),
   consentimiento: z.literal("si", {
