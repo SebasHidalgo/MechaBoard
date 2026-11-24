@@ -351,12 +351,7 @@ function Progress() {
       <p className="progress-text">
         <span className="cue">
           <span className="cue-finger" />
-          <span className="pointer-coarse:hidden">
-            Baje para desarmar el freno
-          </span>
-          <span className="pointer-fine:hidden">
-            Deslice hacia arriba para desarmar el freno
-          </span>
+          Baje para desarmar el freno
         </span>
         <span ref={step} className="step">
           Paso 1 de {CHAPTERS.length} · {TITLES[CHAPTERS[0].id]}
@@ -586,6 +581,11 @@ export function Story() {
       label={`Una orden de ${shop.name}, del ingreso al regreso`}
       cards={cards}
       stillCards={still}
+      stillLabels={CHAPTERS.map((c, i) => (
+        <p key={c.id} className="still-step">
+          Paso {i + 1} de {CHAPTERS.length} · {TITLES[c.id]}
+        </p>
+      ))}
       timeline={timeline}
       look={look}
       length={8}

@@ -18,6 +18,30 @@ async function toProgress(page: Page, p: number) {
   );
 }
 
+// The live 3D, its loading stills and the GPU probe exist on desktop only.
+test.skip(({ isMobile }) => isMobile, "live 3D is desktop only");
+
+test("progress follows real wheel scrolling, without the test hook", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // A stored "ok" verdict is the real cached path; it only stops CI's software GPU from choosing the stills.
+  await page.addInitScript(() => localStorage.setItem("llave.gl", "ok"));
+  await page.goto("/");
+  await page.waitForLoadState("load");
+  const story = page.locator(live);
+  await story.scrollIntoViewIfNeeded();
+  const progress = () =>
+    story.evaluate((el) => Number(el.style.getPropertyValue("--story-p")));
+  await page.mouse.move(700, 450);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 400);
+  await expect.poll(progress, { timeout: 10_000 }).toBeGreaterThan(0.05);
+  await expect(story).not.toHaveAttribute("data-chapter", "llega");
+  const down = await progress();
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -400);
+  await expect.poll(progress, { timeout: 10_000 }).toBeLessThan(down - 0.02);
+});
+
 test("chapter stills stand in until the 3D is ready", async ({ page }) => {
   test.setTimeout(90_000);
   await page.addInitScript(() => {

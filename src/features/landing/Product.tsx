@@ -81,6 +81,7 @@ export function Product() {
                         size="sm"
                         className="max-w-full self-start text-[1.05rem] max-md:px-[0.2em] max-md:text-[0.6875rem]"
                       />
+                      {r.late && <span className="kflag">Atrasado</span>}
                       <span className="kveh">{r.vehicle}</span>
                       <span className="kdet">
                         {r.late && <span className="klate">Atrasado · </span>}

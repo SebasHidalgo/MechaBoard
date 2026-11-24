@@ -38,7 +38,6 @@ export function Compare() {
               progress={progress}
               timeline={defaultTimeline}
               look={{ ...neutralLook, drift: 0, ...overrides }}
-              mobile={false}
               onReady={() => setReady(true)}
             />
           </div>

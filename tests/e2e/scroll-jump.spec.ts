@@ -48,25 +48,6 @@ test.describe("the detector itself", () => {
   });
 });
 
-test("the 3D takes over mid-scroll without a jump", async ({ page }) => {
-  test.setTimeout(150_000);
-  // The model lands while the visitor is already scrolling through the story on stills.
-  await page.route(/\.glb$/, async (route) => {
-    await new Promise((r) => setTimeout(r, 2500));
-    await route.continue();
-  });
-  await open(page);
-  const top = await sectionTop(page, '[data-brake-story="live"]');
-  expect(
-    await runGesture(page, {
-      dir: "down",
-      speed: SLOW,
-      from: top,
-      to: top + 4000,
-    }),
-  ).toEqual([]);
-});
-
 test.describe("no scroll jumps", () => {
   test.setTimeout(150_000);
 

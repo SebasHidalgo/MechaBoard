@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import { order, shop } from "@/lib/sample";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { HeroLoop } from "./HeroLoop";
 import { useScrub } from "./useScrub";
 
 export function Hero() {
@@ -45,6 +46,8 @@ export function Hero() {
         </span>
       </h1>
 
+      <HeroLoop />
+
       <div className="hero-foot">
         <div className="max-w-[40rem]">
           <p className="lead">{brand.tagline}</p>
@@ -71,27 +74,12 @@ export function Hero() {
           <p className="mt-2 text-[0.9375rem] font-semibold">
             {order.id} · {shop.name}
             <br />
-            <span className="font-normal text-ink-muted pointer-coarse:hidden">
+            <span className="font-normal text-ink-muted">
               Baje y siga la orden de principio a fin.
-            </span>
-            <span className="font-normal text-ink-muted pointer-fine:hidden">
-              Deslice hacia arriba: el freno se desarma con la orden.
             </span>
           </p>
         </div>
       </div>
-      {/* Phones: the brake peeks over the edge, the story's first frame waiting below. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/models/brake/poster.webp"
-        alt=""
-        width={1400}
-        height={1400}
-        decoding="async"
-        // The largest paint on phones: fetch it with the page, not after.
-        fetchPriority="high"
-        className="hero-peek"
-      />
       <div className="tape" aria-hidden="true" />
     </section>
   );

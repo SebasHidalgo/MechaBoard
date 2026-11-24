@@ -14,7 +14,6 @@ export type SceneProps = {
   progress: React.RefObject<number>;
   timeline: Timeline;
   look: StoryLook;
-  mobile: boolean;
   anchors?: React.RefObject<HTMLElement | null>;
   onReady?: () => void;
   // Progress change notifications; used to wake the demand frameloop in tests.
@@ -332,12 +331,8 @@ function frame({
 }
 
 function Model(props: SceneProps) {
-  const { progress, timeline, look, mobile, anchors, onReady, subscribe } =
-    props;
-  const url = mobile
-    ? "/models/brake/brake-mobile.glb"
-    : "/models/brake/brake.glb";
-  const { scene } = useGLTF(url, false, true);
+  const { progress, timeline, look, anchors, onReady, subscribe } = props;
+  const { scene } = useGLTF("/models/brake/brake.glb", false, true);
   const group = useRef<THREE.Group>(null);
   const rig = useRef<Rig | null>(null);
   const mem = useRef<Mem>({ first: true, glow: 0, drawn: -1 });
@@ -393,17 +388,12 @@ function Model(props: SceneProps) {
   );
 }
 
-function Lights({ look, mobile }: { look: StoryLook; mobile: boolean }) {
+function Lights({ look }: { look: StoryLook }) {
   const night = look.light === "night";
   return (
     <>
       <Environment
-        files={
-          look.envFile ??
-          (mobile
-            ? "/brake-story/studio-mobile.hdr"
-            : "/brake-story/studio.hdr")
-        }
+        files={look.envFile ?? "/brake-story/studio.hdr"}
         environmentIntensity={look.envIntensity ?? 1}
         environmentRotation={[0, look.envRotation ?? 0, 0]}
         resolution={256}
@@ -468,7 +458,7 @@ export default function BrakeScene(props: SceneProps) {
     <div ref={wrap} className="absolute inset-0" data-brake-scene>
       <Canvas
         frameloop={!visible ? "never" : test ? "demand" : "always"}
-        dpr={test ? 1 : [1, props.mobile ? 1.5 : 1.75]}
+        dpr={test ? 1 : [1, 1.75]}
         camera={{ position: c.position, fov: c.fov, near: 0.01, far: 30 }}
         gl={{
           antialias: true,
@@ -482,7 +472,7 @@ export default function BrakeScene(props: SceneProps) {
         }}
         style={{ background: "transparent" }}
       >
-        <Lights look={props.look} mobile={props.mobile} />
+        <Lights look={props.look} />
         <Suspense fallback={null}>
           <Model {...props} />
         </Suspense>

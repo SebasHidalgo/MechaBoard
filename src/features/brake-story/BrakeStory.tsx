@@ -13,7 +13,7 @@ import {
 import { colones } from "@/lib/sample";
 import { cardVisibility, chapterAt, sampleScalar } from "./evaluate";
 import { type StoryLook, neutralLook } from "./look";
-import { subscribeGl, testMode, weakGl } from "./env";
+import { LIVE_3D, subscribeGl, testMode, weakGl } from "./env";
 import { acquireLenis, registerScroll, releaseLenis } from "./scroll";
 import { type Timeline, clamp01, defaultTimeline, span } from "./timeline";
 
@@ -71,6 +71,8 @@ export type BrakeStoryProps = {
   cards: React.ReactNode[];
   // Cards for the stills sequence (reduced motion or weak GPU); defaults to cards.
   stillCards?: React.ReactNode[];
+  // A plain label above each chapter of the touch story.
+  stillLabels?: React.ReactNode[];
   timeline?: Timeline;
   look?: StoryLook;
   // Section height in viewport heights.
@@ -80,7 +82,7 @@ export type BrakeStoryProps = {
   // Layers behind and in front of the canvas, inside the pinned stage.
   backdrop?: React.ReactNode;
   overlay?: React.ReactNode;
-  // Reduced-motion stills, one per chapter.
+  // Touch-story stills (also reduced motion and weak GPUs), one per chapter.
   stills?: { src: string; alt: string }[];
   poster?: { src: string; alt: string; className?: string };
   className?: string;
@@ -97,6 +99,7 @@ export function BrakeStory({
   label,
   cards,
   stillCards = cards,
+  stillLabels,
   timeline = defaultTimeline,
   look = neutralLook,
   length = 7,
@@ -115,7 +118,7 @@ export function BrakeStory({
   stillsClassName = "",
 }: BrakeStoryProps) {
   const reduced = useReducedMotion();
-  const mobile = useMedia("(max-width: 767px)");
+  const desktop = useMedia(LIVE_3D);
   const section = useRef<HTMLElement>(null);
   const canvasBox = useRef<HTMLDivElement>(null);
   const progress = useRef(0);
@@ -129,19 +132,44 @@ export function BrakeStory({
   }));
   const test = useSyncExternalStore(noop, testMode, () => false);
   const weak = useSyncExternalStore(subscribeGl, weakGl, () => false);
+  // Touch devices never fetch the 3D code, models or HDRs.
+  const live = desktop && !reduced && !weak;
   const [load, setLoad] = useState(false);
   const [ready, setReady] = useState(false);
   const fade = test ? "" : "transition-opacity duration-500";
+  const stillList = useRef<HTMLOListElement>(null);
+
+  // Touch story: each chapter eases in once as it arrives (transform and opacity only).
+  useEffect(() => {
+    const ol = stillList.current;
+    if (!ol || live || reduced) return;
+    ol.dataset.anim = "";
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) {
+            (e.target as HTMLElement).dataset.in = "";
+            io.unobserve(e.target);
+          }
+      },
+      { rootMargin: "0px 0px -10% 0px" },
+    );
+    for (const li of ol.children) io.observe(li);
+    return () => {
+      io.disconnect();
+      delete ol.dataset.anim;
+    };
+  }, [live, reduced]);
 
   // Fetch the 3D once the page has painted.
   useEffect(() => {
-    if (reduced || weak) return;
+    if (!live) return;
     const idle =
       window.requestIdleCallback ??
       ((cb: () => void) => window.setTimeout(cb, 400));
     const id = idle(() => setLoad(true), { timeout: 1500 });
     return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
-  }, [reduced, weak]);
+  }, [live]);
 
   // The tallest card sets --story-cards-h, so layouts can keep the model clear of every card.
   useEffect(() => {
@@ -161,7 +189,7 @@ export function BrakeStory({
 
   useEffect(() => {
     const el = section.current;
-    if (!el || reduced || weak) return;
+    if (!el || !live) return;
     const cardEls = [...el.querySelectorAll<HTMLElement>("[data-story-card]")];
     const stillEls = [
       ...el.querySelectorAll<HTMLElement>("[data-story-still]"),
@@ -243,7 +271,7 @@ export function BrakeStory({
       st.kill();
       releaseLenis();
     };
-  }, [reduced, weak, timeline]);
+  }, [live, timeline]);
 
   // Both trees are server-rendered; CSS picks one, so there is no flash or shift.
   return (
@@ -251,12 +279,13 @@ export function BrakeStory({
       <section
         aria-label={label}
         data-brake-story="still"
-        // With the live story it stays readable to screen readers (every chapter); its links stay out of the tab order.
-        className={`sr-only motion-reduce:not-sr-only [&_:is(a,button)]:invisible motion-reduce:[&_:is(a,button)]:visible [[data-gl=weak]_&]:not-sr-only [[data-gl=weak]_&]:[&_:is(a,button)]:visible ${className}`}
+        // The touch story; beside the live 3D it stays readable to screen readers, its links out of the tab order.
+        className={`live3d:sr-only live3d:[&_:is(a,button)]:invisible ${className}`}
       >
-        <ol className={stillsClassName}>
+        <ol ref={stillList} className={stillsClassName}>
           {timeline.chapters.map((c, i) => (
             <li key={c.id} data-chapter={c.id} className="relative">
+              {stillLabels?.[i]}
               {stills?.[i] && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -265,6 +294,7 @@ export function BrakeStory({
                   width={1200}
                   height={900}
                   loading="lazy"
+                  decoding="async"
                   className="h-auto w-full"
                 />
               )}
@@ -284,7 +314,7 @@ export function BrakeStory({
         aria-label={label}
         data-brake-story="live"
         data-chapter={timeline.chapters[0].id}
-        className={`relative motion-reduce:hidden [[data-gl=weak]_&]:hidden ${className}`}
+        className={`relative hidden live3d:block ${className}`}
         style={
           {
             height: `${length * 100}svh`,
@@ -304,9 +334,12 @@ export function BrakeStory({
               width={1400}
               height={1400}
               decoding="async"
+              // Lazy: never fetched where this section is display:none (touch).
+              loading="lazy"
               data-story-still="0"
               data-active="true"
-              className={`pointer-events-none absolute top-1/2 left-1/2 h-auto max-h-full w-auto max-w-full -translate-x-1/2 -translate-y-1/2 select-none data-[active=false]:opacity-0 ${fade} ${ready ? "invisible" : ""} ${poster.className ?? ""}`}
+              // Sized by height, like the camera's vertical field of view, so the 3D takes over at the same size.
+              className={`pointer-events-none absolute top-1/2 left-1/2 h-full w-auto max-w-none -translate-x-1/2 -translate-y-1/2 select-none data-[active=false]:opacity-0 ${fade} ${ready ? "invisible" : ""} ${poster.className ?? ""}`}
             />
             {/* While the model loads, each chapter shows its still; only opacity changes, never layout. */}
             {!ready &&
@@ -331,7 +364,6 @@ export function BrakeStory({
                   progress={progress}
                   timeline={timeline}
                   look={look}
-                  mobile={mobile}
                   anchors={canvasBox}
                   subscribe={ctx.subscribe}
                   onReady={() => setReady(true)}

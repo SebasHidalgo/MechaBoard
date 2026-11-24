@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHAPTERS } from "../../src/features/brake-story/timeline";
 
-// The model is never covered: the screen box of the visible parts stays clear of every overlay.
+// Desktop 3D: the model is never covered and never clipped by the canvas.
 
 const live = '[data-brake-story="live"]';
 // Things that must never sit on the model; part dots and leader lines point at it on purpose.
@@ -53,6 +53,8 @@ async function overlapsAt(page: Page, p: number) {
       bottom: c.top + y1 * c.height,
     };
     const hits: string[] = [];
+    // Camera framing: no part may leave the canvas.
+    if (scene.dataset.clipped) hits.push(`clipped: ${scene.dataset.clipped}`);
     for (const sel of covers)
       for (const n of document.querySelectorAll<HTMLElement>(sel)) {
         const cs = getComputedStyle(n);
@@ -85,10 +87,9 @@ test.describe("model never covered", () => {
     "sizes are set per test on the desktop project",
   );
 
+  // Live 3D is desktop only; phones and tablets get the touch story.
   for (const [w, h] of [
-    [390, 844],
-    [375, 667],
-    [360, 640],
+    [1024, 768],
     [1280, 800],
     [1440, 900],
   ]) {

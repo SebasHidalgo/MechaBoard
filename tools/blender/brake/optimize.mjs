@@ -43,29 +43,6 @@ const TARGETS = [
     normalQuality: 88,
     level: "medium",
   },
-  {
-    file: "brake-mobile.glb",
-    maxTris: 50_000,
-    maxBytes: 1_000_000,
-    // Per-part overrides: the rotor face is the hero, pistons and pins are small.
-    simplify: {
-      ratio: 0.3,
-      error: 0.003,
-      parts: {
-        rotor: { ratio: 0.45 },
-        piston_1: { error: 0.01 },
-        piston_2: { error: 0.01 },
-        slide_pin_1: { error: 0.01 },
-        slide_pin_2: { error: 0.01 },
-      },
-    },
-    texture: 1024,
-    orm: 512,
-    emissive: 256,
-    quality: 68,
-    normalQuality: 78,
-    level: "high",
-  },
 ];
 
 const io = new NodeIO()

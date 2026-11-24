@@ -1,66 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { CHAPTERS } from "../../src/features/brake-story/timeline";
+import { expect, test } from "@playwright/test";
 
 const live = '[data-brake-story="live"]';
-
-async function goToProgress(page: Page, p: number) {
-  await page.evaluate(
-    ([sel, p]) => {
-      const el = document.querySelector<HTMLElement>(sel)!;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({
-        top: top + (el.offsetHeight - window.innerHeight) * p,
-        behavior: "instant",
-      });
-    },
-    [live, p] as const,
-  );
-  // Settled = the canvas drew the final frame for this progress.
-  await expect
-    .poll(
-      () =>
-        page.evaluate((sel) => {
-          const p = document
-            .querySelector<HTMLElement>(sel)!
-            .style.getPropertyValue("--story-p");
-          const s = document.querySelector<HTMLElement>("[data-brake-scene]");
-          return s?.dataset.settled === p ? (s.dataset.clipped ?? "") : null;
-        }, live),
-      { timeout: 20_000, message: "3D scene never settled" },
-    )
-    .not.toBeNull();
-  return page.evaluate(
-    () =>
-      document.querySelector<HTMLElement>("[data-brake-scene]")!.dataset
-        .clipped,
-  );
-}
-
-test.describe("camera framing", () => {
-  test.skip(
-    ({ isMobile }) => isMobile,
-    "widths are set per test on the desktop project",
-  );
-
-  for (const width of [1440, 1280, 1024, 390, 360]) {
-    test(`no part clipped at ${width} px`, async ({ page }) => {
-      test.setTimeout(90_000);
-      await page.addInitScript(() => {
-        window.__brakeTest = { live: true };
-      });
-      await page.setViewportSize({ width, height: width > 500 ? 900 : 800 });
-      await page.goto("/");
-      const clipped: string[] = [];
-      for (const c of CHAPTERS) {
-        for (const p of [(c.start + c.end) / 2, c.end - 0.01]) {
-          const parts = await goToProgress(page, Math.min(1, p));
-          if (parts) clipped.push(`${c.id}@${p.toFixed(2)}: ${parts}`);
-        }
-      }
-      expect(clipped).toEqual([]);
-    });
-  }
-});
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });

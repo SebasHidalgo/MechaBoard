@@ -49,7 +49,7 @@ const STYLE = `
 html, body { background: transparent !important; }
 body * { visibility: hidden !important; }
 [data-brake-scene], [data-brake-scene] * { visibility: visible !important; }
-.lc-canvas { inset: 0 !important; }
+.canvas { inset: 0 !important; }
 `;
 
 const LIVE = '[data-brake-story="live"]';

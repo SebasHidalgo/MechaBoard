@@ -48,6 +48,7 @@ async function expectActive(page: Page, id: string) {
 }
 
 test.describe("brake story, live 3D", () => {
+  test.skip(({ isMobile }) => isMobile, "live 3D is desktop only");
   test.beforeEach(async ({ page }) => {
     // Force the live scene even on software WebGL (CI has no GPU).
     await page.addInitScript(() => {
