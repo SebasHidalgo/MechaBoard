@@ -1878,6 +1878,44 @@
     .footer nav {
       margin-inline-start: -0.75rem;
     }
+    /* /privacidad: a reading page. */
+    .legal {
+      padding-block: 2.5rem 5rem;
+    }
+    .legal .wrap {
+      max-width: 46rem;
+    }
+    .legal h2 {
+      margin-top: 2.5rem;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-stretch: 90%;
+      font-size: 1.5rem;
+      line-height: 1.1;
+    }
+    .legal :is(p, li) {
+      font-size: 1.0625rem;
+      line-height: 1.6;
+    }
+    .legal h2 + :is(p, ul) {
+      margin-top: 0.75rem;
+    }
+    .legal ul {
+      display: grid;
+      gap: 0.35rem;
+      padding-left: 1.25rem;
+      list-style: square;
+    }
+    .legal p a {
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .legal-version {
+      margin-top: 1rem;
+      font-size: 0.9375rem;
+      font-weight: 700;
+    }
     .footer {
       padding-block: 3rem;
       border-top: 1px solid var(--color-border-inverse);

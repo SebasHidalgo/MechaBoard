@@ -23,12 +23,11 @@ export function Pricing() {
     <section id="precios" className="pricing" aria-labelledby="price-title">
       <div className="wrap">
         <h2 id="price-title" className="h2">
-          Todo incluido al lanzar.
-          <br />
           Pague según su taller.
         </h2>
         <p className="sub mt-3">
-          Precios de lanzamiento, por mes y con IVA incluido.
+          Precios estimados de lanzamiento, se confirman con los talleres
+          piloto. Por mes y con IVA incluido.
         </p>
       </div>
       <ol className="wrap plans">

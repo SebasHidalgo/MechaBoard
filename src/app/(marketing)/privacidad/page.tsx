@@ -1,0 +1,106 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Footer } from "@/features/landing/Footer";
+import { brand, waLink } from "@/lib/brand";
+import { PRIVACY } from "@/lib/pilot";
+
+export const metadata: Metadata = {
+  title: `Aviso de privacidad · ${brand.name}`,
+  description: `Qué datos recoge el formulario de talleres piloto de ${brand.name}, para qué y cómo ejercer sus derechos.`,
+};
+
+export default function Privacidad() {
+  return (
+    <>
+      <main className="legal">
+        <div className="wrap">
+          <Link href="/" className="wordmark">
+            {brand.name}
+          </Link>
+          <h1 className="h2 mt-10">Aviso de privacidad</h1>
+          <p className="sub">
+            Qué datos recoge el formulario «Quiero ser taller piloto», para qué
+            los usamos y cómo puede consultarlos, corregirlos o eliminarlos,
+            según la Ley 8968 de Protección de la Persona frente al Tratamiento
+            de sus Datos Personales.
+          </p>
+          <p className="legal-version">
+            Versión {PRIVACY.version} · {PRIVACY.date}
+          </p>
+
+          <h2>Quién es responsable</h2>
+          <p>
+            {brand.controller.name}, cédula {brand.controller.id}, es el
+            responsable de sus datos. Puede escribirle a{" "}
+            <a href={`mailto:${brand.email}`}>{brand.email}</a> o por{" "}
+            <a href={waLink} rel="noopener noreferrer">
+              WhatsApp al {brand.whatsapp.display}
+            </a>
+            .
+          </p>
+
+          <h2>Qué datos recogemos</h2>
+          <ul>
+            <li>Su nombre.</li>
+            <li>El nombre de su taller.</li>
+            <li>Su número de WhatsApp.</li>
+            <li>Cuántos mecánicos trabajan en el taller.</li>
+            <li>
+              La fecha y hora en que aceptó este aviso, y la versión que aceptó.
+            </li>
+            <li>
+              Una huella cifrada de la dirección de internet (IP) desde la que
+              envió el formulario, para limitar envíos abusivos. No guardamos la
+              dirección IP.
+            </li>
+          </ul>
+
+          <h2>Para qué los usamos</h2>
+          <p>
+            Solo para contactarle sobre el programa de talleres piloto de{" "}
+            {brand.name}. No los usamos para publicidad, no los vendemos y no
+            los compartimos con nadie más que los servicios que se nombran
+            abajo.
+          </p>
+
+          <h2>Con qué base</h2>
+          <p>
+            Con su consentimiento, que usted da al marcar la casilla del
+            formulario. Puede retirarlo cuando quiera escribiendo a{" "}
+            <a href={`mailto:${brand.email}`}>{brand.email}</a>; desde ese
+            momento dejamos de usar sus datos y los eliminamos.
+          </p>
+
+          <h2>Dónde se guardan</h2>
+          <p>
+            Sus datos se guardan en Supabase (base de datos) y pasan por Vercel
+            (el servidor del sitio), ambos con servidores en Estados Unidos.
+            Cuando usted envía el formulario, Resend nos manda un correo con sus
+            datos para avisarnos, y ese correo llega a una cuenta de Gmail
+            (Google). Luego le escribimos por WhatsApp (Meta). Como estos
+            servicios están fuera de Costa Rica, enviar el formulario implica
+            una transferencia internacional de sus datos, que usted autoriza con
+            su consentimiento.
+          </p>
+
+          <h2>Cuánto tiempo</h2>
+          <p>
+            Guardamos su solicitud por 12 meses y después la eliminamos, salvo
+            que su taller pase a ser cliente de {brand.name}.
+          </p>
+
+          <h2>Sus derechos</h2>
+          <p>
+            Usted puede pedir en cualquier momento ver los datos que tenemos
+            sobre usted (acceso), corregirlos (rectificación) o eliminarlos.
+            Escriba a <a href={`mailto:${brand.email}`}>{brand.email}</a> con su
+            nombre y el de su taller, y le respondemos por el mismo medio. Si
+            considera que no atendimos su solicitud, puede acudir a la Agencia
+            de Protección de Datos de los Habitantes (PRODHAB).
+          </p>
+        </div>
+      </main>
+      <Footer />
+    </>
+  );
+}
