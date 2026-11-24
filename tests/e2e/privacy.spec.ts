@@ -8,7 +8,7 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     page.getByRole("heading", { level: 1, name: "Aviso de privacidad" }),
   ).toBeVisible();
   for (const text of [
-    /cédula/,
+    /Guillermo Hidalgo es el responsable/,
     /Solo para contactarle sobre el programa de talleres piloto/,
     /consentimiento/,
     /transferencia internacional/,

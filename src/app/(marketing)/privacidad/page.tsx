@@ -30,9 +30,9 @@ export default function Privacidad() {
 
           <h2>Quién es responsable</h2>
           <p>
-            {brand.controller.name}, cédula {brand.controller.id}, es el
-            responsable de sus datos. Puede escribirle a{" "}
-            <a href={`mailto:${brand.email}`}>{brand.email}</a> o por{" "}
+            {brand.controller.name} es el responsable de sus datos. Puede
+            escribirle a <a href={`mailto:${brand.email}`}>{brand.email}</a> o
+            por{" "}
             <a href={waLink} rel="noopener noreferrer">
               WhatsApp al {brand.whatsapp.display}
             </a>

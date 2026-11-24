@@ -31,15 +31,14 @@ Hobby allows a single function region.
 
 ## Database
 
-Migrations run from a developer machine, never from the build:
+Migrations run from a developer machine, never from the build. Each command migrates, then turns RLS on for every table in `public` (including Prisma's `_prisma_migrations`), then fails if any table still has RLS off, so a new project is never left exposed through Supabase's API:
 
 ```sh
-pnpm db:migrate        # prisma migrate dev (dev project); prisma migrate deploy for production
-pnpm db:bootstrap      # RLS on every table in public, including _prisma_migrations
-pnpm db:check-rls      # fails if any table in public has RLS off
+pnpm db:migrate   # dev project: prisma migrate dev + bootstrap + RLS check
+pnpm db:deploy    # production: prisma migrate deploy + bootstrap + RLS check
 ```
 
-Never `prisma db push`.
+`pnpm db:deploy` reads `DIRECT_URL` from the environment (or `.env.local`); point it at the production project. Never run `prisma migrate` on its own, and never `prisma db push`.
 
 ## Email
 
