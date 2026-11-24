@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +40,31 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# local-only working files
+docs.local/
+assets-src/
+
+# blender temp files
+*.blend1
+*.blend2
+*.blend@
+*.blend~
+
+# python
+__pycache__/
+
+# impeccable: local hook state (shared config.json is committed)
+.impeccable/hook.cache.json
+.impeccable/config.local.json
+.impeccable/live/
+
+# Playwright baselines are Linux-only (CI); never commit local ones
+tests/e2e/**/*-win32.png
+tests/e2e/**/*-darwin.png

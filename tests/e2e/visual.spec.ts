@@ -1,0 +1,22 @@
+import { expect, test } from "@playwright/test";
+
+// Baselines are Linux-only (generated in Docker); skipped elsewhere unless VISUAL=1.
+test.skip(
+  process.env.VISUAL !== "1" && !process.env.CI,
+  "visual comparison runs in CI or with VISUAL=1",
+);
+
+test.use({ reducedMotion: "reduce" });
+
+for (const path of ["/", "/design"]) {
+  test(`visual ${path}`, async ({ page }) => {
+    await page.goto(path, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot({
+      fullPage: true,
+      animations: "disabled",
+      caret: "hide",
+      maxDiffPixelRatio: 0.01,
+    });
+  });
+}

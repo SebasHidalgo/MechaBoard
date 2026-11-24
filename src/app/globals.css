@@ -1,0 +1,261 @@
+@import "tailwindcss";
+/* ---- Llave design tokens: the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
+@theme static {
+  /* ---- colour: surfaces ---- */
+  --color-surface: #f5f4ef;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #e7e5dc;
+  --color-surface-inverse: #0d0d0b;
+  --color-surface-inverse-hover: #2e2d29;
+  --color-surface-chat: #eae6dd;
+  --color-surface-chat-out: #d9f2cc;
+  --color-device: #2b2a26;
+
+  /* ---- colour: ink ---- */
+  --color-ink: #0d0d0b;
+  --color-ink-muted: #46453f;
+  --color-ink-inverse: #f5f4ef;
+  --color-ink-inverse-muted: #b9b7ad;
+  --color-ink-receipt: #1a5fb4;
+
+  /* ---- colour: accent (safety yellow; never text on light surfaces) ---- */
+  --color-accent: #ffd000;
+  --color-accent-ink: #0d0d0b;
+  --color-heat: #ff4a12;
+
+  /* ---- colour: borders ---- */
+  --color-border-strong: #0d0d0b;
+  --color-border-subtle: #c9c6b9;
+  --color-border-inverse: #33322e;
+
+  /* ---- colour: feedback ---- */
+  --color-success: #0b7a3a;
+  --color-success-ink: #ffffff;
+  --color-warning: #ffd000;
+  --color-warning-ink: #0d0d0b;
+  --color-danger: #c4122f;
+  --color-danger-ink: #ffffff;
+  --color-focus: #0d0d0b;
+  --color-focus-inverse: #ffd000;
+
+  /* ---- colour: order states (fill + ink) ---- */
+  --color-state-recibido: #ffffff;
+  --color-state-recibido-ink: #0d0d0b;
+  --color-state-diagnostico: #e7e5dc;
+  --color-state-diagnostico-ink: #0d0d0b;
+  --color-state-aprobacion: #ffd000;
+  --color-state-aprobacion-ink: #0d0d0b;
+  --color-state-reparacion: #ffffff;
+  --color-state-reparacion-ink: #0d0d0b;
+  --color-state-listo: #0b7a3a;
+  --color-state-listo-ink: #ffffff;
+  --color-state-entregado: #0d0d0b;
+  --color-state-entregado-ink: #f5f4ef;
+
+  /* ---- type ---- */
+  --font-display: var(--font-anybody), "Arial Narrow", Arial, sans-serif;
+  --font-sans:
+    var(--font-barlow), ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+
+  /* marketing: fluid display steps */
+  --text-display-1: clamp(3rem, 12.4vw, 13.5rem);
+  --text-display-1--line-height: 0.86;
+  --text-display-2: clamp(2.4rem, 6vw, 5.5rem);
+  --text-display-2--line-height: 0.92;
+  --text-display-3: clamp(1.6rem, 2.8vw, 2.6rem);
+  --text-display-3--line-height: 0.95;
+  --text-display-4: clamp(1.4rem, 2.2vw, 2rem);
+  --text-display-4--line-height: 1;
+  --text-lead: clamp(1.4rem, 2.3vw, 2.1rem);
+  --text-lead--line-height: 1.08;
+  --text-sub: clamp(1.0625rem, 1.3vw, 1.25rem);
+  --text-sub--line-height: 1.4;
+
+  /* app: fixed steps, nothing under 13px */
+  --text-app-meta: 0.8125rem;
+  --text-app-meta--line-height: 1.25;
+  --text-app-label: 0.875rem;
+  --text-app-label--line-height: 1.25;
+  --text-app-body: 1rem;
+  --text-app-body--line-height: 1.4;
+  --text-app-field: 1.0625rem;
+  --text-app-field--line-height: 1.3;
+  --text-app-title: 1.25rem;
+  --text-app-title--line-height: 1.05;
+  --text-app-figure: 1.5rem;
+  --text-app-figure--line-height: 1;
+  --text-app-hero: 2rem;
+  --text-app-hero--line-height: 0.95;
+
+  /* ---- spacing ---- */
+  --spacing-gut: clamp(1rem, 4vw, 3rem);
+  --spacing-tap: 2.75rem;
+  --spacing-tap-lg: 3.25rem;
+  --spacing-app-xs: 0.25rem;
+  --spacing-app-sm: 0.5rem;
+  --spacing-app-md: 0.75rem;
+  --spacing-app-lg: 1rem;
+  --spacing-app-xl: 1.5rem;
+  --spacing-app-2xl: 2rem;
+  --spacing-section: clamp(4rem, 10vw, 8rem);
+  --container-page: 90rem;
+
+  /* ---- radii (square-ish) ---- */
+  --radius-chip: 3px;
+  --radius-control: 4px;
+  --radius-panel: 0.5rem;
+  --radius-bezel: 1rem;
+  --radius-screen: 1.9rem;
+  --radius-device: 2.4rem;
+
+  /* ---- borders ---- */
+  --border-hair: 1px;
+  --border-control: 2px;
+  --border-panel: 3px;
+  --border-rule: 4px;
+
+  /* ---- elevation: flat by default; shadows only for objects ---- */
+  --shadow-hairline: 0 1px 0 rgb(0 0 0 / 0.1);
+  --shadow-lifted: 0 10px 20px -14px rgb(0 0 0 / 0.5);
+  --shadow-device: 0 30px 50px -30px rgb(0 0 0 / 0.5);
+
+  /* ---- motion: one easing family ---- */
+  --ease-standard: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-instant: 100ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 400ms;
+
+  /* ---- z-index layers ---- */
+  --z-index-base: 0;
+  --z-index-label: 3;
+  --z-index-overlay: 6;
+  --z-index-card: 7;
+  --z-index-board: 10;
+  --z-index-skip: 11;
+  --z-index-sticky: 40;
+  --z-index-popover: 50;
+  --z-index-toast: 60;
+
+  /* ---- patterns ---- */
+  --pattern-hazard: repeating-linear-gradient(
+    -45deg,
+    var(--color-ink) 0 14px,
+    var(--color-accent) 14px 28px
+  );
+}
+
+/* shadcn/ui variables, mapped onto the tokens above */
+:root {
+  --radius: var(--radius-control);
+  --background: var(--color-surface);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface-raised);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-surface-raised);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-accent-ink);
+  --secondary: var(--color-surface-raised);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-surface-sunken);
+  --muted-foreground: var(--color-ink-muted);
+  --accent: var(--color-accent);
+  --accent-foreground: var(--color-accent-ink);
+  --destructive: var(--color-danger);
+  --destructive-foreground: var(--color-danger-ink);
+  --border: var(--color-border-subtle);
+  --input: var(--color-border-strong);
+  --ring: var(--color-focus);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  html {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  * {
+    border-color: var(--color-border-subtle);
+  }
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* App surface: dense, sunlight-legible, one-handed. */
+@layer components {
+  .surface-app {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-app-body);
+    line-height: var(--text-app-body--line-height);
+    font-variant-numeric: tabular-nums;
+  }
+  .surface-app :where(button, a, input, select, textarea, [role="button"]) {
+    min-height: var(--spacing-tap);
+  }
+  .surface-inverse {
+    background: var(--color-surface-inverse);
+    color: var(--color-ink-inverse);
+    --color-focus: var(--color-focus-inverse);
+  }
+}
+
+@utility hazard {
+  background: var(--pattern-hazard);
+  background-size: 40px 40px;
+}
+@utility numeric {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+@utility display-tight {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 82%;
+  letter-spacing: -0.025em;
+}
+@utility display-plate {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 70%;
+  letter-spacing: 0.03em;
+}

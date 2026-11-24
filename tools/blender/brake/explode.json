@@ -1,0 +1,246 @@
+{
+  "units": "m",
+  "space": "glTF, Y-up; axle along Z, +Z is outboard (wheel side), +Y is up (caliper side)",
+  "order": "disassembly sequence; equal numbers move together, assembly is the reverse",
+  "parts": {
+    "rotor": {
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "distance": 0.07,
+      "order": 4,
+      "centre": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "rotor_hat": {
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "distance": 0.14,
+      "order": 4,
+      "centre": [
+        0.0,
+        0.0,
+        0.026
+      ]
+    },
+    "hub": {
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "distance": 0.12,
+      "order": 6,
+      "centre": [
+        0.0,
+        0.00036,
+        0.00725
+      ]
+    },
+    "dust_shield": {
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "distance": 0.06,
+      "order": 5,
+      "centre": [
+        0.0,
+        -0.03017,
+        -0.03339
+      ]
+    },
+    "caliper_bracket": {
+      "direction": [
+        0.0,
+        0.34894,
+        -0.93715
+      ],
+      "distance": 0.09,
+      "order": 3,
+      "centre": [
+        -0.00342,
+        0.11384,
+        -0.0135
+      ]
+    },
+    "caliper_body": {
+      "direction": [
+        0.0,
+        0.84856,
+        -0.5291
+      ],
+      "distance": 0.17,
+      "order": 1,
+      "centre": [
+        0.0,
+        0.14049,
+        -0.02525
+      ]
+    },
+    "piston_1": {
+      "direction": [
+        0.0,
+        0.95473,
+        -0.29748
+      ],
+      "distance": 0.1511,
+      "order": 1,
+      "centre": [
+        -0.02563,
+        0.12643,
+        -0.0455
+      ]
+    },
+    "piston_2": {
+      "direction": [
+        0.0,
+        0.95473,
+        -0.29748
+      ],
+      "distance": 0.1511,
+      "order": 1,
+      "centre": [
+        0.02563,
+        0.12643,
+        -0.0455
+      ]
+    },
+    "pad_inner": {
+      "direction": [
+        0.0,
+        0.95783,
+        -0.28735
+      ],
+      "distance": 0.1044,
+      "order": 2,
+      "centre": [
+        0.0,
+        0.12501,
+        -0.0225
+      ]
+    },
+    "pad_outer": {
+      "direction": [
+        0.0,
+        0.91192,
+        0.41036
+      ],
+      "distance": 0.10966,
+      "order": 2,
+      "centre": [
+        0.0,
+        0.12501,
+        0.0225
+      ]
+    },
+    "pad_outer_worn": {
+      "direction": [
+        0.0,
+        0.91192,
+        0.41036
+      ],
+      "distance": 0.10966,
+      "order": 2,
+      "centre": [
+        0.0,
+        0.12501,
+        0.01775
+      ],
+      "hidden": true
+    },
+    "slide_pin_1": {
+      "direction": [
+        0.0,
+        0.6933,
+        -0.72065
+      ],
+      "distance": 0.20807,
+      "order": 1,
+      "centre": [
+        -0.06508,
+        0.09115,
+        -0.0515
+      ]
+    },
+    "slide_pin_2": {
+      "direction": [
+        0.0,
+        0.6933,
+        -0.72065
+      ],
+      "distance": 0.20807,
+      "order": 1,
+      "centre": [
+        0.06508,
+        0.09115,
+        -0.0515
+      ]
+    },
+    "pad_clip_1": {
+      "direction": [
+        0.0,
+        0.34894,
+        -0.93715
+      ],
+      "distance": 0.09,
+      "order": 3,
+      "centre": [
+        -0.06869,
+        0.12592,
+        0.0
+      ]
+    },
+    "pad_clip_2": {
+      "direction": [
+        0.0,
+        0.34894,
+        -0.93715
+      ],
+      "distance": 0.09,
+      "order": 3,
+      "centre": [
+        0.06869,
+        0.12592,
+        0.0
+      ]
+    },
+    "brake_hose": {
+      "direction": [
+        0.0,
+        0.84856,
+        -0.5291
+      ],
+      "distance": 0.17,
+      "order": 1,
+      "centre": [
+        -0.05856,
+        0.18586,
+        -0.07
+      ]
+    },
+    "brake_hose_tab": {
+      "direction": [
+        0.0,
+        0.34894,
+        -0.93715
+      ],
+      "distance": 0.09,
+      "order": 3,
+      "centre": [
+        -0.10282,
+        0.15275,
+        -0.0516
+      ]
+    }
+  }
+}
