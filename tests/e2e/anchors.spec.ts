@@ -73,14 +73,39 @@ test("a link clicked at its destination never pulls a later scroll back", async 
     await page.mouse.move(700, 450);
     await page.mouse.wheel(0, 600);
   }
-  await page.waitForTimeout(1500);
-  // When that scroll ends, the page must stay where it went.
-  expect(Math.abs((await atTarget()) + 600)).toBeLessThanOrEqual(4);
+  // Wait for the scroll to arrive, then hold: a pull-back would start after it stops.
+  const stays = async (offsetPx: number) => {
+    await expect
+      .poll(async () => Math.abs((await atTarget()) + offsetPx), {
+        timeout: 5000,
+      })
+      .toBeLessThanOrEqual(4);
+    await page.waitForTimeout(1000);
+    expect(Math.abs((await atTarget()) + offsetPx)).toBeLessThanOrEqual(4);
+  };
+  await stays(600);
   // A native smooth scroll (how keyboard scrolling arrives) stays put too.
   await page.evaluate(() => scrollBy({ top: 300, behavior: "smooth" }));
-  await page.waitForTimeout(1500);
-  expect(Math.abs((await atTarget()) + 900)).toBeLessThanOrEqual(4);
+  await stays(900);
 });
+
+// Resolves once scrollY has not changed for 200 ms (or after 3 s).
+const scrollStopped = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = scrollY;
+        let still = 0;
+        const start = performance.now();
+        const tick = () => {
+          still = scrollY === last ? still + 1 : 0;
+          last = scrollY;
+          if (still >= 12 || performance.now() - start > 3000) done();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
 
 for (const reduced of [false, true]) {
   test(`every in-page link lands on the first click${reduced ? " (reduced motion)" : ""}`, async ({
@@ -120,6 +145,9 @@ for (const reduced of [false, true]) {
         if (Math.abs(last.top - last.expected) <= 4) break;
         await page.waitForTimeout(50);
       }
+      // Passing through the target is not landing: judge the position once scrolling stops.
+      await scrollStopped(page);
+      last = await offset(page, id);
       if (Math.abs(last.top - last.expected) > 4)
         misses.push(
           `"${link.text}" → #${id}: top ${Math.round(last.top)}, expected ${Math.round(last.expected)}`,

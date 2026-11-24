@@ -151,6 +151,21 @@ test.describe("GPU verdict per device", () => {
       .toMatch(/^(ok|weak)$/);
   });
 
+  test("reduced motion turned off mid-visit probes before the 3D can start", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => localStorage.getItem("llave.gl"))).toBe(
+      null,
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
+      .toMatch(/^(ok|weak)$/);
+  });
+
   test("a first visit probes after paint and stores the verdict", async ({
     page,
   }) => {
