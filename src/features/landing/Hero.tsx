@@ -36,7 +36,7 @@ export function Hero() {
         </nav>
       </header>
 
-      <p className="kicker">Para talleres de 1 a 10 mecánicos</p>
+      <p className="kicker">Para talleres mecánicos, pequeños y grandes</p>
       <h1 id="hero-title" className="h1">
         <span className="h1-line" data-line="1">
           ¿Ya está

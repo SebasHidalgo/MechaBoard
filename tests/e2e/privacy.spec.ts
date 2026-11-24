@@ -43,4 +43,7 @@ test("prices are labelled as launch estimates", async ({ page }) => {
     "Precios estimados de lanzamiento, se confirman con los talleres piloto",
   );
   await expect(pricing).not.toContainText("Todo incluido al lanzar");
+  await expect(
+    pricing.getByRole("link", { name: "¿Más de 10 mecánicos? Hablemos" }),
+  ).toHaveAttribute("href", "#demo");
 });

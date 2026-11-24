@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Be brief. Report bugs, security, privacy and missing tests; skip style and naming."
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: false
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Llave: software for Costa Rican auto repair shops (Next.js 16, React 19, Prisma 7 on Supabase).
+        Focus on bugs, security, privacy (Costa Rica's Ley 8968) and missing tests, not style.
+        - UI text is Costa Rican Spanish using "usted"; code, comments and docs are English.
+        - Money is integer céntimos, formatted only through src/lib/money.ts.
+        - Tests live only under tests/ (tests/unit for Vitest, tests/e2e for Playwright).
+        - Deliberate decisions, do not flag:
+          - ffmpeg-static's install script is skipped (CI would download ~70 MB per run); tools/brake-capture/loop.mjs fetches the binary on demand.
+          - Dev routes (/dev, /design) are gated at request time in src/proxy.ts, never on Vercel production.
+          - Touch devices get no 3D: the live 3D story is desktop only (fine pointer, hover, ≥1024 px); phones and tablets get stills and a video loop.
+          - The pilot form drops only honeypot submissions silently; the rate limit refuses visibly; every drop is logged without personal data.

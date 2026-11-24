@@ -56,7 +56,14 @@ export function Pricing() {
         </Button>
         <p className="max-w-136 text-[1.0625rem] text-ink-muted">
           Ser taller piloto no lo compromete a un plan: las condiciones del
-          piloto se conversan con cada taller.
+          piloto se conversan con cada taller.{" "}
+          <a
+            href="#demo"
+            className="font-bold text-ink underline underline-offset-3"
+          >
+            ¿Más de 10 mecánicos? Hablemos
+          </a>
+          .
         </p>
       </div>
       <div className="wrap included">
