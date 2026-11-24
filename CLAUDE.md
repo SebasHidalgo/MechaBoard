@@ -17,3 +17,13 @@
 - All UI follows `docs/design-system.md` and uses tokens only (`src/app/globals.css`); no raw colours or numeric z-index (`tests/unit/tokens.test.ts` enforces it).
 - App screens use `.surface-app`, `text-app-*`, ≥ 44 px targets and `numeric` figures; money only through `src/lib/money.ts`.
 - New screens pass an impeccable review and are checked at 1440 px and 390 px.
+
+## Working speed
+
+- While working, run only the tests related to the change; run the full local suite (`pnpm e2e`) once, at the end.
+- No local Docker CI-mode runs unless GitHub CI fails.
+- No design-review rounds unless the prompt asks for them: build with the design skills, then look at the screenshots yourself.
+- After pushing, check CI once with `gh`; if it is still running, give the URL and finish. The next prompt starts by checking it.
+- Reports stay short: what changed, what is left, defects. The Spanish verification is 10 lines at most.
+- Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
+- CI: pushes run the fast e2e set; WebKit, the scroll-jump detector, the overlap matrix and visual snapshots run on PRs to `main` and manual dispatch (`E2E_FULL=1`).
