@@ -1,34 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { requestPilot } from "@/app/(marketing)/actions";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
+import {
+  HONEYPOT,
+  SUCCESS,
+  fieldErrors,
+  pilotSchema,
+  type FieldErrors,
+} from "@/lib/pilot";
+import type { PilotState } from "@/server/modules/pilot/submit";
 import { useScrub } from "./useScrub";
-
-// At least one non-space character.
-const HAS_TEXT = String.raw`.*\S.*`;
-
-const MESSAGES: Record<string, string> = {
-  nombre: "Escriba su nombre.",
-  taller: "Escriba el nombre de su taller.",
-  whatsapp: "Escriba los 8 dígitos de su celular, con o sin guion.",
-  mecanicos: "Elija cuántos mecánicos trabajan en su taller.",
-};
-// Fixed lines in Costa Rica start with 2 or 4; they have no WhatsApp.
-const LANDLINE = /^(\(?\+?506\)?[ -]?)?[24]\d{3}[ -]?\d{4}$/;
-const LANDLINE_MSG =
-  "Ese número es fijo. El piloto se coordina por WhatsApp, así que necesitamos un celular: 8 dígitos que empiezan con 5, 6, 7 u 8.";
-const messageFor = (el: HTMLInputElement) =>
-  el.name === "whatsapp" && LANDLINE.test(el.value.trim())
-    ? LANDLINE_MSG
-    : MESSAGES[el.name];
 
 function Err({
   name,
   errors,
 }: {
-  name: string;
-  errors: Record<string, string>;
+  name: keyof FieldErrors;
+  errors: FieldErrors;
 }) {
   if (!errors[name]) return null;
   return (
@@ -38,28 +35,47 @@ function Err({
   );
 }
 
+const NOTICE: Partial<Record<PilotState["status"], string>> = {
+  limited:
+    "Ya recibimos varias solicitudes desde esta conexión. Intente de nuevo dentro de una hora.",
+  error:
+    "No pudimos enviar su solicitud. Intente de nuevo en unos minutos; sus datos siguen en el formulario.",
+};
+
 export function Demo() {
-  const [sent, setSent] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const invalid = (name: string) =>
+  const [state, action, pending] = useActionState<PilotState, FormData>(
+    requestPilot,
+    { status: "idle" },
+  );
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const invalid = (name: keyof FieldErrors) =>
     errors[name]
       ? { "aria-invalid": true, "aria-describedby": `err-${name}` }
       : {};
   const panel = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLInputElement>(null);
-  const shown = useRef(false);
-  // Focus follows the swap: to the notice, then back to the first field.
+  const started = useRef<HTMLInputElement>(null);
+  const sent = state.status === "ok";
+
+  // Fill time starts when the page is ready, not when the server rendered it.
   useEffect(() => {
-    if (sent !== null) {
-      shown.current = true;
-      panel.current?.focus();
-    } else if (shown.current) first.current?.focus();
+    if (started.current) started.current.value = String(Date.now());
+  }, []);
+  // The server has the last word on each field.
+  const [seen, setSeen] = useState(state);
+  if (seen !== state) {
+    setSeen(state);
+    if (state.status === "invalid") setErrors(state.errors);
+  }
+  useEffect(() => {
+    if (sent) panel.current?.focus();
   }, [sent]);
   // The answer to the hero's question opens up as it arrives.
   const ref = useScrub<HTMLElement>(
     (el, p) => el.style.setProperty("--d", Math.min(1, p * 1.6).toFixed(4)),
     { start: "top bottom", end: "center center" },
   );
+
+  const notice = NOTICE[state.status];
 
   return (
     <section ref={ref} id="demo" className="demo" aria-labelledby="demo-title">
@@ -73,122 +89,148 @@ export function Demo() {
             quiere probarlo con los carros de su taller y decirnos qué le falta,
             déjenos sus datos.
           </p>
-          {sent !== null && (
+          {sent ? (
             <div ref={panel} tabIndex={-1} className="done" role="status">
-              <p className="h3">Este formulario aún no está conectado.</p>
-              <p className="mt-2">
-                {sent ? `Gracias, ${sent}. ` : ""}Sus datos no se enviaron ni se
-                guardaron en ningún lado.
-              </p>
-              <Button
-                type="button"
-                variant="ink"
-                className="mt-4"
-                onClick={() => setSent(null)}
-              >
-                Volver al formulario
-              </Button>
+              <p className="h3">{SUCCESS}</p>
             </div>
-          )}
-          {/* Kept mounted so going back keeps what was typed. */}
-          <form
-            hidden={sent !== null}
-            className="form"
-            noValidate
-            onInputCapture={(e) => {
-              const t = e.target as HTMLInputElement;
-              if (errors[t.name] && t.checkValidity())
-                setErrors((prev) => {
-                  const next = { ...prev };
-                  delete next[t.name];
-                  return next;
-                });
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              // Inline errors for every field at once; focus goes to the first.
-              const form = e.currentTarget;
-              const bad: Record<string, string> = {};
-              for (const el of form.querySelectorAll<HTMLInputElement>(
-                "input, select",
-              ))
-                if (!el.checkValidity()) bad[el.name] = messageFor(el);
-              setErrors(bad);
-              const firstBad = form.querySelector<HTMLElement>(":invalid");
-              if (firstBad) {
-                firstBad.focus();
-                return;
-              }
-              const f = new FormData(form);
-              setSent(
-                String(f.get("nombre") ?? "")
-                  .trim()
-                  .split(/\s+/)[0],
-              );
-            }}
-          >
-            <label>
-              <span>Su nombre</span>
+          ) : (
+            <form
+              // Without JavaScript the browser posts to the action; data never goes in the URL.
+              action={action}
+              className="form"
+              noValidate
+              onInputCapture={(e) => {
+                const t = e.target as HTMLInputElement;
+                const name = t.name as keyof FieldErrors;
+                if (!errors[name]) return;
+                const r = pilotSchema.safeParse(
+                  Object.fromEntries(new FormData(t.form!)),
+                );
+                if (r.success || !fieldErrors(r.error)[name])
+                  setErrors((prev) => {
+                    const next = { ...prev };
+                    delete next[name];
+                    return next;
+                  });
+              }}
+              onSubmit={(e) => {
+                // Same rules as the server: every error at once, focus on the first.
+                const form = e.currentTarget;
+                const r = pilotSchema.safeParse(
+                  Object.fromEntries(new FormData(form)),
+                );
+                // Sent by hand: a <form action> would clear the fields even when the server refuses.
+                e.preventDefault();
+                if (r.success) {
+                  setErrors({});
+                  const data = new FormData(form);
+                  startTransition(() => action(data));
+                  return;
+                }
+                const bad = fieldErrors(r.error);
+                setErrors(bad);
+                form
+                  .querySelector<HTMLElement>(`[name="${Object.keys(bad)[0]}"]`)
+                  ?.focus();
+              }}
+            >
               <input
-                ref={first}
-                name="nombre"
-                autoComplete="name"
-                required
-                pattern={HAS_TEXT}
-                {...invalid("nombre")}
-              />
-              <Err name="nombre" errors={errors} />
-            </label>
-            <label>
-              <span>Nombre del taller</span>
-              <input
-                name="taller"
-                autoComplete="organization"
-                required
-                pattern={HAS_TEXT}
-                {...invalid("taller")}
-              />
-              <Err name="taller" errors={errors} />
-            </label>
-            <label>
-              <span>
-                WhatsApp <small className="font-normal">(8 dígitos)</small>
-              </span>
-              <input
-                name="whatsapp"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                pattern="(\(?\+?506\)?[ \-]?)?[5-8][0-9]{3}[ \-]?[0-9]{4}"
-                required
-                {...invalid("whatsapp")}
-              />
-              <Err name="whatsapp" errors={errors} />
-            </label>
-            <label>
-              <span>Mecánicos en el taller</span>
-              <select
-                name="mecanicos"
+                ref={started}
+                type="hidden"
+                name="inicio"
                 defaultValue=""
-                required
-                {...invalid("mecanicos")}
-              >
-                <option value="" disabled>
-                  Elija una opción
-                </option>
-                <option value="1-2">1 a 2</option>
-                <option value="3-5">3 a 5</option>
-                <option value="6-10">6 a 10</option>
-              </select>
-              <Err name="mecanicos" errors={errors} />
-            </label>
-            <Button type="submit" variant="ink" size="lg">
-              Quiero ser taller piloto
-            </Button>
-            <p className="text-[0.9375rem] text-ink-muted sm:col-span-2">
-              Aún no está conectado: por ahora no envía ni guarda datos.
-            </p>
-          </form>
+              />
+              <div className="hp" aria-hidden="true">
+                <label>
+                  Sitio web
+                  <input
+                    name={HONEYPOT}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    defaultValue=""
+                  />
+                </label>
+              </div>
+              <label>
+                <span>Su nombre</span>
+                <input
+                  name="nombre"
+                  autoComplete="name"
+                  maxLength={80}
+                  required
+                  {...invalid("nombre")}
+                />
+                <Err name="nombre" errors={errors} />
+              </label>
+              <label>
+                <span>Nombre del taller</span>
+                <input
+                  name="taller"
+                  autoComplete="organization"
+                  maxLength={120}
+                  required
+                  {...invalid("taller")}
+                />
+                <Err name="taller" errors={errors} />
+              </label>
+              <label>
+                <span>
+                  WhatsApp <small className="font-normal">(8 dígitos)</small>
+                </span>
+                <input
+                  name="whatsapp"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  {...invalid("whatsapp")}
+                />
+                <Err name="whatsapp" errors={errors} />
+              </label>
+              <label>
+                <span>Mecánicos en el taller</span>
+                <select
+                  name="mecanicos"
+                  defaultValue=""
+                  required
+                  {...invalid("mecanicos")}
+                >
+                  <option value="" disabled>
+                    Elija una opción
+                  </option>
+                  <option value="1-2">1 a 2</option>
+                  <option value="3-5">3 a 5</option>
+                  <option value="6-10">6 a 10</option>
+                </select>
+                <Err name="mecanicos" errors={errors} />
+              </label>
+              <div className="form-full grid gap-1">
+                <label className="consent">
+                  <input
+                    type="checkbox"
+                    name="consentimiento"
+                    value="si"
+                    required
+                    {...invalid("consentimiento")}
+                  />
+                  <span>
+                    Acepto que {brand.name} use estos datos solo para
+                    contactarme sobre el programa piloto, según el{" "}
+                    <a href="/privacidad">aviso de privacidad</a>.
+                  </span>
+                </label>
+                <Err name="consentimiento" errors={errors} />
+              </div>
+              {notice && (
+                <p className="err form-full" role="alert">
+                  {notice}
+                </p>
+              )}
+              <Button type="submit" variant="ink" size="lg" disabled={pending}>
+                {pending ? "Enviando…" : "Quiero ser taller piloto"}
+              </Button>
+            </form>
+          )}
         </div>
       </div>
     </section>

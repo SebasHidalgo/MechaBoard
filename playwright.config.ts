@@ -5,7 +5,8 @@ const baseURL = `http://localhost:${port}`;
 // CI also starts the build without the dev-route flag, to prove the 404.
 const offPort = port + 1;
 if (process.env.CI) process.env.DEV_OFF_URL = `http://localhost:${offPort}`;
-const testEnv = { NEXT_PUBLIC_BRAKE_TEST: "1" };
+// PILOT_FAKE: the pilot form's database and Resend are replaced at the server boundary.
+const testEnv = { NEXT_PUBLIC_BRAKE_TEST: "1", PILOT_FAKE: "1" };
 // CI pushes run the fast set; locally, PRs and manual runs get everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
 const HEAVY = /(story-overlap|visual)\.spec/;
@@ -56,7 +57,8 @@ export default defineConfig({
         : `pnpm dev --port ${port}`,
       url: baseURL,
       env: { ...testEnv, ENABLE_DEV_ROUTES: "1" },
-      reuseExistingServer: !process.env.CI,
+      // Never reuse: a server started without PILOT_FAKE would write real rows.
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     ...(process.env.CI

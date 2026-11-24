@@ -1826,6 +1826,41 @@
       color: var(--color-ink);
       font-size: 1.0625rem;
     }
+    /* Consent: the whole row is the 44 px target. */
+    .form .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      min-height: 2.75rem;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .form .consent input {
+      flex: none;
+      width: 1.5rem;
+      min-height: 0;
+      height: 1.5rem;
+      margin-top: 0.1rem;
+      padding: 0;
+      accent-color: var(--color-ink);
+    }
+    .form .consent a {
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .form-full,
+    .form .consent {
+      grid-column: 1 / -1;
+    }
+    /* Bots fill it; people never see or reach it. */
+    .hp {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     @media (min-width: 640px) {
       .form {
         grid-template-columns: 1fr 1fr;

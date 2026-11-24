@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from "vitest";
+import { HONEYPOT, PRIVACY, pilotSchema } from "@/lib/pilot";
+import {
+  submitPilot,
+  type PilotDeps,
+  type PilotRecord,
+} from "@/server/modules/pilot/submit";
+
+// Ñ sample data only: never real people.
+const T0 = 1_800_000_000_000;
+const valid = {
+  nombre: "  Ñandú Muñoz ",
+  taller: "Taller Ñ Sample",
+  whatsapp: "+506 8123-4567",
+  mecanicos: "3-5",
+  consentimiento: "si",
+  inicio: String(T0 - 10_000),
+  [HONEYPOT]: "",
+};
+
+function deps(over: Partial<PilotDeps> = {}) {
+  const saved: PilotRecord[] = [];
+  const d: PilotDeps = {
+    now: () => T0,
+    countSince: vi.fn(async () => 0),
+    save: vi.fn(async (r) => void saved.push(r)),
+    notify: vi.fn(async () => {}),
+    logError: vi.fn(),
+    ...over,
+  };
+  return { d, saved };
+}
+
+describe("pilot schema", () => {
+  it("trims names and normalises the WhatsApp number", () => {
+    const r = pilotSchema.parse(valid);
+    expect(r.nombre).toBe("Ñandú Muñoz");
+    expect(r.whatsapp).toBe("8123-4567");
+  });
+  it.each(["81234567", "8123 4567", "(506) 6123-4567", "50681234567"])(
+    "accepts %s",
+    (w) =>
+      expect(pilotSchema.safeParse({ ...valid, whatsapp: w }).success).toBe(
+        true,
+      ),
+  );
+  it("explains that a landline has no WhatsApp", () => {
+    const r = pilotSchema.safeParse({ ...valid, whatsapp: "2222-3333" });
+    expect(r.error?.issues[0].message).toMatch(/fijo/);
+  });
+  it.each(["   ", ""])("rejects a blank name %j", (nombre) => {
+    expect(pilotSchema.safeParse({ ...valid, nombre }).success).toBe(false);
+  });
+  it("rejects an unknown mechanics range", () => {
+    expect(pilotSchema.safeParse({ ...valid, mecanicos: "99" }).success).toBe(
+      false,
+    );
+  });
+  it("cannot be sent without consent", () => {
+    const r = pilotSchema.safeParse({ ...valid, consentimiento: undefined });
+    expect(r.error?.issues[0].path).toEqual(["consentimiento"]);
+  });
+});
+
+describe("submitPilot", () => {
+  it("saves with the consent time and notice version, then emails", async () => {
+    const { d, saved } = deps();
+    expect(await submitPilot(valid, "h1", d)).toEqual({ status: "ok" });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      nombre: "Ñandú Muñoz",
+      whatsapp: "8123-4567",
+      consentAt: new Date(T0),
+      privacyVersion: PRIVACY.version,
+      ipHash: "h1",
+    });
+    expect(saved[0]).not.toHaveProperty("consentimiento");
+    expect(d.notify).toHaveBeenCalledOnce();
+  });
+
+  it("a filled honeypot looks like success but saves nothing", async () => {
+    const { d, saved } = deps();
+    const r = await submitPilot(
+      { ...valid, [HONEYPOT]: "http://spam" },
+      "h1",
+      d,
+    );
+    expect(r).toEqual({ status: "ok" });
+    expect(saved).toHaveLength(0);
+    expect(d.notify).not.toHaveBeenCalled();
+  });
+
+  it("a form sent faster than a person can fill it saves nothing", async () => {
+    const { d, saved } = deps();
+    await submitPilot({ ...valid, inicio: String(T0 - 500) }, "h1", d);
+    await submitPilot({ ...valid, inicio: "" }, "h1", d);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("allows 5 requests per hour per IP hash, then refuses", async () => {
+    const { d } = deps({ countSince: vi.fn(async () => 5) });
+    expect(await submitPilot(valid, "h1", d)).toEqual({ status: "limited" });
+    expect(d.save).not.toHaveBeenCalled();
+    expect(d.countSince).toHaveBeenCalledWith("h1", new Date(T0 - 3_600_000));
+    const four = deps({ countSince: vi.fn(async () => 4) });
+    expect(await submitPilot(valid, "h1", four.d)).toEqual({ status: "ok" });
+  });
+
+  it("returns field errors and saves nothing when invalid", async () => {
+    const { d } = deps();
+    const r = await submitPilot({ ...valid, whatsapp: "123" }, "h1", d);
+    expect(r.status).toBe("invalid");
+    expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it("a failed email keeps the request and logs no personal data", async () => {
+    const { d, saved } = deps({
+      notify: vi.fn(async () => {
+        throw new Error("Ñandú Muñoz 8123-4567");
+      }),
+    });
+    expect(await submitPilot(valid, "h1", d)).toEqual({ status: "ok" });
+    expect(saved).toHaveLength(1);
+    expect(d.logError).toHaveBeenCalledWith("pilot.notify_failed", "Error");
+    expect(JSON.stringify(vi.mocked(d.logError).mock.calls)).not.toMatch(
+      /Ñandú|8123/,
+    );
+  });
+
+  it("a failed save is an error the person sees", async () => {
+    const { d } = deps({
+      save: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+    });
+    expect(await submitPilot(valid, "h1", d)).toEqual({ status: "error" });
+    expect(d.notify).not.toHaveBeenCalled();
+  });
+});
