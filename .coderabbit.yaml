@@ -10,7 +10,8 @@ reviews:
   collapse_walkthrough: true
   auto_review:
     enabled: true
-    drafts: false
+    # Each phase opens a draft PR on its first push; every push must be reviewed.
+    drafts: true
   finishing_touches:
     docstrings:
       enabled: false
