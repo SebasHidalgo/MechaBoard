@@ -144,6 +144,8 @@
     var(--color-ink) 0 14px,
     var(--color-accent) 14px 28px
   );
+  /* One period of the 45° stripes: tiles at this size repeat without a seam. */
+  --pattern-hazard-size: calc(28px * sqrt(2));
 }
 
 /* shadcn/ui variables, mapped onto the tokens above */
@@ -242,7 +244,7 @@
 
 @utility hazard {
   background: var(--pattern-hazard);
-  background-size: 40px 40px;
+  background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
 }
 @utility numeric {
   font-variant-numeric: tabular-nums;

@@ -144,7 +144,7 @@
       width: 2.25rem;
       height: 0.6rem;
       background: var(--pattern-hazard);
-      background-size: 40px 40px;
+      background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
     }
     .h1 {
       display: flex;
@@ -196,6 +196,8 @@
       inset: auto 0 0;
       height: 1.5rem;
       background: var(--pattern-hazard);
+      /* One-period tile: no seam however far it slides. */
+      background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
       background-position: calc(var(--h) * 600px) 0;
       border-top: 3px solid var(--color-border-strong);
     }
@@ -264,7 +266,7 @@
       inset: auto 0 0;
       height: 0.75rem;
       background: var(--pattern-hazard);
-      background-size: 40px 40px;
+      background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
       background-position: calc(var(--story-p) * -1200px) 0;
     }
     .canvas {
@@ -886,7 +888,7 @@
       border: 3px solid var(--color-border-strong);
       border-radius: var(--radius-control);
       background: var(--pattern-hazard);
-      background-size: 40px 40px;
+      background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
       opacity: clamp(0, (0.7 - var(--card-t)) * 12, 1);
     }
     .flip .flip-a {
@@ -1139,7 +1141,10 @@
         --cards: var(--story-cards-h, 19rem);
         --tag-w: 6rem;
         --tag-x: -6.25rem;
-        --tag-y: 0.25rem;
+        /* Bottom of the label column, clear of the chapter word at the top. */
+        --tag-y: calc(
+          100svh - var(--z-top) - var(--z-bot) - var(--cards) - 3.2rem - 2.9rem
+        );
       }
       /* Cards hang from the step indicator; a short card leaves room at the bottom, not in between. */
       .card {

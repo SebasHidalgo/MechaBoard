@@ -19,6 +19,7 @@ async function toProgress(page: Page, p: number) {
 }
 
 test("chapter stills stand in until the 3D is ready", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.addInitScript(() => {
     window.__brakeTest = { live: true };
   });
@@ -41,16 +42,42 @@ test("chapter stills stand in until the 3D is ready", async ({ page }) => {
     "false",
   );
   release();
+  // Software WebGL (CI) needs seconds for the first frame.
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const s = document.querySelector<HTMLElement>("[data-brake-scene]");
-        return !!s?.dataset.settled;
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const s = document.querySelector<HTMLElement>("[data-brake-scene]");
+          return !!s?.dataset.settled;
+        }),
+      { timeout: 30_000, message: "3D scene never settled" },
     )
     .toBe(true);
   await expect(page.locator(`${live} [data-story-still]`)).toHaveCount(1);
   await expect(page.locator(`${live} [data-story-still="0"]`)).toBeHidden();
+});
+
+test("screen readers get every chapter while the 3D story runs", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__brakeTest = { live: true };
+  });
+  await page.goto("/");
+  const still = page.locator('[data-brake-story="still"]');
+  for (const title of [
+    "Recibido",
+    "Diagnóstico",
+    "Cotización",
+    "En reparación",
+    "Entrega",
+    "Vuelve",
+  ])
+    await expect(
+      still.getByRole("heading", { name: title, exact: true }),
+    ).toHaveCount(1);
+  // Its links are out of the tab order; the visible story keeps the real ones.
+  await expect(still.getByRole("link")).toHaveCount(0);
 });
 
 test.describe("GPU verdict per device", () => {

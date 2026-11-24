@@ -251,7 +251,8 @@ export function BrakeStory({
       <section
         aria-label={label}
         data-brake-story="still"
-        className={`hidden motion-reduce:block [[data-gl=weak]_&]:block ${className}`}
+        // With the live story it stays readable to screen readers (every chapter); its links stay out of the tab order.
+        className={`sr-only motion-reduce:not-sr-only [&_:is(a,button)]:invisible motion-reduce:[&_:is(a,button)]:visible [[data-gl=weak]_&]:not-sr-only [[data-gl=weak]_&]:[&_:is(a,button)]:visible ${className}`}
       >
         <ol className={stillsClassName}>
           {timeline.chapters.map((c, i) => (

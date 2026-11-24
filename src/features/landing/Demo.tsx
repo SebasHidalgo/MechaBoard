@@ -15,7 +15,7 @@ const MESSAGES: Record<string, string> = {
   mecanicos: "Elija cuántos mecánicos trabajan en su taller.",
 };
 // Fixed lines in Costa Rica start with 2 or 4; they have no WhatsApp.
-const LANDLINE = /^(\+?506[ -]?)?[24]\d{3}[ -]?\d{4}$/;
+const LANDLINE = /^(\(?\+?506\)?[ -]?)?[24]\d{3}[ -]?\d{4}$/;
 const LANDLINE_MSG =
   "Ese número es fijo. El piloto se coordina por WhatsApp, así que necesitamos un celular: 8 dígitos que empiezan con 5, 6, 7 u 8.";
 const messageFor = (el: HTMLInputElement) =>
@@ -159,7 +159,7 @@ export function Demo() {
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                pattern="(\+?506[ \-]?)?[5-8][0-9]{3}[ \-]?[0-9]{4}"
+                pattern="(\(?\+?506\)?[ \-]?)?[5-8][0-9]{3}[ \-]?[0-9]{4}"
                 required
                 {...invalid("whatsapp")}
               />

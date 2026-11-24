@@ -31,7 +31,7 @@ export function PlateBadge({
       {size !== "sm" && (
         <span
           aria-hidden="true"
-          className="font-sans text-[max(0.6875rem,0.19em)] font-bold tracking-[0.22em] text-ink-muted uppercase"
+          className="pb-[0.14em] font-sans text-[max(0.6875rem,0.19em)] font-bold tracking-[0.22em] text-ink-muted uppercase"
         >
           Costa Rica
         </span>

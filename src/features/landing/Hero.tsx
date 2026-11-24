@@ -56,6 +56,15 @@ export function Hero() {
             WhatsApp, el cliente recibe cada paso: fotos, cotización para
             aprobar, aviso de listo y recordatorio para volver.
           </p>
+          {/* Phones get the sticky bar once past the hero; desktop acts here. */}
+          <Button
+            asChild
+            variant="ink"
+            size="lg"
+            className="mt-6 max-md:hidden"
+          >
+            <a href="#demo">Quiero ser taller piloto</a>
+          </Button>
         </div>
         <div className="hero-plate">
           <PlateBadge plate={order.plate} size="lg" />
@@ -79,6 +88,8 @@ export function Hero() {
         width={1400}
         height={1400}
         decoding="async"
+        // The largest paint on phones: fetch it with the page, not after.
+        fetchPriority="high"
         className="hero-peek"
       />
       <div className="tape" aria-hidden="true" />

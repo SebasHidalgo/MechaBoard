@@ -499,7 +499,7 @@ const cards = [
     <h2 className="h">En reparación</h2>
     <div className="flip" aria-live="off">
       <span className="flip-a">En reparación</span>
-      <span className="flip-b">Listo</span>
+      <span className="flip-b">Pasó a Listo</span>
     </div>
     <p className="mt-3 font-semibold" style={beat(0.74)}>
       {brand.name} le prepara el aviso a {order.customerFirst} al mover la

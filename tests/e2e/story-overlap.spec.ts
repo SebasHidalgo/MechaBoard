@@ -57,6 +57,8 @@ async function overlapsAt(page: Page, p: number) {
       for (const n of document.querySelectorAll<HTMLElement>(sel)) {
         const cs = getComputedStyle(n);
         if (cs.visibility === "hidden" || cs.display === "none") continue;
+        // The screen-reader copy of the story is clipped to 1 px; it covers nothing.
+        if (n.closest('[data-brake-story="still"]')) continue;
         // Faded-out layers do not cover anything.
         let o = 1;
         for (let e: HTMLElement | null = n; e; e = e.parentElement)
