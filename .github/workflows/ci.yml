@@ -12,6 +12,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      ENABLE_DEV_ROUTES: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -9,7 +9,14 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL, trace: "retain-on-failure" },
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    // Use the real GPU locally; CI falls back to software WebGL.
+    launchOptions: process.env.CI
+      ? {}
+      : { args: ["--use-angle=gl", "--enable-gpu"] },
+  },
   projects: [
     {
       name: "desktop-chromium",
@@ -28,6 +35,7 @@ export default defineConfig({
       ? `pnpm start --port ${port}`
       : `pnpm dev --port ${port}`,
     url: baseURL,
+    env: { ENABLE_DEV_ROUTES: "1" },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
