@@ -64,7 +64,7 @@ export function Demo() {
           Ya está.
         </h2>
         <div className="lc-demo-grid">
-          <p className="lc-sub max-w-[30rem]">
+          <p className="lc-sub max-w-120">
             {brand.name} se está construyendo junto con talleres piloto. Si
             quiere probarlo con los carros de su taller y decirnos qué le falta,
             déjenos sus datos.

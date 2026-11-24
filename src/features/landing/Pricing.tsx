@@ -58,7 +58,7 @@ export function Pricing() {
         <a href="#demo" className="lc-btn lc-btn-lg">
           Quiero ser taller piloto
         </a>
-        <p className="max-w-[34rem] text-[1.0625rem] text-ink-muted">
+        <p className="max-w-136 text-[1.0625rem] text-ink-muted">
           Ser taller piloto no lo compromete a un plan: las condiciones del
           piloto se conversan con cada taller.
         </p>

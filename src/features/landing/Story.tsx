@@ -249,7 +249,7 @@ function Bubble({ m }: { m: Msg }) {
           alt=""
           width={240}
           height={150}
-          className="mb-2 aspect-[16/10] w-full rounded object-cover"
+          className="mb-2 aspect-16/10 w-full rounded object-cover"
         />
       )}
       <p>{m.text}</p>
@@ -333,7 +333,7 @@ const cards = [
         alt="Pastilla de freno gastada, casi sin material"
         width={240}
         height={180}
-        className="aspect-[4/3] w-full rounded-sm object-cover ring-2 ring-border-strong"
+        className="aspect-4/3 w-full rounded-sm object-cover ring-2 ring-border-strong"
       />
       <div>
         <p className="lc-big">10 %</p>
