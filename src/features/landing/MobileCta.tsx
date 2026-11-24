@@ -4,14 +4,14 @@ import { useEffect, useRef } from "react";
 
 const CONTROLS = "a[href], button, input, select, textarea, [role='button']";
 
-// One-handed CTA on phones: after the hero, never over another control, the plans or the form.
+// One-handed CTA on phones: after the hero, never over another control, the story, the plans or the form.
 export function MobileCta() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
     const hero = document.querySelector(".lc-hero");
-    // The plans carry their own CTA; one per screen is enough.
-    const zonesEls = ["#demo", "#precios"]
+    // The plans carry their own CTA; the pinned story ends on one and needs the whole screen.
+    const zonesEls = ["#demo", "#precios", '[data-brake-story="live"]']
       .map((q) => document.querySelector(q))
       .filter((n): n is Element => !!n);
     if (!el || !hero) return;

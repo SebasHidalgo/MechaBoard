@@ -128,6 +128,7 @@
 
   /* ---- z-index layers ---- */
   --z-index-base: 0;
+  --z-index-raised: 1;
   --z-index-label: 3;
   --z-index-overlay: 6;
   --z-index-card: 7;

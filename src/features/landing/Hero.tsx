@@ -61,12 +61,25 @@ export function Hero() {
           <p className="mt-2 text-[0.9375rem] font-semibold">
             {order.id} · {shop.name}
             <br />
-            <span className="font-normal text-ink-muted">
+            <span className="font-normal text-ink-muted pointer-coarse:hidden">
               Baje y siga la orden de principio a fin.
+            </span>
+            <span className="font-normal text-ink-muted pointer-fine:hidden">
+              Deslice hacia arriba: el freno se desarma con la orden.
             </span>
           </p>
         </div>
       </div>
+      {/* Phones: the brake peeks over the edge, the story's first frame waiting below. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/models/brake/poster.webp"
+        alt=""
+        width={1400}
+        height={1400}
+        decoding="async"
+        className="lc-hero-peek"
+      />
       <div className="lc-tape" aria-hidden="true" />
     </section>
   );

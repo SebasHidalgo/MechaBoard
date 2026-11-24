@@ -264,6 +264,30 @@
     background-position: calc(var(--h) * 600px) 0;
     border-top: 3px solid var(--color-border-strong);
   }
+  .lc-hero-peek {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .lc-hero-peek {
+      position: absolute;
+      right: -16vw;
+      bottom: -30vw;
+      display: block;
+      width: 82vw;
+      height: auto;
+      pointer-events: none;
+      user-select: none;
+      translate: 0 calc(var(--h) * 12vw);
+    }
+    .lc-hero-plate {
+      position: relative;
+      z-index: var(--z-index-raised);
+      max-width: 13.5rem;
+    }
+    .lc-tape {
+      z-index: var(--z-index-raised);
+    }
+  }
   @media (min-width: 768px) {
     .lc-hero-foot {
       grid-template-columns: 1fr auto;
@@ -659,21 +683,33 @@
     background: var(--color-danger);
     box-shadow: 0 0 0 2px var(--color-danger);
   }
+  /* The text sits at (--tag-x, --tag-y) of the canvas, beside the model; a line runs to the part. */
+  .lc-tag {
+    --dx: calc(var(--tag-x) + var(--tag-w) - var(--ax, 0px));
+    --dy: calc(var(--tag-y) + 0.9rem - var(--ay, 0px));
+  }
+  .lc-tag-line {
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: hypot(var(--dx), var(--dy));
+    height: 2px;
+    background: var(--color-ink);
+    transform-origin: 0 50%;
+    rotate: atan2(var(--dy), var(--dx));
+  }
   .lc-tag-text {
     position: absolute;
-    top: -15px;
-    left: 18px;
+    top: calc(var(--tag-y) - var(--ay, 0px));
+    left: calc(var(--tag-x) - var(--ax, 0px));
+    width: var(--tag-w);
     padding: 0.3rem 0.55rem;
     border-radius: var(--radius-chip);
     background: var(--color-ink);
     color: var(--color-surface-raised);
     font-size: 0.875rem;
     font-weight: 700;
-    white-space: nowrap;
-  }
-  .lc-tag[data-side="left"] .lc-tag-text {
-    left: auto;
-    right: 18px;
+    line-height: 1.2;
   }
 
   /* owner cards */
@@ -1095,6 +1131,208 @@
       bottom: 1.6rem;
       translate: -50% 0;
       font-size: min(calc(var(--fit) * 1vw), 21svh);
+    }
+  }
+
+  /* ---- step indicator and first-time cue ---- */
+  .lc-progress {
+    position: absolute;
+    z-index: var(--z-index-overlay);
+    display: grid;
+    gap: 0.4rem;
+    height: 2rem;
+  }
+  .lc-progress-text {
+    position: relative;
+    height: 1.2rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.2rem;
+  }
+  .lc-step,
+  .lc-cue {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+  .lc-progress:not([data-cue="off"]) .lc-step,
+  .lc-progress[data-cue="off"] .lc-cue {
+    opacity: 0;
+  }
+  /* A fingertip travelling up its track: the swipe that drives the story. */
+  .lc-cue-finger {
+    position: relative;
+    width: 0.95rem;
+    height: 1.2rem;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-bezel);
+  }
+  .lc-cue-finger::after {
+    content: "";
+    position: absolute;
+    top: 55%;
+    left: 50%;
+    width: 0.35rem;
+    height: 0.35rem;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: var(--color-ink);
+    animation: lc-swipe 1.5s var(--ease-standard) infinite;
+  }
+  @keyframes lc-swipe {
+    0% {
+      top: 60%;
+      opacity: 0;
+    }
+    25% {
+      opacity: 1;
+    }
+    75% {
+      top: 8%;
+      opacity: 1;
+    }
+    100% {
+      top: 8%;
+      opacity: 0;
+    }
+  }
+  @media (pointer: fine), (prefers-reduced-motion: reduce) {
+    .lc-cue-finger::after {
+      top: 15%;
+      animation: none;
+    }
+  }
+  .lc-segs {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    height: 0.4rem;
+  }
+  .lc-seg {
+    overflow: hidden;
+    background: var(--color-border-subtle);
+  }
+  .lc-seg > i {
+    display: block;
+    height: 100%;
+    background: var(--color-ink);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  /* ---- zones: the model never shares space with a card, note, label or the step indicator ---- */
+  @media (max-width: 1023px) {
+    .lc-story {
+      --z-top: 13.75rem;
+      --z-bot: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      --cards: var(--story-cards-h, 19rem);
+      --tag-w: 6rem;
+      --tag-x: -6.25rem;
+      --tag-y: 0.25rem;
+    }
+    /* Cards hang from the step indicator; a short card leaves room at the bottom, not in between. */
+    .lc-card {
+      inset: calc(100% - var(--z-bot) - var(--cards)) 0.75rem auto;
+    }
+    .lc-progress {
+      right: 0.75rem;
+      bottom: calc(var(--z-bot) + var(--cards) + 0.6rem);
+      left: 0.75rem;
+    }
+    .lc-canvas {
+      inset: var(--z-top) 0.5rem calc(var(--z-bot) + var(--cards) + 3.2rem)
+        6.75rem;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .lc-card,
+    .lc-progress {
+      right: auto;
+      left: var(--gut);
+      width: 30rem;
+    }
+  }
+  /* Short phones: tighter notes and cards so the model keeps a real share of the screen. */
+  @media (max-width: 767px) and (max-height: 760px) {
+    .lc-story {
+      --z-top: 13rem;
+    }
+    .lc-note-text {
+      -webkit-line-clamp: 2;
+    }
+    .lc-panel {
+      padding: 0.5rem 0.7rem 0.6rem;
+    }
+    .lc-card-head {
+      margin-bottom: 0.3rem;
+      padding-bottom: 0.3rem;
+    }
+    .lc-h {
+      font-size: 1.4rem;
+    }
+    .lc-lines li {
+      padding: 0;
+      font-size: 0.75rem;
+    }
+    .lc-total {
+      font-size: 1.1rem;
+    }
+    .lc-shots {
+      margin-top: 0.5rem;
+    }
+    .lc-shots li {
+      max-height: 2rem;
+    }
+  }
+  @media (max-width: 767px) and (max-height: 700px) {
+    .lc-story {
+      --z-top: 12.4rem;
+    }
+    .lc-note-text {
+      -webkit-line-clamp: 1;
+    }
+    .lc-big {
+      font-size: 1.6rem;
+    }
+    .lc-pay {
+      gap: 0.1rem 0.75rem;
+      margin-top: 0.3rem;
+    }
+    .lc-verify {
+      height: 2.25rem;
+      margin-top: 0.4rem;
+    }
+    .lc-sum {
+      padding-top: 0.15rem;
+      font-size: 0.75rem;
+    }
+    .lc-total {
+      margin-top: 0.15rem;
+      padding-top: 0.15rem;
+    }
+    .lc-panel :is(.mt-2, .mt-3, .mt-4) {
+      margin-top: 0.35rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .lc-story {
+      --card-w: min(25rem, 28vw);
+      --tag-w: 9rem;
+      /* Below the card column, left of the model. */
+      --tag-x: calc(-1 * var(--card-w));
+      --tag-y: calc(var(--story-cards-h, 22rem) + 3.75rem);
+    }
+    .lc-progress {
+      top: 9.9rem;
+      left: var(--gut);
+      width: var(--card-w);
+    }
+    .lc-card {
+      top: 12.5rem;
     }
   }
 

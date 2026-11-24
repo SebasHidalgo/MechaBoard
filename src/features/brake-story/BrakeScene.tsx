@@ -47,26 +47,33 @@ const tv2 = new THREE.Vector3();
 const target = new THREE.Vector3();
 const proj = new THREE.Vector3();
 
-// Test signal: parts with any sampled vertex outside the canvas.
-function clippedParts(r: Rig, cam: THREE.Camera) {
+// Test signals: parts with a sampled vertex outside the canvas, and the screen box of all visible parts (0..1, y down).
+function partsReport(r: Rig, cam: THREE.Camera) {
   const out: string[] = [];
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [name, o] of r.objs) {
     if (!o.visible) continue;
     let hit = false;
     o.traverse((c) => {
       const mesh = c as THREE.Mesh;
-      if (hit || !mesh.isMesh) return;
+      if (!mesh.isMesh) return;
       const pos = mesh.geometry.getAttribute("position");
       const step = Math.max(1, Math.floor(pos.count / 1500));
-      for (let i = 0; i < pos.count && !hit; i += step) {
+      for (let i = 0; i < pos.count; i += step) {
         proj.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
         proj.project(cam);
-        hit = Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1;
+        hit ||= Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1;
+        const x = (proj.x + 1) / 2;
+        const y = (1 - proj.y) / 2;
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x);
+        b[3] = Math.max(b[3], y);
       }
     });
     if (hit) out.push(name);
   }
-  return out.join(",");
+  return { clipped: out.join(","), box: b.map((v) => v.toFixed(4)).join(",") };
 }
 
 // The GLTF scene is cached across mounts: originals live in userData.
@@ -355,7 +362,9 @@ function Model(props: SceneProps) {
     if (test) {
       const box = gl.domElement.closest<HTMLElement>("[data-brake-scene]");
       if (mem.current.drawn === p && box) {
-        box.dataset.clipped = clippedParts(r, state.camera);
+        const rep = partsReport(r, state.camera);
+        box.dataset.clipped = rep.clipped;
+        box.dataset.partsBox = rep.box;
         box.dataset.settled = p.toFixed(4);
       } else invalidate();
       mem.current.drawn = p;

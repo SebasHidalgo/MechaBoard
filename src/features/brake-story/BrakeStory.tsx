@@ -141,6 +141,22 @@ export function BrakeStory({
     return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
   }, [reduced]);
 
+  // The tallest card sets --story-cards-h, so layouts can keep the model clear of every card.
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    const cardEls = [...el.querySelectorAll<HTMLElement>("[data-story-card]")];
+    const measure = () =>
+      el.style.setProperty(
+        "--story-cards-h",
+        `${Math.max(...cardEls.map((c) => c.offsetHeight))}px`,
+      );
+    measure();
+    const ro = new ResizeObserver(measure);
+    cardEls.forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => {
     const el = section.current;
     if (!el || reduced || weakGl()) return;

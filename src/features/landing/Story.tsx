@@ -276,14 +276,71 @@ function Bubble({ m }: { m: Msg }) {
 
 // ---- owner cards, one per chapter ----------------------------------------
 
-function Head({ n, time }: { n: number; time: string }) {
+// "15:40" → "3:40 p. m.": read as a time of day, never as a count.
+const clock = (hm: string) => {
+  const [h, m] = hm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`;
+};
+
+function Head({ time }: { time: string }) {
   return (
     <p className="lc-card-head">
       <span>Datos de ejemplo</span>
-      <span>
-        {String(n).padStart(2, "0")} / 06 · {time}
-      </span>
+      <span>{time}</span>
     </p>
+  );
+}
+
+// Step indicator and first-time cue share one slot under the model.
+function Progress() {
+  const root = useRef<HTMLDivElement>(null);
+  const step = useRef<HTMLSpanElement>(null);
+  const done = useRef(false);
+  useStoryProgress((p) => {
+    const el = root.current;
+    if (!el) return;
+    // The cue leaves at the first swipe into the story and never comes back.
+    if (!done.current && p > 0.012) {
+      done.current = true;
+      el.dataset.cue = "off";
+    }
+    const i = Math.max(
+      0,
+      CHAPTERS.findLastIndex((c) => p >= c.start),
+    );
+    if (el.dataset.step !== String(i)) {
+      el.dataset.step = String(i);
+      step.current!.textContent = `Paso ${i + 1} de ${CHAPTERS.length} · ${TITLES[CHAPTERS[i].id]}`;
+    }
+    [...el.querySelectorAll<HTMLElement>(".lc-seg > i")].forEach((s, k) => {
+      const c = CHAPTERS[k];
+      s.style.transform = `scaleX(${span(p, c.start, c.end).toFixed(4)})`;
+    });
+  });
+  return (
+    <div ref={root} className="lc-progress" data-step="0" aria-hidden="true">
+      <p className="lc-progress-text">
+        <span className="lc-cue">
+          <span className="lc-cue-finger" />
+          <span className="pointer-coarse:hidden">
+            Baje para desarmar el freno
+          </span>
+          <span className="pointer-fine:hidden">
+            Deslice hacia arriba para desarmar el freno
+          </span>
+        </span>
+        <span ref={step} className="lc-step">
+          Paso 1 de {CHAPTERS.length} · {TITLES[CHAPTERS[0].id]}
+        </span>
+      </p>
+      <div className="lc-segs">
+        {CHAPTERS.map((c) => (
+          <span key={c.id} className="lc-seg">
+            <i />
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -294,7 +351,7 @@ const beat = (a: number, k = 10) =>
 
 const cards = [
   <article key="llega" className="lc-panel">
-    <Head n={1} time="07:42" />
+    <Head time={clock("07:42")} />
     <h2 className="lc-h">Recibido</h2>
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
       <Plate>{order.plate}</Plate>
@@ -324,7 +381,7 @@ const cards = [
   </article>,
 
   <article key="diagnostico" className="lc-panel">
-    <Head n={2} time="08:05" />
+    <Head time={clock("08:05")} />
     <h2 className="lc-h">Diagnóstico</h2>
     <div className="mt-3 grid grid-cols-[7.5rem_1fr] gap-4 max-lg:grid-cols-[5.5rem_1fr]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -349,7 +406,7 @@ const cards = [
   </article>,
 
   <article key="cotizacion" className="lc-panel">
-    <Head n={3} time="08:20 → 08:31" />
+    <Head time={`${clock("08:20")} → ${clock("08:31")}`} />
     <h2 className="lc-h">Cotización</h2>
     <ul className="lc-lines">
       {quote.map((q, i) => (
@@ -411,7 +468,7 @@ const cards = [
   </article>,
 
   <article key="reparacion" className="lc-panel">
-    <Head n={4} time="08:31 → 15:40" />
+    <Head time={`${clock("08:31")} → ${clock("15:40")}`} />
     <h2 className="lc-h">En reparación</h2>
     <p className="mt-2 text-ink-muted max-lg:hidden">
       {t.count} trabajos aprobados. Pastillas nuevas, discos rectificados.
@@ -427,7 +484,7 @@ const cards = [
   </article>,
 
   <article key="entrega" className="lc-panel">
-    <Head n={5} time={payment.at} />
+    <Head time={clock(payment.at)} />
     <h2 className="lc-h">Entrega</h2>
     <p className="lc-big mt-2 tabular-nums">{colones(payment.amount)}</p>
     <dl className="lc-pay">
@@ -449,7 +506,7 @@ const cards = [
   </article>,
 
   <article key="vuelve" className="lc-panel">
-    <Head n={6} time="después" />
+    <Head time="Meses después" />
     <h2 className="lc-h">Vuelve</h2>
     <dl className="lc-pay">
       <dt>Próximo servicio</dt>
@@ -463,7 +520,7 @@ const cards = [
         <b className="lc-digit">{reminders.plateDigit}</b>
       </dd>
     </dl>
-    <a href="#demo" className="lc-btn mt-4 max-md:hidden">
+    <a href="#demo" className="lc-btn mt-4">
       Quiero ser taller piloto
     </a>
   </article>,
@@ -527,15 +584,16 @@ export function Story() {
             </a>
           </div>
           <Phone />
+          <Progress />
         </>
       }
       labels={
         <>
           <Tag part="pad_outer_worn" cls="lc-tag-pad">
-            Pastilla al 10 %
+            Pastilla al <span className="whitespace-nowrap">10 %</span>
           </Tag>
           <Tag part="pad_outer" cls="lc-tag-pad">
-            Pastilla al 10 %
+            Pastilla al <span className="whitespace-nowrap">10 %</span>
           </Tag>
           <Tag part="rotor" offset="0.02,-0.15,0.01" cls="lc-tag-rotor">
             Disco rectificado
@@ -564,6 +622,8 @@ function Tag({
       className={`lc-tag ${cls}`}
       aria-hidden="true"
     >
+      {/* The text sits beside the model, never on it; a leader line points at the part. */}
+      <span className="lc-tag-line" />
       <span className="lc-tag-dot" />
       <span className="lc-tag-text">{children}</span>
     </span>

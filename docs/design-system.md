@@ -129,7 +129,7 @@ App steps (fixed, never under 13 px), derived from the board, intake phone and q
 - Radii: `chip` 3 px, `control` 4 px, `panel` 8 px, `bezel` 16 px, `screen` 30 px, `device` 38 px. Nothing is pill-shaped except avatars.
 - Borders (`--border-*`): hair 1 px (dividers), control 2 px, panel 3 px, rule 4 px (section rules).
 - Elevation: flat. `shadow-hairline` (chat bubble), `shadow-lifted` (floating note, popover, toast), `shadow-device` (phone). Cards get borders, not shadows.
-- z-index (`z-*`): base 0, label 3, overlay 6, card 7, board 10, skip 11, sticky 40, popover 50, toast 60.
+- z-index (`z-*`): base 0, raised 1 (in-flow content over a decorative image), label 3, overlay 6, card 7, board 10, skip 11, sticky 40, popover 50, toast 60.
 
 ## Motion
 
