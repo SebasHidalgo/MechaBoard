@@ -1,32 +1,26 @@
-/* Direction C · Pizarra. One easing family: cubic in-out. */
+/* Direction C · Pizarra, marketing surface. Tokens only: src/app/globals.css. */
 @layer components {
   .lc {
-    --ease: cubic-bezier(0.65, 0, 0.35, 1);
-    --gut: clamp(1rem, 4vw, 3rem);
-    --hazard: repeating-linear-gradient(
-      -45deg,
-      var(--ink) 0 14px,
-      var(--yellow) 14px 28px
-    );
+    --gut: var(--spacing-gut);
     --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   .lc :where(a, button, input, select):focus-visible {
-    outline: 3px solid var(--ink);
+    outline: 3px solid var(--color-focus);
     outline-offset: 3px;
   }
   .lc-demo :where(a, button):focus-visible,
   .lc-footer a:focus-visible {
-    outline-color: var(--yellow);
+    outline-color: var(--color-focus-inverse);
   }
   .lc-wrap {
-    max-width: 90rem;
+    max-width: var(--container-page);
     margin-inline: auto;
     padding-inline: var(--gut);
   }
 
   /* ---- shared type ---- */
   .lc-wordmark {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 125%;
     font-size: 1.6rem;
@@ -49,11 +43,11 @@
     content: "";
     width: 0.9rem;
     height: 0.9rem;
-    background: var(--yellow);
-    border: 2px solid var(--ink);
+    background: var(--color-accent);
+    border: 2px solid var(--color-border-strong);
   }
   .lc-h2 {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 82%;
     font-size: clamp(2.4rem, 6vw, 5.5rem);
@@ -62,7 +56,7 @@
     text-wrap: balance;
   }
   .lc-h3 {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 800;
     font-stretch: 90%;
     font-size: clamp(1.4rem, 2.2vw, 2rem);
@@ -73,16 +67,16 @@
     margin-top: 1rem;
     font-size: clamp(1.0625rem, 1.3vw, 1.25rem);
     line-height: 1.4;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc p {
     text-wrap: pretty;
   }
   .lc-form ::placeholder {
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-muted {
-    color: #b9b7ad;
+    color: var(--color-ink-inverse-muted);
   }
 
   /* ---- buttons and links ---- */
@@ -92,17 +86,17 @@
     gap: 0.5rem;
     min-height: 3rem;
     padding: 0 1.25rem;
-    border-radius: 4px;
-    background: var(--ink);
-    color: var(--yellow);
+    border-radius: var(--radius-control);
+    background: var(--color-ink);
+    color: var(--color-accent);
     font-weight: 700;
     font-size: 1.0625rem;
     transition:
-      background-color 160ms var(--ease),
-      transform 160ms var(--ease);
+      background-color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-standard);
   }
   .lc-btn:hover {
-    background: #2e2d29;
+    background: var(--color-surface-inverse-hover);
   }
   .lc-btn:active {
     transform: translateY(1px);
@@ -135,14 +129,14 @@
     flex-direction: column;
     align-items: center;
     padding: 0.12em 0.32em 0.1em;
-    border: 3px solid var(--ink);
+    border: 3px solid var(--color-border-strong);
     border-radius: 0.14em;
-    background: var(--white);
-    color: var(--ink);
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
     box-shadow:
-      inset 0 0 0 2px var(--white),
-      inset 0 0 0 3.5px var(--ink);
-    font-family: var(--c-display);
+      inset 0 0 0 2px var(--color-surface-raised),
+      inset 0 0 0 3.5px var(--color-ink);
+    font-family: var(--font-display);
     line-height: 1;
     white-space: nowrap;
   }
@@ -158,12 +152,12 @@
     font-size: clamp(2.6rem, 5vw, 4rem);
   }
   .lc-plate-top {
-    font-family: var(--c-font);
+    font-family: var(--font-sans);
     font-size: max(0.6875rem, 0.19em);
     font-weight: 700;
     letter-spacing: 0.22em;
     text-transform: uppercase;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-plate[data-size="sm"] .lc-plate-top {
     display: none;
@@ -176,8 +170,8 @@
   .lc-plate-last {
     margin-left: 0.05em;
     padding: 0 0.06em;
-    background: var(--yellow);
-    box-shadow: 0 0 0 2px var(--ink);
+    background: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-ink);
   }
 
   /* ---- hero ---- */
@@ -191,7 +185,7 @@
     min-height: 100svh;
     padding: 0 var(--gut) 4.5rem;
     overflow: hidden;
-    background: var(--paper);
+    background: var(--color-surface);
   }
   .lc-top {
     display: flex;
@@ -211,14 +205,14 @@
     content: "";
     width: 2.25rem;
     height: 0.6rem;
-    background: var(--hazard);
+    background: var(--pattern-hazard);
     background-size: 40px 40px;
   }
   .lc-h1 {
     display: flex;
     flex-direction: column;
     margin-top: 0.15em;
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: clamp(3rem, 12.4vw, 13.5rem);
     line-height: 0.86;
@@ -252,7 +246,7 @@
     padding-top: 2rem;
   }
   .lc-lead {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 700;
     font-stretch: 95%;
     font-size: clamp(1.4rem, 2.3vw, 2.1rem);
@@ -263,9 +257,9 @@
     position: absolute;
     inset: auto 0 0;
     height: 1.5rem;
-    background: var(--hazard);
+    background: var(--pattern-hazard);
     background-position: calc(var(--h) * 600px) 0;
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--color-border-strong);
   }
   @media (min-width: 768px) {
     .lc-hero-foot {
@@ -279,10 +273,10 @@
 
   /* ---- story stage ---- */
   .lc-story {
-    background: var(--floor);
+    background: var(--color-surface-sunken);
   }
   .lc-floor {
-    background-color: var(--floor);
+    background-color: var(--color-surface-sunken);
     background-image: var(--grain);
   }
   .lc-word {
@@ -290,7 +284,7 @@
     left: 50%;
     top: 54%;
     translate: -50% -50%;
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: min(calc(var(--fit) * 1vw), 34svh);
     line-height: 0.8;
@@ -299,15 +293,15 @@
     white-space: nowrap;
     color: color-mix(
       in oklab,
-      var(--yellow),
-      var(--heat) calc(var(--story-glow) * 90%)
+      var(--color-accent),
+      var(--color-heat) calc(var(--story-glow) * 90%)
     );
   }
   .lc-bay {
     position: absolute;
     inset: auto 0 0;
     height: 0.75rem;
-    background: var(--hazard);
+    background: var(--pattern-hazard);
     background-size: 40px 40px;
     background-position: calc(var(--story-p) * -1200px) 0;
   }
@@ -320,9 +314,9 @@
   .lc-board {
     position: absolute;
     inset: 0 0 auto;
-    z-index: 10;
-    background: var(--white);
-    border-bottom: 3px solid var(--ink);
+    z-index: var(--z-index-board);
+    background: var(--color-surface-raised);
+    border-bottom: 3px solid var(--color-border-strong);
   }
   .lc-board-head {
     display: flex;
@@ -330,12 +324,12 @@
     justify-content: space-between;
     height: 2.75rem;
     padding-inline: var(--gut);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--color-border-subtle);
     font-size: 0.8125rem;
     font-weight: 600;
   }
   .lc-board-head b {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 110%;
   }
@@ -357,15 +351,15 @@
     display: flex;
     flex-direction: column;
     width: var(--col);
-    border-right: 1px solid var(--line);
+    border-right: 1px solid var(--color-border-subtle);
   }
   .lc-col:first-child {
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--color-border-subtle);
   }
   .lc-col-head {
     height: 2rem;
     padding: 0.35rem 0.6rem 0;
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 800;
     font-stretch: 82%;
     font-size: 1rem;
@@ -380,18 +374,18 @@
   }
   .lc-chip {
     padding: 0.05rem 0.35rem;
-    border: 2px solid var(--ink);
-    border-radius: 3px;
-    background: var(--white);
-    font-family: var(--c-display);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-chip);
+    background: var(--color-surface-raised);
+    font-family: var(--font-display);
     font-weight: 800;
     font-stretch: 70%;
     font-size: 0.95rem;
   }
   .lc-chip[data-late] {
-    background: var(--red);
-    border-color: var(--red);
-    color: var(--white);
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    color: var(--color-surface-raised);
   }
   .lc-window {
     position: absolute;
@@ -399,7 +393,7 @@
     left: 50%;
     width: var(--col);
     translate: -50% 0;
-    border: 4px solid var(--yellow);
+    border: 4px solid var(--color-accent);
     border-block-width: 0;
     pointer-events: none;
   }
@@ -407,14 +401,14 @@
     content: "";
     position: absolute;
     inset: 2rem 0 0;
-    background: var(--white);
+    background: var(--color-surface-raised);
   }
   .lc-window[data-step="3"] {
-    border-image: var(--hazard) 8;
+    border-image: var(--pattern-hazard) 8;
     border-image-width: 0 6px;
   }
   .lc-window[data-step="4"] {
-    border-color: var(--green);
+    border-color: var(--color-success);
   }
   .lc-gone {
     position: absolute;
@@ -433,13 +427,13 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.3rem 0.4rem;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: var(--yellow);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
   }
   .lc-window[data-step="4"] .lc-ot {
-    background: var(--green);
-    color: var(--white);
+    background: var(--color-success);
+    color: var(--color-surface-raised);
   }
   .lc-ot-meta {
     display: flex;
@@ -474,32 +468,32 @@
     flex: 1;
     min-height: 0;
     padding: 0.55rem;
-    border-radius: 2.4rem;
-    background: var(--ink);
-    box-shadow: 0 30px 50px -30px rgb(0 0 0 / 0.5);
+    border-radius: var(--radius-device);
+    background: var(--color-ink);
+    box-shadow: var(--shadow-device);
   }
   .lc-phone-screen {
     display: flex;
     flex-direction: column;
     height: 100%;
     overflow: hidden;
-    border-radius: 1.9rem;
-    background: var(--chat);
+    border-radius: var(--radius-screen);
+    background: var(--color-surface-chat);
   }
   .lc-chat-head {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     padding: 1.5rem 0.9rem 0.7rem;
-    border-bottom: 1px solid var(--line);
-    background: var(--white);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-raised);
     font-size: 0.9375rem;
     line-height: 1.2;
   }
   .lc-chat-head small {
     display: block;
     font-size: 0.75rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-avatar {
     display: grid;
@@ -508,9 +502,9 @@
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 50%;
-    background: var(--ink);
-    color: var(--yellow);
-    font-family: var(--c-display);
+    background: var(--color-ink);
+    color: var(--color-accent);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: 0.8rem;
   }
@@ -532,26 +526,26 @@
     max-width: 88%;
     padding: 0.5rem 0.65rem 0.3rem;
     border-radius: 0.2rem 0.7rem 0.7rem 0.7rem;
-    background: var(--white);
+    background: var(--color-surface-raised);
     font-size: 0.875rem;
     line-height: 1.3;
-    box-shadow: 0 1px 0 rgb(0 0 0 / 0.1);
+    box-shadow: var(--shadow-hairline);
   }
   .lc-bubble[data-me] {
     align-self: flex-end;
     border-radius: 0.7rem 0.2rem 0.7rem 0.7rem;
-    background: var(--out);
+    background: var(--color-surface-chat-out);
   }
   .lc-time {
     display: block;
     margin-top: 0.15rem;
     text-align: right;
     font-size: 0.6875rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-ticks {
     margin-left: 0.25rem;
-    color: #1a5fb4;
+    color: var(--color-ink-receipt);
     letter-spacing: -0.2em;
   }
   .lc-approve {
@@ -562,7 +556,7 @@
     align-items: center;
     gap: 0.45rem;
     padding: 0.25rem 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--color-border-subtle);
     font-size: 0.8125rem;
   }
   .lc-box {
@@ -570,44 +564,44 @@
     flex: none;
     width: 1rem;
     height: 1rem;
-    border: 2px solid var(--ink);
-    border-radius: 3px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-chip);
   }
   .lc-box[data-on]::after {
     content: "";
     position: absolute;
     inset: 1px;
-    background: var(--green);
+    background: var(--color-success);
     opacity: clamp(0, (var(--story-p) - var(--at)) * 150, 1);
   }
   .lc-notes {
     position: absolute;
     inset: 8.65rem 0.75rem auto;
-    z-index: 6;
+    z-index: var(--z-index-overlay);
     height: 5.5rem;
   }
   .lc-note {
     position: absolute;
     inset: 0 0 auto;
     padding: 0.45rem 0.7rem 0.5rem;
-    border: 2px solid var(--ink);
+    border: 2px solid var(--color-border-strong);
     border-radius: 0.6rem;
-    background: var(--white);
-    box-shadow: 0 10px 20px -14px rgb(0 0 0 / 0.5);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-lifted);
     visibility: hidden;
   }
   .lc-note[data-me] {
-    background: var(--out);
+    background: var(--color-surface-chat-out);
   }
   .lc-note-head {
     display: flex;
     justify-content: space-between;
     gap: 0.5rem;
     font-size: 0.75rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-note-head b {
-    color: var(--ink);
+    color: var(--color-ink);
   }
   .lc-note-text {
     display: -webkit-box;
@@ -623,7 +617,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 3;
+    z-index: var(--z-index-label);
     transform: translate(var(--ax, -999px), var(--ay, -999px));
     pointer-events: none;
   }
@@ -649,19 +643,19 @@
     width: 16px;
     height: 16px;
     translate: -50% -50%;
-    border: 3px solid var(--white);
+    border: 3px solid var(--color-surface-raised);
     border-radius: 50%;
-    background: var(--red);
-    box-shadow: 0 0 0 2px var(--red);
+    background: var(--color-danger);
+    box-shadow: 0 0 0 2px var(--color-danger);
   }
   .lc-tag-text {
     position: absolute;
     top: -15px;
     left: 18px;
     padding: 0.3rem 0.55rem;
-    border-radius: 3px;
-    background: var(--ink);
-    color: var(--white);
+    border-radius: var(--radius-chip);
+    background: var(--color-ink);
+    color: var(--color-surface-raised);
     font-size: 0.875rem;
     font-weight: 700;
     white-space: nowrap;
@@ -675,37 +669,37 @@
   .lc-card {
     position: absolute;
     inset: auto 0.75rem 5.25rem;
-    z-index: 7;
+    z-index: var(--z-index-card);
     opacity: var(--card-in);
     transform: translateY(calc((1 - var(--card-in)) * 1.25rem));
   }
   .lc-panel {
     padding: 0.7rem 0.85rem 0.85rem;
-    border: 3px solid var(--ink);
-    border-radius: 0.5rem;
-    background: var(--white);
+    border: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-raised);
   }
   .lc-card-head {
     margin-bottom: 0.45rem;
     padding-bottom: 0.4rem;
-    border-bottom: 2px solid var(--ink);
-    color: var(--ink2);
+    border-bottom: 2px solid var(--color-border-strong);
+    color: var(--color-ink-muted);
   }
   .lc-card-head span:first-child {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    color: var(--ink);
+    color: var(--color-ink);
   }
   .lc-card-head span:first-child::before {
     content: "";
     width: 0.7rem;
     height: 0.7rem;
-    background: var(--yellow);
-    border: 2px solid var(--ink);
+    background: var(--color-accent);
+    border: 2px solid var(--color-border-strong);
   }
   .lc-h {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 88%;
     font-size: clamp(1.6rem, 2.8vw, 2.6rem);
@@ -713,7 +707,7 @@
     letter-spacing: -0.02em;
   }
   .lc-big {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 78%;
     font-size: clamp(2rem, 3.4vw, 3.25rem);
@@ -731,12 +725,12 @@
     place-items: center;
     aspect-ratio: 1;
     max-height: 3.25rem;
-    border: 2px solid var(--ink);
-    border-radius: 3px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-chip);
     background: color-mix(
       in oklab,
-      var(--yellow) calc(var(--f) * 100%),
-      var(--white)
+      var(--color-accent) calc(var(--f) * 100%),
+      var(--color-surface-raised)
     );
     font-size: 0.8125rem;
     font-weight: 700;
@@ -747,16 +741,16 @@
     gap: 0.75rem;
     margin-top: 0.6rem;
     font-size: 0.8125rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-sign svg {
     width: 8.5rem;
     height: 2rem;
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 2px solid var(--color-border-strong);
   }
   .lc-sign path {
     fill: none;
-    stroke: var(--ink);
+    stroke: var(--color-ink);
     stroke-width: 2.5;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -768,14 +762,14 @@
   .lc-gauge {
     height: 0.8rem;
     margin-top: 0.4rem;
-    border: 2px solid var(--ink);
-    background: var(--white);
+    border: 2px solid var(--color-border-strong);
+    background: var(--color-surface-raised);
   }
   .lc-gauge span {
     display: block;
     height: 100%;
     width: calc(100% - 90% * clamp(0, var(--card-t) * 3, 1));
-    background: var(--red);
+    background: var(--color-danger);
   }
   .lc-lines {
     margin-top: 0.5rem;
@@ -786,7 +780,7 @@
     gap: 0.6rem;
     align-items: baseline;
     padding: 0.3rem 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--color-border-subtle);
     font-size: 0.875rem;
   }
   .lc-line-name {
@@ -795,7 +789,7 @@
     text-overflow: ellipsis;
   }
   .lc-lines li[data-off] {
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-ok {
     font-size: 0.6875rem;
@@ -803,7 +797,7 @@
     letter-spacing: 0.05em;
     text-align: right;
     text-transform: uppercase;
-    color: var(--green);
+    color: var(--color-success);
   }
   .lc-ok {
     opacity: clamp(0, (var(--card-t) - var(--at)) * 14, 1);
@@ -836,7 +830,7 @@
     position: absolute;
     top: 0;
     right: calc(var(--gut) - 0.75rem);
-    z-index: 11;
+    z-index: var(--z-index-skip);
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
@@ -853,11 +847,11 @@
     gap: 0.5rem;
     margin-top: 0.75rem;
     padding: 0.75rem;
-    border-radius: 0.5rem;
-    background: var(--chat);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-chat);
   }
   .lc-lines li[data-off] .lc-ok {
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-sum,
   .lc-total {
@@ -872,8 +866,8 @@
   .lc-total {
     margin-top: 0.3rem;
     padding-top: 0.3rem;
-    border-top: 3px solid var(--ink);
-    font-family: var(--c-display);
+    border-top: 3px solid var(--color-border-strong);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: 1.5rem;
   }
@@ -888,23 +882,36 @@
     display: flex;
     align-items: center;
     padding: 0 1rem;
-    border: 3px solid var(--ink);
-    border-radius: 4px;
-    font-family: var(--c-display);
+    border: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 85%;
     font-size: 2rem;
   }
-  .lc-flip-a {
-    border-left-width: 1.25rem !important;
-    border-image: var(--hazard) 14 !important;
-    border-image-width: 3px 3px 3px 1.25rem !important;
-    background: var(--white);
+  /* stripes behind, label on a solid plate: AA on the text */
+  .lc-flip::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--pattern-hazard);
+    background-size: 40px 40px;
+    opacity: clamp(0, (0.7 - var(--card-t)) * 12, 1);
+  }
+  .lc-flip .lc-flip-a {
+    inset: 0.5rem 0.5rem 0.5rem 1.5rem;
+    border-width: 2px;
+    border-radius: var(--radius-chip);
+    background: var(--color-state-reparacion);
+    color: var(--color-state-reparacion-ink);
+    line-height: 1;
     opacity: clamp(0, (0.7 - var(--card-t)) * 12, 1);
   }
   .lc-flip-b {
-    background: var(--green);
-    color: var(--white);
+    background: var(--color-success);
+    color: var(--color-surface-raised);
     opacity: clamp(0, (var(--card-t) - 0.7) * 12, 1);
   }
   .lc-pay {
@@ -915,7 +922,7 @@
   }
   .lc-pay dt {
     font-size: 0.875rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-pay dd {
     font-weight: 600;
@@ -932,26 +939,26 @@
     display: inline-flex;
     align-items: center;
     padding: 0 0.9rem;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .lc-verify-a {
-    border: 2px dashed var(--ink2);
-    color: var(--ink2);
+    border: 2px dashed var(--color-ink-muted);
+    color: var(--color-ink-muted);
     opacity: clamp(0, (0.5 - var(--card-t)) * 12, 1);
   }
   .lc-verify-b {
-    background: var(--green);
-    color: var(--white);
+    background: var(--color-success);
+    color: var(--color-surface-raised);
     rotate: -2deg;
     opacity: clamp(0, (var(--card-t) - 0.5) * 12, 1);
   }
   .lc-digit {
     padding: 0 0.3em;
-    border: 2px solid var(--ink);
-    background: var(--yellow);
+    border: 2px solid var(--color-border-strong);
+    background: var(--color-accent);
   }
 
   @media (max-width: 1023px) {
@@ -1035,7 +1042,7 @@
       top: 11rem;
       right: var(--gut);
       bottom: calc(21svh * 0.8 + 2.5rem);
-      z-index: 6;
+      z-index: var(--z-index-overlay);
       display: flex;
       flex-direction: column;
       width: min(19rem, 23vw);
@@ -1070,7 +1077,7 @@
   .lc-stills {
     display: grid;
     gap: 2rem;
-    max-width: 90rem;
+    max-width: var(--container-page);
     margin-inline: auto;
     padding: 3rem var(--gut);
   }
@@ -1082,9 +1089,9 @@
   .lc-stills img {
     aspect-ratio: 4 / 3;
     object-fit: cover;
-    border: 3px solid var(--ink);
-    border-radius: 0.5rem;
-    background: var(--white);
+    border: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-raised);
   }
   @media (min-width: 768px) {
     .lc-stills {
@@ -1100,13 +1107,13 @@
   /* ---- product ---- */
   .lc-product {
     --s: 0;
-    padding-block: clamp(4rem, 10vw, 8rem);
+    padding-block: var(--spacing-section);
   }
   .lc-devices {
     display: grid;
     gap: 2.5rem;
     align-items: end;
-    max-width: 90rem;
+    max-width: var(--container-page);
     margin: 3rem auto 0;
     padding-inline: var(--gut);
   }
@@ -1115,16 +1122,16 @@
   }
   .lc-laptop-screen {
     overflow-x: auto;
-    border: 0.7rem solid var(--ink);
+    border: 0.7rem solid var(--color-border-strong);
     border-bottom-width: 1rem;
     border-radius: 1rem 1rem 0 0;
-    background: var(--white);
+    background: var(--color-surface-raised);
   }
   .lc-laptop-base {
     height: 0.9rem;
     margin-inline: -3%;
     border-radius: 0 0 0.9rem 0.9rem;
-    background: #2b2a26;
+    background: var(--color-device);
   }
   .lc-app-bar {
     display: flex;
@@ -1132,11 +1139,11 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 0.6rem 0.9rem;
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 2px solid var(--color-border-strong);
     font-size: 0.875rem;
   }
   .lc-app-bar b {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 110%;
     font-size: 1rem;
@@ -1148,9 +1155,9 @@
   }
   .lc-kanban-head {
     padding: 0.6rem 0.75rem;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    background: var(--paper);
+    border-right: 1px solid var(--color-border-subtle);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
     font-weight: 700;
     font-size: 0.875rem;
   }
@@ -1162,7 +1169,7 @@
     background: repeating-linear-gradient(
       90deg,
       transparent 0 calc(20% - 1px),
-      var(--line) calc(20% - 1px) 20%
+      var(--color-border-subtle) calc(20% - 1px) 20%
     );
   }
   .lc-kcard {
@@ -1182,33 +1189,37 @@
     width: calc(20% - 1rem);
     height: 2.85rem;
     padding: 0.3rem 0.5rem;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: var(--white);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
     font-size: 0.75rem;
     line-height: 1.2;
   }
   .lc-kcard[data-us] {
-    background: var(--yellow);
+    background: var(--color-accent);
   }
   .lc-kcard[data-late] {
     border-color: color-mix(
       in oklab,
-      var(--red) calc(var(--le) * 100%),
-      var(--ink)
+      var(--color-danger) calc(var(--le) * 100%),
+      var(--color-ink)
     );
     background: color-mix(
       in oklab,
-      var(--red) calc(var(--le) * 100%),
-      var(--white)
+      var(--color-danger) calc(var(--le) * 100%),
+      var(--color-surface-raised)
     );
-    color: color-mix(in oklab, var(--white) calc(var(--le) * 100%), var(--ink));
+    color: color-mix(
+      in oklab,
+      var(--color-surface-raised) calc(var(--le) * 100%),
+      var(--color-ink)
+    );
   }
   .lc-klate {
     opacity: var(--le);
   }
   .lc-kplate {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 800;
     font-stretch: 70%;
     font-size: 1.05rem;
@@ -1226,15 +1237,15 @@
     justify-self: center;
     width: min(19rem, 100%);
     padding: 0.55rem;
-    border-radius: 2.4rem;
-    background: var(--ink);
+    border-radius: var(--radius-device);
+    background: var(--color-ink);
   }
   .lc-dphone-screen {
     position: relative;
     aspect-ratio: 9 / 18.5;
     overflow: hidden;
-    border-radius: 1.9rem;
-    background: var(--white);
+    border-radius: var(--radius-screen);
+    background: var(--color-surface-raised);
     padding-top: 1rem;
   }
   .lc-slots {
@@ -1248,21 +1259,25 @@
     display: grid;
     place-items: center;
     aspect-ratio: 4 / 3;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
     background: color-mix(
       in oklab,
-      var(--ink) calc(var(--f) * 100%),
-      var(--paper)
+      var(--color-ink) calc(var(--f) * 100%),
+      var(--color-surface)
     );
-    color: color-mix(in oklab, var(--yellow) calc(var(--f) * 100%), var(--ink));
+    color: color-mix(
+      in oklab,
+      var(--color-accent) calc(var(--f) * 100%),
+      var(--color-ink)
+    );
     font-weight: 800;
   }
   .lc-field {
     margin-top: 0.3rem;
     padding: 0.5rem 0.7rem;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
     font-weight: 700;
     font-size: 1.0625rem;
   }
@@ -1282,9 +1297,9 @@
     display: grid;
     place-items: center;
     min-height: 3.25rem;
-    border: 2px solid var(--ink);
-    border-radius: 0.5rem;
-    background: var(--yellow);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-accent);
     font-weight: 800;
     text-align: center;
   }
@@ -1295,7 +1310,7 @@
   }
   .lc-facts li {
     padding-top: 0.9rem;
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--color-border-strong);
     font-size: 1.0625rem;
     line-height: 1.4;
   }
@@ -1353,14 +1368,14 @@
 
   /* ---- Costa Rica: safety yellow ---- */
   .lc-cr {
-    padding-block: clamp(4rem, 10vw, 8rem);
-    background: var(--yellow);
+    padding-block: var(--spacing-section);
+    background: var(--color-accent);
   }
   .lc-cr .lc-sub {
-    color: var(--ink);
+    color: var(--color-ink);
   }
   .lc-cr .lc-eyebrow::before {
-    background: var(--ink);
+    background: var(--color-ink);
   }
   .lc-bays {
     margin-top: 3rem;
@@ -1369,10 +1384,10 @@
     display: grid;
     gap: 1.25rem;
     padding-block: 2rem;
-    border-top: 4px solid var(--ink);
+    border-top: 4px solid var(--color-border-strong);
   }
   .lc-bay-n {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 60%;
     font-size: 4rem;
@@ -1380,15 +1395,15 @@
   }
   .lc-bay-demo {
     padding: 1.25rem;
-    border: 3px solid var(--ink);
-    border-radius: 0.5rem;
-    background: var(--white);
+    border: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-raised);
   }
   .lc-ref {
     display: flex;
     flex-wrap: wrap;
     gap: 0.05em 0.3em;
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 800;
     font-stretch: 70%;
     font-size: clamp(1.7rem, 3vw, 2.6rem);
@@ -1399,9 +1414,9 @@
     align-items: center;
     min-height: 2rem;
     padding: 0 0.7rem;
-    border-radius: 3px;
-    background: var(--green);
-    color: var(--white);
+    border-radius: var(--radius-chip);
+    background: var(--color-success);
+    color: var(--color-surface-raised);
     font-size: 0.875rem;
     font-weight: 800;
     letter-spacing: 0.06em;
@@ -1417,13 +1432,13 @@
   .lc-iva th,
   .lc-iva td {
     padding: 0.45rem 0.5rem 0.45rem 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--color-border-subtle);
     text-align: left;
     vertical-align: baseline;
   }
   .lc-iva thead th {
     font-size: 0.8125rem;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-iva :is(td, th):not(:first-child) {
     text-align: right;
@@ -1431,14 +1446,14 @@
   }
   .lc-iva tfoot :is(th, td) {
     padding-top: 0.6rem;
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--color-border-strong);
     border-bottom: 0;
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: 1.25rem;
   }
   .lc-iva tr[data-off] td {
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-iva tr[data-off] td:not(:first-child) {
     text-decoration: line-through;
@@ -1446,25 +1461,25 @@
   .lc-later {
     margin-left: 0.5rem;
     padding: 0 0.35rem;
-    border: 1.5px solid var(--ink2);
-    border-radius: 3px;
+    border: 1.5px solid var(--color-ink-muted);
+    border-radius: var(--radius-chip);
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
   .lc-iva tfoot .lc-was :is(th, td) {
-    font-family: var(--c-font);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-iva tfoot tr + tr :is(th, td) {
     border-top: 0;
     padding-top: 0.2rem;
   }
   .lc-month {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 85%;
     font-size: clamp(2.2rem, 4vw, 3.25rem);
@@ -1473,7 +1488,7 @@
   .lc-month small {
     display: block;
     margin-bottom: 0.25rem;
-    font-family: var(--c-font);
+    font-family: var(--font-sans);
     font-size: 0.875rem;
     font-weight: 600;
   }
@@ -1485,21 +1500,21 @@
   }
   .lc-digits button {
     min-height: 2.75rem;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: var(--white);
-    font-family: var(--c-display);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+    font-family: var(--font-display);
     font-weight: 800;
     font-size: 1.125rem;
     cursor: pointer;
-    transition: background-color 160ms var(--ease);
+    transition: background-color var(--duration-fast) var(--ease-standard);
   }
   .lc-digits button:hover {
-    background: var(--paper);
+    background: var(--color-surface);
   }
   .lc-digits button[aria-pressed="true"] {
-    background: var(--ink);
-    color: var(--yellow);
+    background: var(--color-ink);
+    color: var(--color-accent);
   }
   @media (min-width: 640px) {
     .lc-digits {
@@ -1515,7 +1530,7 @@
 
   /* ---- pricing ---- */
   .lc-pricing {
-    padding-block: clamp(4rem, 10vw, 8rem);
+    padding-block: var(--spacing-section);
   }
   .lc-plans {
     display: grid;
@@ -1526,10 +1541,10 @@
     flex-direction: column;
     gap: 0.85rem;
     padding-block: 1.5rem 2rem;
-    border-top: 4px solid var(--ink);
+    border-top: 4px solid var(--color-border-strong);
   }
   .lc-plan-name {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 85%;
     font-size: 2rem;
@@ -1546,15 +1561,15 @@
     height: 2.75rem;
   }
   .lc-stalls span {
-    border: 2px solid var(--line);
+    border: 2px solid var(--color-border-subtle);
     border-top: 0;
   }
   .lc-stalls span[data-on] {
-    border-color: var(--ink);
-    background: var(--yellow);
+    border-color: var(--color-ink);
+    background: var(--color-accent);
   }
   .lc-plan-price {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-stretch: 78%;
     font-size: clamp(2.6rem, 4vw, 3.6rem);
@@ -1563,10 +1578,10 @@
   .lc-plan-price small {
     display: block;
     margin-top: 0.2rem;
-    font-family: var(--c-font);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 500;
-    color: var(--ink2);
+    color: var(--color-ink-muted);
   }
   .lc-plan .lc-btn {
     margin-top: auto;
@@ -1577,7 +1592,7 @@
     }
     .lc-plan {
       padding-inline: 1.5rem;
-      border-left: 1px solid var(--line);
+      border-left: 1px solid var(--color-border-subtle);
     }
     .lc-plan:first-child {
       padding-left: 0;
@@ -1598,42 +1613,42 @@
   .lc-included li {
     position: relative;
     padding: 0.55rem 0 0.55rem 1.75rem;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--color-border-subtle);
     break-inside: avoid;
     font-size: 1.0625rem;
   }
   .lc-included li::before {
     content: "";
     position: absolute;
-    left: 0.1rem;
-    top: 0.85rem;
-    width: 0.95rem;
-    height: 0.5rem;
-    border-left: 3px solid var(--ink);
-    border-bottom: 3px solid var(--ink);
-    rotate: -45deg;
+    left: 0;
+    top: 0.72rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: var(--color-ink);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8.5l4 4L14 4' fill='none' stroke='black' stroke-width='3' stroke-linecap='square'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
 
   /* ---- final CTA: the answer ---- */
   .lc-demo {
     --d: 0;
-    padding-block: clamp(4rem, 10vw, 8rem);
+    padding-block: var(--spacing-section);
     overflow: hidden;
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--color-ink);
+    color: var(--color-surface);
   }
   .lc-answer {
-    font-family: var(--c-display);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: clamp(4.5rem, 16vw, 16rem);
     font-stretch: calc(50% + 68% * var(--d));
     line-height: 0.82;
     letter-spacing: -0.04em;
     white-space: nowrap;
-    color: var(--yellow);
+    color: var(--color-accent);
   }
   .lc-demo .lc-sub {
-    color: var(--paper);
+    color: var(--color-surface);
   }
   .lc-demo-grid {
     display: grid;
@@ -1643,15 +1658,15 @@
   .lc-form,
   .lc-done {
     padding: 1.5rem;
-    border-radius: 0.5rem;
-    background: var(--paper);
-    color: var(--ink);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+    color: var(--color-ink);
   }
   .lc-form {
     display: grid;
     gap: 1rem;
     border-top: 0.9rem solid transparent;
-    border-image: var(--hazard) 14;
+    border-image: var(--pattern-hazard) 14;
     border-image-width: 0.9rem 0 0 0;
   }
   .lc-form label {
@@ -1663,10 +1678,10 @@
   .lc-form :is(input, select) {
     min-height: 3rem;
     padding: 0 0.8rem;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: var(--white);
-    color: var(--ink);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
     font-size: 1.0625rem;
   }
   @media (min-width: 640px) {
@@ -1685,26 +1700,26 @@
   }
   .lc-footer {
     padding-block: 3rem;
-    border-top: 1px solid #33322e;
-    background: var(--ink);
-    color: var(--paper);
+    border-top: 1px solid var(--color-border-inverse);
+    background: var(--color-ink);
+    color: var(--color-surface);
   }
   .lc-bar {
     position: fixed;
     inset: auto 0 0;
-    z-index: 40;
+    z-index: var(--z-index-sticky);
     padding: 0.5rem var(--gut) calc(0.5rem + env(safe-area-inset-bottom, 0px));
-    border-top: 3px solid var(--ink);
-    background: var(--paper);
+    border-top: 3px solid var(--color-border-strong);
+    background: var(--color-surface);
     transform: translateY(0);
-    transition: transform 240ms var(--ease);
+    transition: transform var(--duration-base) var(--ease-standard);
   }
   .lc-bar[data-shown="false"] {
     transform: translateY(110%);
     visibility: hidden;
     transition:
-      transform 240ms var(--ease),
-      visibility 0s 240ms;
+      transform var(--duration-base) var(--ease-standard),
+      visibility 0s var(--duration-base);
   }
   .lc-bar .lc-btn {
     width: 100%;

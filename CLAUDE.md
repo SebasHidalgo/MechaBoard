@@ -11,3 +11,9 @@
 - Commits: prefix with the phase (e.g. `F0:`), max 3 lines, no AI attribution of any kind.
 - Visual work: verify in a real browser at 1440 px and 390 px and look at the screenshots before calling it done.
 - Checks before done: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`.
+
+## Design
+
+- All UI follows `docs/design-system.md` and uses tokens only (`src/app/globals.css`); no raw colours or numeric z-index (`tests/unit/tokens.test.ts` enforces it).
+- App screens use `.surface-app`, `text-app-*`, ≥ 44 px targets and `numeric` figures; money only through `src/lib/money.ts`.
+- New screens pass an impeccable review and are checked at 1440 px and 390 px.

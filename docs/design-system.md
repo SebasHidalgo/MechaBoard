@@ -1,0 +1,210 @@
+# Llave design system
+
+Direction C · Pizarra. A daylight shop floor told from the customer's question, "¿Ya está mi carro?". Paper and floor neutrals, ink black, safety yellow, signal red and green, hazard stripes, Costa Rican plates, the order board and a WhatsApp thread.
+
+Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`). Tokens: `src/app/globals.css`. TS mirror for three.js: `src/lib/tokens.ts`.
+
+## Principles
+
+1. **The shop is the interface.** Everything we draw exists in a real taller: plates, the whiteboard, tape on the floor, the yellow of safety paint, a phone with WhatsApp. No abstract decoration.
+2. **Ink on paper, readable in the sun.** Near-black ink on warm paper; contrast far above AA by default. Colour is a signal, never a mood.
+3. **Yellow means "look here", red means "late", green means "done".** One meaning each, everywhere.
+4. **Square, heavy, honest.** 2–4 px ink borders, 3–8 px radii, no blur, no glass. Shadows only on physical objects (a phone, a note card).
+5. **Numbers are the product.** Money, kilometres, times and plates use tabular figures and never wrap.
+6. **Motion explains state change.** It is scroll-driven and reversible; nothing moves on its own to decorate.
+
+## Tokens
+
+All tokens live in one `@theme static` block in `src/app/globals.css` and generate Tailwind utilities (`bg-surface`, `text-ink-muted`, `border-border-strong`, `z-board`, `ease-standard`, `rounded-panel`, `text-app-body`, `p-app-md`, `min-h-tap`…). In plain CSS use `var(--color-…)`.
+
+`tests/unit/tokens.test.ts` fails if any `.css/.ts/.tsx` under `src/` (outside the token file and the allowlisted three.js files) contains a raw hex colour (including Tailwind arbitrary `bg-[#fff]`), an `rgb()/hsl()/oklch()…` literal, or a numeric z-index (`z-index: 3`, `zIndex: 3`, `z-10`, `z-[5]`). It also checks `src/lib/tokens.ts` against the CSS and every contrast pair below.
+
+### Colour roles
+
+| Role           | Token                              | Value             | Use                                                                                             |
+| -------------- | ---------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
+| Page           | `surface`                          | #f5f4ef           | page background (paper)                                                                         |
+| Raised         | `surface-raised`                   | #ffffff           | cards, fields, board, plates                                                                    |
+| Sunken         | `surface-sunken`                   | #e7e5dc           | shop floor, column heads                                                                        |
+| Inverse        | `surface-inverse`                  | #0d0d0b           | ink sections, ink buttons                                                                       |
+| Inverse hover  | `surface-inverse-hover`            | #2e2d29           | hover on ink                                                                                    |
+| Chat in / out  | `surface-chat`, `surface-chat-out` | #eae6dd / #d9f2cc | WhatsApp thread only                                                                            |
+| Device         | `device`                           | #2b2a26           | laptop base illustration                                                                        |
+| Ink            | `ink`                              | #0d0d0b           | text, icons                                                                                     |
+| Muted ink      | `ink-muted`                        | #46453f           | secondary text, placeholders                                                                    |
+| Inverse ink    | `ink-inverse`, `ink-inverse-muted` | #f5f4ef / #b9b7ad | text on ink                                                                                     |
+| Read receipt   | `ink-receipt`                      | #1a5fb4           | WhatsApp double tick only                                                                       |
+| Accent         | `accent` / `accent-ink`            | #ffd000 / #0d0d0b | primary action, "yours", highlight. **Never text or a sole boundary on light surfaces (1.3:1)** |
+| Heat           | `heat`                             | #ff4a12           | 3D glow and decoration only                                                                     |
+| Border strong  | `border-strong`                    | #0d0d0b           | every control and card edge                                                                     |
+| Border subtle  | `border-subtle`                    | #c9c6b9           | dividers only (1.7:1, never a control's only edge)                                              |
+| Border inverse | `border-inverse`                   | #33322e           | dividers on ink                                                                                 |
+| Success        | `success` / `success-ink`          | #0b7a3a / #ffffff | done, approved, verified                                                                        |
+| Warning        | `warning` / `warning-ink`          | #ffd000 / #0d0d0b | attention (as a fill with ink text)                                                             |
+| Danger         | `danger` / `danger-ink`            | #c4122f / #ffffff | late, error, destructive                                                                        |
+| Focus          | `focus` / `focus-inverse`          | #0d0d0b / #ffd000 | 3 px focus outline; inverse on ink (`.surface-inverse` swaps it)                                |
+
+**Order states** (`state-<id>` fill + `state-<id>-ink` text, always with an ink border and an icon):
+
+| State                | id            | Fill                            | Text  | Icon      |
+| -------------------- | ------------- | ------------------------------- | ----- | --------- |
+| Recibido             | `recibido`    | white                           | ink   | clipboard |
+| Diagnóstico          | `diagnostico` | floor                           | ink   | search    |
+| Esperando aprobación | `aprobacion`  | yellow                          | ink   | hourglass |
+| En reparación        | `reparacion`  | white plate over hazard stripes | ink   | wrench    |
+| Listo                | `listo`       | green                           | white | check     |
+| Entregado            | `entregado`   | ink                             | paper | key       |
+
+shadcn variables (`--background`, `--foreground`, `--primary`, `--accent`, `--muted`, `--border`, `--input`, `--ring`, `--destructive`…) are defined in `:root` as aliases of these tokens, so future `shadcn add` output lands on-brand. `--primary` and `--accent` are both safety yellow with ink text; `--input` is ink (field borders); `--border` is the subtle divider.
+
+### Contrast (WCAG 2.x, computed by `src/lib/contrast.ts`)
+
+Normal text needs 4.5:1, large text (≥ 24 px, or ≥ 18.66 px bold) and UI parts/focus rings 3:1.
+
+| Foreground              | Background              | Ratio   | AA min |
+| ----------------------- | ----------------------- | ------- | ------ |
+| `ink`                   | `surface`               | 17.66:1 | 4.5:1  |
+| `ink`                   | `surface-raised`        | 19.45:1 | 4.5:1  |
+| `ink`                   | `surface-sunken`        | 15.41:1 | 4.5:1  |
+| `ink`                   | `surface-chat`          | 15.62:1 | 4.5:1  |
+| `ink`                   | `surface-chat-out`      | 16.23:1 | 4.5:1  |
+| `ink-muted`             | `surface`               | 8.73:1  | 4.5:1  |
+| `ink-muted`             | `surface-raised`        | 9.62:1  | 4.5:1  |
+| `ink-muted`             | `surface-sunken`        | 7.62:1  | 4.5:1  |
+| `ink-muted`             | `surface-chat`          | 7.72:1  | 4.5:1  |
+| `ink-muted`             | `accent`                | 6.54:1  | 4.5:1  |
+| `accent-ink`            | `accent`                | 13.22:1 | 4.5:1  |
+| `ink-inverse`           | `surface-inverse`       | 17.66:1 | 4.5:1  |
+| `ink-inverse-muted`     | `surface-inverse`       | 9.67:1  | 4.5:1  |
+| `accent`                | `surface-inverse`       | 13.22:1 | 4.5:1  |
+| `accent`                | `surface-inverse-hover` | 9.37:1  | 4.5:1  |
+| `ink-receipt`           | `surface-chat-out`      | 5.25:1  | 3:1    |
+| `success`               | `surface-raised`        | 5.44:1  | 4.5:1  |
+| `success`               | `surface`               | 4.94:1  | 4.5:1  |
+| `success-ink`           | `success`               | 5.44:1  | 4.5:1  |
+| `danger`                | `surface-raised`        | 6.04:1  | 4.5:1  |
+| `danger`                | `surface`               | 5.49:1  | 4.5:1  |
+| `danger-ink`            | `danger`                | 6.04:1  | 4.5:1  |
+| `warning-ink`           | `warning`               | 13.22:1 | 4.5:1  |
+| `focus`                 | `surface`               | 17.66:1 | 3:1    |
+| `focus`                 | `surface-raised`        | 19.45:1 | 3:1    |
+| `focus`                 | `accent`                | 13.22:1 | 3:1    |
+| `focus-inverse`         | `surface-inverse`       | 13.22:1 | 3:1    |
+| `border-strong`         | `surface`               | 17.66:1 | 3:1    |
+| `border-strong`         | `accent`                | 13.22:1 | 3:1    |
+| `state-recibido-ink`    | `state-recibido`        | 19.45:1 | 4.5:1  |
+| `state-diagnostico-ink` | `state-diagnostico`     | 15.41:1 | 4.5:1  |
+| `state-aprobacion-ink`  | `state-aprobacion`      | 13.22:1 | 4.5:1  |
+| `state-reparacion-ink`  | `state-reparacion`      | 19.45:1 | 4.5:1  |
+| `state-listo-ink`       | `state-listo`           | 5.44:1  | 4.5:1  |
+| `state-entregado-ink`   | `state-entregado`       | 17.66:1 | 4.5:1  |
+
+Known failures, by design: `accent` on any light surface (1.2–1.5:1) and `border-subtle` (1.7:1) are never used for text or as a control's only boundary. The landing's floor word (`.lc-word`, yellow over the floor, about 1.2:1) is decorative and `aria-hidden`; the chapter title is also in the card.
+
+### Type
+
+- `--font-display`: **Anybody** (variable, `wdth` 50–150). Headlines, plates, figures. Width is an expressive axis: wide for the hero, condensed (70–85 %) for plates and numbers.
+- `--font-sans`: **Barlow** 400–700. Everything else. Drawn from highway signage; good at small sizes outdoors.
+- Both load once in `src/app/layout.tsx` with `next/font` (`adjustFontFallback` → metric-matched "Anybody/Barlow Fallback"; system stacks after it in the tokens) so layout shift stays near zero.
+
+Marketing steps (fluid): `text-display-1` (hero, up to 216 px), `text-display-2` (sections), `text-display-3` (cards), `text-display-4`, `text-lead`, `text-sub`. Pair display steps with `display-tight` (900, `wdth` 82 %).
+
+App steps (fixed, never under 13 px), derived from the board, intake phone and quote card in C:
+
+| Utility           | Size / line height | Use                                          |
+| ----------------- | ------------------ | -------------------------------------------- |
+| `text-app-hero`   | 32 / 0.95          | a single key figure (total, status flip)     |
+| `text-app-figure` | 24 / 1             | totals, big numbers                          |
+| `text-app-title`  | 20 / 1.05          | screen and card titles (display face)        |
+| `text-app-field`  | 17 / 1.3           | input values, buttons (≥ 16 px, no iOS zoom) |
+| `text-app-body`   | 16 / 1.4           | default text                                 |
+| `text-app-label`  | 14 / 1.25          | field labels, chips                          |
+| `text-app-meta`   | 13 / 1.25          | timestamps, captions                         |
+
+`numeric` utility = tabular figures; `display-plate` = condensed plate lettering.
+
+### Space, radii, borders, elevation, layers
+
+- Spacing: Tailwind's 4 px scale plus `gut` (page gutter, fluid 16–48 px), `section` (64–128 px), `tap` 44 px and `tap-lg` 52 px (minimum targets), and the app rhythm `app-xs/sm/md/lg/xl/2xl` = 4/8/12/16/24/32 px. `max-w-page` = 1440 px.
+- Radii: `chip` 3 px, `control` 4 px, `panel` 8 px, `bezel` 16 px, `screen` 30 px, `device` 38 px. Nothing is pill-shaped except avatars.
+- Borders (`--border-*`): hair 1 px (dividers), control 2 px, panel 3 px, rule 4 px (section rules).
+- Elevation: flat. `shadow-hairline` (chat bubble), `shadow-lifted` (floating note, popover, toast), `shadow-device` (phone). Cards get borders, not shadows.
+- z-index (`z-*`): base 0, label 3, overlay 6, card 7, board 10, skip 11, sticky 40, popover 50, toast 60.
+
+## Motion
+
+What exists, and the rules for anything new:
+
+- **One easing family.** CSS uses `ease-standard` = `cubic-bezier(0.65, 0, 0.35, 1)` (cubic in-out). JS uses the same curve (`easeInOut` in `src/features/brake-story/timeline.ts`) and smoothstep (`k²(3−2k)`) inside CSS `calc()`.
+- **Durations:** `--duration-instant` 100 ms, `fast` 160 ms (hover, press), `base` 240 ms (bars sliding in/out), `slow` 400 ms (larger reveals). Nothing longer for UI.
+- **Scroll-scrubbed and reversible.** The story, the board track, the hero type and the kanban are driven by scroll progress, not time. GSAP ScrollTrigger + Lenis write progress into CSS variables (`--story-p`, `--card-t`, `--h1`, `--s`, `--d`, `--pos`); CSS derives every opacity, `font-stretch` and transform from them with `clamp()`. Scrolling up plays everything backwards exactly.
+- **Critically damped springs** for the 3D: parts and camera use `maath` `damp3/dampQ` (smooth time 0.16 s, camera ×1.2), glow uses exponential damping; no overshoot, no bounce.
+- **Stagger by progress, not by delay:** items start at `base + i × step` of progress (0.05–0.08 for photo slots and shots, 0.02–0.03 for quote lines), each ramping over about 1/12 of the scroll.
+- **Reduced motion:** with `prefers-reduced-motion: reduce` the 3D story renders a static list of stills and cards in their final state, the mobile bar stops sliding, global CSS clamps transitions/animations to 1 ms, and `/design` samples stay still. Weak GPUs get the same stills.
+
+## Two surfaces, same tokens
+
+**Marketing** (`(marketing)` layout, `.lc` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories.
+
+**App** (`.surface-app` scope): light paper, dense, one-handed, legible in sunlight.
+
+- Base text `text-app-body`, tabular figures on by default, every `button/a/input/select/textarea` at least 44 px tall.
+- Primary action bottom-reachable, full width on phones, `tap-lg` tall (C's "Guardar y avisar" button).
+- Cards: white, 2–3 px ink border, `rounded-control`/`rounded-panel`, padding `app-md`/`app-lg`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
+- Labels above fields, `text-app-label` semibold; values `text-app-field` bold when read-only.
+- No fluid type in the app; no hero-scale display type except `text-app-hero` for one figure per screen.
+
+## Components
+
+`src/components/ui/` — shadcn (Tailwind v4, radix-ui), restyled to C. `components.json` points future `shadcn add` at the same paths.
+
+| Component                      | When                                                                                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                       | `primary` (yellow, ink border): the one main action. `ink` (ink, yellow text): marketing CTAs, C's `lc-btn`. `outline`: secondary. `ghost`: tertiary/inline. `destructive`: irreversible. Sizes `sm` 44, `md` 48, `lg` 56 px, `icon` 44 px. |
+| `Input`, `Textarea`            | Text entry. 2 px ink border, 48 px, `aria-invalid` turns the border red. Pair with `Label` and an error line in `text-danger`.                                                                                                              |
+| `Label`                        | Every field.                                                                                                                                                                                                                                |
+| `Select`                       | One of a short list (≤ 7). Highlighted option turns yellow like the board window.                                                                                                                                                           |
+| `Checkbox`                     | Approving quote lines, multi-select. 24 px box, 44 px hit area, green when checked (C's approval box).                                                                                                                                      |
+| `Toaster` + `toast()` (sonner) | Confirmation after an action ("Se le avisó a Carlos"). Never for errors that need a decision.                                                                                                                                               |
+
+`src/components/domain/` — the shop's vocabulary:
+
+| Component        | Props                                                                                                | Notes                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `PlateBadge`     | `plate`, `size` sm/md/lg, `digit`                                                                    | Costa Rican plate. Accepts Ñ. `digit` highlights the last digit (revisión técnica month). |
+| `OrderStateChip` | `state` (6 ids), `size`                                                                              | Colour + icon + word. "En reparación" puts a solid label plate over the hazard stripes.   |
+| `Money`          | `centimos`, `struck`                                                                                 | Uses `formatColones`.                                                                     |
+| `QuoteLine`      | `label`, `centimos`, `urgency` urgente/pronto/puede-esperar, `decision` pendiente/aprobado/rechazado | Use inside a `<ul>`.                                                                      |
+| `BoardCard`      | `plate`, `vehicle`, `state`, `time`, `late`, `mine`                                                  | Late cards go red; the customer's own order is yellow.                                    |
+
+Icons: **Lucide** (`lucide-react`) only, `strokeWidth` 2.5 at 16–20 px, `aria-hidden` when next to text. No emoji as icons.
+
+### Money
+
+`src/lib/money.ts`. Money is stored as **integer céntimos**.
+
+- `formatColones(centimos)`: `₡104.412` — colón sign, no space, dot thousands, no decimals when whole; non-zero céntimos show as `,50` (`₡104.412,50`). Negatives use a true minus before the sign: `−₡1.500`. Non-integers, NaN and Infinity throw `TypeError`.
+- `formatColonesRounded(centimos)`: rounds half away from zero to whole colones first (cash, summaries).
+- `toCentimos(colones)`, `formatWholeColones(colones)`: for data kept in whole colones (plans, sample data).
+
+## Accessibility rules
+
+- Every text pair from the table above; new pairs get added to `CONTRAST_PAIRS` in `src/lib/contrast.ts` (the test checks them).
+- Focus: 3 px solid `focus` outline, 2–3 px offset, on every interactive element; `focus-inverse` on ink.
+- Targets ≥ 44 × 44 px (`min-h-tap`, `size-tap`); checkbox hit areas extend with an inset pseudo-element.
+- State never by colour alone: chips carry icon and word; late cards say "Atrasado".
+- Inputs: visible label, `aria-invalid` + `aria-describedby` error text, `inputMode` for numbers.
+- `lang="es-CR"`, usted, plain words. Decorative layers `aria-hidden`.
+- Respect `prefers-reduced-motion` (see Motion).
+
+## Anti-slop list
+
+Never: purple or blue gradients · glassmorphism or backdrop blur · cards with a coloured left-border accent · pill badges everywhere · the default centred hero with a gradient blob · a three-column icon feature grid · default font pairs (Inter + anything) · fake testimonials, logos or invented stats · marketing filler ("revolucione su taller") · emoji as icons · drop shadows on flat cards · rounded-2xl everything.
+
+## Adding a component
+
+1. Check `/design`; extend an existing component before adding one.
+2. shadcn primitive: `pnpm dlx shadcn@latest add <name>`, then restyle: ink borders, `rounded-control`, tokens only, `min-h-tap`, `focus-visible:outline-3 outline-focus`.
+3. Domain component: `src/components/domain/<name>.tsx`, server component unless it needs state, props in the shop's language, Spanish (usted) copy.
+4. Add it with every state (default, hover, focus, disabled, invalid, checked…) to `src/app/design/Guide.tsx`.
+5. Run `pnpm test` (tokens and contrast), `pnpm lint`, `pnpm typecheck`; check `/design` at 1440 and 390 px; update the visual baseline (Linux, Docker).

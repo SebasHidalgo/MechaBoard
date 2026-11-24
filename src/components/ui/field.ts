@@ -1,0 +1,3 @@
+// Shared text-field look: ink border, white field, danger on aria-invalid.
+export const fieldClass =
+  "w-full rounded-control border-2 border-input bg-surface-raised px-3 font-sans text-app-field text-ink transition-[box-shadow] duration-(--duration-fast) ease-standard placeholder:text-ink-muted hover:shadow-[inset_0_0_0_1px_var(--color-border-strong)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-surface-sunken disabled:text-ink-muted aria-invalid:border-danger aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)] aria-invalid:focus-visible:outline-danger";
