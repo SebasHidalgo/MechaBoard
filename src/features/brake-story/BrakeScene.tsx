@@ -1,6 +1,6 @@
 "use client";
 
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { easing } from "maath";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { type Rest, evaluate } from "./evaluate";
 import { type Timeline, explodeParts } from "./timeline";
 import type { StoryLook } from "./look";
+import { testMode } from "./env";
 
 export type SceneProps = {
   progress: React.RefObject<number>;
@@ -16,6 +17,8 @@ export type SceneProps = {
   mobile: boolean;
   anchors?: React.RefObject<HTMLElement | null>;
   onReady?: () => void;
+  // Progress change notifications; used to wake the demand frameloop in tests.
+  subscribe?: (fn: (p: number) => void) => () => void;
 };
 
 type Rig = {
@@ -90,11 +93,14 @@ type Frame = {
   look: StoryLook;
   progress: number;
   anchors: HTMLElement | null | undefined;
-  mem: { first: boolean; glow: number };
+  mem: Mem;
   onReady?: () => void;
   dt: number;
   elapsed: number;
+  test: boolean;
 };
+
+type Mem = { first: boolean; glow: number; drawn: number };
 
 function frame({
   r,
@@ -109,9 +115,11 @@ function frame({
   onReady,
   dt,
   elapsed,
+  test,
 }: Frame) {
   const s = evaluate(timeline, progress, r.rest);
-  const snap = mem.first;
+  // Tests snap to the pure state so every frame is final.
+  const snap = mem.first || test;
   const k = look.smoothing ?? 0.16;
   const d = Math.min(dt, 1 / 20);
 
@@ -130,7 +138,7 @@ function frame({
 
   // Idle drift so the scene never looks frozen.
   const t = elapsed;
-  const drift = look.drift ?? 1;
+  const drift = test ? 0 : (look.drift ?? 1);
   tq.set(...s.model.quaternion);
   if (snap) g.quaternion.copy(tq);
   else easing.dampQ(g.quaternion, tq, k, d);
@@ -178,12 +186,10 @@ function frame({
     const a = s.highlight.part === name ? s.highlight.amount : 0;
     for (const m of mats) {
       m.emissive.copy(hl);
-      m.emissiveIntensity = THREE.MathUtils.damp(
-        m.emissiveIntensity,
-        a * (look.highlightStrength ?? 0.1),
-        8,
-        d,
-      );
+      const to = a * (look.highlightStrength ?? 0.1);
+      m.emissiveIntensity = snap
+        ? to
+        : THREE.MathUtils.damp(m.emissiveIntensity, to, 8, d);
     }
   }
 
@@ -215,32 +221,40 @@ function frame({
   }
 }
 
-function Model({
-  progress,
-  timeline,
-  look,
-  mobile,
-  anchors,
-  onReady,
-}: SceneProps) {
+function Model(props: SceneProps) {
+  const { progress, timeline, look, mobile, anchors, onReady, subscribe } =
+    props;
   const url = mobile
     ? "/models/brake/brake-mobile.glb"
     : "/models/brake/brake.glb";
   const { scene } = useGLTF(url, false, true);
   const group = useRef<THREE.Group>(null);
   const rig = useRef<Rig | null>(null);
-  const mem = useRef({ first: true, glow: 0 });
+  const mem = useRef<Mem>({ first: true, glow: 0, drawn: -1 });
+  const test = testMode();
+  const invalidate = useThree((st) => st.invalidate);
+  const gl = useThree((st) => st.gl);
+  useEffect(() => subscribe?.(() => invalidate()), [subscribe, invalidate]);
 
   useEffect(() => {
     rig.current = buildRig(scene, look.highlightParts);
     mem.current.first = true;
+    invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene]);
+  }, [scene, invalidate]);
 
   useFrame((state, dt) => {
     const r = rig.current;
     const g = group.current;
     if (!r || !g) return;
+    const p = progress.current ?? 0;
+    // Test signal: the previous frame drew this progress, so the canvas is final.
+    if (test) {
+      const box = gl.domElement.closest<HTMLElement>("[data-brake-scene]");
+      if (mem.current.drawn === p && box) box.dataset.settled = p.toFixed(4);
+      else invalidate();
+      mem.current.drawn = p;
+    }
     frame({
       r,
       g,
@@ -248,12 +262,13 @@ function Model({
       size: state.size,
       timeline,
       look,
-      progress: progress.current ?? 0,
+      progress: p,
       anchors: anchors?.current,
       mem: mem.current,
       onReady,
       dt,
       elapsed: state.clock.elapsedTime,
+      test,
     });
   });
 
@@ -329,11 +344,12 @@ export default function BrakeScene(props: SceneProps) {
     return () => io.disconnect();
   }, []);
   const c = props.timeline.camera[0];
+  const test = testMode();
   return (
-    <div ref={wrap} className="absolute inset-0">
+    <div ref={wrap} className="absolute inset-0" data-brake-scene>
       <Canvas
-        frameloop={visible ? "always" : "never"}
-        dpr={[1, props.mobile ? 1.5 : 1.75]}
+        frameloop={!visible ? "never" : test ? "demand" : "always"}
+        dpr={test ? 1 : [1, props.mobile ? 1.5 : 1.75]}
         camera={{ position: c.position, fov: c.fov, near: 0.01, far: 30 }}
         gl={{
           antialias: true,

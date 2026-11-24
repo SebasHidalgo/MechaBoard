@@ -9,7 +9,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es-CR" className="h-full antialiased">
+    // The brake story's GPU probe stamps data-gl on <html> before hydration.
+    <html lang="es-CR" className="h-full antialiased" suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">{children}</body>
     </html>
   );

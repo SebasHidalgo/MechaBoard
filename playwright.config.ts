@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PORT ?? 3100);
 const baseURL = `http://localhost:${port}`;
+// CI also starts the build without the dev-route flag, to prove the 404.
+const offPort = port + 1;
+if (process.env.CI) process.env.DEV_OFF_URL = `http://localhost:${offPort}`;
+const testEnv = { NEXT_PUBLIC_BRAKE_TEST: "1" };
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -30,13 +34,26 @@ export default defineConfig({
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
   ],
-  webServer: {
-    command: process.env.CI
-      ? `pnpm start --port ${port}`
-      : `pnpm dev --port ${port}`,
-    url: baseURL,
-    env: { ENABLE_DEV_ROUTES: "1" },
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: process.env.CI
+        ? `pnpm start --port ${port}`
+        : `pnpm dev --port ${port}`,
+      url: baseURL,
+      env: { ...testEnv, ENABLE_DEV_ROUTES: "1" },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    ...(process.env.CI
+      ? [
+          {
+            command: `pnpm start --port ${offPort}`,
+            url: `http://localhost:${offPort}`,
+            env: { ...testEnv, ENABLE_DEV_ROUTES: "0" },
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+        ]
+      : []),
+  ],
 });

@@ -5,6 +5,7 @@ export {
   useMedia,
 } from "./BrakeStory";
 export type { BrakeStoryProps } from "./BrakeStory";
+export { GlProbe } from "./GlProbe";
 export {
   cardVisibility,
   chapterAt,

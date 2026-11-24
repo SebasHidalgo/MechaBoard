@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { devRoutesEnabled } from "@/lib/dev-routes";
+import { GlProbe } from "@/features/brake-story/GlProbe";
 import { Story } from "./Story";
 
 export const metadata: Metadata = {
@@ -7,11 +10,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Page() {
-  // Read at build time for production builds; dev reads it per request.
-  if (process.env.ENABLE_DEV_ROUTES !== "1") notFound();
+// Gate is read per request; blocking is fine for a dev page.
+export const instant = false;
+
+export default async function Page() {
+  await connection();
+  if (!devRoutesEnabled()) notFound();
   return (
     <main className="bg-neutral-100 text-neutral-900">
+      <GlProbe />
       <section className="flex h-svh flex-col justify-end p-6 md:p-10">
         <p className="text-sm text-neutral-600">Ruta de desarrollo</p>
         <h1 className="text-4xl font-semibold md:text-6xl">

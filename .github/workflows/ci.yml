@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      ENABLE_DEV_ROUTES: "1"
+      # Compiles in the inert e2e hook; CI builds are never deployed.
+      NEXT_PUBLIC_BRAKE_TEST: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

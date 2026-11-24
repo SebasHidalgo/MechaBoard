@@ -13,6 +13,7 @@ import {
 import { colones } from "@/lib/sample";
 import { cardVisibility, chapterAt, sampleScalar } from "./evaluate";
 import { type StoryLook, neutralLook } from "./look";
+import { testMode, weakGl } from "./env";
 import { acquireLenis, registerScroll, releaseLenis } from "./scroll";
 import { type Timeline, clamp01, defaultTimeline, span } from "./timeline";
 
@@ -47,6 +48,7 @@ export function useStoryProgress(fn: Listener) {
   useEffect(() => ctx?.subscribe((p) => ref.current(p)), [ctx]);
 }
 
+const noop = () => () => {};
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 function subscribeMq(q: string) {
   return (cb: () => void) => {
@@ -67,6 +69,8 @@ export const useReducedMotion = () => useMedia(reducedQuery);
 export type BrakeStoryProps = {
   label: string;
   cards: React.ReactNode[];
+  // Cards for the stills sequence (reduced motion or weak GPU); defaults to cards.
+  stillCards?: React.ReactNode[];
   timeline?: Timeline;
   look?: StoryLook;
   // Section height in viewport heights.
@@ -92,6 +96,7 @@ const defaultCard =
 export function BrakeStory({
   label,
   cards,
+  stillCards = cards,
   timeline = defaultTimeline,
   look = neutralLook,
   length = 7,
@@ -122,12 +127,13 @@ export function BrakeStory({
       return () => void listeners.current.delete(fn);
     },
   }));
+  const test = useSyncExternalStore(noop, testMode, () => false);
   const [load, setLoad] = useState(false);
   const [ready, setReady] = useState(false);
 
   // Fetch the 3D once the page has painted.
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || weakGl()) return;
     const idle =
       window.requestIdleCallback ??
       ((cb: () => void) => window.setTimeout(cb, 400));
@@ -137,7 +143,7 @@ export function BrakeStory({
 
   useEffect(() => {
     const el = section.current;
-    if (!el || reduced) return;
+    if (!el || reduced || weakGl()) return;
     const cardEls = [...el.querySelectorAll<HTMLElement>("[data-story-card]")];
     const counters = [...el.querySelectorAll<HTMLElement>("[data-count]")];
     const states: string[] = [];
@@ -208,12 +214,13 @@ export function BrakeStory({
     };
   }, [reduced, timeline]);
 
-  if (reduced) {
-    return (
+  // Both trees are server-rendered; CSS picks one, so there is no flash or shift.
+  return (
+    <ProgressContext.Provider value={ctx}>
       <section
         aria-label={label}
-        className={className}
         data-brake-story="still"
+        className={`hidden motion-reduce:block [[data-gl=weak]_&]:block ${className}`}
       >
         <ol className={stillsClassName}>
           {timeline.chapters.map((c, i) => (
@@ -234,23 +241,18 @@ export function BrakeStory({
                 data-state="active"
                 style={{ "--card-in": 1, "--card-t": 1 } as React.CSSProperties}
               >
-                {cards[i]}
+                {stillCards[i]}
               </div>
             </li>
           ))}
         </ol>
       </section>
-    );
-  }
-
-  return (
-    <ProgressContext.Provider value={ctx}>
       <section
         ref={section}
         aria-label={label}
         data-brake-story="live"
         data-chapter={timeline.chapters[0].id}
-        className={`relative motion-reduce:h-auto! ${className}`}
+        className={`relative motion-reduce:hidden [[data-gl=weak]_&]:hidden ${className}`}
         style={
           {
             height: `${length * 100}svh`,
@@ -260,9 +262,7 @@ export function BrakeStory({
           } as React.CSSProperties
         }
       >
-        <div
-          className={`sticky top-0 h-svh overflow-hidden motion-reduce:static ${stageClassName}`}
-        >
+        <div className={`sticky top-0 h-svh overflow-hidden ${stageClassName}`}>
           {backdrop}
           <div ref={canvasBox} className={canvasClassName}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -272,7 +272,7 @@ export function BrakeStory({
               width={1400}
               height={1400}
               decoding="async"
-              className={`pointer-events-none absolute top-1/2 left-1/2 h-auto max-h-full w-auto max-w-full -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 select-none ${ready ? "opacity-0" : "opacity-100"} ${poster.className ?? ""}`}
+              className={`pointer-events-none absolute top-1/2 left-1/2 h-auto max-h-full w-auto max-w-full -translate-x-1/2 -translate-y-1/2 select-none ${test ? "" : "transition-opacity duration-700"} ${ready ? "opacity-0" : "opacity-100"} ${poster.className ?? ""}`}
             />
             {load && (
               <SceneBoundary>
@@ -282,6 +282,7 @@ export function BrakeStory({
                   look={look}
                   mobile={mobile}
                   anchors={canvasBox}
+                  subscribe={ctx.subscribe}
                   onReady={() => setReady(true)}
                 />
               </SceneBoundary>
