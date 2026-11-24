@@ -21,8 +21,12 @@ const PARTS = [
   "piston_2",
   "pad_inner",
   "pad_outer",
+  "pad_outer_worn",
   "slide_pin_1",
   "slide_pin_2",
+  "pad_clip_1",
+  "pad_clip_2",
+  "brake_hose",
 ];
 
 const TARGETS = [

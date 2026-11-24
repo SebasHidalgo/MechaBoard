@@ -37,12 +37,14 @@ EXPLODE_JSON = os.path.join(ROOT, "tools", "blender", "brake", "explode.json")
 
 PARTS = [
     "rotor", "rotor_hat", "hub", "dust_shield", "caliper_bracket", "caliper_body",
-    "piston_1", "piston_2", "pad_inner", "pad_outer", "slide_pin_1", "slide_pin_2",
+    "piston_1", "piston_2", "pad_inner", "pad_outer", "pad_outer_worn", "slide_pin_1", "slide_pin_2",
+    "pad_clip_1", "pad_clip_2", "brake_hose",
 ]
+HIDDEN = {"pad_outer_worn"}
 ATLAS = {
     "rotor": ["rotor", "rotor_hat"],
-    "caliper": ["caliper_body", "caliper_bracket", "piston_1", "piston_2", "slide_pin_1", "slide_pin_2"],
-    "hub": ["hub", "dust_shield", "pad_inner", "pad_outer"],
+    "caliper": ["caliper_body", "caliper_bracket", "piston_1", "piston_2", "slide_pin_1", "slide_pin_2", "brake_hose"],
+    "hub": ["hub", "dust_shield", "pad_inner", "pad_outer", "pad_outer_worn", "pad_clip_1", "pad_clip_2"],
 }
 
 
@@ -766,14 +768,15 @@ def pad_outline(r_in, r_out, a_in, a_out, n=14, corner=0.004):
     return round_poly(inner + outer, radii, 3)
 
 
-def build_pad(name, outboard):
+def build_pad(name, outboard, friction=PAD_FRICTION_T):
     g = "hub"
     sg = 1 if outboard else -1
-    z_face = sg * (VANE_GAP / 2 + PLATE_T + 0.0005)
-    z_back = z_face + sg * PAD_FRICTION_T
+    z_back = sg * (VANE_GAP / 2 + PLATE_T + 0.0005 + PAD_FRICTION_T)
+    z_face = z_back - sg * friction
+    k = min(1.0, friction / PAD_FRICTION_T)
     full = pad_outline(0.104, 0.154, 0.43, 0.47)
-    face = pad_outline(0.104, 0.154, 0.39, 0.43)
-    zc = z_face + sg * 0.003
+    face = pad_outline(0.104, 0.154, 0.43 - 0.04 * k, 0.47 - 0.04 * k)
+    zc = z_face + sg * 0.003 * k
     fr = loft("friction", [(full, z_back), (full, zc), (face, z_face)] if not outboard else [(face, z_face), (full, zc), (full, z_back)])
     gz = sorted((z_face - sg * 0.002, z_face + sg * 0.0075))
     groove = box("groove", -0.00125, 0.00125, 0.09, 0.17, gz[0], gz[1], 1)
@@ -843,34 +846,98 @@ def radial_lathe(name, prof, u, v, w, segs=32, phase=0.0):
     return move(ob, x, y, w)
 
 
+def recalc(ob):
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def rrect(u0, u1, v0, v1, r, segs=4):
+    return round_poly([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], r, segs)
+
+
+def inset(outline, d):
+    cx = sum(p[0] for p in outline) / len(outline)
+    cy = sum(p[1] for p in outline) / len(outline)
+    out = []
+    for x, y in outline:
+        dx, dy = x - cx, y - cy
+        k = math.hypot(dx, dy)
+        out.append((x - dx / k * d, y - dy / k * d))
+    return out
+
+
+def drafted(name, outline, w_face, w_back, draft=0.0015):
+    return loft(name, sorted([(outline, w_face), (inset(outline, draft), w_back)], key=lambda l: l[1]))
+
+
+def along_v(ob):
+    xform(ob, Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
+    return recalc(ob)
+
+
+def along_u(ob):
+    xform(ob, Matrix(((0, 0, 1, 0), (0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 0, 1))))
+    return recalc(ob)
+
+
+def offset_normals(ob, d):
+    m = ob.modifiers.new("disp", "DISPLACE")
+    m.direction, m.mid_level, m.strength = "NORMAL", 0.0, d
+    return apply_mods(ob)
+
+
+def fillet(ob, r, voxel):
+    # morphological closing: grow, remesh, shrink gives concave fillets of radius r
+    offset_normals(ob, r)
+    remesh(ob, voxel)
+    offset_normals(ob, -r)
+    return remesh(ob, voxel)
+
+
+def capsule(p0, p1, r0, r1, segs=10):
+    a, b = v2(p0), v2(p1)
+    d = (b - a).normalized()
+    n = Vector((-d.y, d.x))
+    pts = [a + (n * math.cos(t) - d * math.sin(t)) * r0 for t in np.linspace(0, math.pi, segs + 1)]
+    pts += [b + (-n * math.cos(t) + d * math.sin(t)) * r1 for t in np.linspace(0, math.pi, segs + 1)]
+    return [(p.x, p.y) for p in pts]
+
+
 def build_caliper():
     g = "caliper"
     pu = PISTON_ANGLE * CAL_R0
     pin_u = PIN_ANGLE * CAL_R0
+    can = round_poly([(0, -0.0815), (0.0262, -0.0815), (0.0285, -0.074), (0.0300, -0.036), (0, -0.036)], [0, 0.007, 0.004, 0, 0], 4)
+    lip = round_poly([(0.0226, -0.0365), (0.0292, -0.0365), (0.0292, -0.0334), (0.0226, -0.0334)], 0.0012, 2)
+    fist = [(-0.056, 0.187), (0.056, 0.187), (0.057, 0.124), (0.041, 0.112), (0.015, 0.114), (0.012, 0.142), (-0.012, 0.142),
+            (-0.015, 0.114), (-0.041, 0.112), (-0.057, 0.124)]
     pos = [
-        box("housing", -0.058, 0.058, 0.100, 0.171, -0.072, -0.036),
-        box("bridge", -0.050, 0.050, 0.160, 0.185, -0.072, 0.044),
-        box("finger_l", -0.058, -0.009, 0.112, 0.185, 0.031, 0.044),
-        box("finger_r", 0.009, 0.058, 0.112, 0.185, 0.031, 0.044),
-        box("ear_l", -0.084, -0.048, 0.103, 0.124, -0.072, -0.0545),
-        box("ear_r", 0.048, 0.084, 0.103, 0.124, -0.072, -0.0545),
-        boss(-pin_u, PIN_RADIUS, 0.0125, -0.072, -0.0545),
-        boss(pin_u, PIN_RADIUS, 0.0125, -0.072, -0.0545),
-        boss(-pu, PISTON_RADIUS, 0.0265, -0.079, -0.050, 48),
-        boss(pu, PISTON_RADIUS, 0.0265, -0.079, -0.050, 48),
-        boss(0.0, 0.166, 0.0105, -0.081, -0.060),
-        box("rib", -0.020, 0.020, 0.100, 0.150, -0.076, -0.060),
+        drafted("housing", rrect(-0.050, 0.050, 0.110, 0.177, 0.014), -0.036, -0.069),
+        drafted("fist", round_poly(fist, [0.012, 0.012, 0.010, 0.010, 0.004, 0.006, 0.006, 0.004, 0.010, 0.010], 4), 0.031, 0.046, 0.002),
+        drafted("fist_rib", rrect(-0.044, 0.044, 0.160, 0.178, 0.008), 0.045, 0.049, 0.001),
+        along_v(loft("bridge", [(rrect(-0.051, 0.051, -0.068, 0.045, 0.012), 0.1625), (rrect(-0.047, 0.047, -0.065, 0.042, 0.011), 0.189)])),
+        boss(0.0, 0.166, 0.0105, -0.0815, -0.060),
+        drafted("rib", rrect(-0.011, 0.011, 0.104, 0.162, 0.005), -0.060, -0.077, 0.001),
     ]
-    b = radial_lathe("bleed_boss", cyl_prof(0.0078, 0.0, 0.010), 0.034, 0.180, -0.060)
+    for s in (-1, 1):
+        pos.append(move(lathe("can", can, 48), s * pu, PISTON_RADIUS))
+        pos.append(move(lathe("lip", lip, 48), s * pu, PISTON_RADIUS))
+        pos.append(drafted("ear", capsule((s * 0.040, 0.124), (s * pin_u, PIN_RADIUS), 0.013, 0.0115), -0.0555, -0.0705, 0.001))
+        pos.append(move(lathe("pin_boss", round_poly([(0, -0.0735), (0.0128, -0.0735), (0.0128, -0.053), (0, -0.053)], [0, 0.002, 0.0015, 0], 3), 40), s * pin_u, PIN_RADIUS))
+    b = radial_lathe("bleed_boss", round_poly([(0, 0.0), (0.0078, 0.0), (0.0078, 0.012), (0, 0.012)], [0, 0, 0.0015, 0], 3), 0.034, 0.178, -0.060)
     for o in pos:
         bend(o)
     body = join("caliper_body", pos + [b])
-    remesh(body, 0.0009)
-    window = box("window", -0.030, 0.030, 0.150, 0.205, -0.022, 0.022)
-    bend(window)
+    remesh(body, 0.0010)
+    window = bend(along_v(prism("window", rrect(-0.028, 0.028, -0.021, 0.021, 0.008), 0.150, 0.210)))
     boolean(body, window, solver="MANIFOLD")
-    remesh(body, 0.0008)
-    smooth(body, 0.5, 3)
+    remesh(body, 0.0010)
+    fillet(body, 0.0035, 0.0009)
+    smooth(body, 0.5, 6)
     decimate(body, 22000)
     bores = []
     for s in (-1, 1):
@@ -879,7 +946,6 @@ def build_caliper():
     boolean(body, bores)
     set_mat(body, material("paint", g))
     extra = []
-    th = 0.034 / CAL_R0
     hexp = round_poly([(0, 0.0), (0.0055, 0.0), (0.0055, 0.006), (0, 0.006)], [0, 0.0006, 0.0006, 0], 2)
     extra.append(set_mat(radial_lathe("bleed_hex", hexp, 0.034, 0.1885, -0.060, 6, math.pi / 6), material("bright_zinc", g)))
     nip = round_poly([(0, 0.0), (0.0032, 0.0), (0.0032, 0.004), (0.0026, 0.0075), (0.0026, 0.010), (0, 0.010)], [0, 0, 0.0004, 0.0004, 0.0005, 0], 2)
@@ -889,37 +955,117 @@ def build_caliper():
     fx, fy = polar(0.166, 0.0)
     for nm, prof, mat, segs, ph in (
         ("washer1", cyl_prof(0.0088, -0.0825, -0.0810, 0.0004), "copper", 40, 0.0),
-        ("banjo", round_poly([(0.0, -0.0905), (0.0095, -0.0905), (0.0095, -0.0825), (0.0, -0.0825)], [0, 0.0012, 0.0012, 0], 3), "bright_zinc", 40, 0.0),
         ("washer2", cyl_prof(0.0088, -0.0920, -0.0905, 0.0004), "copper", 40, 0.0),
         ("banjo_bolt", round_poly([(0.0, -0.0995), (0.0078, -0.0995), (0.0078, -0.0920), (0.0, -0.0920)], [0, 0.0008, 0.0008, 0], 2), "bright_zinc", 6, math.pi / 6),
     ):
         extra.append(set_mat(move(lathe(nm, prof, segs, ph), fx, fy), material(mat, g)))
-    tube = radial_lathe("tube", cyl_prof(0.0024, 0.0, 0.016, 0.0003), 0.0, 0.175, -0.0865, 24)
-    nut = radial_lathe("tube_nut", round_poly([(0, 0.0), (0.0060, 0.0), (0.0060, 0.009), (0, 0.009)], [0, 0.0007, 0.0007, 0], 2), 0.0, 0.190, -0.0865, 6, math.pi / 6)
-    stub = radial_lathe("line", round_poly([(0, 0.0), (0.0024, 0.0), (0.0024, 0.012), (0, 0.0125)], [0, 0, 0.0008, 0], 2), 0.0, 0.199, -0.0865, 24)
-    extra += [set_mat(tube, material("bright_zinc", g)), set_mat(nut, material("bright_zinc", g)), set_mat(stub, material("bright_zinc", g))]
     return shade(join("caliper_body", [body] + extra), 45)
+
+
+HOSE_A = (0.0, 0.2035, -0.0865)
+HOSE_B = (-0.077, 0.2185, -0.0535)
+
+
+def bent_point(u, v, w):
+    th = u / CAL_R0
+    return Vector((v * math.sin(th), v * math.cos(th), w)), Vector((math.sin(th), math.cos(th), 0.0))
+
+
+def sweep(name, pts, r, ring=16):
+    bm = bmesh.new()
+    n = len(pts)
+    tan = [(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized() for i in range(n)]
+    ref = Vector((0, 0, 1)) if abs(tan[0].z) < 0.9 else Vector((1, 0, 0))
+    nrm = (ref - tan[0] * ref.dot(tan[0])).normalized()
+    rings = []
+    for i in range(n):
+        nrm = (nrm - tan[i] * nrm.dot(tan[i])).normalized()
+        bi = tan[i].cross(nrm)
+        rings.append([bm.verts.new(pts[i] + (nrm * math.cos(2 * math.pi * k / ring) + bi * math.sin(2 * math.pi * k / ring)) * r) for k in range(ring)])
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(ring):
+            bm.faces.new((r0[k], r0[(k + 1) % ring], r1[(k + 1) % ring], r1[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_obj(name, bm)
+
+
+def build_hose():
+    g = "caliper"
+    fx, fy = polar(0.166, 0.0)
+    banjo = round_poly([(0.0, -0.0905), (0.0095, -0.0905), (0.0095, -0.0825), (0.0, -0.0825)], [0, 0.0012, 0.0012, 0], 3)
+    parts = [set_mat(move(lathe("banjo", banjo, 40), fx, fy), material("bright_zinc", g))]
+    neck = cyl_prof(0.0032, 0.0, 0.016)
+    crimp = round_poly([(0, 0.0), (0.0058, 0.0), (0.0062, 0.002), (0.0062, 0.005), (0.0056, 0.006), (0.0056, 0.0075), (0.0062, 0.0085),
+                        (0.0062, 0.0115), (0.0056, 0.0125), (0.0056, 0.014), (0.0060, 0.015), (0.0055, 0.0165), (0, 0.0165)],
+                       [0, 0, 0.0005, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004, 0], 2)
+    u0, v0, w0 = HOSE_A
+    parts.append(set_mat(radial_lathe("neck", neck, u0, 0.172, w0, 20), material("bright_zinc", g)))
+    parts.append(set_mat(radial_lathe("crimp_a", crimp, u0, v0 - 0.0165, w0, 24), material("bright_zinc", g)))
+    u1, v1, w1 = HOSE_B
+    parts.append(set_mat(radial_lathe("crimp_b", crimp, u1, v1 - 0.0165, w1, 24), material("bright_zinc", g)))
+    body = round_poly([(0, 0.0), (0.0058, 0.0), (0.0058, 0.0145), (0, 0.0145)], [0, 0.0008, 0.0008, 0], 2)
+    parts.append(set_mat(radial_lathe("fitting", body, u1, 0.1875, w1, 6, math.pi / 6), material("bright_zinc", g)))
+    tab = round_poly([(u1 - 0.008, 0.172), (u1 + 0.008, 0.172), (u1 + 0.007, 0.196), (u1 - 0.007, 0.196)], [0.004, 0.004, 0.003, 0.003], 3)
+    t = prism("tab", tab, -0.0497, -0.0477)
+    bevel(t, 0.0003, 1, 50)
+    parts.append(set_mat(bend(t), material("bright_zinc", g)))
+    x, y = polar(0.180, u1 / CAL_R0)
+    bolt = lathe("tab_bolt", round_poly([(0, -0.0555), (0.0055, -0.0555), (0.0055, -0.0497), (0, -0.0497)], [0, 0.0006, 0.0006, 0], 2), 6, math.pi / 6)
+    parts.append(set_mat(move(bolt, x, y), material("black_oxide", g)))
+    pa, da = bent_point(u0, v0 - 0.003, w0)
+    pb, db = bent_point(u1, v1 - 0.003, w1)
+    p1, p2 = pa + da * 0.030, pb + db * 0.030
+    pts = []
+    for i in range(56):
+        t = i / 55
+        pts.append(pa * (1 - t) ** 3 + p1 * 3 * (1 - t) ** 2 * t + p2 * 3 * (1 - t) * t ** 2 + pb * t ** 3)
+    parts.append(set_mat(sweep("hose", pts, 0.0049, 18), material("rubber", g)))
+    return shade(join("brake_hose", parts), 40)
+
+
+def build_clip(name, s):
+    g = "hub"
+    path = [(s * 0.0600, 0.1452), (s * 0.0640, 0.1433), (s * 0.0792, 0.1433), (s * 0.0792, 0.1267), (s * 0.0640, 0.1267), (s * 0.0600, 0.1248)]
+    sheet = offset_sheet(round_poly(path, 0.0010, 3, closed=False), 0.0004)
+    parts = [prism("chan", sheet, w0, w1) for w0, w1 in ((-0.0322, -0.0228), (0.0228, 0.0322))]
+    strap = [(-0.0275, 0.1436), (-0.0275, 0.1655), (0.0275, 0.1655), (0.0275, 0.1436)]
+    for k in range(3):
+        pa, pb = v2(strap[k]), v2(strap[k + 1])
+        d = (pb - pa).normalized()
+        n = Vector((-d.y, d.x)) * 0.003
+        e = d * 0.003 if k == 1 else d * 0.0
+        o = along_u(prism("band", [tuple(pa - n - e), tuple(pb - n + e), tuple(pb + n + e), tuple(pa + n - e)], 0.0, 0.0004))
+        parts.append(move(o, s * 0.0656 - (0.0004 if s > 0 else 0.0)))
+    for o in parts:
+        bend(o)
+    ob = join(name, parts)
+    set_mat(ob, material("stainless", g))
+    return shade(ob, 40)
 
 
 def build_bracket():
     g = "caliper"
     pin_u = PIN_ANGLE * CAL_R0
     bolt_u, bolt_v = 0.066, 0.088
-    pos = [box("beam", -0.090, 0.090, 0.081, 0.099, -0.047, -0.032)]
+    beam = [(-0.094, 0.083), (-0.045, 0.079), (0.045, 0.079), (0.094, 0.083), (0.094, 0.101), (0.045, 0.096), (-0.045, 0.096), (-0.094, 0.101)]
+    pos = [drafted("beam", round_poly(beam, [0.006, 0.02, 0.02, 0.006, 0.006, 0.02, 0.02, 0.006], 4), -0.032, -0.047, 0.001)]
     for s in (-1, 1):
         u0, u1 = sorted((s * 0.068, s * 0.086))
+        hook = round_poly([(-0.047, 0.1635), (0.020, 0.1635), (0.020, 0.117), (0.0355, 0.117), (0.0355, 0.177), (-0.047, 0.177)], [0, 0.004, 0.006, 0.005, 0.011, 0.006], 4)
+        arm = [(s * 0.058, 0.084), (s * 0.097, 0.084), (s * 0.088, 0.175), (s * 0.067, 0.175)]
         pos += [
-            box("arm", u0, u1, 0.081, 0.172, -0.047, -0.021),
-            box("cross", u0, u1, 0.161, 0.172, -0.047, 0.035),
-            box("outb", u0, u1, 0.120, 0.172, 0.020, 0.035),
+            drafted("arm", round_poly(arm, [0.006, 0.006, 0.005, 0.005], 4), -0.021, -0.047, 0.0012),
+            along_u(loft("hook", [(inset(hook, 0.0012), u0), (hook, u0 + 0.002), (hook, u1 - 0.002), (inset(hook, 0.0012), u1)])),
             boss(s * pin_u, PIN_RADIUS, 0.0098, -0.045, -0.021),
-            boss(s * bolt_u, bolt_v, 0.0115, -0.050, -0.030),
+            boss(s * bolt_u, bolt_v, 0.0118, -0.050, -0.030),
         ]
+    pos.append(drafted("hose_lug", rrect(-0.085, -0.069, 0.165, 0.193, 0.005), -0.047, -0.037, 0.001))
     for o in pos:
         bend(o)
     br = join("caliper_bracket", pos)
-    remesh(br, 0.0008)
-    smooth(br, 0.5, 4)
+    remesh(br, 0.0009)
+    fillet(br, 0.003, 0.0008)
+    smooth(br, 0.5, 5)
     decimate(br, 12000)
     slots = []
     for s in (-1, 1):
@@ -945,10 +1091,14 @@ EXPLODE = {
     "slide_pin_1": ((0, 0.85, -0.53), 0.17, (0, 0, -0.06), 1),
     "slide_pin_2": ((0, 0.85, -0.53), 0.17, (0, 0, -0.06), 1),
     "caliper_body": ((0, 0.85, -0.53), 0.17, (0, 0, 0), 1),
+    "brake_hose": ((0, 0.85, -0.53), 0.17, (0, 0, 0), 1),
     "piston_1": ((0, 0.85, -0.53), 0.17, (0, 0, 0.045), 1),
     "piston_2": ((0, 0.85, -0.53), 0.17, (0, 0, 0.045), 1),
     "pad_inner": ((0, 1, 0), 0.10, (0, 0, -0.03), 2),
     "pad_outer": ((0, 1, 0), 0.10, (0, 0, 0.045), 2),
+    "pad_outer_worn": ((0, 1, 0), 0.10, (0, 0, 0.045), 2),
+    "pad_clip_1": ((0, 1, 0), 0.10, (0, 0, 0), 2),
+    "pad_clip_2": ((0, 1, 0), 0.10, (0, 0, 0), 2),
     "caliper_bracket": ((0, 0.35, -0.94), 0.09, (0, 0, 0), 3),
     "rotor": ((0, 0, 1), 0.07, (0, 0, 0), 4),
     "rotor_hat": ((0, 0, 1), 0.14, (0, 0, 0), 4),
@@ -1001,6 +1151,8 @@ def write_explode(objs):
             "order": order,
             "centre": [round(x, 5) + 0.0 for x in centre],
         }
+        if name in HIDDEN:
+            parts[name]["hidden"] = True
     data = {
         "units": "m",
         "space": "glTF, Y-up; axle along Z, +Z is outboard (wheel side), +Y is up (caliper side)",
@@ -1032,6 +1184,10 @@ def build_all():
         "piston_2": build_piston("piston_2", PISTON_ANGLE),
         "pad_inner": build_pad("pad_inner", False),
         "pad_outer": build_pad("pad_outer", True),
+        "pad_outer_worn": build_pad("pad_outer_worn", True, 0.0015),
+        "pad_clip_1": build_clip("pad_clip_1", -1),
+        "pad_clip_2": build_clip("pad_clip_2", 1),
+        "brake_hose": build_hose(),
         "slide_pin_1": build_pin("slide_pin_1", -1),
         "slide_pin_2": build_pin("slide_pin_2", 1),
     }
@@ -1145,6 +1301,7 @@ VIEWS = {
     "side": dict(loc=(0.95, -0.02, 0.06), target=(0.0, 0.0, 0.03), lens=58),
     "caliper": dict(loc=(-0.20, -0.27, 0.36), target=(0.0, 0.0, 0.135), lens=70, fstop=5.6),
     "exploded": dict(loc=(-1.05, -1.0, 0.62), target=(0.0, 0.0, 0.095), lens=52),
+    "hose": dict(loc=(-0.36, 0.46, 0.36), target=(-0.05, 0.06, 0.17), lens=60),
 }
 
 
@@ -1153,7 +1310,12 @@ def render_views(objs, views, samples, res):
     setup_cycles(samples, res)
     setup_world(False)
     setup_lights()
+    for name in HIDDEN:
+        objs[name].hide_render = True
     for v in views:
+        if v == "pads":
+            render_pads(objs)
+            continue
         cfg = VIEWS[v]
         set_exploded(objs, 1.0 if v == "exploded" else 0.0)
         camera(cfg["loc"], cfg["target"], cfg["lens"], cfg.get("fstop"))
@@ -1164,12 +1326,31 @@ def render_views(objs, views, samples, res):
     set_exploded(objs, 0.0)
 
 
+def render_pads(objs):
+    keep = ("pad_outer", "pad_outer_worn")
+    for name, ob in objs.items():
+        ob.hide_render = name not in keep
+    a, b = objs["pad_outer"], objs["pad_outer_worn"]
+    c = Vector(a["rest_location"])
+    a.location, b.location = c + Vector((-0.085, 0, 0)), c + Vector((0.085, 0, 0))
+    camera(tuple(c + Vector((0.03, 0.30, 0.30))), tuple(c + Vector((0, 0, -0.012))), 40)
+    os.makedirs(os.path.join(RENDERDIR, "after"), exist_ok=True)
+    bpy.context.scene.render.filepath = os.path.join(RENDERDIR, "after", "pads-worn.png")
+    bpy.ops.render.render(write_still=True)
+    for name, ob in objs.items():
+        ob.hide_render = name in HIDDEN
+        ob.location = Vector(ob["rest_location"])
+    print("RENDERED pads")
+
+
 def render_poster(objs, samples):
     os.makedirs(PUBLICDIR, exist_ok=True)
     setup_cycles(samples, (1400, 1400))
     setup_world(True)
     setup_lights()
     set_exploded(objs, 0.0)
+    for name in HIDDEN:
+        objs[name].hide_render = True
     camera((-0.58, -0.70, 0.30), (0.0, 0.0, 0.03), 62)
     s = bpy.context.scene
     s.render.image_settings.file_format = "WEBP"
@@ -1269,6 +1450,8 @@ def gltf_output_group():
 def bake_atlases(objs):
     os.makedirs(BAKEDIR, exist_ok=True)
     setup_cycles(1, (64, 64))
+    for ob in objs.values():
+        ob.hide_render = False
     result = {}
     for atlas, names in ATLAS.items():
         size = TEX[atlas]
