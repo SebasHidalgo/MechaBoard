@@ -43,6 +43,45 @@ const offset = (page: Page, id: string) =>
     return { top, expected: margin + (scrollY + top - margin - want) };
   }, id);
 
+test("a link clicked at its destination never pulls a later scroll back", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const link = page.locator('.footer a[href="/#precios"]');
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  const atTarget = () =>
+    page.evaluate(() =>
+      Math.round(
+        document.getElementById("precios")!.getBoundingClientRect().top,
+      ),
+    );
+  await expect
+    .poll(async () => Math.abs(await atTarget()), { timeout: 3000 })
+    .toBeLessThanOrEqual(4);
+  // Already there: this click moves nothing.
+  await page.evaluate(() =>
+    document.querySelector<HTMLAnchorElement>('a[href="#precios"]')!.click(),
+  );
+  await page.waitForTimeout(300);
+  // Scroll away as a person would (wheel on desktop, a smooth scroll for touch momentum).
+  if (isMobile)
+    await page.evaluate(() => scrollBy({ top: 600, behavior: "smooth" }));
+  else {
+    await page.mouse.move(700, 450);
+    await page.mouse.wheel(0, 600);
+  }
+  await page.waitForTimeout(1500);
+  // When that scroll ends, the page must stay where it went.
+  expect(Math.abs((await atTarget()) + 600)).toBeLessThanOrEqual(4);
+  // A native smooth scroll (how keyboard scrolling arrives) stays put too.
+  await page.evaluate(() => scrollBy({ top: 300, behavior: "smooth" }));
+  await page.waitForTimeout(1500);
+  expect(Math.abs((await atTarget()) + 900)).toBeLessThanOrEqual(4);
+});
+
 for (const reduced of [false, true]) {
   test(`every in-page link lands on the first click${reduced ? " (reduced motion)" : ""}`, async ({
     page,

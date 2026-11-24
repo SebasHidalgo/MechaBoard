@@ -37,3 +37,21 @@ test("the hero loop's poster is a plain image; no play button", async ({
   await expect(loop.locator("img")).toBeVisible();
   await expect(loop.locator("video")).not.toHaveAttribute("controls");
 });
+
+test("reduced motion turned on mid-visit stops the hero loop", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "Playwright's WebKit has no video codecs",
+  );
+  await page.goto("/");
+  const video = page.locator(".hero-loop video");
+  await expect(video).toHaveAttribute("data-playing", "true", {
+    timeout: 15_000,
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(video).not.toHaveAttribute("data-playing");
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+});

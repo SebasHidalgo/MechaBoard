@@ -27,17 +27,23 @@ async function overlapsAt(page: Page, p: number) {
     },
     [live, p] as const,
   );
+  // First the story must reach the requested p, then the scene must have drawn that same progress.
   await expect
     .poll(
       () =>
-        page.evaluate((sel) => {
-          const v = document
-            .querySelector<HTMLElement>(sel)!
-            .style.getPropertyValue("--story-p");
-          const s = document.querySelector<HTMLElement>("[data-brake-scene]");
-          return s?.dataset.settled === v;
-        }, live),
-      { timeout: 20_000, message: "3D scene never settled" },
+        page.evaluate(
+          ([sel, want]) => {
+            const v = document
+              .querySelector<HTMLElement>(sel)!
+              .style.getPropertyValue("--story-p");
+            const s = document.querySelector<HTMLElement>("[data-brake-scene]");
+            return (
+              Math.abs(Number(v) - want) < 0.002 && s?.dataset.settled === v
+            );
+          },
+          [live, p] as const,
+        ),
+      { timeout: 20_000, message: `3D scene never settled at p=${p}` },
     )
     .toBe(true);
   // Let card and label fades land.

@@ -11,21 +11,29 @@ export function HeroLoop() {
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    if (
-      matchMedia(LIVE_3D).matches ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    if (matchMedia(LIVE_3D).matches || reduced.matches) return;
     // Downloads only after the page has loaded; a refused play() keeps the poster, with no play button.
     const start = () => {
+      if (reduced.matches) return;
       for (const s of v.querySelectorAll("source")) s.src = s.dataset.src!;
       v.muted = true;
       v.load();
       v.play().catch(() => {});
     };
+    // Reduced motion turned on mid-visit: stop on the poster.
+    const onReduced = () => {
+      if (!reduced.matches) return;
+      v.pause();
+      setPlaying(false);
+    };
+    reduced.addEventListener("change", onReduced);
     if (document.readyState === "complete") start();
     else addEventListener("load", start, { once: true });
-    return () => removeEventListener("load", start);
+    return () => {
+      removeEventListener("load", start);
+      reduced.removeEventListener("change", onReduced);
+    };
   }, []);
 
   return (

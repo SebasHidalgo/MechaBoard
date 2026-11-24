@@ -17,12 +17,17 @@ const valid = {
   [HONEYPOT]: "",
 };
 
-function deps(over: Partial<PilotDeps> = {}) {
+// prior: requests this IP hash already made within the window.
+function deps(over: Partial<PilotDeps> = {}, prior = 0) {
   const saved: PilotRecord[] = [];
   const d: PilotDeps = {
     now: () => T0,
-    countSince: vi.fn(async () => 0),
-    save: vi.fn(async (r) => void saved.push(r)),
+    // Atomic like the real one: no await between the count and the save.
+    saveWithinQuota: vi.fn(async (r, _since, max) => {
+      if (prior + saved.length >= max) return false;
+      saved.push(r);
+      return true;
+    }),
     notify: vi.fn(async () => {}),
     log: vi.fn(),
     ...over,
@@ -103,20 +108,36 @@ describe("submitPilot", () => {
   });
 
   it("allows 5 requests per hour per IP hash, then refuses", async () => {
-    const { d } = deps({ countSince: vi.fn(async () => 5) });
+    const { d, saved } = deps({}, 5);
     expect(await submitPilot(valid, "h1", d)).toEqual({ status: "limited" });
-    expect(d.save).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(0);
+    expect(d.notify).not.toHaveBeenCalled();
     expect(d.log).toHaveBeenCalledWith("pilot.dropped", "rate_limit");
-    expect(d.countSince).toHaveBeenCalledWith("h1", new Date(T0 - 3_600_000));
-    const four = deps({ countSince: vi.fn(async () => 4) });
+    expect(d.saveWithinQuota).toHaveBeenCalledWith(
+      expect.objectContaining({ ipHash: "h1" }),
+      new Date(T0 - 3_600_000),
+      5,
+    );
+    const four = deps({}, 4);
     expect(await submitPilot(valid, "h1", four.d)).toEqual({ status: "ok" });
+  });
+
+  it("8 concurrent sends from one IP: 5 saved and emailed, 3 refused", async () => {
+    const { d, saved } = deps();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => submitPilot(valid, "h1", d)),
+    );
+    expect(results.filter((r) => r.status === "ok")).toHaveLength(5);
+    expect(results.filter((r) => r.status === "limited")).toHaveLength(3);
+    expect(saved).toHaveLength(5);
+    expect(d.notify).toHaveBeenCalledTimes(5);
   });
 
   it("returns field errors and saves nothing when invalid", async () => {
     const { d } = deps();
     const r = await submitPilot({ ...valid, whatsapp: "123" }, "h1", d);
     expect(r.status).toBe("invalid");
-    expect(d.save).not.toHaveBeenCalled();
+    expect(d.saveWithinQuota).not.toHaveBeenCalled();
   });
 
   it("a failed email keeps the request and logs no personal data", async () => {
@@ -133,13 +154,15 @@ describe("submitPilot", () => {
     );
   });
 
-  it("a failed save is an error the person sees", async () => {
-    const { d } = deps({
-      save: vi.fn(async () => {
-        throw new Error("db down");
+  it("a failed quota check or save is an error the person sees; nothing is saved or emailed", async () => {
+    const { d, saved } = deps({
+      saveWithinQuota: vi.fn(async () => {
+        throw new Error("count failed for Ñandú");
       }),
     });
     expect(await submitPilot(valid, "h1", d)).toEqual({ status: "error" });
+    expect(saved).toHaveLength(0);
     expect(d.notify).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledWith("pilot.save_failed", "Error");
   });
 });

@@ -30,11 +30,15 @@ const record = (event: string, ipHash: string, detail = "") => {
 };
 const fake = (ipHash: string): PilotDeps => ({
   now: Date.now,
-  countSince: async (h, since) =>
-    memory.filter((r) => r.ipHash === h && r.consentAt >= since).length,
-  save: async (r) => {
+  // No await between the count and the push: atomic on Node's single thread.
+  saveWithinQuota: async (r, since, max) => {
+    const n = memory.filter(
+      (m) => m.ipHash === r.ipHash && m.consentAt >= since,
+    ).length;
+    if (n >= max) return false;
     memory.push(r);
     record("saved", ipHash, r.mecanicos);
+    return true;
   },
   notify: async () => record("emailed", ipHash),
   log: (event, detail) => {
@@ -51,24 +55,39 @@ function db() {
   return globalDb.prisma;
 }
 
+// One transaction per IP hash: a transaction-scoped advisory lock serialises concurrent requests
+// from the same IP, so the count and the insert can never interleave (works through Supavisor's transaction mode).
+export async function saveWithinQuota(
+  client: PrismaClient,
+  r: PilotRecord,
+  since: Date,
+  max: number,
+) {
+  return client.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${r.ipHash}))) AS l`;
+    const n = await tx.pilotRequest.count({
+      where: { ipHash: r.ipHash, createdAt: { gte: since } },
+    });
+    if (n >= max) return false;
+    await tx.pilotRequest.create({
+      data: {
+        name: r.nombre,
+        shop: r.taller,
+        whatsapp: r.whatsapp,
+        mechanics: r.mecanicos,
+        consentAt: r.consentAt,
+        privacyVersion: r.privacyVersion,
+        ipHash: r.ipHash,
+      },
+    });
+    return true;
+  });
+}
+
 function real(): PilotDeps {
   return {
     now: Date.now,
-    countSince: (ipHash, since) =>
-      db().pilotRequest.count({ where: { ipHash, createdAt: { gte: since } } }),
-    save: async (r) => {
-      await db().pilotRequest.create({
-        data: {
-          name: r.nombre,
-          shop: r.taller,
-          whatsapp: r.whatsapp,
-          mechanics: r.mecanicos,
-          consentAt: r.consentAt,
-          privacyVersion: r.privacyVersion,
-          ipHash: r.ipHash,
-        },
-      });
-    },
+    saveWithinQuota: (r, since, max) => saveWithinQuota(db(), r, since, max),
     notify: async (r) => {
       const key = process.env.RESEND_API_KEY;
       const to = process.env.LEAD_NOTIFY_EMAIL;

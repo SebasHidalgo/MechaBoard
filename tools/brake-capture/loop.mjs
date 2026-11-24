@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -11,10 +12,30 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { goToProgress } from "./story.mjs";
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(require.resolve("next/package.json"))("sharp");
-const ffmpeg = require("ffmpeg-static");
+
+// pnpm skips ffmpeg-static's download (CI would fetch ~70 MB per run): fetch it here, once, when missing.
+function ffmpegBinary() {
+  const bin = require("ffmpeg-static");
+  if (bin && existsSync(bin)) return bin;
+  console.log("FFmpeg is missing; downloading it once (ffmpeg-static)…");
+  try {
+    execFileSync(
+      process.execPath,
+      [require.resolve("ffmpeg-static/install.js")],
+      { stdio: "inherit" },
+    );
+  } catch {}
+  if (bin && existsSync(bin)) return bin;
+  console.error(
+    "FFmpeg could not be installed. Run `node node_modules/ffmpeg-static/install.js` and try again.",
+  );
+  process.exit(1);
+}
+const ffmpeg = ffmpegBinary();
 
 const BASE = process.argv[2] ?? "http://localhost:3600";
 const ROOT = process.cwd();
@@ -36,7 +57,6 @@ body * { visibility: hidden !important; }
 [data-brake-scene], [data-brake-scene] * { visibility: visible !important; }
 .canvas { inset: 0 !important; }
 `;
-const LIVE = '[data-brake-story="live"]';
 
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
@@ -56,27 +76,8 @@ await page.addStyleTag({ content: STYLE });
 const shots = [];
 for (let i = 0; i < FRAMES; i++) {
   const p = FROM + (TO - FROM) * ease(i / (FRAMES - 1));
-  await page.evaluate(
-    ([sel, p]) => {
-      const el = document.querySelector(sel);
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({
-        top: top + (el.offsetHeight - window.innerHeight) * p,
-        behavior: "instant",
-      });
-    },
-    [LIVE, p],
-  );
-  await page.waitForFunction(
-    (sel) => {
-      const v = document.querySelector(sel).style.getPropertyValue("--story-p");
-      return (
-        document.querySelector("[data-brake-scene]")?.dataset.settled === v
-      );
-    },
-    LIVE,
-    { timeout: 30_000 },
-  );
+  // Waits for this frame's own progress, so no frame repeats the previous one.
+  await goToProgress(page, p);
   const buf = await page.screenshot({ animations: "disabled" });
   shots.push(
     await sharp(buf)

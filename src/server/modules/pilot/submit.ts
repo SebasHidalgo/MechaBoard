@@ -16,8 +16,13 @@ export type PilotRecord = Omit<PilotInput, "consentimiento"> & {
 
 export type PilotDeps = {
   now: () => number;
-  countSince: (ipHash: string, since: Date) => Promise<number>;
-  save: (record: PilotRecord) => Promise<void>;
+  // Counts this IP hash's requests since `since` and saves only below `max`, atomically per IP hash.
+  // Returns false when the quota is full.
+  saveWithinQuota: (
+    record: PilotRecord,
+    since: Date,
+    max: number,
+  ) => Promise<boolean>;
   notify: (record: PilotRecord) => Promise<void>;
   // Never receives personal data: only a fixed event name and a reason or error kind.
   log: (event: string, detail: string) => void;
@@ -45,12 +50,6 @@ export async function submitPilot(
   if (!parsed.success)
     return { status: "invalid", errors: fieldErrors(parsed.error) };
 
-  const since = new Date(deps.now() - RATE_LIMIT.windowMs);
-  if ((await deps.countSince(ipHash, since)) >= RATE_LIMIT.max) {
-    deps.log("pilot.dropped", "rate_limit");
-    return { status: "limited" };
-  }
-
   const { nombre, taller, whatsapp, mecanicos } = parsed.data;
   const record: PilotRecord = {
     nombre,
@@ -61,11 +60,18 @@ export async function submitPilot(
     privacyVersion: PRIVACY.version,
     ipHash,
   };
+  // A failed quota check or insert never saves and never emails.
+  let saved: boolean;
   try {
-    await deps.save(record);
+    const since = new Date(deps.now() - RATE_LIMIT.windowMs);
+    saved = await deps.saveWithinQuota(record, since, RATE_LIMIT.max);
   } catch (e) {
     deps.log("pilot.save_failed", kind(e));
     return { status: "error" };
+  }
+  if (!saved) {
+    deps.log("pilot.dropped", "rate_limit");
+    return { status: "limited" };
   }
   // The request is already saved; a failed email only gets logged.
   try {

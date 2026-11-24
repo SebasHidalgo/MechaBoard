@@ -31,12 +31,19 @@ Hobby allows a single function region.
 
 ## Database
 
-Migrations run from a developer machine, never from the build. Each command migrates, then turns RLS on for every table in `public` (including Prisma's `_prisma_migrations`), then fails if any table still has RLS off, so a new project is never left exposed through Supabase's API:
+Migrations run from a developer machine, never from the build. Each command runs four steps:
+
+1. **Lockdown** (`prisma/sql/lockdown.sql`, idempotent): revokes default and existing privileges in `public` from `anon` and `authenticated`. Deny by default: even a deploy that stops halfway leaves no new table reachable through the Data API.
+2. **Migrate.**
+3. **Bootstrap:** RLS on for every table in `public`, including Prisma's `_prisma_migrations`.
+4. **Check:** fails if any table has RLS off, and lists any Data API grants.
 
 ```sh
-pnpm db:migrate   # dev project: prisma migrate dev + bootstrap + RLS check
-pnpm db:deploy    # production: prisma migrate deploy + bootstrap + RLS check
+pnpm db:migrate   # dev project: prisma migrate dev
+pnpm db:deploy    # production: prisma migrate deploy
 ```
+
+A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.
 
 `pnpm db:deploy` reads `DIRECT_URL` from the environment (or `.env.local`); point it at the production project. Never run `prisma migrate` on its own, and never `prisma db push`.
 

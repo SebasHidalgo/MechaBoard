@@ -136,6 +136,21 @@ test.describe("GPU verdict per device", () => {
     expect(models).toEqual([]);
   });
 
+  test("a window opened narrow is probed when it widens to the live 3D", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => localStorage.getItem("llave.gl"))).toBe(
+      null,
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
+      .toMatch(/^(ok|weak)$/);
+  });
+
   test("a first visit probes after paint and stores the verdict", async ({
     page,
   }) => {

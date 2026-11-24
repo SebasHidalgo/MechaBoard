@@ -13,7 +13,8 @@ export function testMode() {
 
 // Software WebGL or a major performance caveat gets the stills. The verdict is kept per device
 // (llave.gl in localStorage); a first visit probes after the first paint, never in front of it.
-// Without storage it probes on every visit.
+// Without storage it probes on every visit. A window that opens narrow probes when it first widens to live 3D;
+// phones and tablets never match, so they are never probed.
 const GL_KEY = "llave.gl";
 // Live 3D only for a mouse on a wide screen; phones and tablets get the touch story. Mirrors @custom-variant live3d.
 export const LIVE_3D =
@@ -22,7 +23,7 @@ export const glProbe = `(function(){var d=document.documentElement,k="${GL_KEY}"
   testBuild
     ? 'var t=window.__brakeTest;if(t&&t.live)return;if(t&&t.weak){d.dataset.gl="weak";return}'
     : ""
-}if(matchMedia("(prefers-reduced-motion: reduce)").matches||!matchMedia("${LIVE_3D}").matches)return;try{c=localStorage.getItem(k)}catch(_){}if(c==="weak"){d.dataset.gl="weak";return}if(c==="ok")return;function p(){var w=true;try{var v=document.createElement("canvas"),o={failIfMajorPerformanceCaveat:true},g=v.getContext("webgl2",o)||v.getContext("webgl",o);w=!g;if(g){var e=g.getExtension("WEBGL_debug_renderer_info"),r=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):"";w=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r);var l=g.getExtension("WEBGL_lose_context");if(l)l.loseContext()}}catch(_){}if(w)d.dataset.gl="weak";try{localStorage.setItem(k,w?"weak":"ok")}catch(_){}}requestAnimationFrame(function(){setTimeout(p,0)})})()`;
+}if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;var m=matchMedia("${LIVE_3D}");if(m.matches)s(true);else m.addEventListener("change",function h(e){if(e.matches){m.removeEventListener("change",h);s(false)}});function s(f){try{c=localStorage.getItem(k)}catch(_){}if(c==="weak"){d.dataset.gl="weak";return}if(c==="ok")return;if(f)requestAnimationFrame(function(){setTimeout(p,0)});else p()}function p(){var w=true;try{var v=document.createElement("canvas"),o={failIfMajorPerformanceCaveat:true},g=v.getContext("webgl2",o)||v.getContext("webgl",o);w=!g;if(g){var e=g.getExtension("WEBGL_debug_renderer_info"),r=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):"";w=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r);var l=g.getExtension("WEBGL_lose_context");if(l)l.loseContext()}}catch(_){}if(w)d.dataset.gl="weak";try{localStorage.setItem(k,w?"weak":"ok")}catch(_){}}})()`;
 
 export function weakGl() {
   return document.documentElement.dataset.gl === "weak";

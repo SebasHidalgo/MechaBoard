@@ -14,7 +14,15 @@ const { rows } = await client.query(`
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
   ORDER BY 1`);
+// Data API grants: none expected until a table is opened to it on purpose (with RLS policies).
+const grants = await client.query(`
+  SELECT table_name AS name, grantee, string_agg(privilege_type, ',') AS privs
+  FROM information_schema.role_table_grants
+  WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')
+  GROUP BY 1, 2 ORDER BY 1, 2`);
 await client.end();
+for (const g of grants.rows)
+  console.log(`grant  ${g.name} → ${g.grantee}: ${g.privs}`);
 const off = rows.filter((r) => !r.rls);
 for (const r of rows) console.log(`${r.rls ? "on " : "OFF"}  ${r.name}`);
 if (off.length) {

@@ -68,10 +68,10 @@ test("consent error, then the box, then send again: saved and emailed", async ({
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
 });
 
-test("an autofill-speed send (under 500 ms) is saved", async ({ page }) => {
+test("an autofill-speed send is saved", async ({ page }) => {
   const ip = randomIp();
   const form = await openForm(page, ip);
-  const t0 = Date.now();
+  // Filled and sent in one browser task, as autofill does.
   await form.evaluate((f: HTMLFormElement) => {
     const set = (n: string, v: string) => {
       const el = f.elements.namedItem(n) as HTMLInputElement;
@@ -85,7 +85,6 @@ test("an autofill-speed send (under 500 ms) is saved", async ({ page }) => {
     (f.elements.namedItem("consentimiento") as HTMLInputElement).checked = true;
     f.requestSubmit();
   });
-  expect(Date.now() - t0).toBeLessThan(500);
   await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
   expect(events(ip)[0].detail).toBe("11+");

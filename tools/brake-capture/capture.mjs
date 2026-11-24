@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { chromium } from "@playwright/test";
+import { LIVE, goToProgress } from "./story.mjs";
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(require.resolve("next/package.json"))("sharp");
@@ -52,30 +53,8 @@ body * { visibility: hidden !important; }
 .canvas { inset: 0 !important; }
 `;
 
-const LIVE = '[data-brake-story="live"]';
-
 async function goTo(page, p) {
-  await page.evaluate(
-    ([sel, p]) => {
-      const el = document.querySelector(sel);
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({
-        top: top + (el.offsetHeight - window.innerHeight) * p,
-        behavior: "instant",
-      });
-    },
-    [LIVE, p],
-  );
-  // The story reached this progress and the canvas drew it.
-  await page.waitForFunction(
-    ([sel, want]) => {
-      const p = document.querySelector(sel).style.getPropertyValue("--story-p");
-      const scene = document.querySelector("[data-brake-scene]");
-      return Math.abs(Number(p) - want) < 0.002 && scene?.dataset.settled === p;
-    },
-    [LIVE, p],
-    { timeout: 30_000 },
-  );
+  await goToProgress(page, p);
   return page.evaluate(
     ([sel]) => ({
       p: document.querySelector(sel).style.getPropertyValue("--story-p"),
