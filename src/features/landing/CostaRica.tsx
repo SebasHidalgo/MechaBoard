@@ -32,8 +32,9 @@ export function CostaRica() {
         <h2 id="lc-cr-title" className="lc-h2">
           Colones, SINPE, IVA y revisión técnica.
           <br />
-          Sin adaptar nada.
+          Pensado desde aquí.
         </h2>
+        <p className="lc-sub mt-3">Así va a funcionar en su taller.</p>
       </div>
 
       <ol className="lc-wrap lc-bays">

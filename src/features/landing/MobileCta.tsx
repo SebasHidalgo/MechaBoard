@@ -4,14 +4,17 @@ import { useEffect, useRef } from "react";
 
 const CONTROLS = "a[href], button, input, select, textarea, [role='button']";
 
-// One-handed CTA on phones: after the hero, never over another control or the form.
+// One-handed CTA on phones: after the hero, never over another control, the plans or the form.
 export function MobileCta() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
     const hero = document.querySelector(".lc-hero");
-    const demo = document.querySelector("#demo");
-    if (!el || !hero || !demo) return;
+    // The plans carry their own CTA; one per screen is enough.
+    const zonesEls = ["#demo", "#precios"]
+      .map((q) => document.querySelector(q))
+      .filter((n): n is Element => !!n);
+    if (!el || !hero) return;
     let strip: IntersectionObserver | null = null;
     let zones: IntersectionObserver | null = null;
     const inZone = new Set<Element>();
@@ -47,7 +50,7 @@ export function MobileCta() {
         update();
       });
       zones.observe(hero);
-      zones.observe(demo);
+      zonesEls.forEach((n) => zones!.observe(n));
     };
     observe();
     // Story cards toggle inert as they scroll; re-check then.

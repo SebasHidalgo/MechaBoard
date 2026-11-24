@@ -25,7 +25,7 @@ export const TITLES: Record<string, string> = {
   llega: "Recibido",
   diagnostico: "Diagnóstico",
   cotizacion: "Cotización",
-  reparacion: "Reparación",
+  reparacion: "En reparación",
   entrega: "Entrega",
   vuelve: "Vuelve",
 };
@@ -59,9 +59,8 @@ export const WORDS = [
   { w: "Recibido", a: 0, b: 0.15 },
   { w: "Diagnóstico", a: 0.15, b: 0.33 },
   { w: "Cotización", a: 0.33, b: 0.52 },
-  { w: "Reparación", a: 0.52, b: 0.646 },
-  { w: "Listo", a: 0.646, b: 0.785 },
-  { w: "Pagado", a: 0.785, b: 0.86 },
+  { w: "Reparación", a: 0.52, b: 0.7 },
+  { w: "Entrega", a: 0.7, b: 0.86 },
   { w: "Vuelve", a: 0.86, b: 1 },
 ];
 

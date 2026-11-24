@@ -19,7 +19,7 @@ export function Footer() {
             Precios
           </a>
           <a href="#demo" className="lc-navlink">
-            Demo
+            Taller piloto
           </a>
         </nav>
       </div>

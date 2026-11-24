@@ -1,5 +1,6 @@
 "use client";
 
+import { CameraIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { brand } from "@/lib/brand";
 import {
@@ -208,7 +209,7 @@ function Phone() {
               <span className="lc-avatar">EP</span>
               <span>
                 <b>{shop.name}</b>
-                <small>Cuenta de empresa</small>
+                <small>Enviado por el taller, con un toque</small>
               </span>
             </div>
             <div className="lc-chat">
@@ -226,7 +227,9 @@ function Phone() {
           <div key={m.at} className="lc-note" data-me={m.me ? "" : undefined}>
             <p className="lc-note-head">
               <b>{m.me ? `${order.customerFirst} respondió` : shop.name}</b>
-              <span>WhatsApp · {m.time}</span>
+              <span>
+                {m.me ? "WhatsApp" : "Con un toque"} · {m.time}
+              </span>
             </p>
             <p className="lc-note-text">{m.text}</p>
           </div>
@@ -304,7 +307,11 @@ const cards = [
     <ol className="lc-shots" aria-label={`${order.photos} fotos de ingreso`}>
       {Array.from({ length: order.photos }, (_, i) => (
         <li key={i} style={{ "--i": i } as React.CSSProperties}>
-          {i + 1}
+          <CameraIcon
+            aria-hidden="true"
+            className="size-5"
+            strokeWidth={2.25}
+          />
         </li>
       ))}
     </ol>
@@ -357,7 +364,7 @@ const cards = [
           <span
             className="lc-price tabular-nums"
             data-count={q.price}
-            data-count-at={`${(0.35 + i * 0.02).toFixed(2)},${(0.39 + i * 0.02).toFixed(2)}`}
+            data-count-at={`${(0.345 + i * 0.015).toFixed(3)},${(0.365 + i * 0.015).toFixed(3)}`}
           >
             {colones(q.price)}
           </span>
@@ -378,7 +385,7 @@ const cards = [
         <span
           className="lc-swap-a tabular-nums"
           data-count={full.iva}
-          data-count-at="0.42,0.46"
+          data-count-at="0.395,0.41"
         >
           {colones(full.iva)}
         </span>
@@ -391,7 +398,7 @@ const cards = [
         <span
           className="lc-swap-a tabular-nums"
           data-count={full.total}
-          data-count-at="0.43,0.46"
+          data-count-at="0.4,0.415"
         >
           {colones(full.total)}
         </span>
@@ -405,7 +412,7 @@ const cards = [
 
   <article key="reparacion" className="lc-panel">
     <Head n={4} time="08:31 → 15:40" />
-    <h2 className="lc-h">Reparación</h2>
+    <h2 className="lc-h">En reparación</h2>
     <p className="mt-2 text-ink-muted max-lg:hidden">
       {t.count} trabajos aprobados. Pastillas nuevas, discos rectificados.
     </p>
@@ -436,7 +443,7 @@ const cards = [
     <p className="mt-2 font-semibold" style={beat(0.55, 14)}>
       Orden {order.id}: entregado y pagado.
     </p>
-    <p className="mt-2 text-sm text-ink-muted max-lg:hidden">
+    <p className="mt-2 text-sm text-ink-muted">
       Factura electrónica: próximamente.
     </p>
   </article>,
@@ -451,7 +458,8 @@ const cards = [
       </dd>
       <dt>Revisión técnica</dt>
       <dd>
-        {reminders.inspectionMonth} · placa terminada en{" "}
+        {reminders.inspectionMonth} ·{" "}
+        <span className="whitespace-nowrap">placa terminada en</span>{" "}
         <b className="lc-digit">{reminders.plateDigit}</b>
       </dd>
     </dl>
@@ -510,9 +518,14 @@ export function Story() {
       overlay={
         <>
           <Board />
-          <a href="#precios" className="lc-skip">
-            Saltar a precios ↓
-          </a>
+          <div className="lc-skip">
+            <a href="#demo" className="lc-skip-cta max-md:hidden">
+              Quiero ser taller piloto
+            </a>
+            <a href="#precios" className="lc-skip-link">
+              Saltar a precios ↓
+            </a>
+          </div>
           <Phone />
         </>
       }

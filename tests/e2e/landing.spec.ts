@@ -158,3 +158,57 @@ test("sticky CTA never covers a control", async ({ page, isMobile }) => {
   });
   expect(covered).toEqual([]);
 });
+
+test.describe("pilot form", () => {
+  test("accepts real names and says it is not connected", async ({ page }) => {
+    await page.goto("/#demo");
+    const form = page.locator("#demo form");
+    await form.getByLabel("Su nombre").fill("  Sebastián Mora ");
+    await form.getByLabel("Nombre del taller").fill("Taller Mora");
+    await form.getByLabel(/WhatsApp/).fill("8123-4567");
+    await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
+    await form
+      .getByRole("button", { name: "Quiero ser taller piloto" })
+      .click();
+    const done = page.locator("#demo [role=status]");
+    await expect(done).toContainText("aún no está conectado");
+    await expect(done).toContainText("Gracias, Sebastián.");
+    await done.getByRole("button", { name: "Volver al formulario" }).click();
+    await expect(form.getByLabel("Nombre del taller")).toHaveValue(
+      "Taller Mora",
+    );
+  });
+
+  test("rejects a name made of spaces", async ({ page }) => {
+    await page.goto("/#demo");
+    const form = page.locator("#demo form");
+    await form.getByLabel("Su nombre").fill("   ");
+    await form.getByLabel("Nombre del taller").fill("Taller Mora");
+    await form.getByLabel(/WhatsApp/).fill("81234567");
+    await form.getByLabel("Mecánicos en el taller").selectOption("3-5");
+    await form
+      .getByRole("button", { name: "Quiero ser taller piloto" })
+      .click();
+    await expect(page.locator("#demo [role=status]")).toHaveCount(0);
+    const name = form.getByRole("textbox", { name: /Su nombre/ });
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toBeFocused();
+    await expect(form.locator("#err-nombre")).toHaveText("Escriba su nombre.");
+    // Fixing the field clears its error.
+    await name.fill("Ana");
+    await expect(form.locator("#err-nombre")).toHaveCount(0);
+  });
+
+  test("rejects a landline for WhatsApp", async ({ page }) => {
+    await page.goto("/#demo");
+    const form = page.locator("#demo form");
+    await form.getByLabel("Su nombre").fill("Ana");
+    await form.getByLabel("Nombre del taller").fill("Taller Mora");
+    await form.getByLabel(/WhatsApp/).fill("2222-2222");
+    await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
+    await form
+      .getByRole("button", { name: "Quiero ser taller piloto" })
+      .click();
+    await expect(form.locator("#err-whatsapp")).toBeVisible();
+  });
+});

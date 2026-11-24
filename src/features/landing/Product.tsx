@@ -1,5 +1,6 @@
 "use client";
 
+import { CameraIcon } from "lucide-react";
 import { board, order, shop, stages } from "@/lib/sample";
 import { useScrub } from "./useScrub";
 
@@ -33,7 +34,8 @@ export function Product() {
           Un enlace para el cliente.
         </h2>
         <p className="lc-sub">
-          El dueño ve todos los carros de un vistazo y mueve cada orden con el
+          Así va a funcionar: lo estamos construyendo con talleres piloto. El
+          dueño ve todos los carros de un vistazo y mueve cada orden con el
           dedo. Cada movimiento deja listo el aviso para el cliente por
           WhatsApp. Si una orden se atrasa, sube y se pone roja.
         </p>
@@ -104,7 +106,11 @@ export function Product() {
               <ol className="lc-slots">
                 {Array.from({ length: order.photos }, (_, i) => (
                   <li key={i} style={{ "--i": i } as React.CSSProperties}>
-                    <span>{i + 1}</span>
+                    <CameraIcon
+                      aria-hidden="true"
+                      className="size-6"
+                      strokeWidth={2.25}
+                    />
                   </li>
                 ))}
               </ol>
@@ -141,8 +147,8 @@ export function Product() {
           aprobaciones y pago en un solo lugar.
         </li>
         <li>
-          <b>Hecha para el teléfono.</b> Botones grandes, una mano, legible al
-          sol.
+          <b>Pensada para el teléfono.</b> Botones grandes, para usarla con una
+          mano.
         </li>
       </ul>
     </section>

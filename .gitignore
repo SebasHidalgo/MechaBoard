@@ -63,6 +63,7 @@ __pycache__/
 # impeccable: local hook state (shared config.json is committed)
 .impeccable/hook.cache.json
 .impeccable/config.local.json
+.impeccable/live/
 
 # Playwright baselines are Linux-only (CI); never commit local ones
 tests/e2e/**/*-win32.png
