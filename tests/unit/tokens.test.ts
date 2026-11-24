@@ -24,6 +24,10 @@ const RULES: [string, RegExp][] = [
     "numeric z-index",
     /z-index:\s*-?\d|zIndex:\s*-?\d|(?<![\w-])-?z-(?:\d|\[\d)/g,
   ],
+  [
+    "Tailwind default palette",
+    /(?<![\w-])(?:[a-z]+:)*(?:bg|text|border|ring|fill|stroke|from|via|to|outline|decoration|shadow|accent|caret|divide)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/g,
+  ],
 ];
 
 function files(dir: string): string[] {

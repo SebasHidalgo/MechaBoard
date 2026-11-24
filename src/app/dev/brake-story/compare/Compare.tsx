@@ -19,7 +19,7 @@ export function Compare() {
     return Object.fromEntries([...q].map(([k, v]) => [k, Number(v)]));
   });
   return (
-    <main className="grid min-h-svh place-items-center bg-neutral-100 p-6">
+    <main className="grid min-h-svh place-items-center bg-surface-sunken p-6">
       <div className="grid gap-4 md:grid-cols-2" data-ready={ready}>
         <figure>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -28,9 +28,9 @@ export function Compare() {
             alt="Render de Cycles"
             width={640}
             height={640}
-            className="size-[min(44vw,640px)] bg-neutral-100"
+            className="size-[min(44vw,640px)] bg-surface-sunken"
           />
-          <figcaption className="text-sm text-neutral-600">Cycles</figcaption>
+          <figcaption className="text-sm text-ink-muted">Cycles</figcaption>
         </figure>
         <figure>
           <div className="relative size-[min(44vw,640px)]">
@@ -42,7 +42,7 @@ export function Compare() {
               onReady={() => setReady(true)}
             />
           </div>
-          <figcaption className="text-sm text-neutral-600">
+          <figcaption className="text-sm text-ink-muted">
             Web (three.js)
           </figcaption>
         </figure>

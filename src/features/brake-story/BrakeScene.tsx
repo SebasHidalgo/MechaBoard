@@ -31,6 +31,13 @@ type Rig = {
   bounds: Map<string, THREE.Sphere>;
 };
 
+// R3F 9.8 still creates a THREE.Clock; drop only that deprecation notice.
+THREE.setConsoleFunction((type, message, ...params) => {
+  if (message.startsWith("THREE.Clock: This module has been deprecated"))
+    return;
+  console[type](message, ...params);
+});
+
 const cherry = new THREE.Color("#4a0600");
 const hot = new THREE.Color();
 const hl = new THREE.Color();
