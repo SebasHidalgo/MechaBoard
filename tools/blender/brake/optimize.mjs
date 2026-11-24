@@ -27,6 +27,7 @@ const PARTS = [
   "pad_clip_1",
   "pad_clip_2",
   "brake_hose",
+  "brake_hose_tab",
 ];
 
 const TARGETS = [
@@ -42,7 +43,7 @@ const TARGETS = [
   },
   {
     file: "brake-mobile.glb",
-    maxTris: 60_000,
+    maxTris: 50_000,
     maxBytes: 1.5 * 1024 * 1024,
     simplify: { ratio: "0.3", error: "0.003" },
     texture: 1024,
@@ -91,6 +92,14 @@ async function verify(path, target) {
   }
   const bytes = statSync(path).size;
   const rotorMat = root.listMaterials().find((m) => m.getEmissiveTexture());
+  const glowNodes = nodes
+    .filter((n) =>
+      n
+        .getMesh()
+        .listPrimitives()
+        .some((p) => p.getMaterial()?.getEmissiveTexture()),
+    )
+    .map((n) => n.getName());
   return {
     file: target.file,
     bytes,
@@ -103,9 +112,12 @@ async function verify(path, target) {
         (t) => `${t.getName()} ${t.getMimeType()} ${t.getSize()?.join("x")}`,
       ),
     emissiveFactor: rotorMat?.getEmissiveFactor(),
+    materials: root.listMaterials().map((m) => m.getName()),
+    glowNodes,
     missing,
     ok:
       missing.length === 0 &&
+      glowNodes.join() === "rotor" &&
       total <= target.maxTris &&
       bytes <= target.maxBytes,
   };

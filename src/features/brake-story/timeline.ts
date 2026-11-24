@@ -19,13 +19,13 @@ export const explodeParts = explode.parts as unknown as Record<
 // `via` bends the segment that arrives at this key into a curve.
 export type PartKey = { p: number; pos?: Vec3; rot?: Vec3; via?: Vec3 };
 
-export type PartTrack = {
+type PartTrack = {
   keys: PartKey[];
   // Progress ranges where the part is shown; omitted means always.
   visible?: [number, number][];
 };
 
-export type GroupTrack = {
+type GroupTrack = {
   id: string;
   parts: string[];
   pivot: Vec3;
@@ -73,7 +73,7 @@ const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
 const Z: Vec3 = [0, 0, 0];
 
-export function dir(name: string, k = 1): Vec3 {
+function dir(name: string, k = 1): Vec3 {
   const e = explodeParts[name];
   return e ? scale(e.direction, e.distance * k) : Z;
 }
@@ -101,7 +101,7 @@ export const CHAPTERS: Chapter[] = [
   { id: "vuelve", title: "Vuelve", start: 0.86, end: 1 },
 ];
 
-export const POSTER_CAMERA: CameraKey = {
+const POSTER_CAMERA: CameraKey = {
   p: 0,
   position: [-0.58, 0.3, 0.7],
   target: [0, 0.03, 0],
@@ -120,6 +120,13 @@ const CALIPER = [
 const PIVOT: Vec3 = [0.065, 0.091, -0.051];
 
 // Disassembly window for an explode order (1 moves first).
+const BRACKET = [
+  "caliper_bracket",
+  "pad_clip_1",
+  "pad_clip_2",
+  "brake_hose_tab",
+];
+
 function outAt(order: number): [number, number] {
   const a = 0.335 + (order - 1) * 0.022;
   return [a, a + 0.075];
@@ -164,17 +171,11 @@ function buildDefault(): Timeline {
     extra: [0, -0.02, -0.03],
     rot: [0, 0.2, 0],
   });
-  parts.caliper_bracket = explodeTrack("caliper_bracket", {
-    rot: [-0.22, 0, 0],
-    via: [0, 0.05, 0],
-  });
   parts.pad_inner = explodeTrack("pad_inner", {
     rot: [-0.32, 0, 0],
     extra: [0, 0.03, -0.02],
     via: [0, 0.03, 0],
   });
-  for (const clip of ["pad_clip_1", "pad_clip_2"])
-    parts[clip] = explodeTrack(clip, { k: 1, extra: [0, 0.02, 0] });
 
   // Pistons slide out of their bores (+Z) inside the moving caliper.
   for (const piston of ["piston_1", "piston_2"]) {
@@ -207,15 +208,22 @@ function buildDefault(): Timeline {
   const worn = explodeParts.pad_outer_worn ? "pad_outer_worn" : "pad_outer";
   const padOut = add(dir("pad_outer"), [0, 0.035, 0.03]);
   const diag: Vec3 = [0, 0.085, 0.12];
+  // The worn pad rests 4.75 mm nearer the rotor; land it on the new pad's spot.
+  const wear: Vec3 = worn === "pad_outer" ? Z : [0, 0, 0.00475];
   const away: Vec3 = [0.55, 0.55, 0.25];
   const arrive: Vec3 = [-0.6, 0.5, 0.3];
   parts[worn] = {
     keys: [
       { p: 0.2 },
-      { p: 0.27, pos: diag, rot: [0.35, 0, 0.08], via: [0, 0.05, 0.0] },
-      { p: 0.31, pos: diag, rot: [0.35, 0, 0.08] },
-      { p: 0.4, pos: padOut, rot: [0.3, 0, 0] },
-      { p: 0.53, pos: padOut, rot: [0.3, 0, 0] },
+      {
+        p: 0.27,
+        pos: add(diag, wear),
+        rot: [0.35, 0, 0.08],
+        via: [0, 0.05, 0.0],
+      },
+      { p: 0.31, pos: add(diag, wear), rot: [0.35, 0, 0.08] },
+      { p: 0.4, pos: add(padOut, wear), rot: [0.3, 0, 0] },
+      { p: 0.53, pos: add(padOut, wear), rot: [0.3, 0, 0] },
       { p: 0.58, pos: away, rot: [0.9, 0.6, 0.4], via: [0.1, 0.35, 0.1] },
     ],
     visible: [[0, 0.575]],
@@ -259,7 +267,26 @@ function buildDefault(): Timeline {
 
   const [ca, cb] = outAt(1);
   const [cc, cd] = inAt(1);
+  const [ba, bb] = outAt(3);
+  const [bc, bd] = inAt(3);
   const groups: GroupTrack[] = [
+    // Clips and the hose tab ride on the bracket they are bolted to.
+    {
+      id: "bracket",
+      parts: BRACKET,
+      pivot: explodeParts.caliper_bracket?.centre ?? Z,
+      keys: [
+        { p: ba },
+        {
+          p: bb,
+          pos: dir("caliper_bracket"),
+          rot: [-0.22, 0, 0],
+          via: [0, 0.05, 0],
+        },
+        { p: bc, pos: dir("caliper_bracket"), rot: [-0.22, 0, 0] },
+        { p: bd, via: [0, 0.03, 0] },
+      ],
+    },
     {
       id: "caliper",
       parts: CALIPER,

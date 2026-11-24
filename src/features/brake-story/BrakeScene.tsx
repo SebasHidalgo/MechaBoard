@@ -279,12 +279,17 @@ function Model(props: SceneProps) {
   );
 }
 
-function Lights({ look }: { look: StoryLook }) {
+function Lights({ look, mobile }: { look: StoryLook; mobile: boolean }) {
   const night = look.light === "night";
   return (
     <>
       <Environment
-        files={look.envFile ?? "/brake-story/studio.hdr"}
+        files={
+          look.envFile ??
+          (mobile
+            ? "/brake-story/studio-mobile.hdr"
+            : "/brake-story/studio.hdr")
+        }
         environmentIntensity={look.envIntensity ?? 1}
         environmentRotation={[0, look.envRotation ?? 0, 0]}
         resolution={256}
@@ -363,7 +368,7 @@ export default function BrakeScene(props: SceneProps) {
         }}
         style={{ background: "transparent" }}
       >
-        <Lights look={props.look} />
+        <Lights look={props.look} mobile={props.mobile} />
         <Suspense fallback={null}>
           <Model {...props} />
         </Suspense>

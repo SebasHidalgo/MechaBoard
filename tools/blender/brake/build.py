@@ -31,19 +31,21 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 TEXDIR = os.path.join(ROOT, "assets-src", "textures")
 HDRI = os.path.join(ROOT, "assets-src", "hdri", "studio_small_09_2k.hdr")
 BAKEDIR = os.path.join(ROOT, "assets-src", "bake", "brake")
-RENDERDIR = os.path.join(ROOT, "docs.local", "renders", "brake")
+RENDERBASE = os.path.join(ROOT, "docs.local", "renders", "brake")
 PUBLICDIR = os.path.join(ROOT, "public", "models", "brake")
 EXPLODE_JSON = os.path.join(ROOT, "tools", "blender", "brake", "explode.json")
 
 PARTS = [
     "rotor", "rotor_hat", "hub", "dust_shield", "caliper_bracket", "caliper_body",
     "piston_1", "piston_2", "pad_inner", "pad_outer", "pad_outer_worn", "slide_pin_1", "slide_pin_2",
-    "pad_clip_1", "pad_clip_2", "brake_hose",
+    "pad_clip_1", "pad_clip_2", "brake_hose", "brake_hose_tab",
 ]
 HIDDEN = {"pad_outer_worn"}
+# Only these parts get the atlas emissive map; the rest of the atlas uses a plain copy.
+EMISSIVE = {"rotor"}
 ATLAS = {
     "rotor": ["rotor", "rotor_hat"],
-    "caliper": ["caliper_body", "caliper_bracket", "piston_1", "piston_2", "slide_pin_1", "slide_pin_2", "brake_hose"],
+    "caliper": ["caliper_body", "caliper_bracket", "piston_1", "piston_2", "slide_pin_1", "slide_pin_2", "brake_hose", "brake_hose_tab"],
     "hub": ["hub", "dust_shield", "pad_inner", "pad_outer", "pad_outer_worn", "pad_clip_1", "pad_clip_2"],
 }
 
@@ -57,6 +59,7 @@ def parse_args():
     p.add_argument("--caliper-color", default=CALIPER_COLOR)
     p.add_argument("--drilled", action="store_true", default=ROTOR_DRILLED)
     p.add_argument("--views", default="front34,side,caliper,exploded")
+    p.add_argument("--out", default="", help="render subfolder under docs.local/renders/brake")
     return p.parse_args(argv)
 
 
@@ -768,11 +771,12 @@ def pad_outline(r_in, r_out, a_in, a_out, n=14, corner=0.004):
     return round_poly(inner + outer, radii, 3)
 
 
-def build_pad(name, outboard, friction=PAD_FRICTION_T):
+def build_pad(name, outboard, friction=PAD_FRICTION_T, clearance=0.0005):
     g = "hub"
     sg = 1 if outboard else -1
-    z_back = sg * (VANE_GAP / 2 + PLATE_T + 0.0005 + PAD_FRICTION_T)
-    z_face = z_back - sg * friction
+    # The face sits on the rotor; a worn pad's backing plate follows it in.
+    z_face = sg * (VANE_GAP / 2 + PLATE_T + clearance)
+    z_back = z_face + sg * friction
     k = min(1.0, friction / PAD_FRICTION_T)
     full = pad_outline(0.104, 0.154, 0.43, 0.47)
     face = pad_outline(0.104, 0.154, 0.43 - 0.04 * k, 0.47 - 0.04 * k)
@@ -1005,13 +1009,6 @@ def build_hose():
     parts.append(set_mat(radial_lathe("crimp_b", crimp, u1, v1 - 0.0165, w1, 24), material("bright_zinc", g)))
     body = round_poly([(0, 0.0), (0.0058, 0.0), (0.0058, 0.0145), (0, 0.0145)], [0, 0.0008, 0.0008, 0], 2)
     parts.append(set_mat(radial_lathe("fitting", body, u1, 0.1875, w1, 6, math.pi / 6), material("bright_zinc", g)))
-    tab = round_poly([(u1 - 0.008, 0.172), (u1 + 0.008, 0.172), (u1 + 0.007, 0.196), (u1 - 0.007, 0.196)], [0.004, 0.004, 0.003, 0.003], 3)
-    t = prism("tab", tab, -0.0497, -0.0477)
-    bevel(t, 0.0003, 1, 50)
-    parts.append(set_mat(bend(t), material("bright_zinc", g)))
-    x, y = polar(0.180, u1 / CAL_R0)
-    bolt = lathe("tab_bolt", round_poly([(0, -0.0555), (0.0055, -0.0555), (0.0055, -0.0497), (0, -0.0497)], [0, 0.0006, 0.0006, 0], 2), 6, math.pi / 6)
-    parts.append(set_mat(move(bolt, x, y), material("black_oxide", g)))
     pa, da = bent_point(u0, v0 - 0.003, w0)
     pb, db = bent_point(u1, v1 - 0.003, w1)
     p1, p2 = pa + da * 0.030, pb + db * 0.030
@@ -1023,11 +1020,25 @@ def build_hose():
     return shade(join("brake_hose", parts), 40)
 
 
+def build_hose_tab():
+    # Hose bracket bolted to the caliper bracket's hose lug.
+    g = "caliper"
+    u1 = HOSE_B[0]
+    tab = round_poly([(u1 - 0.008, 0.172), (u1 + 0.008, 0.172), (u1 + 0.007, 0.196), (u1 - 0.007, 0.196)], [0.004, 0.004, 0.003, 0.003], 3)
+    t = prism("tab", tab, -0.0497, -0.0477)
+    bevel(t, 0.0003, 1, 50)
+    parts = [set_mat(bend(t), material("bright_zinc", g))]
+    x, y = polar(0.180, u1 / CAL_R0)
+    bolt = lathe("tab_bolt", round_poly([(0, -0.0555), (0.0055, -0.0555), (0.0055, -0.0497), (0, -0.0497)], [0, 0.0006, 0.0006, 0], 2), 6, math.pi / 6)
+    parts.append(set_mat(move(bolt, x, y), material("black_oxide", g)))
+    return shade(join("brake_hose_tab", parts), 40)
+
+
 def build_clip(name, s):
     g = "hub"
     path = [(s * 0.0600, 0.1452), (s * 0.0640, 0.1433), (s * 0.0792, 0.1433), (s * 0.0792, 0.1267), (s * 0.0640, 0.1267), (s * 0.0600, 0.1248)]
     sheet = offset_sheet(round_poly(path, 0.0010, 3, closed=False), 0.0004)
-    parts = [prism("chan", sheet, w0, w1) for w0, w1 in ((-0.0322, -0.0228), (0.0228, 0.0322))]
+    parts = [prism("chan", sheet, w0, w1) for w0, w1 in ((-0.0322, -0.0228), (0.0153, 0.0322))]
     strap = [(-0.0275, 0.1436), (-0.0275, 0.1655), (0.0275, 0.1655), (0.0275, 0.1436)]
     for k in range(3):
         pa, pb = v2(strap[k]), v2(strap[k + 1])
@@ -1051,7 +1062,7 @@ def build_bracket():
     pos = [drafted("beam", round_poly(beam, [0.006, 0.02, 0.02, 0.006, 0.006, 0.02, 0.02, 0.006], 4), -0.032, -0.047, 0.001)]
     for s in (-1, 1):
         u0, u1 = sorted((s * 0.068, s * 0.086))
-        hook = round_poly([(-0.047, 0.1635), (0.020, 0.1635), (0.020, 0.117), (0.0355, 0.117), (0.0355, 0.177), (-0.047, 0.177)], [0, 0.004, 0.006, 0.005, 0.011, 0.006], 4)
+        hook = round_poly([(-0.047, 0.1635), (0.0155, 0.1635), (0.0155, 0.117), (0.0355, 0.117), (0.0355, 0.177), (-0.047, 0.177)], [0, 0.004, 0.006, 0.005, 0.011, 0.006], 4)
         arm = [(s * 0.058, 0.084), (s * 0.097, 0.084), (s * 0.088, 0.175), (s * 0.067, 0.175)]
         pos += [
             drafted("arm", round_poly(arm, [0.006, 0.006, 0.005, 0.005], 4), -0.021, -0.047, 0.0012),
@@ -1070,7 +1081,8 @@ def build_bracket():
     slots = []
     for s in (-1, 1):
         u0, u1 = sorted((s * 0.066, s * 0.0795))
-        for w0, w1 in ((-0.0318, -0.0232), (0.0232, 0.0318)):
+        # Outboard abutment runs in toward the rotor so worn-pad ears stay in it.
+        for w0, w1 in ((-0.0318, -0.0232), (0.0140, 0.0318)):
             slots.append(bend(box("slot", u0, u1, 0.1265, 0.1435, w0, w1, 0.002)))
     boolean(br, slots)
     set_mat(br, material("cast", g))
@@ -1097,8 +1109,9 @@ EXPLODE = {
     "pad_inner": ((0, 1, 0), 0.10, (0, 0, -0.03), 2),
     "pad_outer": ((0, 1, 0), 0.10, (0, 0, 0.045), 2),
     "pad_outer_worn": ((0, 1, 0), 0.10, (0, 0, 0.045), 2),
-    "pad_clip_1": ((0, 1, 0), 0.10, (0, 0, 0), 2),
-    "pad_clip_2": ((0, 1, 0), 0.10, (0, 0, 0), 2),
+    "pad_clip_1": ((0, 0.35, -0.94), 0.09, (0, 0, 0), 3),
+    "pad_clip_2": ((0, 0.35, -0.94), 0.09, (0, 0, 0), 3),
+    "brake_hose_tab": ((0, 0.35, -0.94), 0.09, (0, 0, 0), 3),
     "caliper_bracket": ((0, 0.35, -0.94), 0.09, (0, 0, 0), 3),
     "rotor": ((0, 0, 1), 0.07, (0, 0, 0), 4),
     "rotor_hat": ((0, 0, 1), 0.14, (0, 0, 0), 4),
@@ -1184,10 +1197,11 @@ def build_all():
         "piston_2": build_piston("piston_2", PISTON_ANGLE),
         "pad_inner": build_pad("pad_inner", False),
         "pad_outer": build_pad("pad_outer", True),
-        "pad_outer_worn": build_pad("pad_outer_worn", True, 0.0015),
+        "pad_outer_worn": build_pad("pad_outer_worn", True, 0.0015, 0.0),
         "pad_clip_1": build_clip("pad_clip_1", -1),
         "pad_clip_2": build_clip("pad_clip_2", 1),
         "brake_hose": build_hose(),
+        "brake_hose_tab": build_hose_tab(),
         "slide_pin_1": build_pin("slide_pin_1", -1),
         "slide_pin_2": build_pin("slide_pin_2", 1),
     }
@@ -1302,6 +1316,7 @@ VIEWS = {
     "caliper": dict(loc=(-0.20, -0.27, 0.36), target=(0.0, 0.0, 0.135), lens=70, fstop=5.6),
     "exploded": dict(loc=(-1.05, -1.0, 0.62), target=(0.0, 0.0, 0.095), lens=52),
     "hose": dict(loc=(-0.36, 0.46, 0.36), target=(-0.05, 0.06, 0.17), lens=60),
+    "exploded_hose": dict(loc=(-0.36, 0.60, 0.24), target=(-0.07, 0.11, 0.21), lens=50, exploded=True),
 }
 
 
@@ -1316,8 +1331,11 @@ def render_views(objs, views, samples, res):
         if v == "pads":
             render_pads(objs)
             continue
+        if v == "worn":
+            render_worn(objs)
+            continue
         cfg = VIEWS[v]
-        set_exploded(objs, 1.0 if v == "exploded" else 0.0)
+        set_exploded(objs, 1.0 if v == "exploded" or cfg.get("exploded") else 0.0)
         camera(cfg["loc"], cfg["target"], cfg["lens"], cfg.get("fstop"))
         bpy.context.scene.render.image_settings.file_format = "PNG"
         bpy.context.scene.render.filepath = os.path.join(RENDERDIR, f"{v}.png")
@@ -1334,13 +1352,26 @@ def render_pads(objs):
     c = Vector(a["rest_location"])
     a.location, b.location = c + Vector((-0.085, 0, 0)), c + Vector((0.085, 0, 0))
     camera(tuple(c + Vector((0.03, 0.30, 0.30))), tuple(c + Vector((0, 0, -0.012))), 40)
-    os.makedirs(os.path.join(RENDERDIR, "after"), exist_ok=True)
-    bpy.context.scene.render.filepath = os.path.join(RENDERDIR, "after", "pads-worn.png")
+    bpy.context.scene.render.filepath = os.path.join(RENDERDIR, "pads-compare.png")
     bpy.ops.render.render(write_still=True)
     for name, ob in objs.items():
         ob.hide_render = name in HIDDEN
         ob.location = Vector(ob["rest_location"])
     print("RENDERED pads")
+
+
+def render_worn(objs):
+    # Worn pad in place, edge-on, so the face-to-rotor contact is visible.
+    keep = ("rotor", "rotor_hat", "hub", "dust_shield", "pad_inner", "pad_outer_worn")
+    for name, ob in objs.items():
+        ob.hide_render = name not in keep
+    set_exploded(objs, 0.0)
+    camera((0.36, -0.012, 0.205), (0.03, -0.006, 0.135), 85)
+    bpy.context.scene.render.filepath = os.path.join(RENDERDIR, "pads-worn.png")
+    bpy.ops.render.render(write_still=True)
+    for name, ob in objs.items():
+        ob.hide_render = name in HIDDEN
+    print("RENDERED worn")
 
 
 def render_poster(objs, samples):
@@ -1517,11 +1548,13 @@ def atlas_material(atlas, files):
 
 def export(objs, baked):
     for atlas, names in ATLAS.items():
-        mat = atlas_material(atlas, baked[atlas])
+        files = baked[atlas]
+        mat = atlas_material(atlas, files)
+        plain = atlas_material(f"{atlas}_plain", {k: v for k, v in files.items() if k != "emissive"}) if "emissive" in files else mat
         for n in names:
             me = objs[n].data
             me.materials.clear()
-            me.materials.append(mat)
+            me.materials.append(mat if n in EMISSIVE else plain)
             for p in me.polygons:
                 p.material_index = 0
     for ob in objs.values():
@@ -1542,6 +1575,7 @@ def export(objs, baked):
 
 # ---------------------------------------------------------------- main
 ARGS = parse_args()
+RENDERDIR = os.path.join(RENDERBASE, ARGS.out) if ARGS.out else RENDERBASE
 
 
 def main():
