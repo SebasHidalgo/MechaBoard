@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
+import { MeshoptDecoder } from "meshoptimizer";
 
 const CLI = join("node_modules", "@gltf-transform", "cli", "bin", "cli.js");
 const RAW = "assets-src/bake/brake/brake_raw.glb";
@@ -35,9 +35,7 @@ const TARGETS = [
     file: "brake.glb",
     maxTris: 150_000,
     maxBytes: 4 * 1024 * 1024,
-    simplify: null,
     texture: 2048,
-    orm: null,
     emissive: 512,
     quality: 80,
     normalQuality: 88,
@@ -62,61 +60,6 @@ async function prepare(path) {
     if (m.getEmissiveTexture()) m.setEmissiveFactor([0, 0, 0]);
   }
   await io.write(path, doc);
-}
-
-// Weighs normals and UVs too, so baked textures stay put on the simplified faces.
-async function simplify(input, output, spec) {
-  await MeshoptSimplifier.ready;
-  const doc = await io.read(input);
-  const done = new Set();
-  for (const node of doc.getRoot().listNodes()) {
-    const mesh = node.getMesh();
-    if (!mesh || done.has(mesh)) continue;
-    done.add(mesh);
-    const { ratio, error } = { ...spec, ...spec.parts[node.getName()] };
-    for (const prim of mesh.listPrimitives()) {
-      const pos = prim.getAttribute("POSITION").getArray();
-      const nrm = prim.getAttribute("NORMAL").getArray();
-      const uv = prim.getAttribute("TEXCOORD_0").getArray();
-      const count = pos.length / 3;
-      const attrs = new Float32Array(count * 5);
-      for (let v = 0; v < count; v++) {
-        attrs.set(nrm.subarray(v * 3, v * 3 + 3), v * 5);
-        attrs.set(uv.subarray(v * 2, v * 2 + 2), v * 5 + 3);
-      }
-      const src = prim.getIndices();
-      const indices = new Uint32Array(src.getArray());
-      const [dst] = MeshoptSimplifier.simplifyWithAttributes(
-        indices,
-        pos,
-        3,
-        attrs,
-        5,
-        [0.5, 0.5, 0.5, 2, 2],
-        null,
-        Math.floor((indices.length * ratio) / 3) * 3,
-        error,
-      );
-      const [remap, unique] = MeshoptSimplifier.compactMesh(dst);
-      for (const semantic of prim.listSemantics()) {
-        const old = prim.getAttribute(semantic);
-        const from = old.getArray();
-        const k = old.getElementSize();
-        const to = new from.constructor(unique * k);
-        for (let v = 0; v < remap.length; v++) {
-          if (remap[v] !== 0xffffffff)
-            to.set(from.subarray(v * k, v * k + k), remap[v] * k);
-        }
-        prim.setAttribute(semantic, old.clone().setArray(to));
-        if (old.listParents().length === 1) old.dispose();
-      }
-      prim.setIndices(
-        src.clone().setArray(unique <= 65534 ? new Uint16Array(dst) : dst),
-      );
-      if (src.listParents().length === 1) src.dispose();
-    }
-  }
-  await io.write(output, doc);
 }
 
 async function verify(path, target) {
@@ -178,14 +121,9 @@ async function build(target) {
   cli("dedup", step(0), step(1));
   cli("prune", step(1), step(2));
   cli("weld", step(2), step(3));
-  let cur = step(3);
-  if (target.simplify) {
-    await simplify(cur, step(4), target.simplify);
-    cur = step(4);
-  }
   cli(
     "resize",
-    cur,
+    step(3),
     step(5),
     "--pattern",
     "rotor_emissive*",
@@ -194,24 +132,9 @@ async function build(target) {
     "--height",
     `${target.emissive}`,
   );
-  cur = step(5);
-  if (target.orm) {
-    cli(
-      "resize",
-      cur,
-      step("5o"),
-      "--pattern",
-      "*_orm",
-      "--width",
-      `${target.orm}`,
-      "--height",
-      `${target.orm}`,
-    );
-    cur = step("5o");
-  }
   cli(
     "resize",
-    cur,
+    step(5),
     step(6),
     "--width",
     `${target.texture}`,

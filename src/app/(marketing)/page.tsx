@@ -6,7 +6,6 @@ import { Hero } from "@/features/landing/Hero";
 import { MobileCta } from "@/features/landing/MobileCta";
 import { Pricing } from "@/features/landing/Pricing";
 import { Product } from "@/features/landing/Product";
-import { ScrollDebug } from "@/features/landing/ScrollDebug";
 import { Story } from "@/features/landing/Story";
 import { brand } from "@/lib/brand";
 
@@ -35,7 +34,6 @@ export default function Page() {
       <Demo />
       <Footer />
       <MobileCta />
-      <ScrollDebug />
     </main>
   );
 }

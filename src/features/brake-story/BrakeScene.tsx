@@ -16,6 +16,8 @@ export type SceneProps = {
   look: StoryLook;
   anchors?: React.RefObject<HTMLElement | null>;
   onReady?: () => void;
+  // The browser dropped the WebGL context (memory pressure); the stills take over.
+  onLost?: () => void;
   // Progress change notifications; used to wake the demand frameloop in tests.
   subscribe?: (fn: (p: number) => void) => () => void;
 };
@@ -469,6 +471,11 @@ export default function BrakeScene(props: SceneProps) {
           gl.toneMapping = THREE.AgXToneMapping;
           gl.toneMappingExposure = props.look.exposure ?? 1;
           gl.outputColorSpace = THREE.SRGBColorSpace;
+          gl.domElement.addEventListener(
+            "webglcontextlost",
+            () => props.onLost?.(),
+            { once: true },
+          );
         }}
         style={{ background: "transparent" }}
       >

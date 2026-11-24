@@ -2,7 +2,7 @@ import explode from "../../../tools/blender/brake/explode.json";
 
 export type Vec3 = [number, number, number];
 
-export type ExplodePart = {
+type ExplodePart = {
   direction: Vec3;
   distance: number;
   order: number;

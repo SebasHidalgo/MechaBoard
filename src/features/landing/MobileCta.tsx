@@ -11,8 +11,13 @@ export function MobileCta() {
   useEffect(() => {
     const el = bar.current;
     const hero = document.querySelector(".hero");
-    // The plans carry their own CTA; the pinned story ends on one and needs the whole screen.
-    const zonesEls = ["#demo", "#precios", '[data-brake-story="live"]']
+    // The plans carry their own CTA; the story's stills need the whole screen.
+    const zonesEls = [
+      "#demo",
+      "#precios",
+      '[data-brake-story="live"]',
+      '[data-brake-story="still"] > ol',
+    ]
       .map((q) => document.querySelector(q))
       .filter((n): n is Element => !!n);
     if (!el || !hero) return;

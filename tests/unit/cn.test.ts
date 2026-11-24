@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const css = readFileSync(join(__dirname, "../../src/app/globals.css"), "utf8");
@@ -24,10 +24,8 @@ describe("every Button keeps its text colour", () => {
   for (const variant of variants)
     for (const size of sizesB)
       it(`${variant} ${size}`, () => {
-        // Button renders cn(buttonVariants(...)).
-        const cls = cn(
-          buttonVariants({ variant: variant as "ink", size: size as "md" }),
-        ).split(" ");
+        const el = Button({ variant: variant as "ink", size: size as "md" });
+        const cls = String(el.props.className).split(" ");
         // A colour class (text-<token>) survives the merge with the size class.
         expect(
           cls.some((c) =>

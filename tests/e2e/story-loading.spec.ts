@@ -27,6 +27,8 @@ test("progress follows real wheel scrolling, without the test hook", async ({
   test.setTimeout(90_000);
   // A stored "ok" verdict is the real cached path; it only stops CI's software GPU from choosing the stills.
   await page.addInitScript(() => localStorage.setItem("llave.gl", "ok"));
+  // The model is held back: progress is measured on the stills, so CI's software GPU never stalls the wheel.
+  await page.route(/\.glb$/, () => new Promise(() => {}));
   await page.goto("/");
   await page.waitForLoadState("load");
   const story = page.locator(live);
@@ -77,8 +79,18 @@ test("chapter stills stand in until the 3D is ready", async ({ page }) => {
       { timeout: 30_000, message: "3D scene never settled" },
     )
     .toBe(true);
-  await expect(page.locator(`${live} [data-story-still]`)).toHaveCount(1);
   await expect(page.locator(`${live} [data-story-still="0"]`)).toBeHidden();
+  await expect(page.locator(`${live} [data-story-still="2"]`)).toBeHidden();
+  // A lost WebGL context brings the stills back instead of a frozen brake.
+  await page.evaluate(() =>
+    document
+      .querySelector<HTMLCanvasElement>("[data-brake-scene] canvas")!
+      .getContext("webgl2")!
+      .getExtension("WEBGL_lose_context")!
+      .loseContext(),
+  );
+  await expect(page.locator(`${live} [data-story-still="2"]`)).toBeVisible();
+  await expect(page.locator("[data-brake-scene]")).toHaveCount(0);
 });
 
 test("screen readers get every chapter while the 3D story runs", async ({

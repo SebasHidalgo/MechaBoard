@@ -442,7 +442,7 @@ const cards = [
           <span
             className="price tabular-nums"
             data-count={q.price}
-            data-count-at={`${(0.345 + i * 0.015).toFixed(3)},${(0.365 + i * 0.015).toFixed(3)}`}
+            data-count-at={`${(0.33 + i * 0.012).toFixed(3)},${(0.35 + i * 0.012).toFixed(3)}`}
           >
             {colones(q.price)}
           </span>
@@ -463,7 +463,7 @@ const cards = [
         <span
           className="swap-a tabular-nums"
           data-count={full.iva}
-          data-count-at="0.395,0.41"
+          data-count-at="0.37,0.385"
         >
           {colones(full.iva)}
         </span>
@@ -476,7 +476,7 @@ const cards = [
         <span
           className="swap-a tabular-nums"
           data-count={full.total}
-          data-count-at="0.4,0.415"
+          data-count-at="0.375,0.39"
         >
           {colones(full.total)}
         </span>

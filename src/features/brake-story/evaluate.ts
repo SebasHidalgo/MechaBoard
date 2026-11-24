@@ -16,7 +16,7 @@ export type Rest = Record<string, { position: Vec3; quaternion?: Quat }>;
 
 type PartState = { position: Vec3; quaternion: Quat; visible: boolean };
 
-export type StoryState = {
+type StoryState = {
   p: number;
   chapter: number;
   chapterT: number;

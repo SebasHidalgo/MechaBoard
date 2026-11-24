@@ -14,7 +14,7 @@ export function testMode() {
 // Software WebGL or a major performance caveat gets the stills. The verdict is kept per device
 // (llave.gl in localStorage); a first visit probes after the first paint, never in front of it.
 // Without storage it probes on every visit.
-export const GL_KEY = "llave.gl";
+const GL_KEY = "llave.gl";
 // Live 3D only for a mouse on a wide screen; phones and tablets get the touch story. Mirrors @custom-variant live3d.
 export const LIVE_3D =
   "(hover: hover) and (pointer: fine) and (min-width: 1024px)";

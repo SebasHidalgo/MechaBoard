@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "knip": "knip",
     "brake:build": "node --env-file=.env.local tools/blender/brake/blender.mjs",
     "brake:optimize": "node tools/blender/brake/optimize.mjs"
   },
@@ -49,6 +50,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "ffmpeg-static": "^5.3.0",
+    "knip": "^5.88.1",
     "meshoptimizer": "^1.3.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",

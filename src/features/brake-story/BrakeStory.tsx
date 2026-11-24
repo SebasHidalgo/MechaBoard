@@ -66,7 +66,7 @@ function useMedia(q: string) {
 }
 export const useReducedMotion = () => useMedia(reducedQuery);
 
-export type BrakeStoryProps = {
+type BrakeStoryProps = {
   label: string;
   cards: React.ReactNode[];
   // Cards for the stills sequence (reduced motion or weak GPU); defaults to cards.
@@ -136,6 +136,7 @@ export function BrakeStory({
   const live = desktop && !reduced && !weak;
   const [load, setLoad] = useState(false);
   const [ready, setReady] = useState(false);
+  const [lost, setLost] = useState(false);
   const fade = test ? "" : "transition-opacity duration-500";
   const stillList = useRef<HTMLOListElement>(null);
 
@@ -341,24 +342,23 @@ export function BrakeStory({
               // Sized by height, like the camera's vertical field of view, so the 3D takes over at the same size.
               className={`pointer-events-none absolute top-1/2 left-1/2 h-full w-auto max-w-none -translate-x-1/2 -translate-y-1/2 select-none data-[active=false]:opacity-0 ${fade} ${ready ? "invisible" : ""} ${poster.className ?? ""}`}
             />
-            {/* While the model loads, each chapter shows its still; only opacity changes, never layout. */}
-            {!ready &&
-              stills?.slice(1).map((s, i) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={s.src}
-                  src={s.src}
-                  alt=""
-                  width={1200}
-                  height={900}
-                  loading="lazy"
-                  decoding="async"
-                  data-story-still={i + 1}
-                  data-active="false"
-                  className={`pointer-events-none absolute inset-0 size-full object-contain select-none data-[active=false]:opacity-0 ${fade}`}
-                />
-              ))}
-            {load && !weak && (
+            {/* While the model loads, or if its context is lost, each chapter shows its still; only opacity changes, never layout. */}
+            {stills?.slice(1).map((s, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={s.src}
+                src={s.src}
+                alt=""
+                width={1200}
+                height={900}
+                loading="lazy"
+                decoding="async"
+                data-story-still={i + 1}
+                data-active="false"
+                className={`pointer-events-none absolute inset-0 size-full object-contain select-none data-[active=false]:opacity-0 ${fade} ${ready ? "invisible" : ""}`}
+              />
+            ))}
+            {load && !weak && !lost && (
               <SceneBoundary>
                 <BrakeScene
                   progress={progress}
@@ -367,6 +367,10 @@ export function BrakeStory({
                   anchors={canvasBox}
                   subscribe={ctx.subscribe}
                   onReady={() => setReady(true)}
+                  onLost={() => {
+                    setReady(false);
+                    setLost(true);
+                  }}
                 />
               </SceneBoundary>
             )}

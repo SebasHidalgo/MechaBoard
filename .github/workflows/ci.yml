@@ -29,6 +29,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm knip
       - run: pnpm test
       - uses: actions/cache@v6
         with:
@@ -41,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Pushes run the fast set; PRs to main and manual runs add WebKit, scroll jumps, the overlap matrix and visuals.
+      # Pushes run the fast set; PRs to main and manual runs add WebKit, the overlap matrix and visuals.
       E2E_FULL: ${{ github.event_name != 'push' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7

@@ -70,7 +70,10 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("sticky CTA never covers a control", async ({ page, isMobile }) => {
+test("sticky CTA never covers a control or a story still", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(!isMobile, "the bar only exists on phones");
   test.setTimeout(90_000);
   await page.goto("/");
@@ -84,7 +87,7 @@ test("sticky CTA never covers a control", async ({ page, isMobile }) => {
       if (bar.dataset.shown !== "true") continue;
       const b = bar.getBoundingClientRect();
       for (const n of document.querySelectorAll<HTMLElement>(
-        "a[href], button, input, select, textarea",
+        "a[href], button, input, select, textarea, [data-brake-story='still'] > ol > li > img",
       )) {
         if (bar.contains(n) || n.closest("[inert]")) continue;
         const r = n.getBoundingClientRect();

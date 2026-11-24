@@ -8,7 +8,7 @@ if (process.env.CI) process.env.DEV_OFF_URL = `http://localhost:${offPort}`;
 const testEnv = { NEXT_PUBLIC_BRAKE_TEST: "1" };
 // CI pushes run the fast set; locally, PRs and manual runs get everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
-const HEAVY = /(scroll-jump|story-overlap|visual)\.spec/;
+const HEAVY = /(story-overlap|visual)\.spec/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -27,7 +27,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop-chromium",
-      testIgnore: full ? /scroll-jump/ : [/scroll-jump/, HEAVY],
+      testIgnore: full ? [] : HEAVY,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },
@@ -35,24 +35,16 @@ export default defineConfig({
     },
     {
       name: "mobile-chromium",
-      testIgnore: full ? /scroll-jump/ : [/scroll-jump/, HEAVY],
+      testIgnore: full ? [] : HEAVY,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
-    // Scroll-jump detector: iOS engine first, then Android Chrome.
+    // The touch story on the iOS engine.
     ...(full
       ? [
           {
             name: "iphone-webkit",
-            testMatch: /scroll-jump\.spec/,
+            testMatch: /touch-story\.spec/,
             use: { ...devices["iPhone 15"], launchOptions: {} },
-          },
-          {
-            name: "android-chromium",
-            testMatch: /scroll-jump\.spec/,
-            use: {
-              ...devices["Pixel 7"],
-              viewport: { width: 390, height: 844 },
-            },
           },
         ]
       : []),

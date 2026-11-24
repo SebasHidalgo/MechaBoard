@@ -1849,50 +1849,6 @@
       background: var(--color-ink);
       color: var(--color-surface);
     }
-    /* /?debug=scroll: readable in a phone screenshot. */
-    .scroll-debug {
-      position: fixed;
-      top: calc(0.5rem + env(safe-area-inset-top, 0px));
-      left: 0.5rem;
-      right: 0.5rem;
-      z-index: var(--z-index-toast);
-      max-height: 45svh;
-      overflow: auto;
-      padding: 0.5rem 0.6rem;
-      border: 2px solid var(--color-accent);
-      border-radius: var(--radius-control);
-      background: var(--color-surface-inverse);
-      color: var(--color-ink-inverse);
-      font-size: 0.75rem;
-      line-height: 1.35;
-      font-variant-numeric: tabular-nums;
-    }
-    .scroll-debug-head {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      margin-bottom: 0.3rem;
-    }
-    .scroll-debug-head b {
-      color: var(--color-accent);
-    }
-    .scroll-debug-head button {
-      margin-left: auto;
-      min-height: 2.75rem;
-      padding: 0 0.75rem;
-      border: 1px solid var(--color-border-inverse);
-      border-radius: var(--radius-control);
-    }
-    .scroll-debug li {
-      padding-block: 0.2rem;
-      border-top: 1px solid var(--color-border-inverse);
-    }
-    .scroll-debug li span {
-      color: var(--color-ink-inverse-muted);
-    }
-    .scroll-debug li[data-kind="jump"] b {
-      color: var(--color-accent);
-    }
     .bar {
       position: fixed;
       inset: auto 0 0;

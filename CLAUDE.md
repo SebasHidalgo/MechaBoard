@@ -26,4 +26,5 @@
 - After pushing, check CI once with `gh`; if it is still running, give the URL and finish. The next prompt starts by checking it.
 - Reports stay short: what changed, what is left, defects. The Spanish verification is 10 lines at most.
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
-- CI: pushes run the fast e2e set; WebKit, the scroll-jump detector, the overlap matrix and visual snapshots run on PRs to `main` and manual dispatch (`E2E_FULL=1`).
+- CI: pushes run the fast e2e set; WebKit (touch story), the overlap matrix and visual snapshots run on PRs to `main` and manual dispatch (`E2E_FULL=1`).
+- Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
