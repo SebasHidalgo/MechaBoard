@@ -38,6 +38,33 @@ jobs:
           restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
 
+  # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Supabase roles → lockdown → migrate deploy → bootstrap → RLS and grants check → seed.
+      - run: node tools/db/test-db.mjs --no-docker
+      - run: pnpm exec vitest run --config vitest.db.config.mts
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

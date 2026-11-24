@@ -12,6 +12,7 @@ const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
+console.log(`Checking ${new URL(url).host}`);
 const { rows } = await client.query(`
   SELECT c.relname AS name, c.relrowsecurity AS rls
   FROM pg_class c

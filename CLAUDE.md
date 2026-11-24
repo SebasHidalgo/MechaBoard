@@ -10,7 +10,8 @@
 - Brand: product name and tagline only via `src/lib/brand.ts`. Never hardcode them.
 - Commits: prefix with the phase (e.g. `F0:`), max 3 lines, no AI attribution of any kind.
 - Visual work: verify in a real browser at 1440 px and 390 px and look at the screenshots before calling it done.
-- Checks before done: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`.
+- Checks before done: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm db:test` (needs Docker), `pnpm build`, `pnpm e2e`.
+- Tenancy: shop data only through `withShop` (`src/server/db`); every new shop-owned table gets `shop_id`, an entry in `SHOP_COLUMN`, `app_user` grants and a policy in `prisma/sql/bootstrap.sql`, and isolation tests in `tests/db`. See `docs/tenancy.md`.
 
 ## Design
 
