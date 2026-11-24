@@ -23,6 +23,8 @@
     "db:lockdown": "prisma db execute --file prisma/sql/lockdown.sql",
     "db:bootstrap": "prisma db execute --file prisma/sql/bootstrap.sql",
     "db:check-rls": "node --env-file-if-exists=.env.local tools/db/check-rls.mjs",
+    "db:seed": "node --env-file-if-exists=.env.local tools/db/seed.mjs",
+    "db:test": "node tools/db/test-db.mjs && vitest run --config vitest.db.config.mts",
     "brake:build": "node --env-file=.env.local tools/blender/brake/blender.mjs",
     "brake:optimize": "node tools/blender/brake/optimize.mjs"
   },

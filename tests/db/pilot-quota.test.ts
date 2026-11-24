@@ -1,23 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { PrismaClient } from "@/generated/prisma/client";
+import { systemDb as db } from "@/server/db";
 import { saveWithinQuota } from "@/server/modules/pilot/deps";
 
-// The real quota against the Supabase dev project: local only (CI has no database).
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-const url = process.env.DATABASE_URL;
-
-describe.skipIf(!url || process.env.CI)("pilot quota on Postgres", () => {
-  const db = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: url }),
-  });
+// The real quota on the local test database (pnpm db:test), in CI too.
+describe("pilot quota on Postgres", () => {
   // A fake hash no real IP can produce; its rows are deleted afterwards.
   const ipHash = `test-${randomUUID()}`;
   afterAll(async () => {
     await db.pilotRequest.deleteMany({ where: { ipHash } });
-    await db.$disconnect();
   });
 
   it("8 concurrent requests from one IP hash save exactly 5", async () => {

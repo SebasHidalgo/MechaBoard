@@ -1,0 +1,37 @@
+// Sample data only (Ñ names, fixed ids): two shops with members, and a profile with no shop.
+// pnpm db:seed (idempotent; runs as the owner connection, outside any tenant context).
+import { readFileSync } from "node:fs";
+import pg from "pg";
+
+const url = process.env.DIRECT_URL;
+if (!url) {
+  console.error("DIRECT_URL is not set.");
+  process.exit(1);
+}
+const seed = JSON.parse(readFileSync("prisma/seed.json", "utf8"));
+const c = new pg.Client({ connectionString: url });
+await c.connect();
+await c.query("BEGIN");
+for (const s of seed.shops)
+  await c.query(
+    `INSERT INTO shops (id, name) VALUES ($1, $2)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+    [s.id, s.name],
+  );
+for (const p of seed.profiles)
+  await c.query(
+    `INSERT INTO profiles (id, name, phone) VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, updated_at = now()`,
+    [p.id, p.name, p.phone],
+  );
+for (const m of seed.memberships)
+  await c.query(
+    `INSERT INTO memberships (id, shop_id, profile_id, role) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, updated_at = now()`,
+    [m.id, m.shopId, m.profileId, m.role],
+  );
+await c.query("COMMIT");
+await c.end();
+console.log(
+  `Seeded ${seed.shops.length} shops, ${seed.profiles.length} profiles, ${seed.memberships.length} memberships.`,
+);

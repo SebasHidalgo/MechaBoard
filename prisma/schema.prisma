@@ -22,3 +22,54 @@ model PilotRequest {
   @@index([ipHash, createdAt])
   @@map("pilot_requests")
 }
+
+// ---- Tenancy: every row a shop owns carries shop_id; RLS and the data layer both enforce it. ----
+// All timestamps are timestamptz (UTC).
+
+enum Role {
+  owner
+  admin
+  reception
+  mechanic
+
+  @@map("role")
+}
+
+// A taller.
+model Shop {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+
+  @@map("shops")
+}
+
+// A person. In F1-B its id is the Supabase Auth user id.
+model Profile {
+  id          String       @id @db.Uuid
+  name        String
+  phone       String?
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+
+  @@map("profiles")
+}
+
+// A person's role in one shop.
+model Membership {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId    String   @map("shop_id") @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  role      Role
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, shopId])
+  @@index([shopId])
+  @@map("memberships")
+}

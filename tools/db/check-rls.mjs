@@ -38,9 +38,24 @@ const leaks = await client.query(
   ORDER BY 1, 2`,
   [API_ROLES, TABLE_PRIVS],
 );
+// app_user is what RLS relies on: it must never log in, be superuser or bypass RLS.
+const appUser = (
+  await client.query(
+    "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = 'app_user'",
+  )
+).rows[0];
 await client.end();
 
 let failed = false;
+if (
+  appUser &&
+  (appUser.rolsuper || appUser.rolbypassrls || appUser.rolcanlogin)
+) {
+  console.error(
+    `app_user must be NOSUPERUSER NOBYPASSRLS NOLOGIN: ${JSON.stringify(appUser)}`,
+  );
+  failed = true;
+}
 for (const r of rows) console.log(`${r.rls ? "on " : "OFF"}  ${r.name}`);
 const off = rows.filter((r) => !r.rls);
 if (off.length) {

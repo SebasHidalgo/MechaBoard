@@ -1,9 +1,8 @@
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { Resend } from "resend";
-import { PrismaClient } from "@/generated/prisma/client";
 import { brand } from "@/lib/brand";
+import { systemDb, type SystemDb } from "@/server/db";
 import type { PilotDeps, PilotRecord } from "./submit";
 
 // e2e replaces the database and Resend here, so CI touches no network. Never on Vercel production.
@@ -47,18 +46,10 @@ const fake = (ipHash: string): PilotDeps => ({
   },
 });
 
-const globalDb = globalThis as unknown as { prisma?: PrismaClient };
-function db() {
-  globalDb.prisma ??= new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-  });
-  return globalDb.prisma;
-}
-
 // One transaction per IP hash: a transaction-scoped advisory lock serialises concurrent requests
 // from the same IP, so the count and the insert can never interleave (works through Supavisor's transaction mode).
 export async function saveWithinQuota(
-  client: PrismaClient,
+  client: SystemDb,
   r: PilotRecord,
   since: Date,
   max: number,
@@ -87,7 +78,8 @@ export async function saveWithinQuota(
 function real(): PilotDeps {
   return {
     now: Date.now,
-    saveWithinQuota: (r, since, max) => saveWithinQuota(db(), r, since, max),
+    saveWithinQuota: (r, since, max) =>
+      saveWithinQuota(systemDb, r, since, max),
     notify: async (r) => {
       const key = process.env.RESEND_API_KEY;
       const to = process.env.LEAD_NOTIFY_EMAIL;
