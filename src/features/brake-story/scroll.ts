@@ -39,6 +39,9 @@ export function acquireLenis() {
   return lenis;
 }
 
+// The active Lenis, if any; in-page links must go through it or it drags the page back.
+export const currentLenis = () => lenis;
+
 export function releaseLenis() {
   users = Math.max(0, users - 1);
   if (users || !lenis) return;
