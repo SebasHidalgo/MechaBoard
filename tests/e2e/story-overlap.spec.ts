@@ -7,12 +7,12 @@ const live = '[data-brake-story="live"]';
 // Things that must never sit on the model; part dots and leader lines point at it on purpose.
 const COVERS = [
   "[data-story-card]",
-  ".lc-tag-text",
-  ".lc-progress",
-  ".lc-note",
-  ".lc-board",
-  ".lc-skip",
-  ".lc-bar",
+  ".tag-text",
+  ".progress",
+  ".note",
+  ".board",
+  ".skip",
+  ".bar",
 ];
 
 async function overlapsAt(page: Page, p: number) {

@@ -135,7 +135,7 @@ test("sticky CTA never covers a control", async ({ page, isMobile }) => {
   test.setTimeout(90_000);
   await page.goto("/");
   const covered = await page.evaluate(async () => {
-    const bar = document.querySelector<HTMLElement>(".lc-bar")!;
+    const bar = document.querySelector<HTMLElement>(".bar")!;
     const hits: string[] = [];
     const end = document.documentElement.scrollHeight - innerHeight;
     for (let y = 0; y <= end; y += 60) {
@@ -209,6 +209,8 @@ test.describe("pilot form", () => {
     await form
       .getByRole("button", { name: "Quiero ser taller piloto" })
       .click();
-    await expect(form.locator("#err-whatsapp")).toBeVisible();
+    await expect(form.locator("#err-whatsapp")).toContainText(
+      "Ese número es fijo",
+    );
   });
 });

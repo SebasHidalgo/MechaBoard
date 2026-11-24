@@ -1,9 +1,10 @@
 "use client";
 
 import { easeInOut, span } from "@/features/brake-story";
+import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import { order, shop } from "@/lib/sample";
-import { Plate } from "./Plate";
+import { PlateBadge } from "@/components/domain/plate-badge";
 import { useScrub } from "./useScrub";
 
 export function Hero() {
@@ -18,35 +19,35 @@ export function Hero() {
   );
 
   return (
-    <section ref={ref} className="lc-hero" aria-labelledby="lc-hero-title">
-      <header className="lc-top">
-        <span className="lc-wordmark">{brand.name}</span>
+    <section ref={ref} className="hero" aria-labelledby="hero-title">
+      <header className="top">
+        <span className="wordmark">{brand.name}</span>
         <nav className="flex items-center gap-1" aria-label="Principal">
-          <a href="#producto" className="lc-navlink max-md:hidden">
+          <a href="#producto" className="navlink max-md:hidden">
             Producto
           </a>
-          <a href="#precios" className="lc-navlink max-md:hidden">
+          <a href="#precios" className="navlink max-md:hidden">
             Precios
           </a>
-          <a href="#demo" className="lc-btn lc-btn-sm">
-            Quiero ser taller piloto
-          </a>
+          <Button asChild variant="ink" size="sm">
+            <a href="#demo">Quiero ser taller piloto</a>
+          </Button>
         </nav>
       </header>
 
-      <p className="lc-kicker">Para talleres de 1 a 10 mecánicos</p>
-      <h1 id="lc-hero-title" className="lc-h1">
-        <span className="lc-h1-line" data-line="1">
+      <p className="kicker">Para talleres de 1 a 10 mecánicos</p>
+      <h1 id="hero-title" className="h1">
+        <span className="h1-line" data-line="1">
           ¿Ya está
         </span>
-        <span className="lc-h1-line" data-line="2">
+        <span className="h1-line" data-line="2">
           mi carro?
         </span>
       </h1>
 
-      <div className="lc-hero-foot">
+      <div className="hero-foot">
         <div className="max-w-[40rem]">
-          <p className="lc-lead">{brand.tagline}</p>
+          <p className="lead">{brand.tagline}</p>
           <p className="mt-3 max-w-[36rem] text-[1.0625rem] leading-snug font-semibold">
             {brand.name} se está construyendo junto con talleres piloto.
           </p>
@@ -56,8 +57,8 @@ export function Hero() {
             aprobar, aviso de listo y recordatorio para volver.
           </p>
         </div>
-        <div className="lc-hero-plate">
-          <Plate size="lg">{order.plate}</Plate>
+        <div className="hero-plate">
+          <PlateBadge plate={order.plate} size="lg" />
           <p className="mt-2 text-[0.9375rem] font-semibold">
             {order.id} · {shop.name}
             <br />
@@ -78,9 +79,9 @@ export function Hero() {
         width={1400}
         height={1400}
         decoding="async"
-        className="lc-hero-peek"
+        className="hero-peek"
       />
-      <div className="lc-tape" aria-hidden="true" />
+      <div className="tape" aria-hidden="true" />
     </section>
   );
 }

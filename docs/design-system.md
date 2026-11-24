@@ -99,7 +99,7 @@ Normal text needs 4.5:1, large text (≥ 24 px, or ≥ 18.66 px bold) and UI par
 | `state-listo-ink`       | `state-listo`           | 5.44:1  | 4.5:1  |
 | `state-entregado-ink`   | `state-entregado`       | 17.66:1 | 4.5:1  |
 
-Known failures, by design: `accent` on any light surface (1.2–1.5:1) and `border-subtle` (1.7:1) are never used for text or as a control's only boundary. The landing's floor word (`.lc-word`, yellow over the floor, about 1.2:1) is decorative and `aria-hidden`; the chapter title is also in the card.
+Known failures, by design: `accent` on any light surface (1.2–1.5:1) and `border-subtle` (1.7:1) are never used for text or as a control's only boundary. The landing's floor word (`.landing .word`, yellow over the floor, about 1.2:1) is decorative and `aria-hidden`; the chapter title is also in the card.
 
 ### Type
 
@@ -144,7 +144,7 @@ What exists, and the rules for anything new:
 
 ## Two surfaces, same tokens
 
-**Marketing** (`(marketing)` layout, `.lc` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories.
+**Marketing** (`(marketing)` layout, `.landing` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories. Class names inside the scope are plain (no prefix); buttons, plates, fields and money in the landing's device frames come from `src/components/ui` and `src/components/domain`, never from landing-only copies.
 
 **App** (`.surface-app` scope): light paper, dense, one-handed, legible in sunlight.
 
@@ -158,14 +158,14 @@ What exists, and the rules for anything new:
 
 `src/components/ui/` — shadcn (Tailwind v4, radix-ui), restyled to C. `components.json` points future `shadcn add` at the same paths.
 
-| Component                      | When                                                                                                                                                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                       | `primary` (yellow, ink border): the one main action. `ink` (ink, yellow text): marketing CTAs, C's `lc-btn`. `outline`: secondary. `ghost`: tertiary/inline. `destructive`: irreversible. Sizes `sm` 44, `md` 48, `lg` 56 px, `icon` 44 px. |
-| `Input`, `Textarea`            | Text entry. 2 px ink border, 48 px, `aria-invalid` turns the border red. Pair with `Label` and an error line in `text-danger`.                                                                                                              |
-| `Label`                        | Every field.                                                                                                                                                                                                                                |
-| `Select`                       | One of a short list (≤ 7). Highlighted option turns yellow like the board window.                                                                                                                                                           |
-| `Checkbox`                     | Approving quote lines, multi-select. 24 px box, 44 px hit area, green when checked (C's approval box).                                                                                                                                      |
-| `Toaster` + `toast()` (sonner) | Confirmation after an action ("Se le avisó a Carlos"). Never for errors that need a decision.                                                                                                                                               |
+| Component                      | When                                                                                                                                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                       | `primary` (yellow, ink border): the one main action. `ink` (ink, yellow text): marketing CTAs (every landing CTA). `outline`: secondary. `ghost`: tertiary/inline. `destructive`: irreversible. Sizes `sm` 44, `md` 48, `lg` 56 px, `icon` 44 px. |
+| `Input`, `Textarea`            | Text entry. 2 px ink border, 48 px, `aria-invalid` turns the border red. Pair with `Label` and an error line in `text-danger`.                                                                                                                    |
+| `Label`                        | Every field.                                                                                                                                                                                                                                      |
+| `Select`                       | One of a short list (≤ 7). Highlighted option turns yellow like the board window.                                                                                                                                                                 |
+| `Checkbox`                     | Approving quote lines, multi-select. 24 px box, 44 px hit area, green when checked (C's approval box).                                                                                                                                            |
+| `Toaster` + `toast()` (sonner) | Confirmation after an action ("Se le avisó a Carlos"). Never for errors that need a decision.                                                                                                                                                     |
 
 `src/components/domain/` — the shop's vocabulary:
 

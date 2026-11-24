@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import { useScrub } from "./useScrub";
 
@@ -13,6 +14,14 @@ const MESSAGES: Record<string, string> = {
   whatsapp: "Escriba los 8 dígitos de su celular, con o sin guion.",
   mecanicos: "Elija cuántos mecánicos trabajan en su taller.",
 };
+// Fixed lines in Costa Rica start with 2 or 4; they have no WhatsApp.
+const LANDLINE = /^(\+?506[ -]?)?[24]\d{3}[ -]?\d{4}$/;
+const LANDLINE_MSG =
+  "Ese número es fijo. El piloto se coordina por WhatsApp, así que necesitamos un celular: 8 dígitos que empiezan con 5, 6, 7 u 8.";
+const messageFor = (el: HTMLInputElement) =>
+  el.name === "whatsapp" && LANDLINE.test(el.value.trim())
+    ? LANDLINE_MSG
+    : MESSAGES[el.name];
 
 function Err({
   name,
@@ -23,7 +32,7 @@ function Err({
 }) {
   if (!errors[name]) return null;
   return (
-    <span id={`err-${name}`} className="lc-err">
+    <span id={`err-${name}`} className="err">
       {errors[name]}
     </span>
   );
@@ -53,42 +62,38 @@ export function Demo() {
   );
 
   return (
-    <section
-      ref={ref}
-      id="demo"
-      className="lc-demo"
-      aria-labelledby="lc-demo-title"
-    >
-      <div className="lc-wrap">
-        <h2 id="lc-demo-title" className="lc-answer">
+    <section ref={ref} id="demo" className="demo" aria-labelledby="demo-title">
+      <div className="wrap">
+        <h2 id="demo-title" className="answer">
           Ya está.
         </h2>
-        <div className="lc-demo-grid">
-          <p className="lc-sub max-w-120">
+        <div className="demo-grid">
+          <p className="sub max-w-120">
             {brand.name} se está construyendo junto con talleres piloto. Si
             quiere probarlo con los carros de su taller y decirnos qué le falta,
             déjenos sus datos.
           </p>
           {sent !== null && (
-            <div ref={panel} tabIndex={-1} className="lc-done" role="status">
-              <p className="lc-h3">Este formulario aún no está conectado.</p>
+            <div ref={panel} tabIndex={-1} className="done" role="status">
+              <p className="h3">Este formulario aún no está conectado.</p>
               <p className="mt-2">
                 {sent ? `Gracias, ${sent}. ` : ""}Sus datos no se enviaron ni se
                 guardaron en ningún lado.
               </p>
-              <button
+              <Button
                 type="button"
-                className="lc-btn mt-4"
+                variant="ink"
+                className="mt-4"
                 onClick={() => setSent(null)}
               >
                 Volver al formulario
-              </button>
+              </Button>
             </div>
           )}
           {/* Kept mounted so going back keeps what was typed. */}
           <form
             hidden={sent !== null}
-            className="lc-form"
+            className="form"
             noValidate
             onInputCapture={(e) => {
               const t = e.target as HTMLInputElement;
@@ -107,7 +112,7 @@ export function Demo() {
               for (const el of form.querySelectorAll<HTMLInputElement>(
                 "input, select",
               ))
-                if (!el.checkValidity()) bad[el.name] = MESSAGES[el.name];
+                if (!el.checkValidity()) bad[el.name] = messageFor(el);
               setErrors(bad);
               const firstBad = form.querySelector<HTMLElement>(":invalid");
               if (firstBad) {
@@ -177,9 +182,9 @@ export function Demo() {
               </select>
               <Err name="mecanicos" errors={errors} />
             </label>
-            <button type="submit" className="lc-btn lc-btn-lg">
+            <Button type="submit" variant="ink" size="lg">
               Quiero ser taller piloto
-            </button>
+            </Button>
             <p className="text-[0.9375rem] text-ink-muted sm:col-span-2">
               Aún no está conectado: por ahora no envía ni guarda datos.
             </p>

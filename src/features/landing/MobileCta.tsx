@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 
 const CONTROLS = "a[href], button, input, select, textarea, [role='button']";
 
@@ -9,7 +10,7 @@ export function MobileCta() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
-    const hero = document.querySelector(".lc-hero");
+    const hero = document.querySelector(".hero");
     // The plans carry their own CTA; the pinned story ends on one and needs the whole screen.
     const zonesEls = ["#demo", "#precios", '[data-brake-story="live"]']
       .map((q) => document.querySelector(q))
@@ -65,10 +66,10 @@ export function MobileCta() {
     };
   }, []);
   return (
-    <div ref={bar} className="lc-bar" data-shown="false">
-      <a href="#demo" className="lc-btn lc-btn-lg">
-        Quiero ser taller piloto
-      </a>
+    <div ref={bar} className="bar" data-shown="false">
+      <Button asChild variant="ink" size="lg" className="w-full">
+        <a href="#demo">Quiero ser taller piloto</a>
+      </Button>
     </div>
   );
 }
