@@ -1,5 +1,5 @@
 // Dev-only pages: never on Vercel production, otherwise only with ENABLE_DEV_ROUTES=1.
-export const DEV_ROUTES = ["/dev", "/design"];
+const DEV_ROUTES = ["/dev", "/design"];
 
 export function devRoutesEnabled(
   env: Record<string, string | undefined> = process.env,

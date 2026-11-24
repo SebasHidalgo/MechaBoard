@@ -11,10 +11,10 @@ import {
   span,
 } from "./timeline";
 
-export type Quat = [number, number, number, number];
+type Quat = [number, number, number, number];
 export type Rest = Record<string, { position: Vec3; quaternion?: Quat }>;
 
-export type PartState = { position: Vec3; quaternion: Quat; visible: boolean };
+type PartState = { position: Vec3; quaternion: Quat; visible: boolean };
 
 export type StoryState = {
   p: number;
@@ -49,7 +49,7 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [
   lerp(a[2], b[2], t),
 ];
 
-export function sampleKeys(
+function sampleKeys(
   keys: PartKey[],
   p: number,
 ): { pos: Vec3; rot: Vec3 } {
@@ -83,7 +83,7 @@ function toSpherical(c: CameraKey) {
   return { r, az: Math.atan2(x, z), el: Math.asin(y / r) };
 }
 
-export function sampleCamera(keys: CameraKey[], p: number) {
+function sampleCamera(keys: CameraKey[], p: number) {
   const { a, b, e } = locate(keys, p);
   const sa = toSpherical(a);
   const sb = toSpherical(b);
@@ -110,7 +110,7 @@ export function chapterAt(chapters: Chapter[], p: number) {
 }
 
 // Fade length for story cards, in progress units.
-export const CARD_FADE = 0.025;
+const CARD_FADE = 0.025;
 
 // 0..1 visibility of a chapter's card; sequential, never overlapping.
 export function cardVisibility(chapters: Chapter[], i: number, p: number) {

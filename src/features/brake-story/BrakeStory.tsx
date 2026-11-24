@@ -57,7 +57,7 @@ function subscribeMq(q: string) {
     return () => mq.removeEventListener("change", cb);
   };
 }
-export function useMedia(q: string) {
+function useMedia(q: string) {
   return useSyncExternalStore(
     subscribeMq(q),
     () => window.matchMedia(q).matches,
