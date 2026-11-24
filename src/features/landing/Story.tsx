@@ -276,7 +276,7 @@ function Bubble({ m }: { m: Msg }) {
 function Head({ n, time }: { n: number; time: string }) {
   return (
     <p className="lc-card-head">
-      <span>En el taller</span>
+      <span>Datos de ejemplo</span>
       <span>
         {String(n).padStart(2, "0")} / 06 · {time}
       </span>
@@ -298,7 +298,7 @@ const cards = [
       <p className="leading-tight">
         {order.vehicle}
         <br />
-        <span className="text-(--ink2)">{order.km}</span>
+        <span className="text-ink-muted">{order.km}</span>
       </p>
     </div>
     <ol className="lc-shots" aria-label={`${order.photos} fotos de ingreso`}>
@@ -326,7 +326,7 @@ const cards = [
         alt="Pastilla de freno gastada, casi sin material"
         width={240}
         height={180}
-        className="aspect-[4/3] w-full rounded-sm object-cover ring-2 ring-(--ink)"
+        className="aspect-[4/3] w-full rounded-sm object-cover ring-2 ring-border-strong"
       />
       <div>
         <p className="lc-big">10 %</p>
@@ -336,7 +336,7 @@ const cards = [
         </div>
       </div>
     </div>
-    <p className="mt-3 text-(--ink2) max-lg:hidden">
+    <p className="mt-3 text-ink-muted max-lg:hidden">
       Discos rayados. Chilla al frenar. La foto va a la orden y al cliente.
     </p>
   </article>,
@@ -406,7 +406,7 @@ const cards = [
   <article key="reparacion" className="lc-panel">
     <Head n={4} time="08:31 → 15:40" />
     <h2 className="lc-h">Reparación</h2>
-    <p className="mt-2 text-(--ink2) max-lg:hidden">
+    <p className="mt-2 text-ink-muted max-lg:hidden">
       {t.count} trabajos aprobados. Pastillas nuevas, discos rectificados.
     </p>
     <div className="lc-flip" aria-live="off">
@@ -430,13 +430,13 @@ const cards = [
       <dd className="tabular-nums">{payment.reference}</dd>
     </dl>
     <p className="lc-verify">
-      <span className="lc-verify-a">Por verificar</span>
-      <span className="lc-verify-b">Verificado</span>
+      <span className="lc-verify-a">Por confirmar</span>
+      <span className="lc-verify-b">Recibido por el taller</span>
     </p>
     <p className="mt-2 font-semibold" style={beat(0.55, 14)}>
       Orden {order.id}: entregado y pagado.
     </p>
-    <p className="mt-2 text-sm text-(--ink2) max-lg:hidden">
+    <p className="mt-2 text-sm text-ink-muted max-lg:hidden">
       Factura electrónica: próximamente.
     </p>
   </article>,
@@ -456,7 +456,7 @@ const cards = [
       </dd>
     </dl>
     <a href="#demo" className="lc-btn mt-4 max-md:hidden">
-      Pedir una demo
+      Quiero ser taller piloto
     </a>
   </article>,
 ];
@@ -501,7 +501,7 @@ export function Story() {
       look={look}
       length={8}
       className="lc-story"
-      stageClassName="bg-(--floor)"
+      stageClassName="bg-surface-sunken"
       canvasClassName="lc-canvas"
       cardClassName="lc-card"
       stillsClassName="lc-stills"

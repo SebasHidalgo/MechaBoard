@@ -17,7 +17,7 @@ export type StoryLook = {
   // Spring smooth time in seconds for parts and camera.
   smoothing?: number;
   drift?: number;
-  // Extra camera distance on portrait canvases.
+  // Extra camera distance on portrait canvases; the fit already keeps parts in frame.
   portraitPull?: number;
 };
 

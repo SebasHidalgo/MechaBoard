@@ -30,7 +30,7 @@ export function CostaRica() {
     <section id="costa-rica" className="lc-cr" aria-labelledby="lc-cr-title">
       <div className="lc-wrap">
         <h2 id="lc-cr-title" className="lc-h2">
-          Colones, SINPE, IVA y Riteve.
+          Colones, SINPE, IVA y revisión técnica.
           <br />
           Sin adaptar nada.
         </h2>
@@ -43,7 +43,8 @@ export function CostaRica() {
             <h3 className="lc-h3">SINPE Móvil con referencia</h3>
             <p className="lc-sub mt-2">
               El pago queda en la orden con su número de referencia. Usted lo
-              marca como verificado y el cliente recibe el comprobante.
+              confirma al verlo en su cuenta y, con un toque, le manda la
+              confirmación al cliente por WhatsApp.
             </p>
           </div>
           <div className="lc-bay-demo">
@@ -57,7 +58,7 @@ export function CostaRica() {
             </p>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 font-semibold">
               <span className="tabular-nums">{colones(payment.amount)}</span>
-              <span className="lc-stamp">Verificado</span>
+              <span className="lc-stamp">Recibido por el taller</span>
             </p>
           </div>
         </li>
@@ -117,8 +118,9 @@ export function CostaRica() {
           <div>
             <h3 className="lc-h3">Revisión técnica por placa</h3>
             <p className="lc-sub mt-2">
-              El último dígito de la placa dice el mes. {brand.name} le escribe
-              al cliente antes, y el carro vuelve a su taller.
+              El último dígito de la placa dice el mes. {brand.name} le recuerda
+              a usted antes; con un toque le escribe al cliente por WhatsApp, y
+              el carro vuelve a su taller.
             </p>
           </div>
           <div className="lc-bay-demo">

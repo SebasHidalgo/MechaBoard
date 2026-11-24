@@ -2,31 +2,69 @@
 
 import { useEffect, useRef } from "react";
 
-// One-handed CTA on phones: after the hero, hidden while the form is on screen.
+const CONTROLS = "a[href], button, input, select, textarea, [role='button']";
+
+// One-handed CTA on phones: after the hero, never over another control or the form.
 export function MobileCta() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
     const hero = document.querySelector(".lc-hero");
-    if (!el || !hero) return;
-    // Hide while the hero, the form or any other demo button is on screen.
-    const others = [
-      ...document.querySelectorAll('#demo, a[href="#demo"]'),
-    ].filter((n) => !el.contains(n) && !n.closest("[data-story-card]"));
-    const seen = new Map<Element, boolean>();
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) seen.set(e.target, e.isIntersecting);
-      const busy = seen.get(hero) || others.some((n) => seen.get(n));
-      el.dataset.shown = String(!busy);
-    });
-    io.observe(hero);
-    others.forEach((n) => io.observe(n));
-    return () => io.disconnect();
+    const demo = document.querySelector("#demo");
+    if (!el || !hero || !demo) return;
+    let strip: IntersectionObserver | null = null;
+    let zones: IntersectionObserver | null = null;
+    const inZone = new Set<Element>();
+    const under = new Set<Element>();
+    const update = () => {
+      // Controls in hidden story cards don't count.
+      const covered = [...under].some((n) => !n.closest("[inert]"));
+      el.dataset.shown = String(!inZone.size && !covered);
+    };
+    const observe = () => {
+      strip?.disconnect();
+      zones?.disconnect();
+      under.clear();
+      inZone.clear();
+      // Bottom band the bar occupies, plus a margin, so it hides before a control slides under it.
+      const band = el.offsetHeight + 24;
+      strip = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries)
+            if (e.isIntersecting) under.add(e.target);
+            else under.delete(e.target);
+          update();
+        },
+        { rootMargin: `-${Math.max(0, innerHeight - band)}px 0px 0px 0px` },
+      );
+      document.querySelectorAll(CONTROLS).forEach((n) => {
+        if (!el.contains(n)) strip!.observe(n);
+      });
+      zones = new IntersectionObserver((entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) inZone.add(e.target);
+          else inZone.delete(e.target);
+        update();
+      });
+      zones.observe(hero);
+      zones.observe(demo);
+    };
+    observe();
+    // Story cards toggle inert as they scroll; re-check then.
+    const mo = new MutationObserver(update);
+    mo.observe(document.body, { subtree: true, attributeFilter: ["inert"] });
+    addEventListener("resize", observe);
+    return () => {
+      strip?.disconnect();
+      zones?.disconnect();
+      mo.disconnect();
+      removeEventListener("resize", observe);
+    };
   }, []);
   return (
     <div ref={bar} className="lc-bar" data-shown="false">
       <a href="#demo" className="lc-btn lc-btn-lg">
-        Pedir una demo
+        Quiero ser taller piloto
       </a>
     </div>
   );

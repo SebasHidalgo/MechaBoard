@@ -1,9 +1,12 @@
-// Sample data shared by the landing, the lab directions and the dev routes.
+import { formatWholeColones } from "@/lib/money";
+
+// All demo data. Nothing real: plates carry Ñ, which the Registro Nacional never issues.
 
 export const shop = {
   name: "Taller El Pistón",
   place: "Desamparados, San José",
-  phone: "2250-4418",
+  // Phone numbers are always masked.
+  phone: "2••• ••18",
 };
 
 export const order = {
@@ -11,14 +14,14 @@ export const order = {
   customer: "Carlos M.",
   customerFirst: "Carlos",
   vehicle: "Toyota Hilux 2015",
-  plate: "BMT-482",
+  plate: "BÑT-482",
   km: "128 450 km",
   kmValue: 128450,
   photos: 6,
   finding: "Pastillas delanteras al 10 % y discos rayados. Chilla al frenar.",
 };
 
-export type Urgency = "urgente" | "pronto" | "puede esperar";
+type Urgency = "urgente" | "pronto" | "puede esperar";
 
 export type QuoteItem = {
   id: string;
@@ -71,11 +74,9 @@ export function totals(items: QuoteItem[]) {
   return { count: chosen.length, subtotal, iva, total: subtotal + iva };
 }
 
+// Sample prices are whole colones; count-up animations pass fractions.
 export function colones(n: number) {
-  const s = Math.round(n)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `₡${s}`;
+  return formatWholeColones(Math.round(n));
 }
 
 export type Stage =
@@ -101,7 +102,7 @@ export type BoardRow = {
 
 export const board: BoardRow[] = [
   {
-    plate: "BMT-482",
+    plate: "BÑT-482",
     vehicle: "Toyota Hilux 2015",
     customer: "Carlos M.",
     status: "En reparación",
@@ -109,7 +110,7 @@ export const board: BoardRow[] = [
     since: "07:42",
   },
   {
-    plate: "MRK-901",
+    plate: "MÑK-901",
     vehicle: "Hyundai Tucson 2019",
     customer: "Ana R.",
     status: "En reparación",
@@ -117,7 +118,7 @@ export const board: BoardRow[] = [
     since: "08:15",
   },
   {
-    plate: "673219",
+    plate: "ÑRV-219",
     vehicle: "Suzuki Vitara 2008",
     customer: "Jorge S.",
     status: "Diagnóstico",
@@ -126,11 +127,11 @@ export const board: BoardRow[] = [
     late: true,
   },
   {
-    plate: "BHP-337",
+    plate: "BHÑ-337",
     vehicle: "Nissan Frontier 2017",
     customer: "Laura V.",
     status: "Listo",
-    detail: "Se avisó por WhatsApp 11:05",
+    detail: "Aviso enviado por WhatsApp 11:05",
     since: "07:10",
   },
 ];
@@ -146,7 +147,7 @@ export const payment = {
 export const reminders = {
   nextServiceKm: 133450,
   nextServiceMonth: "marzo 2027",
-  // Riteve schedule for light vehicles: plate ending in 2 → February.
+  // Revisión técnica calendar: last plate digit 2 → February.
   inspectionMonth: "febrero",
   plateDigit: "2",
 };

@@ -5,10 +5,10 @@ import { useScrub } from "./useScrub";
 
 // Each car moves one column at its own scroll window.
 const MOVES: Record<string, { from: number; to: number; a: number }> = {
-  "673219": { from: 1, to: 2, a: 0.34 },
-  "BMT-482": { from: 3, to: 4, a: 0.44 },
-  "MRK-901": { from: 3, to: 4, a: 0.56 },
-  "BHP-337": { from: 4, to: 5, a: 0.66 },
+  "ÑRV-219": { from: 1, to: 2, a: 0.34 },
+  "BÑT-482": { from: 3, to: 4, a: 0.44 },
+  "MÑK-901": { from: 3, to: 4, a: 0.56 },
+  "BHÑ-337": { from: 4, to: 5, a: 0.66 },
 };
 
 export function Product() {
@@ -98,7 +98,7 @@ export function Product() {
               <span>{order.plate}</span>
             </div>
             <div className="p-3">
-              <p className="text-[0.8125rem] font-semibold text-(--ink2)">
+              <p className="text-[0.8125rem] font-semibold text-ink-muted">
                 Fotos de ingreso
               </p>
               <ol className="lc-slots">
@@ -108,11 +108,11 @@ export function Product() {
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 text-[0.8125rem] font-semibold text-(--ink2)">
+              <p className="mt-3 text-[0.8125rem] font-semibold text-ink-muted">
                 Kilometraje
               </p>
               <p className="lc-field tabular-nums">{order.km}</p>
-              <p className="mt-3 text-[0.8125rem] font-semibold text-(--ink2)">
+              <p className="mt-3 text-[0.8125rem] font-semibold text-ink-muted">
                 Firma de {order.customer}
               </p>
               <div className="lc-sign lc-sign-app">
@@ -127,6 +127,9 @@ export function Product() {
           </div>
         </figure>
       </div>
+      <p className="lc-wrap mt-3 text-[0.9375rem] font-semibold text-ink-muted">
+        Datos de ejemplo: el taller, el cliente y las placas son inventados.
+      </p>
 
       <ul className="lc-wrap lc-facts">
         <li>

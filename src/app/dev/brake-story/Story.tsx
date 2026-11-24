@@ -104,7 +104,7 @@ const cards = [
     <p className="text-sm text-neutral-600">5 · Entrega · {payment.at}</p>
     <h2 className="mt-1 text-2xl font-semibold">{colones(payment.amount)}</h2>
     <p>
-      {payment.method} · Ref. {payment.reference} · verificado
+      {payment.method} · Ref. {payment.reference} · recibido por el taller
     </p>
     <p className="mt-2 text-neutral-700">
       WhatsApp a {order.customerFirst}: su {order.vehicle} está listo.
@@ -124,7 +124,7 @@ const cards = [
       href="#"
       className="mt-3 inline-flex min-h-11 items-center rounded bg-neutral-900 px-4 text-white"
     >
-      Pedir una demo
+      Quiero ser taller piloto
     </a>
   </div>,
 ];

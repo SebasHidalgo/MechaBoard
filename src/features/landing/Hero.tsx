@@ -29,7 +29,7 @@ export function Hero() {
             Precios
           </a>
           <a href="#demo" className="lc-btn lc-btn-sm">
-            Pedir una demo
+            Quiero ser taller piloto
           </a>
         </nav>
       </header>
@@ -47,10 +47,13 @@ export function Hero() {
       <div className="lc-hero-foot">
         <div className="max-w-[40rem]">
           <p className="lc-lead">{brand.tagline}</p>
-          <p className="mt-3 max-w-[36rem] text-[1.0625rem] leading-snug text-(--ink2)">
-            El taller mueve la orden en la pizarra. El cliente recibe cada paso
-            por WhatsApp: fotos, cotización para aprobar, aviso de listo y
-            recordatorio para volver.
+          <p className="mt-3 max-w-[36rem] text-[1.0625rem] leading-snug font-semibold">
+            {brand.name} se está construyendo junto con talleres piloto.
+          </p>
+          <p className="mt-3 max-w-[36rem] text-[1.0625rem] leading-snug text-ink-muted">
+            El taller mueve la orden en la pizarra y, con un toque desde su
+            WhatsApp, el cliente recibe cada paso: fotos, cotización para
+            aprobar, aviso de listo y recordatorio para volver.
           </p>
         </div>
         <div className="lc-hero-plate">
@@ -58,7 +61,7 @@ export function Hero() {
           <p className="mt-2 text-[0.9375rem] font-semibold">
             {order.id} · {shop.name}
             <br />
-            <span className="font-normal text-(--ink2)">
+            <span className="font-normal text-ink-muted">
               Baje y siga la orden de principio a fin.
             </span>
           </p>

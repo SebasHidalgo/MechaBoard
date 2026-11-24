@@ -25,15 +25,16 @@ export function Demo() {
         </h2>
         <div className="lc-demo-grid">
           <p className="lc-sub max-w-[30rem]">
-            Le mostramos {brand.name} con los carros de su taller, por
-            videollamada o en su local.
+            {brand.name} se está construyendo junto con talleres piloto. Si
+            quiere probarlo con los carros de su taller y decirnos qué le falta,
+            déjenos sus datos.
           </p>
           {sent ? (
             <div className="lc-done" role="status">
-              <p className="lc-h3">Gracias, {sent}.</p>
+              <p className="lc-h3">Este formulario aún no está conectado.</p>
               <p className="mt-2">
-                Esto es una vista de prueba: sus datos no se enviaron a ningún
-                lado.
+                {sent ? `Gracias, ${sent}. ` : ""}Sus datos no se enviaron ni se
+                guardaron en ningún lado.
               </p>
               <button
                 type="button"
@@ -51,7 +52,7 @@ export function Demo() {
                 f.setCustomValidity(
                   f.validity.valueMissing
                     ? "Complete este campo."
-                    : "Escriba un número de 8 dígitos, por ejemplo 8888-8888.",
+                    : "Escriba los 8 dígitos de su WhatsApp.",
                 );
               }}
               onInputCapture={(e) =>
@@ -78,7 +79,6 @@ export function Demo() {
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
-                  placeholder="8888-8888"
                   pattern="(\+?506[ \-]?)?[0-9]{4}[ \-]?[0-9]{4}"
                   required
                 />
@@ -92,10 +92,10 @@ export function Demo() {
                 </select>
               </label>
               <button type="submit" className="lc-btn lc-btn-lg">
-                Pedir una demo
+                Quiero ser taller piloto
               </button>
-              <p className="text-[0.9375rem] text-(--ink2) sm:col-span-2">
-                Le contactamos para coordinar.
+              <p className="text-[0.9375rem] text-ink-muted sm:col-span-2">
+                Aún no está conectado: por ahora no envía ni guarda datos.
               </p>
             </form>
           )}

@@ -27,6 +27,8 @@ type Rig = {
   glow: THREE.MeshStandardMaterial[];
   highlight: Map<string, THREE.MeshStandardMaterial[]>;
   base: Map<THREE.MeshStandardMaterial, number>;
+  // Bounding sphere of each part in its own frame, for camera fitting.
+  bounds: Map<string, THREE.Sphere>;
 };
 
 const cherry = new THREE.Color("#4a0600");
@@ -34,8 +36,31 @@ const hot = new THREE.Color();
 const hl = new THREE.Color();
 const tq = new THREE.Quaternion();
 const tv = new THREE.Vector3();
+const tv2 = new THREE.Vector3();
 const target = new THREE.Vector3();
 const proj = new THREE.Vector3();
+
+// Test signal: parts with any sampled vertex outside the canvas.
+function clippedParts(r: Rig, cam: THREE.Camera) {
+  const out: string[] = [];
+  for (const [name, o] of r.objs) {
+    if (!o.visible) continue;
+    let hit = false;
+    o.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (hit || !mesh.isMesh) return;
+      const pos = mesh.geometry.getAttribute("position");
+      const step = Math.max(1, Math.floor(pos.count / 1500));
+      for (let i = 0; i < pos.count && !hit; i += step) {
+        proj.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        proj.project(cam);
+        hit = Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1;
+      }
+    });
+    if (hit) out.push(name);
+  }
+  return out.join(",");
+}
 
 // The GLTF scene is cached across mounts: originals live in userData.
 function buildRig(scene: THREE.Object3D, highlightParts?: string[]): Rig {
@@ -81,7 +106,27 @@ function buildRig(scene: THREE.Object3D, highlightParts?: string[]): Rig {
     base.set(m, m.userData.baseEnv);
     if (m.emissiveMap && !glow.includes(m)) glow.push(m);
   });
-  return { objs, rest, glow, highlight, base };
+  scene.updateMatrixWorld(true);
+  const bounds = new Map<string, THREE.Sphere>();
+  const inv = new THREE.Matrix4();
+  const m = new THREE.Matrix4();
+  for (const [name, o] of objs) {
+    let sphere: THREE.Sphere | null = null;
+    inv.copy(o.matrixWorld).invert();
+    o.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.computeBoundingSphere();
+      // Mesh space to the part's frame, keeping the part's own scale.
+      m.makeScale(o.scale.x, o.scale.y, o.scale.z)
+        .multiply(inv)
+        .multiply(mesh.matrixWorld);
+      const sp = mesh.geometry.boundingSphere!.clone().applyMatrix4(m);
+      sphere = sphere ? sphere.union(sp) : sp;
+    });
+    if (sphere) bounds.set(name, sphere);
+  }
+  return { objs, rest, glow, highlight, base, bounds };
 }
 
 type Frame = {
@@ -101,6 +146,51 @@ type Frame = {
 };
 
 type Mem = { first: boolean; glow: number; drawn: number };
+
+const fwd = new THREE.Vector3();
+const right = new THREE.Vector3();
+const upv = new THREE.Vector3();
+const ctr = new THREE.Vector3();
+const pq = new THREE.Quaternion();
+const mq = new THREE.Quaternion();
+const Y = new THREE.Vector3(0, 1, 0);
+
+function fitDistance(
+  r: Rig,
+  s: ReturnType<typeof evaluate>,
+  t: THREE.Vector3,
+  offset: THREE.Vector3,
+  fov: number,
+  aspect: number,
+) {
+  const margin = 0.92;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(fov) / 2) * margin;
+  const tanH = tanV * aspect;
+  fwd.copy(offset).negate().normalize();
+  right.crossVectors(fwd, Y).normalize();
+  upv.crossVectors(right, fwd);
+  mq.set(...s.model.quaternion);
+  let need = 0;
+  for (const [name, sp] of r.bounds) {
+    const ps = s.parts[name];
+    if (!ps?.visible) continue;
+    pq.set(...ps.quaternion);
+    ctr
+      .copy(sp.center)
+      .applyQuaternion(pq)
+      .add(tv2.set(...ps.position))
+      .applyQuaternion(mq)
+      .add(tv2.set(...s.model.position))
+      .sub(t);
+    const z = ctr.dot(fwd);
+    const x = Math.abs(ctr.dot(right));
+    const y = Math.abs(ctr.dot(upv));
+    const dx = (x + sp.radius * Math.sqrt(1 + tanH * tanH)) / tanH - z;
+    const dy = (y + sp.radius * Math.sqrt(1 + tanV * tanV)) / tanV - z;
+    need = Math.max(need, dx, dy);
+  }
+  return need;
+}
 
 function frame({
   r,
@@ -152,9 +242,15 @@ function frame({
 
   // Camera: spherical keys, pulled back on portrait screens.
   const aspect = size.width / Math.max(1, size.height);
-  const pull = 1 + Math.max(0, 1 - aspect) * (look.portraitPull ?? 0.85);
+  const pull = 1 + Math.max(0, 1 - aspect) * (look.portraitPull ?? 0);
   tv.set(...s.camera.position).sub(target.set(...s.camera.target));
-  tv.multiplyScalar(pull).add(target);
+  tv.multiplyScalar(pull);
+  // Pull back just enough that every visible part fits; a pure function of progress and aspect.
+  const dist = Math.max(
+    tv.length(),
+    fitDistance(r, s, target, tv, s.camera.fov, aspect),
+  );
+  tv.setLength(dist).add(target);
   if (snap) {
     cam.position.copy(tv);
     cam.userData.target = target.clone();
@@ -251,8 +347,10 @@ function Model(props: SceneProps) {
     // Test signal: the previous frame drew this progress, so the canvas is final.
     if (test) {
       const box = gl.domElement.closest<HTMLElement>("[data-brake-scene]");
-      if (mem.current.drawn === p && box) box.dataset.settled = p.toFixed(4);
-      else invalidate();
+      if (mem.current.drawn === p && box) {
+        box.dataset.clipped = clippedParts(r, state.camera);
+        box.dataset.settled = p.toFixed(4);
+      } else invalidate();
       mem.current.drawn = p;
     }
     frame({

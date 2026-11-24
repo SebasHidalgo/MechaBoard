@@ -1,4 +1,5 @@
 // C's staging of the brake story: chapter titles, look, board steps and the customer's messages.
+import { material } from "@/lib/tokens";
 import {
   defaultTimeline,
   easeInOut,
@@ -39,15 +40,14 @@ export const timeline: Timeline = {
 
 export const look: StoryLook = {
   light: "day",
-  glowColor: "#ff4a12",
+  glowColor: material.glow,
   glowStrength: 2,
-  highlightColor: "#e0261b",
+  highlightColor: material.highlight,
   highlightStrength: 1,
   exposure: 1.05,
   envIntensity: 1.1,
   keyLight: 1.5,
   drift: 0.4,
-  portraitPull: 0.9,
 };
 
 // Board column travelled by OT-0142: one step per chapter, "Listo" mid-repair.
@@ -114,5 +114,5 @@ export const MSGS: Msg[] = [
   },
 ];
 
-// SINPE verified: the order closes on the board.
+// Payment confirmed by the shop: the order closes on the board.
 export const PAID = 0.785;

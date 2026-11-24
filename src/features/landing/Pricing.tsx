@@ -11,9 +11,9 @@ const INCLUDED = [
   "Ingreso con fotos, marcas de daños y firma",
   "Pizarra de órdenes en vivo",
   "Cotización con IVA 13 % por línea",
-  "Aprobación ítem por ítem desde WhatsApp",
-  "Pagos con referencia de SINPE Móvil",
-  "Avisos al cliente en cada paso",
+  "Aprobación ítem por ítem desde un enlace por WhatsApp",
+  "Pagos con referencia de SINPE Móvil, confirmados por el taller",
+  "Avisos al cliente por WhatsApp, con un toque",
   "Recordatorios de servicio y de revisión técnica",
 ];
 
@@ -30,6 +30,9 @@ export function Pricing() {
           <br />
           Pague según su taller.
         </h2>
+        <p className="lc-sub mt-3">
+          Precios de lanzamiento, por mes y con IVA incluido.
+        </p>
       </div>
       <ol className="lc-wrap lc-plans">
         {plans.map((p) => {
@@ -45,10 +48,10 @@ export function Pricing() {
               </div>
               <p className="lc-plan-price">
                 <span className="tabular-nums">{colones(p.price)}</span>
-                <small>por mes</small>
+                <small>por mes, IVA incluido</small>
               </p>
               <a href="#demo" className="lc-btn w-full justify-center">
-                Pedir una demo
+                Quiero ser taller piloto
               </a>
             </li>
           );
@@ -61,8 +64,9 @@ export function Pricing() {
             <li key={f}>{f}</li>
           ))}
         </ul>
-        <p className="mt-6 text-(--ink2)">
-          Próximamente: factura electrónica y citas en línea.
+        <p className="mt-6 text-ink-muted">
+          Próximamente: factura electrónica, citas en línea y envío automático
+          de avisos por WhatsApp.
         </p>
       </div>
     </section>

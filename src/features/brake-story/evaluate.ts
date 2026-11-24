@@ -49,10 +49,7 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [
   lerp(a[2], b[2], t),
 ];
 
-function sampleKeys(
-  keys: PartKey[],
-  p: number,
-): { pos: Vec3; rot: Vec3 } {
+function sampleKeys(keys: PartKey[], p: number): { pos: Vec3; rot: Vec3 } {
   if (!keys.length) return { pos: Z, rot: Z };
   const { a, b, e } = locate(keys, p);
   const pa = a.pos ?? Z;
