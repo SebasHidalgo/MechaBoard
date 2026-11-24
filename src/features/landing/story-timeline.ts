@@ -43,7 +43,7 @@ export const look: StoryLook = {
   glowColor: material.glow,
   glowStrength: 2,
   highlightColor: material.highlight,
-  highlightStrength: 1,
+  highlightStrength: 0.6,
   exposure: 1.05,
   envIntensity: 1.1,
   keyLight: 1.5,
@@ -79,13 +79,14 @@ export const MSGS: Msg[] = [
     text: `Hola, ${order.customerFirst}. Recibimos su ${order.vehicle} con ${order.km}. Le dejamos las ${order.photos} fotos de ingreso.`,
   },
   {
-    at: 0.24,
+    // Each message lands as the owner's card shows the same step.
+    at: 0.19,
     time: "08:05",
     text: "Revisamos los frenos: pastillas delanteras al 10 % y discos rayados.",
     photo: true,
   },
   {
-    at: 0.4,
+    at: 0.39,
     time: "08:20",
     text: `Su cotización: ${quote.length} trabajos, ${colones(full.total)} con IVA. Apruebe solo los que quiera aquí.`,
     quote: true,

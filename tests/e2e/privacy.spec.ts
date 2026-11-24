@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test";
+
+test("/privacidad names the controller, the purpose, the transfer and the rights", async ({
+  page,
+}) => {
+  await page.goto("/privacidad");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Aviso de privacidad" }),
+  ).toBeVisible();
+  for (const text of [
+    /Guillermo Hidalgo es el responsable/,
+    /Solo para contactarle sobre el programa de talleres piloto/,
+    /consentimiento/,
+    /transferencia internacional/,
+    /12 meses/,
+    /acceso/,
+    /Versión 1\.0/,
+  ])
+    await expect(page.locator("main")).toContainText(text);
+});
+
+test("the footer links the contact, WhatsApp and the notice", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const footer = page.locator("footer");
+  await expect(footer.getByRole("link", { name: /@/ })).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+  await expect(footer.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute(
+    "href",
+    /^https:\/\/wa\.me\/506\d{8}$/,
+  );
+  await footer.getByRole("link", { name: "Aviso de privacidad" }).click();
+  await expect(page).toHaveURL(/\/privacidad$/);
+});
+
+test("prices are labelled as launch estimates", async ({ page }) => {
+  await page.goto("/");
+  const pricing = page.locator("#precios");
+  await expect(pricing).toContainText(
+    "Precios estimados de lanzamiento, se confirman con los talleres piloto",
+  );
+  await expect(pricing).not.toContainText("Todo incluido al lanzar");
+  await expect(
+    pricing.getByRole("link", { name: "¿Más de 10 mecánicos? Hablemos" }),
+  ).toHaveAttribute("href", "#demo");
+});

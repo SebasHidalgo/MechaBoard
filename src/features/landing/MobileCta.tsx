@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 
 const CONTROLS = "a[href], button, input, select, textarea, [role='button']";
 
-// One-handed CTA on phones: after the hero, never over another control, the plans or the form.
+// One-handed CTA on phones: after the hero, never over another control, the story, the plans or the form.
 export function MobileCta() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
-    const hero = document.querySelector(".lc-hero");
-    // The plans carry their own CTA; one per screen is enough.
-    const zonesEls = ["#demo", "#precios"]
+    const hero = document.querySelector(".hero");
+    // The plans carry their own CTA; the story's stills need the whole screen.
+    const zonesEls = [
+      "#demo",
+      "#precios",
+      '[data-brake-story="live"]',
+      '[data-brake-story="still"] > ol',
+    ]
       .map((q) => document.querySelector(q))
       .filter((n): n is Element => !!n);
     if (!el || !hero) return;
@@ -65,10 +71,10 @@ export function MobileCta() {
     };
   }, []);
   return (
-    <div ref={bar} className="lc-bar" data-shown="false">
-      <a href="#demo" className="lc-btn lc-btn-lg">
-        Quiero ser taller piloto
-      </a>
+    <div ref={bar} className="bar" data-shown="false">
+      <Button asChild variant="ink" size="lg" className="w-full">
+        <a href="#demo">Quiero ser taller piloto</a>
+      </Button>
     </div>
   );
 }

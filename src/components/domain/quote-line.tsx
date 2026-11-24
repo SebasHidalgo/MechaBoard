@@ -2,8 +2,8 @@ import { CheckIcon, MinusIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Money } from "./money";
 
-export type Urgency = "urgente" | "pronto" | "puede-esperar";
-export type Decision = "pendiente" | "aprobado" | "rechazado";
+type Urgency = "urgente" | "pronto" | "puede-esperar";
+type Decision = "pendiente" | "aprobado" | "rechazado";
 
 const URGENCY: Record<Urgency, { label: string; className: string }> = {
   urgente: {

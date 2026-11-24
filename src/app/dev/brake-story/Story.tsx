@@ -11,23 +11,24 @@ import {
 } from "@/lib/sample";
 
 const t = totals(quote);
-const card = "rounded-lg bg-white p-5 shadow-sm ring-1 ring-neutral-200";
+const card =
+  "rounded-lg bg-surface-raised p-5 shadow-sm ring-1 ring-border-subtle";
 const step = (a: number, b: number) =>
   ({ opacity: `clamp(0, (var(--card-t) - ${a}) * ${b}, 1)` }) as const;
 
 const cards = [
   <div key="llega" className={card}>
-    <p className="text-sm text-neutral-600">1 · Llega el carro · 07:42</p>
+    <p className="text-sm text-ink-muted">1 · Llega el carro · 07:42</p>
     <h2 className="mt-1 text-2xl font-semibold">{order.plate}</h2>
     <p>
       {order.vehicle} · {order.km}
     </p>
-    <p className="mt-2 text-neutral-700">
+    <p className="mt-2 text-ink-muted">
       {order.photos} fotos de ingreso y firma de {order.customer}
     </p>
   </div>,
   <div key="diagnostico" className={card}>
-    <p className="text-sm text-neutral-600">2 · Diagnóstico · 08:05</p>
+    <p className="text-sm text-ink-muted">2 · Diagnóstico · 08:05</p>
     <div className="mt-2 flex gap-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -39,16 +40,16 @@ const cards = [
       />
       <div>
         <h2 className="text-2xl font-semibold">Pastillas al 10 %</h2>
-        <p className="text-neutral-700">Discos rayados. Chilla al frenar.</p>
+        <p className="text-ink-muted">Discos rayados. Chilla al frenar.</p>
       </div>
     </div>
   </div>,
   <div key="cotizacion" className={card}>
-    <p className="text-sm text-neutral-600">3 · Cotización · 08:20</p>
+    <p className="text-sm text-ink-muted">3 · Cotización · 08:20</p>
     <ul className="mt-2 space-y-1">
       {quote.map((q, i) => (
         <li key={q.id} className="flex justify-between gap-4">
-          <span className={q.checked ? "" : "text-neutral-600 line-through"}>
+          <span className={q.checked ? "" : "text-ink-muted line-through"}>
             {q.label}
           </span>
           <span
@@ -61,7 +62,7 @@ const cards = [
         </li>
       ))}
     </ul>
-    <p className="mt-3 flex justify-between border-t border-neutral-200 pt-2">
+    <p className="mt-3 flex justify-between border-t border-border-subtle pt-2">
       <span>IVA 13 %</span>
       <span
         className="tabular-nums"
@@ -81,12 +82,12 @@ const cards = [
         {colones(t.total)}
       </span>
     </p>
-    <p className="mt-2 text-neutral-700" style={step(0.75, 8)}>
+    <p className="mt-2 text-ink-muted" style={step(0.75, 8)}>
       {order.customerFirst} aprobó {t.count} de {quote.length} por WhatsApp
     </p>
   </div>,
   <div key="reparacion" className={card}>
-    <p className="text-sm text-neutral-600">4 · Reparación</p>
+    <p className="text-sm text-ink-muted">4 · Reparación</p>
     <h2 className="mt-1 text-2xl font-semibold">{order.id}</h2>
     <p className="relative h-7">
       <span
@@ -101,17 +102,17 @@ const cards = [
     </p>
   </div>,
   <div key="entrega" className={card}>
-    <p className="text-sm text-neutral-600">5 · Entrega · {payment.at}</p>
+    <p className="text-sm text-ink-muted">5 · Entrega · {payment.at}</p>
     <h2 className="mt-1 text-2xl font-semibold">{colones(payment.amount)}</h2>
     <p>
       {payment.method} · Ref. {payment.reference} · recibido por el taller
     </p>
-    <p className="mt-2 text-neutral-700">
+    <p className="mt-2 text-ink-muted">
       WhatsApp a {order.customerFirst}: su {order.vehicle} está listo.
     </p>
   </div>,
   <div key="vuelve" className={card}>
-    <p className="text-sm text-neutral-600">6 · Vuelve</p>
+    <p className="text-sm text-ink-muted">6 · Vuelve</p>
     <p>
       Próximo servicio: {reminders.nextServiceKm.toLocaleString("es-CR")} km o{" "}
       {reminders.nextServiceMonth}
@@ -122,7 +123,7 @@ const cards = [
     </p>
     <a
       href="#"
-      className="mt-3 inline-flex min-h-11 items-center rounded bg-neutral-900 px-4 text-white"
+      className="mt-3 inline-flex min-h-11 items-center rounded bg-surface-inverse px-4 text-ink-inverse"
     >
       Quiero ser taller piloto
     </a>
@@ -144,7 +145,7 @@ export function Story() {
           <span
             data-anchor="rotor"
             data-offset="0.12,-0.08,0.02"
-            className="absolute top-0 left-0 size-2 [transform:translate(var(--ax),var(--ay))] rounded-full bg-orange-600"
+            className="absolute top-0 left-0 size-2 [transform:translate(var(--ax),var(--ay))] rounded-full bg-heat"
           />
         </>
       }

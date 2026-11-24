@@ -23,7 +23,7 @@ export const order = {
 
 type Urgency = "urgente" | "pronto" | "puede esperar";
 
-export type QuoteItem = {
+type QuoteItem = {
   id: string;
   label: string;
   price: number;
@@ -79,18 +79,23 @@ export function colones(n: number) {
   return formatWholeColones(Math.round(n));
 }
 
-export type Stage =
-  "Recibido" | "Diagnóstico" | "Cotización" | "En reparación" | "Listo";
+// Order states, as the app names them (ORDER_STATE_META); "Cotización" is only a story chapter.
+type Stage =
+  | "Recibido"
+  | "Diagnóstico"
+  | "Esperando aprobación"
+  | "En reparación"
+  | "Listo";
 
 export const stages: Stage[] = [
   "Recibido",
   "Diagnóstico",
-  "Cotización",
+  "Esperando aprobación",
   "En reparación",
   "Listo",
 ];
 
-export type BoardRow = {
+type BoardRow = {
   plate: string;
   vehicle: string;
   customer: string;

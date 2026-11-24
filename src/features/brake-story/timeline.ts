@@ -2,7 +2,7 @@ import explode from "../../../tools/blender/brake/explode.json";
 
 export type Vec3 = [number, number, number];
 
-export type ExplodePart = {
+type ExplodePart = {
   direction: Vec3;
   distance: number;
   order: number;
@@ -115,17 +115,14 @@ const CALIPER = [
   "slide_pin_1",
   "slide_pin_2",
   "brake_hose",
+  // The hose fitting stays on the hose, so its end never floats free.
+  "brake_hose_tab",
 ];
 // The caliper swings up on its right slide pin, like a pad change.
 const PIVOT: Vec3 = [0.065, 0.091, -0.051];
 
 // Disassembly window for an explode order (1 moves first).
-const BRACKET = [
-  "caliper_bracket",
-  "pad_clip_1",
-  "pad_clip_2",
-  "brake_hose_tab",
-];
+const BRACKET = ["caliper_bracket", "pad_clip_1", "pad_clip_2"];
 
 function outAt(order: number): [number, number] {
   const a = 0.335 + (order - 1) * 0.022;
@@ -270,7 +267,7 @@ function buildDefault(): Timeline {
   const [ba, bb] = outAt(3);
   const [bc, bd] = inAt(3);
   const groups: GroupTrack[] = [
-    // Clips and the hose tab ride on the bracket they are bolted to.
+    // Clips ride on the bracket they are bolted to.
     {
       id: "bracket",
       parts: BRACKET,

@@ -1,4 +1,13 @@
 @import "tailwindcss";
+
+/* The brake story's live 3D: mouse, wide screen, motion allowed, a real GPU. Mirrors LIVE_3D in brake-story/env.ts. */
+@custom-variant live3d {
+  @media (hover: hover) and (pointer: fine) and (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    html:not([data-gl="weak"]) & {
+      @slot;
+    }
+  }
+}
 /* ---- Llave design tokens: the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
 @theme static {
   /* ---- colour: surfaces ---- */
@@ -128,6 +137,7 @@
 
   /* ---- z-index layers ---- */
   --z-index-base: 0;
+  --z-index-raised: 1;
   --z-index-label: 3;
   --z-index-overlay: 6;
   --z-index-card: 7;
@@ -143,6 +153,8 @@
     var(--color-ink) 0 14px,
     var(--color-accent) 14px 28px
   );
+  /* One period of the 45° stripes: tiles at this size repeat without a seam. */
+  --pattern-hazard-size: calc(28px * sqrt(2));
 }
 
 /* shadcn/ui variables, mapped onto the tokens above */
@@ -241,7 +253,7 @@
 
 @utility hazard {
   background: var(--pattern-hazard);
-  background-size: 40px 40px;
+  background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
 }
 @utility numeric {
   font-variant-numeric: tabular-nums;

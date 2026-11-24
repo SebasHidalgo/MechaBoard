@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { colones, plans } from "@/lib/sample";
 
 // Provisional: plans differ only by shop size.
@@ -19,34 +20,29 @@ const INCLUDED = [
 
 export function Pricing() {
   return (
-    <section
-      id="precios"
-      className="lc-pricing"
-      aria-labelledby="lc-price-title"
-    >
-      <div className="lc-wrap">
-        <h2 id="lc-price-title" className="lc-h2">
-          Todo incluido al lanzar.
-          <br />
+    <section id="precios" className="pricing" aria-labelledby="price-title">
+      <div className="wrap">
+        <h2 id="price-title" className="h2">
           Pague según su taller.
         </h2>
-        <p className="lc-sub mt-3">
-          Precios de lanzamiento, por mes y con IVA incluido.
+        <p className="sub mt-3">
+          Precios estimados de lanzamiento, se confirman con los talleres
+          piloto. Por mes y con IVA incluido.
         </p>
       </div>
-      <ol className="lc-wrap lc-plans">
+      <ol className="wrap plans">
         {plans.map((p) => {
           const s = SIZE[p.id];
           return (
-            <li key={p.id} className="lc-plan">
-              <h3 className="lc-plan-name">{p.name}</h3>
-              <p className="lc-plan-size">{s.label}</p>
-              <div className="lc-stalls" aria-hidden="true">
+            <li key={p.id} className="plan">
+              <h3 className="plan-name">{p.name}</h3>
+              <p className="plan-size">{s.label}</p>
+              <div className="stalls" aria-hidden="true">
                 {Array.from({ length: 10 }, (_, i) => (
                   <span key={i} data-on={i < s.bays ? "" : undefined} />
                 ))}
               </div>
-              <p className="lc-plan-price">
+              <p className="plan-price">
                 <span className="tabular-nums">{colones(p.price)}</span>
                 <small>por mes, IVA incluido</small>
               </p>
@@ -54,17 +50,24 @@ export function Pricing() {
           );
         })}
       </ol>
-      <div className="lc-wrap mt-8 flex flex-col items-start gap-3 md:flex-row md:items-center md:gap-6">
-        <a href="#demo" className="lc-btn lc-btn-lg">
-          Quiero ser taller piloto
-        </a>
-        <p className="max-w-[34rem] text-[1.0625rem] text-ink-muted">
+      <div className="wrap mt-8 flex flex-col items-start gap-3 md:flex-row md:items-center md:gap-6">
+        <Button asChild variant="ink" size="lg">
+          <a href="#demo">Quiero ser taller piloto</a>
+        </Button>
+        <p className="max-w-136 text-[1.0625rem] text-ink-muted">
           Ser taller piloto no lo compromete a un plan: las condiciones del
-          piloto se conversan con cada taller.
+          piloto se conversan con cada taller.{" "}
+          <a
+            href="#demo"
+            className="font-bold text-ink underline underline-offset-3"
+          >
+            ¿Más de 10 mecánicos? Hablemos
+          </a>
+          .
         </p>
       </div>
-      <div className="lc-wrap lc-included">
-        <h3 className="lc-h3">Incluido en los tres planes al lanzar</h3>
+      <div className="wrap included">
+        <h3 className="h3">Incluido en los tres planes al lanzar</h3>
         <ul>
           {INCLUDED.map((f) => (
             <li key={f}>{f}</li>

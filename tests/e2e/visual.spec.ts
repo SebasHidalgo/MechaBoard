@@ -8,7 +8,8 @@ test.skip(
 
 test.use({ reducedMotion: "reduce" });
 
-for (const path of ["/", "/design"]) {
+// Only the living guide: the landing changes too often for a pixel baseline.
+for (const path of ["/design"]) {
   test(`visual ${path}`, async ({ page }) => {
     await page.goto(path, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);

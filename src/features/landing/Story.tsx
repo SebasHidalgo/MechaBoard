@@ -20,7 +20,8 @@ import {
   shop,
   stages,
 } from "@/lib/sample";
-import { Plate } from "./Plate";
+import { PlateBadge } from "@/components/domain/plate-badge";
+import { Button } from "@/components/ui/button";
 import {
   type Msg,
   MSGS,
@@ -41,6 +42,30 @@ const others = board.filter((r) => r.plate !== order.plate);
 
 function Words() {
   const root = useRef<HTMLDivElement>(null);
+  // Never cropped: each word is measured at its widest (full stretch, open spacing) and capped to the stage.
+  useEffect(() => {
+    const box = root.current;
+    if (!box) return;
+    const fit = () => {
+      const max = box.clientWidth * 0.94;
+      for (const el of [...box.children] as HTMLElement[]) {
+        const { fontStretch, letterSpacing } = el.style;
+        el.style.removeProperty("font-size");
+        el.style.fontStretch = "140%";
+        el.style.letterSpacing = "0.08em";
+        const w = el.scrollWidth;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        el.style.fontStretch = fontStretch;
+        el.style.letterSpacing = letterSpacing;
+        if (w > max) el.style.fontSize = `${((size * max) / w).toFixed(1)}px`;
+      }
+    };
+    fit();
+    document.fonts.ready.then(fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
   useStoryProgress((p) => {
     const els = root.current?.children;
     if (!els) return;
@@ -59,12 +84,12 @@ function Words() {
     });
   });
   return (
-    <div className="lc-floor absolute inset-0" aria-hidden="true">
+    <div className="floor absolute inset-0" aria-hidden="true">
       <div ref={root} className="absolute inset-0">
         {WORDS.map((w, i) => (
           <span
             key={w.w}
-            className="lc-word"
+            className="word"
             style={
               {
                 "--fit": (100 / w.w.length).toFixed(2),
@@ -76,7 +101,7 @@ function Words() {
           </span>
         ))}
       </div>
-      <div className="lc-bay" />
+      <div className="bay" />
     </div>
   );
 }
@@ -103,29 +128,29 @@ function Board() {
     }
   });
   return (
-    <div className="lc-board" aria-hidden="true">
-      <div className="lc-board-head">
+    <div className="board" aria-hidden="true">
+      <div className="board-head">
         <span>
           <b>Pizarra</b> · {shop.name}
           <span className="max-lg:hidden"> · lo que ve el taller</span>
         </span>
       </div>
-      <div className="lc-board-body">
+      <div className="board-body">
         <div
           ref={track}
-          className="lc-track"
+          className="track"
           style={{ "--pos": 0 } as React.CSSProperties}
         >
           {stages.map((s) => (
-            <div key={s} className="lc-col">
-              <p className="lc-col-head">{s}</p>
-              <div className="lc-col-cars">
+            <div key={s} className="col">
+              <p className="col-head">{s}</p>
+              <div className="col-cars">
                 {others
                   .filter((r) => r.status === s)
                   .map((r) => (
                     <span
                       key={r.plate}
-                      className="lc-chip"
+                      className="chip"
                       data-late={r.late ? "" : undefined}
                     >
                       {r.plate}
@@ -135,11 +160,15 @@ function Board() {
             </div>
           ))}
         </div>
-        <div ref={win} className="lc-window" data-step="0">
-          <p className="lc-gone">Entregada · salió de la pizarra</p>
-          <div className="lc-ot">
-            <Plate size="sm">{order.plate}</Plate>
-            <span className="lc-ot-meta">
+        <div ref={win} className="window" data-step="0">
+          <p className="gone">Entregada · salió de la pizarra</p>
+          <div className="ot">
+            <PlateBadge
+              plate={order.plate}
+              size="sm"
+              className="lg:text-[1.4rem]"
+            />
+            <span className="ot-meta">
               <b>{order.id}</b>
               <span data-status>{stages[0]}</span>
             </span>
@@ -201,19 +230,19 @@ function Phone() {
 
   return (
     <>
-      <div className="lc-phone-wrap" aria-hidden="true">
-        <p className="lc-side-label">Lo que recibe {order.customerFirst}</p>
-        <div className="lc-phone">
-          <div className="lc-phone-screen">
-            <div className="lc-chat-head">
-              <span className="lc-avatar">EP</span>
+      <div className="phone-wrap" aria-hidden="true">
+        <p className="side-label">Lo que recibe {order.customerFirst}</p>
+        <div className="phone">
+          <div className="phone-screen">
+            <div className="chat-head">
+              <span className="avatar">EP</span>
               <span>
                 <b>{shop.name}</b>
                 <small>Enviado por el taller, con un toque</small>
               </span>
             </div>
-            <div className="lc-chat">
-              <div ref={inner} className="lc-thread">
+            <div className="chat">
+              <div ref={inner} className="thread">
                 {MSGS.map((m) => (
                   <Bubble key={m.at} m={m} />
                 ))}
@@ -222,16 +251,16 @@ function Phone() {
           </div>
         </div>
       </div>
-      <div ref={notes} className="lc-notes" aria-hidden="true">
+      <div ref={notes} className="notes" aria-hidden="true">
         {MSGS.map((m) => (
-          <div key={m.at} className="lc-note" data-me={m.me ? "" : undefined}>
-            <p className="lc-note-head">
+          <div key={m.at} className="note" data-me={m.me ? "" : undefined}>
+            <p className="note-head">
               <b>{m.me ? `${order.customerFirst} respondió` : shop.name}</b>
               <span>
                 {m.me ? "WhatsApp" : "Con un toque"} · {m.time}
               </span>
             </p>
-            <p className="lc-note-text">{m.text}</p>
+            <p className="note-text">{m.text}</p>
           </div>
         ))}
       </div>
@@ -241,7 +270,7 @@ function Phone() {
 
 function Bubble({ m }: { m: Msg }) {
   return (
-    <div className="lc-bubble" data-me={m.me ? "" : undefined}>
+    <div className="bubble" data-me={m.me ? "" : undefined}>
       {m.photo && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -249,26 +278,26 @@ function Bubble({ m }: { m: Msg }) {
           alt=""
           width={240}
           height={150}
-          className="mb-2 aspect-[16/10] w-full rounded object-cover"
+          className="mb-2 aspect-16/10 w-full rounded object-cover"
         />
       )}
       <p>{m.text}</p>
       {m.quote && (
-        <ul className="lc-approve">
+        <ul className="approve">
           {quote.map((q, i) => (
             <li
               key={q.id}
               style={{ "--at": 0.448 + i * 0.006 } as React.CSSProperties}
             >
-              <span className="lc-box" data-on={q.checked ? "" : undefined} />
+              <span className="box" data-on={q.checked ? "" : undefined} />
               <span className="truncate">{q.label}</span>
             </li>
           ))}
         </ul>
       )}
-      <span className="lc-time">
+      <span className="time">
         {m.time}
-        {m.me && <span className="lc-ticks">✓✓</span>}
+        {m.me && <span className="ticks">✓✓</span>}
       </span>
     </div>
   );
@@ -276,14 +305,66 @@ function Bubble({ m }: { m: Msg }) {
 
 // ---- owner cards, one per chapter ----------------------------------------
 
-function Head({ n, time }: { n: number; time: string }) {
+// "15:40" → "3:40 p. m.": read as a time of day, never as a count.
+const clock = (hm: string) => {
+  const [h, m] = hm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`;
+};
+
+function Head({ time }: { time: string }) {
   return (
-    <p className="lc-card-head">
+    <p className="card-head">
       <span>Datos de ejemplo</span>
-      <span>
-        {String(n).padStart(2, "0")} / 06 · {time}
-      </span>
+      <span>{time}</span>
     </p>
+  );
+}
+
+// Step indicator and first-time cue share one slot under the model.
+function Progress() {
+  const root = useRef<HTMLDivElement>(null);
+  const step = useRef<HTMLSpanElement>(null);
+  const done = useRef(false);
+  useStoryProgress((p) => {
+    const el = root.current;
+    if (!el) return;
+    // The cue leaves at the first swipe into the story and never comes back.
+    if (!done.current && p > 0.012) {
+      done.current = true;
+      el.dataset.cue = "off";
+    }
+    const i = Math.max(
+      0,
+      CHAPTERS.findLastIndex((c) => p >= c.start),
+    );
+    if (el.dataset.step !== String(i)) {
+      el.dataset.step = String(i);
+      step.current!.textContent = `Paso ${i + 1} de ${CHAPTERS.length} · ${TITLES[CHAPTERS[i].id]}`;
+    }
+    [...el.querySelectorAll<HTMLElement>(".seg > i")].forEach((s, k) => {
+      const c = CHAPTERS[k];
+      s.style.transform = `scaleX(${span(p, c.start, c.end).toFixed(4)})`;
+    });
+  });
+  return (
+    <div ref={root} className="progress" data-step="0" aria-hidden="true">
+      <p className="progress-text">
+        <span className="cue">
+          <span className="cue-finger" />
+          Baje para desarmar el freno
+        </span>
+        <span ref={step} className="step">
+          Paso 1 de {CHAPTERS.length} · {TITLES[CHAPTERS[0].id]}
+        </span>
+      </p>
+      <div className="segs">
+        {CHAPTERS.map((c) => (
+          <span key={c.id} className="seg">
+            <i />
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -293,18 +374,18 @@ const beat = (a: number, k = 10) =>
   }) as React.CSSProperties;
 
 const cards = [
-  <article key="llega" className="lc-panel">
-    <Head n={1} time="07:42" />
-    <h2 className="lc-h">Recibido</h2>
+  <article key="llega" className="panel">
+    <Head time={clock("07:42")} />
+    <h2 className="h">Recibido</h2>
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Plate>{order.plate}</Plate>
+      <PlateBadge plate={order.plate} />
       <p className="leading-tight">
         {order.vehicle}
         <br />
         <span className="text-ink-muted">{order.km}</span>
       </p>
     </div>
-    <ol className="lc-shots" aria-label={`${order.photos} fotos de ingreso`}>
+    <ol className="shots" aria-label={`${order.photos} fotos de ingreso`}>
       {Array.from({ length: order.photos }, (_, i) => (
         <li key={i} style={{ "--i": i } as React.CSSProperties}>
           <CameraIcon
@@ -315,7 +396,7 @@ const cards = [
         </li>
       ))}
     </ol>
-    <div className="lc-sign">
+    <div className="sign">
       <svg viewBox="0 0 220 48" aria-hidden="true">
         <path d="M6 34c14-22 22-26 24-14s-6 20 2 14 14-22 20-18-4 20 4 18 12-16 18-12 2 12 10 10 16-14 24-10 6 8 14 6 20-10 30-8 22 4 34 0 30-6 38-8" />
       </svg>
@@ -323,9 +404,9 @@ const cards = [
     </div>
   </article>,
 
-  <article key="diagnostico" className="lc-panel">
-    <Head n={2} time="08:05" />
-    <h2 className="lc-h">Diagnóstico</h2>
+  <article key="diagnostico" className="panel">
+    <Head time={clock("08:05")} />
+    <h2 className="h">Diagnóstico</h2>
     <div className="mt-3 grid grid-cols-[7.5rem_1fr] gap-4 max-lg:grid-cols-[5.5rem_1fr]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -333,25 +414,22 @@ const cards = [
         alt="Pastilla de freno gastada, casi sin material"
         width={240}
         height={180}
-        className="aspect-[4/3] w-full rounded-sm object-cover ring-2 ring-border-strong"
+        className="aspect-4/3 w-full rounded-sm object-cover ring-2 ring-border-strong"
       />
       <div>
-        <p className="lc-big">10 %</p>
+        <p className="big">10 %</p>
         <p className="font-semibold">Pastillas delanteras</p>
-        <div className="lc-gauge" aria-hidden="true">
+        <div className="gauge" aria-hidden="true">
           <span />
         </div>
       </div>
     </div>
-    <p className="mt-3 text-ink-muted max-lg:hidden">
-      Discos rayados. Chilla al frenar. La foto va a la orden y al cliente.
-    </p>
   </article>,
 
-  <article key="cotizacion" className="lc-panel">
-    <Head n={3} time="08:20 → 08:31" />
-    <h2 className="lc-h">Cotización</h2>
-    <ul className="lc-lines">
+  <article key="cotizacion" className="panel">
+    <Head time={`${clock("08:20")} → ${clock("08:31")}`} />
+    <h2 className="h">Cotización</h2>
+    <ul className="lines">
       {quote.map((q, i) => (
         <li
           key={q.id}
@@ -360,65 +438,63 @@ const cards = [
             { "--at": (0.74 + i * 0.03).toFixed(2) } as React.CSSProperties
           }
         >
-          <span className="lc-line-name">{q.label}</span>
+          <span className="line-name">{q.label}</span>
           <span
-            className="lc-price tabular-nums"
+            className="price tabular-nums"
             data-count={q.price}
-            data-count-at={`${(0.345 + i * 0.015).toFixed(3)},${(0.365 + i * 0.015).toFixed(3)}`}
+            data-count-at={`${(0.33 + i * 0.012).toFixed(3)},${(0.35 + i * 0.012).toFixed(3)}`}
           >
             {colones(q.price)}
           </span>
-          <span className="lc-ok">
-            <span className="lc-ok-long">
+          <span className="ok">
+            <span className="ok-long">
               {q.checked ? "Aprobado" : "Después"}
             </span>
-            <span className="lc-ok-short" aria-hidden="true">
+            <span className="ok-short" aria-hidden="true">
               {q.checked ? "✓" : "—"}
             </span>
           </span>
         </li>
       ))}
     </ul>
-    <p className="lc-sum">
+    <p className="sum">
       <span>IVA 13 % por línea</span>
-      <span className="lc-swap">
+      <span className="swap">
         <span
-          className="lc-swap-a tabular-nums"
+          className="swap-a tabular-nums"
           data-count={full.iva}
-          data-count-at="0.395,0.41"
+          data-count-at="0.37,0.385"
         >
           {colones(full.iva)}
         </span>
-        <span className="lc-swap-b tabular-nums">{colones(t.iva)}</span>
+        <span className="swap-b tabular-nums">{colones(t.iva)}</span>
       </span>
     </p>
-    <p className="lc-total">
+    <p className="total">
       <span>Total</span>
-      <span className="lc-swap">
+      <span className="swap">
         <span
-          className="lc-swap-a tabular-nums"
+          className="swap-a tabular-nums"
           data-count={full.total}
-          data-count-at="0.4,0.415"
+          data-count-at="0.375,0.39"
         >
           {colones(full.total)}
         </span>
-        <span className="lc-swap-b tabular-nums">{colones(t.total)}</span>
+        <span className="swap-b tabular-nums">{colones(t.total)}</span>
       </span>
     </p>
     <p className="mt-1 text-sm font-semibold" style={beat(0.8, 14)}>
-      {order.customerFirst} aprobó {t.count} de {quote.length} · 08:31
+      {order.customerFirst} aprobó {t.count} de {quote.length} ·{" "}
+      {clock("08:31")}
     </p>
   </article>,
 
-  <article key="reparacion" className="lc-panel">
-    <Head n={4} time="08:31 → 15:40" />
-    <h2 className="lc-h">En reparación</h2>
-    <p className="mt-2 text-ink-muted max-lg:hidden">
-      {t.count} trabajos aprobados. Pastillas nuevas, discos rectificados.
-    </p>
-    <div className="lc-flip" aria-live="off">
-      <span className="lc-flip-a">En reparación</span>
-      <span className="lc-flip-b">Listo</span>
+  <article key="reparacion" className="panel">
+    <Head time={`${clock("08:31")} → ${clock("15:40")}`} />
+    <h2 className="h">En reparación</h2>
+    <div className="flip" aria-live="off">
+      <span className="flip-a">En reparación</span>
+      <span className="flip-b">Pasó a Listo</span>
     </div>
     <p className="mt-3 font-semibold" style={beat(0.74)}>
       {brand.name} le prepara el aviso a {order.customerFirst} al mover la
@@ -426,19 +502,19 @@ const cards = [
     </p>
   </article>,
 
-  <article key="entrega" className="lc-panel">
-    <Head n={5} time={payment.at} />
-    <h2 className="lc-h">Entrega</h2>
-    <p className="lc-big mt-2 tabular-nums">{colones(payment.amount)}</p>
-    <dl className="lc-pay">
+  <article key="entrega" className="panel">
+    <Head time={clock(payment.at)} />
+    <h2 className="h">Entrega</h2>
+    <p className="big mt-2 tabular-nums">{colones(payment.amount)}</p>
+    <dl className="pay">
       <dt>Método</dt>
       <dd>{payment.method}</dd>
       <dt>Referencia</dt>
       <dd className="tabular-nums">{payment.reference}</dd>
     </dl>
-    <p className="lc-verify">
-      <span className="lc-verify-a">Por confirmar</span>
-      <span className="lc-verify-b">Recibido por el taller</span>
+    <p className="verify">
+      <span className="verify-a">Por confirmar</span>
+      <span className="verify-b">Recibido por el taller</span>
     </p>
     <p className="mt-2 font-semibold" style={beat(0.55, 14)}>
       Orden {order.id}: entregado y pagado.
@@ -448,10 +524,10 @@ const cards = [
     </p>
   </article>,
 
-  <article key="vuelve" className="lc-panel">
-    <Head n={6} time="después" />
-    <h2 className="lc-h">Vuelve</h2>
-    <dl className="lc-pay">
+  <article key="vuelve" className="panel">
+    <Head time="Meses después" />
+    <h2 className="h">Vuelve</h2>
+    <dl className="pay">
       <dt>Próximo servicio</dt>
       <dd>
         {km} km o {reminders.nextServiceMonth}
@@ -460,12 +536,12 @@ const cards = [
       <dd>
         {reminders.inspectionMonth} ·{" "}
         <span className="whitespace-nowrap">placa terminada en</span>{" "}
-        <b className="lc-digit">{reminders.plateDigit}</b>
+        <b className="digit">{reminders.plateDigit}</b>
       </dd>
     </dl>
-    <a href="#demo" className="lc-btn mt-4 max-md:hidden">
-      Quiero ser taller piloto
-    </a>
+    <Button asChild variant="ink" className="mt-4">
+      <a href="#demo">Quiero ser taller piloto</a>
+    </Button>
   </article>,
 ];
 
@@ -481,12 +557,12 @@ function Echo({ i }: { i: number }) {
   const msgs = MSGS.filter((_, k) => MSG_CHAPTER[k] === i);
   if (!msgs.length) return null;
   return (
-    <div className="lc-echo">
-      <p className="lc-side-label">Lo que recibe {order.customerFirst}</p>
+    <div className="echo">
+      <p className="side-label">Lo que recibe {order.customerFirst}</p>
       {msgs.map((m) => (
-        <p key={m.at} className="lc-bubble" data-me={m.me ? "" : undefined}>
+        <p key={m.at} className="bubble" data-me={m.me ? "" : undefined}>
           {m.text}
-          <span className="lc-time">{m.time}</span>
+          <span className="time">{m.time}</span>
         </p>
       ))}
     </div>
@@ -505,39 +581,42 @@ export function Story() {
       label={`Una orden de ${shop.name}, del ingreso al regreso`}
       cards={cards}
       stillCards={still}
+      stillLabels={CHAPTERS.map((c, i) => (
+        <p key={c.id} className="still-step">
+          Paso {i + 1} de {CHAPTERS.length} · {TITLES[c.id]}
+        </p>
+      ))}
       timeline={timeline}
       look={look}
       length={8}
-      className="lc-story"
+      className="story"
       stageClassName="bg-surface-sunken"
-      canvasClassName="lc-canvas"
-      cardClassName="lc-card"
-      stillsClassName="lc-stills"
+      canvasClassName="canvas"
+      cardClassName="card"
+      stillsClassName="stills"
       stills={stills}
       backdrop={<Words />}
       overlay={
         <>
           <Board />
-          <div className="lc-skip">
-            <a href="#demo" className="lc-skip-cta max-md:hidden">
-              Quiero ser taller piloto
-            </a>
-            <a href="#precios" className="lc-skip-link">
-              Saltar a precios ↓
+          <div className="skip">
+            <a href="#producto" className="skip-link">
+              Saltar la historia ↓
             </a>
           </div>
           <Phone />
+          <Progress />
         </>
       }
       labels={
         <>
-          <Tag part="pad_outer_worn" cls="lc-tag-pad">
-            Pastilla al 10 %
+          <Tag part="pad_outer_worn" cls="tag-pad">
+            Pastilla al <span className="whitespace-nowrap">10 %</span>
           </Tag>
-          <Tag part="pad_outer" cls="lc-tag-pad">
-            Pastilla al 10 %
+          <Tag part="pad_outer" cls="tag-pad">
+            Pastilla al <span className="whitespace-nowrap">10 %</span>
           </Tag>
-          <Tag part="rotor" offset="0.02,-0.15,0.01" cls="lc-tag-rotor">
+          <Tag part="rotor" offset="0.02,-0.15,0.01" cls="tag-rotor">
             Disco rectificado
           </Tag>
         </>
@@ -561,11 +640,13 @@ function Tag({
     <span
       data-anchor={part}
       data-offset={offset}
-      className={`lc-tag ${cls}`}
+      className={`tag ${cls}`}
       aria-hidden="true"
     >
-      <span className="lc-tag-dot" />
-      <span className="lc-tag-text">{children}</span>
+      {/* The text sits beside the model, never on it; a leader line points at the part. */}
+      <span className="tag-line" />
+      <span className="tag-dot" />
+      <span className="tag-text">{children}</span>
     </span>
   );
 }

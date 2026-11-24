@@ -14,9 +14,10 @@ export type SceneProps = {
   progress: React.RefObject<number>;
   timeline: Timeline;
   look: StoryLook;
-  mobile: boolean;
   anchors?: React.RefObject<HTMLElement | null>;
   onReady?: () => void;
+  // The browser dropped the WebGL context (memory pressure); the stills take over.
+  onLost?: () => void;
   // Progress change notifications; used to wake the demand frameloop in tests.
   subscribe?: (fn: (p: number) => void) => () => void;
 };
@@ -31,6 +32,13 @@ type Rig = {
   bounds: Map<string, THREE.Sphere>;
 };
 
+// R3F 9.8 still creates a THREE.Clock; drop only that deprecation notice.
+THREE.setConsoleFunction((type, message, ...params) => {
+  if (message.startsWith("THREE.Clock: This module has been deprecated"))
+    return;
+  console[type](message, ...params);
+});
+
 const cherry = new THREE.Color("#4a0600");
 const hot = new THREE.Color();
 const hl = new THREE.Color();
@@ -40,26 +48,33 @@ const tv2 = new THREE.Vector3();
 const target = new THREE.Vector3();
 const proj = new THREE.Vector3();
 
-// Test signal: parts with any sampled vertex outside the canvas.
-function clippedParts(r: Rig, cam: THREE.Camera) {
+// Test signals: parts with a sampled vertex outside the canvas, and the screen box of all visible parts (0..1, y down).
+function partsReport(r: Rig, cam: THREE.Camera) {
   const out: string[] = [];
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [name, o] of r.objs) {
     if (!o.visible) continue;
     let hit = false;
     o.traverse((c) => {
       const mesh = c as THREE.Mesh;
-      if (hit || !mesh.isMesh) return;
+      if (!mesh.isMesh) return;
       const pos = mesh.geometry.getAttribute("position");
       const step = Math.max(1, Math.floor(pos.count / 1500));
-      for (let i = 0; i < pos.count && !hit; i += step) {
+      for (let i = 0; i < pos.count; i += step) {
         proj.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
         proj.project(cam);
-        hit = Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1;
+        hit ||= Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1;
+        const x = (proj.x + 1) / 2;
+        const y = (1 - proj.y) / 2;
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x);
+        b[3] = Math.max(b[3], y);
       }
     });
     if (hit) out.push(name);
   }
-  return out.join(",");
+  return { clipped: out.join(","), box: b.map((v) => v.toFixed(4)).join(",") };
 }
 
 // The GLTF scene is cached across mounts: originals live in userData.
@@ -318,12 +333,8 @@ function frame({
 }
 
 function Model(props: SceneProps) {
-  const { progress, timeline, look, mobile, anchors, onReady, subscribe } =
-    props;
-  const url = mobile
-    ? "/models/brake/brake-mobile.glb"
-    : "/models/brake/brake.glb";
-  const { scene } = useGLTF(url, false, true);
+  const { progress, timeline, look, anchors, onReady, subscribe } = props;
+  const { scene } = useGLTF("/models/brake/brake.glb", false, true);
   const group = useRef<THREE.Group>(null);
   const rig = useRef<Rig | null>(null);
   const mem = useRef<Mem>({ first: true, glow: 0, drawn: -1 });
@@ -348,7 +359,9 @@ function Model(props: SceneProps) {
     if (test) {
       const box = gl.domElement.closest<HTMLElement>("[data-brake-scene]");
       if (mem.current.drawn === p && box) {
-        box.dataset.clipped = clippedParts(r, state.camera);
+        const rep = partsReport(r, state.camera);
+        box.dataset.clipped = rep.clipped;
+        box.dataset.partsBox = rep.box;
         box.dataset.settled = p.toFixed(4);
       } else invalidate();
       mem.current.drawn = p;
@@ -377,17 +390,12 @@ function Model(props: SceneProps) {
   );
 }
 
-function Lights({ look, mobile }: { look: StoryLook; mobile: boolean }) {
+function Lights({ look }: { look: StoryLook }) {
   const night = look.light === "night";
   return (
     <>
       <Environment
-        files={
-          look.envFile ??
-          (mobile
-            ? "/brake-story/studio-mobile.hdr"
-            : "/brake-story/studio.hdr")
-        }
+        files={look.envFile ?? "/brake-story/studio.hdr"}
         environmentIntensity={look.envIntensity ?? 1}
         environmentRotation={[0, look.envRotation ?? 0, 0]}
         resolution={256}
@@ -452,7 +460,7 @@ export default function BrakeScene(props: SceneProps) {
     <div ref={wrap} className="absolute inset-0" data-brake-scene>
       <Canvas
         frameloop={!visible ? "never" : test ? "demand" : "always"}
-        dpr={test ? 1 : [1, props.mobile ? 1.5 : 1.75]}
+        dpr={test ? 1 : [1, 1.75]}
         camera={{ position: c.position, fov: c.fov, near: 0.01, far: 30 }}
         gl={{
           antialias: true,
@@ -463,10 +471,15 @@ export default function BrakeScene(props: SceneProps) {
           gl.toneMapping = THREE.AgXToneMapping;
           gl.toneMappingExposure = props.look.exposure ?? 1;
           gl.outputColorSpace = THREE.SRGBColorSpace;
+          gl.domElement.addEventListener(
+            "webglcontextlost",
+            () => props.onLost?.(),
+            { once: true },
+          );
         }}
         style={{ background: "transparent" }}
       >
-        <Lights look={props.look} mobile={props.mobile} />
+        <Lights look={props.look} />
         <Suspense fallback={null}>
           <Model {...props} />
         </Suspense>

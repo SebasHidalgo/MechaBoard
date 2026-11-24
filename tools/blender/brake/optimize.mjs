@@ -35,21 +35,11 @@ const TARGETS = [
     file: "brake.glb",
     maxTris: 150_000,
     maxBytes: 4 * 1024 * 1024,
-    simplify: null,
     texture: 2048,
     emissive: 512,
     quality: 80,
     normalQuality: 88,
-  },
-  {
-    file: "brake-mobile.glb",
-    maxTris: 50_000,
-    maxBytes: 1.5 * 1024 * 1024,
-    simplify: { ratio: "0.3", error: "0.003" },
-    texture: 1024,
-    emissive: 256,
-    quality: 68,
-    normalQuality: 78,
+    level: "medium",
   },
 ];
 
@@ -131,22 +121,9 @@ async function build(target) {
   cli("dedup", step(0), step(1));
   cli("prune", step(1), step(2));
   cli("weld", step(2), step(3));
-  let cur = step(3);
-  if (target.simplify) {
-    cli(
-      "simplify",
-      cur,
-      step(4),
-      "--ratio",
-      target.simplify.ratio,
-      "--error",
-      target.simplify.error,
-    );
-    cur = step(4);
-  }
   cli(
     "resize",
-    cur,
+    step(3),
     step(5),
     "--pattern",
     "rotor_emissive*",
@@ -182,7 +159,7 @@ async function build(target) {
     "--quality",
     `${target.quality}`,
   );
-  cli("meshopt", step(8), step(9), "--level", "medium");
+  cli("meshopt", step(8), step(9), "--level", target.level);
   mkdirSync(OUT, { recursive: true });
   copyFileSync(step(9), join(OUT, target.file));
   return verify(join(OUT, target.file), target);

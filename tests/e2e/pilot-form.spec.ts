@@ -1,0 +1,160 @@
+import { createHmac } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+// The server runs with PILOT_FAKE=1: the database and Resend are replaced at the server boundary,
+// and every save, email and drop is written to PILOT_FAKE_LOG (see playwright.config.ts).
+
+const SUCCESS =
+  "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+
+// Each test gets its own client IP, so the rate limit and the log count it alone.
+const randomIp = () =>
+  `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join(".")}`;
+
+type Event = { event: string; ipHash: string; detail: string };
+function events(ip: string): Event[] {
+  const file = process.env.PILOT_FAKE_LOG!;
+  if (!existsSync(file)) return [];
+  const hash = createHmac("sha256", "e2e-salt").update(ip).digest("hex");
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Event)
+    .filter((e) => e.ipHash === hash);
+}
+const names = (ip: string) => () => events(ip).map((e) => e.event);
+
+async function openForm(page: Page, ip: string) {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+  // A fresh load each time: going to the same #demo URL would only move the hash.
+  await page.goto("about:blank");
+  await page.goto("/#demo", { waitUntil: "networkidle" });
+  return page.locator("#demo form");
+}
+
+async function fill(form: Locator, consent = true) {
+  await form.getByLabel("Su nombre").fill("  Ñandú Muñoz ");
+  await form.getByLabel("Nombre del taller").fill("Taller Ñ Sample");
+  await form.getByLabel(/WhatsApp/).fill("8123-4567");
+  await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
+  if (consent) await form.getByRole("checkbox", { name: /Acepto/ }).check();
+}
+
+const send = (form: Locator) =>
+  form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
+
+test("consent error, then the box, then send again: saved and emailed", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  const form = await openForm(page, ip);
+  await fill(form, false);
+  await send(form);
+  const consent = form.getByRole("checkbox", { name: /Acepto/ });
+  await expect(form.locator("#err-consentimiento")).toContainText(
+    "consentimiento",
+  );
+  await expect(consent).toBeFocused();
+  await expect(
+    form.getByRole("link", { name: "aviso de privacidad" }),
+  ).toHaveAttribute("href", "/privacidad");
+  await consent.check();
+  await expect(form.locator("#err-consentimiento")).toHaveCount(0);
+  await send(form);
+  const done = page.locator("#demo [role=status]");
+  await expect(done).toHaveText(SUCCESS);
+  await expect(done).toBeFocused();
+  await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+});
+
+test("an autofill-speed send is saved", async ({ page }) => {
+  const ip = randomIp();
+  const form = await openForm(page, ip);
+  // Filled and sent in one browser task, as autofill does.
+  await form.evaluate((f: HTMLFormElement) => {
+    const set = (n: string, v: string) => {
+      const el = f.elements.namedItem(n) as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    set("nombre", "Ñandú Muñoz");
+    set("taller", "Taller Ñ Sample");
+    set("whatsapp", "81234567");
+    set("mecanicos", "11+");
+    (f.elements.namedItem("consentimiento") as HTMLInputElement).checked = true;
+    f.requestSubmit();
+  });
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+  expect(events(ip)[0].detail).toBe("11+");
+});
+
+test("a filled honeypot is dropped and logged, never saved", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  const form = await openForm(page, ip);
+  await fill(form);
+  await form
+    .locator('input[name="campo_extra"]')
+    .evaluate((el: HTMLInputElement) => (el.value = "http://spam.example"));
+  await send(form);
+  // Same answer as a person, so the bot learns nothing.
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect
+    .poll(() => events(ip))
+    .toEqual([
+      expect.objectContaining({ event: "pilot.dropped", detail: "honeypot" }),
+    ]);
+});
+
+test("a sixth request in an hour from one IP is refused and logged", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const ip = randomIp();
+  for (let i = 0; i < 6; i++) {
+    const form = await openForm(page, ip);
+    await fill(form);
+    await send(form);
+    if (i < 5) await expect(page.locator("#demo [role=status]")).toBeVisible();
+  }
+  const form = page.locator("#demo form");
+  await expect(form.getByRole("alert")).toContainText(
+    "Intente de nuevo dentro de una hora",
+  );
+  // What was typed stays.
+  await expect(form.getByLabel("Nombre del taller")).toHaveValue(
+    "Taller Ñ Sample",
+  );
+  await expect
+    .poll(() => events(ip).filter((e) => e.event === "pilot.dropped"))
+    .toEqual([expect.objectContaining({ detail: "rate_limit" })]);
+});
+
+test("rejects a name made of spaces, then clears the error", async ({
+  page,
+}) => {
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await form.getByLabel("Su nombre").fill("   ");
+  await send(form);
+  await expect(page.locator("#demo [role=status]")).toHaveCount(0);
+  const name = form.getByRole("textbox", { name: /Su nombre/ });
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  await expect(form.locator("#err-nombre")).toHaveText("Escriba su nombre.");
+  await name.fill("Ñandú");
+  await expect(form.locator("#err-nombre")).toHaveCount(0);
+});
+
+test("rejects a landline for WhatsApp", async ({ page }) => {
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await form.getByLabel(/WhatsApp/).fill("2222-2222");
+  await send(form);
+  await expect(form.locator("#err-whatsapp")).toContainText(
+    "Ese número es fijo",
+  );
+});

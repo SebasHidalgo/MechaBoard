@@ -2,5 +2,10 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": ["tools/**/*.mjs", "tests/**/*.ts"],
   "project": ["src/**/*.{ts,tsx}", "tools/**/*.mjs", "tests/**/*.ts"],
-  "ignoreDependencies": ["@gltf-transform/cli", "tailwindcss"]
+  "ignoreDependencies": [
+    "@gltf-transform/cli",
+    "@prisma/client",
+    "@tailwindcss/turbopack",
+    "tailwindcss"
+  ]
 }
