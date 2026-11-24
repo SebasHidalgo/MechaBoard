@@ -79,13 +79,18 @@ export function colones(n: number) {
   return formatWholeColones(Math.round(n));
 }
 
+// Order states, as the app names them (ORDER_STATE_META); "Cotización" is only a story chapter.
 export type Stage =
-  "Recibido" | "Diagnóstico" | "Cotización" | "En reparación" | "Listo";
+  | "Recibido"
+  | "Diagnóstico"
+  | "Esperando aprobación"
+  | "En reparación"
+  | "Listo";
 
 export const stages: Stage[] = [
   "Recibido",
   "Diagnóstico",
-  "Cotización",
+  "Esperando aprobación",
   "En reparación",
   "Listo",
 ];

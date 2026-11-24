@@ -43,7 +43,7 @@ export const look: StoryLook = {
   glowColor: material.glow,
   glowStrength: 2,
   highlightColor: material.highlight,
-  highlightStrength: 1,
+  highlightStrength: 0.6,
   exposure: 1.05,
   envIntensity: 1.1,
   keyLight: 1.5,

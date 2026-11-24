@@ -28,7 +28,8 @@ export const cssVar = {
 // three.js material colours for the landing's 3D look.
 export const material = {
   glow: color.heat,
-  highlight: "#e0261b",
+  // The part under discussion glows in C's yellow, never a salmon red.
+  highlight: color.accent,
 } as const;
 
 export const ORDER_STATES = [

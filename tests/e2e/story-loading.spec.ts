@@ -92,7 +92,7 @@ test("screen readers get every chapter while the 3D story runs", async ({
   for (const title of [
     "Recibido",
     "Diagnóstico",
-    "Cotización",
+    "Cotización", // the chapter keeps its name; the order state is "Esperando aprobación"
     "En reparación",
     "Entrega",
     "Vuelve",
