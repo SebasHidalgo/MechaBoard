@@ -56,3 +56,6 @@ assets-src/
 *.blend2
 *.blend@
 *.blend~
+
+# python
+__pycache__/
