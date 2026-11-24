@@ -11,13 +11,23 @@ export function testMode() {
   return testBuild && typeof window !== "undefined" && !!window.__brakeTest;
 }
 
-// Runs before first paint: software WebGL or a major performance caveat gets the stills.
-export const glProbe = `(function(){var d=document.documentElement;try{${
+// Software WebGL or a major performance caveat gets the stills. The verdict is kept per device
+// (llave.gl in localStorage); a first visit probes after the first paint, never in front of it.
+// Without storage it probes on every visit.
+export const GL_KEY = "llave.gl";
+export const glProbe = `(function(){var d=document.documentElement,k="${GL_KEY}",c=null;${
   testBuild
     ? 'var t=window.__brakeTest;if(t&&t.live)return;if(t&&t.weak){d.dataset.gl="weak";return}'
     : ""
-}if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;var c=document.createElement("canvas"),o={failIfMajorPerformanceCaveat:true},g=c.getContext("webgl2",o)||c.getContext("webgl",o),w=!g;if(g){var e=g.getExtension("WEBGL_debug_renderer_info"),r=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):"";w=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r);var l=g.getExtension("WEBGL_lose_context");if(l)l.loseContext()}if(w)d.dataset.gl="weak"}catch(_){d.dataset.gl="weak"}})()`;
+}if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;try{c=localStorage.getItem(k)}catch(_){}if(c==="weak"){d.dataset.gl="weak";return}if(c==="ok")return;function p(){var w=true;try{var v=document.createElement("canvas"),o={failIfMajorPerformanceCaveat:true},g=v.getContext("webgl2",o)||v.getContext("webgl",o);w=!g;if(g){var e=g.getExtension("WEBGL_debug_renderer_info"),r=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):"";w=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r);var l=g.getExtension("WEBGL_lose_context");if(l)l.loseContext()}}catch(_){}if(w)d.dataset.gl="weak";try{localStorage.setItem(k,w?"weak":"ok")}catch(_){}}requestAnimationFrame(function(){setTimeout(p,0)})})()`;
 
 export function weakGl() {
   return document.documentElement.dataset.gl === "weak";
+}
+
+// The probe can land after hydration; components follow data-gl as it changes.
+export function subscribeGl(cb: () => void) {
+  const mo = new MutationObserver(cb);
+  mo.observe(document.documentElement, { attributeFilter: ["data-gl"] });
+  return () => mo.disconnect();
 }

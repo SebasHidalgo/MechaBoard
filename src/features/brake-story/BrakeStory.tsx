@@ -13,7 +13,7 @@ import {
 import { colones } from "@/lib/sample";
 import { cardVisibility, chapterAt, sampleScalar } from "./evaluate";
 import { type StoryLook, neutralLook } from "./look";
-import { testMode, weakGl } from "./env";
+import { subscribeGl, testMode, weakGl } from "./env";
 import { acquireLenis, registerScroll, releaseLenis } from "./scroll";
 import { type Timeline, clamp01, defaultTimeline, span } from "./timeline";
 
@@ -128,18 +128,20 @@ export function BrakeStory({
     },
   }));
   const test = useSyncExternalStore(noop, testMode, () => false);
+  const weak = useSyncExternalStore(subscribeGl, weakGl, () => false);
   const [load, setLoad] = useState(false);
   const [ready, setReady] = useState(false);
+  const fade = test ? "" : "transition-opacity duration-500";
 
   // Fetch the 3D once the page has painted.
   useEffect(() => {
-    if (reduced || weakGl()) return;
+    if (reduced || weak) return;
     const idle =
       window.requestIdleCallback ??
       ((cb: () => void) => window.setTimeout(cb, 400));
     const id = idle(() => setLoad(true), { timeout: 1500 });
     return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
-  }, [reduced]);
+  }, [reduced, weak]);
 
   // The tallest card sets --story-cards-h, so layouts can keep the model clear of every card.
   useEffect(() => {
@@ -159,8 +161,11 @@ export function BrakeStory({
 
   useEffect(() => {
     const el = section.current;
-    if (!el || reduced || weakGl()) return;
+    if (!el || reduced || weak) return;
     const cardEls = [...el.querySelectorAll<HTMLElement>("[data-story-card]")];
+    const stillEls = [
+      ...el.querySelectorAll<HTMLElement>("[data-story-still]"),
+    ];
     const counters = [...el.querySelectorAll<HTMLElement>("[data-count]")];
     // Counters hold the width of their final value (server-rendered), so counting never shifts the line.
     for (const c of counters) {
@@ -183,6 +188,9 @@ export function BrakeStory({
         sampleScalar(timeline.open, p).toFixed(3),
       );
       el.dataset.chapter = timeline.chapters[index].id;
+      // Until the 3D is ready, the chapter's still stands in for it.
+      for (const s of stillEls)
+        s.dataset.active = String(Number(s.dataset.storyStill) === index);
       cardEls.forEach((card, i) => {
         const c = timeline.chapters[i];
         if (!c) return;
@@ -235,7 +243,7 @@ export function BrakeStory({
       st.kill();
       releaseLenis();
     };
-  }, [reduced, timeline]);
+  }, [reduced, weak, timeline]);
 
   // Both trees are server-rendered; CSS picks one, so there is no flash or shift.
   return (
@@ -295,9 +303,28 @@ export function BrakeStory({
               width={1400}
               height={1400}
               decoding="async"
-              className={`pointer-events-none absolute top-1/2 left-1/2 h-auto max-h-full w-auto max-w-full -translate-x-1/2 -translate-y-1/2 select-none ${test ? "" : "transition-opacity duration-700"} ${ready ? "opacity-0" : "opacity-100"} ${poster.className ?? ""}`}
+              data-story-still="0"
+              data-active="true"
+              className={`pointer-events-none absolute top-1/2 left-1/2 h-auto max-h-full w-auto max-w-full -translate-x-1/2 -translate-y-1/2 select-none data-[active=false]:opacity-0 ${fade} ${ready ? "invisible" : ""} ${poster.className ?? ""}`}
             />
-            {load && (
+            {/* While the model loads, each chapter shows its still; only opacity changes, never layout. */}
+            {!ready &&
+              stills?.slice(1).map((s, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={s.src}
+                  src={s.src}
+                  alt=""
+                  width={1200}
+                  height={900}
+                  loading="lazy"
+                  decoding="async"
+                  data-story-still={i + 1}
+                  data-active="false"
+                  className={`pointer-events-none absolute inset-0 size-full object-contain select-none data-[active=false]:opacity-0 ${fade}`}
+                />
+              ))}
+            {load && !weak && (
               <SceneBoundary>
                 <BrakeScene
                   progress={progress}
