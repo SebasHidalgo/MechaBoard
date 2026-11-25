@@ -2,12 +2,9 @@
 // pnpm db:seed (idempotent; runs as the owner connection, outside any tenant context).
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
 
-const url = process.env.DIRECT_URL;
-if (!url) {
-  console.error("DIRECT_URL is not set.");
-  process.exit(1);
-}
+const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
 const seed = JSON.parse(readFileSync("prisma/seed.json", "utf8"));
 const c = new pg.Client({ connectionString: url });
 await c.connect();

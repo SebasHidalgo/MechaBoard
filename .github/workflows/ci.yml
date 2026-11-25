@@ -13,6 +13,11 @@ concurrency:
 env:
   # Compiles in the inert e2e hook; CI builds are never deployed.
   NEXT_PUBLIC_BRAKE_TEST: "1"
+  # next.config.ts refuses to build without the app's variables. CI builds use local placeholders
+  # (nothing listens there); the real values live only in .env.local and on Vercel.
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
+  DATABASE_URL: postgresql://placeholder@127.0.0.1:1/placeholder
 
 jobs:
   checks:
@@ -103,10 +108,9 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # Email-code sign-in against a local Supabase stack (Mailpit catches the code). The stack takes
-  # ~3 min to start cold, so this runs on PRs to main and manual runs only, not on every push.
+  # Email-code sign-in against a local Supabase stack (Mailpit catches the code). The whole job takes
+  # about 2.5 min on GitHub's runners, so it runs on every push.
   auth-e2e:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -68,22 +68,23 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await page.getByRole("button", { name: "Seguir" }).click();
 
   await expect(page).toHaveURL(/\/crear-taller$/);
-  // A bad phone: its error shows, and what was typed in the other fields stays.
+  // Everything valid but the phone: its error shows, the page stays, and what was typed stays.
+  const phone = page.getByLabel(/Teléfono del taller/);
+  const phoneError = page.getByText(
+    "Escriba los 8 dígitos del teléfono del taller.",
+  );
   await page.getByLabel("Nombre del taller").fill("Taller Ñ E2E");
-  await page.getByLabel(/Teléfono del taller/).fill("123");
+  await page.getByLabel("Cantón").fill("Desamparados");
+  await phone.fill("123");
   await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(
-    page.getByText("Escriba el cantón donde está el taller."),
-  ).toBeVisible();
+  await expect(phoneError).toBeVisible();
+  await expect(page).toHaveURL(/\/crear-taller$/);
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ E2E",
   );
-  await page.getByLabel(/Teléfono del taller/).fill("");
-  await expect(
-    page.getByText("Escriba los 8 dígitos del teléfono del taller."),
-  ).toBeHidden();
-  await page.getByLabel("Cantón").fill("Desamparados");
-  await page.getByLabel(/Teléfono del taller/).fill("2222-3333");
+  await phone.fill("");
+  await expect(phoneError).toBeHidden();
+  await phone.fill("2222-3333");
   await shot(page, "3-crear-taller");
   await page.getByRole("button", { name: "Crear taller" }).click();
 

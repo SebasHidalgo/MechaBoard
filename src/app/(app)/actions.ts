@@ -16,6 +16,7 @@ import {
   ensureProfile,
   membershipsOf,
   newShopSchema,
+  profileExists,
 } from "@/server/db/identity";
 
 const log = (event: string, detail: string) =>
@@ -137,6 +138,8 @@ export async function createShop(
 ): Promise<ShopState> {
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
+  if (!(await profileExists(user.id)))
+    redirect("/entrar/nombre?next=/crear-taller");
   const parsed = newShopSchema.safeParse({
     name: form.get("name"),
     canton: form.get("canton"),
@@ -180,7 +183,9 @@ export async function chooseShop(form: FormData) {
 
 export async function signOut() {
   const supabase = await supabaseServer();
-  await supabase.auth.signOut();
+  // If the global sign-out fails (network, 5xx), the local one still clears this browser's session.
+  const { error } = await supabase.auth.signOut();
+  if (error) await supabase.auth.signOut({ scope: "local" });
   (await cookies()).delete(SHOP_COOKIE);
   redirect("/entrar");
 }

@@ -4,24 +4,34 @@
 // Calls only GET and PATCH /v1/projects/{ref}/config/auth. Secrets come from .env.local only.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseEnv as parseDotenv } from "node:util";
+import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
 
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+// Parsed from the file, not process.env: a variable exported in the shell never replaces it.
+if (!existsSync(".env.local")) {
+  console.error("auth:sync reads .env.local, which does not exist.");
+  process.exit(1);
+}
+const env = parseEnv(
+  scriptSchema,
+  ".env.local for auth:sync",
+  [
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "SUPABASE_ACCESS_TOKEN",
+    "GOOGLE_OAUTH_CLIENT_ID",
+    "GOOGLE_OAUTH_CLIENT_SECRET",
+    "RESEND_SMTP_KEY",
+  ],
+  parseDotenv(readFileSync(".env.local", "utf8")),
+);
 const apply = process.argv.includes("--apply");
-const need = (k) => {
-  const v = process.env[k];
-  if (!v) {
-    console.error(`${k} is not set in .env.local.`);
-    process.exit(1);
-  }
-  return v;
-};
 
 const DIR = "supabase/auth";
 const cfg = JSON.parse(readFileSync(join(DIR, "config.json"), "utf8"));
-const ref = new URL(need("NEXT_PUBLIC_SUPABASE_URL")).hostname.split(".")[0];
+const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
 const API = `https://api.supabase.com/v1/projects/${ref}/config/auth`;
 const headers = {
-  Authorization: `Bearer ${need("SUPABASE_ACCESS_TOKEN")}`,
+  Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`,
   "Content-Type": "application/json",
 };
 
@@ -58,12 +68,12 @@ const desired = {
   mailer_subjects_confirmation: cfg.templates.confirmation.subject,
   mailer_templates_confirmation_content: template("confirmation"),
   external_google_enabled: cfg.google.enabled,
-  external_google_client_id: need("GOOGLE_OAUTH_CLIENT_ID"),
+  external_google_client_id: env.GOOGLE_OAUTH_CLIENT_ID,
 };
 // Written on every apply; the API never returns them in the clear, so they cannot be diffed.
 const secrets = {
-  smtp_pass: need("RESEND_SMTP_KEY"),
-  external_google_secret: need("GOOGLE_OAUTH_CLIENT_SECRET"),
+  smtp_pass: env.RESEND_SMTP_KEY,
+  external_google_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
 };
 
 const get = async () => {
@@ -104,7 +114,8 @@ async function write() {
     process.exitCode = 1;
     return;
   }
-  const after = await get();
+  // The PATCH answers with the new config; a GET right after can still return the old one.
+  const after = await r.json();
   const still = Object.entries(desired).filter(([k, v]) => after[k] !== v);
   if (still.length) {
     console.error(

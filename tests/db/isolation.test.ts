@@ -193,6 +193,12 @@ describe("getting a context", () => {
           where: { id: outsider },
           data: { memberships: { create: { shopId: B, role: "owner" } } },
         }),
+      // _count: true expands to every list relation, memberships included.
+      () => systemDb.profile.findMany({ include: { _count: true } }),
+      () => systemDb.profile.findMany({ select: { _count: true } }),
+      // Deleting a profile cascades into its memberships in every shop.
+      () => systemDb.profile.delete({ where: { id: ownerA } }),
+      () => systemDb.profile.deleteMany({ where: { id: ownerA } }),
     ];
     for (const q of nested) await expect(q()).rejects.toThrow(TenantError);
     // Not even from inside a shop context: the system client runs without RLS.
@@ -201,7 +207,12 @@ describe("getting a context", () => {
         systemDb.profile.findMany({ include: { memberships: true } }),
       ),
     ).rejects.toThrow(TenantError);
-    // Plain profile reads stay possible.
+    // The owner and the memberships are still there; plain profile reads stay possible.
+    expect(
+      await owner.query("SELECT 1 FROM memberships WHERE profile_id = $1", [
+        ownerA,
+      ]),
+    ).toMatchObject({ rowCount: 1 });
     expect(
       (await systemDb.profile.findUnique({ where: { id: ownerA } }))?.name,
     ).toBe(seed.profiles[0].name);

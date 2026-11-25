@@ -101,13 +101,23 @@ export const TENANT_RELATIONS: Record<string, readonly string[]> = {
   Profile: ["memberships"],
 };
 
-function touchesTenant(model: string, args: unknown): boolean {
+// `_count: true` expands to every list relation, so it counts as touching them; deleting the model
+// cascades into its memberships.
+function touchesTenant(
+  model: string,
+  operation: string,
+  args: unknown,
+): boolean {
   const names = TENANT_RELATIONS[model];
   if (!names) return false;
+  if (/^delete/.test(operation)) return true;
   const walk = (v: unknown): boolean =>
     !!v &&
     typeof v === "object" &&
-    Object.entries(v).some(([k, inner]) => names.includes(k) || walk(inner));
+    Object.entries(v).some(
+      ([k, inner]) =>
+        names.includes(k) || (k === "_count" && inner === true) || walk(inner),
+    );
   return walk(args);
 }
 
@@ -136,7 +146,7 @@ const systemGuard = Prisma.defineExtension({
   query: {
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
-        if (model in SHOP_COLUMN || touchesTenant(model, args))
+        if (model in SHOP_COLUMN || touchesTenant(model, operation, args))
           throw new TenantError(
             `${model}.${operation} touches shop data: use withShop`,
           );

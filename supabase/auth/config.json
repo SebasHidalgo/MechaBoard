@@ -1,11 +1,11 @@
 {
   "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from .env.local, never from here.",
-  "site_url": "https://llave-sebastians-projects-66a5dd92.vercel.app",
+  "site_url": "https://llave-three.vercel.app",
   "redirect_allow_list": [
     "http://localhost:3000/**",
     "http://127.0.0.1:3000/**",
     "http://192.168.100.15:3000/**",
-    "https://llave-sebastians-projects-66a5dd92.vercel.app/**",
+    "https://llave-three.vercel.app/**",
     "https://llave-*-sebastians-projects-66a5dd92.vercel.app/**"
   ],
   "email": {

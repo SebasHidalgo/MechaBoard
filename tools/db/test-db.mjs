@@ -6,20 +6,17 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { parseEnv, testSchema } from "../../src/lib/env.mjs";
 
-const ADMIN_URL =
-  process.env.TEST_ADMIN_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:54329/postgres";
-const TEST_URL =
-  process.env.TEST_DATABASE_URL ??
-  "postgresql://postgres_supabase:postgres@127.0.0.1:54329/llave_test";
-for (const url of [ADMIN_URL, TEST_URL]) {
-  const host = new URL(url).hostname;
-  if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
-    console.error(`Refusing to use a non-local test database (${host}).`);
-    process.exit(1);
-  }
-}
+// Both URLs must be local (testSchema refuses any other host, including through ?host=).
+const env = parseEnv(testSchema, "tests", [], {
+  TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:54329/postgres",
+  TEST_DATABASE_URL:
+    "postgresql://postgres_supabase:postgres@127.0.0.1:54329/llave_test",
+  ...process.env,
+});
+const ADMIN_URL = env.TEST_ADMIN_URL;
+const TEST_URL = env.TEST_DATABASE_URL;
 
 const CONTAINER = "llave-pg";
 const sh = (cmd, args, env = {}) =>
@@ -45,11 +42,22 @@ if (!process.argv.includes("--no-docker")) {
     "{{.State}}",
   ]);
   // Published on loopback only: other machines on the network never reach the test database.
-  const port = state ? out("docker", ["port", CONTAINER, "5432/tcp"]) : "";
-  if (state && port && !/^127\.0\.0\.1:/.test(port)) {
-    sh("docker", ["rm", "-f", CONTAINER]);
-  }
-  if (!state || (port && !/^127\.0\.0\.1:/.test(port)))
+  // The configured bindings (not `docker port`) are read, so a stopped container is checked too.
+  const bindings = state
+    ? (JSON.parse(
+        out("docker", [
+          "inspect",
+          "-f",
+          "{{json .HostConfig.PortBindings}}",
+          CONTAINER,
+        ]),
+      )?.["5432/tcp"] ?? [])
+    : [];
+  const loopbackOnly =
+    bindings.length > 0 &&
+    bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "54329");
+  if (state && !loopbackOnly) sh("docker", ["rm", "-f", CONTAINER]);
+  if (!state || !loopbackOnly)
     sh("docker", [
       "run",
       "-d",

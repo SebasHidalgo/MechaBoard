@@ -1,18 +1,22 @@
 // Fails if any table in public has RLS off, or if Supabase's Data API roles hold any effective privilege
 // in public (direct, through PUBLIC or inherited). node --env-file=.env.local tools/db/check-rls.mjs
 import pg from "pg";
+import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
 
-const url = process.env.DIRECT_URL;
-if (!url) {
-  console.error("DIRECT_URL is not set.");
-  process.exit(1);
-}
+const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
 const API_ROLES = ["anon", "authenticated"];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 console.log(`Checking ${new URL(url).host}`);
+// MAINTAIN exists from PostgreSQL 17; older servers reject the name.
+const {
+  rows: [{ version }],
+} = await client.query(
+  "SELECT current_setting('server_version_num')::int AS version",
+);
+const tablePrivs = version >= 170000 ? `${TABLE_PRIVS},MAINTAIN` : TABLE_PRIVS;
 const { rows } = await client.query(`
   SELECT c.relname AS name, c.relrowsecurity AS rls
   FROM pg_class c
@@ -48,7 +52,7 @@ const leaks = await client.query(
   WHERE n.nspname = 'public' AND r.rolname = ANY($1)
     AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
   ORDER BY 1, 2`,
-  [API_ROLES, TABLE_PRIVS],
+  [API_ROLES, tablePrivs],
 );
 // app_user is what RLS relies on: it must never log in, be superuser or bypass RLS.
 const appUser = (

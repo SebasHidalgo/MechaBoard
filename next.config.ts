@@ -1,13 +1,9 @@
 import type { NextConfig } from "next";
+import { appEnv } from "./src/lib/env.mjs";
 
-// The e2e test hook must never reach a production deploy.
-if (
-  process.env.NEXT_PUBLIC_BRAKE_TEST === "1" &&
-  process.env.VERCEL_ENV === "production"
-)
-  throw new Error(
-    "NEXT_PUBLIC_BRAKE_TEST=1 is not allowed when VERCEL_ENV=production.",
-  );
+// Every `next dev`, `next build` and `next start` stops here with the list of missing or malformed
+// variables, instead of pages failing later (docs/environment.md).
+appEnv();
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

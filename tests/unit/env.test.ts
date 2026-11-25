@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { appEnv, parseEnv, testSchema } from "@/lib/env.mjs";
+
+const base = {
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_sample",
+  DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/db",
+};
+const vercel = {
+  ...base,
+  RESEND_API_KEY: "re_sample",
+  LEAD_NOTIFY_EMAIL: "nandu@llave.test",
+  IP_HASH_SALT: "x".repeat(64),
+};
+
+describe("app environment", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("next.config.ts stops the build with the list of problems", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("DATABASE_URL", "mysql://nope");
+    vi.resetModules();
+    await expect(import("../../next.config")).rejects.toThrow(
+      /NEXT_PUBLIC_SUPABASE_URL: missing\n {2}.*\n?.*DATABASE_URL: must be a postgresql:\/\/ URL/s,
+    );
+  });
+
+  it("needs only Supabase and the database locally", () => {
+    expect(appEnv(base).DATABASE_URL).toBe(base.DATABASE_URL);
+  });
+
+  it("needs the pilot form's email and salt on Vercel", () => {
+    expect(() => appEnv({ ...base, VERCEL_ENV: "preview" })).toThrow(
+      /RESEND_API_KEY: missing\n {2}LEAD_NOTIFY_EMAIL: missing\n {2}IP_HASH_SALT: missing/,
+    );
+    expect(appEnv({ ...vercel, VERCEL_ENV: "production" })).toBeDefined();
+  });
+
+  it("refuses the e2e hook on a production deploy, allows it elsewhere", () => {
+    const hook = { ...vercel, NEXT_PUBLIC_BRAKE_TEST: "1" };
+    expect(() => appEnv({ ...hook, VERCEL_ENV: "production" })).toThrow(
+      /NEXT_PUBLIC_BRAKE_TEST: not allowed/,
+    );
+    expect(appEnv({ ...hook, VERCEL_ENV: "preview" })).toBeDefined();
+    expect(appEnv({ ...base, NEXT_PUBLIC_BRAKE_TEST: "1" })).toBeDefined();
+  });
+
+  it("rejects malformed values with a reason", () => {
+    expect(() =>
+      appEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "secret" }),
+    ).toThrow(/must be a Supabase publishable key/);
+  });
+});
+
+describe("test environment", () => {
+  it.each([
+    "postgresql://u:p@db.example.com:5432/t",
+    "postgresql://u:p@127.0.0.1:5432/t?host=db.example.com",
+    "postgresql://u:p@localhost:5432/t?hostaddr=10.0.0.5",
+  ])("refuses a test database that is not local: %s", (url) =>
+    expect(() =>
+      parseEnv(testSchema, "tests", [], { TEST_DATABASE_URL: url }),
+    ).toThrow(/TEST_DATABASE_URL: must point to a local Postgres/),
+  );
+});

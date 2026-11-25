@@ -23,6 +23,8 @@ describe("safeNext: only same-origin paths after sign-in", () => {
     " /app",
     "/entrar",
     "/auth/callback?next=//evil.example",
+    "/x/..//evil.example",
+    "/x/%2E%2E//evil.example",
   ])("rejects %j, falling back to /app", (input) =>
     expect(safeNext(input)).toBe("/app"),
   );

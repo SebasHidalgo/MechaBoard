@@ -23,6 +23,8 @@ export function safeNext(next: string | null | undefined): string {
   const url = new URL(next, base);
   if (url.origin !== base) return FALLBACK;
   const path = `${url.pathname}${url.search}${url.hash}`;
+  // Dot segments can normalize "/x/..//evil.example" into "//evil.example".
+  if (path.startsWith("//")) return FALLBACK;
   return LOOPS.test(path) ? FALLBACK : path;
 }
 
