@@ -11,6 +11,7 @@ import {
 } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
+import { board } from "@/lib/sample";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -473,7 +474,7 @@ export function Guide() {
             late
           />
           <BoardCard
-            plate="MRK-901"
+            plate={board[3].plate}
             vehicle="Nissan Frontier 2019"
             state="listo"
             time="1 h"

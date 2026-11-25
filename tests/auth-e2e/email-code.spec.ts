@@ -24,9 +24,17 @@ async function latestCode(to: string): Promise<string> {
 // Each screen at 390 and 1440 px.
 async function shot(page: Page, name: string) {
   if (!shots) return;
-  await page.screenshot({ path: `${shots}/${name}-390.png`, fullPage: true });
+  await page.screenshot({
+    path: `${shots}/${name}-390.png`,
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.screenshot({ path: `${shots}/${name}-1440.png`, fullPage: true });
+  await page.screenshot({
+    path: `${shots}/${name}-1440.png`,
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
@@ -49,15 +57,19 @@ async function signInWithCode(
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page.getByRole("status")).toContainText("código de 6 dígitos");
-  await shot(page, "2-codigo");
+  // "Otro código" waits out its countdown.
+  await expect(
+    page.getByRole("button", { name: /Otro código \(\d:\d\d\)/ }),
+  ).toBeDisabled();
   if (tryWrongFirst) {
-    // A wrong code is refused with a calm message, and the right one still works after it.
+    // Half a code: the board's tag shows the stamped digits; nothing is sent yet.
+    await page.getByLabel("Código").fill("482");
+    await shot(page, "2-codigo");
+    // The sixth digit sends it: a wrong code is refused calmly, and the right one still works.
     await page.getByLabel("Código").fill("000000");
-    await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page.getByText("no es correcto o ya venció")).toBeVisible();
   }
   await page.getByLabel("Código").fill(await latestCode(email));
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
 test("a new person signs in with a code, names the shop and lands in /app", async ({
@@ -75,8 +87,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   await signInWithCode(page, email, true);
   await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await page.locator('input[name="name"]').fill("Ñandú Muñoz");
   await shot(page, "3-nombre");
-  await page.getByLabel("Su nombre").fill("Ñandú Muñoz");
   await page.getByRole("button", { name: "Seguir" }).click();
 
   await expect(page).toHaveURL(/\/crear-taller$/);
@@ -105,6 +117,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   ).toBeVisible();
   await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
   await expect(page.getByText("Desamparados, San José")).toBeVisible();
+  // A one-time confirmation that the shop was created.
+  await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
 
   // A second shop from the person menu; the header then switches between them.
@@ -148,7 +162,7 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   await page.goto("/entrar?next=//evil.example/app");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
+  // The sixth digit sends the code on its own.
   await page.getByLabel("Código").fill(await latestCode(email));
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
 });

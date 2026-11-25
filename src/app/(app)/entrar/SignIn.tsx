@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, RotateCw } from "lucide-react";
+import Image from "next/image";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,8 @@ import {
   sendCode,
   verifyCode,
 } from "../actions";
+
+const RESEND_AFTER = 60;
 
 // One flow for new and returning people: email → 6-digit code. Google is the other door.
 async function step(prev: CodeState, form: FormData): Promise<CodeState> {
@@ -36,6 +39,19 @@ export function SignIn({
 }) {
   const [state, action, pending] = useActionState(step, { step: "email" });
   const emailField = useRef<HTMLInputElement>(null);
+  const verify = useRef<HTMLButtonElement>(null);
+  // What the board stamps; cleared by a wrong code. `sends` restarts the resend countdown.
+  const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
+  if (code.for !== state) {
+    const sent =
+      state.step === "code" &&
+      (code.for.step === "email" || state.notice !== undefined);
+    setCode({
+      for: state,
+      digits: state.step === "code" && state.error ? "" : code.digits,
+      sends: code.sends + (sent ? 1 : 0),
+    });
+  }
   useEffect(() => {
     if (state.step === "email" && state.error) emailField.current?.focus();
   }, [state]);
@@ -43,6 +59,7 @@ export function SignIn({
   if (state.step === "code")
     return (
       <AuthFrame
+        scene={{ step: "codigo", digits: code.digits }}
         eyebrow="Entrar · código"
         title="Revise su correo"
         lead={
@@ -58,8 +75,20 @@ export function SignIn({
         <form action={action} className="grid gap-4" noValidate>
           <input type="hidden" name="email" value={state.email} />
           <input type="hidden" name="next" value={next} />
-          <CodeField key={state.error} error={state.error} />
+          <CodeField
+            digits={code.digits}
+            error={state.error}
+            onDigits={(digits, input) => {
+              setCode((c) => ({ ...c, digits }));
+              // The sixth digit sends the code on its own.
+              if (digits.length === 6 && !pending) {
+                input.value = digits;
+                input.form?.requestSubmit(verify.current);
+              }
+            }}
+          />
           <Button
+            ref={verify}
             type="submit"
             name="intent"
             value="verify"
@@ -69,19 +98,8 @@ export function SignIn({
           >
             {pending ? "Revisando…" : "Entrar"}
           </Button>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="submit"
-              name="intent"
-              value="resend"
-              variant="outline"
-              size="sm"
-              className="px-2"
-              disabled={pending}
-            >
-              <RotateCw aria-hidden="true" strokeWidth={2.5} />
-              Otro código
-            </Button>
+          <div className="grid gap-2 min-[420px]:grid-cols-2">
+            <ResendButton key={code.sends} pending={pending} />
             <Button
               type="submit"
               name="intent"
@@ -101,6 +119,7 @@ export function SignIn({
 
   return (
     <AuthFrame
+      scene={{ step: "entrar" }}
       eyebrow="Entrar"
       title="Entre a su taller"
       lead={
@@ -151,7 +170,20 @@ export function SignIn({
       </div>
       <form action={continueWithGoogle}>
         <input type="hidden" name="next" value={next} />
-        <Button type="submit" variant="outline" size="lg" className="w-full">
+        {/* Google's sign-in branding: white button, the standard G, unaltered. */}
+        <Button
+          type="submit"
+          variant="outline"
+          size="lg"
+          className="w-full bg-surface-raised"
+        >
+          <Image
+            src="/brand/google-g.svg"
+            alt=""
+            width={20}
+            height={20}
+            unoptimized
+          />
           Continuar con Google
         </Button>
         {googleFailed && (
@@ -167,9 +199,49 @@ export function SignIn({
   );
 }
 
+// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway.
+function ResendButton({ pending }: { pending: boolean }) {
+  const [left, setLeft] = useState(RESEND_AFTER);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return (
+    <Button
+      type="submit"
+      name="intent"
+      value="resend"
+      variant="outline"
+      size="sm"
+      className="px-2"
+      disabled={pending || left > 0}
+    >
+      <RotateCw aria-hidden="true" strokeWidth={2.5} />
+      {left > 0 ? (
+        <span>
+          Otro código{" "}
+          <span className="numeric">
+            ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
+          </span>
+        </span>
+      ) : (
+        "Otro código"
+      )}
+    </Button>
+  );
+}
+
 // Six plate-style boxes over one real input: autofill, paste and screen readers see a normal field.
-function CodeField({ error }: { error?: string }) {
-  const [code, setCode] = useState("");
+function CodeField({
+  digits,
+  error,
+  onDigits,
+}: {
+  digits: string;
+  error?: string;
+  onDigits: (digits: string, input: HTMLInputElement) => void;
+}) {
   const [focused, setFocused] = useState(false);
   return (
     <div className="grid gap-1.5">
@@ -178,9 +250,12 @@ function CodeField({ error }: { error?: string }) {
         <input
           id="code"
           name="code"
-          value={code}
+          value={digits}
           onChange={(e) =>
-            setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+            onDigits(
+              e.target.value.replace(/\D/g, "").slice(0, 6),
+              e.currentTarget,
+            )
           }
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -204,11 +279,11 @@ function CodeField({ error }: { error?: string }) {
                 "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
                 error ? "border-danger" : "border-border-strong",
                 focused &&
-                  i === Math.min(code.length, 5) &&
+                  i === Math.min(digits.length, 5) &&
                   "bg-accent text-accent-ink",
               )}
             >
-              {code[i] ?? ""}
+              {digits[i] ?? ""}
             </span>
           ))}
         </div>
@@ -219,7 +294,8 @@ function CodeField({ error }: { error?: string }) {
         </p>
       ) : (
         <p id="code-hint" className="text-app-label text-ink-muted">
-          Puede pegarlo completo.
+          Puede pegarlo completo. Al completar el sexto dígito, entra de una
+          vez.
         </p>
       )}
     </div>

@@ -30,6 +30,7 @@ export default async function Page() {
   if (owned >= MAX_OWNED_SHOPS)
     return (
       <AuthFrame
+        scene={{ step: "crear", name: "", where: "" }}
         eyebrow="Nuevo taller"
         title="Ya tiene el máximo de talleres"
         lead={
@@ -44,20 +45,19 @@ export default async function Page() {
         </Button>
       </AuthFrame>
     );
+  const hasShops = (await membershipsOf(user.id)).length > 0;
   return (
-    <AuthFrame
+    <CreateShop
       eyebrow={owned ? "Nuevo taller" : "Primera vez · su taller"}
-      title="Su taller en Llave"
-      lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
-    >
-      <CreateShop />
-      {(await membershipsOf(user.id)).length > 0 ? (
-        <Button asChild variant="ghost" size="sm" className="mt-3 w-full">
-          <Link href="/app">Volver a su taller</Link>
-        </Button>
-      ) : (
-        <SignOutButton />
-      )}
-    </AuthFrame>
+      footer={
+        hasShops ? (
+          <Button asChild variant="ghost" size="sm" className="mt-3 w-full">
+            <Link href="/app">Volver a su taller</Link>
+          </Button>
+        ) : (
+          <SignOutButton />
+        )
+      }
+    />
   );
 }

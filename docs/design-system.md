@@ -153,9 +153,10 @@ What exists, and the rules for anything new:
 - Cards: white, 2–3 px ink border, `rounded-control`/`rounded-panel`, padding `app-md`/`app-lg`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
 - Labels above fields, `text-app-label` semibold; values `text-app-field` bold when read-only.
 - No fluid type in the app; no hero-scale display type except `text-app-hero` for one figure per screen.
-- Sign-in and first run (`AuthFrame`): the shop's key board. An ink band with the wordmark and hazard edge; the form hangs on a white key tag (punched hole, string). On wide screens the board fills the left half with hanging plate tags. The only place the wordmark goes large inside the app.
+- Sign-in and first run (`AuthFrame` + `board/KeyBoard.tsx`): the shop's key board, one scene for the whole journey. A pegboard (dot texture, a lamp's light) with numbered hooks; car keys hang on rings with tags (Ñ plate from `src/lib/sample.ts`, car, status chip). Per step: `/entrar` the day's keys at opening time (one tag flips Diagnóstico → Listo); code: a tag stamped digit by digit; name: a blank staff tag filling in; `/crear-taller`: the new shop's sign painted live over empty hooks; `/elegir-taller`: one key per shop, and the keys are the buttons. Phones get a compact board in the top band (2–3 keys; the chooser's keys scroll sideways). Keys sway once on arrival and on hover; reduced motion leaves the board still. The form hangs on a white tag below. The only place the wordmark goes large inside the app.
+- Plates: every plate on screen comes from `src/lib/sample.ts` and carries Ñ; `tests/unit/plates.test.ts` fails on a plate-shaped string without Ñ anywhere else in `src/`.
 - Shell (`/app` layout): a sticky ink header (wordmark, shop name or the shop switcher when there are several, the person's yellow initials button with name, role and "Salir"), a 6 px hazard edge, a left rail on wide screens. Sections appear in the nav only once they exist; the phone bar at the thumb appears with the second section.
-- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed is yellow.
+- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed is yellow, and the sixth digit sends the code. "Otro código" counts down a minute after each send.
 
 ## Components
 
