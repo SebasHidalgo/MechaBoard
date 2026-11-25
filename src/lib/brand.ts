@@ -1,6 +1,8 @@
 export const brand = {
   name: "Llave",
   tagline: "Menos llamadas de “¿ya está mi carro?”, más carros que vuelven.",
+  // Production address: absolute URLs in metadata (Open Graph images). docs/deploy.md §7.5.
+  url: "https://llave-three.vercel.app",
   // Data controller under Ley 8968, and the public contact.
   controller: { name: "Guillermo Hidalgo" },
   email: "sebas.hidalgo2004@gmail.com",

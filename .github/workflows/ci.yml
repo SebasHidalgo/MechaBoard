@@ -109,8 +109,8 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # Email-code sign-in against a local Supabase stack (Mailpit catches the code). The whole job takes
-  # about 2.5 min on GitHub's runners, so it runs on every push.
+  # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
+  # reached through the runner's network address, in mobile Chromium and mobile WebKit. Every push.
   auth-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -127,8 +127,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ steps.pw.outputs.version }}-fast
-      - run: pnpm exec playwright install --with-deps chromium
+          key: playwright-${{ steps.pw.outputs.version }}-full
+      - run: pnpm exec playwright install --with-deps chromium webkit
       # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
       - run: node tools/auth/local-stack.mjs
       - run: pnpm exec playwright test -c playwright.auth.config.ts

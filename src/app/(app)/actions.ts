@@ -9,7 +9,7 @@ import {
   destinationAfterSignIn,
   shopCookie,
 } from "@/server/auth/session";
-import { MAX_OWNED_SHOPS, safeNext } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import {
   ShopLimitError,
@@ -96,7 +96,9 @@ export async function verifyCode(
 // Google: the callback route finishes the sign-in (PKCE, verifier kept in a cookie).
 export async function continueWithGoogle(form: FormData) {
   const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  // The return address on this same site, as the browser reaches it (Auth's allow-list checks it too).
+  const origin = requestOrigin(h)?.origin;
+  if (!origin) redirect("/entrar?error=google");
   const next = safeNext(String(form.get("next") ?? ""));
   const supabase = await supabaseServer();
   const { data, error } = await supabase.auth.signInWithOAuth({
@@ -165,7 +167,7 @@ export async function createShop(
   }
   try {
     const shop = await createShopWithOwner(user.id, parsed.data);
-    (await cookies()).set(SHOP_COOKIE, shop.id, shopCookie);
+    (await cookies()).set(SHOP_COOKIE, shop.id, shopCookie(await headers()));
   } catch (e) {
     if (!(e instanceof ShopLimitError)) throw e;
     return {

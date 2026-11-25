@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { chooseActiveShop, safeNext } from "@/server/auth/rules";
+import {
+  chooseActiveShop,
+  safeNext,
+  requestOrigin,
+  sameOrigin,
+} from "@/server/auth/rules";
 
 describe("safeNext: only same-origin paths after sign-in", () => {
   it.each([
@@ -51,4 +56,42 @@ describe("chooseActiveShop", () => {
     expect(chooseActiveShop([m("a"), m("b")], undefined)).toBeNull();
     expect(chooseActiveShop([m("a"), m("b")], "z")).toBeNull();
   });
+});
+
+describe("requestOrigin and sameOrigin", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+
+  it("uses the Host header, any host: a phone on the LAN address is this site", () => {
+    const lan = h({
+      host: "192.168.100.15:3000",
+      origin: "http://192.168.100.15:3000",
+    });
+    expect(requestOrigin(lan)?.origin).toBe("http://192.168.100.15:3000");
+    expect(sameOrigin(lan)).toBe(true);
+  });
+
+  it("prefers the proxy's forwarded host and protocol (Vercel)", () => {
+    const vercel = h({
+      host: "internal:3000",
+      "x-forwarded-host": "llave-three.vercel.app",
+      "x-forwarded-proto": "https",
+      origin: "https://llave-three.vercel.app",
+    });
+    expect(requestOrigin(vercel)?.protocol).toBe("https:");
+    expect(sameOrigin(vercel)).toBe(true);
+  });
+
+  it.each([
+    [{ host: "llave-three.vercel.app", origin: "https://evil.example" }],
+    [{ host: "llave-three.vercel.app" }],
+    [{ host: "a.test", origin: "null" }],
+    [{ origin: "http://a.test" }],
+    [
+      {
+        host: "a.test",
+        "x-forwarded-proto": "javascript",
+        origin: "http://a.test",
+      },
+    ],
+  ])("refuses %j", (o) => expect(sameOrigin(h(o))).toBe(false));
 });

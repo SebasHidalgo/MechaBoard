@@ -8,6 +8,7 @@ import {
   membershipsOf,
   ownedShopCount,
 } from "@/server/db/identity";
+import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 
 // Sign-in and onboarding run before any shop context: these narrow functions are all they get.
@@ -116,4 +117,16 @@ describe("a person's own memberships", () => {
     ]);
     expect(r.rows[0].name).toBe("Ñ prueba primera");
   });
+});
+
+describe("where a sign-in lands (the OAuth callback and the code step)", () => {
+  const [ownerA] = seed.profiles.map((p) => p.id);
+  it.each([
+    ["/x/..//evil.example", "/app"],
+    ["//evil.example", "/app"],
+    ["https://evil.example/app", "/app"],
+    ["/app", "/app"],
+  ])("with a profile and a shop, next=%s goes to %s", async (next, to) =>
+    expect(await destinationAfterSignIn({ id: ownerA }, next)).toBe(to),
+  );
 });

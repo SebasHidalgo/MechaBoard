@@ -26,29 +26,31 @@ pnpm dev           # http://localhost:3000
 
 Sign in at http://localhost:3000/entrar with any email address; the 6-digit code arrives in Mailpit at http://127.0.0.1:55324. Google sign-in does not work locally (the local stack has no Google client). The seeded sample shops are not tied to any sign-in; signing in leads you to create your own shop.
 
+The Supabase CLI publishes the stack's ports on every network interface, and Docker Desktop has no per-project way to change that: on a shared Wi-Fi, other devices can reach the local database (password `postgres`) and Mailpit (sign-in codes). Use it on a trusted network, or block inbound connections to ports 55321–55324 in the Windows firewall (or set Docker Desktop's default bind address to 127.0.0.1). Only sample data lives there.
+
 `pnpm local:stop` stops the stack and keeps its data.
 
 ## Daily commands
 
-| Command                       | What it does                                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Dev server on http://localhost:3000                                                             |
-| `pnpm build`, `pnpm start`    | Production build and server                                                                     |
-| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                              |
-| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                          |
-| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                               |
-| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                            |
-| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`             |
-| `pnpm auth:e2e`               | Email-code sign-in end to end on the local Supabase stack (`tests/auth-e2e`)                    |
-| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                    |
-| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md` |
-| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                       |
-| `pnpm local:stop`             | Stops the local Supabase stack                                                                  |
-| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)       |
-| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)    |
-| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                 |
-| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                  |
-| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`              |
+| Command                       | What it does                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm dev`                    | Dev server on http://localhost:3000                                                              |
+| `pnpm build`, `pnpm start`    | Production build and server                                                                      |
+| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                               |
+| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                           |
+| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                             |
+| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`              |
+| `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, phones on the network address (replaces `.next`) |
+| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                     |
+| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`  |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                        |
+| `pnpm local:stop`             | Stops the local Supabase stack                                                                   |
+| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)        |
+| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)     |
+| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                  |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                   |
+| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`               |
 
 ## Docs
 

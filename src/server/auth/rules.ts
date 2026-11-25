@@ -28,6 +28,27 @@ export function safeNext(next: string | null | undefined): string {
   return LOOPS.test(path) ? FALLBACK : path;
 }
 
+// This request's own origin as the browser sees it: the proxy's forwarded host and protocol
+// (Vercel) when present, else the Host header. Never a fixed URL.
+export function requestOrigin(headers: Headers): URL | null {
+  const first = (name: string) => headers.get(name)?.split(",")[0].trim();
+  const host = first("x-forwarded-host") || first("host");
+  const proto = first("x-forwarded-proto") || "http";
+  if (!host || !/^https?$/.test(proto)) return null;
+  try {
+    return new URL(`${proto}://${host}`);
+  } catch {
+    return null;
+  }
+}
+
+// A form POST from this same site: its Origin header equals the request's own origin.
+export function sameOrigin(headers: Headers) {
+  const origin = headers.get("origin");
+  const own = requestOrigin(headers);
+  return !!origin && !!own && origin === own.origin;
+}
+
 export type MembershipSummary = {
   shopId: string;
   shopName: string;

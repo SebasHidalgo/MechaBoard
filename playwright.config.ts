@@ -58,6 +58,9 @@ export default defineConfig({
       ? [
           {
             name: "iphone-webkit",
+            // One page at a time: under parallel load WebKit's renderer failed to allocate a 3x
+            // screen bitmap (Skia fatal error) and crashed, closing the page mid-test.
+            workers: 1,
             testMatch: /(touch-story|pilot-form|anchors)\.spec/,
             use: { ...devices["iPhone 15"], launchOptions: {} },
           },

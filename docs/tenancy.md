@@ -33,6 +33,7 @@ Rules decided by Guillermo (implemented in F1-C; until then `admin` can still ch
 - Nobody raises their own role.
 - A shop always keeps at least one owner.
 - An owner hands the shop over by naming another owner, then stepping down.
+- Making someone an owner counts toward their limit of 3 owned shops (checked across shops, like shop creation).
 
 ## The platform operator
 

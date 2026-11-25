@@ -15,7 +15,7 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 3. **Connect** (top bar) → **Connection String** → type **URI**:
    - **Transaction pooler** (port 6543) → `DATABASE_URL`. The app runs through it; `withShop` keeps everything transaction-local, so the pooler is safe.
    - **Session pooler** (port 5432) → `DIRECT_URL`. Migrations and the RLS check only. The direct connection (`db.<project-ref>.supabase.co`) is IPv6-only; use the session pooler.
-   - Replace `[YOUR-PASSWORD]` in both with the database password.
+   - Replace `[YOUR-PASSWORD]` in both with the database password, percent-encoded if it has reserved characters (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`, `?` → `%3F`, `%` → `%25`); otherwise the URL breaks.
 4. **Project Settings → Data API → Project URL** → `NEXT_PUBLIC_SUPABASE_URL` (`https://<project-ref>.supabase.co`).
 5. **Project Settings → API Keys → Publishable key** → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`). Never use the secret key: the app does not need it.
 
@@ -33,7 +33,7 @@ Later, with a domain:
 
 1. **Domains → Add Domain**: a subdomain such as `mail.<domain>`, region North Virginia (us-east-1) unless there is a reason to change it.
 2. Publish the records Resend lists at the DNS provider: the SPF TXT and the MX on the bounce subdomain (`send.…`), the DKIM TXT (`resend._domainkey.…`), and a DMARC TXT at `_dmarc.<domain>` (start with `v=DMARC1; p=none;`). Then **Verify**.
-3. Switch the senders: `smtp.sender_email` in `supabase/auth/config.json` (then §6), and the `from` address in `src/server/modules/pilot/deps.ts` (a code change, deployed like any other). Then `LEAD_NOTIFY_EMAIL` may be any address.
+3. Switch the senders: `smtp.sender_email` in `supabase/auth/config.json` (then §6), and `PILOT_EMAIL_FROM` on Vercel (an address on the domain; then redeploy). Then `LEAD_NOTIFY_EMAIL` may be any address.
 
 ## 3. Google sign-in (Google Cloud)
 
@@ -113,11 +113,11 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
    Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
-   A build without the six fails at `next.config.ts` with the list of what is missing. Add them, then **Deployments → ⋯ → Redeploy**.
+   A build without the six fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
 3. **Settings → Functions → Function Region:** next to the database. `us-west-2` (Oregon) → `pdx1`; a project in East US (`us-east-1`) → `iad1`. Hobby allows a single function region.
-4. **Settings → Deployment Protection → Vercel Authentication → All Deployments.** Hobby includes this scope. "Standard Protection" leaves production domains public, so it is not enough. Password Protection is a Pro add-on and is not needed. Do not add a custom domain until the site goes public.
-5. The production URL is `https://llave-three.vercel.app` (**Settings → Domains**). If it changes, update `site_url`, the allow-list (§6) and the Google origin and authorized domain (§3).
+4. **Settings → Deployment Protection → Vercel Authentication → All Deployments**, before any production deploy that works. Hobby includes this scope. "Standard Protection" leaves production domains public, so it is not enough. Password Protection is a Pro add-on and is not needed. Do not add a custom domain until the site goes public. Then **Deployments → ⋯ → Redeploy**.
+5. The production URL is `https://llave-three.vercel.app` (**Settings → Domains**). If it changes, update `site_url`, the allow-list (§6), the Google origin and authorized domain (§3) and `url` in `src/lib/brand.ts`.
 
 ## 8. Checklist
 

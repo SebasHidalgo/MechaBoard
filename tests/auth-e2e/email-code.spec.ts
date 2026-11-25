@@ -150,7 +150,5 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email));
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page).toHaveURL(
-    /127\.0\.0\.1:3200\/entrar\/nombre\?next=%2Fapp$/,
-  );
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
 });

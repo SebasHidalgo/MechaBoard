@@ -32,7 +32,6 @@ const localPg = pgUrl.refine((u) => {
 // Set by the platform (Vercel, GitHub Actions, Node), never by hand.
 const platform = {
   CI: opt(z.string()),
-  NODE_ENV: opt(z.enum(["development", "production", "test"])),
   VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
 };
 
@@ -54,6 +53,7 @@ export const appSchema = z.object({
   DATABASE_URL: req(pgUrl),
   RESEND_API_KEY: opt(prefixed("re_", "a Resend API key")),
   LEAD_NOTIFY_EMAIL: opt(z.email({ error: "must be an email address" })),
+  PILOT_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
   IP_HASH_SALT: opt(z.string().min(32, "must be at least 32 characters")),
   ENABLE_DEV_ROUTES: opt(flag),
   NEXT_PUBLIC_BRAKE_TEST: opt(flag),

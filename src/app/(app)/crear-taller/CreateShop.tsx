@@ -60,83 +60,86 @@ export function CreateShop() {
     >
       <Sign name={draft.name} canton={draft.canton} phone={draft.phone} />
 
-      <div className="grid gap-1.5">
-        <Label htmlFor="name">Nombre del taller</Label>
-        <Input
-          id="name"
-          name="name"
-          autoComplete="organization"
-          value={draft.name}
-          onChange={(e) => set("name", e.target.value)}
-          maxLength={120}
-          required
-          aria-invalid={error("name") ? true : undefined}
-          aria-describedby={error("name") ? "name-error" : undefined}
-        />
-        <FieldError id="name-error" text={error("name")} />
-      </div>
-
-      <fieldset className="grid gap-1.5">
-        <legend className="sr-only">Dónde está el taller</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Picker
-            id="province"
-            label="Provincia"
-            value={draft.province}
-            onChange={(v) => set("province", v)}
-            invalid={!!error("canton")}
-          >
-            <option value="" disabled>
-              Provincia
-            </option>
-            {PROVINCES.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </Picker>
-          <Picker
-            id="canton"
-            label="Cantón"
-            value={draft.canton}
-            onChange={(v) => set("canton", v)}
-            disabled={!draft.province}
-            invalid={!!error("canton")}
-          >
-            <option value="" disabled>
-              Cantón
-            </option>
-            {cantons.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </Picker>
+      {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
+      <fieldset disabled={pending} className="grid min-w-0 gap-5">
+        <div className="grid gap-1.5">
+          <Label htmlFor="name">Nombre del taller</Label>
+          <Input
+            id="name"
+            name="name"
+            autoComplete="organization"
+            value={draft.name}
+            onChange={(e) => set("name", e.target.value)}
+            maxLength={120}
+            required
+            aria-invalid={error("name") ? true : undefined}
+            aria-describedby={error("name") ? "name-error" : undefined}
+          />
+          <FieldError id="name-error" text={error("name")} />
         </div>
-        <FieldError id="canton-error" text={error("canton")} />
-      </fieldset>
 
-      <div className="grid gap-1.5">
-        <Label htmlFor="phone">
-          Teléfono del taller
-          <span className="font-normal text-ink-muted">
-            (8 dígitos, fijo o celular)
-          </span>
-        </Label>
-        <Input
-          id="phone"
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          value={draft.phone}
-          onChange={(e) => set("phone", e.target.value)}
-          required
-          aria-invalid={error("phone") ? true : undefined}
-          aria-describedby={error("phone") ? "phone-error" : undefined}
-        />
-        <FieldError id="phone-error" text={error("phone")} />
-      </div>
+        <fieldset className="grid gap-1.5">
+          <legend className="sr-only">Dónde está el taller</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Picker
+              id="province"
+              label="Provincia"
+              value={draft.province}
+              onChange={(v) => set("province", v)}
+              invalid={!!error("canton")}
+            >
+              <option value="" disabled>
+                Provincia
+              </option>
+              {PROVINCES.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name}
+                </option>
+              ))}
+            </Picker>
+            <Picker
+              id="canton"
+              label="Cantón"
+              value={draft.canton}
+              onChange={(v) => set("canton", v)}
+              disabled={!draft.province}
+              invalid={!!error("canton")}
+            >
+              <option value="" disabled>
+                Cantón
+              </option>
+              {cantons.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </Picker>
+          </div>
+          <FieldError id="canton-error" text={error("canton")} />
+        </fieldset>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="phone">
+            Teléfono del taller
+            <span className="font-normal text-ink-muted">
+              (8 dígitos, fijo o celular)
+            </span>
+          </Label>
+          <Input
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={draft.phone}
+            onChange={(e) => set("phone", e.target.value)}
+            required
+            aria-invalid={error("phone") ? true : undefined}
+            aria-describedby={error("phone") ? "phone-error" : undefined}
+          />
+          <FieldError id="phone-error" text={error("phone")} />
+        </div>
+      </fieldset>
 
       {state.errors?.form && (
         <p

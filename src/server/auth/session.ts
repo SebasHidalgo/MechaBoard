@@ -7,18 +7,26 @@ import {
   profileExists,
   profileName,
 } from "@/server/db/identity";
-import { type MembershipSummary, chooseActiveShop, safeNext } from "./rules";
+import {
+  type MembershipSummary,
+  chooseActiveShop,
+  requestOrigin,
+  safeNext,
+} from "./rules";
 import { supabaseServer } from "./supabase";
 
 // The active shop is remembered in this cookie, but always checked against the memberships.
+// Secure follows the request's real protocol: a production build reached over plain http on the
+// shop's Wi-Fi (a phone on the LAN address) would otherwise drop the cookie.
 export const SHOP_COOKIE = "llave_shop";
-export const shopCookie = {
-  httpOnly: true,
-  sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
-  path: "/",
-  maxAge: 60 * 60 * 24 * 180,
-} as const;
+export const shopCookie = (headers: Headers) =>
+  ({
+    httpOnly: true,
+    sameSite: "lax",
+    secure: requestOrigin(headers)?.protocol === "https:",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 180,
+  }) as const;
 
 type SessionUser = { id: string; email?: string; name?: string };
 
