@@ -6,15 +6,16 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 
 Set in **Project → Settings → Environment Variables**, for **Preview** and **Production**. All are server-only; none starts with `NEXT_PUBLIC_`, so none reaches the browser.
 
-| Variable            | What it is                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`      | Supabase pooled connection (transaction mode, port 6543)                                     |
-| `DIRECT_URL`        | Supabase session connection (port 5432); used by `prisma migrate` only                       |
-| `RESEND_API_KEY`    | Resend API key                                                                               |
-| `LEAD_NOTIFY_EMAIL` | Where new pilot requests are emailed; the Resend account's own address until a domain exists |
-| `IP_HASH_SALT`      | Random secret for the salted IP hash (rate limit); generate a new one for Vercel             |
+| Variable                                                           | What it is                                                                                   |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                     | Supabase pooled connection (transaction mode, port 6543)                                     |
+| `DIRECT_URL`                                                       | Supabase session connection (port 5432); used by `prisma migrate` only                       |
+| `RESEND_API_KEY`                                                   | Resend API key                                                                               |
+| `LEAD_NOTIFY_EMAIL`                                                | Where new pilot requests are emailed; the Resend account's own address until a domain exists |
+| `IP_HASH_SALT`                                                     | Random secret for the salted IP hash (rate limit); generate a new one for Vercel             |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase project URL and publishable key; public by design                                   |
 
-Never set on Vercel: `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `BLENDER_BIN`. (`ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on `VERCEL_ENV=production` anyway, but Preview would honour them.)
+Never set on Vercel: `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `BLENDER_BIN`, and the `auth:sync` secrets (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). (`ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on `VERCEL_ENV=production` anyway, but Preview would honour them.)
 
 ## Region
 
@@ -50,3 +51,15 @@ A future table that needs the Data API or Realtime gets explicit `GRANT`s to `an
 ## Email
 
 Resend sends from `onboarding@resend.dev`, which only delivers to the Resend account's own address. A verified domain is needed before any email goes to a shop.
+
+## Auth (Supabase)
+
+The Auth settings live in `supabase/auth/` and are applied with `pnpm auth:sync` (dry run) and `pnpm auth:sync --apply`. The script calls only GET and PATCH on `/v1/projects/{ref}/config/auth`, never prints a secret, and confirms afterwards that every setting took. It covers:
+
+- the site URL and the redirect allow-list (localhost, the LAN address, Vercel previews and production);
+- 6-digit email codes that expire in 10 minutes;
+- SMTP through Resend, sender "Llave";
+- the Spanish code template;
+- the Google provider.
+
+Change a setting in the files, then run the sync; never in the dashboard. Until there is a domain, codes reach only the Resend account's own address; Google works for anyone. Google's OAuth client must list `<NEXT_PUBLIC_SUPABASE_URL>/auth/v1/callback` as an authorized redirect URI.

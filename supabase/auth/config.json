@@ -1,0 +1,36 @@
+{
+  "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from .env.local, never from here.",
+  "site_url": "https://llave-sebastians-projects-66a5dd92.vercel.app",
+  "redirect_allow_list": [
+    "http://localhost:3000/**",
+    "http://127.0.0.1:3000/**",
+    "http://192.168.100.15:3000/**",
+    "https://llave-sebastians-projects-66a5dd92.vercel.app/**",
+    "https://llave-*-sebastians-projects-66a5dd92.vercel.app/**"
+  ],
+  "email": {
+    "enabled": true,
+    "otp_length": 6,
+    "otp_expiry_seconds": 600,
+    "max_emails_per_hour": 30
+  },
+  "phone": { "enabled": false },
+  "smtp": {
+    "host": "smtp.resend.com",
+    "port": "465",
+    "user": "resend",
+    "sender_email": "onboarding@resend.dev",
+    "sender_name": "brand"
+  },
+  "templates": {
+    "magic_link": {
+      "subject": "{{ .Token }} es su código para entrar",
+      "file": "templates/code.html"
+    },
+    "confirmation": {
+      "subject": "{{ .Token }} es su código para entrar",
+      "file": "templates/code.html"
+    }
+  },
+  "google": { "enabled": true }
+}
