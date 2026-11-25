@@ -1,4 +1,4 @@
-// Local Supabase stack for the auth e2e (Docker): only Postgres, Auth, the API gateway and Mailpit.
+// Local Supabase stack for pnpm local:start and the auth e2e (Docker): Postgres, Auth, the gateway, Mailpit.
 // node tools/auth/local-stack.mjs   → starts it if needed and migrates its database like a deploy.
 import { execFileSync } from "node:child_process";
 import { SUPABASE_CLI, stackEnv } from "./stack-env.mjs";

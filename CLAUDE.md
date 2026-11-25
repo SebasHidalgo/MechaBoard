@@ -13,6 +13,13 @@
 - Checks before done: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm db:test` (needs Docker), `pnpm build`, `pnpm e2e`.
 - Tenancy: shop data only through `withShop` (`src/server/db`); every new shop-owned table gets `shop_id`, an entry in `SHOP_COLUMN`, `app_user` grants and a policy in `prisma/sql/bootstrap.sql`, and isolation tests in `tests/db`. See `docs/tenancy.md`.
 
+## Documentation
+
+- Someone who clones the repo sets up development and deploys a new environment from the docs alone.
+- A change that adds, renames or removes an environment variable, an external service, a setup step or a script updates `.env.example`, `docs/environment.md`, `README.md` and/or `docs/deploy.md` in the same commit.
+- `pnpm env:check` (CI) enforces the variable part: every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`, and nothing listed there is unread.
+- Docs and `.env.example` never hold a real value (key, URL with credentials, email address, project ref); use placeholders like `<project-ref>`.
+
 ## Design
 
 - All UI follows `docs/design-system.md` and uses tokens only (`src/app/globals.css`); no raw colours or numeric z-index (`tests/unit/tokens.test.ts` enforces it).

@@ -1,4 +1,4 @@
-// Endpoints of the local Supabase stack (supabase status), for the auth e2e. Local defaults only.
+// Endpoints of the local Supabase stack (supabase status), for local:start and the auth e2e. Local defaults only.
 import { execFileSync } from "node:child_process";
 
 export const SUPABASE_CLI = ["dlx", "supabase@3.4.0"];
@@ -15,14 +15,14 @@ export function stackEnv() {
   } catch {
     // No stack running: the e2e run itself fails clearly on its first request.
   }
-  const env = Object.fromEntries(
+  const status = Object.fromEntries(
     [...out.matchAll(/^([A-Z_]+)="?([^"\n]*)"?$/gm)].map((m) => [m[1], m[2]]),
   );
   return {
-    NEXT_PUBLIC_SUPABASE_URL: env.API_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.PUBLISHABLE_KEY,
-    DATABASE_URL: env.DB_URL,
-    DIRECT_URL: env.DB_URL,
-    MAILPIT_URL: env.MAILPIT_URL ?? "http://127.0.0.1:55324",
+    NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
+    DATABASE_URL: status.DB_URL,
+    DIRECT_URL: status.DB_URL,
+    MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:55324",
   };
 }

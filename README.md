@@ -1,16 +1,58 @@
 # Llave
 
-Software for small and mid-size auto repair shops in Costa Rica.
+Software for small and mid-size auto repair shops in Costa Rica: a public landing with a pilot sign-up form, and the shop app under `/app`.
+Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend.
 
-## Development
+## Prerequisites
 
-Requires Node 24+ and pnpm 10 (`corepack enable`).
+- Node 24.
+- pnpm 10: `corepack enable` once (Corepack ships with Node 24); pnpm then follows `packageManager` in `package.json`.
+- Docker Desktop, running: the local Supabase stack and the test database.
+- Blender only to rebuild the 3D brake model (`pnpm brake:build`).
+
+## Quick start (local services only)
+
+No hosted account or key is needed.
 
 ```bash
+git clone <repo-url> llave
+cd llave
 pnpm install
-pnpm dev        # http://localhost:3000
-pnpm lint
-pnpm typecheck
-pnpm test       # Vitest, tests/unit
-pnpm e2e        # Playwright, tests/e2e (first run: pnpm exec playwright install chromium)
+pnpm local:start   # Docker must be running; the first run downloads images for a few minutes
+pnpm dev           # http://localhost:3000
 ```
+
+`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 55321, 55322 and 55324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
+
+Sign in at http://localhost:3000/entrar with any email address; the 6-digit code arrives in Mailpit at http://127.0.0.1:55324. Google sign-in does not work locally (the local stack has no Google client). The seeded sample shops are not tied to any sign-in; signing in leads you to create your own shop.
+
+`pnpm local:stop` stops the stack and keeps its data.
+
+## Daily commands
+
+| Command                       | What it does                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Dev server on http://localhost:3000                                                             |
+| `pnpm build`, `pnpm start`    | Production build and server                                                                     |
+| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                              |
+| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                          |
+| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                               |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                            |
+| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`             |
+| `pnpm auth:e2e`               | Email-code sign-in end to end on the local Supabase stack (`tests/auth-e2e`)                    |
+| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                    |
+| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md` |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                       |
+| `pnpm local:stop`             | Stops the local Supabase stack                                                                  |
+| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)       |
+| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)    |
+| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                 |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                  |
+| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`              |
+
+## Docs
+
+- [docs/environment.md](docs/environment.md): every environment variable, where it lives and how to get it.
+- [docs/deploy.md](docs/deploy.md): a new environment from zero (Supabase, Resend, Google, Vercel).
+- [docs/tenancy.md](docs/tenancy.md): how shop data stays isolated.
+- [docs/design-system.md](docs/design-system.md): tokens and UI rules.
