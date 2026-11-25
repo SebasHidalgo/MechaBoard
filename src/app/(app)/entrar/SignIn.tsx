@@ -281,7 +281,8 @@ function CodeField({
               key={i}
               className={cn(
                 "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
-                error ? "border-danger" : "border-border-strong",
+                // Back to normal as soon as the person types again.
+                error && !digits ? "border-danger" : "border-border-strong",
                 focused &&
                   i === Math.min(digits.length, 5) &&
                   "bg-accent text-accent-ink",

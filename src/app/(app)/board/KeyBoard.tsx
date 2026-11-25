@@ -325,7 +325,19 @@ function CodeTag({ digits }: { digits: string }) {
         <span className="text-app-meta font-bold tracking-[0.14em] text-ink-muted uppercase">
           Código de entrada
         </span>
-        <span className="grid w-full grid-cols-6 gap-1">
+        {/* Phones: punched holes, not a second set of boxes right above the real ones. */}
+        <span className="flex gap-2 lg:hidden">
+          {Array.from({ length: 6 }, (_, i) => (
+            <span
+              key={`${i}-${digits[i] ? 1 : 0}`}
+              className={cn(
+                "size-3 rounded-full border-2 border-border-strong",
+                digits[i] && "stamp-in bg-ink",
+              )}
+            />
+          ))}
+        </span>
+        <span className="hidden w-full grid-cols-6 gap-1 lg:grid">
           {Array.from({ length: 6 }, (_, i) => (
             <span
               key={`${i}-${digits[i] ?? ""}`}

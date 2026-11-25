@@ -6,6 +6,8 @@ import { appEnv } from "./src/lib/env.mjs";
 appEnv();
 
 const nextConfig: NextConfig = {
+  // pnpm auth:e2e builds into its own folder, so it never replaces the build pnpm start serves.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -59,6 +59,7 @@ export const appSchema = z.object({
   NEXT_PUBLIC_BRAKE_TEST: opt(flag),
   PILOT_FAKE: opt(flag),
   PILOT_FAKE_LOG: opt(z.string()),
+  NEXT_DIST_DIR: opt(z.string()),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.

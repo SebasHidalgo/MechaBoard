@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // pnpm auth:e2e builds here.
+    ".next-auth-e2e/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

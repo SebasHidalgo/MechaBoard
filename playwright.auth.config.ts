@@ -42,6 +42,8 @@ export default defineConfig({
     command: `node tools/auth/check-stack-env.mjs && pnpm build && pnpm start --port ${port} --hostname 0.0.0.0`,
     url: `http://127.0.0.1:${port}/entrar`,
     env: {
+      // Its own build folder: the build pnpm start serves is never replaced.
+      NEXT_DIST_DIR: ".next-auth-e2e",
       NEXT_PUBLIC_SUPABASE_URL: stack.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,

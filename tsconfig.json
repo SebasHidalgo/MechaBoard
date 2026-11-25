@@ -28,7 +28,15 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-auth-e2e/types/**/*.ts",
+    ".next-auth-e2e/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "tools", "assets-src", "docs.local"]
+  "exclude": [
+    "node_modules",
+    "tools",
+    "assets-src",
+    "docs.local",
+    ".next-auth-e2e"
+  ]
 }

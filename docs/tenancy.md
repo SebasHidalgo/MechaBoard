@@ -34,6 +34,7 @@ Rules decided by Guillermo (implemented in F1-C; until then `admin` can still ch
 - A shop always keeps at least one owner.
 - An owner hands the shop over by naming another owner, then stepping down.
 - Making someone an owner counts toward their limit of 3 owned shops (checked across shops, like shop creation).
+- How a role reads is the person's choice, in their profile (F1-D): Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision.
 
 ## The platform operator
 

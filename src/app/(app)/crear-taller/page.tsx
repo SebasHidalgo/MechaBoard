@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS, ROLE_LABEL } from "@/server/auth/rules";
 import { currentUser } from "@/server/auth/session";
 import {
   membershipsOf,
@@ -27,10 +27,16 @@ export default async function Page() {
   if (!(await profileExists(user.id)))
     redirect("/entrar/nombre?next=/crear-taller");
   const owned = await ownedShopCount(user.id);
-  if (owned >= MAX_OWNED_SHOPS)
+  if (owned >= MAX_OWNED_SHOPS) {
+    // The board shows the shops the person already has (their keys open them), not an empty sign.
+    const shops = (await membershipsOf(user.id)).map((m) => ({
+      shopId: m.shopId,
+      shopName: m.shopName,
+      roleLabel: ROLE_LABEL[m.role],
+    }));
     return (
       <AuthFrame
-        scene={{ step: "crear", name: "", where: "" }}
+        scene={{ step: "elegir", shops }}
         eyebrow="Nuevo taller"
         title="Ya tiene el máximo de talleres"
         lead={
@@ -45,6 +51,7 @@ export default async function Page() {
         </Button>
       </AuthFrame>
     );
+  }
   const hasShops = (await membershipsOf(user.id)).length > 0;
   return (
     <CreateShop
