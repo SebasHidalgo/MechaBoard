@@ -1,8 +1,13 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { ShopContext } from "@/server/db";
-import { membershipsOf, profileExists } from "@/server/db/identity";
-import { chooseActiveShop, safeNext } from "./rules";
+import {
+  membershipsOf,
+  profileExists,
+  profileName,
+} from "@/server/db/identity";
+import { type MembershipSummary, chooseActiveShop, safeNext } from "./rules";
 import { supabaseServer } from "./supabase";
 
 // The active shop is remembered in this cookie, but always checked against the memberships.
@@ -39,15 +44,29 @@ export async function destinationAfterSignIn(user: SessionUser, next?: string) {
   return memberships.length ? target : "/crear-taller";
 }
 
-// Every page under /app gets its context here, and reaches shop data only through withShop(ctx).
-export async function requireShopContext(): Promise<ShopContext> {
+type ShopSession = {
+  ctx: ShopContext;
+  person: { name: string; email?: string };
+  active: MembershipSummary;
+  memberships: MembershipSummary[];
+};
+
+// Every page under /app gets its context here (once per request), and reaches shop data only
+// through withShop(ctx). The shell reads the rest: who is signed in and their other shops.
+export const requireShopSession = cache(async (): Promise<ShopSession> => {
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/app");
-  if (!(await profileExists(user.id))) redirect("/entrar/nombre?next=/app");
+  const name = await profileName(user.id);
+  if (name === null) redirect("/entrar/nombre?next=/app");
   const memberships = await membershipsOf(user.id);
   const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
   const active = chooseActiveShop(memberships, remembered);
   if (!active)
     redirect(memberships.length ? "/elegir-taller" : "/crear-taller");
-  return { profileId: user.id, shopId: active.shopId, role: active.role };
-}
+  return {
+    ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
+    person: { name, email: user.email },
+    active,
+    memberships,
+  };
+});

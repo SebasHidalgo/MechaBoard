@@ -9,12 +9,12 @@ import {
   destinationAfterSignIn,
   shopCookie,
 } from "@/server/auth/session";
-import { safeNext } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import {
+  ShopLimitError,
   createShopWithOwner,
   ensureProfile,
-  membershipsOf,
   newShopSchema,
   profileExists,
 } from "@/server/db/identity";
@@ -25,7 +25,7 @@ const log = (event: string, detail: string) =>
 // typed: the email as written, so React's form reset after the action puts it back.
 export type CodeState =
   | { step: "email"; error?: string; typed?: string }
-  | { step: "code"; email: string; error?: string };
+  | { step: "code"; email: string; error?: string; notice?: string };
 
 const email = z.email().max(254);
 const SENT_ERROR =
@@ -125,11 +125,17 @@ export async function saveName(form: FormData) {
   redirect(await destinationAfterSignIn(user, next));
 }
 
-type ShopField = "name" | "canton" | "phone";
+type ShopField = "name" | "province" | "canton" | "phone";
 export type ShopState = {
-  errors?: Partial<Record<ShopField, string>>;
+  errors?: Partial<Record<ShopField | "form", string>>;
   // What was typed, so React's form reset after the action puts it back.
   values?: Record<ShopField, string>;
+};
+
+const SHOP_ERRORS: Partial<Record<ShopField, string>> = {
+  name: "Escriba el nombre del taller.",
+  canton: "Elija la provincia y el cantón del taller.",
+  phone: "Escriba los 8 dígitos del teléfono del taller.",
 };
 
 export async function createShop(
@@ -140,44 +146,35 @@ export async function createShop(
   if (!user) redirect("/entrar?next=/crear-taller");
   if (!(await profileExists(user.id)))
     redirect("/entrar/nombre?next=/crear-taller");
-  const parsed = newShopSchema.safeParse({
-    name: form.get("name"),
-    canton: form.get("canton"),
-    phone: form.get("phone"),
-  });
+  const typed = (k: ShopField) => String(form.get(k) ?? "");
+  const values = {
+    name: typed("name"),
+    province: typed("province"),
+    canton: typed("canton"),
+    phone: typed("phone"),
+  };
+  const parsed = newShopSchema.safeParse(values);
   if (!parsed.success) {
-    const bad = new Set(parsed.error.issues.map((i) => String(i.path[0])));
-    const typed = (k: ShopField) => String(form.get(k) ?? "");
+    const bad = new Set(
+      parsed.error.issues.map((i) => String(i.path[0]) as ShopField),
+    );
     return {
-      values: {
-        name: typed("name"),
-        canton: typed("canton"),
-        phone: typed("phone"),
-      },
+      values,
+      errors: Object.fromEntries([...bad].map((k) => [k, SHOP_ERRORS[k]])),
+    };
+  }
+  try {
+    const shop = await createShopWithOwner(user.id, parsed.data);
+    (await cookies()).set(SHOP_COOKIE, shop.id, shopCookie);
+  } catch (e) {
+    if (!(e instanceof ShopLimitError)) throw e;
+    return {
+      values,
       errors: {
-        ...(bad.has("name") && { name: "Escriba el nombre del taller." }),
-        ...(bad.has("canton") && {
-          canton: "Escriba el cantón donde está el taller.",
-        }),
-        ...(bad.has("phone") && {
-          phone: "Escriba los 8 dígitos del teléfono del taller.",
-        }),
+        form: `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,
       },
     };
   }
-  const shop = await createShopWithOwner(user.id, parsed.data);
-  (await cookies()).set(SHOP_COOKIE, shop.id, shopCookie);
-  redirect("/app");
-}
-
-// Several shops: the chosen one is remembered only if the person really belongs to it.
-export async function chooseShop(form: FormData) {
-  const user = await currentUser();
-  if (!user) redirect("/entrar?next=/elegir-taller");
-  const shopId = String(form.get("shopId") ?? "");
-  const mine = await membershipsOf(user.id);
-  if (!mine.some((m) => m.shopId === shopId)) redirect("/elegir-taller");
-  (await cookies()).set(SHOP_COOKIE, shopId, shopCookie);
   redirect("/app");
 }
 

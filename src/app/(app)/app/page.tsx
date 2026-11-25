@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { Button } from "@/components/ui/button";
+import {
+  ORDER_STATE_META,
+  OrderStateChip,
+} from "@/components/domain/order-state-chip";
+import { cantonLabel } from "@/lib/costa-rica";
 import { ROLE_LABEL } from "@/server/auth/rules";
-import { requireShopContext } from "@/server/auth/session";
+import { requireShopSession } from "@/server/auth/session";
 import { withShop } from "@/server/db";
-import { signOut } from "../actions";
 
 export const metadata: Metadata = {
   title: "Su taller",
@@ -12,36 +15,94 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// Placeholder home: proves the page runs inside the active shop's context.
+const STATES = Object.keys(
+  ORDER_STATE_META,
+) as (keyof typeof ORDER_STATE_META)[];
+
+// Home: the order board, empty and honest about it, next to the shop's own card.
 export default async function Page() {
   await connection();
-  const ctx = await requireShopContext();
+  const { ctx } = await requireShopSession();
   const shop = await withShop(ctx, (db) =>
     db.shop.findUniqueOrThrow({
       where: { id: ctx.shopId },
-      select: { name: true, canton: true },
+      select: { name: true, canton: true, phone: true },
     }),
   );
   return (
-    <>
-      <p className="text-app-label font-semibold text-ink-muted">
-        {ROLE_LABEL[ctx.role]}
-      </p>
-      <h1 className="mt-1 font-display text-[2rem] leading-none font-black tracking-tight">
-        {shop.name}
-      </h1>
-      {shop.canton && <p className="mt-2 text-ink-muted">{shop.canton}</p>}
-      <div className="mt-8 rounded-control border-2 border-border-strong bg-surface-raised p-4">
-        <p className="font-semibold">Aquí va a estar la pizarra de órdenes.</p>
-        <p className="mt-1 text-ink-muted">
-          Su taller ya está creado. Lo próximo: recibir el primer carro.
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+      <section aria-labelledby="board-title">
+        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
+          Hoy en el taller
         </p>
-      </div>
-      <form action={signOut} className="mt-8">
-        <Button type="submit" variant="ghost" size="sm">
-          Salir
-        </Button>
-      </form>
-    </>
+        <h1
+          id="board-title"
+          className="mt-1 font-display text-[1.75rem] leading-none font-black font-stretch-88%"
+        >
+          La pizarra
+        </h1>
+
+        <div className="mt-5 flex flex-col gap-4">
+          <div className="order-first rounded-panel border-3 border-border-strong bg-surface-raised p-5">
+            <p className="font-display text-app-title font-black text-balance font-stretch-88%">
+              Todavía no hay carros en la pizarra
+            </p>
+            <p className="mt-2 max-w-[60ch] text-ink-muted">
+              Recibir carros todavía no está disponible en Llave, así que sus
+              columnas están vacías.
+            </p>
+          </div>
+          <ol
+            aria-label="Columnas de la pizarra, sin carros"
+            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {STATES.map((state) => (
+              <li
+                key={state}
+                className="flex items-center justify-between gap-3 rounded-control bg-surface-sunken p-2 lg:grid lg:grid-rows-[auto_1fr] lg:items-stretch lg:justify-normal"
+              >
+                <OrderStateChip state={state} size="sm" />
+                <span className="grid min-w-10 place-items-center rounded-chip text-app-label font-bold text-ink-muted lg:h-32 lg:border-2 lg:border-dashed lg:border-border-subtle">
+                  <span className="numeric">0</span>
+                  <span className="sr-only"> carros</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <aside
+        aria-labelledby="shop-title"
+        className="overflow-hidden rounded-panel border-3 border-border-strong bg-surface-raised"
+      >
+        <div className="surface-inverse px-5 pt-4 pb-4">
+          <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
+            Su taller
+          </p>
+          <h2
+            id="shop-title"
+            className="mt-1 font-display text-[1.5rem] leading-[0.95] font-black break-words text-accent font-stretch-92%"
+          >
+            {shop.name}
+          </h2>
+        </div>
+        <div className="h-2 hazard" aria-hidden="true" />
+        <dl className="grid gap-3 p-5">
+          <div>
+            <dt className="text-app-label text-ink-muted">Dónde</dt>
+            <dd className="font-semibold">{cantonLabel(shop.canton)}</dd>
+          </div>
+          <div>
+            <dt className="text-app-label text-ink-muted">Teléfono</dt>
+            <dd className="numeric font-semibold">{shop.phone}</dd>
+          </div>
+          <div>
+            <dt className="text-app-label text-ink-muted">Usted es</dt>
+            <dd className="font-semibold">{ROLE_LABEL[ctx.role]}</dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
   );
 }

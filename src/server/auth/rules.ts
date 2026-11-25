@@ -43,6 +43,9 @@ export function chooseActiveShop(
   return memberships.find((m) => m.shopId === remembered) ?? null;
 }
 
+// Guillermo's default, changeable: how many shops one person can own.
+export const MAX_OWNED_SHOPS = 3;
+
 export const ROLE_LABEL: Record<Role, string> = {
   owner: "Dueño",
   admin: "Administrador",

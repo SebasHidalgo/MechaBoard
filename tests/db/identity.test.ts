@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  ShopLimitError,
   createShopWithOwner,
   ensureProfile,
   membershipsOf,
+  ownedShopCount,
 } from "@/server/db/identity";
 import seed from "../../prisma/seed.json";
 
@@ -23,7 +25,7 @@ describe("creating a shop", () => {
     await ensureProfile(profileId, "Ñ prueba dueña");
     const shop = await createShopWithOwner(profileId, {
       name: "Taller Ñ Nuevo",
-      canton: "Desamparados",
+      canton: "103",
       phone: "8123-4567",
     });
     created.push(shop.id);
@@ -44,13 +46,55 @@ describe("creating a shop", () => {
     await expect(
       createShopWithOwner(randomUUID(), {
         name: "Taller Ñ Fantasma",
-        canton: "Escazú",
+        canton: "102",
         phone: "2222-3333",
       }),
     ).rejects.toThrow();
     const after = (await owner.query("SELECT count(*)::int AS n FROM shops"))
       .rows[0].n;
     expect(after).toBe(before);
+  });
+});
+
+describe("the limit of shops per person", () => {
+  const shopFor = (profileId: string, n: number) =>
+    createShopWithOwner(profileId, {
+      name: `Taller Ñ Límite ${n}`,
+      canton: "103",
+      phone: "2222-3333",
+    }).then((s) => (created.push(s.id), s));
+
+  it("lets a person own 3 shops and refuses the 4th", async () => {
+    const profileId = randomUUID();
+    await ensureProfile(profileId, "Ñ prueba tres talleres");
+    for (const n of [1, 2, 3]) await shopFor(profileId, n);
+    await expect(shopFor(profileId, 4)).rejects.toThrow(ShopLimitError);
+    expect(await ownedShopCount(profileId)).toBe(3);
+  });
+
+  it("holds when two creations race for the last place", async () => {
+    const profileId = randomUUID();
+    await ensureProfile(profileId, "Ñ prueba carrera");
+    await shopFor(profileId, 1);
+    await shopFor(profileId, 2);
+    const results = await Promise.allSettled([
+      shopFor(profileId, 3),
+      shopFor(profileId, 4),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await ownedShopCount(profileId)).toBe(3);
+  });
+
+  it("refuses a canton that is not an official code", async () => {
+    const profileId = randomUUID();
+    await ensureProfile(profileId, "Ñ prueba cantón");
+    await expect(
+      createShopWithOwner(profileId, {
+        name: "Taller Ñ Sin Cantón",
+        canton: "Desamparados",
+        phone: "2222-3333",
+      }),
+    ).rejects.toThrow();
   });
 });
 

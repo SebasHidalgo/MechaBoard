@@ -44,4 +44,4 @@ Guillermo, who runs Llave, is not a shop role and has no "see everything" shortc
 
 ## Outside a shop context
 
-Sign-in and onboarding run before any shop context exists. They use the narrow functions in `src/server/db/identity.ts` (a person's own memberships, creating a profile, creating a shop with its owner), never `systemDb` relations into shop data.
+Sign-in and onboarding run before any shop context exists. They use the narrow functions in `src/server/db/identity.ts` (a person's own memberships and name, creating a profile, creating a shop with its owner under the limit of 3 owned shops, enforced in the same transaction with the profile row locked), never `systemDb` relations into shop data.

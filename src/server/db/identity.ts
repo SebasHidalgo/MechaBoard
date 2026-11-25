@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { MembershipSummary } from "@/server/auth/rules";
+import { isCantonCode } from "@/lib/costa-rica";
+import { MAX_OWNED_SHOPS, type MembershipSummary } from "@/server/auth/rules";
 import { baseClient } from "./client";
 import type { Role } from "./permissions";
 
@@ -25,6 +26,13 @@ export async function profileExists(profileId: string) {
   return rows[0].n > 0;
 }
 
+// The person's name, or null before the first-run name step.
+export async function profileName(profileId: string) {
+  const rows = await baseClient().$queryRaw<{ name: string }[]>`
+    SELECT name FROM profiles WHERE id = ${profileId}::uuid`;
+  return rows[0]?.name ?? null;
+}
+
 // Creates the profile on first sign-in; never overwrites a name the person already has.
 export async function ensureProfile(profileId: string, name: string) {
   const clean = z.string().trim().min(1).max(120).parse(name);
@@ -35,7 +43,8 @@ export async function ensureProfile(profileId: string, name: string) {
 
 export const newShopSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  canton: z.string().trim().min(2).max(60),
+  // The official canton code (src/lib/costa-rica.ts), e.g. "103" for Desamparados.
+  canton: z.string().refine(isCantonCode),
   // Costa Rican phone: 8 digits, landline or mobile, stored as 0000-0000.
   phone: z
     .string()
@@ -46,13 +55,31 @@ export const newShopSchema = z.object({
     .transform((v) => `${v.slice(0, 4)}-${v.slice(4)}`),
 });
 
+export class ShopLimitError extends Error {
+  name = "ShopLimitError";
+}
+
+// Shops the person owns: at most MAX_OWNED_SHOPS.
+export async function ownedShopCount(profileId: string) {
+  const rows = await baseClient().$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM memberships
+    WHERE profile_id = ${profileId}::uuid AND role = 'owner'`;
+  return rows[0].n;
+}
+
 // The shop and its owner membership in one transaction: a shop never exists without its owner.
+// The profile row is locked first, so two creations at once cannot both pass the limit.
 export async function createShopWithOwner(
   profileId: string,
   input: z.input<typeof newShopSchema>,
 ) {
   const shop = newShopSchema.parse(input);
   return baseClient().$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`;
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM memberships
+      WHERE profile_id = ${profileId}::uuid AND role = 'owner'`;
+    if (n >= MAX_OWNED_SHOPS) throw new ShopLimitError();
     const [created] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO shops (name, canton, phone, updated_at)
       VALUES (${shop.name}, ${shop.canton}, ${shop.phone}, now())

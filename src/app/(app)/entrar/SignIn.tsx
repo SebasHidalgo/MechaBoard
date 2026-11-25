@@ -1,9 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { ArrowLeft, RotateCw } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { AuthFrame } from "../AuthFrame";
 import {
   type CodeState,
   continueWithGoogle,
@@ -16,7 +19,12 @@ async function step(prev: CodeState, form: FormData): Promise<CodeState> {
   const intent = form.get("intent");
   if (intent === "back") return { step: "email" };
   if (intent === "verify") return verifyCode(prev, form);
-  return sendCode(prev, form);
+  const sent = await sendCode(prev, form);
+  if (intent !== "resend" || prev.step !== "code") return sent;
+  // A resend never leaves the code step: the first code may still be valid.
+  return sent.step === "code"
+    ? { ...sent, notice: "Le mandamos otro código." }
+    : { step: "code", email: prev.email, notice: sent.error };
 }
 
 export function SignIn({
@@ -27,116 +35,119 @@ export function SignIn({
   googleFailed: boolean;
 }) {
   const [state, action, pending] = useActionState(step, { step: "email" });
-  const code = useRef<HTMLInputElement>(null);
   const emailField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (state.step === "code") code.current?.focus();
-    else if (state.error) emailField.current?.focus();
+    if (state.step === "email" && state.error) emailField.current?.focus();
   }, [state]);
 
-  return (
-    <div className="mt-8 grid gap-6">
-      {state.step === "email" ? (
-        <form action={action} className="grid gap-3" noValidate>
-          <div className="grid gap-1.5">
-            <Label htmlFor="email">Correo</Label>
-            <Input
-              ref={emailField}
-              id="email"
-              name="email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              // React resets the form after the action; this keeps what was typed.
-              defaultValue={state.typed}
-              required
-              aria-invalid={state.error ? true : undefined}
-              aria-describedby={state.error ? "email-error" : undefined}
-            />
-            {state.error && (
-              <p
-                id="email-error"
-                className="text-app-label font-semibold text-danger"
-              >
-                {state.error}
-              </p>
+  if (state.step === "code")
+    return (
+      <AuthFrame
+        eyebrow="Entrar · código"
+        title="Revise su correo"
+        lead={
+          <p role="status" id="code-lead">
+            Si <b className="break-all text-ink">{state.email}</b> es correcto,
+            ahí le llegó un código de 6 dígitos. Vence en 10 minutos.
+            {state.notice && (
+              <b className="mt-2 block text-ink">{state.notice}</b>
             )}
-          </div>
-          <Button type="submit" variant="ink" size="lg" disabled={pending}>
-            {pending ? "Enviando…" : "Enviarme un código"}
-          </Button>
-        </form>
-      ) : (
-        <form action={action} className="grid gap-3" noValidate>
+          </p>
+        }
+      >
+        <form action={action} className="grid gap-4" noValidate>
           <input type="hidden" name="email" value={state.email} />
           <input type="hidden" name="next" value={next} />
-          <p role="status">
-            Si el correo <b className="break-all">{state.email}</b> es correcto,
-            ahí le llegó un código de 6 dígitos. Vence en 10 minutos.
-          </p>
-          <div className="grid gap-1.5">
-            <Label htmlFor="code">Código</Label>
-            <Input
-              ref={code}
-              id="code"
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]*"
-              maxLength={6}
-              className="font-mono text-[1.5rem] tracking-[0.4em]"
-              required
-              aria-invalid={state.error ? true : undefined}
-              aria-describedby={state.error ? "code-error" : undefined}
-            />
-            {state.error && (
-              <p
-                id="code-error"
-                className="text-app-label font-semibold text-danger"
-              >
-                {state.error}
-              </p>
-            )}
-          </div>
+          <CodeField key={state.error} error={state.error} />
           <Button
             type="submit"
             name="intent"
             value="verify"
-            variant="ink"
             size="lg"
+            className="w-full"
             disabled={pending}
           >
             {pending ? "Revisando…" : "Entrar"}
           </Button>
-          <div className="flex flex-wrap gap-x-2">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               type="submit"
               name="intent"
               value="resend"
-              variant="ghost"
+              variant="outline"
               size="sm"
+              className="px-2"
+              disabled={pending}
             >
-              Enviar otro código
+              <RotateCw aria-hidden="true" strokeWidth={2.5} />
+              Otro código
             </Button>
             <Button
               type="submit"
               name="intent"
               value="back"
-              variant="ghost"
+              variant="outline"
               size="sm"
+              className="px-2"
+              disabled={pending}
             >
-              Usar otro correo
+              <ArrowLeft aria-hidden="true" strokeWidth={2.5} />
+              Otro correo
             </Button>
           </div>
         </form>
-      )}
+      </AuthFrame>
+    );
+
+  return (
+    <AuthFrame
+      eyebrow="Entrar"
+      title="Entre a su taller"
+      lead={
+        <p>
+          Escriba su correo y le mandamos un código. Si es su primera vez, así
+          crea su cuenta.
+        </p>
+      }
+    >
+      <form action={action} className="grid gap-4" noValidate>
+        <div className="grid gap-1.5">
+          <Label htmlFor="email">Correo</Label>
+          <Input
+            ref={emailField}
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="nombre@gmail.com"
+            className="h-14"
+            // React resets the form after the action; this keeps what was typed.
+            defaultValue={state.typed}
+            required
+            aria-invalid={state.error ? true : undefined}
+            aria-describedby={state.error ? "email-error" : undefined}
+          />
+          {state.error && (
+            <p
+              id="email-error"
+              className="text-app-label font-semibold text-danger"
+            >
+              {state.error}
+            </p>
+          )}
+        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          {pending ? "Enviando…" : "Enviarme un código"}
+        </Button>
+      </form>
 
       <div
-        className="flex items-center gap-3 text-app-label text-ink-muted"
+        className="my-5 flex items-center gap-3 text-app-label font-semibold text-ink-muted"
         aria-hidden="true"
       >
-        <span className="h-px flex-1 bg-border-subtle" />o
-        <span className="h-px flex-1 bg-border-subtle" />
+        <span className="h-0.5 flex-1 bg-border-subtle" />o
+        <span className="h-0.5 flex-1 bg-border-subtle" />
       </div>
       <form action={continueWithGoogle}>
         <input type="hidden" name="next" value={next} />
@@ -152,6 +163,65 @@ export function SignIn({
           </p>
         )}
       </form>
+    </AuthFrame>
+  );
+}
+
+// Six plate-style boxes over one real input: autofill, paste and screen readers see a normal field.
+function CodeField({ error }: { error?: string }) {
+  const [code, setCode] = useState("");
+  const [focused, setFocused] = useState(false);
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor="code">Código</Label>
+      <div className="relative">
+        <input
+          id="code"
+          name="code"
+          value={code}
+          onChange={(e) =>
+            setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+          }
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          // The code step opens on this field.
+          autoFocus
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`code-lead ${error ? "code-error" : "code-hint"}`}
+          className="peer absolute inset-0 z-raised size-full cursor-text opacity-0"
+        />
+        <div
+          aria-hidden="true"
+          className="grid grid-cols-6 gap-1.5 rounded-control peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:gap-2"
+        >
+          {Array.from({ length: 6 }, (_, i) => (
+            <span
+              key={i}
+              className={cn(
+                "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
+                error ? "border-danger" : "border-border-strong",
+                focused &&
+                  i === Math.min(code.length, 5) &&
+                  "bg-accent text-accent-ink",
+              )}
+            >
+              {code[i] ?? ""}
+            </span>
+          ))}
+        </div>
+      </div>
+      {error ? (
+        <p id="code-error" className="text-app-label font-semibold text-danger">
+          {error}
+        </p>
+      ) : (
+        <p id="code-hint" className="text-app-label text-ink-muted">
+          Puede pegarlo completo.
+        </p>
+      )}
     </div>
   );
 }

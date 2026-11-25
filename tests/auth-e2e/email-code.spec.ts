@@ -21,9 +21,20 @@ async function latestCode(to: string): Promise<string> {
   throw new Error("No code email arrived in Mailpit");
 }
 
+// Each screen at 390 and 1440 px.
 async function shot(page: Page, name: string) {
-  if (shots)
-    await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  if (!shots) return;
+  await page.screenshot({ path: `${shots}/${name}-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: `${shots}/${name}-1440.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+async function fillShop(page: Page, name: string, phone: string) {
+  await page.getByLabel("Nombre del taller").fill(name);
+  await page.getByLabel("Provincia").selectOption({ label: "San José" });
+  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await page.getByLabel(/Teléfono del taller/).fill(phone);
 }
 
 // One code request per sign-in: Auth refuses a second request for the same address within
@@ -64,6 +75,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   await signInWithCode(page, email, true);
   await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await shot(page, "3-nombre");
   await page.getByLabel("Su nombre").fill("Ñandú Muñoz");
   await page.getByRole("button", { name: "Seguir" }).click();
 
@@ -73,19 +85,18 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const phoneError = page.getByText(
     "Escriba los 8 dígitos del teléfono del taller.",
   );
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ E2E");
-  await page.getByLabel("Cantón").fill("Desamparados");
-  await phone.fill("123");
+  await fillShop(page, "Taller Ñ E2E", "123");
   await page.getByRole("button", { name: "Crear taller" }).click();
   await expect(phoneError).toBeVisible();
   await expect(page).toHaveURL(/\/crear-taller$/);
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ E2E",
   );
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
   await phone.fill("");
   await expect(phoneError).toBeHidden();
   await phone.fill("2222-3333");
-  await shot(page, "3-crear-taller");
+  await shot(page, "4-crear-taller");
   await page.getByRole("button", { name: "Crear taller" }).click();
 
   await expect(page).toHaveURL(/\/app$/);
@@ -93,17 +104,40 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
     page.getByRole("heading", { name: "Taller Ñ E2E" }),
   ).toBeVisible();
   await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
-  await shot(page, "4-app");
+  await expect(page.getByText("Desamparados, San José")).toBeVisible();
+  await shot(page, "5-app");
 
-  // Signed out, /app sends back to sign-in; signing in again goes straight to the shop.
+  // A second shop from the person menu; the header then switches between them.
+  const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });
+  await menu.click();
+  await page.getByRole("link", { name: "Crear otro taller" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await fillShop(page, "Taller Ñ Dos", "8888-1111");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ Dos" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Cambiar de taller/ }).click();
+  await shot(page, "6-cambiar-taller");
+  await page.getByRole("button", { name: /Taller Ñ E2E/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+
+  // Signed out, /app sends back to sign-in; signing in again asks which shop.
+  await menu.click();
+  await shot(page, "7-menu");
   await page.getByRole("button", { name: "Salir" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
   await signInWithCode(page, email);
+  await expect(page).toHaveURL(/\/elegir-taller$/);
+  await shot(page, "8-elegir-taller");
+  await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(
-    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+    page.getByRole("heading", { name: "Taller Ñ Dos" }),
   ).toBeVisible();
   if (!shots) expect(problems).toEqual([]);
 });

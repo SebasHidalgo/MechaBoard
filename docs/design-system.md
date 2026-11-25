@@ -153,6 +153,9 @@ What exists, and the rules for anything new:
 - Cards: white, 2–3 px ink border, `rounded-control`/`rounded-panel`, padding `app-md`/`app-lg`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
 - Labels above fields, `text-app-label` semibold; values `text-app-field` bold when read-only.
 - No fluid type in the app; no hero-scale display type except `text-app-hero` for one figure per screen.
+- Sign-in and first run (`AuthFrame`): the shop's key board. An ink band with the wordmark and hazard edge; the form hangs on a white key tag (punched hole, string). On wide screens the board fills the left half with hanging plate tags. The only place the wordmark goes large inside the app.
+- Shell (`/app` layout): a sticky ink header (wordmark, shop name or the shop switcher when there are several, the person's yellow initials button with name, role and "Salir"), a 6 px hazard edge, a left rail on wide screens. Sections appear in the nav only once they exist; the phone bar at the thumb appears with the second section.
+- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed is yellow.
 
 ## Components
 

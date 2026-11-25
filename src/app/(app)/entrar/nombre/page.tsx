@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeNext } from "@/server/auth/rules";
+import { AuthFrame } from "../../AuthFrame";
+import { SignOutButton } from "../../SignOutButton";
 import { saveName } from "../../actions";
 
 export const metadata: Metadata = {
@@ -21,12 +23,12 @@ export default async function Page({
   const next = safeNext(typeof params.next === "string" ? params.next : null);
   const failed = params.error === "1";
   return (
-    <>
-      <h1 className="font-display text-[2rem] leading-none font-black tracking-tight">
-        ¿Cómo se llama?
-      </h1>
-      <p className="mt-2 text-ink-muted">Así lo verá su equipo en el taller.</p>
-      <form action={saveName} className="mt-8 grid gap-3">
+    <AuthFrame
+      eyebrow="Primera vez · su nombre"
+      title="¿Cómo se llama?"
+      lead={<p>Así va a aparecer en Llave.</p>}
+    >
+      <form action={saveName} className="grid gap-4">
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
           <Label htmlFor="name">Su nombre</Label>
@@ -37,6 +39,7 @@ export default async function Page({
             required
             minLength={2}
             maxLength={120}
+            className="h-14"
             aria-invalid={failed || undefined}
             aria-describedby={failed ? "name-error" : undefined}
           />
@@ -49,10 +52,11 @@ export default async function Page({
             </p>
           )}
         </div>
-        <Button type="submit" variant="ink" size="lg">
+        <Button type="submit" size="lg" className="w-full">
           Seguir
         </Button>
       </form>
-    </>
+      <SignOutButton />
+    </AuthFrame>
   );
 }
