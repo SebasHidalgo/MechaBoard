@@ -13,6 +13,7 @@ import {
   requestOrigin,
   safeNext,
 } from "./rules";
+import { logStep } from "@/server/log";
 import { supabaseServer } from "./supabase";
 
 // The active shop is remembered in this cookie, but always checked against the memberships.
@@ -62,15 +63,29 @@ type ShopSession = {
 // Every page under /app gets its context here (once per request), and reaches shop data only
 // through withShop(ctx). The shell reads the rest: who is signed in and their other shops.
 export const requireShopSession = cache(async (): Promise<ShopSession> => {
+  const missing = (reason: string, to: string, detail = {}): never => {
+    logStep("shop_context.missing", { reason, ...detail });
+    redirect(to);
+  };
   const user = await currentUser();
-  if (!user) redirect("/entrar?next=/app");
+  if (!user) return missing("signed_out", "/entrar?next=/app");
   const name = await profileName(user.id);
-  if (name === null) redirect("/entrar/nombre?next=/app");
+  if (name === null) return missing("no_profile", "/entrar/nombre?next=/app");
   const memberships = await membershipsOf(user.id);
   const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
   const active = chooseActiveShop(memberships, remembered);
   if (!active)
-    redirect(memberships.length ? "/elegir-taller" : "/crear-taller");
+    return memberships.length
+      ? missing("no_shop_chosen", "/elegir-taller", {
+          shops: memberships.length,
+          shop_cookie: remembered ? "not_a_member" : "absent",
+        })
+      : missing("no_shops", "/crear-taller");
+  logStep("shop_context.found", {
+    shops: memberships.length,
+    shop_cookie:
+      remembered === active.shopId ? "used" : "not_needed_single_shop",
+  });
   return {
     ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
     person: { name, email: user.email },

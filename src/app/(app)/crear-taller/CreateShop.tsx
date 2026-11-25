@@ -10,7 +10,6 @@ import { CANTONS, PROVINCES, cantonLabel } from "@/lib/costa-rica";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../AuthFrame";
 import { createShop, type ShopState } from "../actions";
-import { rememberCreated } from "../app/CreatedNote";
 import { brand } from "@/lib/brand";
 
 type Field = keyof NonNullable<ShopState["values"]>;
@@ -75,8 +74,6 @@ export function CreateShop({
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
-          // /app confirms the new shop once (CreatedNote), only if it arrives with this name.
-          rememberCreated(String(data.get("name") ?? "").trim());
           startTransition(() => action(data));
         }}
       >

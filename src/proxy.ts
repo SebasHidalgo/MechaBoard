@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
+import { requestOrigin } from "@/server/auth/rules";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
 const PROTECTED = /^\/(app|crear-taller|elegir-taller|entrar\/nombre)(\/|$)/;
@@ -38,7 +39,9 @@ export async function proxy(request: NextRequest) {
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims && PROTECTED.test(path)) {
-    const to = new URL("/entrar", request.url);
+    // The browser's own host (request.url says localhost when it is on 127.0.0.1).
+    const own = requestOrigin(request.headers)?.origin ?? request.url;
+    const to = new URL("/entrar", own);
     to.searchParams.set("next", `${path}${request.nextUrl.search}`);
     const redirect = NextResponse.redirect(to);
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);

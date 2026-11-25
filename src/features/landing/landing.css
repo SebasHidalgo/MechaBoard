@@ -90,8 +90,10 @@
       font-weight: 600;
       text-underline-offset: 4px;
     }
-    .navlink:hover {
-      text-decoration: underline;
+    @media (hover: hover) and (pointer: fine) {
+      .navlink:hover {
+        text-decoration: underline;
+      }
     }
 
     /* ---- hero ---- */
@@ -1644,8 +1646,10 @@
       cursor: pointer;
       transition: background-color var(--duration-fast) var(--ease-standard);
     }
-    .digits button:hover {
-      background: var(--color-surface);
+    @media (hover: hover) and (pointer: fine) {
+      .digits button:hover {
+        background: var(--color-surface);
+      }
     }
     .digits button[aria-pressed="true"] {
       background: var(--color-ink);

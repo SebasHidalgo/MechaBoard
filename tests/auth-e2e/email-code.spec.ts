@@ -116,7 +116,9 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
     page.getByRole("heading", { name: "Taller Ñ E2E" }),
   ).toBeVisible();
   await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
-  await expect(page.getByText("Desamparados, San José")).toBeVisible();
+  await expect(
+    page.getByRole("complementary").getByText("Desamparados, San José"),
+  ).toBeVisible();
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");

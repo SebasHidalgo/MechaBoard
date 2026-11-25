@@ -394,7 +394,7 @@ export function Guide() {
         <div className="flex flex-wrap items-end gap-6">
           <PlateBadge plate="BÑT-482" size="lg" />
           <PlateBadge plate="BÑT-482" digit />
-          <PlateBadge plate="673219" size="sm" />
+          <PlateBadge plate={board[2].plate} size="sm" />
         </div>
 
         <h3 className="mt-10 mb-4 text-app-title font-bold">
@@ -467,7 +467,7 @@ export function Guide() {
             mine
           />
           <BoardCard
-            plate="673219"
+            plate={board[2].plate}
             vehicle="Hyundai Accent 2012"
             state="aprobacion"
             time="2 días"

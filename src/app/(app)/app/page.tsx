@@ -22,9 +22,11 @@ const STATES = Object.keys(
 ) as (keyof typeof ORDER_STATE_META)[];
 
 // Home: the order board, empty and honest about it, next to the shop's own card.
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/app">) {
   await connection();
   const { ctx } = await requireShopSession();
+  // Set by createShop's redirect: the note shows only for the shop just created, now active.
+  const created = (await searchParams).creado === ctx.shopId;
   const shop = await withShop(ctx, (db) =>
     db.shop.findUniqueOrThrow({
       where: { id: ctx.shopId },
@@ -33,7 +35,7 @@ export default async function Page() {
   );
   return (
     <>
-      <CreatedNote shopName={shop.name} />
+      {created && <CreatedNote shopName={shop.name} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <section aria-labelledby="board-title">
           <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">

@@ -10,6 +10,16 @@ const SAMPLE = join("src", "lib", "sample.ts");
 const PLATE =
   /(?<![A-Za-zÑñ0-9])(?!OT-)((?:[A-ZÑ]{2,3}|MOT)[ -]?\d{3,6})(?![0-9])/g;
 
+// All-digit plates exist too (123456); they are found where a value is named as a plate.
+const NUMERIC_PLATE = /plate\w*["']?\s*[:=]\s*\{?\s*["'`](\d{3,6})["'`]/gi;
+
+function plates(text: string) {
+  return [
+    ...[...text.matchAll(PLATE)].map((m) => m[1]),
+    ...[...text.matchAll(NUMERIC_PLATE)].map((m) => m[1]),
+  ].filter((p) => !p.includes("Ñ"));
+}
+
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -23,13 +33,18 @@ describe("plates", () => {
   it("no real-looking plate (without Ñ) outside the sample-data module", () => {
     const found = files("src")
       .filter((f) => f !== SAMPLE)
-      .flatMap((f) =>
-        [...readFileSync(f, "utf8").matchAll(PLATE)]
-          .map((m) => m[1])
-          .filter((p) => !p.includes("Ñ"))
-          .map((p) => `${f}: ${p}`),
-      );
+      .flatMap((f) => plates(readFileSync(f, "utf8")).map((p) => `${f}: ${p}`));
     expect(found).toEqual([]);
+  });
+
+  it("catches letter and all-digit plates, and leaves other numbers alone", () => {
+    expect(plates('plate: "BMR 418"')).toEqual(["BMR 418"]);
+    expect(plates('plate: "123456"')).toEqual(["123456"]);
+    expect(plates('<PlateBadge plate="804512" />')).toEqual(["804512"]);
+    expect(plates('plate: "BÑT-482"')).toEqual([]);
+    expect(plates("const port = 3200; maxAge: 180, code: '482913'")).toEqual(
+      [],
+    );
   });
 
   it("every sample plate carries Ñ", () => {

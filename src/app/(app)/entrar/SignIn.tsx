@@ -48,7 +48,11 @@ export function SignIn({
       (code.for.step === "email" || state.notice !== undefined);
     setCode({
       for: state,
-      digits: state.step === "code" && state.error ? "" : code.digits,
+      // Kept only while staying on the code step (a resend); a wrong code or another email clears them.
+      digits:
+        state.step === "code" && code.for.step === "code" && !state.error
+          ? code.digits
+          : "",
       sends: code.sends + (sent ? 1 : 0),
     });
   }

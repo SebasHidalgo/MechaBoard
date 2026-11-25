@@ -300,9 +300,12 @@
     animation: key-sway 1.9s var(--ease-standard) both;
     animation-delay: calc(var(--i, 0) * 130ms);
   }
-  .key-hang:hover .key-nudge,
-  .key-hang:focus-visible .key-nudge {
-    animation: key-nudge 0.9s var(--ease-standard);
+  /* Only a real pointer swings a key: iOS applies :hover on a tap, and a tap that starts an
+     animation under the finger can lose its click. Touch gets an instant colour change instead. */
+  @media (hover: hover) and (pointer: fine) {
+    .key-hang:hover .key-nudge {
+      animation: key-nudge 0.9s var(--ease-standard);
+    }
   }
   .key-nudge {
     transform-origin: 50% 0;

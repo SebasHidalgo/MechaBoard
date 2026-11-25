@@ -48,6 +48,8 @@ export default defineConfig({
       DATABASE_URL: stack.DATABASE_URL,
       DIRECT_URL: stack.DIRECT_URL,
     },
+    // The server's step lines (shop_choice.*, shop_context.*) show in the run and in CI logs.
+    stdout: "pipe",
     reuseExistingServer: false,
     timeout: 300_000,
   },

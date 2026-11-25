@@ -4,6 +4,8 @@ import { brand } from "@/lib/brand";
 import { board } from "@/lib/sample";
 import type { OrderState } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
+import { ChooserKeys } from "./ChooserKeys";
+import { KeySvg, Peg } from "./parts";
 
 // The shop's key board ("tablero de llaves"): every car's key hangs on a numbered hook with its
 // tag. One scene for the whole sign-in journey; what hangs on it tells where the person is.
@@ -126,36 +128,7 @@ function Board({ scene }: { scene: Scene }) {
   if (scene.step === "elegir")
     return (
       <Pegboard label="Sus talleres" scroll>
-        {scene.shops.map((s, i) => (
-          <li key={s.shopId} className="flex shrink-0 flex-col items-center">
-            <Peg n={i + 1} />
-            <form action="/auth/taller" method="post" className="w-full">
-              <input type="hidden" name="shopId" value={s.shopId} />
-              <button
-                type="submit"
-                className="key-hang group flex w-full cursor-pointer flex-col items-center focus-visible:outline-none"
-              >
-                <span
-                  className="key-swing flex w-full flex-col items-center"
-                  style={{ "--i": i } as React.CSSProperties}
-                >
-                  <span className="key-nudge flex w-full flex-col items-center">
-                    <KeySvg />
-                    <span className="mt-[-4px] flex min-h-tap w-full flex-col gap-1 rounded-chip border-3 border-border-strong bg-surface-raised px-2.5 pt-3 pb-2.5 text-left text-ink transition-colors duration-(--duration-fast) ease-standard group-hover:bg-surface-sunken group-focus-visible:bg-accent group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-focus">
-                      <span className="line-clamp-2 font-display text-app-title leading-tight font-black font-stretch-88%">
-                        <span className="sr-only">Entrar a </span>
-                        {s.shopName}
-                      </span>
-                      <span className="text-app-label font-semibold text-ink-muted group-hover:text-ink">
-                        {s.roleLabel}
-                      </span>
-                    </span>
-                  </span>
-                </span>
-              </button>
-            </form>
-          </li>
-        ))}
+        <ChooserKeys shops={scene.shops} />
       </Pegboard>
     );
 
@@ -240,17 +213,6 @@ function Pegboard({
   );
 }
 
-function Peg({ n }: { n: number }) {
-  return (
-    <span aria-hidden="true" className="flex flex-col items-center">
-      <span className="display-plate numeric text-app-meta leading-none text-ink-muted">
-        {String(n).padStart(2, "0")}
-      </span>
-      <span className="mt-1 h-1.5 w-5 rounded-full bg-ink" />
-    </span>
-  );
-}
-
 function Hook({
   n,
   children,
@@ -284,38 +246,6 @@ function Hook({
 }
 
 // A car key on its ring: ring, bow with its hole, a cut blade.
-function KeySvg() {
-  return (
-    <svg
-      viewBox="0 0 40 84"
-      aria-hidden="true"
-      className="-mt-0.5 h-12 w-6 shrink-0 text-ink lg:h-20 lg:w-10"
-    >
-      <circle
-        cx="20"
-        cy="9"
-        r="7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-      />
-      <rect x="6" y="18" width="28" height="24" rx="7" fill="currentColor" />
-      <rect
-        x="12"
-        y="25"
-        width="16"
-        height="4"
-        rx="2"
-        className="fill-surface-sunken"
-      />
-      <circle cx="20" cy="35" r="2" className="fill-surface-sunken" />
-      <path
-        d="M16 42h8v28l-4 6-4-6v-4h4v-4h-4v-4h5v-4h-5z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
 
 function TagShell({
   children,

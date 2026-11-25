@@ -117,7 +117,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 3. **Settings → Functions → Function Region:** next to the database. `us-west-2` (Oregon) → `pdx1`; a project in East US (`us-east-1`) → `iad1`. Hobby allows a single function region.
 4. **Settings → Deployment Protection → Vercel Authentication → All Deployments**, before any production deploy that works. Hobby includes this scope. "Standard Protection" leaves production domains public, so it is not enough. Password Protection is a Pro add-on and is not needed. Do not add a custom domain until the site goes public. Then **Deployments → ⋯ → Redeploy**.
-5. The production URL is `https://llave-three.vercel.app` (**Settings → Domains**). If it changes, update `site_url`, the allow-list (§6), the Google origin and authorized domain (§3) and `url` in `src/lib/brand.ts`.
+5. The production URL is `https://llave-three.vercel.app` (**Settings → Domains**). If it changes, update `site_url` and the allow-list in `supabase/auth/config.json`, then run `pnpm auth:sync --apply` (§6); update the Google origin and authorized domain (§3) and `url` in `src/lib/brand.ts`, then redeploy.
 
 ## 8. Checklist
 

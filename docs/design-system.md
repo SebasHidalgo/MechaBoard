@@ -196,6 +196,8 @@ Icons: **Lucide** (`lucide-react`) only, `strokeWidth` 2.5 at 16–20 px, `aria-
 - Every text pair from the table above; new pairs get added to `CONTRAST_PAIRS` in `src/lib/contrast.ts` (the test checks them).
 - Focus: 3 px solid `focus` outline, 2–3 px offset, on every interactive element; `focus-inverse` on ink.
 - Targets ≥ 44 × 44 px (`min-h-tap`, `size-tap`); checkbox hit areas extend with an inset pseudo-element.
+- **Nothing that receives taps ever moves.** A tappable element is a static box (never transformed or animated) that covers everything it shows; what moves inside it is decorative and has `pointer-events: none` (the chooser keys swing inside a still button).
+- **Hover only for real pointers.** Every hover effect sits under `@media (hover: hover) and (pointer: fine)`: Tailwind's `hover:` does this; custom CSS must wrap its `:hover` (`tests/unit/hover.test.ts` fails otherwise). iOS applies `:hover` on a tap, and a tap whose hover moves or changes things can lose its click. Touch gets instant pressed feedback instead (`active:` colour or shadow, never movement).
 - State never by colour alone: chips carry icon and word; late cards say "Atrasado".
 - Inputs: visible label, `aria-invalid` + `aria-describedby` error text, `inputMode` for numbers.
 - `lang="es-CR"`, usted, plain words. Decorative layers `aria-hidden`.

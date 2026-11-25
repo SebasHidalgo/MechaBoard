@@ -165,8 +165,10 @@ export async function createShop(
       errors: Object.fromEntries([...bad].map((k) => [k, SHOP_ERRORS[k]])),
     };
   }
+  let created: string;
   try {
     const shop = await createShopWithOwner(user.id, parsed.data);
+    created = shop.id;
     (await cookies()).set(SHOP_COOKIE, shop.id, shopCookie(await headers()));
   } catch (e) {
     if (!(e instanceof ShopLimitError)) throw e;
@@ -177,7 +179,8 @@ export async function createShop(
       },
     };
   }
-  redirect("/app");
+  // /app confirms this shop once, only after the server created it.
+  redirect(`/app?creado=${created}`);
 }
 
 export async function signOut() {

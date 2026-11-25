@@ -7,7 +7,10 @@ import { ensureProfile, profileExists } from "@/server/db/identity";
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
-  const fail = NextResponse.redirect(new URL("/entrar?error=google", url));
+  // Relative Location: NextRequest renames 127.0.0.1 to localhost, where the cookies don't exist.
+  const to = (path: string) =>
+    new NextResponse(null, { status: 307, headers: { Location: path } });
+  const fail = to("/entrar?error=google");
   if (!code) return fail;
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
@@ -17,10 +20,10 @@ export async function GET(request: NextRequest) {
   // Google gives the name; the profile is created on the first sign-in.
   if (user.name && !(await profileExists(user.id)))
     await ensureProfile(user.id, user.name);
-  const to = await destinationAfterSignIn(
+  const path = await destinationAfterSignIn(
     user,
     url.searchParams.get("next") ?? undefined,
   );
   // A path from destinationAfterSignIn is always same-origin.
-  return NextResponse.redirect(new URL(to, url));
+  return to(path);
 }

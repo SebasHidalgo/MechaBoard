@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
 // A person with two shops, on a phone reaching the app through the network address (not
@@ -38,6 +38,13 @@ async function signUp(page: Page, email: string) {
   await page.locator('input[name="name"]').fill("Ñandú Teléfono");
   await page.getByRole("button", { name: "Seguir" }).click();
   await expect(page).toHaveURL(/\/crear-taller$/);
+}
+
+// A real touch at the middle of the key, as on a phone (not a mouse click).
+async function tapCenter(page: Page, target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("The key is not on screen");
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
 // Two shops owned by the signed-up person, straight in the stack's database.
@@ -105,4 +112,26 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   });
   expect(proxied.headers().location).toBe("/app");
   expect(proxied.headers()["set-cookie"]).toMatch(/llave_shop=.*Secure/i);
+});
+
+test("the chooser works with JavaScript off", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const email = `nandu+${Date.now()}nojs@llave.test`;
+  await signUp(page, email);
+  await twoShops(email);
+  const plain = await browser.newContext({
+    baseURL,
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  const p = await plain.newPage();
+  await p.goto("/elegir-taller");
+  await p.getByRole("button", { name: /Taller Ñ Uno/ }).click();
+  await expect(p).toHaveURL(/\/app$/);
+  await expect(p.getByText("Taller Ñ Uno").first()).toBeVisible();
+  await plain.close();
 });
