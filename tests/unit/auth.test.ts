@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { chooseActiveShop, safeNext } from "@/server/auth/rules";
+
+describe("safeNext: only same-origin paths after sign-in", () => {
+  it.each([
+    ["/app", "/app"],
+    ["/app/ordenes?x=1#y", "/app/ordenes?x=1#y"],
+    ["/crear-taller", "/crear-taller"],
+  ])("keeps %s", (input, out) => expect(safeNext(input)).toBe(out));
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "app",
+    "//evil.example",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "https://evil.example/app",
+    "javascript:alert(1)",
+    "/%2F%2Fevil.example",
+    "/\t/evil.example",
+    " /app",
+    "/entrar",
+    "/auth/callback?next=//evil.example",
+  ])("rejects %j, falling back to /app", (input) =>
+    expect(safeNext(input)).toBe("/app"),
+  );
+});
+
+const m = (shopId: string, role = "owner" as const) => ({
+  shopId,
+  shopName: `Taller ${shopId}`,
+  role,
+});
+
+describe("chooseActiveShop", () => {
+  it("no membership: no shop", () => {
+    expect(chooseActiveShop([], "a")).toBeNull();
+  });
+  it("one membership: that shop, whatever the cookie says", () => {
+    expect(chooseActiveShop([m("a")], undefined)?.shopId).toBe("a");
+    expect(chooseActiveShop([m("a")], "b")?.shopId).toBe("a");
+  });
+  it("several: the cookie's shop, if the person is still a member", () => {
+    expect(chooseActiveShop([m("a"), m("b")], "b")?.shopId).toBe("b");
+  });
+  it("several and no valid cookie: none, so the person chooses", () => {
+    expect(chooseActiveShop([m("a"), m("b")], undefined)).toBeNull();
+    expect(chooseActiveShop([m("a"), m("b")], "z")).toBeNull();
+  });
+});

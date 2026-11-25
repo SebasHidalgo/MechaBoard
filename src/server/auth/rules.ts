@@ -1,0 +1,49 @@
+import type { Role } from "@/server/db";
+
+// Pure rules for sign-in: unit-tested, no I/O.
+
+const FALLBACK = "/app";
+// Never back into the sign-in flow itself.
+const LOOPS = /^\/(entrar|auth)(\/|\?|#|$)/;
+
+// Where to go after sign-in: only a path on this origin, anything else falls back to /app.
+export function safeNext(next: string | null | undefined): string {
+  if (typeof next !== "string" || !next.startsWith("/")) return FALLBACK;
+  // Control characters, whitespace and backslashes let browsers read "/\x" or "/\t/" as "//x".
+  if (/[\u0000- \\\u007f]/.test(next)) return FALLBACK;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(next);
+  } catch {
+    return FALLBACK;
+  }
+  if (next.startsWith("//") || decoded.startsWith("//") || /\\/.test(decoded))
+    return FALLBACK;
+  const base = "http://same.origin";
+  const url = new URL(next, base);
+  if (url.origin !== base) return FALLBACK;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  return LOOPS.test(path) ? FALLBACK : path;
+}
+
+export type MembershipSummary = {
+  shopId: string;
+  shopName: string;
+  role: Role;
+};
+
+// The active shop: the only one, or the remembered one if the person still belongs to it.
+export function chooseActiveShop(
+  memberships: MembershipSummary[],
+  remembered: string | undefined,
+): MembershipSummary | null {
+  if (memberships.length === 1) return memberships[0];
+  return memberships.find((m) => m.shopId === remembered) ?? null;
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: "Dueño",
+  admin: "Administrador",
+  reception: "Recepción",
+  mechanic: "Mecánico",
+};

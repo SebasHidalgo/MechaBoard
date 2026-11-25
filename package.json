@@ -26,6 +26,7 @@
     "db:seed": "node --env-file-if-exists=.env.local tools/db/seed.mjs",
     "db:test": "node tools/db/test-db.mjs && vitest run --config vitest.db.config.mts",
     "auth:sync": "node tools/auth/sync.mjs",
+    "auth:e2e": "node tools/auth/local-stack.mjs && playwright test -c playwright.auth.config.ts",
     "brake:build": "node --env-file=.env.local tools/blender/brake/blender.mjs",
     "brake:optimize": "node tools/blender/brake/optimize.mjs"
   },
@@ -34,6 +35,8 @@
     "@prisma/client": "7.10.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "gsap": "^3.15.1",

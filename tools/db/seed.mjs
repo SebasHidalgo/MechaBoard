@@ -14,9 +14,10 @@ await c.connect();
 await c.query("BEGIN");
 for (const s of seed.shops)
   await c.query(
-    `INSERT INTO shops (id, name) VALUES ($1, $2)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
-    [s.id, s.name],
+    `INSERT INTO shops (id, name, canton, phone) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, canton = EXCLUDED.canton,
+       phone = EXCLUDED.phone, updated_at = now()`,
+    [s.id, s.name, s.canton, s.phone],
   );
 for (const p of seed.profiles)
   await c.query(
