@@ -173,6 +173,40 @@ describe("getting a context", () => {
     await expect(raw.membership.findMany()).rejects.toThrow(TenantError);
   });
 
+  it("the system client cannot reach shop data through nested relations", async () => {
+    const nested = [
+      () =>
+        systemDb.profile.findMany({
+          include: { memberships: { include: { shop: true } } },
+        }),
+      () =>
+        systemDb.profile.findMany({
+          where: { memberships: { some: { shopId: B } } },
+        }),
+      () =>
+        systemDb.profile.findUnique({
+          where: { id: ownerA },
+          select: { name: true, memberships: true },
+        }),
+      () =>
+        systemDb.profile.update({
+          where: { id: outsider },
+          data: { memberships: { create: { shopId: B, role: "owner" } } },
+        }),
+    ];
+    for (const q of nested) await expect(q()).rejects.toThrow(TenantError);
+    // Not even from inside a shop context: the system client runs without RLS.
+    await expect(
+      withShop(ctxA, () =>
+        systemDb.profile.findMany({ include: { memberships: true } }),
+      ),
+    ).rejects.toThrow(TenantError);
+    // Plain profile reads stay possible.
+    expect(
+      (await systemDb.profile.findUnique({ where: { id: ownerA } }))?.name,
+    ).toBe(seed.profiles[0].name);
+  });
+
   it("a profile with no membership cannot get a context", async () => {
     let ran = false;
     await expect(

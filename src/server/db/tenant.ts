@@ -95,7 +95,24 @@ function scope(
   }
 }
 
-const guard = Prisma.defineExtension({
+// Relations from other models into shop-scoped ones; tests/unit/tenant-relations.test.ts keeps it
+// in step with the schema. Extensions never see nested operations, so these are refused by name.
+export const TENANT_RELATIONS: Record<string, readonly string[]> = {
+  Profile: ["memberships"],
+};
+
+function touchesTenant(model: string, args: unknown): boolean {
+  const names = TENANT_RELATIONS[model];
+  if (!names) return false;
+  const walk = (v: unknown): boolean =>
+    !!v &&
+    typeof v === "object" &&
+    Object.entries(v).some(([k, inner]) => names.includes(k) || walk(inner));
+  return walk(args);
+}
+
+// Inside withShop: every shop-scoped query gets the shop injected; none runs without a context.
+const tenantGuard = Prisma.defineExtension({
   name: "tenant-guard",
   query: {
     $allModels: {
@@ -112,15 +129,34 @@ const guard = Prisma.defineExtension({
   },
 });
 
-const g = globalThis as unknown as { guarded?: ReturnType<typeof makeGuarded> };
-const makeGuarded = () => baseClient().$extends(guard);
-const guarded = () => (g.guarded ??= makeGuarded());
+// The system client runs as the owner (no RLS), so it never reaches shop data, with or without a
+// context: not the shop-scoped models, and not their relations nested in any other query.
+const systemGuard = Prisma.defineExtension({
+  name: "system-guard",
+  query: {
+    $allModels: {
+      async $allOperations({ model, operation, args, query }) {
+        if (model in SHOP_COLUMN || touchesTenant(model, args))
+          throw new TenantError(
+            `${model}.${operation} touches shop data: use withShop`,
+          );
+        return query(args);
+      },
+    },
+  },
+});
 
-// The client for everything that is not shop data (pilot requests, and sign-in lookups in F1-B).
-// Shop-scoped models are not on its type, and refused at runtime without a context.
+// Not cached on globalThis: after a dev reload the guards must read this module's store.
+let tenantClient: ReturnType<typeof makeTenant> | undefined;
+let systemClient: ReturnType<typeof makeSystem> | undefined;
+const makeTenant = () => baseClient().$extends(tenantGuard);
+const makeSystem = () => baseClient().$extends(systemGuard);
+const guarded = () => (tenantClient ??= makeTenant());
+
+// The client for everything that is not shop data (pilot requests, profiles without their shops).
 export type SystemDb = Omit<PrismaClient, "shop" | "membership">;
 export const systemDb = new Proxy({} as SystemDb, {
-  get: (_, key) => Reflect.get(guarded(), key),
+  get: (_, key) => Reflect.get((systemClient ??= makeSystem()), key),
 });
 
 // The only way to shop data: validates the context, checks it against the membership, then runs fn in

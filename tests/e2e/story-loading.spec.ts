@@ -154,6 +154,17 @@ test.describe("GPU verdict per device", () => {
   test("reduced motion turned off mid-visit probes before the 3D can start", async ({
     page,
   }) => {
+    // The verdict as it stood when the first 3D asset was requested (three's loaders use fetch).
+    await page.addInitScript(() => {
+      const w = window as unknown as { __verdictAtFirst3d?: string };
+      const fetch0 = window.fetch;
+      window.fetch = (input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (/\.(glb|hdr)(\?|$)/.test(url) && !("__verdictAtFirst3d" in w))
+          w.__verdictAtFirst3d = localStorage.getItem("llave.gl") ?? "none";
+        return fetch0(input, init);
+      };
+    });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
@@ -164,6 +175,14 @@ test.describe("GPU verdict per device", () => {
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
       .toMatch(/^(ok|weak)$/);
+    await page.waitForLoadState("networkidle");
+    // If the 3D started at all, the probe had already decided.
+    const atFirst = await page.evaluate(
+      () =>
+        (window as unknown as { __verdictAtFirst3d?: string })
+          .__verdictAtFirst3d,
+    );
+    expect(atFirst === undefined || /^(ok|weak)$/.test(atFirst)).toBe(true);
   });
 
   test("a first visit probes after paint and stores the verdict", async ({

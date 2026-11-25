@@ -26,7 +26,22 @@ One shared database. Every row a shop owns carries `shop_id`. Isolation holds in
 
 `owner`, `admin`, `reception`, `mechanic` (UI: dueño, administrador, recepción, mecánico). What each can do lives in one map, `src/server/db/permissions.ts`, which the server checks before every action.
 
-## Not yet
+Rules decided by Guillermo (implemented in F1-C; until then `admin` can still change any role):
 
-- Shops and profiles are created outside a tenant context, at onboarding (F1-B, with Supabase Auth).
-- Today `admin` can manage members, including granting the `owner` role. Who may grant or remove `owner` is a product decision still open.
+- Owners manage everyone.
+- Admins manage only reception and mechanics.
+- Nobody raises their own role.
+- A shop always keeps at least one owner.
+- An owner hands the shop over by naming another owner, then stepping down.
+
+## The platform operator
+
+Guillermo, who runs Llave, is not a shop role and has no "see everything" shortcut.
+
+- A later panel (F6) shows platform data and usage counts, not shop data.
+- A shop's data is reachable only through support access the shop's owner grants: limited in time and logged.
+- The operator's account requires two-factor authentication.
+
+## Outside a shop context
+
+Sign-in and onboarding run before any shop context exists. They use the narrow functions in `src/server/db/identity.ts` (a person's own memberships, creating a profile, creating a shop with its owner), never `systemDb` relations into shop data.

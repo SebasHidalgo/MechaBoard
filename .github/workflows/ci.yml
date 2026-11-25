@@ -52,7 +52,10 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # The superuser only creates roles and the database; setup and tests run as a mirror of
+      # Supabase's non-superuser postgres role, so superuser-only SQL fails here, not on Supabase.
+      TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/llave_test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

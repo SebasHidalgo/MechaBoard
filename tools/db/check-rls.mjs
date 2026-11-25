@@ -26,9 +26,20 @@ const leaks = await client.query(
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   CROSS JOIN pg_roles r
-  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
     AND r.rolname = ANY($1)
-    AND has_table_privilege(r.oid, c.oid, $2)
+    AND (
+      has_table_privilege(r.oid, c.oid, $2)
+      -- A column grant (e.g. SELECT(name)) is invisible to has_table_privilege.
+      OR has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+    )
+  UNION ALL
+  SELECT r.rolname, 'sequence ' || c.relname
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN pg_roles r
+  WHERE n.nspname = 'public' AND c.relkind = 'S' AND r.rolname = ANY($1)
+    AND has_sequence_privilege(r.oid, c.oid, 'USAGE,SELECT,UPDATE')
   UNION ALL
   SELECT r.rolname, 'function ' || p.proname
   FROM pg_proc p

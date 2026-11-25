@@ -20,8 +20,14 @@ export async function goToProgress(page, p) {
     ([sel]) => {
       const el = document.querySelector(sel);
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const actual =
-        (window.scrollY - top) / (el.offsetHeight - window.innerHeight);
+      // The story clamps its progress to [0, 1]; so must the expectation, or endpoints never match.
+      const actual = Math.min(
+        1,
+        Math.max(
+          0,
+          (window.scrollY - top) / (el.offsetHeight - window.innerHeight),
+        ),
+      );
       const v = el.style.getPropertyValue("--story-p");
       const scene = document.querySelector("[data-brake-scene]");
       return (

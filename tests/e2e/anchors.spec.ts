@@ -94,13 +94,17 @@ const scrollStopped = (page: Page) =>
   page.evaluate(
     () =>
       new Promise<void>((done) => {
+        // Time, not frames: at 120 Hz, 12 frames would be only 100 ms.
         let last = scrollY;
-        let still = 0;
         const start = performance.now();
+        let changedAt = start;
         const tick = () => {
-          still = scrollY === last ? still + 1 : 0;
-          last = scrollY;
-          if (still >= 12 || performance.now() - start > 3000) done();
+          const now = performance.now();
+          if (scrollY !== last) {
+            last = scrollY;
+            changedAt = now;
+          }
+          if (now - changedAt >= 200 || now - start > 3000) done();
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);

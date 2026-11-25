@@ -12,6 +12,8 @@ reviews:
     enabled: true
     # Each phase opens a draft PR on its first push; every push must be reviewed.
     drafts: true
+    # Never pause after N reviewed commits.
+    auto_pause_after_reviewed_commits: 0
   finishing_touches:
     docstrings:
       enabled: false
