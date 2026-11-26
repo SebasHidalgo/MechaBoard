@@ -7,14 +7,9 @@ import { requireShopSession } from "@/server/auth/session";
 import { withShop } from "@/server/db";
 import { ROLES, can } from "@/server/db/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
+import { BackToSettings } from "../BackToSettings";
 import { HistoryList } from "./history";
-import {
-  HandOver,
-  InvitationRow,
-  InvitePanel,
-  LeaveShop,
-  MemberRow,
-} from "./Team";
+import { InvitationRow, InvitePanel, MemberRow } from "./Team";
 
 export const metadata: Metadata = {
   title: "Equipo",
@@ -33,9 +28,7 @@ const label = roleLabel;
 export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();
-  // Everyone may leave; the rest of the page is for owners and admins.
-  if (!can(ctx.role, { action: "viewTeam" }))
-    return <Refused shopId={ctx.shopId} />;
+  if (!can(ctx.role, { action: "viewTeam" })) return <Refused />;
   const team = await listTeam(ctx);
   const me = team.me;
   const [shop, events] = await Promise.all([
@@ -52,12 +45,12 @@ export default async function Page() {
   const inviteOptions = ROLES.filter((r) =>
     can(me.role, { action: "invite", role: r }),
   ).map((r) => ({ value: r, label: label(r) }));
-  const others = team.members.filter((m) => m.profileId !== me.profileId);
 
   return (
     <div className="grid gap-8">
       <header>
-        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
+        <BackToSettings />
+        <p className="mt-4 text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
           {shop.name}
         </p>
         <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
@@ -166,49 +159,6 @@ export default async function Page() {
         )}
       </section>
 
-      {me.role === "owner" && (
-        <section
-          aria-labelledby="handover-title"
-          className="grid gap-3 rounded-panel border-3 border-border-strong bg-surface-raised p-4"
-        >
-          <h2
-            id="handover-title"
-            className="font-display text-app-title font-black font-stretch-88%"
-          >
-            Traspasar el taller
-          </h2>
-          <p className="text-app-label text-ink-muted">
-            Otra persona pasa a ser dueña y usted se queda con un rol menor.
-          </p>
-          <HandOver
-            members={others.map((m) => ({
-              membershipId: m.id,
-              name: m.name,
-            }))}
-            stayOptions={ROLES.filter((r) =>
-              can(me.role, {
-                action: "handOver",
-                target: "mechanic",
-                stayAs: r,
-              }),
-            ).map((r) => ({ value: r, label: label(r) }))}
-          />
-        </section>
-      )}
-
-      <section aria-labelledby="leave-title" className="grid gap-3">
-        <h2
-          id="leave-title"
-          className="font-display text-app-title font-black font-stretch-88%"
-        >
-          Salir
-        </h2>
-        <LeaveShop
-          lastOwner={me.role === "owner" && team.owners === 1}
-          shopId={ctx.shopId}
-        />
-      </section>
-
       {events && (
         <section aria-labelledby="history-title" className="grid gap-3">
           <h2
@@ -220,7 +170,9 @@ export default async function Page() {
           <HistoryList events={events.events} />
           {events.hasOlder && (
             <Button asChild variant="outline" className="justify-self-start">
-              <Link href="/app/equipo/historial">Ver todo el historial</Link>
+              <Link href="/app/ajustes/equipo/historial">
+                Ver todo el historial
+              </Link>
             </Button>
           )}
         </section>
@@ -229,34 +181,23 @@ export default async function Page() {
   );
 }
 
-// Reception and mechanics: no team, but the way out of the shop is theirs too.
-function Refused({ shopId }: { shopId: string }) {
+// Reception and mechanics: no team. Leaving the shop is in Ajustes, for every role.
+function Refused() {
   return (
-    <div className="mx-auto grid max-w-md gap-8">
-      <div className="grid gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-          Sin acceso
-        </p>
-        <h1 className="font-display text-app-hero font-black font-stretch-88%">
-          Esta sección es del dueño y de la administración
-        </h1>
-        <p className="text-ink-muted">
-          Su rol en este taller no incluye manejar al equipo. Si cree que es un
-          error, pídale al dueño que revise su rol.
-        </p>
-        <Button asChild size="lg">
-          <Link href="/app">Volver al inicio</Link>
-        </Button>
-      </div>
-      <section aria-labelledby="leave-title" className="grid gap-3">
-        <h2
-          id="leave-title"
-          className="font-display text-app-title font-black font-stretch-88%"
-        >
-          Salir
-        </h2>
-        <LeaveShop lastOwner={false} shopId={shopId} />
-      </section>
+    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
+      <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
+        Sin acceso
+      </p>
+      <h1 className="font-display text-app-hero font-black font-stretch-88%">
+        Esta sección es del dueño y de la administración
+      </h1>
+      <p className="text-ink-muted">
+        Su rol en este taller no incluye manejar al equipo. Si cree que es un
+        error, pídale al dueño que revise su rol.
+      </p>
+      <Button asChild size="lg">
+        <Link href="/app/ajustes">Volver a Ajustes</Link>
+      </Button>
     </div>
   );
 }

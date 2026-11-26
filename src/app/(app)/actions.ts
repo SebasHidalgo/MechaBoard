@@ -11,6 +11,7 @@ import {
 } from "@/server/auth/session";
 import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
+import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
 import {
   ShopLimitError,
   createShopWithOwner,
@@ -144,11 +145,7 @@ export type ShopState = {
   values?: Record<ShopField, string>;
 };
 
-const SHOP_ERRORS: Partial<Record<ShopField, string>> = {
-  name: "Escriba el nombre del taller.",
-  canton: "Elija la provincia y el cantón del taller.",
-  phone: "Escriba los 8 dígitos del teléfono del taller.",
-};
+const SHOP_ERRORS: Partial<Record<ShopField, string>> = SHOP_FIELD_ERRORS;
 
 export async function createShop(
   _prev: ShopState,

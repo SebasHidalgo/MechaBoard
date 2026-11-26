@@ -50,3 +50,10 @@ export function describeInvitation(reason: InvitationError["reason"]) {
       return "Esta invitación es para otra dirección de correo. Entre con la cuenta que recibió el correo.";
   }
 }
+
+// A field of the shop's details that did not pass, when creating the shop or editing it.
+export const SHOP_FIELD_ERRORS = {
+  name: "Escriba el nombre del taller.",
+  canton: "Elija la provincia y el cantón del taller.",
+  phone: "Escriba los 8 dígitos del teléfono del taller.",
+} as const;

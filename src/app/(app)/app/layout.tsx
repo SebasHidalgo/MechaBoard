@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { MAX_OWNED_SHOPS, roleLabel } from "@/server/auth/rules";
 import { requireShopSession } from "@/server/auth/session";
-import { can } from "@/server/db/permissions";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
 
@@ -9,7 +8,7 @@ import { ShellNav, type NavItem } from "./ShellNav";
 export const instant = false;
 
 // The shell around every screen of the app: header with the shop and the person, sections nav.
-// The nav shows a section only to roles the map allows; each page refuses the rest on its own.
+// Every role has Ajustes; inside, each section is shown by permission and checked on the server.
 export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   await connection();
   const s = await requireShopSession();
@@ -21,9 +20,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   const owned = s.memberships.filter((m) => m.role === "owner").length;
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home" },
-    ...(can(s.ctx.role, { action: "viewTeam" })
-      ? [{ href: "/app/equipo", label: "Equipo", icon: "team" } as const]
-      : []),
+    { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
   ];
   return (
     <div className="flex min-h-svh flex-col">

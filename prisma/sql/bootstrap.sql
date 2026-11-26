@@ -308,6 +308,30 @@ CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invit
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 
+-- The shop's details: only owners and admins edit them inside the app, and every change is in the
+-- trail with the fields it touched (name, canton, phone).
+CREATE OR REPLACE FUNCTION app.shops_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  changed text := concat_ws(',',
+    CASE WHEN OLD.name IS DISTINCT FROM NEW.name THEN 'name' END,
+    CASE WHEN OLD.canton IS DISTINCT FROM NEW.canton THEN 'canton' END,
+    CASE WHEN OLD.phone IS DISTINCT FROM NEW.phone THEN 'phone' END);
+BEGIN
+  IF changed = '' THEN RETURN NULL; END IF;
+  IF app.shop_id() IS NOT NULL AND app.actor_role() IS DISTINCT FROM 'owner'
+     AND app.actor_role() IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION 'shop_edit_not_allowed: only owners and admins edit the shop';
+  END IF;
+  INSERT INTO public.membership_events (shop_id, actor_id, action, detail)
+  VALUES (NEW.id, app.profile_id(), 'shop.updated', changed);
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER shops_guard AFTER UPDATE ON public.shops
+  FOR EACH ROW EXECUTE FUNCTION app.shops_guard();
+
 -- Only owners read the trail; the policy asks the database for the acting member's role.
 DROP POLICY IF EXISTS membership_events_owner ON public.membership_events;
 CREATE POLICY membership_events_owner ON public.membership_events

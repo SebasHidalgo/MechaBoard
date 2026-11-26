@@ -23,7 +23,7 @@ const cursor = (v: string | string[] | undefined) => {
 // Owners only: the page refuses the rest, and the module checks again.
 export default async function Page({
   searchParams,
-}: PageProps<"/app/equipo/historial">) {
+}: PageProps<"/app/ajustes/equipo/historial">) {
   await connection();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "readAudit" })) return <Refused />;
@@ -43,28 +43,28 @@ export default async function Page({
           Historial
         </h1>
         <p className="mt-2 text-ink-muted">
-          Cada cambio en el equipo y cada invitación, del más reciente al más
-          antiguo, de {PAGE} en {PAGE}.
+          Cada cambio en el equipo, cada invitación y cada cambio en los datos
+          del taller, del más reciente al más antiguo, de {PAGE} en {PAGE}.
         </p>
       </header>
       <HistoryList events={page.events} />
       <nav aria-label="Páginas del historial" className="flex flex-wrap gap-2">
         {page.hasNewer && newest !== undefined && (
           <Button asChild variant="outline">
-            <Link href={`/app/equipo/historial?recientes=${newest}`}>
+            <Link href={`/app/ajustes/equipo/historial?recientes=${newest}`}>
               Más recientes
             </Link>
           </Button>
         )}
         {page.hasOlder && oldest !== undefined && (
           <Button asChild variant="outline">
-            <Link href={`/app/equipo/historial?anteriores=${oldest}`}>
+            <Link href={`/app/ajustes/equipo/historial?anteriores=${oldest}`}>
               Anteriores
             </Link>
           </Button>
         )}
         <Button asChild variant="ghost" className="ml-auto">
-          <Link href="/app/equipo">Volver al equipo</Link>
+          <Link href="/app/ajustes/equipo">Volver al equipo</Link>
         </Button>
       </nav>
     </div>
@@ -84,7 +84,7 @@ function Refused() {
         Solo quien es dueño del taller puede leer quién cambió qué.
       </p>
       <Button asChild size="lg">
-        <Link href="/app/equipo">Volver al equipo</Link>
+        <Link href="/app/ajustes/equipo">Volver al equipo</Link>
       </Button>
     </div>
   );

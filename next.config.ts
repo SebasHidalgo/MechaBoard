@@ -10,6 +10,16 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
+  // The team page moved into Ajustes (F1-E4); old links and bookmarks follow it (308).
+  async redirects() {
+    return [
+      {
+        source: "/app/equipo/:rest*",
+        destination: "/app/ajustes/equipo/:rest*",
+        permanent: true,
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

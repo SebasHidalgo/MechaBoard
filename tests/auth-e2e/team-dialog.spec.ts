@@ -19,7 +19,7 @@ test("the team page's dialogs stay centred from the first frame", async ({
   await page.getByRole("button", { name: "Crear taller" }).click();
   await expect(page).toHaveURL(/\/app$/);
 
-  await page.goto("/app/equipo");
+  await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por correo" }).click();
   await page.getByLabel("Correo de la persona").fill(`c+${stamp}@llave.test`);
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");

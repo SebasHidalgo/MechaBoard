@@ -175,7 +175,8 @@ export function CreateShop({
   );
 }
 
-function Picker({
+// Also used by the shop's details in Ajustes.
+export function Picker({
   id,
   label,
   value,
@@ -224,7 +225,7 @@ function Picker({
   );
 }
 
-function FieldError({ id, text }: { id: string; text?: string }) {
+export function FieldError({ id, text }: { id: string; text?: string }) {
   if (!text) return null;
   return (
     <p id={id} className="text-app-label font-semibold text-danger">

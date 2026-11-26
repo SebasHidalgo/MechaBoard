@@ -1,14 +1,21 @@
 "use client";
 
-import { House, Users, type LucideIcon } from "lucide-react";
+import { House, Settings, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 // The app's sections, decided by the layout from the person's role. Icons by name: a server
 // component cannot hand over a component.
-export type NavItem = { href: string; label: string; icon: "home" | "team" };
-const ICONS: Record<NavItem["icon"], LucideIcon> = { home: House, team: Users };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: "home" | "settings";
+};
+const ICONS: Record<NavItem["icon"], LucideIcon> = {
+  home: House,
+  settings: Settings,
+};
 
 // Wide screens: a rail on the left. Phones: a bar at the thumb, once there are two sections to
 // move between (a single tab is not navigation).
@@ -17,7 +24,11 @@ export function ShellNav({ items }: { items: NavItem[] }) {
   const nav = items.map((item) => ({
     ...item,
     Icon: ICONS[item.icon],
-    current: path === item.href,
+    // A section stays current on its inner pages (Ajustes → Equipo); Inicio only on itself.
+    current:
+      item.href === "/app"
+        ? path === item.href
+        : path === item.href || path.startsWith(`${item.href}/`),
   }));
   return (
     <>

@@ -8,9 +8,11 @@ import {
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { CANTONS } from "../../src/lib/costa-rica";
 import { signIn, signUp } from "../support/auth";
 
-// The team: an owner invites by link, a second person accepts, roles change, people leave.
+// Ajustes and its team page: an owner invites by link and by email, a second person accepts, roles
+// change, the shop's details change, people leave.
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
 
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -40,6 +42,11 @@ function emailedLink(to: string) {
     throw new Error(`No invitation email to ${to} in the fake log`);
   return hit.link;
 }
+
+// The headings of the sections Ajustes shows this person, in order.
+const sections = (p: Page) =>
+  p.getByRole("main").getByRole("heading", { level: 2 }).allTextContents();
+const paraiso = CANTONS.find((c) => c.name === "Paraíso")!.code;
 
 // The members list, apart from the pending invitations and the history.
 const members = (p: Page) => p.getByRole("list", { name: "Personas" });
@@ -91,10 +98,38 @@ test.describe.serial("the team page", () => {
       )
     ).rows[0].id;
 
-    // The shell shows "Equipo" to an owner.
-    await owner.getByRole("link", { name: "Equipo" }).first().click();
-    await expect(owner).toHaveURL(/\/app\/equipo$/);
+    // The shell's "Ajustes" holds, for an owner: the details to edit, the team, and both
+    // delicate actions.
+    await owner.getByRole("link", { name: "Ajustes" }).first().click();
+    await expect(owner).toHaveURL(/\/app\/ajustes$/);
+    expect(await sections(owner)).toEqual([
+      "Datos del taller",
+      "Equipo",
+      "Zona delicada",
+    ]);
+    await expect(
+      owner.getByRole("button", { name: "Guardar cambios" }),
+    ).toBeVisible();
+    await expect(
+      owner.getByRole("heading", { name: "Traspasar el taller" }),
+    ).toBeVisible();
+    await expect(
+      owner.getByRole("button", { name: "Salir del taller" }),
+    ).toBeVisible();
+    await shot(owner, "ajustes-dueno");
+    await owner.getByRole("link", { name: /^Equipo/ }).click();
+    await expect(owner).toHaveURL(/\/app\/ajustes\/equipo$/);
     await expect(owner.getByRole("heading", { name: "Equipo" })).toBeVisible();
+    // The team page has no hand-over or leaving any more, and leads back to Ajustes.
+    await expect(
+      owner.getByRole("heading", { name: "Traspasar el taller" }),
+    ).toHaveCount(0);
+    await expect(
+      owner.getByRole("button", { name: "Salir del taller" }),
+    ).toHaveCount(0);
+    await expect(
+      owner.getByRole("main").getByRole("link", { name: "Ajustes" }),
+    ).toBeVisible();
     await shot(owner, "equipo");
     // The owner is listed with their role, and has no "remove" on themself.
     const me = members(owner)
@@ -182,7 +217,7 @@ test.describe.serial("the team page", () => {
       owner.getByText(/para otra dirección de correo/),
     ).toBeVisible();
     await expect(owner.getByRole("button", { name: "Aceptar" })).toHaveCount(0);
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
   });
 
   test("a second person accepts the link after signing in, and lands in the shop", async () => {
@@ -204,7 +239,10 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Taller Ñ Equipo" }),
     ).toBeVisible();
-    // A mechanic sees no "Equipo" in the shell.
+    // Every role has "Ajustes" in the shell; nobody has "Equipo" there any more.
+    await expect(
+      otherPage.getByRole("link", { name: "Ajustes" }).first(),
+    ).toBeVisible();
     await expect(otherPage.getByRole("link", { name: "Equipo" })).toHaveCount(
       0,
     );
@@ -236,7 +274,7 @@ test.describe.serial("the team page", () => {
         .filter((l) => l.includes(`"to":"${otherEmail}"`)).length;
     const refused = async () => {
       const [rows, sent] = [await invitations(), emails()];
-      await owner.goto("/app/equipo");
+      await owner.goto("/app/ajustes/equipo");
       await owner.getByRole("radio", { name: "Por correo" }).click();
       await owner
         .getByLabel("Correo de la persona")
@@ -262,7 +300,7 @@ test.describe.serial("the team page", () => {
   });
 
   test("the owner changes the new member's role, then removes them", async () => {
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
     const row = members(owner)
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
@@ -338,7 +376,7 @@ test.describe.serial("the team page", () => {
       "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'admin')",
       [shopId, await userId(otherEmail)],
     );
-    await otherPage.goto("/app/equipo");
+    await otherPage.goto("/app/ajustes/equipo");
     await expect(
       otherPage.getByRole("heading", { name: "Equipo" }),
     ).toBeVisible();
@@ -355,19 +393,35 @@ test.describe.serial("the team page", () => {
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
     await expect(self.getByRole("combobox")).toHaveCount(0);
-    // No hand-over and no history for an admin.
-    await expect(otherPage.getByText("Traspasar el taller")).toHaveCount(0);
+    // No history for an admin.
     await expect(
       otherPage.getByRole("heading", { name: "Historial" }),
     ).toHaveCount(0);
+    // In Ajustes: the details to edit, the team, and leaving; no hand-over.
+    await otherPage.goto("/app/ajustes");
+    expect(await sections(otherPage)).toEqual([
+      "Datos del taller",
+      "Equipo",
+      "Zona delicada",
+    ]);
+    await expect(
+      otherPage.getByRole("button", { name: "Guardar cambios" }),
+    ).toBeVisible();
+    await expect(
+      otherPage.getByRole("heading", { name: "Traspasar el taller" }),
+    ).toHaveCount(0);
+    await expect(
+      otherPage.getByRole("button", { name: "Salir del taller" }),
+    ).toBeVisible();
+    await shot(otherPage, "ajustes-admin");
   });
 
-  test("a mechanic opening /app/equipo by URL is refused", async () => {
+  test("a mechanic opening /app/ajustes/equipo by URL is refused, and leaves from Ajustes", async () => {
     await db.query(
       "UPDATE memberships SET role = 'mechanic' WHERE shop_id = $1 AND profile_id = $2",
       [shopId, await userId(otherEmail)],
     );
-    await otherPage.goto("/app/equipo");
+    await otherPage.goto("/app/ajustes/equipo");
     await expect(otherPage.getByText("Sin acceso")).toBeVisible();
     await expect(
       otherPage.getByRole("heading", { name: "Equipo" }),
@@ -375,7 +429,27 @@ test.describe.serial("the team page", () => {
     await expect(otherPage.getByRole("list", { name: "Personas" })).toHaveCount(
       0,
     );
-    // The mechanic may still leave: the confirmation, then the next page says so.
+    // Ajustes for a mechanic: the details read-only, no team, and leaving.
+    await otherPage.getByRole("link", { name: "Volver a Ajustes" }).click();
+    await expect(otherPage).toHaveURL(/\/app\/ajustes$/);
+    expect(await sections(otherPage)).toEqual([
+      "Datos del taller",
+      "Zona delicada",
+    ]);
+    await expect(otherPage.getByLabel("Nombre del taller")).toHaveCount(0);
+    await expect(
+      otherPage.getByRole("button", { name: "Guardar cambios" }),
+    ).toHaveCount(0);
+    await expect(
+      otherPage.getByText(
+        "Solo el dueño y la administración cambian estos datos.",
+      ),
+    ).toBeVisible();
+    await expect(
+      otherPage.getByRole("heading", { name: "Traspasar el taller" }),
+    ).toHaveCount(0);
+    await shot(otherPage, "ajustes-mecanico");
+    // Leaving: the confirmation, then the next page says so.
     await otherPage.getByRole("button", { name: "Salir del taller" }).click();
     await otherPage
       .getByRole("dialog")
@@ -414,7 +488,7 @@ test.describe.serial("the team page", () => {
     ).toHaveCount(0);
 
     // Revoked from the team page.
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
     await owner.getByRole("radio", { name: "Por enlace" }).click();
     await owner
       .getByLabel("Rol de la persona invitada")
@@ -441,8 +515,42 @@ test.describe.serial("the team page", () => {
     await expect(otherPage.getByText(/fue revocado/)).toBeVisible();
   });
 
+  test("the owner edits the shop's details: they persist and are in the history", async () => {
+    await owner.goto("/app/ajustes");
+    await owner.getByLabel("Provincia").selectOption({ label: "Cartago" });
+    await owner.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+    await owner.getByLabel(/Teléfono del taller/).fill("123");
+    await owner.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(
+      owner.getByText("Escriba los 8 dígitos del teléfono del taller."),
+    ).toBeVisible();
+    await owner.getByLabel(/Teléfono del taller/).fill("2551 0000");
+    await owner.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(owner.getByText("Datos del taller guardados.")).toBeVisible();
+    await owner.reload();
+    await expect(owner.getByLabel("Cantón")).toHaveValue(paraiso);
+    await expect(owner.getByLabel(/Teléfono del taller/)).toHaveValue(
+      "2551-0000",
+    );
+    await owner.goto("/app/ajustes/equipo");
+    await expect(
+      owner.getByRole("region", { name: "Historial" }),
+    ).toContainText(
+      "Begoña Núñez cambió la ubicación y el teléfono del taller.",
+    );
+  });
+
+  test("the old team address leads to the new one", async () => {
+    const landed = await owner.goto("/app/equipo");
+    await expect(owner).toHaveURL(/\/app\/ajustes\/equipo$/);
+    const hop = await landed?.request().redirectedFrom()?.response();
+    expect(hop?.status()).toBe(308);
+    await owner.goto("/app/equipo/historial");
+    await expect(owner).toHaveURL(/\/app\/ajustes\/equipo\/historial$/);
+  });
+
   test("the last owner cannot leave, and is told why", async () => {
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes");
     await owner.getByRole("button", { name: "Salir del taller" }).click();
     const blocked = owner.getByRole("dialog");
     await expect(blocked).toContainText(/único dueño|única dueña/);
@@ -462,7 +570,7 @@ test.describe.serial("the team page", () => {
       owner.getByRole("heading", { name: "Taller Ñ Equipo" }),
     ).toBeVisible();
     // The history is there for the owner, in Spanish.
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
     const history = owner.getByRole("region", { name: "Historial" });
     // The team page keeps the last three; the rest is on the full page.
     await expect(history).toContainText("invitó");
@@ -470,7 +578,7 @@ test.describe.serial("the team page", () => {
     await shot(owner, "historial");
     // The full view: pages of 20, owners only.
     await owner.getByRole("link", { name: "Ver todo el historial" }).click();
-    await expect(owner).toHaveURL(/\/app\/equipo\/historial$/);
+    await expect(owner).toHaveURL(/\/app\/ajustes\/equipo\/historial$/);
     await expect(
       owner.getByRole("heading", { name: "Historial" }),
     ).toBeVisible();
@@ -479,11 +587,11 @@ test.describe.serial("the team page", () => {
       await owner.getByRole("main").getByRole("listitem").count(),
     ).toBeGreaterThan(3);
     await shot(owner, "historial-completo");
-    await otherPage.goto("/app/equipo/historial");
+    await otherPage.goto("/app/ajustes/equipo/historial");
     await expect(
       otherPage.getByText("El historial es del dueño"),
     ).toBeVisible();
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
   });
 
   test("the owner chooses the feminine form, and every label follows", async () => {
@@ -512,7 +620,7 @@ test.describe.serial("the team page", () => {
       owner.getByRole("dialog").getByText("Dueña", { exact: true }),
     ).toBeVisible();
     await owner.keyboard.press("Escape");
-    await owner.goto("/app/equipo");
+    await owner.goto("/app/ajustes/equipo");
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Begoña Núñez" }),
     ).toContainText("Dueña");

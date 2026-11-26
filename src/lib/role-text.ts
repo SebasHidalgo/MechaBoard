@@ -14,7 +14,7 @@ function abilities(role: Role): string[] {
     (r) => `invitar y quitar ${PLURAL[r]}`,
   );
   if (can(role, { action: "viewTeam" })) out.push("ver el equipo");
-  if (can(role, { action: "renameShop" }))
+  if (can(role, { action: "editShop" }))
     out.push("cambiar los datos del taller");
   if (can(role, { action: "readAudit" })) out.push("ver el historial");
   if (can(role, { action: "handOver", target: "mechanic", stayAs: "admin" }))

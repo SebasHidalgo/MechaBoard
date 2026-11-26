@@ -1,7 +1,7 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { ForbiddenError, TenantError, systemDb, withShop } from "@/server/db";
-import { renameShop } from "@/server/modules/shops/admin";
+import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
 
@@ -273,24 +273,27 @@ describe("getting a context", () => {
 });
 
 describe("permissions on the server", () => {
-  it("a mechanic cannot rename the shop or change roles", async () => {
+  it("a mechanic cannot edit the shop or change roles", async () => {
     const ctx = { profileId: mechanicA, shopId: A, role: "mechanic" } as const;
-    await expect(renameShop(ctx, "Otro nombre")).rejects.toThrow(
-      ForbiddenError,
-    );
+    await expect(
+      updateShop(ctx, { ...seed.shops[0], name: "Otro nombre" }),
+    ).rejects.toThrow(ForbiddenError);
     await expect(
       changeRole(ctx, seed.memberships[1].id, "admin"),
     ).rejects.toThrow(ForbiddenError);
   });
 
-  it("the owner renames its own shop, never shop B", async () => {
+  it("the owner edits its own shop, never shop B", async () => {
     const before = seed.shops[0].name;
-    await renameShop(ctxA, "Taller Ñandú Renombrado");
+    await updateShop(ctxA, {
+      ...seed.shops[0],
+      name: "Taller Ñandú Renombrado",
+    });
     expect(
       (await owner.query("SELECT name FROM shops WHERE id = $1", [A])).rows[0]
         .name,
     ).toBe("Taller Ñandú Renombrado");
-    await renameShop(ctxA, before);
+    await updateShop(ctxA, { ...seed.shops[0], name: before });
     expect(
       (await owner.query("SELECT name FROM shops WHERE id = $1", [B])).rows[0]
         .name,

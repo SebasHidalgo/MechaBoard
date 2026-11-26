@@ -106,8 +106,8 @@ describe("the actions", () => {
   });
 
   it("the shop's settings are for owners and admins; the audit trail for owners", () => {
-    expect(can("admin", { action: "renameShop" })).toBe(true);
-    expect(can("mechanic", { action: "renameShop" })).toBe(false);
+    expect(can("admin", { action: "editShop" })).toBe(true);
+    expect(can("mechanic", { action: "editShop" })).toBe(false);
     expect(can("admin", { action: "viewTeam" })).toBe(true);
     expect(can("reception", { action: "viewTeam" })).toBe(false);
     expect(can("owner", { action: "readAudit" })).toBe(true);
@@ -115,9 +115,9 @@ describe("the actions", () => {
   });
 
   it("assertCan refuses with ForbiddenError", () => {
-    expect(() => assertCan("mechanic", { action: "renameShop" })).toThrow(
+    expect(() => assertCan("mechanic", { action: "editShop" })).toThrow(
       ForbiddenError,
     );
-    expect(() => assertCan("owner", { action: "renameShop" })).not.toThrow();
+    expect(() => assertCan("owner", { action: "editShop" })).not.toThrow();
   });
 });

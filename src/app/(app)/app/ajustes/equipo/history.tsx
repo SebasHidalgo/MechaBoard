@@ -4,13 +4,20 @@ import type { HistoryPage } from "@/server/modules/shops/members";
 
 type Event = HistoryPage["events"][number];
 
+const FIELDS: Record<string, string> = {
+  name: "el nombre",
+  canton: "la ubicación",
+  phone: "el teléfono",
+};
+const list = new Intl.ListFormat("es", { type: "conjunction" });
+
 const when = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "America/Costa_Rica",
 });
 
-// The trail in plain Spanish. People who left the shop have no visible name any more; a change
+// The trail in plain Spanish: the team, the invitations and the shop's details. People who left the shop have no visible name any more; a change
 // made outside the app (onboarding, support) has no actor and reads as the product's.
 function describeEvent(e: Event) {
   const gone = "alguien que ya no está";
@@ -42,6 +49,10 @@ function describeEvent(e: Event) {
       return `${actor} aceptó una invitación como ${to}.`;
     case "invitation.revoked":
       return `${actor} revocó una invitación de ${to}.`;
+    case "shop.updated":
+      return `${actor} cambió ${list.format(
+        (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
+      )} del taller.`;
     default:
       return e.action;
   }

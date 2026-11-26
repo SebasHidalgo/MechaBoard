@@ -51,7 +51,7 @@ async function attempt(
     // The counter survives a failure, so the next success still counts as new.
     return { error: describeError(e), done: prev.done };
   }
-  revalidatePath("/app/equipo");
+  revalidatePath("/app/ajustes", "layout");
   return { done: (prev.done ?? 0) + 1 };
 }
 
@@ -100,12 +100,12 @@ export async function inviteAction(
         return { warning: describeError(e) };
       return { error: describeError(e) };
     }
-    revalidatePath("/app/equipo");
+    revalidatePath("/app/ajustes", "layout");
     return { sent: email.data, done: (prev.done ?? 0) + 1 };
   }
   try {
     const { token } = await inviteMember(ctx, parsed.data);
-    revalidatePath("/app/equipo");
+    revalidatePath("/app/ajustes", "layout");
     return {
       link: `${origin.origin}/invitacion/${token}`,
       linkRole: parsed.data,
@@ -141,7 +141,7 @@ export async function resendAction(
     if (e instanceof EmailSendError) return { error: RESEND_FAILED };
     return { error: describeError(e) };
   }
-  revalidatePath("/app/equipo");
+  revalidatePath("/app/ajustes", "layout");
   return { sent, done: (prev.done ?? 0) + 1 };
 }
 
