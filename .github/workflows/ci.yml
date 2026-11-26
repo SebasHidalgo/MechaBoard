@@ -110,7 +110,7 @@ jobs:
           retention-days: 7
 
   # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
-  # reached through the runner's network address, in mobile Chromium and mobile WebKit. Every push.
+  # on 127.0.0.1 only: mobile Chromium as another device (llave.lan; localhost unreachable) and mobile WebKit.
   auth-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

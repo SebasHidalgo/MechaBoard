@@ -1,18 +1,16 @@
-import { networkInterfaces } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 import { parseEnv, testSchema } from "./src/lib/env.mjs";
 import { stackEnv } from "./tools/auth/stack-env.mjs";
 
 parseEnv(testSchema, "tests");
 
-// Sign-in against a local Supabase stack (pnpm auth:e2e), never the hosted project. Like a phone on
-// the shop's Wi-Fi: a production build reached through this machine's network address (plain http,
-// not localhost, where browsers relax cookie rules), on mobile Chromium and mobile WebKit.
+// Sign-in against a local Supabase stack (pnpm auth:e2e), never the hosted project. A production
+// build that listens on 127.0.0.1 only. Chromium plays another device on the shop's Wi-Fi: it
+// reaches the app as llave.lan, and localhost and 127.0.0.1 do not exist for it, so any URL built
+// from this server's idea of its own address fails, as on a phone. WebKit has no such switch and
+// uses 127.0.0.1.
 const port = 3200;
-const lan =
-  Object.values(networkInterfaces())
-    .flat()
-    .find((i) => i?.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
+const server = `http://127.0.0.1:${port}`;
 const stack = stackEnv();
 process.env.MAILPIT_URL = stack.MAILPIT_URL;
 // The specs reach the stack's database directly to arrange sample shops.
@@ -26,21 +24,30 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL: `http://${lan}:${port}`, trace: "retain-on-failure" },
+  use: { trace: "retain-on-failure" },
   projects: [
     {
-      name: "phone-chromium",
-      use: { ...devices["Pixel 7"], viewport: phone },
+      name: "other-device",
+      use: {
+        ...devices["Pixel 7"],
+        viewport: phone,
+        baseURL: `http://llave.lan:${port}`,
+        launchOptions: {
+          args: [
+            "--host-resolver-rules=MAP llave.lan 127.0.0.1, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND",
+          ],
+        },
+      },
     },
     {
       name: "phone-webkit",
-      use: { ...devices["iPhone 15"], viewport: phone },
+      use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
   ],
   webServer: {
     // The check refuses to start the app unless every value points to the local stack.
-    command: `node tools/auth/check-stack-env.mjs && pnpm build && pnpm start --port ${port} --hostname 0.0.0.0`,
-    url: `http://127.0.0.1:${port}/entrar`,
+    command: `node tools/auth/check-stack-env.mjs && pnpm build && pnpm start --port ${port} --hostname 127.0.0.1`,
+    url: `${server}/entrar`,
     env: {
       // Its own build folder: the build pnpm start serves is never replaced.
       NEXT_DIST_DIR: ".next-auth-e2e",
@@ -50,7 +57,7 @@ export default defineConfig({
       DATABASE_URL: stack.DATABASE_URL,
       DIRECT_URL: stack.DIRECT_URL,
     },
-    // The server's step lines (shop_choice.*, shop_context.*) show in the run and in CI logs.
+    // The server's step lines (request.post, shop_choice.*, shop_context.*) show in the run and CI.
     stdout: "pipe",
     reuseExistingServer: false,
     timeout: 300_000,

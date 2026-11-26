@@ -32,25 +32,25 @@ The Supabase CLI publishes the stack's ports on every network interface, and Doc
 
 ## Daily commands
 
-| Command                       | What it does                                                                                                 |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`                    | Dev server on http://localhost:3000                                                                          |
-| `pnpm build`, `pnpm start`    | Production build and server                                                                                  |
-| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                           |
-| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                       |
-| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                            |
-| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                                         |
-| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                          |
-| `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, phones on the network address (builds into `.next-auth-e2e`) |
-| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                 |
-| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`              |
-| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                                    |
-| `pnpm local:stop`             | Stops the local Supabase stack                                                                               |
-| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                    |
-| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)                 |
-| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                              |
-| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                               |
-| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                           |
+| Command                       | What it does                                                                                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Dev server on http://localhost:3000                                                                                                                       |
+| `pnpm build`, `pnpm start`    | Production build and server                                                                                                                               |
+| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                                                                        |
+| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                    |
+| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                         |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                                                                                      |
+| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                       |
+| `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1) |
+| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                              |
+| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`                                                           |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                                                                                 |
+| `pnpm local:stop`             | Stops the local Supabase stack                                                                                                                            |
+| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                                                 |
+| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)                                                              |
+| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                                                                           |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                                                                            |
+| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                        |
 
 ## Docs
 

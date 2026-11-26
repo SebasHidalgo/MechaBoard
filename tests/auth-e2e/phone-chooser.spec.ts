@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
-// A person with two shops, on a phone reaching the app through the network address (not
+// A person with two shops, on a phone that reaches the app by a name of its own (never
 // localhost): one tap on a shop opens it. A cross-site POST still cannot choose for them.
 // Sample data only.
 
@@ -75,33 +75,80 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   page,
   context,
   baseURL,
+  playwright,
 }) => {
   test.setTimeout(90_000);
   expect(new URL(baseURL!).hostname).not.toBe("localhost");
+  // The other device really cannot reach this server as localhost or 127.0.0.1.
+  if (new URL(baseURL!).hostname === "llave.lan") {
+    const probe = await context.newPage();
+    for (const own of ["localhost", "127.0.0.1"])
+      await expect(probe.goto(`http://${own}:3200/entrar`)).rejects.toThrow();
+    await probe.close();
+  }
   const email = `nandu+${Date.now()}tel@llave.test`;
   await signUp(page, email);
   const [uno, dos] = await twoShops(email);
 
+  // A slow network, played by stopping this one submission in the page: after one real tap at
+  // the key's middle, "Entrando…", the other key disabled, and the tapped button has not moved.
   await page.goto("/elegir-taller");
-  await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
+  const key = page.getByRole("button", { name: /Taller Ñ Dos/ });
+  await expect(key).toBeVisible();
+  const before = await key.boundingBox();
+  await page.evaluate(() =>
+    window.addEventListener("submit", (e) => e.preventDefault(), {
+      capture: true,
+      once: true,
+    }),
+  );
+  await tapCenter(page, key);
+  await expect(key).toContainText("Entrando…");
+  await expect(
+    page.getByRole("button", { name: /Taller Ñ Uno/ }),
+  ).toBeDisabled();
+  expect(await key.boundingBox()).toEqual(before);
+
+  // On a fresh page, one real tap opens the shop.
+  await page.reload();
+  await expect(key).toBeVisible();
+  await tapCenter(page, key);
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByText("Taller Ñ Dos").first()).toBeVisible();
   const shopCookie = async () =>
     (await context.cookies()).find((c) => c.name === "llave_shop")?.value;
   expect(await shopCookie()).toBe(dos);
 
+  // Forged requests from Node, to the server's own address with the person's cookies.
+  const api = await playwright.request.newContext({
+    baseURL: baseURL!.replace("//llave.lan:", "//127.0.0.1:"),
+    extraHTTPHeaders: {
+      cookie: (await context.cookies())
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; "),
+    },
+  });
+
   // Another site cannot pick the shop, even with the person's cookies.
-  const forged = await page.request.post("/auth/taller", {
+  const forged = await api.post("/auth/taller", {
     headers: { Origin: "https://evil.example" },
     form: { shopId: uno },
     maxRedirects: 0,
   });
   expect(forged.status()).toBe(303);
   expect(forged.headers().location).toBe("/elegir-taller");
-  expect(await shopCookie()).toBe(dos);
+  expect(forged.headers()["set-cookie"]).toBeUndefined();
+  // A malformed Origin is refused the same way, not an error.
+  const malformed = await api.post("/auth/taller", {
+    headers: { Origin: "invalid" },
+    form: { shopId: uno },
+    maxRedirects: 0,
+  });
+  expect(malformed.status()).toBe(303);
+  expect(malformed.headers().location).toBe("/elegir-taller");
 
   // Behind a proxy (Vercel): the origin is compared with the forwarded host, not this server's.
-  const proxied = await page.request.post("/auth/taller", {
+  const proxied = await api.post("/auth/taller", {
     headers: {
       Origin: "https://llave-three.vercel.app",
       "X-Forwarded-Host": "llave-three.vercel.app",
@@ -112,6 +159,15 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   });
   expect(proxied.headers().location).toBe("/app");
   expect(proxied.headers()["set-cookie"]).toMatch(/llave_shop=.*Secure/i);
+  await api.dispose();
+
+  // Signed out, the proxy sends a relative path too, never this server's own address.
+  const anon = await playwright.request.newContext({
+    baseURL: baseURL!.replace("//llave.lan:", "//127.0.0.1:"),
+  });
+  const out = await anon.get("/app", { maxRedirects: 0 });
+  expect(out.headers().location).toBe("/entrar?next=%2Fapp");
+  await anon.dispose();
 });
 
 test("the chooser works with JavaScript off", async ({

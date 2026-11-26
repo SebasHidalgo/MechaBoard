@@ -15,11 +15,14 @@ export async function POST(request: Request) {
   logStep("shop_choice.received", {
     host: own?.host,
     https: own?.protocol === "https:",
-    origin: origin
-      ? origin === "null"
+    // A malformed Origin is logged as such and refused below, never thrown.
+    origin: !origin
+      ? "none"
+      : origin === "null"
         ? "null"
-        : new URL(origin).host
-      : "none",
+        : URL.canParse(origin)
+          ? new URL(origin).host
+          : "invalid",
   });
   const refuse = (reason: string, path: string) => {
     logStep("shop_choice.refused", { reason });

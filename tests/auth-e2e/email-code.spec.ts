@@ -81,7 +81,17 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // Playwright hides the caret with an inline style, which React reports as a mismatch.
   const problems: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error") problems.push(m.text().slice(0, 200));
+    const text = m.text();
+    // WebKit reports a prefetch on this same site that a navigation cancels; another origin counts.
+    const cancelled = text.match(
+      /cannot load (\S+) due to access control/,
+    )?.[1];
+    if (
+      cancelled?.includes("_rsc=") &&
+      new URL(cancelled).origin === new URL(page.url()).origin
+    )
+      return;
+    if (m.type() === "error") problems.push(text.slice(0, 200));
   });
   page.on("pageerror", (e) => problems.push(e.message.slice(0, 200)));
 
@@ -125,6 +135,18 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   // A second shop from the person menu; the header then switches between them.
   const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });
+  await menu.click();
+  await page.getByRole("link", { name: "Crear otro taller" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  // A refused attempt with the same name as the existing shop: back in /app, no "created" note.
+  await fillShop(page, "Taller Ñ E2E", "123");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(phoneError).toBeVisible();
+  await page.goto("/app");
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+  await expect(page.getByText(/quedó creado/)).toHaveCount(0);
   await menu.click();
   await page.getByRole("link", { name: "Crear otro taller" }).click();
   await expect(page).toHaveURL(/\/crear-taller$/);

@@ -1,17 +1,19 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
-import { requestOrigin } from "@/server/auth/rules";
+import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
 const PROTECTED = /^\/(app|crear-taller|elegir-taller|entrar\/nombre)(\/|$)/;
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // A form or action POST reached this server (before the session check), path only.
+  if (request.method === "POST") logStep("request.post", { path });
   // Request-time gate: dev pages answer 404 unless the flag is on outside production.
   if (isDevRoute(path)) {
     if (!devRoutesEnabled())
-      return NextResponse.rewrite(new URL("/_dev-route-off", request.url), {
+      return NextResponse.rewrite(new URL("/_dev-route-off", request.nextUrl), {
         status: 404,
       });
     return NextResponse.next();
@@ -39,10 +41,13 @@ export async function proxy(request: NextRequest) {
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims && PROTECTED.test(path)) {
-    // The browser's own host (request.url says localhost when it is on 127.0.0.1).
-    const own = requestOrigin(request.headers)?.origin ?? request.url;
-    const to = new URL("/entrar", own);
-    to.searchParams.set("next", `${path}${request.nextUrl.search}`);
+    // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
+    // whatever host it used.
+    const to = request.nextUrl.clone();
+    to.pathname = "/entrar";
+    to.search = new URLSearchParams({
+      next: `${path}${request.nextUrl.search}`,
+    }).toString();
     const redirect = NextResponse.redirect(to);
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return redirect;
