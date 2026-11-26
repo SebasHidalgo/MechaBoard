@@ -1,7 +1,8 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { ForbiddenError, TenantError, systemDb, withShop } from "@/server/db";
-import { renameShop, setMemberRole } from "@/server/modules/shops/admin";
+import { renameShop } from "@/server/modules/shops/admin";
+import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
 
 // Acting as shop A against the local test database: shop B's rows must stay out of reach,
@@ -260,7 +261,7 @@ describe("permissions on the server", () => {
       ForbiddenError,
     );
     await expect(
-      setMemberRole(ctx, seed.memberships[1].id, "admin"),
+      changeRole(ctx, seed.memberships[1].id, "admin"),
     ).rejects.toThrow(ForbiddenError);
   });
 
@@ -279,7 +280,7 @@ describe("permissions on the server", () => {
   });
 
   it("the owner cannot change a role in shop B", async () => {
-    await expect(setMemberRole(ctxA, memberB, "admin")).rejects.toThrow();
+    await expect(changeRole(ctxA, memberB, "admin")).rejects.toThrow();
     expect(await roleOf(memberB)).toBe("reception");
   });
 });

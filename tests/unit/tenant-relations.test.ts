@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TENANT_RELATIONS } from "@/server/db/tenant";
+import { SHOP_COLUMN, TENANT_RELATIONS } from "@/server/db/tenant";
 
 // Every relation from a non-shop model into a shop-scoped model must be listed, or the system
 // client could reach shop data through a nested include, select, filter or write.
-const SHOP_SCOPED = ["Shop", "Membership"];
+const SHOP_SCOPED = Object.keys(SHOP_COLUMN);
 const schema = readFileSync("prisma/schema.prisma", "utf8");
 const models = [...schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].map(
   ([, name, body]) => ({ name, body }),

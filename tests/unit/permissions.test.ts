@@ -1,21 +1,121 @@
 import { describe, expect, it } from "vitest";
-import { ForbiddenError, assertCan, can } from "@/server/db/permissions";
+import {
+  ForbiddenError,
+  MANAGES,
+  ROLES,
+  assertCan,
+  can,
+} from "@/server/db/permissions";
 
-describe("who can do what", () => {
-  it.each([
-    ["owner", true],
-    ["admin", true],
-    ["reception", false],
-    ["mechanic", false],
-  ] as const)("%s manages the shop's settings and members: %s", (role, ok) => {
-    expect(can(role, "shop.settings.manage")).toBe(ok);
-    expect(can(role, "shop.members.manage")).toBe(ok);
+// The rules Guillermo approved (docs/tenancy.md), as the one map the interface and the server share.
+describe("whom each role manages", () => {
+  it("owners manage everyone; admins only reception and mechanics; the rest nobody", () => {
+    expect(MANAGES.owner).toEqual(ROLES);
+    expect(MANAGES.admin).toEqual(["reception", "mechanic"]);
+    expect(MANAGES.reception).toEqual([]);
+    expect(MANAGES.mechanic).toEqual([]);
+  });
+});
+
+describe("the actions", () => {
+  it("inviting and revoking follow the managed roles", () => {
+    expect(can("owner", { action: "invite", role: "owner" })).toBe(true);
+    expect(can("admin", { action: "invite", role: "mechanic" })).toBe(true);
+    expect(can("admin", { action: "invite", role: "admin" })).toBe(false);
+    expect(can("admin", { action: "invite", role: "owner" })).toBe(false);
+    expect(can("reception", { action: "invite", role: "mechanic" })).toBe(
+      false,
+    );
+    expect(can("admin", { action: "revokeInvitation", role: "owner" })).toBe(
+      false,
+    );
+    expect(
+      can("admin", { action: "revokeInvitation", role: "reception" }),
+    ).toBe(true);
+  });
+
+  it("changing a role needs both the current and the new role managed", () => {
+    expect(
+      can("owner", { action: "changeRole", target: "mechanic", to: "admin" }),
+    ).toBe(true);
+    expect(
+      can("admin", { action: "changeRole", target: "mechanic", to: "admin" }),
+    ).toBe(false);
+    expect(
+      can("admin", { action: "changeRole", target: "admin", to: "mechanic" }),
+    ).toBe(false);
+    expect(
+      can("admin", {
+        action: "changeRole",
+        target: "reception",
+        to: "mechanic",
+      }),
+    ).toBe(true);
+  });
+
+  it("nobody raises their own role; an owner may step down", () => {
+    expect(
+      can("admin", {
+        action: "changeRole",
+        target: "admin",
+        to: "owner",
+        self: true,
+      }),
+    ).toBe(false);
+    expect(
+      can("owner", {
+        action: "changeRole",
+        target: "owner",
+        to: "admin",
+        self: true,
+      }),
+    ).toBe(true);
+    expect(
+      can("mechanic", {
+        action: "changeRole",
+        target: "mechanic",
+        to: "reception",
+        self: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("removing is for managed roles and never oneself; leaving is for everyone", () => {
+    expect(can("admin", { action: "removeMember", target: "mechanic" })).toBe(
+      true,
+    );
+    expect(can("admin", { action: "removeMember", target: "admin" })).toBe(
+      false,
+    );
+    expect(
+      can("owner", { action: "removeMember", target: "owner", self: true }),
+    ).toBe(false);
+    for (const role of ROLES) expect(can(role, { action: "leave" })).toBe(true);
+  });
+
+  it("only an owner hands the shop over, staying with a lower role", () => {
+    expect(
+      can("owner", { action: "handOver", target: "mechanic", stayAs: "admin" }),
+    ).toBe(true);
+    expect(
+      can("owner", { action: "handOver", target: "admin", stayAs: "owner" }),
+    ).toBe(false);
+    expect(
+      can("admin", { action: "handOver", target: "mechanic", stayAs: "admin" }),
+    ).toBe(false);
+  });
+
+  it("the shop's settings are for owners and admins; the audit trail for owners", () => {
+    expect(can("admin", { action: "renameShop" })).toBe(true);
+    expect(can("mechanic", { action: "renameShop" })).toBe(false);
+    expect(can("owner", { action: "readAudit" })).toBe(true);
+    expect(can("admin", { action: "readAudit" })).toBe(false);
   });
 
   it("assertCan refuses with ForbiddenError", () => {
-    expect(() => assertCan("mechanic", "shop.settings.manage")).toThrow(
+    expect(() => assertCan("mechanic", { action: "renameShop" })).toThrow(
       ForbiddenError,
     );
-    expect(() => assertCan("owner", "shop.settings.manage")).not.toThrow();
+    expect(() => assertCan("owner", { action: "renameShop" })).not.toThrow();
   });
 });

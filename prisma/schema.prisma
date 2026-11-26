@@ -37,13 +37,15 @@ enum Role {
 
 // A taller.
 model Shop {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
   canton      String
   phone       String
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships Membership[]
+  invitations Invitation[]
+  events      MembershipEvent[]
 
   @@map("shops")
 }
@@ -74,4 +76,40 @@ model Membership {
   @@unique([profileId, shopId])
   @@index([shopId])
   @@map("memberships")
+}
+
+// A single-use link to join a shop (shared by WhatsApp), valid for 7 days. Only the token's hash is stored.
+model Invitation {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId     String    @map("shop_id") @db.Uuid
+  role       Role
+  tokenHash  String    @unique @map("token_hash")
+  invitedBy  String    @map("invited_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  acceptedBy String?   @map("accepted_by") @db.Uuid
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedBy  String?   @map("revoked_by") @db.Uuid
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@map("invitations")
+}
+
+// The audit trail of memberships and invitations: written only by the database's triggers, read
+// only by owners. People by id; names come from profiles still visible in the shop.
+model MembershipEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId    String   @map("shop_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
+  action    String
+  fromRole  Role?    @map("from_role")
+  toRole    Role?    @map("to_role")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+  @@map("membership_events")
 }

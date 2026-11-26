@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { baseClient } from "./client";
-import { ROLES } from "./permissions";
+import { ROLES, type Role } from "./permissions";
 
 // Isolation, twice over: every shop-scoped query runs as app_user under RLS with the shop's id in
 // app.shop_id, and this layer also injects shopId into every query and refuses one without a context.
@@ -21,9 +21,11 @@ export type ShopContext = z.infer<typeof contextSchema>;
 const store = new AsyncLocalStorage<{ shopId: string }>();
 
 // Shop-scoped models and the column that names their shop. New shop-owned models are added here.
-const SHOP_COLUMN: Record<string, string> = {
+export const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
+  Invitation: "shopId",
+  MembershipEvent: "shopId",
 };
 
 type Args = Record<string, unknown> & {
@@ -164,16 +166,23 @@ const makeSystem = () => baseClient().$extends(systemGuard);
 const guarded = () => (tenantClient ??= makeTenant());
 
 // The client for everything that is not shop data (pilot requests, profiles without their shops).
-export type SystemDb = Omit<PrismaClient, "shop" | "membership">;
+export type SystemDb = Omit<
+  PrismaClient,
+  "shop" | "membership" | "invitation" | "membershipEvent"
+>;
 export const systemDb = new Proxy({} as SystemDb, {
   get: (_, key) => Reflect.get((systemClient ??= makeSystem()), key),
 });
 
+// The acting member as the database knows them on this request, not as the browser says.
+type ActingMember = { id: string; profileId: string; role: Role };
+
 // The only way to shop data: validates the context, checks it against the membership, then runs fn in
 // one transaction as app_user with app.shop_id / app.profile_id set (all local to the transaction).
+// fn gets the membership read here, so permission checks use the role of this very moment.
 export async function withShop<T>(
   ctx: ShopContext,
-  fn: (db: Prisma.TransactionClient) => Promise<T>,
+  fn: (db: Prisma.TransactionClient, me: ActingMember) => Promise<T>,
 ): Promise<T> {
   const c = contextSchema.parse(ctx);
   return store.run({ shopId: c.shopId }, () =>
@@ -182,12 +191,12 @@ export async function withShop<T>(
       await tx.$executeRaw`SET LOCAL ROLE app_user`;
       const m = await tx.membership.findFirst({
         where: { profileId: c.profileId },
-        select: { role: true },
+        select: { id: true, profileId: true, role: true },
       });
       if (!m) throw new TenantError("Not a member of this shop");
       if (m.role !== c.role)
         throw new TenantError("The role does not match the membership");
-      return fn(tx as Prisma.TransactionClient);
+      return fn(tx as Prisma.TransactionClient, m);
     }),
   );
 }

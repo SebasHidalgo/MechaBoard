@@ -86,3 +86,195 @@ CREATE POLICY profiles_self_update ON public.profiles
   FOR UPDATE TO app_user
   USING (id = (SELECT app.profile_id()))
   WITH CHECK (id = (SELECT app.profile_id()));
+
+-- 6. Invitations and the audit trail. app_user never writes the trail: only the triggers below do.
+GRANT SELECT, INSERT, UPDATE ON public.invitations TO app_user;
+GRANT SELECT ON public.membership_events TO app_user;
+
+DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
+CREATE POLICY invitations_tenant ON public.invitations
+  FOR ALL TO app_user
+  USING (shop_id = (SELECT app.shop_id()))
+  WITH CHECK (shop_id = (SELECT app.shop_id()));
+
+-- 7. The membership rules the database holds on its own (docs/tenancy.md, "Roles"), whatever the
+-- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
+-- role, the owned-shop limit. Same rules as src/server/db/permissions.ts.
+CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
+  LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;
+CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
+  LANGUAGE sql IMMUTABLE
+  AS $$ SELECT CASE r WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 ELSE 1 END $$;
+CREATE OR REPLACE FUNCTION app.manages(actor public.role, target public.role) RETURNS boolean
+  LANGUAGE sql IMMUTABLE
+  AS $$ SELECT actor = 'owner' OR (actor = 'admin' AND target IN ('reception', 'mechanic')) $$;
+-- The acting member's role in the current shop, read now; null outside a member's context.
+CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT m.role FROM public.memberships m
+        WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
+-- Counts across shops, so it runs as the owner. Locks the person's profile row first: two
+-- promotions at once cannot both pass.
+CREATE OR REPLACE FUNCTION app.assert_owner_limit(person uuid) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM 1 FROM public.profiles WHERE id = person FOR UPDATE;
+  IF (SELECT count(*) FROM public.memberships WHERE profile_id = person AND role = 'owner')
+     > app.max_owned_shops() THEN
+    RAISE EXCEPTION 'owned_shop_limit' USING ERRCODE = 'check_violation';
+  END IF;
+END
+$$;
+
+-- Runs as the caller: under app_user it sees the shop through RLS, and current_user tells it a
+-- member is acting (the owner connection, used by onboarding and acceptance, gets only the invariants).
+CREATE OR REPLACE FUNCTION app.memberships_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  shop uuid := COALESCE(NEW.shop_id, OLD.shop_id);
+  own boolean := COALESCE(COALESCE(NEW.profile_id, OLD.profile_id) = app.profile_id(), false);
+  acting public.role;
+BEGIN
+  -- The shop itself is going (cascade): nothing to hold.
+  IF NOT EXISTS (SELECT 1 FROM public.shops WHERE id = shop) THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' AND (NEW.shop_id <> OLD.shop_id OR NEW.profile_id <> OLD.profile_id) THEN
+    RAISE EXCEPTION 'membership_immutable' USING ERRCODE = 'check_violation';
+  END IF;
+  -- One shop's memberships change one at a time: two owners stepping down together cannot both pass.
+  PERFORM 1 FROM public.shops WHERE id = shop FOR UPDATE;
+  -- The role rules apply to every write a member makes, even one that changes nothing.
+  IF current_user = 'app_user' THEN
+    acting := CASE WHEN own AND TG_OP <> 'INSERT' THEN OLD.role ELSE app.actor_role() END;
+    IF acting IS NULL THEN
+      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF own AND TG_OP = 'UPDATE' AND app.rank(NEW.role) > app.rank(OLD.role) THEN
+      RAISE EXCEPTION 'self_raise' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    -- Leaving is everyone's right; everything else needs both roles managed.
+    IF NOT (own AND TG_OP = 'DELETE') THEN
+      IF (TG_OP <> 'INSERT' AND NOT app.manages(acting, OLD.role))
+         OR (TG_OP <> 'DELETE' AND NOT app.manages(acting, NEW.role)) THEN
+        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+      END IF;
+    END IF;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.role = OLD.role THEN RETURN NULL; END IF;
+  IF TG_OP <> 'INSERT' AND OLD.role = 'owner' AND (TG_OP = 'DELETE' OR NEW.role <> 'owner')
+     AND NOT EXISTS (SELECT 1 FROM public.memberships WHERE shop_id = shop AND role = 'owner') THEN
+    RAISE EXCEPTION 'last_owner' USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.role = 'owner' AND (TG_OP = 'INSERT' OR OLD.role <> 'owner') THEN
+    PERFORM app.assert_owner_limit(NEW.profile_id);
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION app.memberships_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  shop uuid := COALESCE(NEW.shop_id, OLD.shop_id);
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.shops WHERE id = shop) THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' AND NEW.role = OLD.role THEN RETURN NULL; END IF;
+  INSERT INTO public.membership_events (shop_id, actor_id, subject_id, action, from_role, to_role)
+  VALUES (
+    shop,
+    COALESCE(app.profile_id(), CASE WHEN TG_OP = 'INSERT' THEN NEW.profile_id END),
+    COALESCE(NEW.profile_id, OLD.profile_id),
+    CASE
+      WHEN TG_OP = 'INSERT' THEN 'member.added'
+      WHEN TG_OP = 'UPDATE' THEN 'member.role_changed'
+      WHEN OLD.profile_id = app.profile_id() THEN 'member.left'
+      ELSE 'member.removed'
+    END,
+    CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.role END,
+    CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE NEW.role END);
+  RETURN NULL;
+END
+$$;
+
+-- Invitations: a member may create one for a role they manage, in their own name, and revoke one
+-- for a role they manage; nothing else changes. Accepting (the owner connection) happens once,
+-- while the invitation is open.
+CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role;
+BEGIN
+  IF TG_OP = 'UPDATE' AND (
+       NEW.shop_id <> OLD.shop_id OR NEW.role <> OLD.role OR NEW.token_hash <> OLD.token_hash
+       OR NEW.invited_by <> OLD.invited_by OR NEW.expires_at <> OLD.expires_at
+       OR NEW.created_at <> OLD.created_at
+       OR (OLD.accepted_at IS NOT NULL
+           AND (NEW.accepted_at, NEW.accepted_by) IS DISTINCT FROM (OLD.accepted_at, OLD.accepted_by))
+       OR (OLD.revoked_at IS NOT NULL
+           AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))) THEN
+    RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
+     AND (OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NOT NULL OR OLD.expires_at <= now()
+          OR NEW.accepted_by IS NULL) THEN
+    RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'check_violation';
+  END IF;
+  IF current_user = 'app_user' THEN
+    acting := app.actor_role();
+    IF TG_OP = 'INSERT' THEN
+      IF acting IS NULL OR NOT app.manages(acting, NEW.role)
+         OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
+        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+      END IF;
+    ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at OR NEW.revoked_at IS NULL
+          OR NEW.revoked_by IS DISTINCT FROM app.profile_id()
+          OR acting IS NULL OR NOT app.manages(acting, OLD.role) THEN
+      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION app.invitations_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.membership_events (shop_id, actor_id, action, to_role)
+    VALUES (NEW.shop_id, COALESCE(app.profile_id(), NEW.invited_by), 'invitation.created', NEW.role);
+  ELSIF NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL THEN
+    INSERT INTO public.membership_events (shop_id, actor_id, subject_id, action, to_role)
+    VALUES (NEW.shop_id, NEW.accepted_by, NEW.accepted_by, 'invitation.accepted', NEW.role);
+  ELSIF NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL THEN
+    INSERT INTO public.membership_events (shop_id, actor_id, action, to_role)
+    VALUES (NEW.shop_id, COALESCE(app.profile_id(), NEW.revoked_by), 'invitation.revoked', NEW.role);
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+-- Triggers fire in name order: the guard before the log (a refused change logs nothing anyway).
+CREATE OR REPLACE TRIGGER memberships_guard AFTER INSERT OR UPDATE OR DELETE ON public.memberships
+  FOR EACH ROW EXECUTE FUNCTION app.memberships_guard();
+CREATE OR REPLACE TRIGGER memberships_log AFTER INSERT OR UPDATE OR DELETE ON public.memberships
+  FOR EACH ROW EXECUTE FUNCTION app.memberships_log();
+CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
+  FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
+CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
+  FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
+
+-- Only owners read the trail; the policy asks the database for the acting member's role.
+DROP POLICY IF EXISTS membership_events_owner ON public.membership_events;
+CREATE POLICY membership_events_owner ON public.membership_events
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) = 'owner');
+
+-- Trigger functions run without a privilege check; the helpers app_user calls are granted here.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.max_owned_shops(),
+  app.rank(public.role), app.manages(public.role, public.role), app.actor_role(),
+  app.assert_owner_limit(uuid) TO app_user;

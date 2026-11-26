@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { isCantonCode } from "@/lib/costa-rica";
 import { MAX_OWNED_SHOPS, type MembershipSummary } from "@/server/auth/rules";
@@ -75,6 +76,8 @@ export async function createShopWithOwner(
 ) {
   const shop = newShopSchema.parse(input);
   return baseClient().$transaction(async (tx) => {
+    // The triggers record who acted.
+    await tx.$executeRaw`SELECT set_config('app.profile_id', ${profileId}, true)`;
     await tx.$queryRaw`SELECT 1 FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`;
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM memberships
@@ -90,3 +93,8 @@ export async function createShopWithOwner(
     return created;
   });
 }
+
+// Invitations are accepted by people who are not members yet, so outside any shop context.
+export const INVITATION_DAYS = 7;
+export const hashToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");

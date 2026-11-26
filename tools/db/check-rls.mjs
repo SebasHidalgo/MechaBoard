@@ -60,9 +60,39 @@ const appUser = (
     "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = 'app_user'",
   )
 ).rows[0];
+// The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql).
+const REQUIRED_TRIGGERS = [
+  "memberships_guard",
+  "memberships_log",
+  "invitations_guard",
+  "invitations_log",
+];
+const triggers = (
+  await client.query(`
+    SELECT t.tgname AS name
+    FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled <> 'D'`)
+).rows.map((r) => r.name);
+// Only the triggers write the trail.
+const trailWritable = (
+  await client.query(
+    "SELECT has_table_privilege('app_user', 'public.membership_events', 'INSERT,UPDATE,DELETE') AS w",
+  )
+).rows[0].w;
 await client.end();
 
 let failed = false;
+const missing = REQUIRED_TRIGGERS.filter((t) => !triggers.includes(t));
+if (missing.length) {
+  console.error(`Missing or disabled trigger(s): ${missing.join(", ")}`);
+  failed = true;
+}
+if (trailWritable) {
+  console.error("app_user can write membership_events; only the triggers may.");
+  failed = true;
+}
 if (
   appUser &&
   (appUser.rolsuper || appUser.rolbypassrls || appUser.rolcanlogin)
@@ -87,5 +117,5 @@ if (leaks.rows.length) {
 }
 if (failed) process.exit(1);
 console.log(
-  `RLS is on for all ${rows.length} table(s) in public; ${API_ROLES.join(" and ")} hold no privileges there.`,
+  `RLS is on for all ${rows.length} table(s) in public; ${API_ROLES.join(" and ")} hold no privileges there; ${REQUIRED_TRIGGERS.length} guard triggers in place.`,
 );

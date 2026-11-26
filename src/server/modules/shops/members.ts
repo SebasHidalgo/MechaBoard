@@ -1,0 +1,167 @@
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import {
+  ForbiddenError,
+  assertCan,
+  withShop,
+  type Role,
+  type ShopContext,
+} from "@/server/db";
+import {
+  INVITATION_DAYS,
+  ShopLimitError,
+  hashToken,
+} from "@/server/db/identity";
+import { ROLES } from "@/server/db/permissions";
+
+// The members of a shop: one function per action. Each runs inside withShop, which reads the
+// acting member's role from the database on this request, checks the permission map with that
+// role, and does the change in the same transaction. The database's triggers hold the invariants
+// (a shop keeps an owner, admins never touch owners or admins, nobody raises their own role, the
+// owned-shop limit) even if this code is wrong; their refusals become the errors below.
+
+export class LastOwnerError extends Error {
+  name = "LastOwnerError";
+}
+class NotFoundError extends Error {
+  name = "NotFoundError";
+}
+
+const uuid = z.uuid();
+const role = z.enum(ROLES);
+
+function translate(e: unknown): never {
+  const text =
+    e instanceof Error
+      ? `${e.message} ${JSON.stringify((e as { meta?: unknown }).meta ?? "")}`
+      : "";
+  if (/last_owner/.test(text)) throw new LastOwnerError();
+  if (/owned_shop_limit/.test(text)) throw new ShopLimitError();
+  if (/role_not_allowed|self_raise|_immutable|invitation_unusable/.test(text))
+    throw new ForbiddenError("The database refused the change");
+  throw e;
+}
+const guarded = <T>(p: Promise<T>) => p.catch(translate);
+
+// A single-use link, valid for 7 days. The token is returned once and only its hash is stored.
+export function inviteMember(ctx: ShopContext, newRole: Role) {
+  const r = role.parse(newRole);
+  const token = randomBytes(32).toString("base64url");
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      assertCan(me.role, { action: "invite", role: r });
+      const row = await db.invitation.create({
+        data: {
+          shopId: ctx.shopId,
+          role: r,
+          tokenHash: hashToken(token),
+          invitedBy: me.profileId,
+          expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
+        },
+        select: { id: true, expiresAt: true },
+      });
+      return { ...row, token };
+    }),
+  );
+}
+
+export function revokeInvitation(ctx: ShopContext, invitationId: string) {
+  const id = uuid.parse(invitationId);
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      const inv = await db.invitation.findUnique({
+        where: { id },
+        select: { role: true, acceptedAt: true, revokedAt: true },
+      });
+      if (!inv) throw new NotFoundError("No such invitation in this shop");
+      assertCan(me.role, { action: "revokeInvitation", role: inv.role });
+      if (inv.acceptedAt || inv.revokedAt) return;
+      await db.invitation.update({
+        where: { id },
+        data: { revokedAt: new Date(), revokedBy: me.profileId },
+      });
+    }),
+  );
+}
+
+export function changeRole(
+  ctx: ShopContext,
+  membershipId: string,
+  newRole: Role,
+) {
+  const id = uuid.parse(membershipId);
+  const to = role.parse(newRole);
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      const m = await db.membership.findUnique({
+        where: { id },
+        select: { role: true, profileId: true },
+      });
+      if (!m) throw new NotFoundError("No such member in this shop");
+      assertCan(me.role, {
+        action: "changeRole",
+        target: m.role,
+        to,
+        self: m.profileId === me.profileId,
+      });
+      await db.membership.update({ where: { id }, data: { role: to } });
+    }),
+  );
+}
+
+export function removeMember(ctx: ShopContext, membershipId: string) {
+  const id = uuid.parse(membershipId);
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      const m = await db.membership.findUnique({
+        where: { id },
+        select: { role: true, profileId: true },
+      });
+      if (!m) throw new NotFoundError("No such member in this shop");
+      assertCan(me.role, {
+        action: "removeMember",
+        target: m.role,
+        self: m.profileId === me.profileId,
+      });
+      await db.membership.delete({ where: { id } });
+    }),
+  );
+}
+
+// Anyone may leave; the last owner cannot (LastOwnerError, from the database).
+export function leaveShop(ctx: ShopContext) {
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      assertCan(me.role, { action: "leave" });
+      await db.membership.delete({ where: { id: me.id } });
+    }),
+  );
+}
+
+// Naming another owner and stepping down, in one transaction.
+export function handOverShop(
+  ctx: ShopContext,
+  membershipId: string,
+  stayAs: Role = "admin",
+) {
+  const id = uuid.parse(membershipId);
+  const lower = role.parse(stayAs);
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      const m = await db.membership.findUnique({
+        where: { id },
+        select: { role: true, profileId: true },
+      });
+      if (!m) throw new NotFoundError("No such member in this shop");
+      assertCan(me.role, { action: "handOver", target: m.role, stayAs: lower });
+      if (m.profileId === me.profileId)
+        throw new ForbiddenError("A shop is handed over to someone else");
+      if (m.role !== "owner")
+        await db.membership.update({ where: { id }, data: { role: "owner" } });
+      await db.membership.update({
+        where: { id: me.id },
+        data: { role: lower },
+      });
+    }),
+  );
+}

@@ -24,9 +24,9 @@ One shared database. Every row a shop owns carries `shop_id`. Isolation holds in
 
 ## Roles
 
-`owner`, `admin`, `reception`, `mechanic` (UI: dueño, administrador, recepción, mecánico). What each can do lives in one map, `src/server/db/permissions.ts`, which the server checks before every action.
+`owner`, `admin`, `reception`, `mechanic` (UI: dueño, administrador, recepción, mecánico). What each can do lives in one map, `src/server/db/permissions.ts` (`can(actor, attempt)`), which the interface mirrors and the server checks before every action.
 
-Rules decided by Guillermo (implemented in F1-C; until then `admin` can still change any role):
+Rules decided by Guillermo:
 
 - Owners manage everyone.
 - Admins manage only reception and mechanics.
@@ -34,7 +34,15 @@ Rules decided by Guillermo (implemented in F1-C; until then `admin` can still ch
 - A shop always keeps at least one owner.
 - An owner hands the shop over by naming another owner, then stepping down.
 - Making someone an owner counts toward their limit of 3 owned shops (checked across shops, like shop creation).
-- How a role reads is the person's choice, in their profile (F1-D): Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision.
+- How a role reads is the person's choice, in their profile (later): Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision.
+
+Enforced in three layers, so a bug in one cannot break them:
+
+1. **Interface** (F1-E): shows only what the map allows. Not security.
+2. **Server** (`src/server/modules/shops/members.ts`): one function per action (invite, revoke an invitation, change a role, remove a member, leave, hand over). Each runs inside `withShop`, which hands it the acting membership read from the database on this request; the map is checked with that role, never with the browser's, and the change happens in the same transaction. A demoted or removed person is refused on their next request.
+3. **Database** (`prisma/sql/bootstrap.sql`, section 7): `app.memberships_guard` and `app.invitations_guard` run on every write, as `app_user` with the same `app.manages()` rule as the map, and hold the invariants for every caller: a shop keeps an owner, an admin never creates, changes or removes an owner or admin membership, nobody raises their own role, and nobody owns more than `app.max_owned_shops()` shops. The trigger locks the shop row first, so two owners stepping down at once cannot leave the shop without one; the owned-shop count locks the person's profile row. `pnpm db:check-rls` fails if a trigger is missing or disabled.
+
+`tests/db/roles.test.ts` generates every combination of acting role, action, target role and new role from the map (160) and runs them all twice: through the server functions, as a forged request would, and through raw SQL as `app_user`, to prove the database refuses on its own.
 
 ## The platform operator
 
