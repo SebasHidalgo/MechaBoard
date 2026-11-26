@@ -141,8 +141,9 @@ test.describe.serial("the team page", () => {
     const href = (await wa.getAttribute("href")) ?? "";
     expect(href.startsWith("https://wa.me/?text=")).toBe(true);
     expect(decodeURIComponent(href)).toContain(inviteUrl);
+    await expect(owner.getByText("Enlace de invitación creado.")).toBeVisible();
     await owner.getByRole("button", { name: "Copiar enlace" }).click();
-    await expect(owner.getByText("Enlace copiado")).toBeVisible();
+    await expect(owner.getByText("Enlace copiado.")).toBeVisible();
     await shot(owner, "invitar");
     // It is now pending, with the role and who invited.
     const pending = owner.getByRole("region", {
@@ -189,12 +190,46 @@ test.describe.serial("the team page", () => {
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
     await expect(row).toContainText("Mecánico");
-    await row.getByLabel("Rol de Toño Ibáñez").selectOption("reception");
+    const select = row.getByLabel("Rol de Toño Ibáñez");
+    // Choosing a role opens the confirmation; nothing applies yet.
+    await select.selectOption("admin");
+    const dialog = owner.getByRole("dialog");
+    await expect(dialog).toContainText("Cambiar el rol de Toño Ibáñez");
+    await expect(dialog).toContainText("Podrá");
+    await expect(dialog).toContainText("invitar y quitar recepcionistas");
+    await shot(owner, "dialogo-rol");
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(select).toHaveValue("mechanic");
+    await expect(row).toContainText("Mecánico");
+    // Confirming applies it and says so.
+    await select.selectOption("reception");
+    await expect(owner.getByRole("dialog")).toContainText(
+      "Sus permisos no cambian",
+    );
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, cambiar" })
+      .click();
+    await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
+    await shot(owner, "toast-exito");
     await expect(row).toContainText("Recepción");
-    await expect(row.getByLabel("Rol de Toño Ibáñez")).toHaveValue("reception");
-    // Removing asks once, in a distinct destructive step.
+    await expect(select).toHaveValue("reception");
+    // Removing asks in the destructive dialog; cancelling changes nothing.
     await row.getByRole("button", { name: "Quitar del taller" }).click();
-    await row.getByRole("button", { name: "Sí, quitar" }).click();
+    await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");
+    await shot(owner, "dialogo-quitar");
+    await owner.keyboard.press("Escape");
+    await expect(owner.getByRole("dialog")).toBeHidden();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: "Quitar del taller" }).click();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, quitar" })
+      .click();
+    await expect(
+      owner.getByText("Toño Ibáñez ya no está en el taller."),
+    ).toBeVisible();
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
@@ -283,6 +318,11 @@ test.describe.serial("the team page", () => {
       .filter({ hasText: "Recepción" })
       .getByRole("button", { name: "Revocar" })
       .click();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, revocar" })
+      .click();
+    await expect(owner.getByText("Invitación revocada.")).toBeVisible();
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),
     ).toHaveCount(0);
@@ -293,10 +333,18 @@ test.describe.serial("the team page", () => {
   test("the last owner cannot leave, and is told why", async () => {
     await owner.goto("/app/equipo");
     await owner.getByRole("button", { name: "Salir del taller" }).click();
-    await expect(owner.getByText(/único dueño|única dueña/)).toBeVisible();
-    await expect(owner.getByRole("button", { name: "Sí, salir" })).toHaveCount(
-      0,
-    );
+    const blocked = owner.getByRole("dialog");
+    await expect(blocked).toContainText(/único dueño|única dueña/);
+    await shot(owner, "dialogo-salir-bloqueado");
+    await expect(
+      blocked.getByRole("button", { name: "Sí, salir" }),
+    ).toHaveCount(0);
+    await blocked.getByRole("button", { name: "Entendido" }).click();
+    await expect(blocked).toBeHidden();
+    // Focus went back to the button that opened it.
+    await expect(
+      owner.getByRole("button", { name: "Salir del taller" }),
+    ).toBeFocused();
     // Still the owner, still in the shop.
     await owner.goto("/app");
     await expect(

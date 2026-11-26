@@ -10,10 +10,10 @@ import { ROLES, can } from "@/server/db/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
 import {
   HandOver,
+  InvitationRow,
   InvitePanel,
   LeaveShop,
-  MemberActions,
-  RevokeButton,
+  MemberRow,
 } from "./Team";
 
 export const metadata: Metadata = {
@@ -101,32 +101,16 @@ export default async function Page() {
               self,
             });
             return (
-              <li
+              <MemberRow
                 key={m.id}
-                className="grid gap-3 rounded-panel border-3 border-border-strong bg-surface-raised p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-display text-app-title font-black font-stretch-88%">
-                    {m.name}
-                    {self && (
-                      <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">
-                        (usted)
-                      </span>
-                    )}
-                  </p>
-                  <p className="mt-1 text-app-label font-semibold text-ink-muted">
-                    {label(m.role, m.roleForm)}
-                  </p>
-                </div>
-                <MemberActions
-                  membershipId={m.id}
-                  name={m.name}
-                  role={m.role}
-                  roleLabel={label(m.role, m.roleForm)}
-                  options={options}
-                  canRemove={canRemove}
-                />
-              </li>
+                membershipId={m.id}
+                name={m.name}
+                role={m.role}
+                roleLabel={label(m.role, m.roleForm)}
+                options={options}
+                canRemove={canRemove}
+                self={self}
+              />
             );
           })}
         </ul>
@@ -167,21 +151,16 @@ export default async function Page() {
         ) : (
           <ul className="grid gap-2">
             {team.invitations.map((i) => (
-              <li
+              <InvitationRow
                 key={i.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-control border-2 border-border-strong bg-surface-raised p-3"
-              >
-                <div>
-                  <p className="font-bold">{label(i.role)}</p>
-                  <p className="text-app-label text-ink-muted">
-                    Invitó {i.invitedByName ?? "alguien que ya no está"} · vence
-                    el {day.format(i.expiresAt)}
-                  </p>
-                </div>
-                {can(me.role, { action: "revokeInvitation", role: i.role }) && (
-                  <RevokeButton invitationId={i.id} />
-                )}
-              </li>
+                invitationId={i.id}
+                roleLabel={label(i.role)}
+                detail={`Invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
+                canRevoke={can(me.role, {
+                  action: "revokeInvitation",
+                  role: i.role,
+                })}
+              />
             ))}
           </ul>
         )}

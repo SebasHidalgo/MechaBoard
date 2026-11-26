@@ -1,0 +1,130 @@
+"use client";
+
+import { Dialog } from "radix-ui";
+import { useFormStatus } from "react-dom";
+import { cn } from "@/lib/utils";
+import { Button } from "./button";
+
+// The one confirmation for sensitive actions. A bottom sheet on phones, a centred dialog on wider
+// screens, both behind a backdrop; Radix traps focus, closes on Esc and the backdrop, and gives
+// focus back to whatever opened it. Reduced motion gets an instant change (globals.css clamps
+// every animation). `blocked` replaces the confirm button with the reason nothing can be done.
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  confirmLabel,
+  cancelLabel = "Cancelar",
+  destructive = false,
+  blocked,
+  action,
+  hidden,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: React.ReactNode;
+  children?: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  blocked?: string;
+  // Either a server action the confirm button submits (with hidden fields), or a plain callback.
+  action?: (form: FormData) => void;
+  hidden?: Record<string, string>;
+  onConfirm?: () => void;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
+        <Dialog.Content
+          className={cn(
+            "surface-app fixed inset-x-0 bottom-0 z-popover grid w-full gap-4 rounded-t-bezel border-3 bg-surface-raised px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
+            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(28rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
+            destructive ? "border-danger" : "border-border-strong",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className="mx-auto block h-1.5 w-10 rounded-full bg-border-subtle sm:hidden"
+          />
+          <div className="grid gap-2">
+            <p
+              className={cn(
+                "text-app-label font-bold tracking-[0.14em] uppercase",
+                destructive ? "text-danger" : "text-ink-muted",
+              )}
+            >
+              {blocked
+                ? "No se puede"
+                : destructive
+                  ? "Esto no se deshace"
+                  : "Confirme"}
+            </p>
+            <Dialog.Title className="font-display text-app-title font-black text-balance font-stretch-88%">
+              {title}
+            </Dialog.Title>
+            {(blocked || description) && (
+              <Dialog.Description className="text-ink-muted">
+                {blocked ?? description}
+              </Dialog.Description>
+            )}
+            {!blocked && children}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Dialog.Close asChild>
+              <Button type="button" variant="outline" size="md">
+                {blocked ? "Entendido" : cancelLabel}
+              </Button>
+            </Dialog.Close>
+            {!blocked && action && (
+              <form action={action} className="contents">
+                {Object.entries(hidden ?? {}).map(([k, v]) => (
+                  <input key={k} type="hidden" name={k} value={v} />
+                ))}
+                <SubmitButton destructive={destructive}>
+                  {confirmLabel}
+                </SubmitButton>
+              </form>
+            )}
+            {!blocked && !action && (
+              <Button
+                type="button"
+                variant={destructive ? "destructive" : "primary"}
+                size="md"
+                onClick={onConfirm}
+              >
+                {confirmLabel}
+              </Button>
+            )}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function SubmitButton({
+  destructive,
+  children,
+}: {
+  destructive: boolean;
+  children: React.ReactNode;
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="submit"
+      variant={destructive ? "destructive" : "primary"}
+      size="md"
+      disabled={pending}
+      aria-busy={pending || undefined}
+    >
+      {pending ? "Un momento…" : children}
+    </Button>
+  );
+}

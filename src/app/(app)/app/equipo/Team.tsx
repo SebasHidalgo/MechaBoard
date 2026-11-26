@@ -1,10 +1,13 @@
 "use client";
 
 import { Check, Copy, Link2, MessageCircle } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
+import { describeRoleChange } from "@/lib/role-text";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/server/db/permissions";
 import {
@@ -18,7 +21,8 @@ import {
 } from "./actions";
 
 // The team page's interactive parts. Each form posts to a server action that re-checks the
-// permission; what is shown here only mirrors the map. Destructive steps ask once, inline.
+// permission; what is shown here only mirrors the map. Every sensitive action goes through
+// ConfirmDialog, and every outcome through the design system's toasts.
 
 type Option = { value: Role; label: string };
 
@@ -27,140 +31,18 @@ const selectClass = cn(
   "min-h-tap cursor-pointer appearance-none py-1 pr-9 text-app-body",
 );
 
-function Problem({ text }: { text?: string }) {
-  if (!text) return null;
-  return (
-    <p
-      role="alert"
-      className="rounded-control border-2 border-danger bg-surface-raised px-3 py-2 text-app-label font-semibold text-danger"
-    >
-      {text}
-    </p>
-  );
-}
-
-// One destructive action: a plain button first, then the question with "Sí, …" and "Cancelar".
-// With `blocked`, the question is replaced by the reason, and nothing can be confirmed.
-function Confirm({
-  label,
-  confirmLabel,
-  question,
-  blocked,
-  action,
-  hidden,
-  size = "sm",
-}: {
-  label: string;
-  confirmLabel: string;
-  question: string;
-  blocked?: string;
-  action: (prev: ActionState, form: FormData) => Promise<ActionState>;
-  hidden?: Record<string, string>;
-  size?: "sm" | "md";
-}) {
-  const [asked, setAsked] = useState(false);
-  const [state, submit, pending] = useActionState(action, {});
-  if (!asked)
-    return (
-      <Button
-        type="button"
-        variant="outline"
-        size={size}
-        onClick={() => setAsked(true)}
-        className="border-danger text-danger hover:bg-surface-raised"
-      >
-        {label}
-      </Button>
-    );
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="grid gap-2 rounded-control border-2 border-danger bg-surface-raised p-3"
-    >
-      <p className="text-app-label font-semibold">{blocked ?? question}</p>
-      <Problem text={state.error} />
-      <div className="flex flex-wrap gap-2">
-        {!blocked && (
-          <form action={submit}>
-            {Object.entries(hidden ?? {}).map(([k, v]) => (
-              <input key={k} type="hidden" name={k} value={v} />
-            ))}
-            <Button
-              type="submit"
-              variant="destructive"
-              size="sm"
-              disabled={pending}
-            >
-              {pending ? "Un momento…" : confirmLabel}
-            </Button>
-          </form>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setAsked(false)}
-        >
-          {blocked ? "Entendido" : "Cancelar"}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export function MemberActions({
-  membershipId,
-  name,
-  role,
-  roleLabel,
-  options,
-  canRemove,
-}: {
-  membershipId: string;
-  name: string;
-  role: Role;
-  roleLabel: string;
-  options: Option[];
-  canRemove: boolean;
-}) {
-  const [state, submit, pending] = useActionState(changeRoleAction, {});
-  return (
-    <div className="flex flex-wrap items-start gap-2">
-      {options.length > 0 && (
-        <form action={submit} className="relative">
-          <input type="hidden" name="membershipId" value={membershipId} />
-          <select
-            name="role"
-            aria-label={`Rol de ${name}`}
-            key={`${role}-${state.done ?? 0}`}
-            defaultValue={role}
-            disabled={pending}
-            onChange={(e) => e.currentTarget.form?.requestSubmit()}
-            className={selectClass}
-          >
-            <option value={role}>{roleLabel}</option>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <Chevron />
-        </form>
-      )}
-      {canRemove && (
-        <Confirm
-          label="Quitar del taller"
-          confirmLabel="Sí, quitar"
-          question={`${name} deja de ver el taller en cuanto confirme.`}
-          action={removeMemberAction}
-          hidden={{ membershipId }}
-        />
-      )}
-      <Problem text={state.error} />
-    </div>
-  );
+// Feedback for a server action: a success toast once per completed call, an error toast per failure.
+function useFeedback(state: ActionState, success: string) {
+  const seen = useRef(state.done ?? 0);
+  useEffect(() => {
+    if (state.done && state.done !== seen.current) {
+      seen.current = state.done;
+      toast.success(success);
+    }
+  }, [state.done, success]);
+  useEffect(() => {
+    if (state.error) toast.error(state.error);
+  }, [state]);
 }
 
 function Chevron() {
@@ -180,6 +62,146 @@ function Chevron() {
   );
 }
 
+// A row on its way out collapses and fades before the server's answer removes it: no jump.
+const leaving =
+  "transition-[opacity,transform,grid-template-rows,padding,border-color] duration-(--duration-base) ease-standard";
+
+// One member: name and role, the role select (confirmed before it applies) and "Quitar".
+export function MemberRow({
+  membershipId,
+  name,
+  role,
+  roleLabel,
+  options,
+  canRemove,
+  self,
+}: {
+  membershipId: string;
+  name: string;
+  role: Role;
+  roleLabel: string;
+  options: Option[];
+  canRemove: boolean;
+  self: boolean;
+}) {
+  const [change, submitChange] = useActionState(changeRoleAction, {});
+  const [removal, submitRemoval] = useActionState(removeMemberAction, {});
+  const [chosen, setChosen] = useState<Role | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [gone, setGone] = useState(false);
+  useFeedback(change, `Rol de ${name} cambiado.`);
+  useFeedback(removal, `${name} ya no está en el taller.`);
+  // A refused removal brings the row back.
+  const collapsed = gone && !removal.error;
+  const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
+  const diff = chosen ? describeRoleChange(role, chosen) : null;
+  return (
+    <li
+      data-leaving={collapsed || undefined}
+      className={cn(
+        "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
+        leaving,
+        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+      )}
+    >
+      <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div className="min-w-0">
+          <p className="truncate font-display text-app-title font-black font-stretch-88%">
+            {name}
+            {self && (
+              <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">
+                (usted)
+              </span>
+            )}
+          </p>
+          <p className="mt-1 text-app-label font-semibold text-ink-muted">
+            {roleLabel}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-start gap-2">
+          {options.length > 0 && (
+            <span className="relative block">
+              <select
+                aria-label={`Rol de ${name}`}
+                value={chosen ?? role}
+                onChange={(e) => setChosen(e.target.value as Role)}
+                className={selectClass}
+              >
+                <option value={role}>{roleLabel}</option>
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <Chevron />
+            </span>
+          )}
+          {canRemove && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAsking(true)}
+              className="border-danger text-danger hover:bg-surface-raised"
+            >
+              Quitar del taller
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={chosen !== null}
+        // Cancelling puts the select back where it was.
+        onOpenChange={(o) => !o && setChosen(null)}
+        title={`Cambiar el rol de ${name}`}
+        description={`${name} pasa de ${roleLabel} a ${chosenLabel}.`}
+        confirmLabel="Sí, cambiar"
+        destructive={!!diff && diff.losses.length > 0}
+        action={(form) => {
+          submitChange(form);
+          setChosen(null);
+        }}
+        hidden={{ membershipId, role: chosen ?? role }}
+      >
+        {diff && (
+          <div className="grid gap-2 text-app-label">
+            {diff.gains.length > 0 && (
+              <p>
+                <b>Podrá</b> {diff.gains.join(", ")}.
+              </p>
+            )}
+            {diff.losses.length > 0 && (
+              <p>
+                <b>Dejará de poder</b> {diff.losses.join(", ")}.
+              </p>
+            )}
+            {diff.gains.length === 0 && diff.losses.length === 0 && (
+              <p>Sus permisos no cambian; solo el nombre del rol.</p>
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`¿Quitar a ${name} del taller?`}
+        description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
+        confirmLabel="Sí, quitar"
+        destructive
+        action={(form) => {
+          submitRemoval(form);
+          setAsking(false);
+          setGone(true);
+        }}
+        hidden={{ membershipId }}
+      />
+    </li>
+  );
+}
+
 export function InvitePanel({
   options,
   shopName,
@@ -195,6 +217,12 @@ export function InvitePanel({
   const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
   const issued = options.find((o) => o.value === state.linkRole)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${state.link}`;
+  useEffect(() => {
+    if (state.link) toast.success("Enlace de invitación creado.");
+  }, [state.link]);
+  useEffect(() => {
+    if (state.error) toast.error(state.error);
+  }, [state]);
   return (
     <div className="grid gap-3">
       <form
@@ -222,20 +250,24 @@ export function InvitePanel({
             <Chevron />
           </span>
         </label>
-        <Button type="submit" disabled={pending} className="min-h-tap">
+        <Button
+          type="submit"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          className="min-h-tap"
+        >
           <Link2 aria-hidden="true" strokeWidth={2.5} />
           {pending ? "Creando…" : "Crear enlace"}
         </Button>
       </form>
-      <Problem text={state.error} />
       {state.link && (
         <div
           role="status"
           className="grid gap-3 rounded-control border-3 border-border-strong bg-accent p-3"
         >
           <p className="text-app-label font-semibold">
-            Enlace listo. Se muestra una sola vez, sirve para una persona y
-            vence en 7 días.
+            Enlace listo para {issued}. Se muestra una sola vez, sirve para una
+            persona y vence en 7 días.
           </p>
           <input
             id="invite-link"
@@ -272,9 +304,15 @@ export function InvitePanel({
                   );
                 if (!ok) {
                   field?.select();
-                  if (!document.execCommand("copy")) return;
+                  if (!document.execCommand("copy")) {
+                    toast.error(
+                      "No pudimos copiar. Seleccione el enlace y cópielo.",
+                    );
+                    return;
+                  }
                 }
                 setCopied(true);
+                toast.success("Enlace copiado.");
               }}
             >
               {copied ? (
@@ -291,22 +329,64 @@ export function InvitePanel({
   );
 }
 
-export function RevokeButton({ invitationId }: { invitationId: string }) {
-  const [state, submit, pending] = useActionState(revokeAction, {});
+// One pending invitation with its "Revocar", confirmed first.
+export function InvitationRow({
+  invitationId,
+  roleLabel,
+  detail,
+  canRevoke,
+}: {
+  invitationId: string;
+  roleLabel: string;
+  detail: string;
+  canRevoke: boolean;
+}) {
+  const [state, submit] = useActionState(revokeAction, {});
+  const [asking, setAsking] = useState(false);
+  const [gone, setGone] = useState(false);
+  useFeedback(state, "Invitación revocada.");
+  const collapsed = gone && !state.error;
   return (
-    <form action={submit} className="grid justify-items-end gap-1">
-      <input type="hidden" name="invitationId" value={invitationId} />
-      <Button
-        type="submit"
-        variant="outline"
-        size="sm"
-        disabled={pending}
-        className="border-danger text-danger hover:bg-surface-raised"
-      >
-        {pending ? "Revocando…" : "Revocar"}
-      </Button>
-      <Problem text={state.error} />
-    </form>
+    <li
+      data-leaving={collapsed || undefined}
+      className={cn(
+        "grid grid-rows-[1fr] rounded-control border-2 border-border-strong bg-surface-raised p-3",
+        leaving,
+        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden">
+        <div>
+          <p className="font-bold">{roleLabel}</p>
+          <p className="text-app-label text-ink-muted">{detail}</p>
+        </div>
+        {canRevoke && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAsking(true)}
+            className="border-danger text-danger hover:bg-surface-raised"
+          >
+            Revocar
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`¿Revocar la invitación de ${roleLabel}?`}
+        description="El enlace deja de servir de inmediato. Si hace falta, puede crear otro."
+        confirmLabel="Sí, revocar"
+        destructive
+        action={(form) => {
+          submit(form);
+          setAsking(false);
+          setGone(true);
+        }}
+        hidden={{ invitationId }}
+      />
+    </li>
   );
 }
 
@@ -319,8 +399,9 @@ export function HandOver({
 }) {
   const [target, setTarget] = useState(members[0]?.membershipId ?? "");
   const [stayAs, setStayAs] = useState<Role>(stayOptions[0]?.value ?? "admin");
-  const [asked, setAsked] = useState(false);
-  const [state, submit, pending] = useActionState(handOverAction, {});
+  const [asking, setAsking] = useState(false);
+  const [state, submit] = useActionState(handOverAction, {});
+  useFeedback(state, "Taller traspasado.");
   const who = members.find((m) => m.membershipId === target)?.name ?? "";
   const stayLabel = stayOptions.find((o) => o.value === stayAs)?.label ?? "";
   if (members.length === 0)
@@ -331,15 +412,14 @@ export function HandOver({
       </p>
     );
   return (
-    <form action={submit} className="grid gap-3">
+    <div className="grid gap-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1.5 text-app-label font-semibold">
           Nuevo dueño o dueña
           <span className="relative block">
             <select
-              name="membershipId"
               value={target}
-              onChange={(e) => (setTarget(e.target.value), setAsked(false))}
+              onChange={(e) => setTarget(e.target.value)}
               className={cn(selectClass, "font-normal")}
             >
               {members.map((m) => (
@@ -355,12 +435,8 @@ export function HandOver({
           Usted queda como
           <span className="relative block">
             <select
-              name="stayAs"
               value={stayAs}
-              onChange={(e) => (
-                setStayAs(e.target.value as Role),
-                setAsked(false)
-              )}
+              onChange={(e) => setStayAs(e.target.value as Role)}
               className={cn(selectClass, "font-normal")}
             >
               {stayOptions.map((o) => (
@@ -373,59 +449,60 @@ export function HandOver({
           </span>
         </label>
       </div>
-      <Problem text={state.error} />
-      {asked ? (
-        <div className="grid gap-2 rounded-control border-2 border-danger bg-surface-raised p-3">
-          <p className="text-app-label font-semibold">
-            {who} pasa a ser dueño del taller y usted queda como {stayLabel}.
-            Solo {who} podrá devolverle el taller.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              variant="destructive"
-              size="sm"
-              disabled={pending}
-            >
-              {pending ? "Traspasando…" : "Sí, traspasar"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setAsked(false)}
-            >
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setAsked(true)}
-          className="justify-self-start border-danger text-danger hover:bg-surface-raised"
-        >
-          Traspasar el taller
-        </Button>
-      )}
-    </form>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setAsking(true)}
+        className="justify-self-start border-danger text-danger hover:bg-surface-raised"
+      >
+        Traspasar el taller
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`¿Traspasar el taller a ${who}?`}
+        description={`${who} pasa a ser dueño del taller y usted queda como ${stayLabel}. Solo ${who} podrá devolverle el taller.`}
+        confirmLabel="Sí, traspasar"
+        destructive
+        action={(form) => {
+          submit(form);
+          setAsking(false);
+        }}
+        hidden={{ membershipId: target, stayAs }}
+      />
+    </div>
   );
 }
 
 export function LeaveShop({ lastOwner }: { lastOwner: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const [state, submit] = useActionState(leaveAction, {});
+  useFeedback(state, "Salió del taller.");
   return (
-    <Confirm
-      label="Salir del taller"
-      confirmLabel="Sí, salir"
-      question="Deja de ver este taller en cuanto confirme. Para volver, alguien tendrá que invitarlo de nuevo."
-      blocked={
-        lastOwner
-          ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
-          : undefined
-      }
-      action={leaveAction}
-      size="md"
-    />
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="md"
+        onClick={() => setAsking(true)}
+        className="border-danger text-danger hover:bg-surface-raised"
+      >
+        Salir del taller
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="¿Salir de este taller?"
+        description="Deja de ver este taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
+        confirmLabel="Sí, salir"
+        destructive
+        blocked={
+          lastOwner
+            ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
+            : undefined
+        }
+        action={() => submit()}
+      />
+    </>
   );
 }

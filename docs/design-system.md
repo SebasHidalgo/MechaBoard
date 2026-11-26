@@ -142,6 +142,13 @@ What exists, and the rules for anything new:
 - **Stagger by progress, not by delay:** items start at `base + i × step` of progress (0.05–0.08 for photo slots and shots, 0.02–0.03 for quote lines), each ramping over about 1/12 of the scroll.
 - **Reduced motion:** with `prefers-reduced-motion: reduce` the 3D story renders a static list of stills and cards in their final state, the mobile bar stops sliding, global CSS clamps transitions/animations to 1 ms, and `/design` samples stay still. Weak GPUs get the same stills.
 
+## Confirmations and feedback
+
+- **Every sensitive action** (removing someone, leaving, handing over, revoking, changing a role, deleting anything) goes through `ConfirmDialog` (`src/components/ui/confirm-dialog.tsx`): a sheet from the bottom on phones, a centred dialog on wider screens, a backdrop, focus trapped and returned, Esc and the backdrop close it, the confirm button shows its pending state. The destructive variant is distinct in border, label and button, and its wording says what will not come back. Never an ad-hoc inline box.
+- **Every action gives feedback** through the design system's toasts (`toast.success`, `toast.error`, `toast.warning` from `src/components/ui/sonner.tsx`, mounted once per surface): what happened, in one short Spanish sentence. Errors carry the message from `src/server/modules/shops/messages.ts`, never a raw error.
+- **Lists change without a jump:** a removed row collapses and fades with `--duration-base` before the server's answer replaces the list; nothing moves otherwise.
+- **Motion** uses only the tokens (`--duration-*`, `--ease-standard`, the `--animate-*` entries) and is instant under reduced motion.
+
 ## Two surfaces, same tokens
 
 **Marketing** (`(marketing)` layout, `.landing` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories. Class names inside the scope are plain (no prefix); buttons, plates, fields and money in the landing's device frames come from `src/components/ui` and `src/components/domain`, never from landing-only copies.

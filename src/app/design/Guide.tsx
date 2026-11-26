@@ -14,6 +14,7 @@ import { QuoteLine } from "@/components/domain/quote-line";
 import { board } from "@/lib/sample";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -62,6 +63,56 @@ const APP_TYPE = [
   ["text-app-label", "Kilometraje", "app-label · 14 px"],
   ["text-app-meta", "08:31 · hace 5 min", "app-meta · 13 px"],
 ] as const;
+
+function ConfirmDemo() {
+  const [open, setOpen] = useState<"plain" | "destructive" | "blocked" | null>(
+    null,
+  );
+  return (
+    <div className="flex flex-wrap gap-3">
+      <Button variant="outline" onClick={() => setOpen("plain")}>
+        Confirmación
+      </Button>
+      <Button variant="outline" onClick={() => setOpen("destructive")}>
+        Confirmación destructiva
+      </Button>
+      <Button variant="outline" onClick={() => setOpen("blocked")}>
+        Acción bloqueada
+      </Button>
+      <ConfirmDialog
+        open={open === "plain"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="¿Avisar a Carlos que el carro está listo?"
+        description="Le llega un WhatsApp con el total y la hora de cierre."
+        confirmLabel="Sí, avisar"
+        onConfirm={() => {
+          setOpen(null);
+          toast.success("Aviso enviado");
+        }}
+      />
+      <ConfirmDialog
+        open={open === "destructive"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="¿Quitar a Íñigo Peña del taller?"
+        description="Deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
+        confirmLabel="Sí, quitar"
+        destructive
+        onConfirm={() => {
+          setOpen(null);
+          toast.success("Íñigo Peña ya no está en el taller.");
+        }}
+      />
+      <ConfirmDialog
+        open={open === "blocked"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="¿Salir de este taller?"
+        confirmLabel="Sí, salir"
+        destructive
+        blocked="Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
+      />
+    </div>
+  );
+}
 
 function Section({
   id,
@@ -387,6 +438,17 @@ export function Guide() {
           </Button>
         </div>
         <Toaster />
+      </Section>
+
+      <Section id="confirmaciones" title="Confirmaciones">
+        <p className="mb-4 max-w-prose text-ink-muted">
+          Toda acción sensible pasa por este diálogo: hoja desde abajo en el
+          teléfono, diálogo centrado en pantallas anchas, con fondo oscuro. Esc,
+          el fondo y «Cancelar» lo cierran; el foco vuelve al botón que lo
+          abrió. La variante destructiva se distingue por el borde, la etiqueta
+          y el botón rojo.
+        </p>
+        <ConfirmDemo />
       </Section>
 
       <Section id="dominio" title="Componentes del taller">

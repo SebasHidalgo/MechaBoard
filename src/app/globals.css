@@ -155,6 +155,54 @@
   );
   /* One period of the 45° stripes: tiles at this size repeat without a seam. */
   --pattern-hazard-size: calc(28px * sqrt(2));
+
+  /* Dialogs: a sheet slides up on phones, a dialog fades and scales on wider screens. */
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
+  --animate-fade-out: fade-out var(--duration-fast) var(--ease-standard);
+  --animate-sheet-in: sheet-in var(--duration-slow) var(--ease-standard);
+  --animate-sheet-out: sheet-out var(--duration-base) var(--ease-standard);
+  --animate-dialog-in: dialog-in var(--duration-base) var(--ease-standard);
+  --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-standard);
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-out {
+    to {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+  @keyframes dialog-out {
+    from {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.96);
+    }
+  }
 }
 
 /* shadcn/ui variables, mapped onto the tokens above */
