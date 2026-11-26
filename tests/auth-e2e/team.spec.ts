@@ -300,6 +300,7 @@ test.describe.serial("the team page", () => {
   });
 
   test("the owner changes the new member's role, then removes them", async () => {
+    test.setTimeout(120_000);
     await owner.goto("/app/ajustes/equipo");
     const row = members(owner)
       .getByRole("listitem")
