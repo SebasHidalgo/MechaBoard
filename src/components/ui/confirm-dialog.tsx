@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "radix-ui";
+import { useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -37,11 +38,21 @@ export function ConfirmDialog({
   hidden?: Record<string, string>;
   onConfirm?: () => void;
 }) {
+  // Radix returns focus to its own trigger, which this dialog does not use: it remembers the
+  // element that was active when it opened (the button or select) and gives focus back to it.
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
         <Dialog.Content
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement as HTMLElement | null;
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            opener.current?.focus();
+          }}
           className={cn(
             "surface-app fixed inset-x-0 bottom-0 z-popover grid w-full gap-4 rounded-t-bezel border-3 bg-surface-raised px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
             "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(28rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",

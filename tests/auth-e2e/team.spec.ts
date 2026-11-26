@@ -366,8 +366,9 @@ test.describe.serial("the team page", () => {
     // The history is there for the owner, in Spanish.
     await owner.goto("/app/equipo");
     const history = owner.getByRole("region", { name: "Historial" });
+    // The team page keeps the last three; the rest is on the full page.
     await expect(history).toContainText("invitó");
-    await expect(history).toContainText("quitó");
+    await expect(history.getByRole("listitem")).toHaveCount(3);
     await shot(owner, "historial");
     // The full view: pages of 20, owners only.
     await owner.getByRole("link", { name: "Ver todo el historial" }).click();
@@ -375,7 +376,10 @@ test.describe.serial("the team page", () => {
     await expect(
       owner.getByRole("heading", { name: "Historial" }),
     ).toBeVisible();
-    await expect(owner.getByText("invitó")).toHaveCount(2);
+    await expect(owner.getByRole("main")).toContainText("quitó");
+    expect(
+      await owner.getByRole("main").getByRole("listitem").count(),
+    ).toBeGreaterThan(3);
     await shot(owner, "historial-completo");
     await otherPage.goto("/app/equipo/historial");
     await expect(

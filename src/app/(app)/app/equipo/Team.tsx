@@ -85,14 +85,11 @@ export function MemberRow({
   self: boolean;
 }) {
   const [change, submitChange] = useActionState(changeRoleAction, {});
-  const [removal, submitRemoval] = useActionState(removeMemberAction, {});
   const [chosen, setChosen] = useState<Role | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState(false);
   useFeedback(change, `Rol de ${name} cambiado.`);
-  useFeedback(removal, `${name} ya no está en el taller.`);
-  // A refused removal brings the row back.
-  const collapsed = gone && !removal.error;
+  const collapsed = gone;
   const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
   const diff = chosen ? describeRoleChange(role, chosen) : null;
   return (
@@ -142,7 +139,7 @@ export function MemberRow({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setAsking(true)}
+              onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
               className="border-danger text-danger hover:bg-surface-raised"
             >
               Quitar del taller
@@ -191,10 +188,14 @@ export function MemberRow({
         description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
         confirmLabel="Sí, quitar"
         destructive
-        action={(form) => {
-          submitRemoval(form);
-          setAsking(false);
+        action={async (form) => {
+          // Called directly: the row leaves the list when the server answers, and the toast
+          // must still arrive.
+          const r = await removeMemberAction({}, form);
+          if (r.error) return void toast.error(r.error);
           setGone(true);
+          setAsking(false);
+          toast.success(`${name} ya no está en el taller.`);
         }}
         hidden={{ membershipId }}
       />
@@ -341,11 +342,9 @@ export function InvitationRow({
   detail: string;
   canRevoke: boolean;
 }) {
-  const [state, submit] = useActionState(revokeAction, {});
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState(false);
-  useFeedback(state, "Invitación revocada.");
-  const collapsed = gone && !state.error;
+  const collapsed = gone;
   return (
     <li
       data-leaving={collapsed || undefined}
@@ -365,7 +364,7 @@ export function InvitationRow({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setAsking(true)}
+            onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
             className="border-danger text-danger hover:bg-surface-raised"
           >
             Revocar
@@ -379,10 +378,12 @@ export function InvitationRow({
         description="El enlace deja de servir de inmediato. Si hace falta, puede crear otro."
         confirmLabel="Sí, revocar"
         destructive
-        action={(form) => {
-          submit(form);
-          setAsking(false);
+        action={async (form) => {
+          const r = await revokeAction({}, form);
+          if (r.error) return void toast.error(r.error);
           setGone(true);
+          setAsking(false);
+          toast.success("Invitación revocada.");
         }}
         hidden={{ invitationId }}
       />
@@ -400,8 +401,6 @@ export function HandOver({
   const [target, setTarget] = useState(members[0]?.membershipId ?? "");
   const [stayAs, setStayAs] = useState<Role>(stayOptions[0]?.value ?? "admin");
   const [asking, setAsking] = useState(false);
-  const [state, submit] = useActionState(handOverAction, {});
-  useFeedback(state, "Taller traspasado.");
   const who = members.find((m) => m.membershipId === target)?.name ?? "";
   const stayLabel = stayOptions.find((o) => o.value === stayAs)?.label ?? "";
   if (members.length === 0)
@@ -452,7 +451,7 @@ export function HandOver({
       <Button
         type="button"
         variant="outline"
-        onClick={() => setAsking(true)}
+        onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
         className="justify-self-start border-danger text-danger hover:bg-surface-raised"
       >
         Traspasar el taller
@@ -464,9 +463,11 @@ export function HandOver({
         description={`${who} pasa a ser dueño del taller y usted queda como ${stayLabel}. Solo ${who} podrá devolverle el taller.`}
         confirmLabel="Sí, traspasar"
         destructive
-        action={(form) => {
-          submit(form);
+        action={async (form) => {
+          const r = await handOverAction({}, form);
+          if (r.error) return void toast.error(r.error);
           setAsking(false);
+          toast.success(`Taller traspasado a ${who}.`);
         }}
         hidden={{ membershipId: target, stayAs }}
       />
@@ -476,15 +477,13 @@ export function HandOver({
 
 export function LeaveShop({ lastOwner }: { lastOwner: boolean }) {
   const [asking, setAsking] = useState(false);
-  const [state, submit] = useActionState(leaveAction, {});
-  useFeedback(state, "Salió del taller.");
   return (
     <>
       <Button
         type="button"
         variant="outline"
         size="md"
-        onClick={() => setAsking(true)}
+        onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
         className="border-danger text-danger hover:bg-surface-raised"
       >
         Salir del taller
@@ -501,7 +500,11 @@ export function LeaveShop({ lastOwner }: { lastOwner: boolean }) {
             ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
             : undefined
         }
-        action={() => submit()}
+        action={async () => {
+          // On success the action redirects; only a refusal comes back.
+          const r = await leaveAction();
+          if (r?.error) toast.error(r.error);
+        }}
       />
     </>
   );
