@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { brand } from "@/lib/brand";
 import { color } from "@/lib/tokens";
+import { emailSender, fakeBoundary } from "./boundary";
 
 // The invitation email: Spanish, "usted", the look of the sign-in code email. Sent with the app's
 // Resend key from APP_EMAIL_FROM, the one sender of every email the app sends. Under PILOT_FAKE
@@ -93,12 +94,6 @@ function invitationText(m: InvitationMail) {
   ].join("\n\n");
 }
 
-const emailSender = () =>
-  `${brand.name} <${process.env.APP_EMAIL_FROM || "onboarding@resend.dev"}>`;
-
-const fakeBoundary = () =>
-  process.env.PILOT_FAKE === "1" && process.env.VERCEL_ENV !== "production";
-
 class EmailSendError extends Error {
   name = "EmailSendError";
 }
@@ -119,7 +114,7 @@ export async function sendInvitationEmail(m: InvitationMail) {
   }
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new EmailSendError("RESEND_API_KEY is not set");
-  const { data, error } = await new Resend(key).emails.send({
+  const { error } = await new Resend(key).emails.send({
     from: emailSender(),
     to: m.to,
     subject: invitationSubject(m),
@@ -127,5 +122,4 @@ export async function sendInvitationEmail(m: InvitationMail) {
     text: invitationText(m),
   });
   if (error) throw new EmailSendError(error.message);
-  return { id: data?.id ?? null, html: invitationHtml(m) };
 }

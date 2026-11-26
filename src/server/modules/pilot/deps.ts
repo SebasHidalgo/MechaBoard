@@ -1,13 +1,9 @@
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
-import { brand } from "@/lib/brand";
 import { systemDb, type SystemDb } from "@/server/db";
+import { emailSender, fakeBoundary } from "@/server/email/boundary";
 import type { PilotDeps, PilotRecord } from "./submit";
-
-// e2e replaces the database and Resend here, so CI touches no network. Never on Vercel production.
-const fakeBoundary = () =>
-  process.env.PILOT_FAKE === "1" && process.env.VERCEL_ENV !== "production";
 
 export function hashIp(ip: string) {
   // e2e uses a known salt so tests can find their own requests in the fake log.
@@ -48,6 +44,7 @@ const fake = (ipHash: string): PilotDeps => ({
 
 // One transaction per IP hash: a transaction-scoped advisory lock serialises concurrent requests
 // from the same IP, so the count and the insert can never interleave (works through Supavisor's transaction mode).
+/** @internal */
 export async function saveWithinQuota(
   client: SystemDb,
   r: PilotRecord,
@@ -84,9 +81,8 @@ function real(): PilotDeps {
       const key = process.env.RESEND_API_KEY;
       const to = process.env.LEAD_NOTIFY_EMAIL;
       if (!key || !to) throw new Error("Resend is not configured");
-      // No domain yet: onboarding@resend.dev only delivers to the account's own address.
       const { error } = await new Resend(key).emails.send({
-        from: `${brand.name} <${process.env.APP_EMAIL_FROM || "onboarding@resend.dev"}>`,
+        from: emailSender(),
         to,
         subject: `Nuevo taller piloto: ${r.taller}`,
         text: [

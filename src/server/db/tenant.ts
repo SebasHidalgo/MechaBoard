@@ -21,6 +21,7 @@ export type ShopContext = z.infer<typeof contextSchema>;
 const store = new AsyncLocalStorage<{ shopId: string }>();
 
 // Shop-scoped models and the column that names their shop. New shop-owned models are added here.
+/** @internal */
 export const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
@@ -100,6 +101,7 @@ function scope(
 
 // Relations from other models into shop-scoped ones; tests/unit/tenant-relations.test.ts keeps it
 // in step with the schema. Extensions never see nested operations, so these are refused by name.
+/** @internal */
 export const TENANT_RELATIONS: Record<string, readonly string[]> = {
   Profile: ["memberships"],
 };

@@ -46,9 +46,9 @@ export async function profileOf(profileId: string): Promise<OwnProfile | null> {
 
 const roleFormSchema = z.enum(["masculine", "feminine"]).nullable();
 
-// Creates the profile on first sign-in; never overwrites what the person already has.
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
+// Creates the profile on first sign-in; never overwrites what the person already has.
 export async function ensureProfile(
   profileId: string,
   name: string,

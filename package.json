@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "knip": "knip",
+    "knip": "knip && knip --production",
     "env:check": "node tools/env/check.mjs",
     "local:start": "node tools/local/start.mjs",
     "local:stop": "node tools/local/stop.mjs",

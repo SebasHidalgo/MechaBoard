@@ -187,9 +187,3 @@ export function evaluate(tl: Timeline, p: number, rest: Rest): StoryState {
     highlight: { part: hl, amount },
   };
 }
-
-export function restFromExplode(parts: Record<string, { centre: Vec3 }>): Rest {
-  return Object.fromEntries(
-    Object.entries(parts).map(([k, v]) => [k, { position: v.centre }]),
-  );
-}

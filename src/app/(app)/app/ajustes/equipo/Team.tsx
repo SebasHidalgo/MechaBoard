@@ -91,18 +91,17 @@ export function MemberRow({
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
   useFeedback(change, `Rol de ${name} cambiado.`);
-  const collapsed = gone;
   const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
   const diff = chosen ? describeRoleChange(role, chosen) : null;
   return (
     <li
-      data-leaving={collapsed || undefined}
+      data-leaving={gone || undefined}
       aria-busy={busy || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
         leaving,
         busy && "opacity-60",
-        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
       <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -414,14 +413,13 @@ export function InvitationRow({
   const [asking, setAsking] = useState(false);
   const [resending, setResending] = useState(false);
   const [gone, setGone] = useState(false);
-  const collapsed = gone;
   return (
     <li
-      data-leaving={collapsed || undefined}
+      data-leaving={gone || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-control border-2 border-border-strong bg-surface-raised p-3",
         leaving,
-        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden">

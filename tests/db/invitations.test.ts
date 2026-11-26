@@ -634,6 +634,41 @@ describe("an invitation by email", () => {
     expect(lockedMeanwhile).toBe(true);
   });
 
+  it("records the answer even when the sender's role changes while the email is on its way", async () => {
+    const s = await shop();
+    const sent = await inviteMember(
+      s.asAdmin,
+      "mechanic",
+      `rol+${randomUUID()}@example.com`,
+    );
+    const adminMembership = await membershipId(s.id, s.adminId);
+    await deliverInvitationEmail(s.asAdmin, sent.emailId!, () =>
+      changeRole(s.asOwner, adminMembership, "reception"),
+    );
+    const failed = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      `rol-falla+${randomUUID()}@example.com`,
+    );
+    await expect(
+      deliverInvitationEmail(s.asOwner, failed.emailId!, async () => {
+        await owner.query(
+          "UPDATE memberships SET role = 'owner' WHERE shop_id = $1 AND profile_id = $2",
+          [s.id, s.adminId],
+        );
+        await owner.query(
+          "UPDATE memberships SET role = 'admin' WHERE shop_id = $1 AND profile_id = $2",
+          [s.id, s.ownerId],
+        );
+        throw new Error("Resend refused");
+      }),
+    ).rejects.toThrow("Resend refused");
+    expect(await emailState(s.id)).toEqual({
+      statuses: ["sent", "failed"],
+      emailed: 1,
+    });
+  });
+
   it("invited twice at once, the address gets one invitation", async () => {
     const s = await shop();
     const address = `doble+${randomUUID()}@example.com`;

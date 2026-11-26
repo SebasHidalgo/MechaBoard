@@ -3,14 +3,16 @@ import {
   cardVisibility,
   chapterAt,
   evaluate,
-  restFromExplode,
+  type Rest,
 } from "@/features/brake-story/evaluate";
 import {
   defaultTimeline as tl,
   explodeParts,
 } from "@/features/brake-story/timeline";
 
-const rest = restFromExplode(explodeParts);
+const rest: Rest = Object.fromEntries(
+  Object.entries(explodeParts).map(([k, v]) => [k, { position: v.centre }]),
+);
 const names = Object.keys(explodeParts);
 const grid = Array.from({ length: 401 }, (_, i) => i / 400);
 
