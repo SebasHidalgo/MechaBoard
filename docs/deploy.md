@@ -93,7 +93,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 1. Edit `supabase/auth/config.json`:
    - `site_url`: the production URL, `https://llave-three.vercel.app`.
-   - `redirect_allow_list`: `http://localhost:3000/**`, `http://127.0.0.1:3000/**`, the LAN address (`http://<lan-ip>:3000/**`, for phones), production (`https://llave-three.vercel.app/**`) and the previews (`https://llave-*-<vercel-team-slug>.vercel.app/**`).
+   - `redirect_allow_list`: `http://localhost:3000/**`, `http://127.0.0.1:3000/**`, production (`https://llave-three.vercel.app/**`) and the previews (`https://llave-*-<vercel-team-slug>.vercel.app/**`). No plain-http LAN address: phones test against the branch's Vercel preview (README, "Testing on a phone").
 2. `pnpm auth:sync`: dry run; lists each setting that differs (secrets only as "set on apply").
 3. `pnpm auth:sync --apply`: writes them and the two secrets, then checks the answer.
 

@@ -61,13 +61,13 @@ describe("chooseActiveShop", () => {
 describe("requestOrigin and sameOrigin", () => {
   const h = (o: Record<string, string>) => new Headers(o);
 
-  it("uses the Host header, any host: a phone on the LAN address is this site", () => {
-    const lan = h({
-      host: "192.168.100.15:3000",
-      origin: "http://192.168.100.15:3000",
+  it("uses the Host header, any host: the name another device reaches us by is this site", () => {
+    const other = h({
+      host: "llave.lan:3200",
+      origin: "http://llave.lan:3200",
     });
-    expect(requestOrigin(lan)?.origin).toBe("http://192.168.100.15:3000");
-    expect(sameOrigin(lan)).toBe(true);
+    expect(requestOrigin(other)?.origin).toBe("http://llave.lan:3200");
+    expect(sameOrigin(other)).toBe(true);
   });
 
   it("prefers the proxy's forwarded host and protocol (Vercel)", () => {

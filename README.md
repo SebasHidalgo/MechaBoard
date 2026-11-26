@@ -30,6 +30,10 @@ The Supabase CLI publishes the stack's ports on every network interface, and Doc
 
 `pnpm local:stop` stops the stack and keeps its data.
 
+## Testing on a phone
+
+Phones test against the branch's Vercel preview (https), never against the dev server over the LAN. Plain http over the LAN is not supported: real users only reach the app over https, and Chrome on iOS adds its own handling of plain-http pages (automatic https upgrades) that hangs the shop chooser there while Safari works. The auth e2e plays the phone locally instead (`pnpm auth:e2e`).
+
 ## Daily commands
 
 | Command                       | What it does                                                                                                                                              |

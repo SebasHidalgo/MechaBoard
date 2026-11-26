@@ -19,6 +19,7 @@ const phone = { width: 390, height: 844 };
 
 export default defineConfig({
   testDir: "./tests/auth-e2e",
+  outputDir: "test-results/auth-e2e",
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

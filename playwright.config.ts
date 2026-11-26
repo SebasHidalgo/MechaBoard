@@ -27,6 +27,8 @@ const HEAVY = /(story-overlap|visual)\.spec/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Its own folder: pnpm auth:e2e writes to test-results/auth-e2e, so neither run clears the other.
+  outputDir: "test-results/e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
