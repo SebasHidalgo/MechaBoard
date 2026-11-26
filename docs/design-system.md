@@ -147,7 +147,9 @@ What exists, and the rules for anything new:
 - **Every sensitive action** (removing someone, leaving, handing over, revoking, changing a role, deleting anything) goes through `ConfirmDialog` (`src/components/ui/confirm-dialog.tsx`): a sheet from the bottom on phones, a centred dialog on wider screens, a backdrop, focus trapped and returned, Esc and the backdrop close it, the confirm button shows its pending state. The destructive variant is distinct in border, label and button, and its wording says what will not come back. Never an ad-hoc inline box.
 - **Every action gives feedback** through the design system's toasts (`toast.success`, `toast.error`, `toast.warning` from `src/components/ui/sonner.tsx`, mounted once per surface): what happened, in one short Spanish sentence. Errors carry the message from `src/server/modules/shops/messages.ts`, never a raw error.
 - **Lists change without a jump:** a removed row collapses and fades with `--duration-base` before the server's answer replaces the list; nothing moves otherwise.
-- **Motion** uses only the tokens (`--duration-*`, `--ease-standard`, the `--animate-*` entries) and is instant under reduced motion.
+- **Motion** uses only the tokens (`--duration-*`, `--ease-standard`, the `--animate-*` entries) and is instant under reduced motion. The dialog is centred by layout, never by a transform, so an animation can never move it.
+- **The opener focuses itself** before opening a dialog (`e.currentTarget.focus()`): Safari does not focus a button on tap, and the dialog gives focus back to the element that was active when it opened.
+- **No drag handle on the sheet** until a maintained library handles drag-to-close on iOS (shadcn's Drawer sits on vaul, which declares itself unmaintained); a handle that does not drag is worse than none.
 
 ## Two surfaces, same tokens
 

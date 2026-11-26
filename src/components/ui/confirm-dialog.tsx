@@ -8,8 +8,11 @@ import { Button } from "./button";
 
 // The one confirmation for sensitive actions. A bottom sheet on phones, a centred dialog on wider
 // screens, both behind a backdrop; Radix traps focus, closes on Esc and the backdrop, and gives
-// focus back to whatever opened it. Reduced motion gets an instant change (globals.css clamps
-// every animation). `blocked` replaces the confirm button with the reason nothing can be done.
+// focus back to whatever opened it (the opener focuses itself first: Safari does not focus a
+// button on tap). Reduced motion gets an instant change (globals.css clamps every animation).
+// The sheet has no drag handle on purpose: the only maintained option for drag-to-close on iOS
+// was shadcn's Drawer, whose library (vaul) declares itself unmaintained, and a handle that does
+// not drag is worse than none. `blocked` replaces the confirm button with the reason.
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -54,17 +57,13 @@ export function ConfirmDialog({
             opener.current?.focus();
           }}
           className={cn(
-            "surface-app fixed inset-x-0 bottom-0 z-popover grid w-full gap-4 rounded-t-bezel border-3 bg-surface-raised px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
+            "surface-app fixed inset-x-0 bottom-0 z-popover grid w-full gap-4 rounded-t-bezel border-3 bg-surface-raised px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
             // Centred by layout (inset 0 + auto margins), so no transform ever moves it: the
             // enter and exit animations touch only opacity and scale.
             "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100svh-2rem)] sm:w-[min(28rem,calc(100vw-2rem))] sm:overflow-y-auto sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
             destructive ? "border-danger" : "border-border-strong",
           )}
         >
-          <span
-            aria-hidden="true"
-            className="mx-auto block h-1.5 w-10 rounded-full bg-border-subtle sm:hidden"
-          />
           <div className="grid gap-2">
             <p
               className={cn(
