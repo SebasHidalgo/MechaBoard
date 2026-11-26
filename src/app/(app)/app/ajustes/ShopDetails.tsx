@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
+import { outcome } from "@/lib/feedback";
 import { FieldError, Picker } from "../../crear-taller/CreateShop";
 import { type DetailsState, updateShopAction } from "./actions";
 
@@ -39,12 +40,17 @@ export function ShopDetails({
   const [draft, setDraft] = useState(initial);
   const [fixed, setFixed] = useState<Field[]>([]);
   const seen = useRef(state);
+  const shown = useRef(state.done ?? 0);
   useEffect(() => {
     if (seen.current === state) return;
     seen.current = state;
     setFixed([]);
-    if (state.error) toast.error(state.error);
-    else if (state.done) toast.success("Datos del taller guardados.");
+    const result = outcome(shown.current, state);
+    if (result === "error") toast.error(state.error);
+    if (result === "success") {
+      shown.current = state.done ?? 0;
+      toast.success("Datos del taller guardados.");
+    }
   }, [state]);
   const set = (k: Field, v: string) => {
     setDraft((d) => ({

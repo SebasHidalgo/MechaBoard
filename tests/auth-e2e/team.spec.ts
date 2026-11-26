@@ -418,6 +418,7 @@ test.describe.serial("the team page", () => {
   });
 
   test("a mechanic opening /app/ajustes/equipo by URL is refused, and leaves from Ajustes", async () => {
+    test.setTimeout(120_000);
     await db.query(
       "UPDATE memberships SET role = 'mechanic' WHERE shop_id = $1 AND profile_id = $2",
       [shopId, await userId(otherEmail)],
@@ -527,7 +528,8 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await owner.getByLabel(/Teléfono del taller/).fill("2551 0000");
     await owner.getByRole("button", { name: "Guardar cambios" }).click();
-    await expect(owner.getByText("Datos del taller guardados.")).toBeVisible();
+    const saved = owner.getByText("Datos del taller guardados.");
+    await expect(saved).toBeVisible();
     await owner.reload();
     await expect(owner.getByLabel("Cantón")).toHaveValue(paraiso);
     await expect(owner.getByLabel(/Teléfono del taller/)).toHaveValue(

@@ -83,11 +83,14 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // WebKit reports a prefetch on this same site that a navigation cancels, as a console error
   // and as an uncaught rejection, in more than one wording. Only this exact host and port, then
   // a slash, is ignored: a prefetch to any other origin still counts.
+  // WebKit's uncaught-rejection wording drops the scheme; when there is one, it must match too.
   const cancelledHere = (text: string) => {
     const url = text.match(/(\S+) due to access control/)?.[1];
     if (!url?.includes("_rsc=")) return false;
-    const where = url.replace(/^(?:https?:)?\/*/, "");
-    return where.startsWith(`${new URL(page.url()).host}/`);
+    const here = new URL(page.url());
+    const [, scheme, where] = url.match(/^(?:(https?:))?\/*(.*)$/) ?? [];
+    if (scheme && scheme !== here.protocol) return false;
+    return where.startsWith(`${here.host}/`);
   };
   page.on("console", (m) => {
     const text = m.text();

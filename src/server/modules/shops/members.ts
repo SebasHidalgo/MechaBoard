@@ -160,6 +160,8 @@ export function resendInvitation(
     withShop(
       ctx,
       async (db, me) => {
+        // Same order as accepting (invitation row, then the shop's): two at once never deadlock.
+        await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid FOR UPDATE`;
         await lockShop(db, ctx.shopId);
         const inv = await db.invitation.findUnique({
           where: { id },

@@ -170,7 +170,11 @@ export default async function Page() {
             </div>
           )}
           <div className="grid gap-3 border-t-2 border-border-subtle pt-5">
-            <h3 className="font-bold">Salir del taller</h3>
+            <h3 className="font-bold">Dejar este taller</h3>
+            <p className="text-app-label text-ink-muted">
+              Deja de ver sus órdenes y su equipo. Para volver, necesita una
+              invitación nueva.
+            </p>
             <LeaveShop
               lastOwner={role === "owner" && team?.owners === 1}
               shopId={ctx.shopId}

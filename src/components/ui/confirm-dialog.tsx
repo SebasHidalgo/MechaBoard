@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -44,11 +44,25 @@ export function ConfirmDialog({
   // Radix returns focus to its own trigger, which this dialog does not use: it remembers the
   // element that was active when it opened (the button or select) and gives focus back to it.
   const opener = useRef<HTMLElement | null>(null);
+  // While it is open, everything behind it (the page, the sticky header, the bottom bar) is
+  // inert: no tap, focus or screen reader reaches it. Undone when the dialog unmounts, before
+  // Radix gives focus back to the opener.
+  const inertBehind = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const behind = [...document.body.children].filter(
+      (el) => !el.contains(node) && !el.hasAttribute("inert"),
+    );
+    for (const el of behind) el.setAttribute("inert", "");
+    return () => {
+      for (const el of behind) el.removeAttribute("inert");
+    };
+  }, []);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
         <Dialog.Content
+          ref={inertBehind}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null;
           }}
