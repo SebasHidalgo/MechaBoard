@@ -1,17 +1,19 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { ForbiddenError, type ShopContext } from "@/server/db";
+import type { ShopContext } from "@/server/db";
 import {
   InvitationError,
-  ShopLimitError,
   acceptInvitation,
-  createShopWithOwner,
-  ensureProfile,
   hashToken,
   invitationByToken,
-  recordSignIn,
-} from "@/server/db/identity";
+} from "@/server/modules/invitations/accept";
+import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
+import {
+  ShopLimitError,
+  createShopWithOwner,
+} from "@/server/modules/shops/create";
+import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
   changeRole,

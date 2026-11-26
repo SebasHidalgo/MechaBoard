@@ -2,7 +2,8 @@
 
 import { headers } from "next/headers";
 import { hashIp, pilotDeps } from "@/server/modules/pilot/deps";
-import { submitPilot, type PilotState } from "@/server/modules/pilot/submit";
+import type { PilotState } from "@/lib/pilot";
+import { submitPilot } from "@/server/modules/pilot/submit";
 
 export async function requestPilot(
   _prev: PilotState,

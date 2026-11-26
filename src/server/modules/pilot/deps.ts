@@ -1,7 +1,8 @@
+import "server-only";
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
-import { systemDb, type SystemDb } from "@/server/db";
+import { withAdvisoryLock } from "@/server/db";
 import { emailSender, fakeBoundary } from "@/server/email/boundary";
 import type { PilotDeps, PilotRecord } from "./submit";
 
@@ -42,17 +43,11 @@ const fake = (ipHash: string): PilotDeps => ({
   },
 });
 
-// One transaction per IP hash: a transaction-scoped advisory lock serialises concurrent requests
-// from the same IP, so the count and the insert can never interleave (works through Supavisor's transaction mode).
+// Under one lock per IP hash: concurrent requests from the same IP never interleave the count and
+// the insert.
 /** @internal */
-export async function saveWithinQuota(
-  client: SystemDb,
-  r: PilotRecord,
-  since: Date,
-  max: number,
-) {
-  return client.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${r.ipHash}))) AS l`;
+export function saveWithinQuota(r: PilotRecord, since: Date, max: number) {
+  return withAdvisoryLock(r.ipHash, async (tx) => {
     const n = await tx.pilotRequest.count({
       where: { ipHash: r.ipHash, createdAt: { gte: since } },
     });
@@ -75,8 +70,7 @@ export async function saveWithinQuota(
 function real(): PilotDeps {
   return {
     now: Date.now,
-    saveWithinQuota: (r, since, max) =>
-      saveWithinQuota(systemDb, r, since, max),
+    saveWithinQuota: (r, since, max) => saveWithinQuota(r, since, max),
     notify: async (r) => {
       const key = process.env.RESEND_API_KEY;
       const to = process.env.LEAD_NOTIFY_EMAIL;

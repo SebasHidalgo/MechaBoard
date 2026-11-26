@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
-import { membershipsOf, profileOf } from "@/server/db/identity";
+import { profileOf } from "@/server/modules/people/profile";
+import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
 import { SignOutButton } from "../SignOutButton";
 

@@ -1,11 +1,12 @@
+import "server-only";
 import {
   HONEYPOT,
   PRIVACY,
   RATE_LIMIT,
   fieldErrors,
   pilotSchema,
-  type FieldErrors,
   type PilotInput,
+  type PilotState,
 } from "@/lib/pilot";
 
 export type PilotRecord = Omit<PilotInput, "consentimiento"> & {
@@ -27,13 +28,6 @@ export type PilotDeps = {
   // Never receives personal data: only a fixed event name and a reason or error kind.
   log: (event: string, detail: string) => void;
 };
-
-export type PilotState =
-  | { status: "idle" }
-  | { status: "ok" }
-  | { status: "invalid"; errors: FieldErrors }
-  | { status: "limited" }
-  | { status: "error" };
 
 export async function submitPilot(
   form: Record<string, unknown>,

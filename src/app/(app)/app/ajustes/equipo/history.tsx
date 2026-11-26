@@ -1,5 +1,5 @@
 import { brand } from "@/lib/brand";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 
 type Event = HistoryPage["events"][number];

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
-import { profileOf } from "@/server/db/identity";
+import { profileOf } from "@/server/modules/people/profile";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = {

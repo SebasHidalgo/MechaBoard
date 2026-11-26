@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requestOrigin } from "@/server/auth/rules";
 import { SHOP_COOKIE, requireShopSession } from "@/server/auth/session";
-import { ROLES, type Role } from "@/server/db/permissions";
+import { ROLES, type Role } from "@/shared/permissions";
 import {
   InviteEmailError,
   changeRole,
@@ -19,9 +19,9 @@ import {
   revokeInvitation,
 } from "@/server/modules/shops/members";
 import { sendInvitationEmail } from "@/server/email/invitation";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { describeError } from "@/server/modules/shops/messages";
-import { membershipsOf } from "@/server/db/identity";
+import { membershipsOf } from "@/server/modules/shops/create";
 
 // Every action takes its context from the session and lets the module re-check the permission
 // with the role the database holds now; the browser's idea of the role counts for nothing.

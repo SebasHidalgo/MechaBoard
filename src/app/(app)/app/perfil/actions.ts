@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireShopSession } from "@/server/auth/session";
-import { phoneSchema, updateProfile } from "@/server/db/identity";
+import { phoneSchema, updateProfile } from "@/server/modules/people/profile";
 
 export type ProfileState = {
   saved?: number;

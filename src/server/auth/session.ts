@@ -1,11 +1,12 @@
+import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { ShopContext } from "@/server/db";
 import { membershipsOf, profileExists, profileOf } from "@/server/db/identity";
+import type { RoleForm } from "@/shared/roles";
 import {
   type MembershipSummary,
-  type RoleForm,
   chooseActiveShop,
   requestOrigin,
   safeNext,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestOrigin, sameOrigin } from "@/server/auth/rules";
 import { SHOP_COOKIE, currentUser, shopCookie } from "@/server/auth/session";
-import { membershipsOf } from "@/server/db/identity";
+import { membershipsOf } from "@/server/modules/shops/create";
 import { logStep } from "@/server/log";
 
 // Choosing the active shop: a plain POST that sets the cookie and answers 303, so the request for

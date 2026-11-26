@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
-import { recordSignIn } from "@/server/db/identity";
+import { recordSignIn } from "@/server/modules/people/profile";
 
 // Google (OAuth, PKCE) lands here with a one-time code.
 export async function GET(request: NextRequest) {

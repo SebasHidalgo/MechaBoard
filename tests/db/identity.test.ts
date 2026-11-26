@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { ensureProfile } from "@/server/modules/people/profile";
 import {
   ShopLimitError,
   createShopWithOwner,
-  ensureProfile,
   membershipsOf,
   ownedShopCount,
-} from "@/server/db/identity";
+} from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { systemDb as db } from "@/server/db";
+import { systemDb as db } from "@/server/db/tenant";
 import { saveWithinQuota } from "@/server/modules/pilot/deps";
 
 // The real quota on the local test database (pnpm db:test), in CI too.
@@ -16,7 +16,6 @@ describe("pilot quota on Postgres", () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, () =>
         saveWithinQuota(
-          db,
           {
             nombre: "Ñandú Muñoz (prueba)",
             taller: "Taller Ñ Sample",

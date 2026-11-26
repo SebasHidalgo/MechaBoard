@@ -17,8 +17,8 @@ import {
   fieldErrors,
   pilotSchema,
   type FieldErrors,
+  type PilotState,
 } from "@/lib/pilot";
-import type { PilotState } from "@/server/modules/pilot/submit";
 import { useScrub } from "./useScrub";
 
 function Err({

@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { SHOP_COOKIE, currentUser, shopCookie } from "@/server/auth/session";
 import {
   InvitationError,
-  ShopLimitError,
   acceptInvitation,
-} from "@/server/db/identity";
+} from "@/server/modules/invitations/accept";
+import { ShopLimitError } from "@/server/modules/shops/create";
 
 // Accepting: the membership is created in one transaction with the link's use, the new shop
 // becomes the active one, and the person lands in it. A refusal goes back to the page with why.

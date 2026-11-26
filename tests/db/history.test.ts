@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ForbiddenError, type ShopContext } from "@/server/db";
-import { createShopWithOwner, ensureProfile } from "@/server/db/identity";
+import type { ShopContext } from "@/server/db";
+import { ensureProfile } from "@/server/modules/people/profile";
+import { createShopWithOwner } from "@/server/modules/shops/create";
+import { ForbiddenError } from "@/shared/permissions";
 import {
   inviteMember,
   listMembershipEvents,

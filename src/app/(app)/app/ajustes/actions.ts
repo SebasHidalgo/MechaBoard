@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireShopSession } from "@/server/auth/session";
-import { newShopSchema } from "@/server/db/identity";
+import { newShopSchema } from "@/server/modules/shops/create";
 import { updateShop } from "@/server/modules/shops/admin";
 import {
   SHOP_FIELD_ERRORS,

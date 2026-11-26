@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { CANTONS, cantonLabel } from "@/lib/costa-rica";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
-import { withShop } from "@/server/db";
-import { ROLES, can } from "@/server/db/permissions";
+import { shopDetails } from "@/server/modules/shops/admin";
+import { ROLES, can } from "@/shared/permissions";
 import { listTeam } from "@/server/modules/shops/members";
 import { HandOver, LeaveShop } from "./equipo/Team";
 import { ShopDetails } from "./ShopDetails";
@@ -27,12 +27,7 @@ export default async function Page() {
   const { ctx } = await requireShopSession();
   const role = ctx.role;
   const [shop, team] = await Promise.all([
-    withShop(ctx, (db) =>
-      db.shop.findUniqueOrThrow({
-        where: { id: ctx.shopId },
-        select: { name: true, canton: true, phone: true },
-      }),
-    ),
+    shopDetails(ctx),
     can(role, { action: "viewTeam" }) ? listTeam(ctx) : null,
   ]);
   const province = CANTONS.find((c) => c.code === shop.canton)?.province ?? "";

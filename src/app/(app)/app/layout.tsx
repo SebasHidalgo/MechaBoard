@@ -1,5 +1,6 @@
 import { connection } from "next/server";
-import { MAX_OWNED_SHOPS, roleLabel } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";

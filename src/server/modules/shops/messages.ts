@@ -1,6 +1,9 @@
+import "server-only";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
-import { ForbiddenError, TenantError } from "@/server/db";
-import { InvitationError, ShopLimitError } from "@/server/db/identity";
+import { TenantError } from "@/server/db";
+import { InvitationError } from "@/server/modules/invitations/accept";
+import { ShopLimitError } from "@/server/modules/shops/create";
+import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
   InviteEmailError,

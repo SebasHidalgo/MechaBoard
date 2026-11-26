@@ -1,21 +1,21 @@
+import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import {
-  ForbiddenError,
-  assertCan,
-  withShop,
-  type Role,
-  type ShopContext,
-} from "@/server/db";
+import { withShop, type ShopContext } from "@/server/db";
+import { membershipsOf } from "@/server/db/identity";
+import { logStep } from "@/server/log";
 import {
   INVITATION_DAYS,
-  ShopLimitError,
   hashToken,
-  membershipsOf,
-  normalizeEmail,
-} from "@/server/db/identity";
-import { logStep } from "@/server/log";
-import { ROLES } from "@/server/db/permissions";
+} from "@/server/modules/invitations/accept";
+import { normalizeEmail } from "@/server/modules/people/profile";
+import { ShopLimitError } from "@/server/modules/shops/create";
+import {
+  ForbiddenError,
+  ROLES,
+  assertCan,
+  type Role,
+} from "@/shared/permissions";
 
 // The members of a shop: one function per action. Each runs inside withShop, which reads the
 // acting member's role from the database on this request, checks the permission map with that

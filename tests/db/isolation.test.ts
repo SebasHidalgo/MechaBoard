@@ -1,6 +1,8 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { ForbiddenError, TenantError, systemDb, withShop } from "@/server/db";
+import { TenantError, withAdvisoryLock, withShop } from "@/server/db";
+import { systemDb } from "@/server/db/tenant";
+import { ForbiddenError } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
@@ -219,22 +221,23 @@ describe("getting a context", () => {
     ).toBe(seed.profiles[0].name);
   });
 
-  it("the system client has no raw writes, not even inside a transaction", async () => {
-    const raw = systemDb as unknown as Record<string, unknown>;
-    for (const key of ["$executeRaw", "$executeRawUnsafe", "$queryRawUnsafe"])
-      expect(() => raw[key]).toThrow(TenantError);
-    await expect(
-      systemDb.$transaction(async (tx) => {
-        const inner = tx as unknown as Record<string, unknown>;
-        return inner.$executeRawUnsafe;
-      }),
-    ).rejects.toThrow(TenantError);
-    // The tagged read and the model delegates still work in a transaction.
-    expect(
-      await systemDb.$transaction((tx) =>
-        tx.profile.count({ where: { id: ownerA } }),
-      ),
-    ).toBe(1);
+  it("the system client runs no raw SQL and opens no transaction, not even under the advisory lock", async () => {
+    const RAW = [
+      "$queryRaw",
+      "$executeRaw",
+      "$queryRawUnsafe",
+      "$executeRawUnsafe",
+      "$transaction",
+    ];
+    const open = systemDb as unknown as Record<string, unknown>;
+    for (const key of RAW) expect(() => open[key]).toThrow(TenantError);
+    const inside = await withAdvisoryLock(`isolation-${ownerA}`, async (db) => {
+      const tx = db as unknown as Record<string, unknown>;
+      for (const key of RAW) expect(() => tx[key]).toThrow(TenantError);
+      // The model delegates still work under the lock.
+      return db.profile.count({ where: { id: ownerA } });
+    });
+    expect(inside).toBe(1);
   });
 
   it("a profile with no membership cannot get a context", async () => {

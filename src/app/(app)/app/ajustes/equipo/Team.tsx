@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
-import { describeRoleChange } from "@/lib/role-text";
+import { describeRoleChange } from "@/shared/roles";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/server/db/permissions";
+import type { Role } from "@/shared/permissions";
 import {
   changeRoleAction,
   handOverAction,

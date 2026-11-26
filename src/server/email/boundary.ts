@@ -1,3 +1,4 @@
+import "server-only";
 import { brand } from "@/lib/brand";
 
 // e2e replaces the outside world here (Resend, and the pilot form's database), so CI touches no

@@ -13,13 +13,15 @@ import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
 import {
+  ensureProfile,
+  profileOf,
+  recordSignIn,
+} from "@/server/modules/people/profile";
+import {
   ShopLimitError,
   createShopWithOwner,
-  ensureProfile,
-  recordSignIn,
   newShopSchema,
-  profileExists,
-} from "@/server/db/identity";
+} from "@/server/modules/shops/create";
 
 const log = (event: string, detail: string) =>
   console.error(JSON.stringify({ event, detail }));
@@ -153,7 +155,7 @@ export async function createShop(
 ): Promise<ShopState> {
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
-  if (!(await profileExists(user.id)))
+  if (!(await profileOf(user.id)))
     redirect("/entrar/nombre?next=/crear-taller");
   const typed = (k: ShopField) => String(form.get(k) ?? "");
   const values = {

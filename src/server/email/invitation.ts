@@ -1,3 +1,4 @@
+import "server-only";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { brand } from "@/lib/brand";

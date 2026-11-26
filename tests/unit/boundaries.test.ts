@@ -1,0 +1,83 @@
+import { createRequire } from "node:module";
+import { describe, expect, it } from "vitest";
+
+// The code's boundaries are lint rules (eslint.config.mjs); each one must catch its violation.
+// Loaded by Node, not by Vite, on first use.
+let eslint: import("eslint").ESLint | undefined;
+async function problems(filePath: string, code: string) {
+  const { ESLint } = createRequire(import.meta.url)(
+    "eslint",
+  ) as typeof import("eslint");
+  eslint ??= new ESLint();
+  const [result] = await eslint.lintText(code, { filePath });
+  return result.messages
+    .filter((m) => /restricted-imports|client-boundary/.test(m.ruleId ?? ""))
+    .map((m) => m.message);
+}
+
+// Loading ESLint and its plugins takes seconds.
+describe("code boundaries", { timeout: 60_000 }, () => {
+  it("only tenant.ts and identity.ts reach the owner client", async () => {
+    const use =
+      'import { baseClient } from "@/server/db/client";\nvoid baseClient;\n';
+    expect(await problems("src/server/modules/shops/x.ts", use)).toHaveLength(
+      1,
+    );
+    expect(await problems("src/app/x/page.tsx", use)).toHaveLength(1);
+    expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
+    expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
+  });
+
+  it("withShop, systemDb and withAdvisoryLock are for src/server/modules only", async () => {
+    for (const name of ["withShop", "systemDb", "withAdvisoryLock"]) {
+      const use = `import { ${name} } from "@/server/db";\nvoid ${name};\n`;
+      expect(await problems("src/server/auth/x.ts", use)).toHaveLength(1);
+      expect(await problems("src/server/actions/x.ts", use)).toHaveLength(1);
+      expect(await problems("src/server/modules/shops/x.ts", use)).toEqual([]);
+    }
+  });
+
+  it("pages, actions and routes read data through src/server/modules", async () => {
+    const identity =
+      'import { profileOf } from "@/server/db/identity";\nvoid profileOf;\n';
+    expect(await problems("src/app/x/page.tsx", identity)).toHaveLength(1);
+    expect(await problems("src/app/auth/x/route.ts", identity)).toHaveLength(1);
+    expect(await problems("src/server/modules/x.ts", identity)).toEqual([]);
+    expect(await problems("src/server/auth/session.ts", identity)).toEqual([]);
+    const errors =
+      'import { TenantError } from "@/server/db";\nvoid TenantError;\n';
+    expect(await problems("src/app/x/actions.ts", errors)).toHaveLength(1);
+  });
+
+  it('a "use client" file never imports from @/server, not even a type', async () => {
+    const client = (line: string) => `"use client";\n${line}\n`;
+    const refused =
+      'A "use client" file never imports from src/server, not even a type.';
+    expect(
+      await problems(
+        "src/app/x/Thing.tsx",
+        client(
+          'import type { Role } from "@/server/db";\nexport type R = Role;',
+        ),
+      ),
+    ).toContain(refused);
+    expect(
+      await problems(
+        "src/server/x/Thing.tsx",
+        client('import { logStep } from "../log";\nvoid logStep;'),
+      ),
+    ).toEqual([refused]);
+    expect(
+      await problems(
+        "src/app/x/Thing.tsx",
+        client('import { can } from "@/shared/permissions";\nvoid can;'),
+      ),
+    ).toEqual([]);
+  });
+
+  it("shared code never imports from @/server", async () => {
+    const use = 'import { logStep } from "@/server/log";\nvoid logStep;\n';
+    expect(await problems("src/shared/x.ts", use)).toHaveLength(1);
+    expect(await problems("src/lib/x.ts", use)).toHaveLength(1);
+  });
+});
