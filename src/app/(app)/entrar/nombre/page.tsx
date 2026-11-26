@@ -16,5 +16,5 @@ export default async function Page({
   await connection();
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
-  return <NameForm next={next} failed={params.error === "1"} />;
+  return <NameForm next={next} />;
 }

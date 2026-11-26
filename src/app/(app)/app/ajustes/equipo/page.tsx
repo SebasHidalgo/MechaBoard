@@ -83,6 +83,7 @@ export default async function Page() {
             return (
               <MemberRow
                 key={m.id}
+                shopId={ctx.shopId}
                 membershipId={m.id}
                 name={m.name}
                 role={m.role}
@@ -134,6 +135,7 @@ export default async function Page() {
             {team.invitations.map((i) => (
               <InvitationRow
                 key={i.id}
+                shopId={ctx.shopId}
                 invitationId={i.id}
                 roleLabel={roleLabel(i.role)}
                 email={i.email}

@@ -6,8 +6,15 @@ import {
   fieldErrors,
   pilotSchema,
   type PilotInput,
-  type PilotState,
+  type FieldErrors,
 } from "@/lib/pilot";
+
+// What submitPilot answers; the action turns it into an ActionResult.
+type PilotState =
+  | { status: "ok" }
+  | { status: "invalid"; errors: FieldErrors }
+  | { status: "limited" }
+  | { status: "error" };
 
 export type PilotRecord = Omit<PilotInput, "consentimiento"> & {
   consentAt: Date;

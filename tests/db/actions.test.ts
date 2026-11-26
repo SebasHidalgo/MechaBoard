@@ -1,0 +1,256 @@
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Role } from "@/shared/permissions";
+
+// The server actions called directly, as a forged request would, with a fake session and the
+// local test database. The email is the e2e fake (an address starting "no-llega" fails).
+
+type FakeSession = {
+  ctx: { profileId: string; shopId: string; role: Role };
+  person: { name: string; email?: string; roleForm: null };
+  active: { shopId: string; shopName: string; role: Role };
+  memberships: { shopId: string; shopName: string; role: Role }[];
+};
+const fake = vi.hoisted(() => ({
+  session: null as FakeSession | null,
+  deleted: [] as string[],
+}));
+vi.mock("@/server/auth/session", async (original) => {
+  const real = await original<typeof import("@/server/auth/session")>();
+  const { redirect } = await import("next/navigation");
+  return {
+    ...real,
+    currentUser: async () =>
+      fake.session ? { id: fake.session.ctx.profileId } : null,
+    requireShopSession: async () =>
+      fake.session ?? redirect("/entrar?next=/app"),
+  };
+});
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers({ host: "llave.test", "x-forwarded-proto": "https" }),
+  cookies: async () => ({
+    get: () => undefined,
+    set: () => {},
+    delete: (name: string) => fake.deleted.push(name),
+  }),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+process.env.PILOT_FAKE = "1";
+
+const { createShop } = await import("@/app/(app)/actions");
+const { updateShopAction } = await import("@/app/(app)/app/ajustes/actions");
+const team = await import("@/app/(app)/app/ajustes/equipo/actions");
+const { saveProfileAction } = await import("@/app/(app)/app/perfil/actions");
+const { ensureProfile } = await import("@/server/modules/people/profile");
+const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { inviteMember } = await import("@/server/modules/shops/members");
+const { STALE_PAGE } = await import("@/server/actions/build");
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const shops: string[] = [];
+const profiles: string[] = [];
+afterAll(async () => {
+  await db.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
+  await db.query("DELETE FROM profiles WHERE id = ANY($1)", [profiles]);
+  await db.end();
+});
+beforeEach(() => {
+  fake.session = null;
+  fake.deleted = [];
+});
+
+async function person(name: string) {
+  const id = randomUUID();
+  profiles.push(id);
+  await ensureProfile(id, name);
+  return id;
+}
+
+// A shop with its owner and an admin; signed in as `as`.
+async function shop(as: "owner" | "admin" = "owner") {
+  const ownerId = await person("Ñ dueña acciones");
+  const adminId = await person("Ñ admin acciones");
+  const s = await createShopWithOwner(ownerId, {
+    name: "Taller Ñ Acciones",
+    canton: "103",
+    phone: "2222-3333",
+  });
+  shops.push(s.id);
+  const {
+    rows: [admin],
+  } = await db.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'admin') RETURNING id",
+    [s.id, adminId],
+  );
+  const profileId = as === "owner" ? ownerId : adminId;
+  const active = { shopId: s.id, shopName: "Taller Ñ Acciones", role: as };
+  fake.session = {
+    ctx: { profileId, shopId: s.id, role: as },
+    person: { name: "Ñ dueña acciones", roleForm: null },
+    active,
+    memberships: [active],
+  };
+  return { id: s.id, ownerId, adminId, adminMembership: admin.id as string };
+}
+
+const form = (fields: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const roles = async (shopId: string) =>
+  (
+    await db.query(
+      "SELECT profile_id, role::text FROM memberships WHERE shop_id = $1 ORDER BY profile_id",
+      [shopId],
+    )
+  ).rows;
+const emails = async (shopId: string) =>
+  (
+    await db.query(
+      "SELECT status::text FROM invitation_emails WHERE shop_id = $1 ORDER BY sent_at",
+      [shopId],
+    )
+  ).rows.map((r) => r.status);
+
+describe("server actions, called directly", () => {
+  it("hands the shop over: the other person owns it, the owner stays as chosen", async () => {
+    const s = await shop();
+    const answer = await team.handOverAction(
+      form({
+        shopId: s.id,
+        membershipId: s.adminMembership,
+        stayAs: "admin",
+      }),
+    );
+    expect(answer).toEqual({ ok: true, data: null });
+    expect(await roles(s.id)).toEqual(
+      expect.arrayContaining([
+        { profile_id: s.adminId, role: "owner" },
+        { profile_id: s.ownerId, role: "admin" },
+      ]),
+    );
+  });
+
+  it("resends an email invitation with a fresh link", async () => {
+    const s = await shop();
+    const address = `reenvio+${randomUUID()}@example.com`;
+    const invited = await inviteMember(fake.session!.ctx, "mechanic", address);
+    const answer = await team.resendAction(
+      form({ shopId: s.id, invitationId: invited.id }),
+    );
+    expect(answer).toEqual({ ok: true, data: { sent: address } });
+    expect(await emails(s.id)).toEqual(["pending", "sent"]);
+  });
+
+  it("says a failed email send, and keeps the invitation for a retry", async () => {
+    const s = await shop();
+    const answer = await team.inviteAction(
+      form({
+        shopId: s.id,
+        mode: "email",
+        role: "mechanic",
+        email: `no-llega+${randomUUID()}@example.com`,
+      }),
+    );
+    expect(answer).toEqual({
+      ok: false,
+      error:
+        "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
+    });
+    expect(await emails(s.id)).toEqual(["failed"]);
+  });
+
+  it("leaves the shop: out of it, the remembered shop forgotten, on to the next page", async () => {
+    const s = await shop("admin");
+    await expect(
+      team.leaveAction(form({ shopId: s.id })),
+    ).rejects.toMatchObject({
+      digest: expect.stringContaining("/crear-taller?aviso="),
+    });
+    expect(await roles(s.id)).toEqual([
+      { profile_id: s.ownerId, role: "owner" },
+    ]);
+    expect(fake.deleted).toEqual(["llave_shop"]);
+  });
+
+  it("refuses a page of another shop on every shop action, and changes nothing", async () => {
+    const s = await shop();
+    const invited = await inviteMember(
+      fake.session!.ctx,
+      "mechanic",
+      `vieja+${randomUUID()}@example.com`,
+    );
+    const other = randomUUID();
+    const before = await roles(s.id);
+    const calls = {
+      updateShopAction: () =>
+        updateShopAction(
+          form({
+            shopId: other,
+            name: "Otro",
+            canton: "103",
+            phone: "22223333",
+          }),
+        ),
+      inviteAction: () =>
+        team.inviteAction(
+          form({ shopId: other, mode: "link", role: "mechanic" }),
+        ),
+      resendAction: () =>
+        team.resendAction(form({ shopId: other, invitationId: invited.id })),
+      revokeAction: () =>
+        team.revokeAction(form({ shopId: other, invitationId: invited.id })),
+      changeRoleAction: () =>
+        team.changeRoleAction(
+          form({
+            shopId: other,
+            membershipId: s.adminMembership,
+            role: "mechanic",
+          }),
+        ),
+      removeMemberAction: () =>
+        team.removeMemberAction(
+          form({ shopId: other, membershipId: s.adminMembership }),
+        ),
+      handOverAction: () =>
+        team.handOverAction(
+          form({
+            shopId: other,
+            membershipId: s.adminMembership,
+            stayAs: "admin",
+          }),
+        ),
+      leaveAction: () => team.leaveAction(form({ shopId: other })),
+    };
+    for (const [name, call] of Object.entries(calls))
+      expect(await call(), name).toEqual({ ok: false, error: STALE_PAGE });
+    expect(await roles(s.id)).toEqual(before);
+    expect(await emails(s.id)).toEqual(["pending"]);
+  });
+
+  it("sends a signed-out call to sign-in, for a session or a shop action", async () => {
+    await expect(
+      team.changeRoleAction(form({ shopId: randomUUID() })),
+    ).rejects.toMatchObject({ digest: expect.stringContaining("/entrar") });
+    await expect(
+      saveProfileAction(form({ name: "Nadie" })),
+    ).rejects.toMatchObject({ digest: expect.stringContaining("/entrar") });
+    await expect(createShop(form({ name: "Nadie" }))).rejects.toMatchObject({
+      digest: expect.stringContaining("/entrar?next=/crear-taller"),
+    });
+  });
+
+  it("brings a form's field errors back, in the field's own words", async () => {
+    const s = await shop();
+    const answer = await updateShopAction(
+      form({ shopId: s.id, name: "Taller Ñ", canton: "103", phone: "123" }),
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      fieldErrors: { phone: "Escriba los 8 dígitos del teléfono del taller." },
+    });
+  });
+});

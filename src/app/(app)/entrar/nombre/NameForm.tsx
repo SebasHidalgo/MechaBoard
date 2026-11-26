@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,8 +11,11 @@ import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
 
 // First sign-in with an email code: the board's blank name tag fills in as the person types.
-export function NameForm({ next, failed }: { next: string; failed: boolean }) {
+export function NameForm({ next }: { next: string }) {
   const [name, setName] = useState("");
+  // Only a refusal comes back: a saved name moves on.
+  const [state, action] = useActionState(saveName, null);
+  const failed = state?.ok === false;
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
@@ -20,7 +23,7 @@ export function NameForm({ next, failed }: { next: string; failed: boolean }) {
       title="¿Cómo se llama?"
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
-      <form action={saveName} className="grid gap-4">
+      <form action={action} className="grid gap-4">
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>
@@ -42,7 +45,7 @@ export function NameForm({ next, failed }: { next: string; failed: boolean }) {
               id="name-error"
               className="text-app-label font-semibold text-danger"
             >
-              Escriba su nombre, por lo menos 2 letras.
+              {state.fieldErrors?.name ?? state.error}
             </p>
           )}
         </div>

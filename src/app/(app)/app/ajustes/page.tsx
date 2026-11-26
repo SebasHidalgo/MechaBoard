@@ -150,6 +150,7 @@ export default async function Page() {
                 Otra persona pasa a ser dueña y usted se queda con un rol menor.
               </p>
               <HandOver
+                shopId={ctx.shopId}
                 members={others.map((m) => ({
                   membershipId: m.id,
                   name: m.name,

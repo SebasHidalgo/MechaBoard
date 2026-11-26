@@ -8,21 +8,39 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../AuthFrame";
-import {
-  type CodeState,
-  continueWithGoogle,
-  sendCode,
-  verifyCode,
-} from "../actions";
+import { continueWithGoogle, sendCode, verifyCode } from "../actions";
 
 const RESEND_AFTER = 60;
+
+// typed: the email as written, so React's form reset after the action puts it back.
+type CodeState =
+  | { step: "email"; error?: string; typed?: string }
+  | { step: "code"; email: string; error?: string; notice?: string };
+
+async function send(form: FormData): Promise<CodeState> {
+  const r = await sendCode(form);
+  return r.ok
+    ? { step: "code", email: r.data.email }
+    : { step: "email", typed: String(form.get("email") ?? ""), error: r.error };
+}
+
+// A right code signs in and moves on (the action redirects); a lost session starts over.
+async function verify(form: FormData): Promise<CodeState> {
+  const r = await verifyCode(form);
+  if (!r.ok && r.fieldErrors?.email) return { step: "email", error: r.error };
+  return {
+    step: "code",
+    email: String(form.get("email") ?? ""),
+    error: r.ok ? undefined : r.error,
+  };
+}
 
 // One flow for new and returning people: email → 6-digit code. Google is the other door.
 async function step(prev: CodeState, form: FormData): Promise<CodeState> {
   const intent = form.get("intent");
   if (intent === "back") return { step: "email" };
-  if (intent === "verify") return verifyCode(prev, form);
-  const sent = await sendCode(prev, form);
+  if (intent === "verify") return verify(form);
+  const sent = await send(form);
   if (intent !== "resend" || prev.step !== "code") return sent;
   // A resend never leaves the code step: the first code may still be valid.
   return sent.step === "code"

@@ -59,14 +59,6 @@ export const pilotSchema = z.object({
 export type PilotInput = z.output<typeof pilotSchema>;
 export type FieldErrors = Partial<Record<keyof PilotInput, string>>;
 
-// The pilot form's answer.
-export type PilotState =
-  | { status: "idle" }
-  | { status: "ok" }
-  | { status: "invalid"; errors: FieldErrors }
-  | { status: "limited" }
-  | { status: "error" };
-
 export function fieldErrors(error: z.ZodError): FieldErrors {
   const out: FieldErrors = {};
   for (const issue of error.issues) {

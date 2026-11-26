@@ -79,3 +79,4 @@ Enforced by tools, not by memory (`eslint.config.mjs`; `tests/unit/boundaries.te
 - `@/server/db/client` (the owner connection) only from `tenant.ts` and `identity.ts`.
 - `withShop` and `withAdvisoryLock` only from `src/server/modules`; `identity.ts` only from the modules and `src/server/auth`.
 - Pages, actions and routes (`src/app`) import nothing from `@/server/db`: they read and write through module functions.
+- Every export of a `"use server"` file is made by `publicAction`, `sessionAction` or `shopAction` (`src/server/actions/build.ts`; `tests/unit/actions.test.ts` checks it). Each validates its form with Zod, answers an `ActionResult` (`src/shared/result.ts`) and never throws except Next's redirect and notFound. A shop action needs the page's `shopId` and refuses a page of another shop.

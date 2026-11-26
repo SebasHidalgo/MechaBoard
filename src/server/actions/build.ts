@@ -1,0 +1,137 @@
+import "server-only";
+import { revalidatePath } from "next/cache";
+import { redirect, unstable_rethrow } from "next/navigation";
+import type { z } from "zod";
+import { currentUser, requireShopSession } from "@/server/auth/session";
+import { logStep } from "@/server/log";
+import { describeError } from "@/server/modules/shops/messages";
+import type { ActionResult, FieldErrors } from "@/shared/result";
+
+// The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
+// "use server" file comes from one of them. Each validates its form with a Zod schema, answers an
+// ActionResult and never throws, except Next's own redirect and notFound.
+
+type Kind = "public" | "session" | "shop";
+// Every built action carries its kind under this global symbol; the guardian reads it.
+const BUILT = Symbol.for("llave.action");
+
+// A refusal in the action's own words. `changed`: something was saved anyway, so the pages
+// still revalidate (an invitation whose email did not go out).
+export class Refusal extends Error {
+  name = "Refusal";
+  constructor(
+    message: string,
+    public options: { fieldErrors?: FieldErrors; changed?: boolean } = {},
+  ) {
+    super(message);
+  }
+}
+
+/** @internal */
+export const STALE_PAGE = "Esta página es de otro taller. Vuelva a cargarla.";
+
+type Spec<S extends z.ZodType> = {
+  schema: S;
+  // The words for each field that does not pass; a hidden one gets the generic refusal.
+  fields?: Partial<Record<string, string>>;
+  revalidate?: [path: string, type?: "layout" | "page"][];
+};
+
+// Called directly (form), as a form's action whose answer React ignores, or through
+// useActionState (previous answer, form), which infers from the last signature.
+type Action<T> = {
+  (form: FormData): Promise<ActionResult<T>>;
+  (form: FormData): Promise<void>;
+  (previous: ActionResult<T> | null, form: FormData): Promise<ActionResult<T>>;
+};
+
+const formOf = (args: unknown[]) =>
+  (args[1] ?? args[0]) as FormData | undefined;
+
+function run<S extends z.ZodType, T>(
+  kind: Kind,
+  spec: Spec<S>,
+  body: (form: FormData) => Promise<(input: z.output<S>) => Promise<T>>,
+): Action<T> {
+  const revalidate = () => {
+    for (const [path, type] of spec.revalidate ?? [])
+      revalidatePath(path, type);
+  };
+  const action = async (...args: unknown[]): Promise<ActionResult<T>> => {
+    try {
+      const form = formOf(args) ?? new FormData();
+      const fn = await body(form);
+      const parsed = spec.schema.safeParse(Object.fromEntries(form));
+      if (!parsed.success) {
+        const fieldErrors: FieldErrors = {};
+        for (const issue of parsed.error.issues) {
+          const field = String(issue.path[0] ?? "form");
+          fieldErrors[field] ??= spec.fields?.[field] ?? describeError(null);
+        }
+        return {
+          ok: false,
+          error: Object.values(fieldErrors)[0] ?? describeError(null),
+          fieldErrors,
+        };
+      }
+      const data = await fn(parsed.data);
+      revalidate();
+      return { ok: true, data };
+    } catch (e) {
+      unstable_rethrow(e);
+      if (e instanceof Refusal) {
+        if (e.options.changed) revalidate();
+        return {
+          ok: false,
+          error: e.message,
+          ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
+        };
+      }
+      logStep("action.failed", {
+        kind,
+        error: e instanceof Error ? e.name : "unknown",
+      });
+      return { ok: false, error: describeError(e) };
+    }
+  };
+  return Object.defineProperty(action, BUILT, { value: kind }) as Action<T>;
+}
+
+// No session: sign-in, the pilot form.
+export function publicAction<S extends z.ZodType, T>(
+  spec: Spec<S>,
+  fn: (input: z.output<S>) => Promise<T>,
+): Action<T> {
+  return run("public", spec, async () => fn);
+}
+
+type SessionUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+
+// Signed in, no shop. Signed out, it goes to sign-in (`signIn`, from the form, says where to come
+// back to).
+export function sessionAction<S extends z.ZodType, T>(
+  spec: Spec<S> & { signIn?: (form: FormData) => string },
+  fn: (input: z.output<S>, user: SessionUser) => Promise<T>,
+): Action<T> {
+  return run("session", spec, async (form) => {
+    const user = await currentUser();
+    if (!user) redirect(spec.signIn?.(form) ?? "/entrar");
+    return (input) => fn(input, user);
+  });
+}
+
+type ShopSession = Awaited<ReturnType<typeof requireShopSession>>;
+
+// Inside the active shop. The form carries the shop its page shows; a page left open while another
+// tab switched shops is refused before anything happens.
+export function shopAction<S extends z.ZodType, T>(
+  spec: Spec<S>,
+  fn: (input: z.output<S>, session: ShopSession) => Promise<T>,
+): Action<T> {
+  return run("shop", spec, async (form) => {
+    const session = await requireShopSession();
+    if (String(form.get("shopId") ?? "") !== session.ctx.shopId)
+      throw new Refusal(STALE_PAGE);
+    return (input) => fn(input, session);
+  });
+}
