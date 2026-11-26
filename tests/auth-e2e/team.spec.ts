@@ -200,7 +200,7 @@ test.describe.serial("the team page", () => {
       .getByRole("button", { name: "Sí, reenviar" })
       .click();
     await expect(
-      owner.getByText(`Invitación enviada a ${otherEmail}.`),
+      owner.getByText(`Invitación reenviada a ${otherEmail}.`),
     ).toBeVisible();
     const replaced = emailUrl;
     await expect.poll(() => emailedLink(otherEmail)).not.toBe(replaced);
