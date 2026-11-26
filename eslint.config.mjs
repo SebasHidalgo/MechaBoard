@@ -62,7 +62,8 @@ const boundaries = {
       if (!target) return;
       const report = (messageId) => context.report({ node, messageId });
       if (client && under(target, "src/server")) return report("client");
-      if (viaPattern) return;
+      // The import patterns cover an alias spelled the canonical way; any other spelling is resolved.
+      if (viaPattern && source === `@/${target.slice("src/".length)}`) return;
       if (
         target === "src/server/db/client" &&
         !["src/server/db/tenant", "src/server/db/identity"].includes(file)

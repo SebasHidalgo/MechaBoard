@@ -103,4 +103,12 @@ describe("code boundaries", { timeout: 60_000 }, () => {
       'export const m = () => import("@/server/modules/shops/admin");\n';
     expect(await problems("src/app/x/page.tsx", allowed)).toEqual([]);
   });
+
+  it("holds for an alias spelled another way", async () => {
+    const use =
+      'import { baseClient } from "@/server/db/./client";\nvoid baseClient;\n';
+    expect(await problems("src/server/modules/x.ts", use)).toHaveLength(1);
+    expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
+    expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
+  });
 });
