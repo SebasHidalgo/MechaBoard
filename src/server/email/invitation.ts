@@ -99,13 +99,16 @@ const emailSender = () =>
 const fakeBoundary = () =>
   process.env.PILOT_FAKE === "1" && process.env.VERCEL_ENV !== "production";
 
-export class EmailSendError extends Error {
+class EmailSendError extends Error {
   name = "EmailSendError";
 }
 
 // Sends it, or logs it under the e2e fakes. Throws EmailSendError when Resend refuses.
 export async function sendInvitationEmail(m: InvitationMail) {
   if (fakeBoundary()) {
+    // The e2e's way to see a send fail: an address starting "no-llega".
+    if (m.to.startsWith("no-llega"))
+      throw new EmailSendError("fake send refused");
     const file = process.env.PILOT_FAKE_LOG;
     if (file)
       appendFileSync(

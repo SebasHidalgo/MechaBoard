@@ -15,6 +15,7 @@ import {
 import {
   INVITATION_EMAILS_PER_HOUR,
   changeRole,
+  deliverInvitationEmail,
   inviteMember,
   leaveShop,
   listMembershipEvents,
@@ -465,15 +466,14 @@ describe("an invitation by email", () => {
         "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
         [s.id, memberId],
       );
-      let sent = 0;
-      const error = await inviteMember(s.asOwner, "reception", address, () => {
-        sent++;
-        return Promise.resolve();
-      }).catch((e: unknown) => e);
+      const error = await inviteMember(s.asOwner, "reception", address).catch(
+        (e: unknown) => e,
+      );
       const rows = await owner.query(
-        "SELECT count(*)::int AS n FROM invitations WHERE shop_id = $1",
+        "SELECT (SELECT count(*)::int FROM invitations WHERE shop_id = $1) AS n, (SELECT count(*)::int FROM invitation_emails WHERE shop_id = $1) AS emails",
         [s.id],
       );
+      const sent = rows.rows[0].emails as number;
       return { error, sent, invitations: rows.rows[0].n };
     }
 
@@ -559,39 +559,79 @@ describe("an invitation by email", () => {
     expect(await membership(s.id, newcomer)).toBe("mechanic");
   });
 
-  it("creates nothing when the email does not go out, and a failed resend keeps the old link", async () => {
-    const s = await shop();
-    const failing = () => Promise.reject(new Error("Resend refused"));
-    const address = `falla+${randomUUID()}@example.com`;
-    await expect(
-      inviteMember(s.asOwner, "mechanic", address, failing),
-    ).rejects.toThrow("Resend refused");
-    const left = await owner.query(
-      "SELECT (SELECT count(*)::int FROM invitations WHERE shop_id = $1) AS invitations, (SELECT count(*)::int FROM invitation_emails WHERE shop_id = $1) AS emails, (SELECT count(*)::int FROM membership_events WHERE shop_id = $1 AND action LIKE 'invitation.%') AS records",
-      [s.id],
-    );
-    expect(left.rows[0]).toEqual({ invitations: 0, emails: 0, records: 0 });
+  // The email goes out after the transaction commits: the row is pending until the send answers.
+  const emailState = async (shopId: string) =>
+    (
+      await owner.query(
+        "SELECT (SELECT array_agg(status::text ORDER BY sent_at) FROM invitation_emails WHERE shop_id = $1) AS statuses, (SELECT count(*)::int FROM membership_events WHERE shop_id = $1 AND action = 'invitation.emailed') AS emailed",
+        [shopId],
+      )
+    ).rows[0];
 
-    let sentToken = "";
-    const sent = await inviteMember(s.asOwner, "mechanic", address, (m) => {
-      sentToken = m.token;
-      return Promise.resolve();
+  it("is pending until the send succeeds; only then the history says it was sent", async () => {
+    const s = await shop();
+    const address = `envio+${randomUUID()}@example.com`;
+    const created = await inviteMember(s.asOwner, "mechanic", address);
+    expect(await emailState(s.id)).toEqual({
+      statuses: ["pending"],
+      emailed: 0,
     });
-    expect(sentToken).toBe(sent.token);
-    await expect(resendInvitation(s.asOwner, sent.id, failing)).rejects.toThrow(
-      "Resend refused",
-    );
-    expect(
-      (
-        await owner.query(
-          "SELECT count(*)::int AS n FROM membership_events WHERE shop_id = $1 AND action = 'invitation.emailed'",
-          [s.id],
-        )
-      ).rows[0].n,
-    ).toBe(1);
-    const newcomer = await person("Ñ falla", address);
-    await acceptInvitation(newcomer, sent.token, address);
+    let link = "";
+    await deliverInvitationEmail(s.asOwner, created.emailId!, async () => {
+      link = created.token;
+    });
+    expect(link).toBe(created.token);
+    expect(await emailState(s.id)).toEqual({ statuses: ["sent"], emailed: 1 });
+  });
+
+  it("marks a failed send, records no send, and keeps the invitation open for a retry", async () => {
+    const s = await shop();
+    const address = `falla+${randomUUID()}@example.com`;
+    const created = await inviteMember(s.asOwner, "mechanic", address);
+    await expect(
+      deliverInvitationEmail(s.asOwner, created.emailId!, () =>
+        Promise.reject(new Error("Resend refused")),
+      ),
+    ).rejects.toThrow("Resend refused");
+    expect(await emailState(s.id)).toEqual({
+      statuses: ["failed"],
+      emailed: 0,
+    });
+    // "Reintentar" is a resend: a fresh link, sent the same way.
+    const again = await resendInvitation(s.asOwner, created.id);
+    await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
+    expect(await emailState(s.id)).toEqual({
+      statuses: ["failed", "sent"],
+      emailed: 1,
+    });
+    const newcomer = await person("Ñ reintento", address);
+    await acceptInvitation(newcomer, again.token, address);
     expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
+  it("leaves the shop row free while the email is on its way", async () => {
+    const s = await shop();
+    const created = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      `libre+${randomUUID()}@example.com`,
+    );
+    let lockedMeanwhile = false;
+    await deliverInvitationEmail(s.asOwner, created.emailId!, async () => {
+      // Another transaction takes the shop row while the sender waits: no lock is held.
+      const c = await owner.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE NOWAIT", [
+          s.id,
+        ]);
+        lockedMeanwhile = true;
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    });
+    expect(lockedMeanwhile).toBe(true);
   });
 
   it("invited twice at once, the address gets one invitation", async () => {
@@ -629,12 +669,14 @@ describe("an invitation by email", () => {
 
   it("leaves the address masked in the trail, for the invitation and each send", async () => {
     const s = await shop();
-    const { id } = await inviteMember(
+    const { id, emailId } = await inviteMember(
       s.asOwner,
       "reception",
       "marta@gmail.com",
     );
-    await resendInvitation(s.asOwner, id);
+    await deliverInvitationEmail(s.asOwner, emailId!, async () => {});
+    const again = await resendInvitation(s.asOwner, id);
+    await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
     const rows = (
       await owner.query(
         "SELECT action, detail FROM membership_events WHERE shop_id = $1 AND action IN ('invitation.created', 'invitation.emailed') ORDER BY seq",

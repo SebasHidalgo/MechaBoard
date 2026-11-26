@@ -90,6 +90,7 @@ CREATE POLICY profiles_self_update ON public.profiles
 -- 6. Invitations and the audit trail. app_user never writes the trail: only the triggers below do.
 GRANT SELECT, INSERT, UPDATE ON public.invitations TO app_user;
 GRANT SELECT, INSERT ON public.invitation_emails TO app_user;
+GRANT UPDATE (status) ON public.invitation_emails TO app_user;
 GRANT SELECT ON public.membership_events TO app_user;
 
 DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
@@ -285,12 +286,28 @@ CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  -- Foreign keys skip row security: the invitation must be one of this shop's.
-  INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
-  SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
-  FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop';
+  IF TG_OP = 'INSERT' THEN
+    -- Foreign keys skip row security: the invitation must be one of this shop's.
+    IF NOT EXISTS (SELECT 1 FROM public.invitations i
+                   WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id) THEN
+      RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop';
+    END IF;
+    IF NEW.status <> 'pending' THEN
+      RAISE EXCEPTION 'invitation_email_immutable: an email starts pending';
+    END IF;
+    RETURN NULL;
+  END IF;
+  -- A pending email becomes sent or failed, once; nothing else changes.
+  IF OLD.status <> 'pending' OR NEW.status = 'pending'
+     OR (NEW.shop_id, NEW.invitation_id, NEW.token_hash, NEW.sent_at)
+        IS DISTINCT FROM (OLD.shop_id, OLD.invitation_id, OLD.token_hash, OLD.sent_at) THEN
+    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed';
+  END IF;
+  -- The trail says "sent" only after the email really went out.
+  IF NEW.status = 'sent' THEN
+    INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
+    SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
+    FROM public.invitations i WHERE i.id = NEW.invitation_id;
   END IF;
   RETURN NULL;
 END
@@ -305,7 +322,7 @@ CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.inv
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
-CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT ON public.invitation_emails
+CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 
 -- The shop's details: only owners and admins edit them inside the app, and every change is in the

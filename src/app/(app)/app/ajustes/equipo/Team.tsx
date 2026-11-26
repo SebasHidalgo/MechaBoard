@@ -401,12 +401,14 @@ export function InvitationRow({
   roleLabel,
   detail,
   email,
+  emailFailed = false,
   canRevoke,
 }: {
   invitationId: string;
   roleLabel: string;
   detail: string;
   email: string | null;
+  emailFailed?: boolean;
   canRevoke: boolean;
 }) {
   const [asking, setAsking] = useState(false);
@@ -430,6 +432,11 @@ export function InvitationRow({
               <span className="font-normal text-ink-muted"> · {email}</span>
             )}
           </p>
+          {emailFailed && (
+            <p className="text-app-label font-semibold text-danger">
+              No se pudo enviar
+            </p>
+          )}
           <p className="text-app-label text-ink-muted">{detail}</p>
         </div>
         {canRevoke && (
@@ -441,7 +448,7 @@ export function InvitationRow({
                 size="sm"
                 onClick={(e) => (e.currentTarget.focus(), setResending(true))}
               >
-                Reenviar
+                {emailFailed ? "Reintentar" : "Reenviar"}
               </Button>
             )}
             <Button
@@ -460,9 +467,13 @@ export function InvitationRow({
         <ConfirmDialog
           open={resending}
           onOpenChange={setResending}
-          title={`¿Reenviar la invitación a ${email}?`}
+          title={
+            emailFailed
+              ? `¿Reintentar el envío a ${email}?`
+              : `¿Reenviar la invitación a ${email}?`
+          }
           description="Le llega un correo nuevo con un enlace nuevo; el anterior deja de servir."
-          confirmLabel="Sí, reenviar"
+          confirmLabel={emailFailed ? "Sí, reintentar" : "Sí, reenviar"}
           action={async (form) => {
             const r = await resendAction({}, form);
             setResending(false);

@@ -60,13 +60,6 @@ function translate(e: unknown): never {
 }
 const guarded = <T>(p: Promise<T>) => p.catch(translate);
 
-// Delivers the email with the new link, last thing in the transaction: if it throws, nothing is
-// created and nothing is recorded. The email is slow next to a query, hence the longer timeout.
-type Send<More = object> = (
-  link: { token: string; expiresAt: Date } & More,
-) => Promise<unknown>;
-const EMAIL_TX = { timeout: 20_000 };
-
 // Email paths take the shop row first, like every membership change: the pending check and the
 // hourly count then see what a concurrent invitation committed.
 type Db = Parameters<Parameters<typeof withShop>[1]>[0];
@@ -75,142 +68,149 @@ const lockShop = (db: Db, shopId: string) =>
 
 // A single-use link, valid for 7 days. The token is returned once and only its hash is stored.
 // With an address, the invitation is bound to it, counts toward the shop's hourly email limit,
-// and is refused for someone already in the shop or already invited; `send` delivers it.
-export function inviteMember(
-  ctx: ShopContext,
-  newRole: Role,
-  email?: string,
-  send?: Send,
-) {
+// and is refused for someone already in the shop or already invited. Its email row starts
+// pending; the caller sends it after the commit, through deliverInvitationEmail.
+export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
   const r = role.parse(newRole);
   const address =
     email === undefined ? null : z.email().parse(normalizeEmail(email));
   const token = newToken();
   return guarded(
-    withShop(
-      ctx,
-      async (db, me) => {
-        assertCan(me.role, { action: "invite", role: r });
-        if (address) {
-          await lockShop(db, ctx.shopId);
-          // Nothing is created or sent to someone already in the shop.
-          const member = await db.membership.findFirst({
-            where: { profile: { email: address } },
-            select: { profile: { select: { name: true } } },
-          });
-          if (member)
-            throw new InviteEmailError("already_member", member.profile.name);
-          const open = await db.invitation.findFirst({
-            where: {
-              email: address,
-              acceptedAt: null,
-              revokedAt: null,
-              expiresAt: { gt: new Date() },
-            },
-            select: { id: true },
-          });
-          if (open) throw new InviteEmailError("pending");
-          await assertEmailQuota(db);
-        }
-        const row = await db.invitation.create({
-          data: {
-            shopId: ctx.shopId,
-            role: r,
-            email: address,
-            tokenHash: hashToken(token),
-            invitedBy: me.profileId,
-            expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
-          },
-          select: { id: true, expiresAt: true },
+    withShop(ctx, async (db, me) => {
+      assertCan(me.role, { action: "invite", role: r });
+      if (address) {
+        await lockShop(db, ctx.shopId);
+        // Nothing is created or sent to someone already in the shop.
+        const member = await db.membership.findFirst({
+          where: { profile: { email: address } },
+          select: { profile: { select: { name: true } } },
         });
-        if (address) {
-          await db.invitationEmail.create({
+        if (member)
+          throw new InviteEmailError("already_member", member.profile.name);
+        const open = await db.invitation.findFirst({
+          where: {
+            email: address,
+            acceptedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (open) throw new InviteEmailError("pending");
+        await assertEmailQuota(db);
+      }
+      const row = await db.invitation.create({
+        data: {
+          shopId: ctx.shopId,
+          role: r,
+          email: address,
+          tokenHash: hashToken(token),
+          invitedBy: me.profileId,
+          expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
+        },
+        select: { id: true, expiresAt: true },
+      });
+      const mail = address
+        ? await db.invitationEmail.create({
             data: {
               shopId: ctx.shopId,
               invitationId: row.id,
               tokenHash: hashToken(token),
             },
-          });
-          await send?.({ token, expiresAt: row.expiresAt });
-        }
-        return { ...row, token, email: address };
-      },
-      EMAIL_TX,
-    ),
+            select: { id: true },
+          })
+        : null;
+      return { ...row, token, email: address, emailId: mail?.id ?? null };
+    }),
   );
 }
 
 async function assertEmailQuota(db: Db) {
+  // A failed send does not count; one still on its way does.
   const sent = await db.invitationEmail.count({
-    where: { sentAt: { gt: hourAgo() } },
+    where: { sentAt: { gt: hourAgo() }, status: { in: ["sent", "pending"] } },
   });
   if (sent >= INVITATION_EMAILS_PER_HOUR) throw new InviteEmailError("limit");
 }
 
 // A fresh link for an open email invitation; the old one is replaced. Counts toward the hourly
-// limit. If `send` throws, the old link keeps working and nothing is recorded.
-export function resendInvitation(
-  ctx: ShopContext,
-  invitationId: string,
-  send?: Send<{ email: string; role: Role }>,
-) {
+// limit; sent after the commit like the first one ("Reintentar" after a failed send is this too).
+export function resendInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   const token = newToken();
   return guarded(
-    withShop(
-      ctx,
-      async (db, me) => {
-        // Same order as accepting (invitation row, then the shop's): two at once never deadlock.
-        await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid FOR UPDATE`;
-        await lockShop(db, ctx.shopId);
-        const inv = await db.invitation.findUnique({
-          where: { id },
-          select: {
-            role: true,
-            email: true,
-            acceptedAt: true,
-            revokedAt: true,
-            expiresAt: true,
-          },
-        });
-        if (
-          !inv ||
-          !inv.email ||
-          inv.acceptedAt ||
-          inv.revokedAt ||
-          inv.expiresAt <= new Date()
-        )
-          throw new NotFoundError("No such open email invitation in this shop");
-        assertCan(me.role, { action: "invite", role: inv.role });
-        await assertEmailQuota(db);
-        await db.invitation.update({
-          where: { id },
-          data: { tokenHash: hashToken(token) },
-        });
-        await db.invitationEmail.create({
-          data: {
-            shopId: ctx.shopId,
-            invitationId: id,
-            tokenHash: hashToken(token),
-          },
-        });
-        await send?.({
-          token,
-          expiresAt: inv.expiresAt,
-          email: inv.email,
-          role: inv.role,
-        });
-        return {
-          id,
-          token,
-          email: inv.email,
-          role: inv.role,
-          expiresAt: inv.expiresAt,
-        };
-      },
-      EMAIL_TX,
-    ),
+    withShop(ctx, async (db, me) => {
+      // Same order as accepting (invitation row, then the shop's): two at once never deadlock.
+      await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid FOR UPDATE`;
+      await lockShop(db, ctx.shopId);
+      const inv = await db.invitation.findUnique({
+        where: { id },
+        select: {
+          role: true,
+          email: true,
+          acceptedAt: true,
+          revokedAt: true,
+          expiresAt: true,
+        },
+      });
+      if (
+        !inv ||
+        !inv.email ||
+        inv.acceptedAt ||
+        inv.revokedAt ||
+        inv.expiresAt <= new Date()
+      )
+        throw new NotFoundError("No such open email invitation in this shop");
+      assertCan(me.role, { action: "invite", role: inv.role });
+      await assertEmailQuota(db);
+      await db.invitation.update({
+        where: { id },
+        data: { tokenHash: hashToken(token) },
+      });
+      const mail = await db.invitationEmail.create({
+        data: {
+          shopId: ctx.shopId,
+          invitationId: id,
+          tokenHash: hashToken(token),
+        },
+        select: { id: true },
+      });
+      return {
+        emailId: mail.id,
+        id,
+        token,
+        email: inv.email,
+        role: inv.role,
+        expiresAt: inv.expiresAt,
+      };
+    }),
   );
+}
+
+// Sends an invitation email outside any transaction (nothing external runs inside withShop),
+// then records the answer: sent, which the trail notes, or failed, which the list offers to retry.
+export async function deliverInvitationEmail(
+  ctx: ShopContext,
+  emailId: string,
+  send: () => Promise<unknown>,
+) {
+  const id = uuid.parse(emailId);
+  const mark = (status: "sent" | "failed") =>
+    guarded(
+      withShop(ctx, (db) =>
+        db.invitationEmail.updateMany({
+          where: { id, status: "pending" },
+          data: { status },
+        }),
+      ),
+    );
+  try {
+    await send();
+  } catch (e) {
+    await mark("failed");
+    throw e;
+  }
+  await mark("sent");
 }
 
 export function revokeInvitation(ctx: ShopContext, invitationId: string) {
@@ -419,6 +419,11 @@ export function listTeam(ctx: ShopContext) {
         email: true,
         invitedBy: true,
         expiresAt: true,
+        emails: {
+          orderBy: { sentAt: "desc" },
+          take: 1,
+          select: { status: true },
+        },
       },
     });
     const inviters = await db.profile.findMany({
@@ -434,8 +439,10 @@ export function listTeam(ctx: ShopContext) {
         name: m.profile.name,
         roleForm: m.profile.roleForm,
       })),
-      invitations: open.map((i) => ({
+      invitations: open.map(({ emails, ...i }) => ({
         ...i,
+        // The last email did not go out: the list offers "Reintentar".
+        emailFailed: emails[0]?.status === "failed",
         invitedByName: inviters.find((p) => p.id === i.invitedBy)?.name ?? null,
       })),
       owners: members.filter((m) => m.role === "owner").length,

@@ -108,6 +108,23 @@ for (const viewport of [
     const pending = owner.getByRole("region", {
       name: "Invitaciones pendientes",
     });
+    // An email that does not go out: the invitation stays, says so, and offers "Reintentar".
+    await owner
+      .getByLabel("Correo de la persona")
+      .fill(`no-llega+${stamp}@llave.test`);
+    await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    await expect(
+      owner.getByText(
+        "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
+      ),
+    ).toBeVisible();
+    const failed = pending
+      .getByRole("listitem")
+      .filter({ hasText: "no-llega" });
+    await expect(failed).toContainText("No se pudo enviar");
+    await expect(
+      failed.getByRole("button", { name: "Reintentar" }),
+    ).toBeVisible();
     await expect(
       pending.getByRole("button", { name: "Reenviar" }),
     ).toBeVisible();
@@ -133,7 +150,7 @@ for (const viewport of [
     );
     await checkSheet(
       owner,
-      () => pending.getByRole("button", { name: "Revocar" }).click(),
+      () => pending.getByRole("button", { name: "Revocar" }).first().click(),
       "Cancelar",
     );
 

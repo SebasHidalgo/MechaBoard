@@ -10,6 +10,7 @@ import { ROLES, type Role } from "@/server/db/permissions";
 import {
   InviteEmailError,
   changeRole,
+  deliverInvitationEmail,
   handOverShop,
   inviteMember,
   leaveShop,
@@ -17,7 +18,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
-import { EmailSendError, sendInvitationEmail } from "@/server/email/invitation";
+import { sendInvitationEmail } from "@/server/email/invitation";
 import { roleLabel } from "@/server/auth/rules";
 import { describeError } from "@/server/modules/shops/messages";
 import { membershipsOf } from "@/server/db/identity";
@@ -56,10 +57,11 @@ async function attempt(
 }
 
 // The email goes out inside the transaction: when it fails, nothing was created or recorded.
+// The invitation commits first; the email goes out after (nothing external inside withShop).
 const SEND_FAILED =
-  "El correo no salió, así que la invitación no se creó. Intente de nuevo en un rato.";
+  "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.";
 const RESEND_FAILED =
-  "El correo no salió; el enlace anterior sigue sirviendo. Intente de nuevo en un rato.";
+  "El correo no salió. Puede reintentar desde la lista de invitaciones.";
 
 export async function inviteAction(
   prev: ActionState,
@@ -83,22 +85,28 @@ export async function inviteAction(
       return {
         error: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
       };
+    let created: Awaited<ReturnType<typeof inviteMember>>;
     try {
-      await inviteMember(ctx, parsed.data, email.data, (link) =>
+      created = await inviteMember(ctx, parsed.data, email.data);
+    } catch (e) {
+      if (e instanceof InviteEmailError && e.reason === "already_member")
+        return { warning: describeError(e) };
+      return { error: describeError(e) };
+    }
+    try {
+      await deliverInvitationEmail(ctx, created.emailId!, () =>
         sendInvitationEmail({
           to: email.data,
           shopName: active.shopName,
           roleLabel: roleLabel(parsed.data),
           inviterName: person.name,
-          link: `${origin.origin}/invitacion/${link.token}`,
-          expiresAt: link.expiresAt,
+          link: `${origin.origin}/invitacion/${created.token}`,
+          expiresAt: created.expiresAt,
         }),
       );
-    } catch (e) {
-      if (e instanceof EmailSendError) return { error: SEND_FAILED };
-      if (e instanceof InviteEmailError && e.reason === "already_member")
-        return { warning: describeError(e) };
-      return { error: describeError(e) };
+    } catch {
+      revalidatePath("/app/ajustes", "layout");
+      return { error: SEND_FAILED };
     }
     revalidatePath("/app/ajustes", "layout");
     return { sent: email.data, done: (prev.done ?? 0) + 1 };
@@ -125,24 +133,29 @@ export async function resendAction(
   if (!origin) return { error: describeError(null) };
   const invitationId = id.safeParse(field(form, "invitationId"));
   if (!invitationId.success) return { error: describeError(null) };
-  let sent: string;
+  let fresh: Awaited<ReturnType<typeof resendInvitation>>;
   try {
-    ({ email: sent } = await resendInvitation(ctx, invitationId.data, (link) =>
-      sendInvitationEmail({
-        to: link.email,
-        shopName: active.shopName,
-        roleLabel: roleLabel(link.role),
-        inviterName: person.name,
-        link: `${origin.origin}/invitacion/${link.token}`,
-        expiresAt: link.expiresAt,
-      }),
-    ));
+    fresh = await resendInvitation(ctx, invitationId.data);
   } catch (e) {
-    if (e instanceof EmailSendError) return { error: RESEND_FAILED };
     return { error: describeError(e) };
   }
+  try {
+    await deliverInvitationEmail(ctx, fresh.emailId, () =>
+      sendInvitationEmail({
+        to: fresh.email,
+        shopName: active.shopName,
+        roleLabel: roleLabel(fresh.role),
+        inviterName: person.name,
+        link: `${origin.origin}/invitacion/${fresh.token}`,
+        expiresAt: fresh.expiresAt,
+      }),
+    );
+  } catch {
+    revalidatePath("/app/ajustes", "layout");
+    return { error: RESEND_FAILED };
+  }
   revalidatePath("/app/ajustes", "layout");
-  return { sent, done: (prev.done ?? 0) + 1 };
+  return { sent: fresh.email, done: (prev.done ?? 0) + 1 };
 }
 
 export async function revokeAction(prev: ActionState, form: FormData) {

@@ -112,7 +112,17 @@ model Invitation {
   @@map("invitations")
 }
 
-// One row per invitation email sent: the limit per shop and hour counts them.
+// An invitation email's life: written pending with the invitation, then sent or failed once the
+// send (after the commit) answers.
+enum InvitationEmailStatus {
+  pending
+  sent
+  failed
+
+  @@map("invitation_email_status")
+}
+
+// One row per invitation email: the limit per shop and hour counts the sent and the pending.
 model InvitationEmail {
   id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   shopId       String     @map("shop_id") @db.Uuid
@@ -120,6 +130,7 @@ model InvitationEmail {
   sentAt       DateTime   @default(now()) @map("sent_at") @db.Timestamptz(6)
   // The hash of the link this email carried: a link replaced by a resend is recognised.
   tokenHash    String?    @unique @map("token_hash")
+  status       InvitationEmailStatus @default(pending)
   shop         Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
   invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
 

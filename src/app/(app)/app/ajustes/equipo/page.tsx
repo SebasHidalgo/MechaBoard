@@ -148,6 +148,7 @@ export default async function Page() {
                 invitationId={i.id}
                 roleLabel={label(i.role)}
                 email={i.email}
+                emailFailed={i.emailFailed}
                 detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
                 canRevoke={can(me.role, {
                   action: "revokeInvitation",
