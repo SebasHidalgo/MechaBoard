@@ -36,6 +36,7 @@ export default defineConfig({
   projects: [
     {
       name: "other-device",
+      testIgnore: /team-dialog\.spec/,
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
@@ -49,8 +50,19 @@ export default defineConfig({
     },
     {
       name: "phone-webkit",
+      testIgnore: /team-dialog\.spec/,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
+    // The team page's dialogs on wide screens, on both engines.
+    ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
+      name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
+      testMatch: /team-dialog\.spec/,
+      use: {
+        ...devices[device],
+        viewport: { width: 1440, height: 900 },
+        baseURL: server,
+      },
+    })),
   ],
   webServer: {
     // The check refuses to start the app unless every value points to the local stack.

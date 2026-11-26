@@ -141,6 +141,7 @@ export const hashToken = (token: string) =>
 
 export const INVITATION_PROBLEMS = [
   "not_found",
+  "replaced",
   "expired",
   "used",
   "revoked",
@@ -166,9 +167,20 @@ type InvitationRow = {
   revokedAt: Date | null;
 };
 
-function usable(rows: InvitationRow[]) {
+// A link a resend replaced: an email carried it, but no invitation holds it any more.
+type Raw = Pick<ReturnType<typeof baseClient>, "$queryRaw">;
+async function replaced(db: Raw, hash: string) {
+  const [{ hit }] = await db.$queryRaw<{ hit: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM invitation_emails WHERE token_hash = ${hash}) AS hit`;
+  return hit;
+}
+
+async function usable(db: Raw, hash: string, rows: InvitationRow[]) {
   const i = rows[0];
-  if (!i) throw new InvitationError("not_found");
+  if (!i)
+    throw new InvitationError(
+      (await replaced(db, hash)) ? "replaced" : "not_found",
+    );
   if (i.revokedAt) throw new InvitationError("revoked");
   if (i.acceptedAt) throw new InvitationError("used");
   if (i.expiresAt.getTime() <= Date.now()) throw new InvitationError("expired");
@@ -177,12 +189,15 @@ function usable(rows: InvitationRow[]) {
 
 // What the link offers, before the person decides: the shop and the role, nothing about who invited.
 export async function invitationByToken(token: string) {
-  const i = usable(
+  const hash = hashToken(token);
+  const i = await usable(
+    baseClient(),
+    hash,
     await baseClient().$queryRaw<InvitationRow[]>`
       SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role, i.email,
              i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
       FROM invitations i JOIN shops s ON s.id = i.shop_id
-      WHERE i.token_hash = ${hashToken(token)}`,
+      WHERE i.token_hash = ${hash}`,
   );
   return {
     shopId: i.shopId,
@@ -210,12 +225,15 @@ export async function acceptInvitation(
 ) {
   return baseClient()
     .$transaction(async (tx) => {
-      const i = usable(
+      const hash = hashToken(token);
+      const i = await usable(
+        tx,
+        hash,
         await tx.$queryRaw<InvitationRow[]>`
           SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role, i.email,
                  i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
           FROM invitations i JOIN shops s ON s.id = i.shop_id
-          WHERE i.token_hash = ${hashToken(token)} FOR UPDATE OF i`,
+          WHERE i.token_hash = ${hash} FOR UPDATE OF i`,
       );
       if (!boundTo(i.email, accountEmail))
         throw new InvitationError("wrong_account");

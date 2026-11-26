@@ -36,6 +36,8 @@ export function describeInvitation(reason: InvitationError["reason"]) {
   switch (reason) {
     case "not_found":
       return "Este enlace no existe. Revise que lo haya copiado completo.";
+    case "replaced":
+      return "Este enlace fue reemplazado por uno más reciente; revise su correo.";
     case "expired":
       return "Este enlace venció. Pida uno nuevo en su taller.";
     case "used":

@@ -80,19 +80,23 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // No console errors and no hydration mismatch along the whole flow. Screenshots are excluded:
   // Playwright hides the caret with an inline style, which React reports as a mismatch.
   const problems: string[] = [];
+  // WebKit reports a prefetch on this same site that a navigation cancels, as a console error
+  // and as an uncaught rejection, in more than one wording. Only this exact host and port, then
+  // a slash, is ignored: a prefetch to any other origin still counts.
+  const cancelledHere = (text: string) => {
+    const url = text.match(/(\S+) due to access control/)?.[1];
+    if (!url?.includes("_rsc=")) return false;
+    const where = url.replace(/^(?:https?:)?\/*/, "");
+    return where.startsWith(`${new URL(page.url()).host}/`);
+  };
   page.on("console", (m) => {
     const text = m.text();
-    // WebKit reports a prefetch on this same site that a navigation cancels, in more than one
-    // wording; a prefetch to another host would still count.
-    const cancelled = text.match(/(\S+) due to access control/)?.[1];
-    if (
-      cancelled?.includes("_rsc=") &&
-      cancelled.includes(new URL(page.url()).host)
-    )
-      return;
-    if (m.type() === "error") problems.push(text.slice(0, 200));
+    if (m.type() === "error" && !cancelledHere(text))
+      problems.push(text.slice(0, 200));
   });
-  page.on("pageerror", (e) => problems.push(e.message.slice(0, 200)));
+  page.on("pageerror", (e) => {
+    if (!cancelledHere(e.message)) problems.push(e.message.slice(0, 200));
+  });
 
   await signInWithCode(page, email, true);
   await expect(page).toHaveURL(/\/entrar\/nombre/);

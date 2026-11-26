@@ -285,9 +285,13 @@ CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
+  -- Foreign keys skip row security: the invitation must be one of this shop's.
   INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
   SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
-  FROM public.invitations i WHERE i.id = NEW.invitation_id;
+  FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop';
+  END IF;
   RETURN NULL;
 END
 $$;

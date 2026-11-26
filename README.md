@@ -43,6 +43,12 @@ pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.
 
 `AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px.
 
+The `/design` visual baselines are Linux-only. After a change to the living guide, regenerate them in Playwright's image (same version as `@playwright/test`); the script copies the repo without `node_modules` and `.env.local`, builds like CI and writes the new baselines into the snapshot folder:
+
+```bash
+docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-snapshots:/out" mcr.microsoft.com/playwright:v1.65.1-noble bash /src/tools/e2e/visual-baseline.sh
+```
+
 ## Daily commands
 
 | Command                       | What it does                                                                                                                                              |

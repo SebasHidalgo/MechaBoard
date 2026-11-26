@@ -213,6 +213,7 @@ type ActingMember = { id: string; profileId: string; role: Role };
 export async function withShop<T>(
   ctx: ShopContext,
   fn: (db: Prisma.TransactionClient, me: ActingMember) => Promise<T>,
+  options?: { timeout: number },
 ): Promise<T> {
   const c = contextSchema.parse(ctx);
   return store.run({ shopId: c.shopId }, () =>
@@ -227,6 +228,6 @@ export async function withShop<T>(
       if (m.role !== c.role)
         throw new TenantError("The role does not match the membership");
       return fn(tx as Prisma.TransactionClient, m);
-    }),
+    }, options),
   );
 }

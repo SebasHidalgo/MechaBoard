@@ -477,10 +477,84 @@ describe("an invitation by email", () => {
     await expect(resendInvitation(s.asOwner, first.id)).rejects.toMatchObject({
       reason: "limit",
     });
-    // The old link died with the resend; the new one works.
+    // The old link was replaced by the resend and says so; the new one works.
     await expect(
       acceptInvitation(await person("Ñ viejo"), first.token, first.email),
-    ).rejects.toMatchObject({ reason: "not_found" });
+    ).rejects.toMatchObject({ reason: "replaced" });
+    await expect(invitationByToken(first.token)).rejects.toMatchObject({
+      reason: "replaced",
+    });
+    const newcomer = await person("Ñ nuevo");
+    await acceptInvitation(newcomer, again.token, first.email);
+    expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
+  it("creates nothing when the email does not go out, and a failed resend keeps the old link", async () => {
+    const s = await shop();
+    const failing = () => Promise.reject(new Error("Resend refused"));
+    const address = `falla+${randomUUID()}@example.com`;
+    await expect(
+      inviteMember(s.asOwner, "mechanic", address, failing),
+    ).rejects.toThrow("Resend refused");
+    const left = await owner.query(
+      "SELECT (SELECT count(*)::int FROM invitations WHERE shop_id = $1) AS invitations, (SELECT count(*)::int FROM invitation_emails WHERE shop_id = $1) AS emails, (SELECT count(*)::int FROM membership_events WHERE shop_id = $1 AND action LIKE 'invitation.%') AS records",
+      [s.id],
+    );
+    expect(left.rows[0]).toEqual({ invitations: 0, emails: 0, records: 0 });
+
+    let sentToken = "";
+    const sent = await inviteMember(s.asOwner, "mechanic", address, (m) => {
+      sentToken = m.token;
+      return Promise.resolve();
+    });
+    expect(sentToken).toBe(sent.token);
+    await expect(resendInvitation(s.asOwner, sent.id, failing)).rejects.toThrow(
+      "Resend refused",
+    );
+    expect(
+      (
+        await owner.query(
+          "SELECT count(*)::int AS n FROM membership_events WHERE shop_id = $1 AND action = 'invitation.emailed'",
+          [s.id],
+        )
+      ).rows[0].n,
+    ).toBe(1);
+    const newcomer = await person("Ñ falla", address);
+    await acceptInvitation(newcomer, sent.token, address);
+    expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
+  it("invited twice at once, the address gets one invitation", async () => {
+    const s = await shop();
+    const address = `doble+${randomUUID()}@example.com`;
+    const results = await Promise.allSettled([
+      inviteMember(s.asOwner, "mechanic", address),
+      inviteMember(s.asAdmin, "mechanic", address),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const open = await owner.query(
+      "SELECT count(*)::int AS n FROM invitations WHERE shop_id = $1 AND email = $2",
+      [s.id, address],
+    );
+    expect(open.rows[0].n).toBe(1);
+  });
+
+  it("records a send only against an invitation of the same shop", async () => {
+    const a = await shop();
+    const b = await shop();
+    const theirs = await inviteMember(
+      b.asOwner,
+      "mechanic",
+      `ajena+${randomUUID()}@example.com`,
+    );
+    await expect(
+      asAppUser(a.asOwner, (c) =>
+        c.query(
+          "INSERT INTO invitation_emails (shop_id, invitation_id) VALUES ($1, $2)",
+          [a.id, theirs.id],
+        ),
+      ),
+    ).rejects.toThrow(/invitation_email_shop/);
   });
 
   it("leaves the address masked in the trail, for the invitation and each send", async () => {

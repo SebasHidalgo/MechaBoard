@@ -8,48 +8,13 @@ import {
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { signUp } from "../support/auth";
 
 // The team: an owner invites by link, a second person accepts, roles change, people leave.
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
 
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 test.afterAll(() => db.end());
-
-async function latestCode(to: string): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const r = await fetch(
-      `${process.env.MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
-    );
-    const { messages = [] } = (await r.json()) as {
-      messages?: { Subject: string }[];
-    };
-    const code = messages[0]?.Subject.match(/\b(\d{6})\b/)?.[1];
-    if (code) return code;
-    await new Promise((s) => setTimeout(s, 500));
-  }
-  throw new Error("No code email arrived in Mailpit");
-}
-
-// Email code, then the name step (skipping the role question), ending wherever `next` leads.
-async function signUp(
-  page: Page,
-  email: string,
-  name: string,
-  from = "/entrar",
-) {
-  await page.goto(from);
-  await page.getByLabel("Correo").fill(email);
-  await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
-  await page
-    .waitForURL(/\/entrar\/nombre/, { timeout: 3000 })
-    .catch(() =>
-      page.getByRole("button", { name: "Entrar", exact: true }).click(),
-    );
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
-  await page.locator('input[name="name"]').fill(name);
-  await page.getByRole("button", { name: "Seguir" }).click();
-}
 
 // Screenshots at 390 px for the report, when AUTH_SHOTS names a folder.
 const shots = process.env.AUTH_SHOTS;
@@ -193,6 +158,24 @@ test.describe.serial("the team page", () => {
     await expect(
       owner.getByText(/ya tiene una invitación pendiente/),
     ).toBeVisible();
+    // "Reenviar" sends a fresh link; the first one now says it was replaced.
+    await pending.getByRole("button", { name: "Reenviar" }).click();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, reenviar" })
+      .click();
+    await expect(
+      owner.getByText(`Invitación enviada a ${otherEmail}.`),
+    ).toBeVisible();
+    const replaced = emailUrl;
+    await expect.poll(() => emailedLink(otherEmail)).not.toBe(replaced);
+    emailUrl = emailedLink(otherEmail);
+    await owner.goto(replaced);
+    await expect(
+      owner.getByText(
+        "Este enlace fue reemplazado por uno más reciente; revise su correo.",
+      ),
+    ).toBeVisible();
     // Bound to its address: the owner's account cannot take it.
     await owner.goto(emailUrl);
     await expect(
@@ -228,6 +211,12 @@ test.describe.serial("the team page", () => {
     // The link is used: opening it again says so.
     await otherPage.goto(emailUrl);
     await expect(otherPage.getByText(/ya fue usado/)).toBeVisible();
+    // Accepting an unused link to a shop they are already in says so.
+    await otherPage.goto(inviteUrl);
+    await otherPage.getByRole("button", { name: "Aceptar" }).click();
+    await expect(
+      otherPage.getByText("Usted ya es parte de este taller."),
+    ).toBeVisible();
   });
 
   test("the owner changes the new member's role, then removes them", async () => {

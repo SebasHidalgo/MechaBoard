@@ -118,6 +118,8 @@ model InvitationEmail {
   shopId       String     @map("shop_id") @db.Uuid
   invitationId String     @map("invitation_id") @db.Uuid
   sentAt       DateTime   @default(now()) @map("sent_at") @db.Timestamptz(6)
+  // The hash of the link this email carried: a link replaced by a resend is recognised.
+  tokenHash    String?    @unique @map("token_hash")
   shop         Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
   invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
 

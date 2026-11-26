@@ -52,8 +52,11 @@ async function attempt(
   return { done: (prev.done ?? 0) + 1 };
 }
 
+// The email goes out inside the transaction: when it fails, nothing was created or recorded.
 const SEND_FAILED =
-  "La invitación quedó creada, pero el correo no salió. Puede reenviarla desde la lista.";
+  "El correo no salió, así que la invitación no se creó. Intente de nuevo en un rato.";
+const RESEND_FAILED =
+  "El correo no salió; el enlace anterior sigue sirviendo. Intente de nuevo en un rato.";
 
 export async function inviteAction(
   prev: ActionState,
@@ -77,26 +80,22 @@ export async function inviteAction(
       return {
         error: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
       };
-    let created: Awaited<ReturnType<typeof inviteMember>>;
     try {
-      created = await inviteMember(ctx, parsed.data, email.data);
+      await inviteMember(ctx, parsed.data, email.data, (link) =>
+        sendInvitationEmail({
+          to: email.data,
+          shopName: active.shopName,
+          roleLabel: roleLabel(parsed.data),
+          inviterName: person.name,
+          link: `${origin.origin}/invitacion/${link.token}`,
+          expiresAt: link.expiresAt,
+        }),
+      );
     } catch (e) {
+      if (e instanceof EmailSendError) return { error: SEND_FAILED };
       return { error: describeError(e) };
     }
     revalidatePath("/app/equipo");
-    try {
-      await sendInvitationEmail({
-        to: email.data,
-        shopName: active.shopName,
-        roleLabel: roleLabel(parsed.data),
-        inviterName: person.name,
-        link: `${origin.origin}/invitacion/${created.token}`,
-        expiresAt: created.expiresAt,
-      });
-    } catch (e) {
-      if (e instanceof EmailSendError) return { error: SEND_FAILED };
-      throw e;
-    }
     return { sent: email.data, done: (prev.done ?? 0) + 1 };
   }
   try {
@@ -119,27 +118,26 @@ export async function resendAction(
   const { ctx, person, active } = await requireShopSession();
   const origin = requestOrigin(await headers());
   if (!origin) return { error: describeError(null) };
-  let fresh: Awaited<ReturnType<typeof resendInvitation>>;
+  const invitationId = id.safeParse(field(form, "invitationId"));
+  if (!invitationId.success) return { error: describeError(null) };
+  let sent: string;
   try {
-    fresh = await resendInvitation(ctx, id.parse(field(form, "invitationId")));
+    ({ email: sent } = await resendInvitation(ctx, invitationId.data, (link) =>
+      sendInvitationEmail({
+        to: link.email,
+        shopName: active.shopName,
+        roleLabel: roleLabel(link.role),
+        inviterName: person.name,
+        link: `${origin.origin}/invitacion/${link.token}`,
+        expiresAt: link.expiresAt,
+      }),
+    ));
   } catch (e) {
+    if (e instanceof EmailSendError) return { error: RESEND_FAILED };
     return { error: describeError(e) };
   }
   revalidatePath("/app/equipo");
-  try {
-    await sendInvitationEmail({
-      to: fresh.email,
-      shopName: active.shopName,
-      roleLabel: roleLabel(fresh.role),
-      inviterName: person.name,
-      link: `${origin.origin}/invitacion/${fresh.token}`,
-      expiresAt: fresh.expiresAt,
-    });
-  } catch (e) {
-    if (e instanceof EmailSendError) return { error: SEND_FAILED };
-    throw e;
-  }
-  return { sent: fresh.email, done: (prev.done ?? 0) + 1 };
+  return { sent, done: (prev.done ?? 0) + 1 };
 }
 
 export async function revokeAction(prev: ActionState, form: FormData) {
