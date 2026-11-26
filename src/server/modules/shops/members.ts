@@ -200,22 +200,27 @@ export async function deliverInvitationEmail(
   // The sender's role may change while the email is on its way: the answer is recorded with the
   // role they hold when it comes back, and never replaces the send's own outcome.
   const mark = async (status: "sent" | "failed") => {
-    const now = (await membershipsOf(ctx.profileId)).find(
-      (m) => m.shopId === ctx.shopId,
-    );
-    if (!now)
-      return logStep("invitation_email.unrecorded", { status, reason: "left" });
-    await withShop({ ...ctx, role: now.role }, (db) =>
-      db.invitationEmail.updateMany({
-        where: { id, status: "pending" },
-        data: { status },
-      }),
-    ).catch((e: unknown) =>
+    try {
+      const now = (await membershipsOf(ctx.profileId)).find(
+        (m) => m.shopId === ctx.shopId,
+      );
+      if (!now)
+        return logStep("invitation_email.unrecorded", {
+          status,
+          reason: "left",
+        });
+      await withShop({ ...ctx, role: now.role }, (db) =>
+        db.invitationEmail.updateMany({
+          where: { id, status: "pending" },
+          data: { status },
+        }),
+      );
+    } catch (e) {
       logStep("invitation_email.unrecorded", {
         status,
         reason: e instanceof Error ? e.name : "unknown",
-      }),
-    );
+      });
+    }
   };
   try {
     await send();
