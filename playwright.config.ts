@@ -55,6 +55,20 @@ export default defineConfig({
       testIgnore: full ? [] : HEAVY,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
+    // The confirmation dialog's centring and Escape on desktop WebKit (Safari).
+    ...(full
+      ? [
+          {
+            name: "desktop-webkit",
+            testMatch: /confirm-dialog\.spec/,
+            use: {
+              ...devices["Desktop Safari"],
+              viewport: { width: 1440, height: 900 },
+              launchOptions: {},
+            },
+          },
+        ]
+      : []),
     // The touch story, the form and in-page links on the iOS engine.
     ...(full
       ? [

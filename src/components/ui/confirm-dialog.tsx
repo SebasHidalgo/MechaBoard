@@ -55,7 +55,9 @@ export function ConfirmDialog({
           }}
           className={cn(
             "surface-app fixed inset-x-0 bottom-0 z-popover grid w-full gap-4 rounded-t-bezel border-3 bg-surface-raised px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
-            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(28rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
+            // Centred by layout (inset 0 + auto margins), so no transform ever moves it: the
+            // enter and exit animations touch only opacity and scale.
+            "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100svh-2rem)] sm:w-[min(28rem,calc(100vw-2rem))] sm:overflow-y-auto sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
             destructive ? "border-danger" : "border-border-strong",
           )}
         >

@@ -34,7 +34,8 @@ export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();
   // Everyone may leave; the rest of the page is for owners and admins.
-  if (!can(ctx.role, { action: "viewTeam" })) return <Refused />;
+  if (!can(ctx.role, { action: "viewTeam" }))
+    return <Refused shopId={ctx.shopId} />;
   const team = await listTeam(ctx);
   const me = team.me;
   const [shop, events] = await Promise.all([
@@ -200,7 +201,10 @@ export default async function Page() {
         >
           Salir
         </h2>
-        <LeaveShop lastOwner={me.role === "owner" && team.owners === 1} />
+        <LeaveShop
+          lastOwner={me.role === "owner" && team.owners === 1}
+          shopId={ctx.shopId}
+        />
       </section>
 
       {events && (
@@ -224,7 +228,7 @@ export default async function Page() {
 }
 
 // Reception and mechanics: no team, but the way out of the shop is theirs too.
-function Refused() {
+function Refused({ shopId }: { shopId: string }) {
   return (
     <div className="mx-auto grid max-w-md gap-8">
       <div className="grid gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
@@ -249,7 +253,7 @@ function Refused() {
         >
           Salir
         </h2>
-        <LeaveShop lastOwner={false} />
+        <LeaveShop lastOwner={false} shopId={shopId} />
       </section>
     </div>
   );

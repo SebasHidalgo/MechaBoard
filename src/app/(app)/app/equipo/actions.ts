@@ -16,6 +16,7 @@ import {
   revokeInvitation,
 } from "@/server/modules/shops/members";
 import { describeError } from "@/server/modules/shops/messages";
+import { membershipsOf } from "@/server/db/identity";
 
 // Every action takes its context from the session and lets the module re-check the permission
 // with the role the database holds now; the browser's idea of the role counts for nothing.
@@ -39,7 +40,8 @@ async function attempt(
   try {
     await work();
   } catch (e) {
-    return { error: describeError(e) };
+    // The counter survives a failure, so the next success still counts as new.
+    return { error: describeError(e), done: prev.done };
   }
   revalidatePath("/app/equipo");
   return { done: (prev.done ?? 0) + 1 };
@@ -113,14 +115,24 @@ export async function handOverAction(prev: ActionState, form: FormData) {
   );
 }
 
-// Out of this shop: the remembered shop is forgotten and the next page picks another or none.
-export async function leaveAction(): Promise<ActionState> {
-  const { ctx } = await requireShopSession();
+// Out of this shop: the remembered shop is forgotten, and the next page (another shop, the
+// chooser or shop creation) opens with "Salió de <taller>".
+export async function leaveAction(shopId: string): Promise<ActionState> {
+  const { ctx, active } = await requireShopSession();
+  if (shopId !== ctx.shopId)
+    return { error: "Esta página es de otro taller. Vuelva a cargarla." };
   try {
     await leaveShop(ctx);
   } catch (e) {
     return { error: describeError(e) };
   }
   (await cookies()).delete(SHOP_COOKIE);
-  redirect("/app");
+  const left = await membershipsOf(ctx.profileId);
+  const to =
+    left.length === 0
+      ? "/crear-taller"
+      : left.length === 1
+        ? "/app"
+        : "/elegir-taller";
+  redirect(`${to}?aviso=${encodeURIComponent(`Salió de ${active.shopName}.`)}`);
 }

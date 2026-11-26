@@ -296,6 +296,21 @@ test.describe.serial("the team page", () => {
     await expect(otherPage.getByRole("list", { name: "Personas" })).toHaveCount(
       0,
     );
+    // The mechanic may still leave: the confirmation, then the next page says so.
+    await otherPage.getByRole("button", { name: "Salir del taller" }).click();
+    await otherPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, salir" })
+      .click();
+    await expect(otherPage).toHaveURL(/\/crear-taller/);
+    await expect(
+      otherPage.getByText("Salió de Taller Ñ Equipo."),
+    ).toBeVisible();
+    // Back in for the tests that follow, as a mechanic again.
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+      [shopId, await userId(otherEmail)],
+    );
   });
 
   test("expired and revoked links say what happened", async () => {

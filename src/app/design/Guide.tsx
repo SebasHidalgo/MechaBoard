@@ -70,13 +70,22 @@ function ConfirmDemo() {
   );
   return (
     <div className="flex flex-wrap gap-3">
-      <Button variant="outline" onClick={() => setOpen("plain")}>
+      <Button
+        variant="outline"
+        onClick={(e) => (e.currentTarget.focus(), setOpen("plain"))}
+      >
         Confirmación
       </Button>
-      <Button variant="outline" onClick={() => setOpen("destructive")}>
+      <Button
+        variant="outline"
+        onClick={(e) => (e.currentTarget.focus(), setOpen("destructive"))}
+      >
         Confirmación destructiva
       </Button>
-      <Button variant="outline" onClick={() => setOpen("blocked")}>
+      <Button
+        variant="outline"
+        onClick={(e) => (e.currentTarget.focus(), setOpen("blocked"))}
+      >
         Acción bloqueada
       </Button>
       <ConfirmDialog
@@ -449,6 +458,10 @@ export function Guide() {
           y el botón rojo.
         </p>
         <ConfirmDemo />
+        <p className="mt-3 max-w-prose text-app-label text-ink-muted">
+          Safari no enfoca un botón al tocarlo: quien abre el diálogo se enfoca
+          a sí mismo antes de abrirlo, y así el foco tiene adónde volver.
+        </p>
       </Section>
 
       <Section id="dominio" title="Componentes del taller">

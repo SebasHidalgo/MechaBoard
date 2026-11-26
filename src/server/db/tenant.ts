@@ -178,17 +178,28 @@ const SYSTEM_HIDDEN = [
   "$queryRawUnsafe",
 ] as const;
 export type SystemDb = Omit<PrismaClient, (typeof SYSTEM_HIDDEN)[number]>;
+const hiddenRaw = (key: PropertyKey) =>
+  typeof key === "string" &&
+  key.startsWith("$") &&
+  (SYSTEM_HIDDEN as readonly string[]).includes(key);
+// Shop models are refused by the guard when queried; raw methods have no guard, so here. The
+// client a $transaction callback receives gets the same treatment.
+const restrict = <T extends object>(client: T): T =>
+  new Proxy(client, {
+    get: (target, key) => {
+      if (hiddenRaw(key))
+        throw new TenantError(`${String(key)} is not available on systemDb`);
+      const value = Reflect.get(target, key);
+      if (key === "$transaction" && typeof value === "function")
+        return (fn: unknown, opts?: unknown) =>
+          typeof fn === "function"
+            ? value.call(target, (tx: object) => fn(restrict(tx)), opts)
+            : value.call(target, fn, opts);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 export const systemDb = new Proxy({} as SystemDb, {
-  get: (_, key) => {
-    // Shop models are refused by the guard when queried; raw methods have no guard, so here.
-    if (
-      typeof key === "string" &&
-      key.startsWith("$") &&
-      (SYSTEM_HIDDEN as readonly string[]).includes(key)
-    )
-      throw new TenantError(`${key} is not available on systemDb`);
-    return Reflect.get((systemClient ??= makeSystem()), key);
-  },
+  get: (_, key) => Reflect.get(restrict((systemClient ??= makeSystem())), key),
 });
 
 // The acting member as the database knows them on this request, not as the browser says.

@@ -219,6 +219,24 @@ describe("getting a context", () => {
     ).toBe(seed.profiles[0].name);
   });
 
+  it("the system client has no raw writes, not even inside a transaction", async () => {
+    const raw = systemDb as unknown as Record<string, unknown>;
+    for (const key of ["$executeRaw", "$executeRawUnsafe", "$queryRawUnsafe"])
+      expect(() => raw[key]).toThrow(TenantError);
+    await expect(
+      systemDb.$transaction(async (tx) => {
+        const inner = tx as unknown as Record<string, unknown>;
+        return inner.$executeRawUnsafe;
+      }),
+    ).rejects.toThrow(TenantError);
+    // The tagged read and the model delegates still work in a transaction.
+    expect(
+      await systemDb.$transaction((tx) =>
+        tx.profile.count({ where: { id: ownerA } }),
+      ),
+    ).toBe(1);
+  });
+
   it("a profile with no membership cannot get a context", async () => {
     let ran = false;
     await expect(

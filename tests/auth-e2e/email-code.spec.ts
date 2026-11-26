@@ -82,13 +82,12 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const problems: string[] = [];
   page.on("console", (m) => {
     const text = m.text();
-    // WebKit reports a prefetch on this same site that a navigation cancels; another origin counts.
-    const cancelled = text.match(
-      /cannot load (\S+) due to access control/,
-    )?.[1];
+    // WebKit reports a prefetch on this same site that a navigation cancels, in more than one
+    // wording; a prefetch to another host would still count.
+    const cancelled = text.match(/(\S+) due to access control/)?.[1];
     if (
       cancelled?.includes("_rsc=") &&
-      new URL(cancelled).origin === new URL(page.url()).origin
+      cancelled.includes(new URL(page.url()).host)
     )
       return;
     if (m.type() === "error") problems.push(text.slice(0, 200));

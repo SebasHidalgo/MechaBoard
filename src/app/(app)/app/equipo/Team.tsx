@@ -88,6 +88,7 @@ export function MemberRow({
   const [chosen, setChosen] = useState<Role | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState(false);
+  const [busy, setBusy] = useState(false);
   useFeedback(change, `Rol de ${name} cambiado.`);
   const collapsed = gone;
   const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
@@ -95,9 +96,11 @@ export function MemberRow({
   return (
     <li
       data-leaving={collapsed || undefined}
+      aria-busy={busy || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
         leaving,
+        busy && "opacity-60",
         collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
@@ -190,8 +193,10 @@ export function MemberRow({
         destructive
         action={async (form) => {
           // Called directly: the row leaves the list when the server answers, and the toast
-          // must still arrive.
+          // must still arrive. Until then the row is pending; a refusal leaves it in place.
+          setBusy(true);
           const r = await removeMemberAction({}, form);
+          setBusy(false);
           if (r.error) return void toast.error(r.error);
           setGone(true);
           setAsking(false);
@@ -475,7 +480,13 @@ export function HandOver({
   );
 }
 
-export function LeaveShop({ lastOwner }: { lastOwner: boolean }) {
+export function LeaveShop({
+  lastOwner,
+  shopId,
+}: {
+  lastOwner: boolean;
+  shopId: string;
+}) {
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -502,7 +513,7 @@ export function LeaveShop({ lastOwner }: { lastOwner: boolean }) {
         }
         action={async () => {
           // On success the action redirects; only a refusal comes back.
-          const r = await leaveAction();
+          const r = await leaveAction(shopId);
           if (r?.error) toast.error(r.error);
         }}
       />
