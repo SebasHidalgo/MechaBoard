@@ -142,6 +142,15 @@ What exists, and the rules for anything new:
 - **Stagger by progress, not by delay:** items start at `base + i × step` of progress (0.05–0.08 for photo slots and shots, 0.02–0.03 for quote lines), each ramping over about 1/12 of the scroll.
 - **Reduced motion:** with `prefers-reduced-motion: reduce` the 3D story renders a static list of stills and cards in their final state, the mobile bar stops sliding, global CSS clamps transitions/animations to 1 ms, and `/design` samples stay still. Weak GPUs get the same stills.
 
+## Confirmations and feedback
+
+- **Every sensitive action** (removing someone, leaving, handing over, revoking, changing a role, deleting anything) goes through `ConfirmDialog` (`src/components/ui/confirm-dialog.tsx`): a sheet from the bottom on phones, a centred dialog on wider screens, a backdrop, focus trapped and returned, Esc and the backdrop close it, the confirm button shows its pending state. The destructive variant is distinct in border, label and button, and its wording says what will not come back. Never an ad-hoc inline box.
+- **Every action gives feedback** through the design system's toasts (`toast.success`, `toast.error`, `toast.warning` from `src/components/ui/sonner.tsx`, mounted once per surface): what happened, in one short Spanish sentence. Errors carry the message from `src/server/modules/shops/messages.ts`, never a raw error.
+- **Lists change without a jump:** a removed row collapses and fades with `--duration-base` before the server's answer replaces the list; nothing moves otherwise.
+- **Motion** uses only the tokens (`--duration-*`, `--ease-standard`, the `--animate-*` entries) and is instant under reduced motion. The dialog is centred by layout, never by a transform, so an animation can never move it.
+- **The opener focuses itself** before opening a dialog (`e.currentTarget.focus()`): Safari does not focus a button on tap, and the dialog gives focus back to the element that was active when it opened.
+- **No drag handle on the sheet** until a maintained library handles drag-to-close on iOS (shadcn's Drawer sits on vaul, which declares itself unmaintained); a handle that does not drag is worse than none.
+
 ## Two surfaces, same tokens
 
 **Marketing** (`(marketing)` layout, `.landing` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories. Class names inside the scope are plain (no prefix); buttons, plates, fields and money in the landing's device frames come from `src/components/ui` and `src/components/domain`, never from landing-only copies.
@@ -153,6 +162,10 @@ What exists, and the rules for anything new:
 - Cards: white, 2–3 px ink border, `rounded-control`/`rounded-panel`, padding `app-md`/`app-lg`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
 - Labels above fields, `text-app-label` semibold; values `text-app-field` bold when read-only.
 - No fluid type in the app; no hero-scale display type except `text-app-hero` for one figure per screen.
+- Sign-in and first run (`AuthFrame` + `board/KeyBoard.tsx`): the shop's key board, one scene for the whole journey. A pegboard (dot texture, a lamp's light) with numbered hooks; car keys hang on rings with tags (Ñ plate from `src/lib/sample.ts`, car, status chip). Per step: `/entrar` the day's keys at opening time (one tag flips Diagnóstico → Listo); code: a tag stamped digit by digit; name: a blank staff tag filling in; `/crear-taller`: the new shop's sign painted live over empty hooks; `/elegir-taller`: one key per shop, and the keys are the buttons. Phones get a compact board in the top band (2–3 keys; the chooser's keys scroll sideways). Keys sway once on arrival and on hover; reduced motion leaves the board still. The form hangs on a white tag below. The only place the wordmark goes large inside the app.
+- Plates: every plate on screen comes from `src/lib/sample.ts` and carries Ñ; `tests/unit/plates.test.ts` fails on a plate-shaped string without Ñ anywhere else in `src/`.
+- Shell (`/app` layout): a sticky ink header (wordmark, shop name or the shop switcher when there are several, the person's yellow initials button with name, role and "Salir"), a 6 px hazard edge, a left rail on wide screens. Sections appear in the nav only once they exist; the phone bar at the thumb appears with the second section.
+- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed is yellow, and the sixth digit sends the code. "Otro código" counts down a minute after each send.
 
 ## Components
 
@@ -192,6 +205,8 @@ Icons: **Lucide** (`lucide-react`) only, `strokeWidth` 2.5 at 16–20 px, `aria-
 - Every text pair from the table above; new pairs get added to `CONTRAST_PAIRS` in `src/lib/contrast.ts` (the test checks them).
 - Focus: 3 px solid `focus` outline, 2–3 px offset, on every interactive element; `focus-inverse` on ink.
 - Targets ≥ 44 × 44 px (`min-h-tap`, `size-tap`); checkbox hit areas extend with an inset pseudo-element.
+- **Nothing that receives taps ever moves.** A tappable element is a static box (never transformed or animated) that covers everything it shows; what moves inside it is decorative and has `pointer-events: none` (the chooser keys swing inside a still button).
+- **Hover only for real pointers.** Every hover effect sits under `@media (hover: hover) and (pointer: fine)`: Tailwind's `hover:` does this; custom CSS must wrap its `:hover` (`tests/unit/hover.test.ts` fails otherwise). iOS applies `:hover` on a tap, and a tap whose hover moves or changes things can lose its click. Touch gets instant pressed feedback instead (`active:` colour or shadow, never movement).
 - State never by colour alone: chips carry icon and word; late cards say "Atrasado".
 - Inputs: visible label, `aria-invalid` + `aria-describedby` error text, `inputMode` for numbers.
 - `lang="es-CR"`, usted, plain words. Decorative layers `aria-hidden`.

@@ -13,14 +13,30 @@ export async function goToProgress(page, p) {
     },
     [LIVE, p],
   );
-  // First the story must reach this progress, then the canvas must have drawn that same progress.
+  // The progress the story must show is the one of the scroll position the browser really applied
+  // (pixel-rounded), not the requested p: a fixed tolerance would accept the previous frame when two
+  // requested values are close. --story-p has 4 decimals, so it matches within half a step.
   await page.waitForFunction(
-    ([sel, want]) => {
-      const v = document.querySelector(sel).style.getPropertyValue("--story-p");
+    ([sel]) => {
+      const el = document.querySelector(sel);
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      // The story clamps its progress to [0, 1]; so must the expectation, or endpoints never match.
+      const actual = Math.min(
+        1,
+        Math.max(
+          0,
+          (window.scrollY - top) / (el.offsetHeight - window.innerHeight),
+        ),
+      );
+      const v = el.style.getPropertyValue("--story-p");
       const scene = document.querySelector("[data-brake-scene]");
-      return Math.abs(Number(v) - want) < 0.002 && scene?.dataset.settled === v;
+      return (
+        v !== "" &&
+        Math.abs(Number(v) - actual) <= 0.00006 &&
+        scene?.dataset.settled === v
+      );
     },
-    [LIVE, p],
+    [LIVE],
     { timeout: 30_000 },
   );
 }

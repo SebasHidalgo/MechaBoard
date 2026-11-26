@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  chooseActiveShop,
+  safeNext,
+  requestOrigin,
+  sameOrigin,
+} from "@/server/auth/rules";
+
+describe("safeNext: only same-origin paths after sign-in", () => {
+  it.each([
+    ["/app", "/app"],
+    ["/app/ordenes?x=1#y", "/app/ordenes?x=1#y"],
+    ["/crear-taller", "/crear-taller"],
+  ])("keeps %s", (input, out) => expect(safeNext(input)).toBe(out));
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "app",
+    "//evil.example",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "https://evil.example/app",
+    "javascript:alert(1)",
+    "/%2F%2Fevil.example",
+    "/\t/evil.example",
+    " /app",
+    "/entrar",
+    "/auth/callback?next=//evil.example",
+    "/x/..//evil.example",
+    "/x/%2E%2E//evil.example",
+  ])("rejects %j, falling back to /app", (input) =>
+    expect(safeNext(input)).toBe("/app"),
+  );
+});
+
+const m = (shopId: string, role = "owner" as const) => ({
+  shopId,
+  shopName: `Taller ${shopId}`,
+  role,
+});
+
+describe("chooseActiveShop", () => {
+  it("no membership: no shop", () => {
+    expect(chooseActiveShop([], "a")).toBeNull();
+  });
+  it("one membership: that shop, whatever the cookie says", () => {
+    expect(chooseActiveShop([m("a")], undefined)?.shopId).toBe("a");
+    expect(chooseActiveShop([m("a")], "b")?.shopId).toBe("a");
+  });
+  it("several: the cookie's shop, if the person is still a member", () => {
+    expect(chooseActiveShop([m("a"), m("b")], "b")?.shopId).toBe("b");
+  });
+  it("several and no valid cookie: none, so the person chooses", () => {
+    expect(chooseActiveShop([m("a"), m("b")], undefined)).toBeNull();
+    expect(chooseActiveShop([m("a"), m("b")], "z")).toBeNull();
+  });
+});
+
+describe("requestOrigin and sameOrigin", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+
+  it("uses the Host header, any host: the name another device reaches us by is this site", () => {
+    const other = h({
+      host: "llave.lan:3200",
+      origin: "http://llave.lan:3200",
+    });
+    expect(requestOrigin(other)?.origin).toBe("http://llave.lan:3200");
+    expect(sameOrigin(other)).toBe(true);
+  });
+
+  it("prefers the proxy's forwarded host and protocol (Vercel)", () => {
+    const vercel = h({
+      host: "internal:3000",
+      "x-forwarded-host": "llave-three.vercel.app",
+      "x-forwarded-proto": "https",
+      origin: "https://llave-three.vercel.app",
+    });
+    expect(requestOrigin(vercel)?.protocol).toBe("https:");
+    expect(sameOrigin(vercel)).toBe(true);
+  });
+
+  it.each([
+    [{ host: "llave-three.vercel.app", origin: "https://evil.example" }],
+    [{ host: "llave-three.vercel.app" }],
+    [{ host: "a.test", origin: "null" }],
+    [{ origin: "http://a.test" }],
+    [
+      {
+        host: "a.test",
+        "x-forwarded-proto": "javascript",
+        origin: "http://a.test",
+      },
+    ],
+  ])("refuses %j", (o) => expect(sameOrigin(h(o))).toBe(false));
+});

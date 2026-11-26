@@ -1,0 +1,98 @@
+import { cookies } from "next/headers";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import type { ShopContext } from "@/server/db";
+import { membershipsOf, profileExists, profileOf } from "@/server/db/identity";
+import {
+  type MembershipSummary,
+  type RoleForm,
+  chooseActiveShop,
+  requestOrigin,
+  safeNext,
+} from "./rules";
+import { logStep } from "@/server/log";
+import { supabaseServer } from "./supabase";
+
+// The active shop is remembered in this cookie, but always checked against the memberships.
+// Secure follows the request's real protocol: the dev server and the auth e2e run over plain http
+// on the PC and would otherwise drop the cookie. Phones only ever reach the app over https.
+export const SHOP_COOKIE = "llave_shop";
+export const shopCookie = (headers: Headers) =>
+  ({
+    httpOnly: true,
+    sameSite: "lax",
+    secure: requestOrigin(headers)?.protocol === "https:",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 180,
+  }) as const;
+
+type SessionUser = { id: string; email?: string; name?: string };
+
+// The signed-in person, from the verified JWT claims; null when signed out.
+export async function currentUser(): Promise<SessionUser | null> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.auth.getClaims();
+  const c = data?.claims;
+  if (!c?.sub) return null;
+  const meta = (c.user_metadata ?? {}) as Record<string, unknown>;
+  const name = [meta.full_name, meta.name].find(
+    (v): v is string => typeof v === "string" && v.trim() !== "",
+  );
+  return { id: c.sub, email: c.email as string | undefined, name };
+}
+
+// After any sign-in: the name step if there is no profile yet, then the next path, or the first
+// shop's creation when the person has none. An invitation link wins over that: it is their shop.
+export async function destinationAfterSignIn(user: SessionUser, next?: string) {
+  const target = safeNext(next);
+  if (!(await profileExists(user.id)))
+    return `/entrar/nombre?next=${encodeURIComponent(target)}`;
+  if (target.startsWith("/invitacion/")) return target;
+  const memberships = await membershipsOf(user.id);
+  return memberships.length ? target : "/crear-taller";
+}
+
+type ShopSession = {
+  ctx: ShopContext;
+  person: { name: string; email?: string; roleForm: RoleForm | null };
+  active: MembershipSummary;
+  memberships: MembershipSummary[];
+};
+
+// Every page under /app gets its context here (once per request), and reaches shop data only
+// through withShop(ctx). The shell reads the rest: who is signed in and their other shops.
+export const requireShopSession = cache(async (): Promise<ShopSession> => {
+  const missing = (reason: string, to: string, detail = {}): never => {
+    logStep("shop_context.missing", { reason, ...detail });
+    redirect(to);
+  };
+  const user = await currentUser();
+  if (!user) return missing("signed_out", "/entrar?next=/app");
+  const profile = await profileOf(user.id);
+  if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
+  const memberships = await membershipsOf(user.id);
+  const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
+  const active = chooseActiveShop(memberships, remembered);
+  if (!active)
+    return memberships.length
+      ? missing("no_shop_chosen", "/elegir-taller", {
+          shops: memberships.length,
+          shop_cookie: remembered ? "not_a_member" : "absent",
+        })
+      : missing("no_shops", "/crear-taller");
+  logStep("shop_context.found", {
+    shops: memberships.length,
+    shop_cookie:
+      remembered === active.shopId ? "used" : "not_needed_single_shop",
+  });
+  return {
+    ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
+    person: {
+      name: profile.name,
+      email: user.email,
+      roleForm: profile.roleForm,
+    },
+    active,
+    memberships,
+  };
+});

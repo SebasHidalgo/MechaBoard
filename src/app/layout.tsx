@@ -23,6 +23,7 @@ const barlow = Barlow({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(brand.url),
   title: brand.name,
   description: brand.tagline,
 };

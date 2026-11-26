@@ -1,0 +1,198 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Email code → name → create the shop → /app, then sign out and back in, against the local stack.
+// The code comes from Mailpit, the stack's mail catcher. Sample data only.
+
+const mailpit = process.env.MAILPIT_URL!;
+const shots = process.env.AUTH_SHOTS;
+
+async function latestCode(to: string): Promise<string> {
+  for (let i = 0; i < 40; i++) {
+    const r = await fetch(
+      `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+    );
+    const { messages = [] } = (await r.json()) as {
+      messages?: { Subject: string; Created: string }[];
+    };
+    const code = messages[0]?.Subject.match(/\b(\d{6})\b/)?.[1];
+    if (code) return code;
+    await new Promise((s) => setTimeout(s, 500));
+  }
+  throw new Error("No code email arrived in Mailpit");
+}
+
+// Each screen at 390 and 1440 px.
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  await page.screenshot({
+    path: `${shots}/${name}-390.png`,
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({
+    path: `${shots}/${name}-1440.png`,
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+async function fillShop(page: Page, name: string, phone: string) {
+  await page.getByLabel("Nombre del taller").fill(name);
+  await page.getByLabel("Provincia").selectOption({ label: "San José" });
+  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await page.getByLabel(/Teléfono del taller/).fill(phone);
+}
+
+// One code request per sign-in: Auth refuses a second request for the same address within
+// its frequency window (1 s locally, 60 s hosted).
+async function signInWithCode(
+  page: Page,
+  email: string,
+  tryWrongFirst = false,
+) {
+  await page.goto("/entrar");
+  await shot(page, "1-entrar");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page.getByRole("status")).toContainText("código de 6 dígitos");
+  // "Otro código" waits out its countdown.
+  await expect(
+    page.getByRole("button", { name: /Otro código \(\d:\d\d\)/ }),
+  ).toBeDisabled();
+  if (tryWrongFirst) {
+    // Half a code: the board's tag shows the stamped digits; nothing is sent yet.
+    await page.getByLabel("Código").fill("482");
+    await shot(page, "2-codigo");
+    // The sixth digit sends it: a wrong code is refused calmly, and the right one still works.
+    await page.getByLabel("Código").fill("000000");
+    await expect(page.getByText("no es correcto o ya venció")).toBeVisible();
+  }
+  await page.getByLabel("Código").fill(await latestCode(email));
+}
+
+test("a new person signs in with a code, names the shop and lands in /app", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const email = `nandu+${Date.now()}@llave.test`;
+  // No console errors and no hydration mismatch along the whole flow. Screenshots are excluded:
+  // Playwright hides the caret with an inline style, which React reports as a mismatch.
+  const problems: string[] = [];
+  // WebKit reports a prefetch on this same site that a navigation cancels, as a console error
+  // and as an uncaught rejection, in more than one wording. Only this exact host and port, then
+  // a slash, is ignored: a prefetch to any other origin still counts.
+  // WebKit's uncaught-rejection wording drops the scheme; when there is one, it must match too.
+  const cancelledHere = (text: string) => {
+    const url = text.match(/(\S+) due to access control/)?.[1];
+    if (!url?.includes("_rsc=")) return false;
+    const here = new URL(page.url());
+    const [, scheme, where] = url.match(/^(?:(https?:))?\/*(.*)$/) ?? [];
+    if (scheme && scheme !== here.protocol) return false;
+    return where.startsWith(`${here.host}/`);
+  };
+  page.on("console", (m) => {
+    const text = m.text();
+    if (m.type() === "error" && !cancelledHere(text))
+      problems.push(text.slice(0, 200));
+  });
+  page.on("pageerror", (e) => {
+    if (!cancelledHere(e.message)) problems.push(e.message.slice(0, 200));
+  });
+
+  await signInWithCode(page, email, true);
+  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await page.locator('input[name="name"]').fill("Ñandú Muñoz");
+  await shot(page, "3-nombre");
+  await page.getByRole("button", { name: "Seguir" }).click();
+
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  // Everything valid but the phone: its error shows, the page stays, and what was typed stays.
+  const phone = page.getByLabel(/Teléfono del taller/);
+  const phoneError = page.getByText(
+    "Escriba los 8 dígitos del teléfono del taller.",
+  );
+  await fillShop(page, "Taller Ñ E2E", "123");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(phoneError).toBeVisible();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await expect(page.getByLabel("Nombre del taller")).toHaveValue(
+    "Taller Ñ E2E",
+  );
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await phone.fill("");
+  await expect(phoneError).toBeHidden();
+  await phone.fill("2222-3333");
+  await shot(page, "4-crear-taller");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+  await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("complementary").getByText("Desamparados, San José"),
+  ).toBeVisible();
+  // A one-time confirmation that the shop was created.
+  await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
+  await shot(page, "5-app");
+
+  // A second shop from the person menu; the header then switches between them.
+  const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });
+  await menu.click();
+  await page.getByRole("link", { name: "Crear otro taller" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  // A refused attempt with the same name as the existing shop: back in /app, no "created" note.
+  await fillShop(page, "Taller Ñ E2E", "123");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(phoneError).toBeVisible();
+  await page.goto("/app");
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+  await expect(page.getByText(/quedó creado/)).toHaveCount(0);
+  await menu.click();
+  await page.getByRole("link", { name: "Crear otro taller" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await fillShop(page, "Taller Ñ Dos", "8888-1111");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ Dos" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Cambiar de taller/ }).click();
+  await shot(page, "6-cambiar-taller");
+  await page.getByRole("button", { name: /Taller Ñ E2E/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+
+  // Signed out, /app sends back to sign-in; signing in again asks which shop.
+  await menu.click();
+  await shot(page, "7-menu");
+  await page.getByRole("button", { name: "Salir" }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
+  await signInWithCode(page, email);
+  await expect(page).toHaveURL(/\/elegir-taller$/);
+  await shot(page, "8-elegir-taller");
+  await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ Dos" }),
+  ).toBeVisible();
+  if (!shots) expect(problems).toEqual([]);
+});
+
+test("an outside redirect after sign-in is ignored", async ({ page }) => {
+  test.setTimeout(60_000);
+  const email = `nandu+${Date.now()}x@llave.test`;
+  await page.goto("/entrar?next=//evil.example/app");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  // The sixth digit sends the code on its own.
+  await page.getByLabel("Código").fill(await latestCode(email));
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
+});

@@ -1,16 +1,78 @@
+import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
+import { logStep } from "@/server/log";
 
-// Request-time gate: dev pages answer 404 unless the flag is on outside production.
-export function proxy(request: NextRequest) {
-  if (isDevRoute(request.nextUrl.pathname) && !devRoutesEnabled()) {
-    return NextResponse.rewrite(new URL("/_dev-route-off", request.url), {
-      status: 404,
+// Pages that need a signed-in person; the rest of the auth paths only refresh the session.
+const PROTECTED =
+  /^\/(app|crear-taller|elegir-taller|invitacion|entrar\/nombre)(\/|$)/;
+
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  // A form or action POST reached this server (before the session check), path only.
+  // Route shape only: an invitation path carries its token.
+  if (request.method === "POST")
+    logStep("request.post", {
+      path: path.replace(/^\/invitacion\/.+$/, "/invitacion/:token"),
     });
+  // Request-time gate: dev pages answer 404 unless the flag is on outside production.
+  if (isDevRoute(path)) {
+    if (!devRoutesEnabled())
+      return NextResponse.rewrite(new URL("/_dev-route-off", request.nextUrl), {
+        status: 404,
+      });
+    return NextResponse.next();
   }
-  return NextResponse.next();
+
+  // Refresh the Supabase session cookies on every auth and app request.
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (list, headers) => {
+          for (const { name, value } of list) request.cookies.set(name, value);
+          response = NextResponse.next({ request });
+          for (const { name, value, options } of list)
+            response.cookies.set(name, value, options);
+          for (const [k, v] of Object.entries(headers ?? {}))
+            response.headers.set(k, v);
+        },
+      },
+    },
+  );
+  // getClaims verifies the token; never trust getSession() on the server.
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims && PROTECTED.test(path)) {
+    // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
+    // whatever host it used.
+    const to = request.nextUrl.clone();
+    to.pathname = "/entrar";
+    to.search = new URLSearchParams({
+      next: `${path}${request.nextUrl.search}`,
+    }).toString();
+    const redirect = NextResponse.redirect(to);
+    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
+    return redirect;
+  }
+  return response;
 }
 
 export const config = {
-  matcher: ["/dev", "/dev/:path*", "/design", "/design/:path*"],
+  matcher: [
+    "/dev",
+    "/dev/:path*",
+    "/design",
+    "/design/:path*",
+    "/app",
+    "/app/:path*",
+    "/entrar",
+    "/entrar/:path*",
+    "/auth/:path*",
+    "/crear-taller",
+    "/elegir-taller",
+    "/invitacion/:path*",
+  ],
 };

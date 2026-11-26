@@ -1,0 +1,185 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import pg from "pg";
+import { signUp } from "../support/auth";
+
+// Every confirmation sheet in the app on phones, at 375×667 (the smallest iPhone still in use) and
+// 390×844: it sits whole on screen, above the bottom bar, its buttons are what a tap reaches, and
+// everything behind it is inert. Then a mechanic leaves from Ajustes.
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+test.afterAll(() => db.end());
+
+const userId = async (email: string) =>
+  (await db.query("SELECT id FROM auth.users WHERE email = $1", [email]))
+    .rows[0].id as string;
+
+// Opens a sheet, checks it, and closes it with `close` (Cancelar, or Entendido when blocked).
+async function checkSheet(
+  page: Page,
+  open: () => Promise<unknown>,
+  close: string,
+) {
+  await open();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  // Settled: its enter animation has finished.
+  await sheet.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished)),
+  );
+  const facts = await sheet.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const buttons = [...el.querySelectorAll("button")].map((b) => {
+      const box = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return { label: b.textContent?.trim(), reached: b.contains(hit) };
+    });
+    return {
+      top: r.top,
+      bottom: r.bottom,
+      height: window.innerHeight,
+      buttons,
+      mainInert: !!document.querySelector("main")?.closest("[inert]"),
+      barInert: !!document
+        .querySelector("nav.fixed, nav[class*='fixed']")
+        ?.closest("[inert]"),
+    };
+  });
+  expect(facts.top).toBeGreaterThanOrEqual(0);
+  expect(facts.bottom).toBeLessThanOrEqual(facts.height + 0.5);
+  expect(facts.buttons.length).toBeGreaterThan(0);
+  for (const b of facts.buttons)
+    expect(b, b.label).toMatchObject({ reached: true });
+  expect(facts.mainInert).toBe(true);
+  expect(facts.barInert).toBe(true);
+  await sheet.getByRole("button", { name: close }).click();
+  await expect(sheet).toBeHidden();
+  // Nothing stays inert once it closes.
+  expect(await page.locator("[inert]").count()).toBe(0);
+}
+
+for (const viewport of [
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+]) {
+  test(`every sheet at ${viewport.width}×${viewport.height}, then a mechanic leaves`, async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const stamp = `${Date.now()}-${viewport.width}`;
+    const use = { ...test.info().project.use, viewport };
+    const owner = await (await browser.newContext(use)).newPage();
+    const mech = await (await browser.newContext(use)).newPage();
+    const ownerEmail = `hojas+${stamp}@llave.test`;
+    const mechEmail = `hojas-m+${stamp}@llave.test`;
+
+    await signUp(owner, ownerEmail, "Dueña Hojas");
+    await owner.getByLabel("Nombre del taller").fill("Taller Ñ Hojas");
+    await owner.getByLabel("Provincia").selectOption({ label: "Cartago" });
+    await owner.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+    await owner.getByLabel(/Teléfono del taller/).fill("2551-0000");
+    await owner.getByRole("button", { name: "Crear taller" }).click();
+    await expect(owner).toHaveURL(/\/app$/);
+    const shopId = (
+      await db.query(
+        "SELECT shop_id FROM memberships WHERE profile_id = $1 AND role = 'owner'",
+        [await userId(ownerEmail)],
+      )
+    ).rows[0].shop_id as string;
+    await signUp(mech, mechEmail, "Mecánico Hojas");
+    await expect(mech).toHaveURL(/\/crear-taller$/);
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+      [shopId, await userId(mechEmail)],
+    );
+
+    // The team page: a pending email invitation gives "Reenviar" and "Revocar".
+    await owner.goto("/app/ajustes/equipo");
+    await owner.getByRole("radio", { name: "Por correo" }).click();
+    await owner
+      .getByLabel("Correo de la persona")
+      .fill(`h+${stamp}@llave.test`);
+    await owner
+      .getByLabel("Rol de la persona invitada")
+      .selectOption("mechanic");
+    await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    const pending = owner.getByRole("region", {
+      name: "Invitaciones pendientes",
+    });
+    // An email that does not go out: the invitation stays, says so, and offers "Reintentar".
+    await owner
+      .getByLabel("Correo de la persona")
+      .fill(`no-llega+${stamp}@llave.test`);
+    await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    await expect(
+      owner.getByText(
+        "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
+      ),
+    ).toBeVisible();
+    const failed = pending
+      .getByRole("listitem")
+      .filter({ hasText: "no-llega" });
+    await expect(failed).toContainText("No se pudo enviar");
+    await expect(
+      failed.getByRole("button", { name: "Reintentar" }),
+    ).toBeVisible();
+    await expect(
+      pending.getByRole("button", { name: "Reenviar" }),
+    ).toBeVisible();
+    const row: Locator = owner
+      .getByRole("list", { name: "Personas" })
+      .getByRole("listitem")
+      .filter({ hasText: "Mecánico Hojas" });
+
+    await checkSheet(
+      owner,
+      () => row.getByLabel("Rol de Mecánico Hojas").selectOption("reception"),
+      "Cancelar",
+    );
+    await checkSheet(
+      owner,
+      () => row.getByRole("button", { name: "Quitar del taller" }).click(),
+      "Cancelar",
+    );
+    await checkSheet(
+      owner,
+      () => pending.getByRole("button", { name: "Reenviar" }).click(),
+      "Cancelar",
+    );
+    await checkSheet(
+      owner,
+      () => pending.getByRole("button", { name: "Revocar" }).first().click(),
+      "Cancelar",
+    );
+
+    // Ajustes: hand-over, and leaving, which the sole owner cannot do.
+    await owner.goto("/app/ajustes");
+    await checkSheet(
+      owner,
+      () => owner.getByRole("button", { name: "Traspasar el taller" }).click(),
+      "Cancelar",
+    );
+    await checkSheet(
+      owner,
+      () => owner.getByRole("button", { name: "Salir del taller" }).click(),
+      "Entendido",
+    );
+
+    // The mechanic leaves from Ajustes, through the sheet, and the next page says so.
+    await mech.goto("/app/ajustes");
+    await checkSheet(
+      mech,
+      () => mech.getByRole("button", { name: "Salir del taller" }).click(),
+      "Cancelar",
+    );
+    await mech.getByRole("button", { name: "Salir del taller" }).click();
+    await mech
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, salir" })
+      .click();
+    await expect(mech).toHaveURL(/\/crear-taller/);
+    await expect(mech.getByText("Salió de Taller Ñ Hojas.")).toBeVisible();
+  });
+}

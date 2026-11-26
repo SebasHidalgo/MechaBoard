@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { roleLabel } from "@/server/auth/rules";
+import { requireShopSession } from "@/server/auth/session";
+import { profileOf } from "@/server/db/identity";
+import { ProfileForm } from "./ProfileForm";
+
+export const metadata: Metadata = {
+  title: "Mi perfil",
+  robots: { index: false },
+};
+export const instant = false;
+
+// The person's own data: name, phone and how their role reads, in their own words.
+export default async function Page() {
+  await connection();
+  const { ctx } = await requireShopSession();
+  const me = await profileOf(ctx.profileId);
+  const role = ctx.role === "reception" ? "mechanic" : ctx.role;
+  return (
+    <div className="mx-auto grid max-w-md gap-6">
+      <header>
+        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
+          Su cuenta
+        </p>
+        <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
+          Mi perfil
+        </h1>
+      </header>
+      <ProfileForm
+        initial={{
+          name: me?.name ?? "",
+          phone: me?.phone ?? "",
+          roleForm: me?.roleForm ?? "",
+        }}
+        options={[roleLabel(role, "masculine"), roleLabel(role, "feminine")]}
+      />
+    </div>
+  );
+}

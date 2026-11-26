@@ -1,0 +1,87 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defineConfig, devices } from "@playwright/test";
+import { parseEnv, testSchema } from "./src/lib/env.mjs";
+import { stackEnv } from "./tools/auth/stack-env.mjs";
+
+parseEnv(testSchema, "tests");
+
+// Sign-in against a local Supabase stack (pnpm auth:e2e), never the hosted project. A production
+// build that listens on 127.0.0.1 only. Chromium plays another device on the shop's Wi-Fi: it
+// reaches the app as llave.lan, and localhost and 127.0.0.1 do not exist for it, so any URL built
+// from this server's idea of its own address fails, as on a phone. WebKit has no such switch and
+// uses 127.0.0.1.
+const port = 3200;
+const server = `http://127.0.0.1:${port}`;
+const stack = stackEnv();
+process.env.MAILPIT_URL = stack.MAILPIT_URL;
+// The specs reach the stack's database directly to arrange sample shops.
+process.env.DATABASE_URL = stack.DATABASE_URL;
+// Invitation emails are faked at the server boundary and logged here for the specs to read.
+process.env.PILOT_FAKE_LOG ??= join(
+  tmpdir(),
+  `llave-auth-fake-${Date.now()}.jsonl`,
+);
+const phone = { width: 390, height: 844 };
+
+export default defineConfig({
+  testDir: "./tests/auth-e2e",
+  outputDir: "test-results/auth-e2e",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? "github" : "list",
+  use: { trace: "retain-on-failure" },
+  projects: [
+    {
+      name: "other-device",
+      testIgnore: /team-dialog\.spec/,
+      use: {
+        ...devices["Pixel 7"],
+        viewport: phone,
+        baseURL: `http://llave.lan:${port}`,
+        launchOptions: {
+          args: [
+            "--host-resolver-rules=MAP llave.lan 127.0.0.1, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND",
+          ],
+        },
+      },
+    },
+    {
+      name: "phone-webkit",
+      testIgnore: /team-dialog\.spec/,
+      use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
+    },
+    // The team page's dialogs on wide screens, on both engines.
+    ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
+      name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
+      testMatch: /team-dialog\.spec/,
+      use: {
+        ...devices[device],
+        viewport: { width: 1440, height: 900 },
+        baseURL: server,
+      },
+    })),
+  ],
+  webServer: {
+    // The check refuses to start the app unless every value points to the local stack.
+    command: `node tools/auth/check-stack-env.mjs && pnpm build && pnpm start --port ${port} --hostname 127.0.0.1`,
+    url: `${server}/entrar`,
+    env: {
+      // Its own build folder: the build pnpm start serves is never replaced.
+      NEXT_DIST_DIR: ".next-auth-e2e",
+      PILOT_FAKE: "1",
+      PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
+      NEXT_PUBLIC_SUPABASE_URL: stack.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+        stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      DATABASE_URL: stack.DATABASE_URL,
+      DIRECT_URL: stack.DIRECT_URL,
+    },
+    // The server's step lines (request.post, shop_choice.*, shop_context.*) show in the run and CI.
+    stdout: "pipe",
+    reuseExistingServer: false,
+    timeout: 300_000,
+  },
+});

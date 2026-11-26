@@ -22,3 +22,139 @@ model PilotRequest {
   @@index([ipHash, createdAt])
   @@map("pilot_requests")
 }
+
+// ---- Tenancy: every row a shop owns carries shop_id; RLS and the data layer both enforce it. ----
+// All timestamps are timestamptz (UTC).
+
+enum Role {
+  owner
+  admin
+  reception
+  mechanic
+
+  @@map("role")
+}
+
+// A taller.
+model Shop {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  canton      String
+  phone       String
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+  invitations Invitation[]
+  events      MembershipEvent[]
+  emails      InvitationEmail[]
+
+  @@map("shops")
+}
+
+// How a person's role reads (Dueño or Dueña): their own choice, never inferred from the name.
+enum RoleForm {
+  masculine
+  feminine
+
+  @@map("role_form")
+}
+
+// A person. In F1-B its id is the Supabase Auth user id.
+model Profile {
+  id          String       @id @db.Uuid
+  name        String
+  phone       String?
+  roleForm    RoleForm?    @map("role_form")
+  // The address the person signed up with, lower case: how an email invitation finds its member.
+  email       String?
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+
+  @@map("profiles")
+}
+
+// A person's role in one shop.
+model Membership {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId    String   @map("shop_id") @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  role      Role
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, shopId])
+  @@index([shopId])
+  @@map("memberships")
+}
+
+// A single-use link to join a shop (shared by WhatsApp), valid for 7 days. Only the token's hash is stored.
+model Invitation {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId     String            @map("shop_id") @db.Uuid
+  role       Role
+  // Set for an invitation sent by email: only that address may accept it.
+  email      String?
+  tokenHash  String            @unique @map("token_hash")
+  invitedBy  String            @map("invited_by") @db.Uuid
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(6)
+  acceptedAt DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  acceptedBy String?           @map("accepted_by") @db.Uuid
+  revokedAt  DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  revokedBy  String?           @map("revoked_by") @db.Uuid
+  shop       Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  emails     InvitationEmail[]
+
+  @@index([shopId])
+  @@map("invitations")
+}
+
+// An invitation email's life: written pending with the invitation, then sent or failed once the
+// send (after the commit) answers.
+enum InvitationEmailStatus {
+  pending
+  sent
+  failed
+
+  @@map("invitation_email_status")
+}
+
+// One row per invitation email: the limit per shop and hour counts the sent and the pending.
+model InvitationEmail {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId       String     @map("shop_id") @db.Uuid
+  invitationId String     @map("invitation_id") @db.Uuid
+  sentAt       DateTime   @default(now()) @map("sent_at") @db.Timestamptz(6)
+  // The hash of the link this email carried: a link replaced by a resend is recognised.
+  tokenHash    String?    @unique @map("token_hash")
+  status       InvitationEmailStatus @default(pending)
+  shop         Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, sentAt])
+  @@map("invitation_emails")
+}
+
+// The audit trail of memberships and invitations: written only by the database's triggers, read
+// only by owners. People by id; names come from profiles still visible in the shop.
+model MembershipEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // Strict order, even for records written in one transaction.
+  seq       Int      @unique @default(autoincrement())
+  shopId    String   @map("shop_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
+  action    String
+  fromRole  Role?    @map("from_role")
+  toRole    Role?    @map("to_role")
+  // A masked address (m•••@gmail.com) on invitation records; never the address in full.
+  detail    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, seq])
+  @@map("membership_events")
+}

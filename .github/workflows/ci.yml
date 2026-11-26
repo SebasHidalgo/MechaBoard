@@ -13,6 +13,11 @@ concurrency:
 env:
   # Compiles in the inert e2e hook; CI builds are never deployed.
   NEXT_PUBLIC_BRAKE_TEST: "1"
+  # next.config.ts refuses to build without the app's variables. CI builds use local placeholders
+  # (nothing listens there); the real values live only in .env.local and on Vercel.
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
+  DATABASE_URL: postgresql://placeholder@127.0.0.1:1/placeholder
 
 jobs:
   checks:
@@ -27,6 +32,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - run: pnpm env:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm knip
@@ -37,6 +43,36 @@ jobs:
           key: next-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**') }}
           restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
+
+  # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      # The superuser only creates roles and the database; setup and tests run as a mirror of
+      # Supabase's non-superuser postgres role, so superuser-only SQL fails here, not on Supabase.
+      TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/llave_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Supabase roles → lockdown → migrate deploy → bootstrap → RLS and grants check → seed.
+      - run: node tools/db/test-db.mjs --no-docker
+      - run: pnpm exec vitest run --config vitest.db.config.mts
 
   e2e:
     runs-on: ubuntu-latest
@@ -70,5 +106,35 @@ jobs:
         if: failure()
         with:
           name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
+  # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
+  # on 127.0.0.1 only: mobile Chromium as another device (llave.lan; localhost unreachable) and mobile WebKit.
+  auth-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: pw
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.version }}-full
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
+      - run: node tools/auth/local-stack.mjs
+      - run: pnpm exec playwright test -c playwright.auth.config.ts
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: auth-e2e-traces
           path: test-results/
           retention-days: 7

@@ -1,0 +1,21 @@
+// Local Supabase stack for pnpm local:start and the auth e2e (Docker): Postgres, Auth, the gateway, Mailpit.
+// node tools/auth/local-stack.mjs   → starts it if needed and migrates its database like a deploy.
+import { execFileSync } from "node:child_process";
+import { SUPABASE_CLI, stackEnv } from "./stack-env.mjs";
+
+const EXCLUDE =
+  "studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,postgrest";
+const run = (args, env = {}) =>
+  execFileSync("pnpm", args, {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    env: { ...process.env, ...env },
+  });
+
+const t0 = Date.now();
+run([...SUPABASE_CLI, "start", "-x", EXCLUDE]);
+console.log(`Supabase stack up in ${Math.round((Date.now() - t0) / 1000)} s`);
+const env = stackEnv();
+if (!/^postgresql:\/\/[^@]+@127\.0\.0\.1:/.test(env.DATABASE_URL))
+  throw new Error("The local stack's database must be on 127.0.0.1.");
+run(["db:deploy"], env);

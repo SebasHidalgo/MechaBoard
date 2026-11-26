@@ -1,6 +1,9 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { parseEnv, testSchema } from "./src/lib/env.mjs";
+
+parseEnv(testSchema, "tests");
 
 const port = Number(process.env.PORT ?? 3100);
 const baseURL = `http://localhost:${port}`;
@@ -24,6 +27,8 @@ const HEAVY = /(story-overlap|visual)\.spec/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Its own folder: pnpm auth:e2e writes to test-results/auth-e2e, so neither run clears the other.
+  outputDir: "test-results/e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -50,11 +55,28 @@ export default defineConfig({
       testIgnore: full ? [] : HEAVY,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
+    // The confirmation dialog's centring and Escape on desktop WebKit (Safari).
+    ...(full
+      ? [
+          {
+            name: "desktop-webkit",
+            testMatch: /confirm-dialog\.spec/,
+            use: {
+              ...devices["Desktop Safari"],
+              viewport: { width: 1440, height: 900 },
+              launchOptions: {},
+            },
+          },
+        ]
+      : []),
     // The touch story, the form and in-page links on the iOS engine.
     ...(full
       ? [
           {
             name: "iphone-webkit",
+            // One page at a time: under parallel load WebKit's renderer failed to allocate a 3x
+            // screen bitmap (Skia fatal error) and crashed, closing the page mid-test.
+            workers: 1,
             testMatch: /(touch-story|pilot-form|anchors)\.spec/,
             use: { ...devices["iPhone 15"], launchOptions: {} },
           },

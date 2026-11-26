@@ -1,0 +1,54 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { board, order } from "@/lib/sample";
+
+// Every plate on screen is fictitious: it carries Ñ (never issued by the Registro Nacional) and
+// lives in the sample-data module. A plate-shaped string anywhere else in src/ without Ñ fails.
+const SAMPLE = join("src", "lib", "sample.ts");
+// Order numbers (OT-0142) share the shape and are not plates.
+const PLATE =
+  /(?<![A-Za-zÑñ0-9])(?!OT-)((?:[A-ZÑ]{2,3}|MOT)[ -]?\d{3,6})(?![0-9])/g;
+
+// All-digit plates exist too (123456); they are found where a value is named as a plate.
+const NUMERIC_PLATE = /plate\w*["']?\s*[:=]\s*\{?\s*["'`](\d{3,6})["'`]/gi;
+
+function plates(text: string) {
+  return [
+    ...[...text.matchAll(PLATE)].map((m) => m[1]),
+    ...[...text.matchAll(NUMERIC_PLATE)].map((m) => m[1]),
+  ].filter((p) => !p.includes("Ñ"));
+}
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory())
+      return path.endsWith("generated") ? [] : files(path);
+    return /\.(tsx?|mjs|css)$/.test(name) ? [path] : [];
+  });
+}
+
+describe("plates", () => {
+  it("no real-looking plate (without Ñ) outside the sample-data module", () => {
+    const found = files("src")
+      .filter((f) => f !== SAMPLE)
+      .flatMap((f) => plates(readFileSync(f, "utf8")).map((p) => `${f}: ${p}`));
+    expect(found).toEqual([]);
+  });
+
+  it("catches letter and all-digit plates, and leaves other numbers alone", () => {
+    expect(plates('plate: "BMR 418"')).toEqual(["BMR 418"]);
+    expect(plates('plate: "123456"')).toEqual(["123456"]);
+    expect(plates('<PlateBadge plate="804512" />')).toEqual(["804512"]);
+    expect(plates('plate: "BÑT-482"')).toEqual([]);
+    expect(plates("const port = 3200; maxAge: 180, code: '482913'")).toEqual(
+      [],
+    );
+  });
+
+  it("every sample plate carries Ñ", () => {
+    for (const p of [order.plate, ...board.map((r) => r.plate)])
+      expect(p).toContain("Ñ");
+  });
+});
