@@ -75,9 +75,9 @@ export function revokeInvitation(ctx: ShopContext, invitationId: string) {
       });
       if (!inv) throw new NotFoundError("No such invitation in this shop");
       assertCan(me.role, { action: "revokeInvitation", role: inv.role });
-      if (inv.acceptedAt || inv.revokedAt) return;
-      await db.invitation.update({
-        where: { id },
+      // Conditional, so two revocations at once leave one record and no error.
+      await db.invitation.updateMany({
+        where: { id, acceptedAt: null, revokedAt: null },
         data: { revokedAt: new Date(), revokedBy: me.profileId },
       });
     }),
@@ -148,6 +148,8 @@ export function handOverShop(
   const lower = role.parse(stayAs);
   return guarded(
     withShop(ctx, async (db, me) => {
+      // The shop row is the lock on its memberships: the target's role is read after it is held.
+      await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
       const m = await db.membership.findUnique({
         where: { id },
         select: { role: true, profileId: true },
@@ -170,10 +172,8 @@ export function handOverShop(
 export function listMembershipEvents(ctx: ShopContext, take = 200) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readAudit" });
-    // One transaction can write two records at the same instant (an acceptance): the action
-    // name settles their order.
     const events = await db.membershipEvent.findMany({
-      orderBy: [{ createdAt: "desc" }, { action: "desc" }],
+      orderBy: { seq: "desc" },
       take,
     });
     const ids = [

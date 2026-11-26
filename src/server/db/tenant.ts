@@ -166,12 +166,29 @@ const makeSystem = () => baseClient().$extends(systemGuard);
 const guarded = () => (tenantClient ??= makeTenant());
 
 // The client for everything that is not shop data (pilot requests, profiles without their shops).
-export type SystemDb = Omit<
-  PrismaClient,
-  "shop" | "membership" | "invitation" | "membershipEvent"
->;
+// Raw writes and unsafe raw queries are not on it: the extension cannot scope them. The tagged
+// $queryRaw stays for the pilot quota's advisory lock; shop tables stay out of it by review.
+const SYSTEM_HIDDEN = [
+  "shop",
+  "membership",
+  "invitation",
+  "membershipEvent",
+  "$executeRaw",
+  "$executeRawUnsafe",
+  "$queryRawUnsafe",
+] as const;
+export type SystemDb = Omit<PrismaClient, (typeof SYSTEM_HIDDEN)[number]>;
 export const systemDb = new Proxy({} as SystemDb, {
-  get: (_, key) => Reflect.get((systemClient ??= makeSystem()), key),
+  get: (_, key) => {
+    // Shop models are refused by the guard when queried; raw methods have no guard, so here.
+    if (
+      typeof key === "string" &&
+      key.startsWith("$") &&
+      (SYSTEM_HIDDEN as readonly string[]).includes(key)
+    )
+      throw new TenantError(`${key} is not available on systemDb`);
+    return Reflect.get((systemClient ??= makeSystem()), key);
+  },
 });
 
 // The acting member as the database knows them on this request, not as the browser says.

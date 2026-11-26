@@ -101,6 +101,8 @@ model Invitation {
 // only by owners. People by id; names come from profiles still visible in the shop.
 model MembershipEvent {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // Strict order, even for records written in one transaction.
+  seq       Int      @unique @default(autoincrement())
   shopId    String   @map("shop_id") @db.Uuid
   actorId   String?  @map("actor_id") @db.Uuid
   subjectId String?  @map("subject_id") @db.Uuid
@@ -110,6 +112,6 @@ model MembershipEvent {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
-  @@index([shopId, createdAt])
+  @@index([shopId, seq])
   @@map("membership_events")
 }

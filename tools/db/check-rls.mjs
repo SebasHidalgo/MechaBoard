@@ -60,25 +60,26 @@ const appUser = (
     "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = 'app_user'",
   )
 ).rows[0];
-// The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql).
+// The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql),
+// each on its own table, enabled for ordinary writes ('O') or always ('A').
 const REQUIRED_TRIGGERS = [
-  "memberships_guard",
-  "memberships_log",
-  "invitations_guard",
-  "invitations_log",
+  "memberships.memberships_guard",
+  "memberships.memberships_log",
+  "invitations.invitations_guard",
+  "invitations.invitations_log",
 ];
 const triggers = (
   await client.query(`
-    SELECT t.tgname AS name
+    SELECT c.relname || '.' || t.tgname AS name
     FROM pg_trigger t
     JOIN pg_class c ON c.oid = t.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled <> 'D'`)
+    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')`)
 ).rows.map((r) => r.name);
 // Only the triggers write the trail.
 const trailWritable = (
   await client.query(
-    "SELECT has_table_privilege('app_user', 'public.membership_events', 'INSERT,UPDATE,DELETE') AS w",
+    "SELECT has_table_privilege('app_user', 'public.membership_events', 'INSERT,UPDATE,DELETE,TRUNCATE') AS w",
   )
 ).rows[0].w;
 await client.end();

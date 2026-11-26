@@ -165,8 +165,11 @@ export async function acceptInvitation(profileId: string, token: string) {
       return { shopId: i.shopId, shopName: i.shopName, role: i.role };
     })
     .catch((e: unknown) => {
-      if (e instanceof Error && /owned_shop_limit/.test(e.message))
-        throw new ShopLimitError();
+      const text = e instanceof Error ? e.message : "";
+      if (/owned_shop_limit/.test(text)) throw new ShopLimitError();
+      // Two links for the same person and shop accepted at once: the unique key decides.
+      if (/memberships_profile_id_shop_id_key|23505/.test(text))
+        throw new InvitationError("already_member");
       throw e;
     });
 }

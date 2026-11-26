@@ -76,7 +76,7 @@ const membership = async (shopId: string, profileId: string) =>
 const events = async (shopId: string) =>
   (
     await owner.query(
-      "SELECT action, actor_id, subject_id, from_role, to_role FROM membership_events WHERE shop_id = $1 ORDER BY created_at, action",
+      "SELECT action, actor_id, subject_id, from_role, to_role FROM membership_events WHERE shop_id = $1 ORDER BY seq",
       [shopId],
     )
   ).rows;
@@ -95,8 +95,10 @@ async function asAppUser<T>(
     await c.query("SET LOCAL ROLE app_user");
     return await fn(c);
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await c.query("ROLLBACK").then(
+      () => c.release(),
+      (e: Error) => c.release(e),
+    );
   }
 }
 

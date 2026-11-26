@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ForbiddenError,
   ROLES,
@@ -77,6 +77,15 @@ async function fixture(roles: readonly Role[] = ROLES): Promise<Fixture> {
   return f;
 }
 
+// The acting member's and the target's roles, in that order.
+async function rolesOf(f: Fixture, actor: Role, target: Role) {
+  const { rows } = await owner.query(
+    "SELECT role::text FROM memberships WHERE id = ANY($1) ORDER BY array_position($1, id)",
+    [[f.a[actor].membershipId, f.t[target].membershipId]],
+  );
+  return rows.map((r) => r.role);
+}
+
 const ctxOf = (f: Fixture, role: Role) =>
   ({ profileId: f.a[role].profileId, shopId: f.shopId, role }) as const;
 
@@ -120,8 +129,11 @@ async function asMember<T>(
     await c.query("SET LOCAL ROLE app_user");
     return await fn(c);
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    // A client whose rollback fails is discarded, never returned to the pool.
+    await c.query("ROLLBACK").then(
+      () => c.release(),
+      (e: Error) => c.release(e),
+    );
   }
 }
 
@@ -195,6 +207,11 @@ describe(`the permission matrix (${combos.length} combinations)`, () => {
         if (can(actor, attempt)) {
           await run();
           expect(await snapshot(f.shopId)).not.toBe(before);
+          if (attempt.action === "handOver")
+            expect(await rolesOf(f, actor, attempt.target)).toEqual([
+              attempt.stayAs,
+              "owner",
+            ]);
         } else {
           await expect(run()).rejects.toThrow(ForbiddenError);
           expect(await snapshot(f.shopId)).toBe(before);
@@ -208,7 +225,7 @@ describe(`the permission matrix (${combos.length} combinations)`, () => {
       /role_not_allowed|self_raise|row-level security|permission denied/;
     let f: Fixture;
     const invitations: Partial<Record<Role, string>> = {};
-    it("has a fixture", async () => {
+    beforeAll(async () => {
       f = await fixture();
       for (const r of ROLES) invitations[r] = await invitationRow(f, r);
     });
@@ -251,17 +268,22 @@ describe(`the permission matrix (${combos.length} combinations)`, () => {
                   [],
                 );
               case "handOver": {
-                const n = await q(
-                  "UPDATE memberships SET role = 'owner' WHERE id = $1",
-                  [f.t[attempt.target].membershipId],
+                await q("UPDATE memberships SET role = 'owner' WHERE id = $1", [
+                  f.t[attempt.target].membershipId,
+                ]);
+                await q(
+                  "UPDATE memberships SET role = $1 WHERE profile_id = app.profile_id()",
+                  [attempt.stayAs],
                 );
-                return (
-                  n +
-                  (await q(
-                    "UPDATE memberships SET role = $1 WHERE profile_id = app.profile_id()",
-                    [attempt.stayAs],
-                  ))
+                // Both final roles, inside the same transaction.
+                const { rows } = await c.query(
+                  "SELECT role::text FROM memberships WHERE id = ANY($1) ORDER BY array_position($1, id)",
+                  [[f.a[actor].membershipId, f.t[attempt.target].membershipId]],
                 );
+                return rows.map((r) => r.role).join(",") ===
+                  `${attempt.stayAs},owner`
+                  ? 1
+                  : `roles ${rows.map((r) => r.role).join(",")}`;
               }
             }
           } catch (e) {
