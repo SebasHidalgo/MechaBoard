@@ -79,13 +79,13 @@ test.describe.serial("the team page", () => {
   let inviteUrl: string;
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
-    // Chromium needs the clipboard permissions; WebKit does not know them.
-    const ctx = await browser
-      .newContext({
-        ...test.info().project.use,
-        permissions: ["clipboard-read", "clipboard-write"],
-      })
-      .catch(() => browser.newContext(test.info().project.use));
+    // Chromium needs the clipboard permissions; WebKit refuses them when the page is created.
+    const ctx = await browser.newContext({
+      ...test.info().project.use,
+      ...(browser.browserType().name() === "chromium"
+        ? { permissions: ["clipboard-read", "clipboard-write"] }
+        : {}),
+    });
     owner = await ctx.newPage();
     other = await browser.newContext(test.info().project.use);
     otherPage = await other.newPage();
@@ -232,7 +232,10 @@ test.describe.serial("the team page", () => {
     await row.getByRole("button", { name: "Quitar del taller" }).click();
     await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");
     await shot(owner, "dialogo-quitar");
-    await owner.keyboard.press("Escape");
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancelar" })
+      .click();
     await expect(owner.getByRole("dialog")).toBeHidden();
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Quitar del taller" }).click();
