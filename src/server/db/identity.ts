@@ -134,8 +134,14 @@ export const INVITATION_DAYS = 7;
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-type InvitationProblem =
-  "not_found" | "expired" | "used" | "revoked" | "already_member";
+export const INVITATION_PROBLEMS = [
+  "not_found",
+  "expired",
+  "used",
+  "revoked",
+  "already_member",
+] as const;
+type InvitationProblem = (typeof INVITATION_PROBLEMS)[number];
 export class InvitationError extends Error {
   name = "InvitationError";
   constructor(public reason: InvitationProblem) {

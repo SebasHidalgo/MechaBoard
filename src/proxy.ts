@@ -10,7 +10,11 @@ const PROTECTED =
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // A form or action POST reached this server (before the session check), path only.
-  if (request.method === "POST") logStep("request.post", { path });
+  // Route shape only: an invitation path carries its token.
+  if (request.method === "POST")
+    logStep("request.post", {
+      path: path.replace(/^\/invitacion\/.+$/, "/invitacion/:token"),
+    });
   // Request-time gate: dev pages answer 404 unless the flag is on outside production.
   if (isDevRoute(path)) {
     if (!devRoutesEnabled())

@@ -5,6 +5,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { createHash } from "node:crypto";
 import pg from "pg";
 
 // The team: an owner invites by link, a second person accepts, roles change, people leave.
@@ -78,10 +79,13 @@ test.describe.serial("the team page", () => {
   let inviteUrl: string;
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
-    const ctx = await browser.newContext({
-      ...test.info().project.use,
-      permissions: ["clipboard-read", "clipboard-write"],
-    });
+    // Chromium needs the clipboard permissions; WebKit does not know them.
+    const ctx = await browser
+      .newContext({
+        ...test.info().project.use,
+        permissions: ["clipboard-read", "clipboard-write"],
+      })
+      .catch(() => browser.newContext(test.info().project.use));
     owner = await ctx.newPage();
     other = await browser.newContext(test.info().project.use);
     otherPage = await other.newPage();
@@ -245,8 +249,10 @@ test.describe.serial("the team page", () => {
 
   test("expired and revoked links say what happened", async () => {
     // Expired: created as such, since expires_at is immutable.
+    await db.query("DELETE FROM invitations WHERE token_hash = $1", [
+      createHash("sha256").update("expirado".padEnd(43, "x")).digest("hex"),
+    ]);
     const token = "expirado".padEnd(43, "x");
-    const { createHash } = await import("node:crypto");
     await db.query(
       `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
        VALUES ($1, 'mechanic', $2, $3, now() - interval '1 hour')`,

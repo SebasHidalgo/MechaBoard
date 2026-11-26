@@ -34,6 +34,15 @@ The Supabase CLI publishes the stack's ports on every network interface, and Doc
 
 Phones test against the branch's Vercel preview (https), never against the dev server over the LAN. Plain http over the LAN is not supported: real users only reach the app over https, and Chrome on iOS adds its own handling of plain-http pages (automatic https upgrades) that hangs the shop chooser there while Safari works. The auth e2e plays the phone locally instead (`pnpm auth:e2e`).
 
+To run a single auth spec, deploy the migrations to the stack first (`pnpm auth:e2e` does it; Playwright alone does not), then pick the spec and the browser:
+
+```bash
+node tools/auth/local-stack.mjs
+pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.ts --project=other-device
+```
+
+`AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px.
+
 ## Daily commands
 
 | Command                       | What it does                                                                                                                                              |

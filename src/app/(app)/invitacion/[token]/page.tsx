@@ -7,6 +7,7 @@ import { brand } from "@/lib/brand";
 import { MAX_OWNED_SHOPS, roleLabel } from "@/server/auth/rules";
 import { currentUser } from "@/server/auth/session";
 import {
+  INVITATION_PROBLEMS,
   InvitationError,
   invitationByToken,
   profileOf,
@@ -36,12 +37,16 @@ export default async function Page({
   const name = me.name;
 
   const { error } = await searchParams;
-  let problem: string | null =
-    error === "limit"
+  const known = (r: unknown): r is InvitationError["reason"] =>
+    typeof r === "string" &&
+    (INVITATION_PROBLEMS as readonly string[]).includes(r);
+  // A refusal that closes the door hides the form; a passing failure shows next to it.
+  let problem: string | null = known(error)
+    ? describeInvitation(error)
+    : error === "limit"
       ? `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede aceptar como dueño.`
-      : error
-        ? "No pudimos aceptar la invitación. Intente de nuevo."
-        : null;
+      : null;
+  const retry = error === "error";
   let offer: { shopName: string; role: string } | null = null;
   try {
     const i = await invitationByToken(token);
@@ -49,7 +54,6 @@ export default async function Page({
   } catch (e) {
     if (!(e instanceof InvitationError)) throw e;
     problem = describeInvitation(e.reason);
-    if (e.reason === "already_member") offer = null;
   }
 
   return (
@@ -82,6 +86,14 @@ export default async function Page({
                 <dd className="font-bold">{offer.role}</dd>
               </div>
             </dl>
+            {retry && (
+              <p
+                role="alert"
+                className="mt-4 rounded-control border-2 border-danger bg-surface-raised px-3 py-2 text-app-label font-semibold text-danger"
+              >
+                No pudimos aceptar la invitación. Intente de nuevo.
+              </p>
+            )}
             <form action={acceptAction} className="mt-6 grid gap-3">
               <input type="hidden" name="token" value={token} />
               <Button type="submit" size="lg" className="w-full">

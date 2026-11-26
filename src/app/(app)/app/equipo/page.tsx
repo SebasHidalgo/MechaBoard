@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
+import { brand } from "@/lib/brand";
 import { roleLabel } from "@/server/auth/rules";
 import { requireShopSession } from "@/server/auth/session";
 import { withShop } from "@/server/db";
@@ -37,6 +38,7 @@ const label = roleLabel;
 export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();
+  // Everyone may leave; the rest of the page is for owners and admins.
   if (!can(ctx.role, { action: "viewTeam" })) return <Refused />;
   const team = await listTeam(ctx);
   const me = team.me;
@@ -79,16 +81,20 @@ export default async function Page() {
         <ul aria-labelledby="members-title" className="grid gap-2">
           {team.members.map((m) => {
             const self = m.profileId === me.profileId;
-            const options = ROLES.filter(
-              (r) =>
-                r !== m.role &&
-                can(me.role, {
-                  action: "changeRole",
-                  target: m.role,
-                  to: r,
-                  self,
-                }),
-            ).map((r) => ({ value: r, label: label(r) }));
+            // A sole owner cannot step down (the shop would lose its owner): no select at all.
+            const soleOwner = self && me.role === "owner" && team.owners === 1;
+            const options = soleOwner
+              ? []
+              : ROLES.filter(
+                  (r) =>
+                    r !== m.role &&
+                    can(me.role, {
+                      action: "changeRole",
+                      target: m.role,
+                      to: r,
+                      self,
+                    }),
+                ).map((r) => ({ value: r, label: label(r) }));
             const canRemove = can(me.role, {
               action: "removeMember",
               target: m.role,
@@ -141,7 +147,11 @@ export default async function Page() {
             El enlace se comparte por WhatsApp o se copia. Quien lo abra entra
             al taller con el rol que usted elija.
           </p>
-          <InvitePanel options={inviteOptions} shopName={shop.name} />
+          <InvitePanel
+            options={inviteOptions}
+            shopName={shop.name}
+            shopId={ctx.shopId}
+          />
         </section>
       )}
 
@@ -241,32 +251,45 @@ export default async function Page() {
   );
 }
 
+// Reception and mechanics: no team, but the way out of the shop is theirs too.
 function Refused() {
   return (
-    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-      <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-        Sin acceso
-      </p>
-      <h1 className="font-display text-app-hero font-black font-stretch-88%">
-        Esta sección es del dueño y de la administración
-      </h1>
-      <p className="text-ink-muted">
-        Su rol en este taller no incluye manejar al equipo. Si cree que es un
-        error, pídale al dueño que revise su rol.
-      </p>
-      <Button asChild size="lg">
-        <Link href="/app">Volver al inicio</Link>
-      </Button>
+    <div className="mx-auto grid max-w-md gap-8">
+      <div className="grid gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
+        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
+          Sin acceso
+        </p>
+        <h1 className="font-display text-app-hero font-black font-stretch-88%">
+          Esta sección es del dueño y de la administración
+        </h1>
+        <p className="text-ink-muted">
+          Su rol en este taller no incluye manejar al equipo. Si cree que es un
+          error, pídale al dueño que revise su rol.
+        </p>
+        <Button asChild size="lg">
+          <Link href="/app">Volver al inicio</Link>
+        </Button>
+      </div>
+      <section aria-labelledby="leave-title" className="grid gap-3">
+        <h2
+          id="leave-title"
+          className="font-display text-app-title font-black font-stretch-88%"
+        >
+          Salir
+        </h2>
+        <LeaveShop lastOwner={false} />
+      </section>
     </div>
   );
 }
 
 type Event = Awaited<ReturnType<typeof listMembershipEvents>>[number];
 
-// The trail in plain Spanish. People who left the shop have no visible name any more.
+// The trail in plain Spanish. People who left the shop have no visible name any more; a change
+// made outside the app (onboarding, support) has no actor and reads as the product's.
 function describeEvent(e: Event) {
   const gone = "alguien que ya no está";
-  const actor = e.actorName ?? gone;
+  const actor = e.actorName ?? (e.actorId ? gone : brand.name);
   const subject = e.subjectName ?? gone;
   const to = e.toRole ? label(e.toRole) : "";
   const from = e.fromRole ? label(e.fromRole) : "";

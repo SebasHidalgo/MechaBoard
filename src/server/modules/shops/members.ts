@@ -93,6 +93,8 @@ export function changeRole(
   const to = role.parse(newRole);
   return guarded(
     withShop(ctx, async (db, me) => {
+      // Same lock order as the trigger and the hand-over: the shop row first.
+      await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
       const m = await db.membership.findUnique({
         where: { id },
         select: { role: true, profileId: true },
@@ -113,6 +115,7 @@ export function removeMember(ctx: ShopContext, membershipId: string) {
   const id = uuid.parse(membershipId);
   return guarded(
     withShop(ctx, async (db, me) => {
+      await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
       const m = await db.membership.findUnique({
         where: { id },
         select: { role: true, profileId: true },
@@ -133,6 +136,7 @@ export function leaveShop(ctx: ShopContext) {
   return guarded(
     withShop(ctx, async (db, me) => {
       assertCan(me.role, { action: "leave" });
+      await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
       await db.membership.delete({ where: { id: me.id } });
     }),
   );

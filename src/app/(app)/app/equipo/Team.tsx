@@ -183,16 +183,18 @@ function Chevron() {
 export function InvitePanel({
   options,
   shopName,
+  shopId,
 }: {
   options: Option[];
   shopName: string;
+  shopId: string;
 }) {
   const [state, submit, pending] = useActionState(inviteAction, {});
   const [copied, setCopied] = useState(false);
   // Controlled: React resets uncontrolled fields after the action, and the choice must stay.
   const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
-  const roleLabel = options.find((o) => o.value === role)?.label ?? "";
-  const message = `Le invito a ${shopName} en ${brand.name} como ${roleLabel}. Entre con este enlace (vence en 7 días): ${state.link}`;
+  const issued = options.find((o) => o.value === state.linkRole)?.label ?? "";
+  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${state.link}`;
   return (
     <div className="grid gap-3">
       <form
@@ -200,12 +202,14 @@ export function InvitePanel({
         className="flex flex-wrap items-end gap-2"
         onSubmit={() => setCopied(false)}
       >
+        <input type="hidden" name="shopId" value={shopId} />
         <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">
           Rol de la persona invitada
           <span className="relative block">
             <select
               name="role"
               value={role}
+              disabled={pending}
               className={cn(selectClass, "font-normal")}
               onChange={(e) => setRole(e.target.value as Role)}
             >

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requestOrigin } from "@/server/auth/rules";
 import { SHOP_COOKIE, requireShopSession } from "@/server/auth/session";
-import { ROLES } from "@/server/db/permissions";
+import { ROLES, type Role } from "@/server/db/permissions";
 import {
   changeRole,
   handOverShop,
@@ -20,7 +20,13 @@ import { describeError } from "@/server/modules/shops/messages";
 // Every action takes its context from the session and lets the module re-check the permission
 // with the role the database holds now; the browser's idea of the role counts for nothing.
 
-export type ActionState = { error?: string; link?: string; done?: number };
+export type ActionState = {
+  error?: string;
+  link?: string;
+  // The role the link grants, as issued: the share message describes this, not the selector.
+  linkRole?: Role;
+  done?: number;
+};
 
 const role = z.enum(ROLES);
 const id = z.uuid();
@@ -44,6 +50,11 @@ export async function inviteAction(
   form: FormData,
 ): Promise<ActionState> {
   const { ctx } = await requireShopSession();
+  // A page left open while another tab switched shops must not invite into the new one.
+  if (field(form, "shopId") !== ctx.shopId)
+    return {
+      error: "Esta página es de otro taller. Vuelva a cargarla.",
+    };
   const parsed = role.safeParse(field(form, "role"));
   if (!parsed.success) return { error: "Elija un rol." };
   try {
@@ -51,7 +62,10 @@ export async function inviteAction(
     const origin = requestOrigin(await headers());
     if (!origin) return { error: describeError(null) };
     revalidatePath("/app/equipo");
-    return { link: `${origin.origin}/invitacion/${token}` };
+    return {
+      link: `${origin.origin}/invitacion/${token}`,
+      linkRole: parsed.data,
+    };
   } catch (e) {
     return { error: describeError(e) };
   }
