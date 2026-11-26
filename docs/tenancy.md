@@ -44,6 +44,14 @@ Enforced in three layers, so a bug in one cannot break them:
 
 `tests/db/roles.test.ts` generates every combination of acting role, action, target role and new role from the map (160) and runs them all twice: through the server functions, as a forged request would, and through raw SQL as `app_user`, to prove the database refuses on its own.
 
+## Invitations
+
+There is no email domain yet, so an invitation is a link the owner shares by WhatsApp (F1-E builds the screen). `invitations` holds the shop, the role, who invited, when it expires (7 days), and when it was accepted or revoked; only a SHA-256 hash of the token is stored, and the token is returned once, when the invitation is created. Inviting and revoking follow the same rules as changing a role (an admin only for reception and mechanics), at the server and in the database. Accepting (`acceptInvitation` in `identity.ts`) runs outside any shop context, because the person is not a member yet: it locks the invitation row, checks it is open, that the person is not already in the shop, and creates the membership in the same transaction; the trigger holds the owned-shop limit and refuses an accepted, revoked or expired invitation on its own (`invitation_unusable`). The invitation's fields are immutable after creation except the acceptance and revocation marks.
+
+## The audit trail
+
+`membership_events` records every membership change and every invitation (created, accepted, revoked): who (`actor_id`), what (`action`, `from_role`, `to_role`), to whom (`subject_id`), when. The triggers `memberships_log` and `invitations_log` write it on the same path as the guards, so no code path skips it; `app_user` has only `SELECT` on the table, and only owners see rows (policy `membership_events_owner`). It holds ids, no names: `listMembershipEvents` resolves names through `profiles`, so a person who left the shop reads as unknown.
+
 ## The platform operator
 
 Guillermo, who runs Llave, is not a shop role and has no "see everything" shortcut.

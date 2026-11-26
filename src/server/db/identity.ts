@@ -98,3 +98,75 @@ export async function createShopWithOwner(
 export const INVITATION_DAYS = 7;
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
+
+type InvitationProblem =
+  "not_found" | "expired" | "used" | "revoked" | "already_member";
+export class InvitationError extends Error {
+  name = "InvitationError";
+  constructor(public reason: InvitationProblem) {
+    super(reason);
+  }
+}
+
+type InvitationRow = {
+  id: string;
+  shopId: string;
+  shopName: string;
+  role: Role;
+  expiresAt: Date;
+  acceptedAt: Date | null;
+  revokedAt: Date | null;
+};
+
+function usable(rows: InvitationRow[]) {
+  const i = rows[0];
+  if (!i) throw new InvitationError("not_found");
+  if (i.revokedAt) throw new InvitationError("revoked");
+  if (i.acceptedAt) throw new InvitationError("used");
+  if (i.expiresAt.getTime() <= Date.now()) throw new InvitationError("expired");
+  return i;
+}
+
+// What the link offers, before the person decides: the shop and the role, nothing about who invited.
+export async function invitationByToken(token: string) {
+  const i = usable(
+    await baseClient().$queryRaw<InvitationRow[]>`
+      SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role,
+             i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
+      FROM invitations i JOIN shops s ON s.id = i.shop_id
+      WHERE i.token_hash = ${hashToken(token)}`,
+  );
+  return { shopId: i.shopId, shopName: i.shopName, role: i.role };
+}
+
+// The membership in one transaction with the invitation's use. The invitation row is locked, so a
+// link used twice at once is used once; the trigger holds the owned-shop limit and writes the trail.
+export async function acceptInvitation(profileId: string, token: string) {
+  return baseClient()
+    .$transaction(async (tx) => {
+      const i = usable(
+        await tx.$queryRaw<InvitationRow[]>`
+          SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role,
+                 i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
+          FROM invitations i JOIN shops s ON s.id = i.shop_id
+          WHERE i.token_hash = ${hashToken(token)} FOR UPDATE OF i`,
+      );
+      const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM memberships
+        WHERE shop_id = ${i.shopId}::uuid AND profile_id = ${profileId}::uuid`;
+      if (n > 0) throw new InvitationError("already_member");
+      await tx.$executeRaw`SELECT set_config('app.profile_id', ${profileId}, true)`;
+      await tx.$executeRaw`
+        UPDATE invitations SET accepted_at = now(), accepted_by = ${profileId}::uuid
+        WHERE id = ${i.id}::uuid`;
+      await tx.$executeRaw`
+        INSERT INTO memberships (shop_id, profile_id, role, updated_at)
+        VALUES (${i.shopId}::uuid, ${profileId}::uuid, ${i.role}::"role", now())`;
+      return { shopId: i.shopId, shopName: i.shopName, role: i.role };
+    })
+    .catch((e: unknown) => {
+      if (e instanceof Error && /owned_shop_limit/.test(e.message))
+        throw new ShopLimitError();
+      throw e;
+    });
+}

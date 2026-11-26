@@ -1,0 +1,408 @@
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import { ForbiddenError, type ShopContext } from "@/server/db";
+import {
+  InvitationError,
+  ShopLimitError,
+  acceptInvitation,
+  createShopWithOwner,
+  ensureProfile,
+  hashToken,
+  invitationByToken,
+} from "@/server/db/identity";
+import {
+  changeRole,
+  inviteMember,
+  leaveShop,
+  listMembershipEvents,
+  removeMember,
+  revokeInvitation,
+} from "@/server/modules/shops/members";
+
+// Invitation links and the audit trail, against the local test database.
+
+const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const shops: string[] = [];
+const profiles: string[] = [];
+afterAll(async () => {
+  await owner.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
+  await owner.query("DELETE FROM profiles WHERE id = ANY($1)", [profiles]);
+  await owner.end();
+});
+
+async function person(name: string) {
+  const id = randomUUID();
+  profiles.push(id);
+  await ensureProfile(id, name);
+  return id;
+}
+
+// A shop with its owner and an admin; contexts for both.
+async function shop() {
+  const ownerId = await person("Ñ dueña invita");
+  const adminId = await person("Ñ admin invita");
+  const s = await createShopWithOwner(ownerId, {
+    name: "Taller Ñ Invitaciones",
+    canton: "103",
+    phone: "2222-3333",
+  });
+  shops.push(s.id);
+  await owner.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'admin')",
+    [s.id, adminId],
+  );
+  const asOwner: ShopContext = {
+    profileId: ownerId,
+    shopId: s.id,
+    role: "owner",
+  };
+  const asAdmin: ShopContext = {
+    profileId: adminId,
+    shopId: s.id,
+    role: "admin",
+  };
+  return { id: s.id, ownerId, adminId, asOwner, asAdmin };
+}
+
+const membership = async (shopId: string, profileId: string) =>
+  (
+    await owner.query(
+      "SELECT role FROM memberships WHERE shop_id = $1 AND profile_id = $2",
+      [shopId, profileId],
+    )
+  ).rows[0]?.role;
+
+const events = async (shopId: string) =>
+  (
+    await owner.query(
+      "SELECT action, actor_id, subject_id, from_role, to_role FROM membership_events WHERE shop_id = $1 ORDER BY created_at, action",
+      [shopId],
+    )
+  ).rows;
+
+async function asAppUser<T>(
+  ctx: ShopContext,
+  fn: (c: pg.PoolClient) => Promise<T>,
+) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(
+      "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
+      [ctx.shopId, ctx.profileId],
+    );
+    await c.query("SET LOCAL ROLE app_user");
+    return await fn(c);
+  } finally {
+    await c.query("ROLLBACK");
+    c.release();
+  }
+}
+
+describe("an invitation link", () => {
+  it("is created by an owner, shows the shop and role, and makes a member once accepted", async () => {
+    const s = await shop();
+    const { token, expiresAt } = await inviteMember(s.asOwner, "mechanic");
+    expect(token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect(expiresAt.getTime() - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
+    // Only its hash is stored.
+    const { rows } = await owner.query(
+      "SELECT token_hash FROM invitations WHERE shop_id = $1",
+      [s.id],
+    );
+    expect(rows[0].token_hash).not.toContain(token);
+    expect(await invitationByToken(token)).toEqual({
+      shopId: s.id,
+      shopName: "Taller Ñ Invitaciones",
+      role: "mechanic",
+    });
+    const joiner = await person("Ñ mecánico nuevo");
+    expect(await acceptInvitation(joiner, token)).toEqual({
+      shopId: s.id,
+      shopName: "Taller Ñ Invitaciones",
+      role: "mechanic",
+    });
+    expect(await membership(s.id, joiner)).toBe("mechanic");
+  });
+
+  it("is single use: a second person gets 'used', and two at once admit one", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "reception");
+    const first = await person("Ñ primera");
+    await acceptInvitation(first, token);
+    await expect(
+      acceptInvitation(await person("Ñ segunda"), token),
+    ).rejects.toMatchObject({
+      name: "InvitationError",
+      reason: "used",
+    });
+    await expect(invitationByToken(token)).rejects.toThrow(InvitationError);
+
+    const { token: t2 } = await inviteMember(s.asOwner, "reception");
+    const [a, b] = [await person("Ñ carrera a"), await person("Ñ carrera b")];
+    const results = await Promise.allSettled([
+      acceptInvitation(a, t2),
+      acceptInvitation(b, t2),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(
+      [await membership(s.id, a), await membership(s.id, b)].filter(Boolean),
+    ).toHaveLength(1);
+  });
+
+  it("expires after 7 days, at the server and in the database", async () => {
+    const s = await shop();
+    // expires_at is immutable, so an expired link is created as such.
+    const token = randomUUID();
+    await owner.query(
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+       VALUES ($1, 'mechanic', $2, $3, now() - interval '1 minute')`,
+      [s.id, hashToken(token), s.ownerId],
+    );
+    await expect(invitationByToken(token)).rejects.toMatchObject({
+      reason: "expired",
+    });
+    await expect(
+      acceptInvitation(await person("Ñ tarde"), token),
+    ).rejects.toMatchObject({
+      reason: "expired",
+    });
+    // Even the owner connection cannot mark it accepted.
+    await expect(
+      owner.query(
+        "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE shop_id = $1",
+        [s.id, s.ownerId],
+      ),
+    ).rejects.toThrow(/invitation_unusable/);
+  });
+
+  it("once revoked, says so", async () => {
+    const s = await shop();
+    const { id, token } = await inviteMember(s.asOwner, "mechanic");
+    await revokeInvitation(s.asAdmin, id);
+    await expect(
+      acceptInvitation(await person("Ñ revocada"), token),
+    ).rejects.toMatchObject({
+      reason: "revoked",
+    });
+    // Revoking twice changes nothing more.
+    await revokeInvitation(s.asOwner, id);
+    expect(
+      (await events(s.id)).filter((e) => e.action === "invitation.revoked"),
+    ).toHaveLength(1);
+  });
+
+  it("belongs to its shop: another shop cannot see or revoke it", async () => {
+    const a = await shop();
+    const b = await shop();
+    const { id } = await inviteMember(b.asOwner, "mechanic");
+    await expect(revokeInvitation(a.asOwner, id)).rejects.toThrow(
+      /No such invitation/,
+    );
+    const seen = await asAppUser(a.asOwner, async (c) => ({
+      read: (await c.query("SELECT 1 FROM invitations WHERE id = $1", [id]))
+        .rowCount,
+      updated: (
+        await c.query(
+          "UPDATE invitations SET revoked_at = now(), revoked_by = app.profile_id() WHERE id = $1",
+          [id],
+        )
+      ).rowCount,
+    }));
+    expect(seen).toEqual({ read: 0, updated: 0 });
+  });
+
+  it("from an admin can only offer reception or mechanic, at either layer", async () => {
+    const s = await shop();
+    for (const role of ["admin", "owner"] as const) {
+      await expect(inviteMember(s.asAdmin, role)).rejects.toThrow(
+        ForbiddenError,
+      );
+      const outcome = await asAppUser(s.asAdmin, (c) =>
+        c
+          .query(
+            `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+             VALUES (app.shop_id(), $1, $2, app.profile_id(), now() + interval '7 days')`,
+            [role, randomUUID()],
+          )
+          .catch((e: Error) => e.message),
+      );
+      expect(String(outcome)).toMatch(/role_not_allowed/);
+    }
+    // Nor in someone else's name.
+    const forged = await asAppUser(s.asAdmin, (c) =>
+      c
+        .query(
+          `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+           VALUES (app.shop_id(), 'mechanic', $1, $2, now() + interval '7 days')`,
+          [randomUUID(), s.ownerId],
+        )
+        .catch((e: Error) => e.message),
+    );
+    expect(String(forged)).toMatch(/role_not_allowed/);
+  });
+
+  it("to own a 4th shop is refused when accepted, and stays open", async () => {
+    const s = await shop();
+    const busy = await person("Ñ tres talleres");
+    for (const n of [1, 2, 3]) {
+      const made = await createShopWithOwner(busy, {
+        name: `Taller Ñ Lleno ${n}`,
+        canton: "103",
+        phone: "2222-3333",
+      });
+      shops.push(made.id);
+    }
+    const { token } = await inviteMember(s.asOwner, "owner");
+    await expect(acceptInvitation(busy, token)).rejects.toThrow(ShopLimitError);
+    expect(await membership(s.id, busy)).toBeUndefined();
+    const { rows } = await owner.query(
+      "SELECT accepted_at FROM invitations WHERE shop_id = $1",
+      [s.id],
+    );
+    expect(rows[0].accepted_at).toBeNull();
+    // A mechanic's link is fine: the limit is about owning.
+    const { token: t2 } = await inviteMember(s.asOwner, "mechanic");
+    await acceptInvitation(busy, t2);
+    expect(await membership(s.id, busy)).toBe("mechanic");
+  });
+
+  it("is refused to someone already in the shop", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "mechanic");
+    await expect(acceptInvitation(s.adminId, token)).rejects.toMatchObject({
+      reason: "already_member",
+    });
+  });
+});
+
+describe("the audit trail", () => {
+  it("gets exactly one record per change, with who, what and to whom", async () => {
+    const s = await shop();
+    const joiner = await person("Ñ auditada");
+    const start = (await events(s.id)).length;
+    // Creating the shop and adding the admin already left records.
+    expect((await events(s.id)).map((e) => e.action)).toEqual([
+      "member.added",
+      "member.added",
+    ]);
+
+    const { id, token } = await inviteMember(s.asAdmin, "mechanic");
+    await acceptInvitation(joiner, token);
+    await changeRole(s.asOwner, await membershipId(s.id, joiner), "reception");
+    const { id: other } = await inviteMember(s.asOwner, "owner");
+    await revokeInvitation(s.asOwner, other);
+    await removeMember(s.asOwner, await membershipId(s.id, joiner));
+    await leaveShop(s.asAdmin);
+    void id;
+
+    const trail = (await events(s.id)).slice(start);
+    expect(trail).toEqual([
+      {
+        action: "invitation.created",
+        actor_id: s.adminId,
+        subject_id: null,
+        from_role: null,
+        to_role: "mechanic",
+      },
+      {
+        action: "invitation.accepted",
+        actor_id: joiner,
+        subject_id: joiner,
+        from_role: null,
+        to_role: "mechanic",
+      },
+      {
+        action: "member.added",
+        actor_id: joiner,
+        subject_id: joiner,
+        from_role: null,
+        to_role: "mechanic",
+      },
+      {
+        action: "member.role_changed",
+        actor_id: s.ownerId,
+        subject_id: joiner,
+        from_role: "mechanic",
+        to_role: "reception",
+      },
+      {
+        action: "invitation.created",
+        actor_id: s.ownerId,
+        subject_id: null,
+        from_role: null,
+        to_role: "owner",
+      },
+      {
+        action: "invitation.revoked",
+        actor_id: s.ownerId,
+        subject_id: null,
+        from_role: null,
+        to_role: "owner",
+      },
+      {
+        action: "member.removed",
+        actor_id: s.ownerId,
+        subject_id: joiner,
+        from_role: "reception",
+        to_role: null,
+      },
+      {
+        action: "member.left",
+        actor_id: s.adminId,
+        subject_id: s.adminId,
+        from_role: "admin",
+        to_role: null,
+      },
+    ]);
+  });
+
+  it("cannot be skipped or written by hand", async () => {
+    const s = await shop();
+    const before = (await events(s.id)).length;
+    // A change made outside the server's functions still leaves its record.
+    await owner.query(
+      "UPDATE memberships SET role = 'mechanic' WHERE shop_id = $1 AND profile_id = $2",
+      [s.id, s.adminId],
+    );
+    expect((await events(s.id)).length).toBe(before + 1);
+    for (const sql of [
+      "INSERT INTO membership_events (shop_id, action) VALUES (app.shop_id(), 'forged')",
+      "DELETE FROM membership_events WHERE shop_id = app.shop_id()",
+      "UPDATE membership_events SET action = 'x' WHERE shop_id = app.shop_id()",
+    ]) {
+      const outcome = await asAppUser(s.asOwner, (c) =>
+        c.query(sql).catch((e: Error) => e.message),
+      );
+      expect(String(outcome)).toMatch(/permission denied/);
+    }
+  });
+
+  it("is read by owners only, at either layer", async () => {
+    const s = await shop();
+    const read = await listMembershipEvents(s.asOwner);
+    expect(read.length).toBeGreaterThan(0);
+    expect(read[0]).toMatchObject({ actorName: expect.any(String) });
+    await expect(listMembershipEvents(s.asAdmin)).rejects.toThrow(
+      ForbiddenError,
+    );
+    const count = (ctx: ShopContext) =>
+      asAppUser(
+        ctx,
+        async (c) =>
+          (await c.query("SELECT count(*)::int AS n FROM membership_events"))
+            .rows[0].n,
+      );
+    expect(await count(s.asOwner)).toBe(read.length);
+    expect(await count(s.asAdmin)).toBe(0);
+  });
+});
+
+const membershipId = async (shopId: string, profileId: string) =>
+  (
+    await owner.query(
+      "SELECT id FROM memberships WHERE shop_id = $1 AND profile_id = $2",
+      [shopId, profileId],
+    )
+  ).rows[0].id as string;

@@ -165,3 +165,32 @@ export function handOverShop(
     }),
   );
 }
+
+// The audit trail, newest first. Names only for people still in the shop; the rest show as null.
+export function listMembershipEvents(ctx: ShopContext, take = 200) {
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "readAudit" });
+    // One transaction can write two records at the same instant (an acceptance): the action
+    // name settles their order.
+    const events = await db.membershipEvent.findMany({
+      orderBy: [{ createdAt: "desc" }, { action: "desc" }],
+      take,
+    });
+    const ids = [
+      ...new Set(
+        events.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean),
+      ),
+    ] as string[];
+    const people = await db.profile.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    const name = (id: string | null) =>
+      people.find((p) => p.id === id)?.name ?? null;
+    return events.map((e) => ({
+      ...e,
+      actorName: name(e.actorId),
+      subjectName: name(e.subjectId),
+    }));
+  });
+}
