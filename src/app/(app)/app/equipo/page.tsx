@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
-import { brand } from "@/lib/brand";
 import { roleLabel } from "@/server/auth/rules";
 import { requireShopSession } from "@/server/auth/session";
 import { withShop } from "@/server/db";
 import { ROLES, can } from "@/server/db/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
+import { HistoryList } from "./history";
 import {
   HandOver,
   InvitationRow,
@@ -22,11 +22,6 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-const when = new Intl.DateTimeFormat("es-CR", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/Costa_Rica",
-});
 const day = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeZone: "America/Costa_Rica",
@@ -49,7 +44,9 @@ export default async function Page() {
         select: { name: true },
       }),
     ),
-    can(me.role, { action: "readAudit" }) ? listMembershipEvents(ctx) : null,
+    can(me.role, { action: "readAudit" })
+      ? listMembershipEvents(ctx, { take: 3 })
+      : null,
   ]);
   const inviteOptions = ROLES.filter((r) =>
     can(me.role, { action: "invite", role: r }),
@@ -214,16 +211,12 @@ export default async function Page() {
           >
             Historial
           </h2>
-          <ol className="grid gap-1 border-l-4 border-border-strong pl-4">
-            {events.map((e) => (
-              <li key={e.id} className="py-1.5">
-                <p>{describeEvent(e)}</p>
-                <p className="numeric text-app-meta text-ink-muted">
-                  {when.format(e.createdAt)}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <HistoryList events={events.events} />
+          {events.hasOlder && (
+            <Button asChild variant="outline" className="justify-self-start">
+              <Link href="/app/equipo/historial">Ver todo el historial</Link>
+            </Button>
+          )}
         </section>
       )}
     </div>
@@ -260,39 +253,4 @@ function Refused() {
       </section>
     </div>
   );
-}
-
-type Event = Awaited<ReturnType<typeof listMembershipEvents>>[number];
-
-// The trail in plain Spanish. People who left the shop have no visible name any more; a change
-// made outside the app (onboarding, support) has no actor and reads as the product's.
-function describeEvent(e: Event) {
-  const gone = "alguien que ya no está";
-  const actor = e.actorName ?? (e.actorId ? gone : brand.name);
-  const subject = e.subjectName ?? gone;
-  const to = e.toRole ? label(e.toRole) : "";
-  const from = e.fromRole ? label(e.fromRole) : "";
-  const self = e.actorId !== null && e.actorId === e.subjectId;
-  switch (e.action) {
-    case "member.added":
-      return self
-        ? `${actor} entró al taller como ${to}.`
-        : `${actor} agregó a ${subject} como ${to}.`;
-    case "member.role_changed":
-      return self
-        ? `${actor} pasó de ${from} a ${to}.`
-        : `${actor} cambió a ${subject} de ${from} a ${to}.`;
-    case "member.removed":
-      return `${actor} quitó del taller a ${subject} (${from}).`;
-    case "member.left":
-      return `${subject} salió del taller (${from}).`;
-    case "invitation.created":
-      return `${actor} invitó a alguien como ${to}.`;
-    case "invitation.accepted":
-      return `${actor} aceptó una invitación como ${to}.`;
-    case "invitation.revoked":
-      return `${actor} revocó una invitación de ${to}.`;
-    default:
-      return e.action;
-  }
 }

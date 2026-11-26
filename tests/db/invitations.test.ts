@@ -383,7 +383,7 @@ describe("the audit trail", () => {
 
   it("is read by owners only, at either layer", async () => {
     const s = await shop();
-    const read = await listMembershipEvents(s.asOwner);
+    const read = (await listMembershipEvents(s.asOwner)).events;
     expect(read.length).toBeGreaterThan(0);
     expect(read[0]).toMatchObject({ actorName: expect.any(String) });
     await expect(listMembershipEvents(s.asAdmin)).rejects.toThrow(

@@ -213,6 +213,19 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
     await shot(owner, "toast-exito");
+    // A refused action gives the design system's error toast.
+    await owner.evaluate(() => {
+      const field = document.querySelector<HTMLInputElement>(
+        'input[name="shopId"]',
+      );
+      if (field) field.value = "00000000-0000-4000-8000-000000000000";
+    });
+    await owner.getByRole("button", { name: "Crear enlace" }).click();
+    await expect(
+      owner.getByText("Esta página es de otro taller. Vuelva a cargarla."),
+    ).toBeVisible();
+    await shot(owner, "toast-error");
+    await owner.reload();
     await expect(row).toContainText("Recepción");
     await expect(select).toHaveValue("reception");
     // Removing asks in the destructive dialog; cancelling changes nothing.
@@ -356,6 +369,19 @@ test.describe.serial("the team page", () => {
     await expect(history).toContainText("invitó");
     await expect(history).toContainText("quitó");
     await shot(owner, "historial");
+    // The full view: pages of 20, owners only.
+    await owner.getByRole("link", { name: "Ver todo el historial" }).click();
+    await expect(owner).toHaveURL(/\/app\/equipo\/historial$/);
+    await expect(
+      owner.getByRole("heading", { name: "Historial" }),
+    ).toBeVisible();
+    await expect(owner.getByText("invitó")).toHaveCount(2);
+    await shot(owner, "historial-completo");
+    await otherPage.goto("/app/equipo/historial");
+    await expect(
+      otherPage.getByText("El historial es del dueño"),
+    ).toBeVisible();
+    await owner.goto("/app/equipo");
   });
 
   test("the owner chooses the feminine form, and every label follows", async () => {

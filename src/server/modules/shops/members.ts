@@ -172,14 +172,56 @@ export function handOverShop(
   );
 }
 
-// The audit trail, newest first. Names only for people still in the shop; the rest show as null.
-export function listMembershipEvents(ctx: ShopContext, take = 200) {
+// The audit trail, newest first, in pages: `before` walks to older records, `after` back to newer
+// ones, both on the sequence column. Names only for people still in the shop; the rest are null.
+export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
+export function listMembershipEvents(
+  ctx: ShopContext,
+  {
+    take = 20,
+    before,
+    after,
+  }: { take?: number; before?: number; after?: number } = {},
+) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readAudit" });
-    const events = await db.membershipEvent.findMany({
-      orderBy: { seq: "desc" },
-      take,
-    });
+    const size = Math.min(Math.max(1, take), 100);
+    // One more than the page says whether there is another page that way.
+    const rows =
+      after !== undefined
+        ? (
+            await db.membershipEvent.findMany({
+              where: { seq: { gt: after } },
+              orderBy: { seq: "asc" },
+              take: size + 1,
+            })
+          ).reverse()
+        : await db.membershipEvent.findMany({
+            where: before !== undefined ? { seq: { lt: before } } : undefined,
+            orderBy: { seq: "desc" },
+            take: size + 1,
+          });
+    const more = rows.length > size;
+    const events =
+      after !== undefined ? (more ? rows.slice(1) : rows) : rows.slice(0, size);
+    const newest = events[0]?.seq;
+    const oldest = events[events.length - 1]?.seq;
+    const [hasNewer, hasOlder] = await Promise.all([
+      after !== undefined
+        ? more
+        : newest !== undefined
+          ? (await db.membershipEvent.count({
+              where: { seq: { gt: newest } },
+            })) > 0
+          : false,
+      after !== undefined
+        ? oldest !== undefined
+          ? (await db.membershipEvent.count({
+              where: { seq: { lt: oldest } },
+            })) > 0
+          : false
+        : more,
+    ]);
     const ids = [
       ...new Set(
         events.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean),
@@ -191,11 +233,15 @@ export function listMembershipEvents(ctx: ShopContext, take = 200) {
     });
     const name = (id: string | null) =>
       people.find((p) => p.id === id)?.name ?? null;
-    return events.map((e) => ({
-      ...e,
-      actorName: name(e.actorId),
-      subjectName: name(e.subjectId),
-    }));
+    return {
+      events: events.map((e) => ({
+        ...e,
+        actorName: name(e.actorId),
+        subjectName: name(e.subjectId),
+      })),
+      hasOlder,
+      hasNewer,
+    };
   });
 }
 
