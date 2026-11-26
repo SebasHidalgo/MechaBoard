@@ -6,62 +6,106 @@ import nextTs from "eslint-config-next/typescript";
 // The code's boundaries (docs/tenancy.md, "Code boundaries"); tests/unit/boundaries.test.ts proves
 // each one catches its violation. Rule options do not merge across blocks, so each block below
 // lists every restriction its files get.
-const OWNER_CLIENT = {
-  regex: "^(@/server/db|\\.\\.?(/.*)?)/client$",
-  message: "Only src/server/db/tenant.ts and identity.ts use the owner client.",
+const MESSAGE = {
+  ownerClient:
+    "Only src/server/db/tenant.ts and identity.ts use the owner client.",
+  dataEntry: "Shop data is reached only from src/server/modules.",
+  modules: "Pages, actions and routes read data through src/server/modules.",
+  noServer: "Code both sides use never imports from @/server.",
+  client: 'A "use client" file never imports from src/server, not even a type.',
 };
-const DB_ENTRY = {
-  importNames: ["withShop", "systemDb", "withAdvisoryLock"],
-  message: "Shop and system data are reached only from src/server/modules.",
+const ENTRY_NAMES = ["withShop", "withAdvisoryLock"];
+const OWNER_CLIENT = {
+  regex: "^@/server/db/client$",
+  message: MESSAGE.ownerClient,
 };
 const DATA_LAYER = [
-  { ...DB_ENTRY, regex: "^@/server/db(/index|/tenant)?$" },
   {
-    regex: "^@/server/db/identity$",
-    message: "Pages, actions and routes read data through src/server/modules.",
+    importNames: ENTRY_NAMES,
+    regex: "^@/server/db(/index|/tenant)?$",
+    message: MESSAGE.dataEntry,
   },
+  { regex: "^@/server/db/identity$", message: MESSAGE.modules },
 ];
-const NO_DB = {
-  regex: "^@/server/db(/.*)?$",
-  message: "Pages, actions and routes read data through src/server/modules.",
-};
-const NO_SERVER = {
-  regex: "^@/server(/.*)?$",
-  message: "Code both sides use never imports from @/server.",
-};
+const NO_DB = { regex: "^@/server/db(/.*)?$", message: MESSAGE.modules };
+const NO_SERVER = { regex: "^@/server(/.*)?$", message: MESSAGE.noServer };
 const restrict = (...patterns) => ({
   "@typescript-eslint/no-restricted-imports": ["error", { patterns }],
 });
 
-// A "use client" file is bundled for the browser: nothing from src/server, not even a type.
-const clientBoundary = {
-  meta: {
-    type: "problem",
-    messages: {
-      server:
-        'A "use client" file never imports from src/server, not even a type.',
-    },
-  },
+// The same boundaries on resolved paths, for what a pattern on the import string cannot see:
+// relative and dynamic imports. And a "use client" file, bundled for the browser, imports nothing
+// from src/server, not even a type.
+const boundaries = {
+  meta: { type: "problem", messages: MESSAGE },
   create(context) {
-    const first = context.sourceCode.ast.body[0];
-    if (first?.directive !== "use client") return {};
-    const server = path.resolve(context.cwd, "src/server");
-    const check = (node) => {
+    const root = context.cwd;
+    const rel = (abs) =>
+      path
+        .relative(root, abs)
+        .split(path.sep)
+        .join("/")
+        .replace(/\.(ts|tsx|mts|mjs|js)$/, "")
+        .replace(/\/index$/, "");
+    const file = rel(context.filename);
+    const client = context.sourceCode.ast.body[0]?.directive === "use client";
+    const under = (p, ...dirs) =>
+      dirs.some((d) => p === d || p.startsWith(`${d}/`));
+    const check = (node, names, viaPattern) => {
       const source = node.source?.value;
       if (typeof source !== "string") return;
       const target = source.startsWith("@/")
-        ? path.resolve(context.cwd, "src", source.slice(2))
+        ? rel(path.resolve(root, "src", source.slice(2)))
         : source.startsWith(".")
-          ? path.resolve(path.dirname(context.filename), source)
+          ? rel(path.resolve(path.dirname(context.filename), source))
           : null;
-      if (target && (target === server || target.startsWith(server + path.sep)))
-        context.report({ node, messageId: "server" });
+      if (!target) return;
+      const report = (messageId) => context.report({ node, messageId });
+      if (client && under(target, "src/server")) return report("client");
+      if (viaPattern) return;
+      if (
+        target === "src/server/db/client" &&
+        !["src/server/db/tenant", "src/server/db/identity"].includes(file)
+      )
+        return report("ownerClient");
+      if (
+        under(
+          file,
+          "src/shared",
+          "src/lib",
+          "src/components",
+          "src/features",
+        ) &&
+        under(target, "src/server")
+      )
+        return report("noServer");
+      if (under(file, "src/app") && under(target, "src/server/db"))
+        return report("modules");
+      if (
+        target === "src/server/db/identity" &&
+        !under(file, "src/server/modules", "src/server/auth", "src/server/db")
+      )
+        return report("modules");
+      if (
+        (target === "src/server/db" || target === "src/server/db/tenant") &&
+        !under(file, "src/server/modules", "src/server/db") &&
+        (!names || names.some((n) => ENTRY_NAMES.includes(n)))
+      )
+        return report("dataEntry");
     };
+    // Named imports and re-exports say what they take; anything else counts as everything.
+    const named = (specifiers) =>
+      specifiers.every(
+        (s) => s.type === "ImportSpecifier" || s.type === "ExportSpecifier",
+      )
+        ? specifiers.map((s) => s.imported?.name ?? s.local.name)
+        : null;
+    const alias = (node) => String(node.source?.value).startsWith("@/");
     return {
-      ImportDeclaration: check,
-      ExportNamedDeclaration: check,
-      ExportAllDeclaration: check,
-      ImportExpression: check,
+      ImportDeclaration: (n) => check(n, named(n.specifiers), alias(n)),
+      ExportNamedDeclaration: (n) => check(n, named(n.specifiers), alias(n)),
+      ExportAllDeclaration: (n) => check(n, null, alias(n)),
+      ImportExpression: (n) => check(n, null, false),
     };
   },
 };
@@ -71,8 +115,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     files: ["src/**/*.{ts,tsx}"],
-    plugins: { llave: { rules: { "client-boundary": clientBoundary } } },
-    rules: { "llave/client-boundary": "error" },
+    plugins: { llave: { rules: { boundaries } } },
+    rules: { "llave/boundaries": "error" },
   },
   // Everything in src not covered below: the owner client and the data layer are off limits.
   {

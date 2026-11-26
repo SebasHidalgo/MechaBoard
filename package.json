@@ -28,6 +28,7 @@
     "db:check-rls": "node --env-file-if-exists=.env.local tools/db/check-rls.mjs",
     "db:seed": "node --env-file-if-exists=.env.local tools/db/seed.mjs",
     "db:test": "node tools/db/test-db.mjs && vitest run --config vitest.db.config.mts",
+    "db:test:file": "vitest run --config vitest.db.config.mts",
     "auth:sync": "node tools/auth/sync.mjs",
     "auth:e2e": "node tools/auth/local-stack.mjs && playwright test -c playwright.auth.config.ts",
     "brake:build": "node --env-file=.env.local tools/blender/brake/blender.mjs",

@@ -75,9 +75,6 @@ const ownedCount = async (db: Sql, profileId: string) =>
       WHERE profile_id = ${profileId}::uuid AND role = 'owner'`
   )[0].n;
 
-export const ownedShopCount = (profileId: string) =>
-  ownedCount(baseClient(), profileId);
-
 export type InvitationRow = {
   id: string;
   shopId: string;

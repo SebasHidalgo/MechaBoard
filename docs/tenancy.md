@@ -8,7 +8,7 @@ One shared database. Every row a shop owns carries `shop_id`. Isolation holds in
    - It validates the context `{ profileId, shopId, role }` with Zod and checks it against the membership.
    - It runs `fn` in one transaction that sets `app.shop_id` and `app.profile_id` with `set_config(..., true)` and switches to `app_user` with `SET LOCAL ROLE`. Everything is transaction-local, which works through Supabase's transaction pooler (verified on port 6543, including 30 concurrent transactions).
    - A Prisma client extension injects `shopId` into every query on a shop-scoped model (`SHOP_COLUMN` in `tenant.ts`), and refuses one without a context.
-   - `systemDb`, for everything else, offers only the models that are not a shop's: no raw SQL and no open transactions, on its type and at runtime. `withAdvisoryLock(key, fn)` is the one transaction it gets (the pilot form's quota).
+   - Outside a shop, `withAdvisoryLock(key, fn)` (the pilot form's quota) runs `fn` under a transaction-scoped advisory lock with a closed client: only the models that are not a shop's, no raw SQL and no transactions, on its type and at runtime. Sign-in and onboarding use `identity.ts` (below). R4 brings the closed set of contexts.
 2. **Postgres RLS.** Prisma connects as the table owner, which bypasses RLS; `app_user` does not.
    - `app_user` has no login, no BYPASSRLS and only the grants the app needs.
    - Each shop-owned table has a policy `shop_id = app.shop_id()`.
@@ -67,15 +67,15 @@ Guillermo, who runs Llave, is not a shop role and has no "see everything" shortc
 
 ## Outside a shop context
 
-Sign-in and onboarding run before any shop context exists. `src/server/db/identity.ts` holds their data access only (a person's own memberships and profile, an invitation by its hash, and one transaction with named operations); the rules live in `src/server/modules` (`people/profile.ts`, `shops/create.ts` with the limit of 3 owned shops enforced in the same transaction with the profile row locked, `invitations/accept.ts`). Never `systemDb` relations into shop data.
+Sign-in and onboarding run before any shop context exists. `src/server/db/identity.ts` holds their data access only (a person's own memberships and profile, an invitation by its hash, and one transaction with named operations); the rules live in `src/server/modules` (`people/profile.ts`, `shops/create.ts` with the limit of 3 owned shops enforced in the same transaction with the profile row locked, `invitations/accept.ts`).
 
 ## Code boundaries
 
-Enforced by tools, not by memory (`eslint.config.mjs`; `tests/unit/boundaries.test.ts` proves each rule catches its violation):
+Enforced by tools, not by memory (`eslint.config.mjs`; `tests/unit/boundaries.test.ts` proves each rule catches its violation). Import patterns check `@/` imports; a rule that resolves paths applies the same boundaries to relative and dynamic imports:
 
 - Every file under `src/server` starts with `import "server-only"`: a client bundle that reaches it fails the build.
 - `src/shared` holds what both sides need (the permission map, role labels and text, action results). It never imports from `@/server`, and neither do `src/lib`, `src/components` or `src/features`.
 - A `"use client"` file never imports from `src/server`, not even a type.
 - `@/server/db/client` (the owner connection) only from `tenant.ts` and `identity.ts`.
-- `withShop`, `systemDb` and `withAdvisoryLock` only from `src/server/modules`; `identity.ts` only from the modules and `src/server/auth`.
+- `withShop` and `withAdvisoryLock` only from `src/server/modules`; `identity.ts` only from the modules and `src/server/auth`.
 - Pages, actions and routes (`src/app`) import nothing from `@/server/db`: they read and write through module functions.

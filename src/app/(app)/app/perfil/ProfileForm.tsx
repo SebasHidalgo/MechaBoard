@@ -11,9 +11,11 @@ import { saveProfileAction, type ProfileState } from "./actions";
 export function ProfileForm({
   initial,
   options,
+  roleLabel,
 }: {
   initial: { name: string; phone: string; roleForm: string };
-  options: [string, string];
+  options: [string, string] | null;
+  roleLabel: string;
 }) {
   const [state, submit, pending] = useActionState<ProfileState, FormData>(
     saveProfileAction,
@@ -57,12 +59,24 @@ export function ProfileForm({
           />
           <FieldError id="phone-error" text={state.errors?.phone} />
         </div>
-        <RoleFormChoice
-          options={options}
-          defaultValue={v.roleForm}
-          legend="¿Cómo se lee su rol?"
-          hint="Así aparece su rol en el taller. Nadie lo decide por usted."
-        />
+        {options ? (
+          <RoleFormChoice
+            options={options}
+            defaultValue={v.roleForm}
+            legend="¿Cómo se lee su rol?"
+            hint="Así aparece su rol en el taller. Nadie lo decide por usted."
+          />
+        ) : (
+          <div className="grid gap-1">
+            {/* The stored choice stays as it is: it still applies in the person's other shops. */}
+            <input type="hidden" name="roleForm" value={v.roleForm} />
+            <p className="text-app-label font-semibold">Su rol</p>
+            <p className="font-bold">{roleLabel}</p>
+            <p className="text-app-label text-ink-muted">
+              Se lee igual para todas las personas.
+            </p>
+          </div>
+        )}
         <FieldError id="form-error" text={state.errors?.form} />
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">

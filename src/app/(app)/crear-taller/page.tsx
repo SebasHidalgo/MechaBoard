@@ -7,7 +7,7 @@ import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
-import { membershipsOf, ownedShopCount } from "@/server/modules/shops/create";
+import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
@@ -24,10 +24,11 @@ export default async function Page() {
   if (!user) redirect("/entrar?next=/crear-taller");
   const me = await profileOf(user.id);
   if (!me) redirect("/entrar/nombre?next=/crear-taller");
-  const owned = await ownedShopCount(user.id);
+  const memberships = await membershipsOf(user.id);
+  const owned = memberships.filter((m) => m.role === "owner").length;
   if (owned >= MAX_OWNED_SHOPS) {
     // The board shows the shops the person already has (their keys open them), not an empty sign.
-    const shops = (await membershipsOf(user.id)).map((m) => ({
+    const shops = memberships.map((m) => ({
       shopId: m.shopId,
       shopName: m.shopName,
       roleLabel: roleLabel(m.role, me.roleForm),
@@ -50,7 +51,7 @@ export default async function Page() {
       </AuthFrame>
     );
   }
-  const hasShops = (await membershipsOf(user.id)).length > 0;
+  const hasShops = memberships.length > 0;
   return (
     <CreateShop
       eyebrow={owned ? "Nuevo taller" : "Primera vez · su taller"}

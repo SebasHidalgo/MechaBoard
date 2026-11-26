@@ -59,6 +59,8 @@ docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-s
 | `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                    |
 | `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                         |
 | `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                                                                                      |
+| `pnpm test <file>`            | One unit test file, e.g. `pnpm test tests/unit/money.test.ts`                                                                                             |
+| `pnpm db:test:file <file>`    | One database test file, on the database the last `pnpm db:test` set up (its container keeps running)                                                      |
 | `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                       |
 | `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1) |
 | `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                              |
@@ -70,6 +72,8 @@ docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-s
 | `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                                                                           |
 | `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                                                                            |
 | `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                        |
+
+Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a working directory with a lowercase drive letter (VS Code's terminal opens in `c:`), Vitest loads its runner under two file URLs (`c:` and `C:`) and every test fails with `Cannot read properties of undefined (reading 'config')`; pnpm starts scripts from `C:`.
 
 ## Docs
 

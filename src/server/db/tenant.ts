@@ -171,12 +171,10 @@ const makeTenant = () => baseClient().$extends(tenantGuard);
 const makeSystem = () => baseClient().$extends(systemGuard);
 const guarded = () => (tenantClient ??= makeTenant());
 
-// The client for everything that is not shop data (pilot requests, profiles without their shops):
-// the models that are not a shop's, and nothing else. Raw SQL and open transactions are not on it,
-// at runtime or on its type: the guard cannot scope them. withAdvisoryLock is the one transaction
-// it gets, closed the same way.
+// The client under an advisory lock: the models that are not a shop's, and nothing else. Raw SQL
+// and transactions are not on it, at runtime or on its type: the guard cannot scope them.
 /** @internal */
-export type SystemDb = Pick<
+export type LockedDb = Pick<
   PrismaClient,
   Uncapitalize<Exclude<Prisma.ModelName, ShopModel>>
 >;
@@ -186,21 +184,19 @@ const closed = (client: object) =>
   new Proxy(client, {
     get: (target, key) => {
       if (typeof key === "string" && key.startsWith("$") && key in target)
-        throw new TenantError(`${key} is not available on systemDb`);
+        throw new TenantError(
+          `${key} is not available under the advisory lock`,
+        );
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     },
-  }) as SystemDb;
-/** @internal */
-export const systemDb = new Proxy({} as SystemDb, {
-  get: (_, key) => Reflect.get(closed(system()), key),
-});
+  }) as LockedDb;
 
 // Serialises everything that takes the same key (a transaction-scoped advisory lock, which works
 // through Supavisor's transaction mode), then runs fn on the closed client in that transaction.
 export function withAdvisoryLock<T>(
   key: string,
-  fn: (db: SystemDb) => Promise<T>,
+  fn: (db: LockedDb) => Promise<T>,
 ): Promise<T> {
   return system().$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`;

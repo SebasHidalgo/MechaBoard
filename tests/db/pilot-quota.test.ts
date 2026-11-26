@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
+import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { systemDb as db } from "@/server/db/tenant";
 import { saveWithinQuota } from "@/server/modules/pilot/deps";
 
 // The real quota on the local test database (pnpm db:test), in CI too.
 describe("pilot quota on Postgres", () => {
   // A fake hash no real IP can produce; its rows are deleted afterwards.
   const ipHash = `test-${randomUUID()}`;
+  const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const saved = async () =>
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM pilot_requests WHERE ip_hash = $1",
+        [ipHash],
+      )
+    ).rows[0].n;
   afterAll(async () => {
-    await db.pilotRequest.deleteMany({ where: { ipHash } });
+    await db.query("DELETE FROM pilot_requests WHERE ip_hash = $1", [ipHash]);
+    await db.end();
   });
 
   it("8 concurrent requests from one IP hash save exactly 5", async () => {
@@ -31,6 +40,6 @@ describe("pilot quota on Postgres", () => {
       ),
     );
     expect(results.filter(Boolean)).toHaveLength(5);
-    expect(await db.pilotRequest.count({ where: { ipHash } })).toBe(5);
+    expect(await saved()).toBe(5);
   }, 60_000);
 });

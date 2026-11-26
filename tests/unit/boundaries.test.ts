@@ -11,7 +11,7 @@ async function problems(filePath: string, code: string) {
   eslint ??= new ESLint();
   const [result] = await eslint.lintText(code, { filePath });
   return result.messages
-    .filter((m) => /restricted-imports|client-boundary/.test(m.ruleId ?? ""))
+    .filter((m) => /restricted-imports|llave\//.test(m.ruleId ?? ""))
     .map((m) => m.message);
 }
 
@@ -28,8 +28,8 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
   });
 
-  it("withShop, systemDb and withAdvisoryLock are for src/server/modules only", async () => {
-    for (const name of ["withShop", "systemDb", "withAdvisoryLock"]) {
+  it("withShop and withAdvisoryLock are for src/server/modules only", async () => {
+    for (const name of ["withShop", "withAdvisoryLock"]) {
       const use = `import { ${name} } from "@/server/db";\nvoid ${name};\n`;
       expect(await problems("src/server/auth/x.ts", use)).toHaveLength(1);
       expect(await problems("src/server/actions/x.ts", use)).toHaveLength(1);
@@ -79,5 +79,28 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     const use = 'import { logStep } from "@/server/log";\nvoid logStep;\n';
     expect(await problems("src/shared/x.ts", use)).toHaveLength(1);
     expect(await problems("src/lib/x.ts", use)).toHaveLength(1);
+  });
+
+  it("holds for relative imports, resolved before they are checked", async () => {
+    const shop =
+      'import { withShop } from "../../../server/db";\nvoid withShop;\n';
+    expect(await problems("src/app/(app)/app/page.tsx", shop)).toHaveLength(1);
+    expect(await problems("src/server/auth/x/y.ts", shop)).toHaveLength(1);
+    expect(await problems("src/server/modules/x/y.ts", shop)).toEqual([]);
+    const client = 'import { baseClient } from "./client";\nvoid baseClient;\n';
+    expect(await problems("src/server/db/index.ts", client)).toHaveLength(1);
+    expect(await problems("src/server/db/tenant.ts", client)).toEqual([]);
+    const shared = 'import { logStep } from "../server/log";\nvoid logStep;\n';
+    expect(await problems("src/shared/x.ts", shared)).toHaveLength(1);
+  });
+
+  it("holds for dynamic imports", async () => {
+    const db = 'export const db = () => import("@/server/db");\n';
+    expect(await problems("src/app/x/page.tsx", db)).toHaveLength(1);
+    expect(await problems("src/server/auth/x.ts", db)).toHaveLength(1);
+    expect(await problems("src/server/modules/x.ts", db)).toEqual([]);
+    const allowed =
+      'export const m = () => import("@/server/modules/shops/admin");\n';
+    expect(await problems("src/app/x/page.tsx", allowed)).toEqual([]);
   });
 });

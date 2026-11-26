@@ -5,7 +5,7 @@ import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { identityTransaction } from "@/server/db/identity";
 import { phoneSchema } from "@/server/modules/people/profile";
 
-export { membershipsOf, ownedShopCount } from "@/server/db/identity";
+export { membershipsOf } from "@/server/db/identity";
 
 export const newShopSchema = z.object({
   name: z.string().trim().min(2).max(120),

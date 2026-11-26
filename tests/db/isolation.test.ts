@@ -1,7 +1,6 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { TenantError, withAdvisoryLock, withShop } from "@/server/db";
-import { systemDb } from "@/server/db/tenant";
 import { ForbiddenError } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
@@ -169,59 +168,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
 });
 
 describe("getting a context", () => {
-  it("a shop-scoped query without a context fails", async () => {
-    const raw = systemDb as unknown as {
-      membership: { findMany: () => Promise<unknown> };
-    };
-    await expect(raw.membership.findMany()).rejects.toThrow(TenantError);
-  });
-
-  it("the system client cannot reach shop data through nested relations", async () => {
-    const nested = [
-      () =>
-        systemDb.profile.findMany({
-          include: { memberships: { include: { shop: true } } },
-        }),
-      () =>
-        systemDb.profile.findMany({
-          where: { memberships: { some: { shopId: B } } },
-        }),
-      () =>
-        systemDb.profile.findUnique({
-          where: { id: ownerA },
-          select: { name: true, memberships: true },
-        }),
-      () =>
-        systemDb.profile.update({
-          where: { id: outsider },
-          data: { memberships: { create: { shopId: B, role: "owner" } } },
-        }),
-      // _count: true expands to every list relation, memberships included.
-      () => systemDb.profile.findMany({ include: { _count: true } }),
-      () => systemDb.profile.findMany({ select: { _count: true } }),
-      // Deleting a profile cascades into its memberships in every shop.
-      () => systemDb.profile.delete({ where: { id: ownerA } }),
-      () => systemDb.profile.deleteMany({ where: { id: ownerA } }),
-    ];
-    for (const q of nested) await expect(q()).rejects.toThrow(TenantError);
-    // Not even from inside a shop context: the system client runs without RLS.
-    await expect(
-      withShop(ctxA, () =>
-        systemDb.profile.findMany({ include: { memberships: true } }),
-      ),
-    ).rejects.toThrow(TenantError);
-    // The owner and the memberships are still there; plain profile reads stay possible.
-    expect(
-      await owner.query("SELECT 1 FROM memberships WHERE profile_id = $1", [
-        ownerA,
-      ]),
-    ).toMatchObject({ rowCount: 1 });
-    expect(
-      (await systemDb.profile.findUnique({ where: { id: ownerA } }))?.name,
-    ).toBe(seed.profiles[0].name);
-  });
-
-  it("the system client runs no raw SQL and opens no transaction, not even under the advisory lock", async () => {
+  it("under the advisory lock, the client reaches no shop data and runs no raw SQL", async () => {
     const RAW = [
       "$queryRaw",
       "$executeRaw",
@@ -229,15 +176,33 @@ describe("getting a context", () => {
       "$executeRawUnsafe",
       "$transaction",
     ];
-    const open = systemDb as unknown as Record<string, unknown>;
-    for (const key of RAW) expect(() => open[key]).toThrow(TenantError);
-    const inside = await withAdvisoryLock(`isolation-${ownerA}`, async (db) => {
+    const name = await withAdvisoryLock(`isolation-${ownerA}`, async (db) => {
       const tx = db as unknown as Record<string, unknown>;
       for (const key of RAW) expect(() => tx[key]).toThrow(TenantError);
-      // The model delegates still work under the lock.
-      return db.profile.count({ where: { id: ownerA } });
+      const nested = [
+        () =>
+          db.profile.findMany({
+            include: { memberships: { include: { shop: true } } },
+          }),
+        () =>
+          db.profile.findMany({
+            where: { memberships: { some: { shopId: B } } },
+          }),
+        () =>
+          db.profile.update({
+            where: { id: outsider },
+            data: { memberships: { create: { shopId: B, role: "owner" } } },
+          }),
+        // _count: true expands to every list relation, memberships included.
+        () => db.profile.findMany({ include: { _count: true } }),
+        // Deleting a profile cascades into its memberships in every shop.
+        () => db.profile.delete({ where: { id: ownerA } }),
+      ];
+      for (const q of nested) await expect(q()).rejects.toThrow(TenantError);
+      // Plain profile reads stay possible.
+      return (await db.profile.findUnique({ where: { id: ownerA } }))?.name;
     });
-    expect(inside).toBe(1);
+    expect(name).toBe(seed.profiles[0].name);
   });
 
   it("a profile with no membership cannot get a context", async () => {

@@ -16,7 +16,6 @@ export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();
   const me = await profileOf(ctx.profileId);
-  const role = ctx.role === "reception" ? "mechanic" : ctx.role;
   return (
     <div className="mx-auto grid max-w-md gap-6">
       <header>
@@ -33,7 +32,16 @@ export default async function Page() {
           phone: me?.phone ?? "",
           roleForm: me?.roleForm ?? "",
         }}
-        options={[roleLabel(role, "masculine"), roleLabel(role, "feminine")]}
+        // Recepción has one form: nothing to choose.
+        options={
+          ctx.role === "reception"
+            ? null
+            : [
+                roleLabel(ctx.role, "masculine"),
+                roleLabel(ctx.role, "feminine"),
+              ]
+        }
+        roleLabel={roleLabel(ctx.role)}
       />
     </div>
   );
