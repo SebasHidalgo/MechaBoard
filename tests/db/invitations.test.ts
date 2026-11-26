@@ -10,6 +10,7 @@ import {
   ensureProfile,
   hashToken,
   invitationByToken,
+  recordSignIn,
 } from "@/server/db/identity";
 import {
   INVITATION_EMAILS_PER_HOUR,
@@ -453,6 +454,75 @@ describe("an invitation by email", () => {
     await expect(
       inviteMember(s.asAdmin, "mechanic", pending),
     ).rejects.toMatchObject({ reason: "pending" });
+  });
+
+  describe("to someone already in the shop, sends nothing and creates nothing", () => {
+    // The member, then an email invitation to their address in another case: refused by name,
+    // with no invitation row and no send.
+    async function refused(memberId: string, address: string) {
+      const s = await shop();
+      await owner.query(
+        "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+        [s.id, memberId],
+      );
+      let sent = 0;
+      const error = await inviteMember(s.asOwner, "reception", address, () => {
+        sent++;
+        return Promise.resolve();
+      }).catch((e: unknown) => e);
+      const rows = await owner.query(
+        "SELECT count(*)::int AS n FROM invitations WHERE shop_id = $1",
+        [s.id],
+      );
+      return { error, sent, invitations: rows.rows[0].n };
+    }
+
+    it("a member who signed up with the code", async () => {
+      const id = randomUUID();
+      profiles.push(id);
+      const address = `codigo+${randomUUID()}@example.com`;
+      // The code sign-in, then the name step, as the app runs them.
+      await recordSignIn({ id, email: address });
+      await ensureProfile(id, "Ñ Código", null, address);
+      expect(await refused(id, address.toUpperCase())).toEqual({
+        error: expect.objectContaining({
+          reason: "already_member",
+          memberName: "Ñ Código",
+        }),
+        sent: 0,
+        invitations: 0,
+      });
+    });
+
+    it("a member who signed up with Google", async () => {
+      const id = randomUUID();
+      profiles.push(id);
+      const address = `google+${randomUUID()}@gmail.com`;
+      // Google gives the name: the callback creates the profile on the first sign-in.
+      await recordSignIn({ id, email: address, name: "Ñ Google" });
+      expect(await refused(id, address)).toEqual({
+        error: expect.objectContaining({
+          reason: "already_member",
+          memberName: "Ñ Google",
+        }),
+        sent: 0,
+        invitations: 0,
+      });
+    });
+
+    it("a profile that had no stored email before the fix, once they sign in", async () => {
+      const id = await person("Ñ Antes");
+      const address = `antes+${randomUUID()}@example.com`;
+      await recordSignIn({ id, email: address.toUpperCase() });
+      expect(await refused(id, address)).toEqual({
+        error: expect.objectContaining({
+          reason: "already_member",
+          memberName: "Ñ Antes",
+        }),
+        sent: 0,
+        invitations: 0,
+      });
+    });
   });
 
   it("sends at most INVITATION_EMAILS_PER_HOUR per shop, resends included", async () => {

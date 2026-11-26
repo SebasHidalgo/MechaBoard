@@ -8,6 +8,7 @@ import { requestOrigin } from "@/server/auth/rules";
 import { SHOP_COOKIE, requireShopSession } from "@/server/auth/session";
 import { ROLES, type Role } from "@/server/db/permissions";
 import {
+  InviteEmailError,
   changeRole,
   handOverShop,
   inviteMember,
@@ -31,6 +32,8 @@ export type ActionState = {
   linkRole?: Role;
   // The address an invitation email went to.
   sent?: string;
+  // Nothing went wrong, but nothing was done either: "Toño ya es parte del taller."
+  warning?: string;
   done?: number;
 };
 
@@ -93,6 +96,8 @@ export async function inviteAction(
       );
     } catch (e) {
       if (e instanceof EmailSendError) return { error: SEND_FAILED };
+      if (e instanceof InviteEmailError && e.reason === "already_member")
+        return { warning: describeError(e) };
       return { error: describeError(e) };
     }
     revalidatePath("/app/equipo");

@@ -15,6 +15,7 @@ import {
   ShopLimitError,
   createShopWithOwner,
   ensureProfile,
+  recordSignIn,
   newShopSchema,
   profileExists,
 } from "@/server/db/identity";
@@ -90,6 +91,7 @@ export async function verifyCode(
     };
   const user = await currentUser();
   if (!user) return { step: "email", error: SENT_ERROR };
+  await recordSignIn(user);
   redirect(await destinationAfterSignIn(user, String(form.get("next") ?? "")));
 }
 

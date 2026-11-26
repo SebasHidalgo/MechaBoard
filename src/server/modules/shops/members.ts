@@ -30,7 +30,11 @@ export class NotFoundError extends Error {
 // Why an email invitation was not created or sent.
 export class InviteEmailError extends Error {
   name = "InviteEmailError";
-  constructor(public reason: "already_member" | "pending" | "limit") {
+  constructor(
+    public reason: "already_member" | "pending" | "limit",
+    // Who already has that address in the shop, for "<Nombre> ya es parte del taller".
+    public memberName?: string,
+  ) {
     super(reason);
   }
 }
@@ -89,11 +93,13 @@ export function inviteMember(
         assertCan(me.role, { action: "invite", role: r });
         if (address) {
           await lockShop(db, ctx.shopId);
+          // Nothing is created or sent to someone already in the shop.
           const member = await db.membership.findFirst({
             where: { profile: { email: address } },
-            select: { id: true },
+            select: { profile: { select: { name: true } } },
           });
-          if (member) throw new InviteEmailError("already_member");
+          if (member)
+            throw new InviteEmailError("already_member", member.profile.name);
           const open = await db.invitation.findFirst({
             where: {
               email: address,

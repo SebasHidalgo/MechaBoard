@@ -233,6 +233,7 @@ export function InvitePanel({
   }, [state.sent, state.done]);
   useEffect(() => {
     if (state.error) toast.error(state.error);
+    if (state.warning) toast.warning(state.warning);
   }, [state]);
   const modes = [
     { value: "email", label: "Por correo", Icon: Mail },

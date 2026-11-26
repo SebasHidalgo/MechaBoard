@@ -57,11 +57,28 @@ export async function ensureProfile(
 ) {
   const clean = z.string().trim().min(1).max(120).parse(name);
   const form = roleFormSchema.parse(roleForm);
-  const address = email ? z.email().parse(normalizeEmail(email)) : null;
+  const address = email ? normalizeEmail(email) : null;
   await baseClient().$executeRaw`
     INSERT INTO profiles (id, name, role_form, email)
     VALUES (${profileId}::uuid, ${clean}, ${form}::"role_form", ${address})
     ON CONFLICT (id) DO NOTHING`;
+}
+
+// Every sign-in, with the code or with Google. Google gives the name, so its first sign-in creates
+// the profile; the code's first one leaves that to the name step. Either way the stored address
+// follows the account's verified one: an email invitation finds its members by it.
+export async function recordSignIn(user: {
+  id: string;
+  email?: string;
+  name?: string;
+}) {
+  if (user.name && !(await profileExists(user.id)))
+    await ensureProfile(user.id, user.name, null, user.email ?? null);
+  if (!user.email) return;
+  const address = normalizeEmail(user.email);
+  await baseClient().$executeRaw`
+    UPDATE profiles SET email = ${address}, updated_at = now()
+    WHERE id = ${user.id}::uuid AND email IS DISTINCT FROM ${address}`;
 }
 
 // Costa Rican phone: 8 digits, landline or mobile, stored as 0000-0000.

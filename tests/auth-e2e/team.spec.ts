@@ -8,7 +8,7 @@ import {
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { signIn, signUp } from "../support/auth";
 
 // The team: an owner invites by link, a second person accepts, roles change, people leave.
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
@@ -217,6 +217,48 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByText("Usted ya es parte de este taller."),
     ).toBeVisible();
+  });
+
+  test("inviting by email someone already in the shop sends nothing: an alert says who", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const invitations = async () =>
+      (
+        await db.query(
+          "SELECT count(*)::int AS n FROM invitations WHERE shop_id = $1 AND email = $2",
+          [shopId, otherEmail],
+        )
+      ).rows[0].n as number;
+    const emails = () =>
+      readFileSync(process.env.PILOT_FAKE_LOG!, "utf8")
+        .split("\n")
+        .filter((l) => l.includes(`"to":"${otherEmail}"`)).length;
+    const refused = async () => {
+      const [rows, sent] = [await invitations(), emails()];
+      await owner.goto("/app/equipo");
+      await owner.getByRole("radio", { name: "Por correo" }).click();
+      await owner
+        .getByLabel("Correo de la persona")
+        .fill(otherEmail.toUpperCase());
+      await owner.getByRole("button", { name: "Enviar invitación" }).click();
+      await expect(
+        owner.getByText("Toño Ibáñez ya es parte del taller."),
+      ).toBeVisible();
+      expect(await invitations()).toBe(rows);
+      expect(emails()).toBe(sent);
+    };
+    // He signed up with the code.
+    await refused();
+    await shot(owner, "ya-es-parte");
+    // A profile from before the fix has no address; his next sign-in stores it.
+    await db.query("UPDATE profiles SET email = NULL WHERE id = $1", [
+      await userId(otherEmail),
+    ]);
+    const again = await browser.newContext(test.info().project.use);
+    await signIn(await again.newPage(), otherEmail);
+    await again.close();
+    await refused();
   });
 
   test("the owner changes the new member's role, then removes them", async () => {

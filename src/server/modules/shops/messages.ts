@@ -23,7 +23,7 @@ export function describeError(e: unknown): string {
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":
-        return "Esa persona ya es parte del taller.";
+        return `${e.memberName ?? "Esa persona"} ya es parte del taller.`;
       case "pending":
         return "Esa dirección ya tiene una invitación pendiente; puede reenviarla desde la lista.";
       case "limit":

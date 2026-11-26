@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
-import { ensureProfile, profileExists } from "@/server/db/identity";
+import { recordSignIn } from "@/server/db/identity";
 
 // Google (OAuth, PKCE) lands here with a one-time code.
 export async function GET(request: NextRequest) {
@@ -17,9 +17,7 @@ export async function GET(request: NextRequest) {
   if (error) return fail;
   const user = await currentUser();
   if (!user) return fail;
-  // Google gives the name; the profile is created on the first sign-in.
-  if (user.name && !(await profileExists(user.id)))
-    await ensureProfile(user.id, user.name, null, user.email ?? null);
+  await recordSignIn(user);
   const path = await destinationAfterSignIn(
     user,
     url.searchParams.get("next") ?? undefined,
