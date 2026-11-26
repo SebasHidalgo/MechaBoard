@@ -86,7 +86,7 @@ function real(): PilotDeps {
       if (!key || !to) throw new Error("Resend is not configured");
       // No domain yet: onboarding@resend.dev only delivers to the account's own address.
       const { error } = await new Resend(key).emails.send({
-        from: `${brand.name} <${process.env.PILOT_EMAIL_FROM || "onboarding@resend.dev"}>`,
+        from: `${brand.name} <${process.env.APP_EMAIL_FROM || "onboarding@resend.dev"}>`,
         to,
         subject: `Nuevo taller piloto: ${r.taller}`,
         text: [

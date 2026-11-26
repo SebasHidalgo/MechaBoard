@@ -25,6 +25,7 @@ export const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
   Invitation: "shopId",
+  InvitationEmail: "shopId",
   MembershipEvent: "shopId",
 };
 
@@ -172,6 +173,7 @@ const SYSTEM_HIDDEN = [
   "shop",
   "membership",
   "invitation",
+  "invitationEmail",
   "membershipEvent",
   "$executeRaw",
   "$executeRawUnsafe",

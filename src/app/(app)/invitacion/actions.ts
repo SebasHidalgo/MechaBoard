@@ -18,7 +18,8 @@ export async function acceptAction(form: FormData) {
   if (!user) redirect(`/entrar?next=${encodeURIComponent(path)}`);
   let shopId: string;
   try {
-    shopId = (await acceptInvitation(user.id, token)).shopId;
+    shopId = (await acceptInvitation(user.id, token, user.email ?? null))
+      .shopId;
   } catch (e) {
     const why =
       e instanceof InvitationError

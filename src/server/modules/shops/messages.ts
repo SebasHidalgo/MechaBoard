@@ -1,7 +1,12 @@
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { ForbiddenError, TenantError } from "@/server/db";
 import { InvitationError, ShopLimitError } from "@/server/db/identity";
-import { LastOwnerError, NotFoundError } from "./members";
+import {
+  INVITATION_EMAILS_PER_HOUR,
+  InviteEmailError,
+  LastOwnerError,
+  NotFoundError,
+} from "./members";
 
 // What the person reads when the server or the database refuses a change. Never a raw error.
 export function describeError(e: unknown): string {
@@ -15,6 +20,15 @@ export function describeError(e: unknown): string {
   if (e instanceof TenantError)
     return "Su acceso al taller cambió. Vuelva a cargar la página.";
   if (e instanceof InvitationError) return describeInvitation(e.reason);
+  if (e instanceof InviteEmailError)
+    switch (e.reason) {
+      case "already_member":
+        return "Esa persona ya es parte del taller.";
+      case "pending":
+        return "Esa dirección ya tiene una invitación pendiente; puede reenviarla desde la lista.";
+      case "limit":
+        return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
+    }
   return "No pudimos guardar el cambio. Intente de nuevo.";
 }
 
@@ -30,5 +44,7 @@ export function describeInvitation(reason: InvitationError["reason"]) {
       return "Este enlace fue revocado por el taller.";
     case "already_member":
       return "Usted ya es parte de este taller.";
+    case "wrong_account":
+      return "Esta invitación es para otra dirección de correo. Entre con la cuenta que recibió el correo.";
   }
 }

@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 
 // The team: an owner invites by link, a second person accepts, roles change, people leave.
@@ -61,6 +62,20 @@ async function shot(page: Page, name: string) {
   });
 }
 
+// The last invitation email the server "sent" to an address (faked into PILOT_FAKE_LOG).
+function emailedLink(to: string) {
+  const lines = readFileSync(process.env.PILOT_FAKE_LOG!, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { event: string; to?: string; link?: string });
+  const hit = [...lines]
+    .reverse()
+    .find((l) => l.event === "invitation_emailed" && l.to === to);
+  if (!hit?.link)
+    throw new Error(`No invitation email to ${to} in the fake log`);
+  return hit.link;
+}
+
 // The members list, apart from the pending invitations and the history.
 const members = (p: Page) => p.getByRole("list", { name: "Personas" });
 
@@ -77,6 +92,7 @@ test.describe.serial("the team page", () => {
   let otherPage: Page;
   let shopId: string;
   let inviteUrl: string;
+  let emailUrl: string;
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     // Chromium needs the clipboard permissions; WebKit refuses them when the page is created.
@@ -122,7 +138,8 @@ test.describe.serial("the team page", () => {
     await expect(me).toContainText("Dueño");
     await expect(me.getByRole("button", { name: /Quitar/ })).toHaveCount(0);
 
-    // Invite: an owner may offer every role.
+    // Invite by link: an owner may offer every role.
+    await owner.getByRole("radio", { name: "Por enlace" }).click();
     const role = owner.getByLabel("Rol de la persona invitada");
     await expect(role.locator("option")).toHaveText([
       "Dueño",
@@ -152,14 +169,43 @@ test.describe.serial("the team page", () => {
     await expect(pending).toContainText("Mecánico");
     await expect(pending).toContainText("Begoña Núñez");
     await expect(
-      pending.getByRole("button", { name: "Revocar" }),
+      pending.getByRole("button", { name: "Revocar" }).first(),
     ).toBeVisible();
+
+    // Invite by email: the address, the role, and the email leaves (faked) with its own link.
+    await owner.getByRole("radio", { name: "Por correo" }).click();
+    await owner.getByLabel("Correo de la persona").fill(otherEmail);
+    await role.selectOption("mechanic");
+    await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    await expect(
+      owner.getByText(`Invitación enviada a ${otherEmail}.`),
+    ).toBeVisible();
+    await expect(pending).toContainText(otherEmail);
+    await expect(
+      pending.getByRole("button", { name: "Reenviar" }),
+    ).toBeVisible();
+    await shot(owner, "invitar-correo");
+    emailUrl = emailedLink(otherEmail);
+    expect(emailUrl).toMatch(/\/invitacion\/[A-Za-z0-9_-]{40,}$/);
+    // The same address twice is refused, with the reason.
+    await owner.getByLabel("Correo de la persona").fill(otherEmail);
+    await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    await expect(
+      owner.getByText(/ya tiene una invitación pendiente/),
+    ).toBeVisible();
+    // Bound to its address: the owner's account cannot take it.
+    await owner.goto(emailUrl);
+    await expect(
+      owner.getByText(/para otra dirección de correo/),
+    ).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Aceptar" })).toHaveCount(0);
+    await owner.goto("/app/equipo");
   });
 
   test("a second person accepts the link after signing in, and lands in the shop", async () => {
     test.setTimeout(120_000);
-    // Signed out: the link sends them to sign in and brings them back.
-    await otherPage.goto(inviteUrl);
+    // Signed out: the emailed link sends them to sign in and brings them back.
+    await otherPage.goto(emailUrl);
     await expect(otherPage).toHaveURL(/\/entrar\?next=%2Finvitacion%2F/);
     await signUp(otherPage, otherEmail, "Toño Ibáñez", otherPage.url());
     await expect(otherPage).toHaveURL(/\/invitacion\//);
@@ -180,7 +226,7 @@ test.describe.serial("the team page", () => {
       0,
     );
     // The link is used: opening it again says so.
-    await otherPage.goto(inviteUrl);
+    await otherPage.goto(emailUrl);
     await expect(otherPage.getByText(/ya fue usado/)).toBeVisible();
   });
 
@@ -213,7 +259,9 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
     await shot(owner, "toast-exito");
-    // A refused action gives the design system's error toast.
+    // A refused action gives the design system's error toast. The mode is chosen first: a
+    // re-render would put the controlled hidden field back.
+    await owner.getByRole("radio", { name: "Por enlace" }).click();
     await owner.evaluate(() => {
       const field = document.querySelector<HTMLInputElement>(
         'input[name="shopId"]',
@@ -266,13 +314,13 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByLabel("Rol de la persona invitada").locator("option"),
     ).toHaveText(["Recepción", "Mecánico"]);
-    const ownerRow = otherPage
+    const ownerRow = members(otherPage)
       .getByRole("listitem")
       .filter({ hasText: "Begoña Núñez" });
     await expect(ownerRow).toContainText("Dueño");
     await expect(ownerRow.getByRole("combobox")).toHaveCount(0);
     await expect(ownerRow.getByRole("button")).toHaveCount(0);
-    const self = otherPage
+    const self = members(otherPage)
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
     await expect(self.getByRole("combobox")).toHaveCount(0);
@@ -336,6 +384,7 @@ test.describe.serial("the team page", () => {
 
     // Revoked from the team page.
     await owner.goto("/app/equipo");
+    await owner.getByRole("radio", { name: "Por enlace" }).click();
     await owner
       .getByLabel("Rol de la persona invitada")
       .selectOption("reception");

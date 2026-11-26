@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { normalizeEmail } from "@/server/db/identity";
 import {
   ForbiddenError,
   assertCan,
@@ -26,6 +27,18 @@ export class LastOwnerError extends Error {
 export class NotFoundError extends Error {
   name = "NotFoundError";
 }
+// Why an email invitation was not created or sent.
+export class InviteEmailError extends Error {
+  name = "InviteEmailError";
+  constructor(public reason: "already_member" | "pending" | "limit") {
+    super(reason);
+  }
+}
+
+// Guillermo's default, changeable: invitation emails one shop may send in an hour.
+export const INVITATION_EMAILS_PER_HOUR = 20;
+const hourAgo = () => new Date(Date.now() - 3_600_000);
+const newToken = () => randomBytes(32).toString("base64url");
 
 const uuid = z.uuid();
 const role = z.enum(ROLES);
@@ -44,23 +57,102 @@ function translate(e: unknown): never {
 const guarded = <T>(p: Promise<T>) => p.catch(translate);
 
 // A single-use link, valid for 7 days. The token is returned once and only its hash is stored.
-export function inviteMember(ctx: ShopContext, newRole: Role) {
+// With an address, the invitation is bound to it, counts toward the shop's hourly email limit,
+// and is refused for someone already in the shop or already invited. The caller sends the email.
+export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
   const r = role.parse(newRole);
-  const token = randomBytes(32).toString("base64url");
+  const address =
+    email === undefined ? null : z.email().parse(normalizeEmail(email));
+  const token = newToken();
   return guarded(
     withShop(ctx, async (db, me) => {
       assertCan(me.role, { action: "invite", role: r });
+      if (address) {
+        const member = await db.membership.findFirst({
+          where: { profile: { email: address } },
+          select: { id: true },
+        });
+        if (member) throw new InviteEmailError("already_member");
+        const open = await db.invitation.findFirst({
+          where: {
+            email: address,
+            acceptedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (open) throw new InviteEmailError("pending");
+        await assertEmailQuota(db);
+      }
       const row = await db.invitation.create({
         data: {
           shopId: ctx.shopId,
           role: r,
+          email: address,
           tokenHash: hashToken(token),
           invitedBy: me.profileId,
           expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
         },
         select: { id: true, expiresAt: true },
       });
-      return { ...row, token };
+      if (address)
+        await db.invitationEmail.create({
+          data: { shopId: ctx.shopId, invitationId: row.id },
+        });
+      return { ...row, token, email: address };
+    }),
+  );
+}
+
+type Db = Parameters<Parameters<typeof withShop>[1]>[0];
+async function assertEmailQuota(db: Db) {
+  const sent = await db.invitationEmail.count({
+    where: { sentAt: { gt: hourAgo() } },
+  });
+  if (sent >= INVITATION_EMAILS_PER_HOUR) throw new InviteEmailError("limit");
+}
+
+// A fresh link for an open email invitation; the old one dies. Counts toward the hourly limit.
+export function resendInvitation(ctx: ShopContext, invitationId: string) {
+  const id = uuid.parse(invitationId);
+  const token = newToken();
+  return guarded(
+    withShop(ctx, async (db, me) => {
+      const inv = await db.invitation.findUnique({
+        where: { id },
+        select: {
+          role: true,
+          email: true,
+          acceptedAt: true,
+          revokedAt: true,
+          expiresAt: true,
+        },
+      });
+      if (
+        !inv ||
+        !inv.email ||
+        inv.acceptedAt ||
+        inv.revokedAt ||
+        inv.expiresAt <= new Date()
+      )
+        throw new NotFoundError("No such open email invitation in this shop");
+      assertCan(me.role, { action: "invite", role: inv.role });
+      await assertEmailQuota(db);
+      await db.invitation.update({
+        where: { id },
+        data: { tokenHash: hashToken(token) },
+      });
+      await db.invitationEmail.create({
+        data: { shopId: ctx.shopId, invitationId: id },
+      });
+      return {
+        id,
+        token,
+        email: inv.email,
+        role: inv.role,
+        expiresAt: inv.expiresAt,
+      };
     }),
   );
 }
@@ -265,7 +357,13 @@ export function listTeam(ctx: ShopContext) {
         expiresAt: { gt: new Date() },
       },
       orderBy: { createdAt: "desc" },
-      select: { id: true, role: true, invitedBy: true, expiresAt: true },
+      select: {
+        id: true,
+        role: true,
+        email: true,
+        invitedBy: true,
+        expiresAt: true,
+      },
     });
     const inviters = await db.profile.findMany({
       where: { id: { in: [...new Set(open.map((i) => i.invitedBy))] } },

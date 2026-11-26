@@ -33,7 +33,11 @@ function describeEvent(e: Event) {
     case "member.left":
       return `${subject} salió del taller (${from}).`;
     case "invitation.created":
-      return `${actor} invitó a alguien como ${to}.`;
+      return e.detail
+        ? `${actor} invitó por correo a ${e.detail} como ${to}.`
+        : `${actor} invitó con un enlace como ${to}.`;
+    case "invitation.emailed":
+      return `${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (${to}).`;
     case "invitation.accepted":
       return `${actor} aceptó una invitación como ${to}.`;
     case "invitation.revoked":

@@ -53,7 +53,7 @@ export const appSchema = z.object({
   DATABASE_URL: req(pgUrl),
   RESEND_API_KEY: opt(prefixed("re_", "a Resend API key")),
   LEAD_NOTIFY_EMAIL: opt(z.email({ error: "must be an email address" })),
-  PILOT_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
+  APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
   IP_HASH_SALT: opt(z.string().min(32, "must be at least 32 characters")),
   ENABLE_DEV_ROUTES: opt(flag),
   NEXT_PUBLIC_BRAKE_TEST: opt(flag),

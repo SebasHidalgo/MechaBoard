@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Link2, MessageCircle } from "lucide-react";
+import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   inviteAction,
   leaveAction,
   removeMemberAction,
+  resendAction,
   revokeAction,
   type ActionState,
 } from "./actions";
@@ -219,6 +220,7 @@ export function InvitePanel({
 }) {
   const [state, submit, pending] = useActionState(inviteAction, {});
   const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<"email" | "link">("email");
   // Controlled: React resets uncontrolled fields after the action, and the choice must stay.
   const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
   const issued = options.find((o) => o.value === state.linkRole)?.label ?? "";
@@ -227,16 +229,63 @@ export function InvitePanel({
     if (state.link) toast.success("Enlace de invitación creado.");
   }, [state.link]);
   useEffect(() => {
+    if (state.sent) toast.success(`Invitación enviada a ${state.sent}.`);
+  }, [state.sent, state.done]);
+  useEffect(() => {
     if (state.error) toast.error(state.error);
   }, [state]);
+  const modes = [
+    { value: "email", label: "Por correo", Icon: Mail },
+    { value: "link", label: "Por enlace", Icon: Link2 },
+  ] as const;
   return (
     <div className="grid gap-3">
+      <div
+        role="radiogroup"
+        aria-label="Cómo invitar"
+        className="grid grid-cols-2 gap-2"
+      >
+        {modes.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === m.value}
+            onClick={() => setMode(m.value)}
+            className={cn(
+              "flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong px-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+              mode === m.value
+                ? "bg-accent text-accent-ink"
+                : "bg-surface-raised",
+            )}
+          >
+            <m.Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
+            {m.label}
+          </button>
+        ))}
+      </div>
       <form
         action={submit}
         className="flex flex-wrap items-end gap-2"
         onSubmit={() => setCopied(false)}
       >
         <input type="hidden" name="shopId" value={shopId} />
+        <input type="hidden" name="mode" value={mode} />
+        {mode === "email" && (
+          <label className="grid w-full gap-1.5 text-app-label font-semibold">
+            Correo de la persona
+            <input
+              type="email"
+              name="email"
+              required
+              autoComplete="off"
+              inputMode="email"
+              disabled={pending}
+              placeholder="nombre@gmail.com"
+              className={cn(fieldClass, "min-h-tap font-normal")}
+            />
+          </label>
+        )}
         <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">
           Rol de la persona invitada
           <span className="relative block">
@@ -262,11 +311,21 @@ export function InvitePanel({
           aria-busy={pending || undefined}
           className="min-h-tap"
         >
-          <Link2 aria-hidden="true" strokeWidth={2.5} />
-          {pending ? "Creando…" : "Crear enlace"}
+          {mode === "email" ? (
+            <Mail aria-hidden="true" strokeWidth={2.5} />
+          ) : (
+            <Link2 aria-hidden="true" strokeWidth={2.5} />
+          )}
+          {mode === "email"
+            ? pending
+              ? "Enviando…"
+              : "Enviar invitación"
+            : pending
+              ? "Creando…"
+              : "Crear enlace"}
         </Button>
       </form>
-      {state.link && (
+      {state.link && mode === "link" && (
         <div
           role="status"
           className="grid gap-3 rounded-control border-3 border-border-strong bg-accent p-3"
@@ -340,14 +399,17 @@ export function InvitationRow({
   invitationId,
   roleLabel,
   detail,
+  email,
   canRevoke,
 }: {
   invitationId: string;
   roleLabel: string;
   detail: string;
+  email: string | null;
   canRevoke: boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  const [resending, setResending] = useState(false);
   const [gone, setGone] = useState(false);
   const collapsed = gone;
   return (
@@ -360,22 +422,55 @@ export function InvitationRow({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden">
-        <div>
-          <p className="font-bold">{roleLabel}</p>
+        <div className="min-w-0">
+          <p className="font-bold">
+            {roleLabel}
+            {email && (
+              <span className="font-normal text-ink-muted"> · {email}</span>
+            )}
+          </p>
           <p className="text-app-label text-ink-muted">{detail}</p>
         </div>
         {canRevoke && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-            className="border-danger text-danger hover:bg-surface-raised"
-          >
-            Revocar
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {email && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={(e) => (e.currentTarget.focus(), setResending(true))}
+              >
+                Reenviar
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
+              className="border-danger text-danger hover:bg-surface-raised"
+            >
+              Revocar
+            </Button>
+          </div>
         )}
       </div>
+      {email && (
+        <ConfirmDialog
+          open={resending}
+          onOpenChange={setResending}
+          title={`¿Reenviar la invitación a ${email}?`}
+          description="Le llega un correo nuevo con un enlace nuevo; el anterior deja de servir."
+          confirmLabel="Sí, reenviar"
+          action={async (form) => {
+            const r = await resendAction({}, form);
+            setResending(false);
+            if (r.error) return void toast.error(r.error);
+            toast.success(`Invitación reenviada a ${email}.`);
+          }}
+          hidden={{ invitationId }}
+        />
+      )}
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}

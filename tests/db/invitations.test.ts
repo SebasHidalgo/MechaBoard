@@ -12,11 +12,13 @@ import {
   invitationByToken,
 } from "@/server/db/identity";
 import {
+  INVITATION_EMAILS_PER_HOUR,
   changeRole,
   inviteMember,
   leaveShop,
   listMembershipEvents,
   removeMember,
+  resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
 
@@ -31,10 +33,10 @@ afterAll(async () => {
   await owner.end();
 });
 
-async function person(name: string) {
+async function person(name: string, email?: string) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name);
+  await ensureProfile(id, name, null, email ?? null);
   return id;
 }
 
@@ -118,6 +120,7 @@ describe("an invitation link", () => {
       shopId: s.id,
       shopName: "Taller Ñ Invitaciones",
       role: "mechanic",
+      email: null,
     });
     const joiner = await person("Ñ mecánico nuevo");
     expect(await acceptInvitation(joiner, token)).toEqual({
@@ -408,3 +411,101 @@ const membershipId = async (shopId: string, profileId: string) =>
       [shopId, profileId],
     )
   ).rows[0].id as string;
+
+describe("an invitation by email", () => {
+  it("is bound to its address: that account accepts, any other is refused, a link stays open to all", async () => {
+    const s = await shop();
+    const { token, email } = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      "  Tono@Example.com ",
+    );
+    expect(email).toBe("tono@example.com");
+    const other = await person("Ñ otra cuenta");
+    await expect(
+      acceptInvitation(other, token, "otra@example.com"),
+    ).rejects.toMatchObject({ reason: "wrong_account" });
+    await expect(acceptInvitation(other, token, null)).rejects.toMatchObject({
+      reason: "wrong_account",
+    });
+    const right = await person("Ñ cuenta correcta");
+    await acceptInvitation(right, token, "TONO@example.com");
+    expect(await membership(s.id, right)).toBe("mechanic");
+    const { token: link } = await inviteMember(s.asOwner, "mechanic");
+    const anyone = await person("Ñ con enlace");
+    await acceptInvitation(anyone, link, "cualquiera@example.com");
+    expect(await membership(s.id, anyone)).toBe("mechanic");
+  });
+
+  it("refuses an address that is already in the shop, or already invited", async () => {
+    const s = await shop();
+    const memberEmail = `miembro+${randomUUID()}@example.com`;
+    const memberId = await person("Ñ ya miembro", memberEmail);
+    await owner.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+      [s.id, memberId],
+    );
+    await expect(
+      inviteMember(s.asOwner, "mechanic", memberEmail.toUpperCase()),
+    ).rejects.toMatchObject({ reason: "already_member" });
+    const pending = `pendiente+${randomUUID()}@example.com`;
+    await inviteMember(s.asOwner, "mechanic", pending);
+    await expect(
+      inviteMember(s.asAdmin, "mechanic", pending),
+    ).rejects.toMatchObject({ reason: "pending" });
+  });
+
+  it("sends at most INVITATION_EMAILS_PER_HOUR per shop, resends included", async () => {
+    const s = await shop();
+    const first = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      `uno+${randomUUID()}@example.com`,
+    );
+    for (let n = 1; n < INVITATION_EMAILS_PER_HOUR - 1; n++)
+      await inviteMember(
+        s.asOwner,
+        "mechanic",
+        `n${n}+${randomUUID()}@example.com`,
+      );
+    // One send left: a resend takes it, and the next invitation is refused.
+    const again = await resendInvitation(s.asOwner, first.id);
+    expect(again.token).not.toBe(first.token);
+    await expect(
+      inviteMember(s.asOwner, "mechanic", `tarde+${randomUUID()}@example.com`),
+    ).rejects.toMatchObject({ reason: "limit" });
+    await expect(resendInvitation(s.asOwner, first.id)).rejects.toMatchObject({
+      reason: "limit",
+    });
+    // The old link died with the resend; the new one works.
+    await expect(
+      acceptInvitation(await person("Ñ viejo"), first.token, first.email),
+    ).rejects.toMatchObject({ reason: "not_found" });
+  });
+
+  it("leaves the address masked in the trail, for the invitation and each send", async () => {
+    const s = await shop();
+    const { id } = await inviteMember(
+      s.asOwner,
+      "reception",
+      "marta@gmail.com",
+    );
+    await resendInvitation(s.asOwner, id);
+    const rows = (
+      await owner.query(
+        "SELECT action, detail FROM membership_events WHERE shop_id = $1 AND action IN ('invitation.created', 'invitation.emailed') ORDER BY seq",
+        [s.id],
+      )
+    ).rows;
+    expect(rows.map((e) => [e.action, e.detail])).toEqual([
+      ["invitation.created", "m•••@gmail.com"],
+      ["invitation.emailed", "m•••@gmail.com"],
+      ["invitation.emailed", "m•••@gmail.com"],
+    ]);
+    const stored = await owner.query(
+      "SELECT email FROM invitations WHERE id = $1",
+      [id],
+    );
+    expect(stored.rows[0].email).toBe("marta@gmail.com");
+  });
+});

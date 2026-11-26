@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   if (!user) return fail;
   // Google gives the name; the profile is created on the first sign-in.
   if (user.name && !(await profileExists(user.id)))
-    await ensureProfile(user.id, user.name);
+    await ensureProfile(user.id, user.name, null, user.email ?? null);
   const path = await destinationAfterSignIn(
     user,
     url.searchParams.get("next") ?? undefined,

@@ -46,6 +46,7 @@ model Shop {
   memberships Membership[]
   invitations Invitation[]
   events      MembershipEvent[]
+  emails      InvitationEmail[]
 
   @@map("shops")
 }
@@ -64,6 +65,8 @@ model Profile {
   name        String
   phone       String?
   roleForm    RoleForm?    @map("role_form")
+  // The address the person signed up with, lower case: how an email invitation finds its member.
+  email       String?
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships Membership[]
@@ -89,21 +92,37 @@ model Membership {
 
 // A single-use link to join a shop (shared by WhatsApp), valid for 7 days. Only the token's hash is stored.
 model Invitation {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId     String    @map("shop_id") @db.Uuid
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId     String            @map("shop_id") @db.Uuid
   role       Role
-  tokenHash  String    @unique @map("token_hash")
-  invitedBy  String    @map("invited_by") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
-  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
-  acceptedBy String?   @map("accepted_by") @db.Uuid
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedBy  String?   @map("revoked_by") @db.Uuid
-  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  // Set for an invitation sent by email: only that address may accept it.
+  email      String?
+  tokenHash  String            @unique @map("token_hash")
+  invitedBy  String            @map("invited_by") @db.Uuid
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(6)
+  acceptedAt DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  acceptedBy String?           @map("accepted_by") @db.Uuid
+  revokedAt  DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  revokedBy  String?           @map("revoked_by") @db.Uuid
+  shop       Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  emails     InvitationEmail[]
 
   @@index([shopId])
   @@map("invitations")
+}
+
+// One row per invitation email sent: the limit per shop and hour counts them.
+model InvitationEmail {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId       String     @map("shop_id") @db.Uuid
+  invitationId String     @map("invitation_id") @db.Uuid
+  sentAt       DateTime   @default(now()) @map("sent_at") @db.Timestamptz(6)
+  shop         Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, sentAt])
+  @@map("invitation_emails")
 }
 
 // The audit trail of memberships and invitations: written only by the database's triggers, read
@@ -118,6 +137,8 @@ model MembershipEvent {
   action    String
   fromRole  Role?    @map("from_role")
   toRole    Role?    @map("to_role")
+  // A masked address (m•••@gmail.com) on invitation records; never the address in full.
+  detail    String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
 

@@ -89,6 +89,7 @@ CREATE POLICY profiles_self_update ON public.profiles
 
 -- 6. Invitations and the audit trail. app_user never writes the trail: only the triggers below do.
 GRANT SELECT, INSERT, UPDATE ON public.invitations TO app_user;
+GRANT SELECT, INSERT ON public.invitation_emails TO app_user;
 GRANT SELECT ON public.membership_events TO app_user;
 
 DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
@@ -96,6 +97,17 @@ CREATE POLICY invitations_tenant ON public.invitations
   FOR ALL TO app_user
   USING (shop_id = (SELECT app.shop_id()))
   WITH CHECK (shop_id = (SELECT app.shop_id()));
+DROP POLICY IF EXISTS invitation_emails_tenant ON public.invitation_emails;
+CREATE POLICY invitation_emails_tenant ON public.invitation_emails
+  FOR ALL TO app_user
+  USING (shop_id = (SELECT app.shop_id()))
+  WITH CHECK (shop_id = (SELECT app.shop_id()));
+
+-- An address as the trail shows it: first letter, dots, domain. Never the address in full.
+CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
+  LANGUAGE sql IMMUTABLE
+  AS $$ SELECT CASE WHEN address IS NULL THEN NULL
+                    ELSE regexp_replace(lower(address), '^(.)[^@]*(@.*)$', '\1•••\2') END $$;
 
 -- 7. The membership rules the database holds on its own (docs/tenancy.md, "Roles"), whatever the
 -- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
@@ -207,8 +219,13 @@ CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
 DECLARE
   acting public.role;
 BEGIN
+  -- The token may change only as a resend: an open email invitation getting a fresh link.
   IF TG_OP = 'UPDATE' AND (
-       NEW.shop_id <> OLD.shop_id OR NEW.role <> OLD.role OR NEW.token_hash <> OLD.token_hash
+       NEW.shop_id <> OLD.shop_id OR NEW.role <> OLD.role
+       OR NEW.email IS DISTINCT FROM OLD.email
+       OR (NEW.token_hash <> OLD.token_hash
+           AND NOT (OLD.email IS NOT NULL AND OLD.accepted_at IS NULL AND OLD.revoked_at IS NULL
+                    AND NEW.revoked_at IS NULL AND NEW.accepted_at IS NULL))
        OR NEW.invited_by <> OLD.invited_by OR NEW.expires_at <> OLD.expires_at
        OR NEW.created_at <> OLD.created_at
        OR (OLD.accepted_at IS NOT NULL
@@ -229,9 +246,15 @@ BEGIN
          OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
       END IF;
-    ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at OR NEW.revoked_at IS NULL
-          OR NEW.revoked_by IS DISTINCT FROM app.profile_id()
-          OR acting IS NULL OR NOT app.manages(acting, OLD.role) THEN
+    -- A member may revoke, in their own name, or resend (a fresh token); nothing else.
+    ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
+          OR acting IS NULL OR NOT app.manages(acting, OLD.role)
+          OR NOT (
+            (NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL
+             AND NEW.revoked_by IS NOT DISTINCT FROM app.profile_id()
+             AND NEW.token_hash = OLD.token_hash)
+            OR (NEW.token_hash <> OLD.token_hash AND NEW.revoked_at IS NULL)
+          ) THEN
       RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
     END IF;
   END IF;
@@ -244,8 +267,9 @@ CREATE OR REPLACE FUNCTION app.invitations_log() RETURNS trigger
   AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    INSERT INTO public.membership_events (shop_id, actor_id, action, to_role)
-    VALUES (NEW.shop_id, COALESCE(app.profile_id(), NEW.invited_by), 'invitation.created', NEW.role);
+    INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
+    VALUES (NEW.shop_id, COALESCE(app.profile_id(), NEW.invited_by), 'invitation.created', NEW.role,
+            app.mask_email(NEW.email));
   ELSIF NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL THEN
     INSERT INTO public.membership_events (shop_id, actor_id, subject_id, action, to_role)
     VALUES (NEW.shop_id, NEW.accepted_by, NEW.accepted_by, 'invitation.accepted', NEW.role);
@@ -253,6 +277,17 @@ BEGIN
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role)
     VALUES (NEW.shop_id, COALESCE(app.profile_id(), NEW.revoked_by), 'invitation.revoked', NEW.role);
   END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
+  SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
+  FROM public.invitations i WHERE i.id = NEW.invitation_id;
   RETURN NULL;
 END
 $$;
@@ -266,6 +301,8 @@ CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.inv
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
+CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 
 -- Only owners read the trail; the policy asks the database for the acting member's role.
 DROP POLICY IF EXISTS membership_events_owner ON public.membership_events;
@@ -277,4 +314,4 @@ CREATE POLICY membership_events_owner ON public.membership_events
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.max_owned_shops(),
   app.rank(public.role), app.manages(public.role, public.role), app.actor_role(),
-  app.assert_owner_limit(uuid) TO app_user;
+  app.assert_owner_limit(uuid), app.mask_email(text) TO app_user;

@@ -126,7 +126,12 @@ export async function saveName(form: FormData) {
   const chosen = z
     .enum(["masculine", "feminine"])
     .safeParse(String(form.get("roleForm") ?? ""));
-  await ensureProfile(user.id, name.data, chosen.success ? chosen.data : null);
+  await ensureProfile(
+    user.id,
+    name.data,
+    chosen.success ? chosen.data : null,
+    user.email ?? null,
+  );
   redirect(await destinationAfterSignIn(user, next));
 }
 

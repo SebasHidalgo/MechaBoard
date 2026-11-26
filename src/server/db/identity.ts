@@ -47,15 +47,20 @@ export async function profileOf(profileId: string): Promise<OwnProfile | null> {
 const roleFormSchema = z.enum(["masculine", "feminine"]).nullable();
 
 // Creates the profile on first sign-in; never overwrites what the person already has.
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
 export async function ensureProfile(
   profileId: string,
   name: string,
   roleForm: RoleForm | null = null,
+  email: string | null = null,
 ) {
   const clean = z.string().trim().min(1).max(120).parse(name);
   const form = roleFormSchema.parse(roleForm);
+  const address = email ? z.email().parse(normalizeEmail(email)) : null;
   await baseClient().$executeRaw`
-    INSERT INTO profiles (id, name, role_form) VALUES (${profileId}::uuid, ${clean}, ${form}::"role_form")
+    INSERT INTO profiles (id, name, role_form, email)
+    VALUES (${profileId}::uuid, ${clean}, ${form}::"role_form", ${address})
     ON CONFLICT (id) DO NOTHING`;
 }
 
@@ -140,6 +145,7 @@ export const INVITATION_PROBLEMS = [
   "used",
   "revoked",
   "already_member",
+  "wrong_account",
 ] as const;
 type InvitationProblem = (typeof INVITATION_PROBLEMS)[number];
 export class InvitationError extends Error {
@@ -154,6 +160,7 @@ type InvitationRow = {
   shopId: string;
   shopName: string;
   role: Role;
+  email: string | null;
   expiresAt: Date;
   acceptedAt: Date | null;
   revokedAt: Date | null;
@@ -172,26 +179,46 @@ function usable(rows: InvitationRow[]) {
 export async function invitationByToken(token: string) {
   const i = usable(
     await baseClient().$queryRaw<InvitationRow[]>`
-      SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role,
+      SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role, i.email,
              i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
       FROM invitations i JOIN shops s ON s.id = i.shop_id
       WHERE i.token_hash = ${hashToken(token)}`,
   );
-  return { shopId: i.shopId, shopName: i.shopName, role: i.role };
+  return {
+    shopId: i.shopId,
+    shopName: i.shopName,
+    role: i.role,
+    email: i.email,
+  };
+}
+
+// An email invitation belongs to its address: only an account signed in with it may accept.
+export function boundTo(
+  invitationEmail: string | null,
+  accountEmail: string | null | undefined,
+) {
+  if (!invitationEmail) return true;
+  return !!accountEmail && normalizeEmail(accountEmail) === invitationEmail;
 }
 
 // The membership in one transaction with the invitation's use. The invitation row is locked, so a
 // link used twice at once is used once; the trigger holds the owned-shop limit and writes the trail.
-export async function acceptInvitation(profileId: string, token: string) {
+export async function acceptInvitation(
+  profileId: string,
+  token: string,
+  accountEmail: string | null = null,
+) {
   return baseClient()
     .$transaction(async (tx) => {
       const i = usable(
         await tx.$queryRaw<InvitationRow[]>`
-          SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role,
+          SELECT i.id, i.shop_id AS "shopId", s.name AS "shopName", i.role::text AS role, i.email,
                  i.expires_at AS "expiresAt", i.accepted_at AS "acceptedAt", i.revoked_at AS "revokedAt"
           FROM invitations i JOIN shops s ON s.id = i.shop_id
           WHERE i.token_hash = ${hashToken(token)} FOR UPDATE OF i`,
       );
+      if (!boundTo(i.email, accountEmail))
+        throw new InvitationError("wrong_account");
       const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
         SELECT count(*)::int AS n FROM memberships
         WHERE shop_id = ${i.shopId}::uuid AND profile_id = ${profileId}::uuid`;

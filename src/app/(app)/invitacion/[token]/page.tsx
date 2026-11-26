@@ -9,6 +9,7 @@ import { currentUser } from "@/server/auth/session";
 import {
   INVITATION_PROBLEMS,
   InvitationError,
+  boundTo,
   invitationByToken,
   profileOf,
 } from "@/server/db/identity";
@@ -50,6 +51,8 @@ export default async function Page({
   let offer: { shopName: string; role: string } | null = null;
   try {
     const i = await invitationByToken(token);
+    if (!boundTo(i.email, user.email))
+      problem = describeInvitation("wrong_account");
     offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
   } catch (e) {
     if (!(e instanceof InvitationError)) throw e;

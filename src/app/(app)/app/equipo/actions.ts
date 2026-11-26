@@ -13,8 +13,11 @@ import {
   inviteMember,
   leaveShop,
   removeMember,
+  resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
+import { EmailSendError, sendInvitationEmail } from "@/server/email/invitation";
+import { roleLabel } from "@/server/auth/rules";
 import { describeError } from "@/server/modules/shops/messages";
 import { membershipsOf } from "@/server/db/identity";
 
@@ -26,6 +29,8 @@ export type ActionState = {
   link?: string;
   // The role the link grants, as issued: the share message describes this, not the selector.
   linkRole?: Role;
+  // The address an invitation email went to.
+  sent?: string;
   done?: number;
 };
 
@@ -47,11 +52,14 @@ async function attempt(
   return { done: (prev.done ?? 0) + 1 };
 }
 
+const SEND_FAILED =
+  "La invitación quedó creada, pero el correo no salió. Puede reenviarla desde la lista.";
+
 export async function inviteAction(
-  _prev: ActionState,
+  prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const { ctx } = await requireShopSession();
+  const { ctx, person, active } = await requireShopSession();
   // A page left open while another tab switched shops must not invite into the new one.
   if (field(form, "shopId") !== ctx.shopId)
     return {
@@ -59,10 +67,40 @@ export async function inviteAction(
     };
   const parsed = role.safeParse(field(form, "role"));
   if (!parsed.success) return { error: "Elija un rol." };
+  const origin = requestOrigin(await headers());
+  if (!origin) return { error: describeError(null) };
+  if (field(form, "mode") === "email") {
+    const email = z
+      .email()
+      .safeParse(field(form, "email").trim().toLowerCase());
+    if (!email.success)
+      return {
+        error: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
+      };
+    let created: Awaited<ReturnType<typeof inviteMember>>;
+    try {
+      created = await inviteMember(ctx, parsed.data, email.data);
+    } catch (e) {
+      return { error: describeError(e) };
+    }
+    revalidatePath("/app/equipo");
+    try {
+      await sendInvitationEmail({
+        to: email.data,
+        shopName: active.shopName,
+        roleLabel: roleLabel(parsed.data),
+        inviterName: person.name,
+        link: `${origin.origin}/invitacion/${created.token}`,
+        expiresAt: created.expiresAt,
+      });
+    } catch (e) {
+      if (e instanceof EmailSendError) return { error: SEND_FAILED };
+      throw e;
+    }
+    return { sent: email.data, done: (prev.done ?? 0) + 1 };
+  }
   try {
     const { token } = await inviteMember(ctx, parsed.data);
-    const origin = requestOrigin(await headers());
-    if (!origin) return { error: describeError(null) };
     revalidatePath("/app/equipo");
     return {
       link: `${origin.origin}/invitacion/${token}`,
@@ -71,6 +109,37 @@ export async function inviteAction(
   } catch (e) {
     return { error: describeError(e) };
   }
+}
+
+// A fresh link by email for a pending email invitation; the old link stops working.
+export async function resendAction(
+  prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const { ctx, person, active } = await requireShopSession();
+  const origin = requestOrigin(await headers());
+  if (!origin) return { error: describeError(null) };
+  let fresh: Awaited<ReturnType<typeof resendInvitation>>;
+  try {
+    fresh = await resendInvitation(ctx, id.parse(field(form, "invitationId")));
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  revalidatePath("/app/equipo");
+  try {
+    await sendInvitationEmail({
+      to: fresh.email,
+      shopName: active.shopName,
+      roleLabel: roleLabel(fresh.role),
+      inviterName: person.name,
+      link: `${origin.origin}/invitacion/${fresh.token}`,
+      expiresAt: fresh.expiresAt,
+    });
+  } catch (e) {
+    if (e instanceof EmailSendError) return { error: SEND_FAILED };
+    throw e;
+  }
+  return { sent: fresh.email, done: (prev.done ?? 0) + 1 };
 }
 
 export async function revokeAction(prev: ActionState, form: FormData) {

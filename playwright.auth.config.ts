@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { parseEnv, testSchema } from "./src/lib/env.mjs";
 import { stackEnv } from "./tools/auth/stack-env.mjs";
@@ -15,6 +17,11 @@ const stack = stackEnv();
 process.env.MAILPIT_URL = stack.MAILPIT_URL;
 // The specs reach the stack's database directly to arrange sample shops.
 process.env.DATABASE_URL = stack.DATABASE_URL;
+// Invitation emails are faked at the server boundary and logged here for the specs to read.
+process.env.PILOT_FAKE_LOG ??= join(
+  tmpdir(),
+  `llave-auth-fake-${Date.now()}.jsonl`,
+);
 const phone = { width: 390, height: 844 };
 
 export default defineConfig({
@@ -52,6 +59,8 @@ export default defineConfig({
     env: {
       // Its own build folder: the build pnpm start serves is never replaced.
       NEXT_DIST_DIR: ".next-auth-e2e",
+      PILOT_FAKE: "1",
+      PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
       NEXT_PUBLIC_SUPABASE_URL: stack.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,

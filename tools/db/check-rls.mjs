@@ -67,6 +67,7 @@ const REQUIRED_TRIGGERS = [
   "memberships.memberships_log",
   "invitations.invitations_guard",
   "invitations.invitations_log",
+  "invitation_emails.invitation_emails_log",
 ];
 const triggers = (
   await client.query(`

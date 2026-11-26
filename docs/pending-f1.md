@@ -22,3 +22,7 @@ CodeRabbit kept four threads open on PR #2; the fixes landed in PR #3 and the re
 - **`lockdown.sql` global `PUBLIC` function default.** Fixed in PR #3 (`0a29d23`); the thread stayed open only because PR #2 was already merged. Nothing left.
 - **Brake-capture frame tolerance.** `tools/brake-capture/story.mjs` accepts `--story-p` within 0.00006 of the applied progress; a regression test that the capture never repeats a frame is pending. Phase: the next landing capture work (F0 polish, when the hero loop is re-rendered).
 - **3D story verdict gate.** On a first visit the live 3D can start before the deferred GPU probe stores its verdict; a gate that keeps 3D off until a verdict exists, with a test for a weak renderer, is pending. Phase: the next landing work (F0 polish).
+
+## `/privacidad` covers only the pilot form
+
+The privacy page describes the pilot form's data. Before production it must also cover the app's users (name, phone, email, role, the shops they belong to, the audit trail of who changed what) and the people invited by email (their address, kept with the invitation and masked in the trail), with the same rights and the same contact. Phase: before the first production deploy (F6), with Guillermo's review of the text.

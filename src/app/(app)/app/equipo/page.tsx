@@ -126,8 +126,9 @@ export default async function Page() {
             Invitar a alguien
           </h2>
           <p className="text-app-label text-ink-muted">
-            El enlace se comparte por WhatsApp o se copia. Quien lo abra entra
-            al taller con el rol que usted elija.
+            Por correo, la invitación llega a esa persona y solo esa cuenta
+            puede aceptarla. Por enlace, usted lo comparte por WhatsApp o lo
+            copia, y quien lo abra entra con el rol que elija.
           </p>
           <InvitePanel
             options={inviteOptions}
@@ -153,7 +154,8 @@ export default async function Page() {
                 key={i.id}
                 invitationId={i.id}
                 roleLabel={label(i.role)}
-                detail={`Invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
+                email={i.email}
+                detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
                 canRevoke={can(me.role, {
                   action: "revokeInvitation",
                   role: i.role,

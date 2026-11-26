@@ -33,7 +33,7 @@ Later, with a domain:
 
 1. **Domains → Add Domain**: a subdomain such as `mail.<domain>`, region North Virginia (us-east-1) unless there is a reason to change it.
 2. Publish the records Resend lists at the DNS provider: the SPF TXT and the MX on the bounce subdomain (`send.…`), the DKIM TXT (`resend._domainkey.…`), and a DMARC TXT at `_dmarc.<domain>` (start with `v=DMARC1; p=none;`). Then **Verify**.
-3. Switch the senders: `smtp.sender_email` in `supabase/auth/config.json` (then §6), and `PILOT_EMAIL_FROM` on Vercel (an address on the domain; then redeploy). Then `LEAD_NOTIFY_EMAIL` may be any address.
+3. Switch the senders: `smtp.sender_email` in `supabase/auth/config.json` (then §6), and `APP_EMAIL_FROM` on Vercel (an address on the domain, used by every email the app sends; then redeploy). Then `LEAD_NOTIFY_EMAIL` may be any address.
 
 ## 3. Google sign-in (Google Cloud)
 
@@ -111,7 +111,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `LEAD_NOTIFY_EMAIL`                    | §2.3                                                    |
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
 
-   Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
+   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
    A build without the six fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
