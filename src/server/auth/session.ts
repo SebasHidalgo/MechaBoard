@@ -2,13 +2,10 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { ShopContext } from "@/server/db";
-import {
-  membershipsOf,
-  profileExists,
-  profileName,
-} from "@/server/db/identity";
+import { membershipsOf, profileExists, profileOf } from "@/server/db/identity";
 import {
   type MembershipSummary,
+  type RoleForm,
   chooseActiveShop,
   requestOrigin,
   safeNext,
@@ -44,18 +41,20 @@ export async function currentUser(): Promise<SessionUser | null> {
   return { id: c.sub, email: c.email as string | undefined, name };
 }
 
-// After any sign-in: the name step if there is no profile yet, then a shop or the next path.
+// After any sign-in: the name step if there is no profile yet, then the next path, or the first
+// shop's creation when the person has none. An invitation link wins over that: it is their shop.
 export async function destinationAfterSignIn(user: SessionUser, next?: string) {
   const target = safeNext(next);
   if (!(await profileExists(user.id)))
     return `/entrar/nombre?next=${encodeURIComponent(target)}`;
+  if (target.startsWith("/invitacion/")) return target;
   const memberships = await membershipsOf(user.id);
   return memberships.length ? target : "/crear-taller";
 }
 
 type ShopSession = {
   ctx: ShopContext;
-  person: { name: string; email?: string };
+  person: { name: string; email?: string; roleForm: RoleForm | null };
   active: MembershipSummary;
   memberships: MembershipSummary[];
 };
@@ -69,8 +68,8 @@ export const requireShopSession = cache(async (): Promise<ShopSession> => {
   };
   const user = await currentUser();
   if (!user) return missing("signed_out", "/entrar?next=/app");
-  const name = await profileName(user.id);
-  if (name === null) return missing("no_profile", "/entrar/nombre?next=/app");
+  const profile = await profileOf(user.id);
+  if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
   const memberships = await membershipsOf(user.id);
   const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
   const active = chooseActiveShop(memberships, remembered);
@@ -88,7 +87,11 @@ export const requireShopSession = cache(async (): Promise<ShopSession> => {
   });
   return {
     ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
-    person: { name, email: user.email },
+    person: {
+      name: profile.name,
+      email: user.email,
+      roleForm: profile.roleForm,
+    },
     active,
     memberships,
   };

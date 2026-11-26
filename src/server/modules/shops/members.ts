@@ -23,7 +23,7 @@ import { ROLES } from "@/server/db/permissions";
 export class LastOwnerError extends Error {
   name = "LastOwnerError";
 }
-class NotFoundError extends Error {
+export class NotFoundError extends Error {
   name = "NotFoundError";
 }
 
@@ -192,5 +192,49 @@ export function listMembershipEvents(ctx: ShopContext, take = 200) {
       actorName: name(e.actorId),
       subjectName: name(e.subjectId),
     }));
+  });
+}
+
+// Everything the team page shows: members with their names, open invitations with who invited.
+export function listTeam(ctx: ShopContext) {
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "viewTeam" });
+    const members = await db.membership.findMany({
+      orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        profileId: true,
+        role: true,
+        profile: { select: { name: true, roleForm: true } },
+      },
+    });
+    const open = await db.invitation.findMany({
+      where: {
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, role: true, invitedBy: true, expiresAt: true },
+    });
+    const inviters = await db.profile.findMany({
+      where: { id: { in: [...new Set(open.map((i) => i.invitedBy))] } },
+      select: { id: true, name: true },
+    });
+    return {
+      me,
+      members: members.map((m) => ({
+        id: m.id,
+        profileId: m.profileId,
+        role: m.role,
+        name: m.profile.name,
+        roleForm: m.profile.roleForm,
+      })),
+      invitations: open.map((i) => ({
+        ...i,
+        invitedByName: inviters.find((p) => p.id === i.invitedBy)?.name ?? null,
+      })),
+      owners: members.filter((m) => m.role === "owner").length,
+    };
   });
 }

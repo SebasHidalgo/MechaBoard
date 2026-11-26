@@ -123,7 +123,10 @@ export async function saveName(form: FormData) {
     redirect(
       `/entrar/nombre?error=1&next=${encodeURIComponent(safeNext(next))}`,
     );
-  await ensureProfile(user.id, name.data);
+  const chosen = z
+    .enum(["masculine", "feminine"])
+    .safeParse(String(form.get("roleForm") ?? ""));
+  await ensureProfile(user.id, name.data, chosen.success ? chosen.data : null);
   redirect(await destinationAfterSignIn(user, next));
 }
 

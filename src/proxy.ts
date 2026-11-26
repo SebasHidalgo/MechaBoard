@@ -4,7 +4,8 @@ import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
-const PROTECTED = /^\/(app|crear-taller|elegir-taller|entrar\/nombre)(\/|$)/;
+const PROTECTED =
+  /^\/(app|crear-taller|elegir-taller|invitacion|entrar\/nombre)(\/|$)/;
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -68,5 +69,6 @@ export const config = {
     "/auth/:path*",
     "/crear-taller",
     "/elegir-taller",
+    "/invitacion/:path*",
   ],
 };

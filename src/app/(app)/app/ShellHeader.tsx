@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, LogOut, Plus } from "lucide-react";
+import { Check, ChevronDown, LogOut, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 import { brand } from "@/lib/brand";
@@ -159,6 +159,14 @@ function PersonMenu({
             </p>
           </div>
           <div className="pt-2">
+            <Link href="/app/perfil" className={row}>
+              <UserRound
+                aria-hidden="true"
+                strokeWidth={2.5}
+                className="size-5"
+              />
+              Mi perfil
+            </Link>
             {canCreate && (
               <Link href="/crear-taller" className={row}>
                 <Plus aria-hidden="true" strokeWidth={2.5} className="size-5" />

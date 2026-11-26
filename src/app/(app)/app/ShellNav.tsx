@@ -1,20 +1,24 @@
 "use client";
 
-import { House, type LucideIcon } from "lucide-react";
+import { House, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-// The app's sections. Only what exists is listed; each new module adds its entry here.
-const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/app", label: "Inicio", icon: House },
-];
+// The app's sections, decided by the layout from the person's role. Icons by name: a server
+// component cannot hand over a component.
+export type NavItem = { href: string; label: string; icon: "home" | "team" };
+const ICONS: Record<NavItem["icon"], LucideIcon> = { home: House, team: Users };
 
 // Wide screens: a rail on the left. Phones: a bar at the thumb, once there are two sections to
 // move between (a single tab is not navigation).
-export function ShellNav() {
+export function ShellNav({ items }: { items: NavItem[] }) {
   const path = usePathname();
-  const items = NAV.map((item) => ({ ...item, current: path === item.href }));
+  const nav = items.map((item) => ({
+    ...item,
+    Icon: ICONS[item.icon],
+    current: path === item.href,
+  }));
   return (
     <>
       <nav
@@ -22,7 +26,7 @@ export function ShellNav() {
         className="hidden w-56 shrink-0 border-r-2 border-border-subtle py-8 pr-5 pl-8 lg:block"
       >
         <ul className="grid gap-1">
-          {items.map(({ href, label, icon: Icon, current }) => (
+          {nav.map(({ href, label, Icon, current }) => (
             <li key={href}>
               <Link
                 href={href}
@@ -45,13 +49,13 @@ export function ShellNav() {
           ))}
         </ul>
       </nav>
-      {items.length > 1 && (
+      {nav.length > 1 && (
         <nav
           aria-label="Secciones"
           className="surface-inverse fixed inset-x-0 bottom-0 z-sticky border-t-3 border-border-strong pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           <ul className="flex">
-            {items.map(({ href, label, icon: Icon, current }) => (
+            {nav.map(({ href, label, Icon, current }) => (
               <li key={href} className="flex-1">
                 <Link
                   href={href}

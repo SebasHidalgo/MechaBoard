@@ -1,0 +1,112 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requestOrigin } from "@/server/auth/rules";
+import { SHOP_COOKIE, requireShopSession } from "@/server/auth/session";
+import { ROLES } from "@/server/db/permissions";
+import {
+  changeRole,
+  handOverShop,
+  inviteMember,
+  leaveShop,
+  removeMember,
+  revokeInvitation,
+} from "@/server/modules/shops/members";
+import { describeError } from "@/server/modules/shops/messages";
+
+// Every action takes its context from the session and lets the module re-check the permission
+// with the role the database holds now; the browser's idea of the role counts for nothing.
+
+export type ActionState = { error?: string; link?: string; done?: number };
+
+const role = z.enum(ROLES);
+const id = z.uuid();
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+async function attempt(
+  work: () => Promise<void>,
+  prev: ActionState,
+): Promise<ActionState> {
+  try {
+    await work();
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  revalidatePath("/app/equipo");
+  return { done: (prev.done ?? 0) + 1 };
+}
+
+export async function inviteAction(
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const { ctx } = await requireShopSession();
+  const parsed = role.safeParse(field(form, "role"));
+  if (!parsed.success) return { error: "Elija un rol." };
+  try {
+    const { token } = await inviteMember(ctx, parsed.data);
+    const origin = requestOrigin(await headers());
+    if (!origin) return { error: describeError(null) };
+    revalidatePath("/app/equipo");
+    return { link: `${origin.origin}/invitacion/${token}` };
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+}
+
+export async function revokeAction(prev: ActionState, form: FormData) {
+  const { ctx } = await requireShopSession();
+  return attempt(
+    () => revokeInvitation(ctx, id.parse(field(form, "invitationId"))),
+    prev,
+  );
+}
+
+export async function changeRoleAction(prev: ActionState, form: FormData) {
+  const { ctx } = await requireShopSession();
+  return attempt(
+    () =>
+      changeRole(
+        ctx,
+        id.parse(field(form, "membershipId")),
+        role.parse(field(form, "role")),
+      ),
+    prev,
+  );
+}
+
+export async function removeMemberAction(prev: ActionState, form: FormData) {
+  const { ctx } = await requireShopSession();
+  return attempt(
+    () => removeMember(ctx, id.parse(field(form, "membershipId"))),
+    prev,
+  );
+}
+
+export async function handOverAction(prev: ActionState, form: FormData) {
+  const { ctx } = await requireShopSession();
+  return attempt(
+    () =>
+      handOverShop(
+        ctx,
+        id.parse(field(form, "membershipId")),
+        role.parse(field(form, "stayAs")),
+      ),
+    prev,
+  );
+}
+
+// Out of this shop: the remembered shop is forgotten and the next page picks another or none.
+export async function leaveAction(): Promise<ActionState> {
+  const { ctx } = await requireShopSession();
+  try {
+    await leaveShop(ctx);
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  (await cookies()).delete(SHOP_COOKIE);
+  redirect("/app");
+}

@@ -50,11 +50,20 @@ model Shop {
   @@map("shops")
 }
 
+// How a person's role reads (Dueño or Dueña): their own choice, never inferred from the name.
+enum RoleForm {
+  masculine
+  feminine
+
+  @@map("role_form")
+}
+
 // A person. In F1-B its id is the Supabase Auth user id.
 model Profile {
   id          String       @id @db.Uuid
   name        String
   phone       String?
+  roleForm    RoleForm?    @map("role_form")
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships Membership[]

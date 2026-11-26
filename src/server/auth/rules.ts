@@ -67,9 +67,15 @@ export function chooseActiveShop(
 // Guillermo's default, changeable: how many shops one person can own.
 export const MAX_OWNED_SHOPS = 3;
 
-export const ROLE_LABEL: Record<Role, string> = {
-  owner: "Dueño",
-  admin: "Administrador",
-  reception: "Recepción",
-  mechanic: "Mecánico",
+// How a role reads is each person's own choice (their profile); until they choose, the masculine
+// form. Never inferred from the name. Guillermo's decision.
+export type RoleForm = "masculine" | "feminine";
+const LABELS: Record<Role, [string, string]> = {
+  owner: ["Dueño", "Dueña"],
+  admin: ["Administrador", "Administradora"],
+  reception: ["Recepción", "Recepción"],
+  mechanic: ["Mecánico", "Mecánica"],
 };
+export function roleLabel(role: Role, form?: RoleForm | null) {
+  return LABELS[role][form === "feminine" ? 1 : 0];
+}

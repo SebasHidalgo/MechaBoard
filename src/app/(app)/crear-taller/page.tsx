@@ -3,13 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
-import { MAX_OWNED_SHOPS, ROLE_LABEL } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS, roleLabel } from "@/server/auth/rules";
 import { currentUser } from "@/server/auth/session";
-import {
-  membershipsOf,
-  ownedShopCount,
-  profileExists,
-} from "@/server/db/identity";
+import { membershipsOf, ownedShopCount, profileOf } from "@/server/db/identity";
 import { AuthFrame } from "../AuthFrame";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
@@ -24,15 +20,15 @@ export default async function Page() {
   await connection();
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
-  if (!(await profileExists(user.id)))
-    redirect("/entrar/nombre?next=/crear-taller");
+  const me = await profileOf(user.id);
+  if (!me) redirect("/entrar/nombre?next=/crear-taller");
   const owned = await ownedShopCount(user.id);
   if (owned >= MAX_OWNED_SHOPS) {
     // The board shows the shops the person already has (their keys open them), not an empty sign.
     const shops = (await membershipsOf(user.id)).map((m) => ({
       shopId: m.shopId,
       shopName: m.shopName,
-      roleLabel: ROLE_LABEL[m.role],
+      roleLabel: roleLabel(m.role, me.roleForm),
     }));
     return (
       <AuthFrame

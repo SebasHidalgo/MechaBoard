@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { isCantonCode } from "@/lib/costa-rica";
-import { MAX_OWNED_SHOPS, type MembershipSummary } from "@/server/auth/rules";
+import {
+  MAX_OWNED_SHOPS,
+  type MembershipSummary,
+  type RoleForm,
+} from "@/server/auth/rules";
 import { baseClient } from "./client";
 import type { Role } from "./permissions";
 
@@ -27,33 +31,64 @@ export async function profileExists(profileId: string) {
   return rows[0].n > 0;
 }
 
-// The person's name, or null before the first-run name step.
-export async function profileName(profileId: string) {
-  const rows = await baseClient().$queryRaw<{ name: string }[]>`
-    SELECT name FROM profiles WHERE id = ${profileId}::uuid`;
-  return rows[0]?.name ?? null;
+type OwnProfile = {
+  name: string;
+  phone: string | null;
+  roleForm: RoleForm | null;
+};
+
+// The person's own profile, or null before the first-run name step.
+export async function profileOf(profileId: string): Promise<OwnProfile | null> {
+  const rows = await baseClient().$queryRaw<OwnProfile[]>`
+    SELECT name, phone, role_form::text AS "roleForm" FROM profiles WHERE id = ${profileId}::uuid`;
+  return rows[0] ?? null;
 }
 
-// Creates the profile on first sign-in; never overwrites a name the person already has.
-export async function ensureProfile(profileId: string, name: string) {
+const roleFormSchema = z.enum(["masculine", "feminine"]).nullable();
+
+// Creates the profile on first sign-in; never overwrites what the person already has.
+export async function ensureProfile(
+  profileId: string,
+  name: string,
+  roleForm: RoleForm | null = null,
+) {
   const clean = z.string().trim().min(1).max(120).parse(name);
+  const form = roleFormSchema.parse(roleForm);
   await baseClient().$executeRaw`
-    INSERT INTO profiles (id, name) VALUES (${profileId}::uuid, ${clean})
+    INSERT INTO profiles (id, name, role_form) VALUES (${profileId}::uuid, ${clean}, ${form}::"role_form")
     ON CONFLICT (id) DO NOTHING`;
+}
+
+// Costa Rican phone: 8 digits, landline or mobile, stored as 0000-0000.
+export const phoneSchema = z
+  .string()
+  .transform((v) => v.replace(/[\s()-]/g, "").replace(/^\+?506(?=\d{8}$)/, ""))
+  .pipe(z.string().regex(/^[2-8]\d{7}$/))
+  .transform((v) => `${v.slice(0, 4)}-${v.slice(4)}`);
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  phone: phoneSchema.nullable(),
+  roleForm: roleFormSchema,
+});
+
+// The person's own row only: name, phone and how their role reads.
+export async function updateProfile(
+  profileId: string,
+  input: z.input<typeof profileSchema>,
+) {
+  const p = profileSchema.parse(input);
+  await baseClient().$executeRaw`
+    UPDATE profiles SET name = ${p.name}, phone = ${p.phone}, role_form = ${p.roleForm}::"role_form",
+      updated_at = now()
+    WHERE id = ${profileId}::uuid`;
 }
 
 export const newShopSchema = z.object({
   name: z.string().trim().min(2).max(120),
   // The official canton code (src/lib/costa-rica.ts), e.g. "103" for Desamparados.
   canton: z.string().refine(isCantonCode),
-  // Costa Rican phone: 8 digits, landline or mobile, stored as 0000-0000.
-  phone: z
-    .string()
-    .transform((v) =>
-      v.replace(/[\s()-]/g, "").replace(/^\+?506(?=\d{8}$)/, ""),
-    )
-    .pipe(z.string().regex(/^[2-8]\d{7}$/))
-    .transform((v) => `${v.slice(0, 4)}-${v.slice(4)}`),
+  phone: phoneSchema,
 });
 
 export class ShopLimitError extends Error {

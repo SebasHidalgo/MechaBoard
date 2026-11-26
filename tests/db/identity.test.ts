@@ -129,4 +129,14 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
   ])("with a profile and a shop, next=%s goes to %s", async (next, to) =>
     expect(await destinationAfterSignIn({ id: ownerA }, next)).toBe(to),
   );
+
+  it("with no shop: creating one, unless an invitation link brought the person", async () => {
+    const noShop = seed.profiles[4].id;
+    expect(await destinationAfterSignIn({ id: noShop }, "/app")).toBe(
+      "/crear-taller",
+    );
+    expect(
+      await destinationAfterSignIn({ id: noShop }, "/invitacion/abc"),
+    ).toBe("/invitacion/abc");
+  });
 });

@@ -1,0 +1,34 @@
+import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { ForbiddenError, TenantError } from "@/server/db";
+import { InvitationError, ShopLimitError } from "@/server/db/identity";
+import { LastOwnerError, NotFoundError } from "./members";
+
+// What the person reads when the server or the database refuses a change. Never a raw error.
+export function describeError(e: unknown): string {
+  if (e instanceof LastOwnerError)
+    return "Usted es el único dueño del taller. Nombre a otro dueño antes de salir o de cambiar su rol.";
+  if (e instanceof ShopLimitError)
+    return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
+  if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
+  if (e instanceof NotFoundError)
+    return "Eso ya no está en el taller. Vuelva a cargar la página.";
+  if (e instanceof TenantError)
+    return "Su acceso al taller cambió. Vuelva a cargar la página.";
+  if (e instanceof InvitationError) return describeInvitation(e.reason);
+  return "No pudimos guardar el cambio. Intente de nuevo.";
+}
+
+export function describeInvitation(reason: InvitationError["reason"]) {
+  switch (reason) {
+    case "not_found":
+      return "Este enlace no existe. Revise que lo haya copiado completo.";
+    case "expired":
+      return "Este enlace venció. Pida uno nuevo en su taller.";
+    case "used":
+      return "Este enlace ya fue usado. Cada enlace sirve una sola vez.";
+    case "revoked":
+      return "Este enlace fue revocado por el taller.";
+    case "already_member":
+      return "Usted ya es parte de este taller.";
+  }
+}

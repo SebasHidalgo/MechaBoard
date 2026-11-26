@@ -6,7 +6,7 @@ import {
 } from "@/components/domain/order-state-chip";
 import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
-import { ROLE_LABEL } from "@/server/auth/rules";
+import { roleLabel } from "@/server/auth/rules";
 import { requireShopSession } from "@/server/auth/session";
 import { withShop } from "@/server/db";
 import { CreatedNote } from "./CreatedNote";
@@ -24,7 +24,7 @@ const STATES = Object.keys(
 // Home: the order board, empty and honest about it, next to the shop's own card.
 export default async function Page({ searchParams }: PageProps<"/app">) {
   await connection();
-  const { ctx } = await requireShopSession();
+  const { ctx, person } = await requireShopSession();
   // Set by createShop's redirect: the note shows only for the shop just created, now active.
   const created = (await searchParams).creado === ctx.shopId;
   const shop = await withShop(ctx, (db) =>
@@ -106,7 +106,9 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
             </div>
             <div>
               <dt className="text-app-label text-ink-muted">Usted es</dt>
-              <dd className="font-semibold">{ROLE_LABEL[ctx.role]}</dd>
+              <dd className="font-semibold">
+                {roleLabel(ctx.role, person.roleForm)}
+              </dd>
             </div>
           </dl>
         </aside>

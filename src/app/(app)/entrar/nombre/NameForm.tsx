@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../../AuthFrame";
+import { RoleFormChoice } from "../../RoleFormChoice";
 import { SignOutButton } from "../../SignOutButton";
 import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
@@ -45,6 +46,11 @@ export function NameForm({ next, failed }: { next: string; failed: boolean }) {
             </p>
           )}
         </div>
+        <RoleFormChoice
+          options={["Dueño, Mecánico", "Dueña, Mecánica"]}
+          legend="¿Cómo se lee su rol? (opcional)"
+          hint="Puede dejarlo para después, en su perfil."
+        />
         <Button type="submit" size="lg" className="w-full">
           Seguir
         </Button>

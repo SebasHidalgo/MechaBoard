@@ -108,6 +108,8 @@ describe("the actions", () => {
   it("the shop's settings are for owners and admins; the audit trail for owners", () => {
     expect(can("admin", { action: "renameShop" })).toBe(true);
     expect(can("mechanic", { action: "renameShop" })).toBe(false);
+    expect(can("admin", { action: "viewTeam" })).toBe(true);
+    expect(can("reception", { action: "viewTeam" })).toBe(false);
     expect(can("owner", { action: "readAudit" })).toBe(true);
     expect(can("admin", { action: "readAudit" })).toBe(false);
   });

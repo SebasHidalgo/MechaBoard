@@ -21,6 +21,7 @@ const RANK: Record<Role, number> = {
 
 export type Attempt =
   | { action: "renameShop" }
+  | { action: "viewTeam" }
   | { action: "readAudit" }
   | { action: "invite"; role: Role }
   | { action: "revokeInvitation"; role: Role }
@@ -34,6 +35,7 @@ const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 export function can(actor: Role, a: Attempt): boolean {
   switch (a.action) {
     case "renameShop":
+    case "viewTeam":
       return actor === "owner" || actor === "admin";
     case "readAudit":
       return actor === "owner";

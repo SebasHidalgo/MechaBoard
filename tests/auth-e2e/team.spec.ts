@@ -1,0 +1,338 @@
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+import pg from "pg";
+
+// The team: an owner invites by link, a second person accepts, roles change, people leave.
+// Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+test.afterAll(() => db.end());
+
+async function latestCode(to: string): Promise<string> {
+  for (let i = 0; i < 40; i++) {
+    const r = await fetch(
+      `${process.env.MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+    );
+    const { messages = [] } = (await r.json()) as {
+      messages?: { Subject: string }[];
+    };
+    const code = messages[0]?.Subject.match(/\b(\d{6})\b/)?.[1];
+    if (code) return code;
+    await new Promise((s) => setTimeout(s, 500));
+  }
+  throw new Error("No code email arrived in Mailpit");
+}
+
+// Email code, then the name step (skipping the role question), ending wherever `next` leads.
+async function signUp(
+  page: Page,
+  email: string,
+  name: string,
+  from = "/entrar",
+) {
+  await page.goto(from);
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await page.getByLabel("Código").fill(await latestCode(email));
+  await page
+    .waitForURL(/\/entrar\/nombre/, { timeout: 3000 })
+    .catch(() =>
+      page.getByRole("button", { name: "Entrar", exact: true }).click(),
+    );
+  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await page.locator('input[name="name"]').fill(name);
+  await page.getByRole("button", { name: "Seguir" }).click();
+}
+
+// Screenshots at 390 px for the report, when AUTH_SHOTS names a folder.
+const shots = process.env.AUTH_SHOTS;
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  await page.screenshot({
+    path: `${shots}/${name}-390.png`,
+    fullPage: true,
+    animations: "disabled",
+  });
+}
+
+// The members list, apart from the pending invitations and the history.
+const members = (p: Page) => p.getByRole("list", { name: "Personas" });
+
+const userId = async (email: string) =>
+  (await db.query("SELECT id FROM auth.users WHERE email = $1", [email]))
+    .rows[0].id as string;
+
+test.describe.serial("the team page", () => {
+  const stamp = Date.now();
+  const ownerEmail = `duena+${stamp}@llave.test`;
+  const otherEmail = `otro+${stamp}@llave.test`;
+  let owner: Page;
+  let other: BrowserContext;
+  let otherPage: Page;
+  let shopId: string;
+  let inviteUrl: string;
+
+  test.beforeAll(async ({ browser }: { browser: Browser }) => {
+    const ctx = await browser.newContext({
+      ...test.info().project.use,
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    owner = await ctx.newPage();
+    other = await browser.newContext(test.info().project.use);
+    otherPage = await other.newPage();
+  });
+
+  test("an owner invites a mechanic by link", async () => {
+    test.setTimeout(120_000);
+    await signUp(owner, ownerEmail, "Begoña Núñez");
+    await expect(owner).toHaveURL(/\/crear-taller$/);
+    await owner.getByLabel("Nombre del taller").fill("Taller Ñ Equipo");
+    await owner.getByLabel("Provincia").selectOption({ label: "San José" });
+    await owner.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+    await owner.getByLabel(/Teléfono del taller/).fill("2222-3333");
+    await owner.getByRole("button", { name: "Crear taller" }).click();
+    await expect(owner).toHaveURL(/\/app$/);
+    // This run's shop, not a same-named one from an earlier run: the one this owner owns.
+    shopId = (
+      await db.query(
+        `SELECT s.id FROM shops s JOIN memberships m ON m.shop_id = s.id
+         WHERE m.profile_id = $1 AND m.role = 'owner' AND s.name = 'Taller Ñ Equipo'`,
+        [await userId(ownerEmail)],
+      )
+    ).rows[0].id;
+
+    // The shell shows "Equipo" to an owner.
+    await owner.getByRole("link", { name: "Equipo" }).first().click();
+    await expect(owner).toHaveURL(/\/app\/equipo$/);
+    await expect(owner.getByRole("heading", { name: "Equipo" })).toBeVisible();
+    await shot(owner, "equipo");
+    // The owner is listed with their role, and has no "remove" on themself.
+    const me = members(owner)
+      .getByRole("listitem")
+      .filter({ hasText: "Begoña Núñez" });
+    await expect(me).toContainText("Dueño");
+    await expect(me.getByRole("button", { name: /Quitar/ })).toHaveCount(0);
+
+    // Invite: an owner may offer every role.
+    const role = owner.getByLabel("Rol de la persona invitada");
+    await expect(role.locator("option")).toHaveText([
+      "Dueño",
+      "Administrador",
+      "Recepción",
+      "Mecánico",
+    ]);
+    await role.selectOption("mechanic");
+    await owner.getByRole("button", { name: "Crear enlace" }).click();
+    const link = owner.getByLabel("Enlace de invitación");
+    await expect(link).toBeVisible();
+    inviteUrl = await link.inputValue();
+    expect(inviteUrl).toMatch(/\/invitacion\/[A-Za-z0-9_-]{40,}$/);
+    // Share by WhatsApp with the link in the message, or copy it.
+    const wa = owner.getByRole("link", { name: "Enviar por WhatsApp" });
+    const href = (await wa.getAttribute("href")) ?? "";
+    expect(href.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(decodeURIComponent(href)).toContain(inviteUrl);
+    await owner.getByRole("button", { name: "Copiar enlace" }).click();
+    await expect(owner.getByText("Enlace copiado")).toBeVisible();
+    await shot(owner, "invitar");
+    // It is now pending, with the role and who invited.
+    const pending = owner.getByRole("region", {
+      name: "Invitaciones pendientes",
+    });
+    await expect(pending).toContainText("Mecánico");
+    await expect(pending).toContainText("Begoña Núñez");
+    await expect(
+      pending.getByRole("button", { name: "Revocar" }),
+    ).toBeVisible();
+  });
+
+  test("a second person accepts the link after signing in, and lands in the shop", async () => {
+    test.setTimeout(120_000);
+    // Signed out: the link sends them to sign in and brings them back.
+    await otherPage.goto(inviteUrl);
+    await expect(otherPage).toHaveURL(/\/entrar\?next=%2Finvitacion%2F/);
+    await signUp(otherPage, otherEmail, "Toño Ibáñez", otherPage.url());
+    await expect(otherPage).toHaveURL(/\/invitacion\//);
+    await expect(
+      otherPage.getByRole("heading", { name: "Entrar a Taller Ñ Equipo" }),
+    ).toBeVisible();
+    await expect(
+      otherPage.getByRole("definition").filter({ hasText: "Mecánico" }),
+    ).toBeVisible();
+    await shot(otherPage, "invitacion");
+    await otherPage.getByRole("button", { name: "Aceptar" }).click();
+    await expect(otherPage).toHaveURL(/\/app$/);
+    await expect(
+      otherPage.getByRole("heading", { name: "Taller Ñ Equipo" }),
+    ).toBeVisible();
+    // A mechanic sees no "Equipo" in the shell.
+    await expect(otherPage.getByRole("link", { name: "Equipo" })).toHaveCount(
+      0,
+    );
+    // The link is used: opening it again says so.
+    await otherPage.goto(inviteUrl);
+    await expect(otherPage.getByText(/ya fue usado/)).toBeVisible();
+  });
+
+  test("the owner changes the new member's role, then removes them", async () => {
+    await owner.goto("/app/equipo");
+    const row = members(owner)
+      .getByRole("listitem")
+      .filter({ hasText: "Toño Ibáñez" });
+    await expect(row).toContainText("Mecánico");
+    await row.getByLabel("Rol de Toño Ibáñez").selectOption("reception");
+    await expect(row).toContainText("Recepción");
+    await expect(row.getByLabel("Rol de Toño Ibáñez")).toHaveValue("reception");
+    // Removing asks once, in a distinct destructive step.
+    await row.getByRole("button", { name: "Quitar del taller" }).click();
+    await row.getByRole("button", { name: "Sí, quitar" }).click();
+    await expect(
+      members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
+    ).toHaveCount(0);
+    // On their next request, the removed person is out of the shop.
+    await otherPage.goto("/app");
+    await expect(otherPage).toHaveURL(/\/crear-taller$/);
+  });
+
+  test("an admin may invite reception or mechanics only, and cannot act on owners or admins", async () => {
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'admin')",
+      [shopId, await userId(otherEmail)],
+    );
+    await otherPage.goto("/app/equipo");
+    await expect(
+      otherPage.getByRole("heading", { name: "Equipo" }),
+    ).toBeVisible();
+    await expect(
+      otherPage.getByLabel("Rol de la persona invitada").locator("option"),
+    ).toHaveText(["Recepción", "Mecánico"]);
+    const ownerRow = otherPage
+      .getByRole("listitem")
+      .filter({ hasText: "Begoña Núñez" });
+    await expect(ownerRow).toContainText("Dueño");
+    await expect(ownerRow.getByRole("combobox")).toHaveCount(0);
+    await expect(ownerRow.getByRole("button")).toHaveCount(0);
+    const self = otherPage
+      .getByRole("listitem")
+      .filter({ hasText: "Toño Ibáñez" });
+    await expect(self.getByRole("combobox")).toHaveCount(0);
+    // No hand-over and no history for an admin.
+    await expect(otherPage.getByText("Traspasar el taller")).toHaveCount(0);
+    await expect(
+      otherPage.getByRole("heading", { name: "Historial" }),
+    ).toHaveCount(0);
+  });
+
+  test("a mechanic opening /app/equipo by URL is refused", async () => {
+    await db.query(
+      "UPDATE memberships SET role = 'mechanic' WHERE shop_id = $1 AND profile_id = $2",
+      [shopId, await userId(otherEmail)],
+    );
+    await otherPage.goto("/app/equipo");
+    await expect(otherPage.getByText("Sin acceso")).toBeVisible();
+    await expect(
+      otherPage.getByRole("heading", { name: "Equipo" }),
+    ).toHaveCount(0);
+    await expect(otherPage.getByRole("list", { name: "Personas" })).toHaveCount(
+      0,
+    );
+  });
+
+  test("expired and revoked links say what happened", async () => {
+    // Expired: created as such, since expires_at is immutable.
+    const token = "expirado".padEnd(43, "x");
+    const { createHash } = await import("node:crypto");
+    await db.query(
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+       VALUES ($1, 'mechanic', $2, $3, now() - interval '1 hour')`,
+      [
+        shopId,
+        createHash("sha256").update(token).digest("hex"),
+        await userId(ownerEmail),
+      ],
+    );
+    await otherPage.goto(`/invitacion/${token}`);
+    await expect(otherPage.getByText(/venció/)).toBeVisible();
+    await expect(
+      otherPage.getByRole("button", { name: "Aceptar" }),
+    ).toHaveCount(0);
+
+    // Revoked from the team page.
+    await owner.goto("/app/equipo");
+    await owner
+      .getByLabel("Rol de la persona invitada")
+      .selectOption("reception");
+    await owner.getByRole("button", { name: "Crear enlace" }).click();
+    const url = await owner.getByLabel("Enlace de invitación").inputValue();
+    const pending = owner.getByRole("region", {
+      name: "Invitaciones pendientes",
+    });
+    await pending
+      .getByRole("listitem")
+      .filter({ hasText: "Recepción" })
+      .getByRole("button", { name: "Revocar" })
+      .click();
+    await expect(
+      pending.getByRole("listitem").filter({ hasText: "Recepción" }),
+    ).toHaveCount(0);
+    await otherPage.goto(url);
+    await expect(otherPage.getByText(/fue revocado/)).toBeVisible();
+  });
+
+  test("the last owner cannot leave, and is told why", async () => {
+    await owner.goto("/app/equipo");
+    await owner.getByRole("button", { name: "Salir del taller" }).click();
+    await expect(owner.getByText(/único dueño|única dueña/)).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Sí, salir" })).toHaveCount(
+      0,
+    );
+    // Still the owner, still in the shop.
+    await owner.goto("/app");
+    await expect(
+      owner.getByRole("heading", { name: "Taller Ñ Equipo" }),
+    ).toBeVisible();
+    // The history is there for the owner, in Spanish.
+    await owner.goto("/app/equipo");
+    const history = owner.getByRole("region", { name: "Historial" });
+    await expect(history).toContainText("invitó");
+    await expect(history).toContainText("quitó");
+    await shot(owner, "historial");
+  });
+
+  test("the owner chooses the feminine form, and every label follows", async () => {
+    await owner
+      .getByRole("button", { name: "Su cuenta: Begoña Núñez" })
+      .click();
+    await owner.getByRole("link", { name: "Mi perfil" }).click();
+    await expect(owner).toHaveURL(/\/app\/perfil$/);
+    await expect(owner.getByLabel("Nombre y apellido")).toHaveValue(
+      "Begoña Núñez",
+    );
+    // The phone keeps the shop's validation: 8 digits.
+    await owner.getByLabel(/Teléfono/).fill("123");
+    await owner.getByRole("button", { name: "Guardar" }).click();
+    await expect(owner.getByText(/Escriba los 8 dígitos/)).toBeVisible();
+    await owner.getByLabel(/Teléfono/).fill("8123-4567");
+    await owner.getByRole("radio", { name: "Dueña" }).check({ force: true });
+    await owner.getByRole("button", { name: "Guardar" }).click();
+    await expect(owner.getByText("Cambios guardados")).toBeVisible();
+    await shot(owner, "perfil");
+    // The menu and the team list read the chosen form.
+    await owner
+      .getByRole("button", { name: "Su cuenta: Begoña Núñez" })
+      .click();
+    await expect(
+      owner.getByRole("dialog").getByText("Dueña", { exact: true }),
+    ).toBeVisible();
+    await owner.keyboard.press("Escape");
+    await owner.goto("/app/equipo");
+    await expect(
+      members(owner).getByRole("listitem").filter({ hasText: "Begoña Núñez" }),
+    ).toContainText("Dueña");
+  });
+});
