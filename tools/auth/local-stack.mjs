@@ -2,6 +2,7 @@
 // node tools/auth/local-stack.mjs   → starts it if needed and migrates its database like a deploy.
 import { execFileSync } from "node:child_process";
 import { SUPABASE_CLI, stackEnv } from "./stack-env.mjs";
+import { writeFilled } from "./template.mjs";
 
 const EXCLUDE =
   "studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,postgrest";
@@ -12,6 +13,8 @@ const run = (args, env = {}) =>
     env: { ...process.env, ...env },
   });
 
+// The code email as the hosted project sends it; the stack reads it when it starts.
+writeFilled();
 const t0 = Date.now();
 run([...SUPABASE_CLI, "start", "-x", EXCLUDE]);
 console.log(`Supabase stack up in ${Math.round((Date.now() - t0) / 1000)} s`);

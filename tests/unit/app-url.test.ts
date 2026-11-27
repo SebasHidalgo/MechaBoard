@@ -9,7 +9,7 @@ describe("the app's address", () => {
       appUrl({
         APP_URL: "https://www.mechaboard.com",
         VERCEL_ENV: "production",
-        VERCEL_BRANCH_URL: "llave-git-main-equipo.vercel.app",
+        VERCEL_BRANCH_URL: "mechaboard-git-main-equipo.vercel.app",
       }),
     ).toBe("https://www.mechaboard.com");
   });
@@ -24,9 +24,9 @@ describe("the app's address", () => {
     expect(
       appUrl({
         VERCEL_ENV: "preview",
-        VERCEL_BRANCH_URL: "llave-git-mechaboard-equipo.vercel.app",
+        VERCEL_BRANCH_URL: "mechaboard-git-mechaboard-equipo.vercel.app",
       }),
-    ).toBe("https://llave-git-mechaboard-equipo.vercel.app");
+    ).toBe("https://mechaboard-git-mechaboard-equipo.vercel.app");
   });
 
   it("is this machine otherwise", () => {

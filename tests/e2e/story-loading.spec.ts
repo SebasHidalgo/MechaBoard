@@ -26,7 +26,7 @@ test("progress follows real wheel scrolling, without the test hook", async ({
 }) => {
   test.setTimeout(90_000);
   // A stored "ok" verdict is the real cached path; it only stops CI's software GPU from choosing the stills.
-  await page.addInitScript(() => localStorage.setItem("llave.gl", "ok"));
+  await page.addInitScript(() => localStorage.setItem("mechaboard.gl", "ok"));
   // The model is held back: progress is measured on the stills, so CI's software GPU never stalls the wheel.
   await page.route(/\.glb$/, () => new Promise(() => {}));
   await page.goto("/");
@@ -122,7 +122,7 @@ test.describe("GPU verdict per device", () => {
   }) => {
     await page.addInitScript(() => {
       try {
-        localStorage.setItem("llave.gl", "weak");
+        localStorage.setItem("mechaboard.gl", "weak");
       } catch {}
     });
     const models: string[] = [];
@@ -142,12 +142,12 @@ test.describe("GPU verdict per device", () => {
     await page.setViewportSize({ width: 900, height: 900 });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    expect(await page.evaluate(() => localStorage.getItem("llave.gl"))).toBe(
-      null,
-    );
+    expect(
+      await page.evaluate(() => localStorage.getItem("mechaboard.gl")),
+    ).toBe(null);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
+      .poll(() => page.evaluate(() => localStorage.getItem("mechaboard.gl")))
       .toMatch(/^(ok|weak)$/);
   });
 
@@ -161,19 +161,20 @@ test.describe("GPU verdict per device", () => {
       window.fetch = (input, init) => {
         const url = String(input instanceof Request ? input.url : input);
         if (/\.(glb|hdr)(\?|$)/.test(url) && !("__verdictAtFirst3d" in w))
-          w.__verdictAtFirst3d = localStorage.getItem("llave.gl") ?? "none";
+          w.__verdictAtFirst3d =
+            localStorage.getItem("mechaboard.gl") ?? "none";
         return fetch0(input, init);
       };
     });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    expect(await page.evaluate(() => localStorage.getItem("llave.gl"))).toBe(
-      null,
-    );
+    expect(
+      await page.evaluate(() => localStorage.getItem("mechaboard.gl")),
+    ).toBe(null);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
+      .poll(() => page.evaluate(() => localStorage.getItem("mechaboard.gl")))
       .toMatch(/^(ok|weak)$/);
     await page.waitForLoadState("networkidle");
     // If the 3D started at all, the probe had already decided.
@@ -190,7 +191,7 @@ test.describe("GPU verdict per device", () => {
   }) => {
     await page.goto("/");
     await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("llave.gl")))
+      .poll(() => page.evaluate(() => localStorage.getItem("mechaboard.gl")))
       .toMatch(/^(ok|weak)$/);
   });
 });

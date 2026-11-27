@@ -4,7 +4,7 @@
   // https://supabase.com/docs/guides/local-development/cli/config
   // A string used to distinguish different Supabase projects on the same host. Defaults to the
   // working directory name when running `supabase init`.
-  "project_id": "llave",
+  "project_id": "mechaboard",
 
   "api": {
     "enabled": true,
@@ -288,15 +288,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // The same Spanish code template the hosted project uses (its %color% tokens stay unfilled here).
+      // The same Spanish code email the hosted project sends, filled by tools/auth/local-stack.mjs.
       "template": {
         "magic_link": {
           "subject": "{{ .Token }} es su código para entrar",
-          "content_path": "./supabase/auth/templates/code.html",
+          "content_path": "./supabase/.temp/code-email.html",
         },
         "confirmation": {
           "subject": "{{ .Token }} es su código para entrar",
-          "content_path": "./supabase/auth/templates/code.html",
+          "content_path": "./supabase/.temp/code-email.html",
         },
       },
 

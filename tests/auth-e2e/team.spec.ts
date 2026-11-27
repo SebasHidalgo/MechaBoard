@@ -64,8 +64,8 @@ const userId = async (email: string) =>
 
 test.describe.serial("the team page", () => {
   const stamp = Date.now();
-  const ownerEmail = `duena+${stamp}@llave.test`;
-  const otherEmail = `otro+${stamp}@llave.test`;
+  const ownerEmail = `duena+${stamp}@mechaboard.test`;
+  const otherEmail = `otro+${stamp}@mechaboard.test`;
   let owner: Page;
   let other: BrowserContext;
   let otherPage: Page;

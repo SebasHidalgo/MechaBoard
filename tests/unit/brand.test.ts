@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
 
@@ -14,45 +15,53 @@ describe("brand", () => {
   });
 });
 
-// The old name never comes back where a person reads it. "llave" as a thing (a car's key, the key
-// board) stays: lowercase, or one of the uses listed here.
+// The old name is gone from every file in the repo, in any letter case. What stays: "llave" as the
+// Spanish word for a thing (a car's key, the key board), and addresses outside the repo that
+// cannot change. This file names it to keep it out, so it is the one file not read.
 const ROOT = join(__dirname, "../..");
-const TEXT = new Set([
-  ".ts",
-  ".tsx",
-  ".mjs",
-  ".js",
-  ".css",
-  ".html",
-  ".json",
-  ".txt",
-  ".svg",
-  ".md",
-]);
-const AS_A_THING = [/Llave de\b/g, /Llaves\b/g];
-const walk = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory()
-      ? walk(join(dir, e.name))
-      : TEXT.has(extname(e.name))
-        ? [join(dir, e.name)]
-        : [],
-  );
+const SELF = "tests/unit/brand.test.ts";
+const ALLOWED: { text: RegExp; in?: string }[] = [
+  // The key on its hook: "Llave de Toño".
+  { text: /\bLlave de\b/g },
+  { text: /\btablero de llaves\b/gi },
+  { text: /\bla llave del taller\b/gi },
+  // Vercel's old address, now a redirect to www: one line of the deploy docs says so.
+  { text: /\bllave-three\.vercel\.app\b/g, in: "docs/deploy.md" },
+];
 
-function oldName(text: string) {
+function oldName(text: string, file = "") {
+  const allowed = ALLOWED.filter((a) => !a.in || a.in === file);
   return text
     .split("\n")
     .map((line, i) => ({ line, n: i + 1 }))
     .filter(({ line }) =>
-      /\bLlave\b/.test(AS_A_THING.reduce((l, t) => l.replace(t, ""), line)),
+      /llave/i.test(allowed.reduce((l, a) => l.replace(a.text, ""), line)),
     );
 }
 
+// Every tracked text file (a NUL byte marks a binary one).
+function tracked() {
+  return (
+    execFileSync("git", ["ls-files", "-z"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\0")
+      // A path deleted but not yet staged is still listed; there is nothing left to read.
+      .filter((f) => f && f !== SELF && existsSync(join(ROOT, f)))
+      .map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }))
+      .filter(({ text }) => !text.includes("\0"))
+  );
+}
+
 describe("the old name", () => {
-  it("is caught in a sample", () => {
-    expect(oldName("<p>Bienvenido a Llave</p>\n<span>Llave de</span>")).toEqual(
-      [{ line: "<p>Bienvenido a Llave</p>", n: 1 }],
-    );
+  it("is caught in a sample, in any letter case", () => {
+    expect(
+      oldName("<p>Bienvenido a Llave</p>\n<span>Llave de</span>\nllave_shop"),
+    ).toEqual([
+      { line: "<p>Bienvenido a Llave</p>", n: 1 },
+      { line: "llave_shop", n: 3 },
+    ]);
   });
 
   it("is caught beside an allowed use on the same line", () => {
@@ -70,14 +79,16 @@ describe("the old name", () => {
     expect(alt.startsWith(`${brand.name}: `)).toBe(true);
   });
 
-  it("is gone from src/, supabase/auth/ and public/", () => {
-    const found = ["src", "supabase/auth", "public"]
-      .flatMap((d) => walk(join(ROOT, d)))
-      .flatMap((f) =>
-        oldName(readFileSync(f, "utf8")).map(
-          ({ n }) => `${relative(ROOT, f).replaceAll("\\", "/")}:${n}`,
-        ),
-      );
+  it("is gone from every file in the repo", () => {
+    const found = tracked().flatMap(({ f, text }) =>
+      oldName(text, f).map(({ n }) => `${f}:${n}`),
+    );
     expect(found).toEqual([]);
+  });
+
+  it("keeps the old Vercel address on one line of the deploy docs", () => {
+    const docs = readFileSync(join(ROOT, "docs/deploy.md"), "utf8");
+    const lines = docs.split("\n").filter((l) => l.includes("llave-three"));
+    expect(lines).toHaveLength(1);
   });
 });

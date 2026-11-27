@@ -63,27 +63,27 @@ describe("requestOrigin and sameOrigin", () => {
 
   it("uses the Host header, any host: the name another device reaches us by is this site", () => {
     const other = h({
-      host: "llave.lan:3200",
-      origin: "http://llave.lan:3200",
+      host: "mechaboard.lan:3200",
+      origin: "http://mechaboard.lan:3200",
     });
-    expect(requestOrigin(other)?.origin).toBe("http://llave.lan:3200");
+    expect(requestOrigin(other)?.origin).toBe("http://mechaboard.lan:3200");
     expect(sameOrigin(other)).toBe(true);
   });
 
   it("prefers the proxy's forwarded host and protocol (Vercel)", () => {
     const vercel = h({
       host: "internal:3000",
-      "x-forwarded-host": "llave-three.vercel.app",
+      "x-forwarded-host": "www.mechaboard.com",
       "x-forwarded-proto": "https",
-      origin: "https://llave-three.vercel.app",
+      origin: "https://www.mechaboard.com",
     });
     expect(requestOrigin(vercel)?.protocol).toBe("https:");
     expect(sameOrigin(vercel)).toBe(true);
   });
 
   it.each([
-    [{ host: "llave-three.vercel.app", origin: "https://evil.example" }],
-    [{ host: "llave-three.vercel.app" }],
+    [{ host: "www.mechaboard.com", origin: "https://evil.example" }],
+    [{ host: "www.mechaboard.com" }],
     [{ host: "a.test", origin: "null" }],
     [{ origin: "http://a.test" }],
     [

@@ -32,7 +32,7 @@ test("creating a shop, the profile and the shop's details work before the script
 }) => {
   test.setTimeout(120_000);
   const seen = addresses(page);
-  await signUp(page, `formas+${Date.now()}@llave.test`, "Formas Ñandú");
+  await signUp(page, `formas+${Date.now()}@mechaboard.test`, "Formas Ñandú");
   await expect(page).toHaveURL(/\/crear-taller$/);
   await page.route(scripts, (r) => r.abort());
 
@@ -81,7 +81,11 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   );
   await expect(page.getByLabel("Correo")).toHaveValue("no-es-un-correo");
 
-  await signUp(page, `rechazos+${Date.now()}@llave.test`, "Rechazos Ñandú");
+  await signUp(
+    page,
+    `rechazos+${Date.now()}@mechaboard.test`,
+    "Rechazos Ñandú",
+  );
   await expect(page).toHaveURL(/\/crear-taller$/);
   await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazos");
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
@@ -148,7 +152,7 @@ test("a place chosen before the scripts arrive survives them", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await signUp(page, `lugar+${Date.now()}@llave.test`, "Lugar Ñandú");
+  await signUp(page, `lugar+${Date.now()}@mechaboard.test`, "Lugar Ñandú");
   await expect(page).toHaveURL(/\/crear-taller$/);
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));

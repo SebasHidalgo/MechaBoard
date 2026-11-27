@@ -72,8 +72,8 @@ for (const viewport of [
     const use = { ...test.info().project.use, viewport };
     const owner = await (await browser.newContext(use)).newPage();
     const mech = await (await browser.newContext(use)).newPage();
-    const ownerEmail = `hojas+${stamp}@llave.test`;
-    const mechEmail = `hojas-m+${stamp}@llave.test`;
+    const ownerEmail = `hojas+${stamp}@mechaboard.test`;
+    const mechEmail = `hojas-m+${stamp}@mechaboard.test`;
 
     await signUp(owner, ownerEmail, "Dueña Hojas");
     await owner.getByLabel("Nombre del taller").fill("Taller Ñ Hojas");
@@ -100,7 +100,7 @@ for (const viewport of [
     await owner.getByRole("radio", { name: "Por correo" }).click();
     await owner
       .getByLabel("Correo de la persona")
-      .fill(`h+${stamp}@llave.test`);
+      .fill(`h+${stamp}@mechaboard.test`);
     await owner
       .getByLabel("Rol de la persona invitada")
       .selectOption("mechanic");
@@ -111,7 +111,7 @@ for (const viewport of [
     // An email that does not go out: the invitation stays, says so, and offers "Reintentar".
     await owner
       .getByLabel("Correo de la persona")
-      .fill(`no-llega+${stamp}@llave.test`);
+      .fill(`no-llega+${stamp}@mechaboard.test`);
     await owner.getByRole("button", { name: "Enviar invitación" }).click();
     await expect(
       owner.getByText(

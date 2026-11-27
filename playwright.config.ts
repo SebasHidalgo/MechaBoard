@@ -14,7 +14,7 @@ if (process.env.CI) process.env.DEV_OFF_URL = `http://localhost:${offPort}`;
 // the fakes log each save, email and drop to PILOT_FAKE_LOG, which workers inherit.
 process.env.PILOT_FAKE_LOG ??= join(
   tmpdir(),
-  `llave-pilot-fake-${Date.now()}.jsonl`,
+  `mechaboard-pilot-fake-${Date.now()}.jsonl`,
 );
 const testEnv = {
   NEXT_PUBLIC_BRAKE_TEST: "1",

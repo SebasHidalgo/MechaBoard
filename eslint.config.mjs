@@ -116,8 +116,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     files: ["src/**/*.{ts,tsx}"],
-    plugins: { llave: { rules: { boundaries } } },
-    rules: { "llave/boundaries": "error" },
+    plugins: { mechaboard: { rules: { boundaries } } },
+    rules: { "mechaboard/boundaries": "error" },
   },
   // Everything in src not covered below: the owner client and the data layer are off limits.
   {

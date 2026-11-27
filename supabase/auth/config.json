@@ -6,8 +6,7 @@
     "http://127.0.0.1:3000/**",
     "https://www.mechaboard.com/**",
     "https://mechaboard.com/**",
-    "https://llave-three.vercel.app/**",
-    "https://llave-*-sebastians-projects-66a5dd92.vercel.app/**"
+    "https://mechaboard-git-*-sebastians-projects-66a5dd92.vercel.app/**"
   ],
   "email": {
     "enabled": true,

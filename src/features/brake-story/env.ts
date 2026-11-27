@@ -12,10 +12,10 @@ export function testMode() {
 }
 
 // Software WebGL or a major performance caveat gets the stills. The verdict is kept per device
-// (llave.gl in localStorage); a first visit probes after the first paint, never in front of it.
+// (mechaboard.gl in localStorage); a first visit probes after the first paint, never in front of it.
 // Without storage it probes on every visit. The probe runs when live 3D first becomes possible (a narrow
 // window widening, or reduced motion turned off), before the story can load it; phones are never probed.
-const GL_KEY = "llave.gl";
+const GL_KEY = "mechaboard.gl";
 // Live 3D only for a mouse on a wide screen; phones and tablets get the touch story. Mirrors @custom-variant live3d.
 export const LIVE_3D =
   "(hover: hover) and (pointer: fine) and (min-width: 1024px)";

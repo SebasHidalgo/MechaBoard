@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv as parseDotenv } from "node:util";
 import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
+import { fillTemplate } from "./template.mjs";
 
 // Parsed from the file, not process.env: a variable exported in the shell never replaces it.
 if (!existsSync(".env.local")) {
@@ -36,19 +37,12 @@ const headers = {
   "Content-Type": "application/json",
 };
 
-// Template colours come from the design tokens and the name from brand.ts, never hardcoded.
-const css = readFileSync("src/app/globals.css", "utf8");
+// The name for the SMTP sender; the template itself is filled by template.mjs.
 const brand = readFileSync("src/lib/brand.ts", "utf8").match(
   /name:\s*"([^"]+)"/,
 )[1];
-const fill = (html) =>
-  html.replaceAll("%brand%", brand).replace(/%(color-[a-z-]+)%/g, (_, t) => {
-    const m = css.match(new RegExp(`--${t}:\\s*(#[0-9a-fA-F]{3,8})`));
-    if (!m) throw new Error(`Unknown token --${t}`);
-    return m[1];
-  });
 const template = (name) =>
-  fill(readFileSync(join(DIR, cfg.templates[name].file), "utf8"));
+  fillTemplate(readFileSync(join(DIR, cfg.templates[name].file), "utf8"));
 
 const desired = {
   site_url: cfg.site_url,

@@ -83,6 +83,10 @@ export default function Privacidad() {
             una transferencia internacional de sus datos, que usted autoriza con
             su consentimiento.
           </p>
+          <p>
+            Si nos escribe a <a href={`mailto:${brand.email}`}>{brand.email}</a>
+            , ese correo llega, se guarda y se responde en Resend.
+          </p>
 
           <h2>Cuánto tiempo</h2>
           <p>

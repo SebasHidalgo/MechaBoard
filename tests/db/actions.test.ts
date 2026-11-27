@@ -29,7 +29,7 @@ vi.mock("@/server/auth/session", async (original) => {
 });
 vi.mock("next/headers", () => ({
   headers: async () =>
-    new Headers({ host: "llave.test", "x-forwarded-proto": "https" }),
+    new Headers({ host: "mechaboard.test", "x-forwarded-proto": "https" }),
   cookies: async () => ({
     get: () => undefined,
     set: () => {},
@@ -38,7 +38,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 process.env.PILOT_FAKE = "1";
-// The invitation email as sent; the link comes from APP_URL, never from the request (llave.test).
+// The invitation email as sent; the link comes from APP_URL, never from the request (mechaboard.test).
 const mailed = vi.hoisted(() => [] as { to: string; link: string }[]);
 vi.mock("@/server/email/invitation", async (original) => {
   const real = await original<typeof import("@/server/email/invitation")>();
@@ -188,7 +188,7 @@ describe("server actions, called directly", () => {
     expect(await roles(s.id)).toEqual([
       { profile_id: s.ownerId, role: "owner" },
     ]);
-    expect(fake.deleted).toEqual(["llave_shop"]);
+    expect(fake.deleted).toEqual(["mechaboard_shop"]);
   });
 
   it("refuses a page of another shop on every shop action, and changes nothing", async () => {

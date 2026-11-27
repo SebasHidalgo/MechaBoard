@@ -77,7 +77,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   page,
 }) => {
   test.setTimeout(120_000);
-  const email = `nandu+${Date.now()}@llave.test`;
+  const email = `nandu+${Date.now()}@mechaboard.test`;
   // No console errors and no hydration mismatch along the whole flow. Screenshots are excluded:
   // Playwright hides the caret with an inline style, which React reports as a mismatch.
   const problems: string[] = [];
@@ -189,7 +189,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
 test("an outside redirect after sign-in is ignored", async ({ page }) => {
   test.setTimeout(60_000);
-  const email = `nandu+${Date.now()}x@llave.test`;
+  const email = `nandu+${Date.now()}x@mechaboard.test`;
   await page.goto("/entrar?next=//evil.example/app");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -224,7 +224,7 @@ test("the name step sends a tap that comes before the page's scripts", async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const email = `lenta+${Date.now()}@llave.test`;
+  const email = `lenta+${Date.now()}@mechaboard.test`;
   await toNameStep(page, email);
   await page.route(chunks, (r) => r.abort());
   await page.reload();
@@ -241,7 +241,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const email = `tarde+${Date.now()}@llave.test`;
+  const email = `tarde+${Date.now()}@mechaboard.test`;
   await toNameStep(page, email);
   // A name the server refuses stays in the field, with the reason beside it; while the answer
   // is on its way, the field cannot change.
@@ -284,4 +284,33 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   expect(await savedProfile(email)).toEqual([
     { name: "Tarde Ñandú", role_form: "feminine" },
   ]);
+});
+
+// Mailpit shows the code email as the hosted project sends it: no raw %placeholder% left.
+test("the code email arrives filled, with where to write instead of replying", async ({
+  page,
+}) => {
+  const to = `correo+${Date.now()}@mechaboard.test`;
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(to);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page.getByLabel("Código")).toBeVisible();
+  const mailpit = process.env.MAILPIT_URL;
+  let html = "";
+  await expect
+    .poll(async () => {
+      const found = await fetch(
+        `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+      ).then((r) => r.json() as Promise<{ messages?: { ID: string }[] }>);
+      const id = found.messages?.[0]?.ID;
+      if (!id) return "";
+      html = await fetch(`${mailpit}/api/v1/message/${id}`)
+        .then((r) => r.json() as Promise<{ HTML: string }>)
+        .then((m) => m.HTML);
+      return html;
+    })
+    .not.toBe("");
+  expect(html).not.toMatch(/%[a-z-]+%/);
+  expect(html).toContain("MechaBoard");
+  expect(html).toContain("No responda a este correo.");
 });
