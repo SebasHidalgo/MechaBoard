@@ -63,10 +63,10 @@ describe("requestOrigin and sameOrigin", () => {
 
   it("uses the Host header, any host: the name another device reaches us by is this site", () => {
     const other = h({
-      host: "llave.lan:3200",
-      origin: "http://llave.lan:3200",
+      host: "mechaboard.lan:3200",
+      origin: "http://mechaboard.lan:3200",
     });
-    expect(requestOrigin(other)?.origin).toBe("http://llave.lan:3200");
+    expect(requestOrigin(other)?.origin).toBe("http://mechaboard.lan:3200");
     expect(sameOrigin(other)).toBe(true);
   });
 

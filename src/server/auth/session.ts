@@ -17,7 +17,7 @@ import { supabaseServer } from "./supabase";
 // The active shop is remembered in this cookie, but always checked against the memberships.
 // Secure follows the request's real protocol: the dev server and the auth e2e run over plain http
 // on the PC and would otherwise drop the cookie. Phones only ever reach the app over https.
-export const SHOP_COOKIE = "llave_shop";
+export const SHOP_COOKIE = "mechaboard_shop";
 export const shopCookie = (headers: Headers) =>
   ({
     httpOnly: true,

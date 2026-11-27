@@ -61,7 +61,7 @@ jobs:
       # The superuser only creates roles and the database; setup and tests run as a mirror of
       # Supabase's non-superuser postgres role, so superuser-only SQL fails here, not on Supabase.
       TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/llave_test
+      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/mechaboard_test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -110,7 +110,7 @@ jobs:
           retention-days: 7
 
   # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
-  # on 127.0.0.1 only: mobile Chromium as another device (llave.lan; localhost unreachable) and mobile WebKit.
+  # on 127.0.0.1 only: mobile Chromium as another device (mechaboard.lan; localhost unreachable) and mobile WebKit.
   auth-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

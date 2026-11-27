@@ -10,7 +10,7 @@ test("the team page's dialogs stay centred from the first frame", async ({
 }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  await signUp(page, `centro+${stamp}@llave.test`, "Dueña Centrada");
+  await signUp(page, `centro+${stamp}@mechaboard.test`, "Dueña Centrada");
   await expect(page).toHaveURL(/\/crear-taller$/);
   await page.getByLabel("Nombre del taller").fill("Taller Ñ Centro");
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
@@ -21,7 +21,9 @@ test("the team page's dialogs stay centred from the first frame", async ({
 
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por correo" }).click();
-  await page.getByLabel("Correo de la persona").fill(`c+${stamp}@llave.test`);
+  await page
+    .getByLabel("Correo de la persona")
+    .fill(`c+${stamp}@mechaboard.test`);
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   const pending = page.getByRole("region", { name: "Invitaciones pendientes" });

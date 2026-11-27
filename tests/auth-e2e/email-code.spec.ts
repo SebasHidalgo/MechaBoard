@@ -77,7 +77,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   page,
 }) => {
   test.setTimeout(120_000);
-  const email = `nandu+${Date.now()}@llave.test`;
+  const email = `nandu+${Date.now()}@mechaboard.test`;
   // No console errors and no hydration mismatch along the whole flow. Screenshots are excluded:
   // Playwright hides the caret with an inline style, which React reports as a mismatch.
   const problems: string[] = [];
@@ -189,7 +189,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
 test("an outside redirect after sign-in is ignored", async ({ page }) => {
   test.setTimeout(60_000);
-  const email = `nandu+${Date.now()}x@llave.test`;
+  const email = `nandu+${Date.now()}x@mechaboard.test`;
   await page.goto("/entrar?next=//evil.example/app");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -224,7 +224,7 @@ test("the name step sends a tap that comes before the page's scripts", async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const email = `lenta+${Date.now()}@llave.test`;
+  const email = `lenta+${Date.now()}@mechaboard.test`;
   await toNameStep(page, email);
   await page.route(chunks, (r) => r.abort());
   await page.reload();
@@ -241,7 +241,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const email = `tarde+${Date.now()}@llave.test`;
+  const email = `tarde+${Date.now()}@mechaboard.test`;
   await toNameStep(page, email);
   // A name the server refuses stays in the field, with the reason beside it; while the answer
   // is on its way, the field cannot change.

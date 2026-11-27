@@ -15,8 +15,8 @@ Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend.
 No hosted account or key is needed.
 
 ```bash
-git clone <repo-url> llave
-cd llave
+git clone <repo-url> mechaboard
+cd mechaboard
 pnpm install
 pnpm local:start   # Docker must be running; the first run downloads images for a few minutes
 pnpm dev           # http://localhost:3000

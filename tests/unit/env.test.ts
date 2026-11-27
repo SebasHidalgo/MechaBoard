@@ -9,7 +9,7 @@ const base = {
 const vercel = {
   ...base,
   RESEND_API_KEY: "re_sample",
-  LEAD_NOTIFY_EMAIL: "nandu@llave.test",
+  LEAD_NOTIFY_EMAIL: "nandu@mechaboard.test",
   IP_HASH_SALT: "x".repeat(64),
 };
 

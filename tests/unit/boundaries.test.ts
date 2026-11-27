@@ -11,7 +11,7 @@ async function problems(filePath: string, code: string) {
   eslint ??= new ESLint();
   const [result] = await eslint.lintText(code, { filePath });
   return result.messages
-    .filter((m) => /restricted-imports|llave\//.test(m.ruleId ?? ""))
+    .filter((m) => /restricted-imports|mechaboard\//.test(m.ruleId ?? ""))
     .map((m) => m.message);
 }
 

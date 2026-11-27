@@ -35,7 +35,7 @@ const serverFiles = (dir: string) => walk(dir).filter(isServerFile);
 // The kind a builder stamps on every action it makes (src/server/actions/build.ts).
 const builtBy = (value: unknown) =>
   typeof value === "function"
-    ? Reflect.get(value, Symbol.for("llave.action"))
+    ? Reflect.get(value, Symbol.for("mechaboard.action"))
     : undefined;
 const unbuilt = (exports: Record<string, unknown>) =>
   Object.entries(exports)

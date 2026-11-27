@@ -14,7 +14,7 @@ import type { ActionResult, FieldErrors } from "@/shared/result";
 
 type Kind = "public" | "session" | "shop";
 // Every built action carries its kind under this global symbol; the guardian reads it.
-const BUILT = Symbol.for("llave.action");
+const BUILT = Symbol.for("mechaboard.action");
 
 // A refusal in the action's own words. `changed`: something was saved anyway, so the pages
 // still revalidate (an invitation whose email did not go out).

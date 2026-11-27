@@ -9,7 +9,7 @@ parseEnv(testSchema, "tests");
 
 // Sign-in against a local Supabase stack (pnpm auth:e2e), never the hosted project. A production
 // build that listens on 127.0.0.1 only. Chromium plays another device on the shop's Wi-Fi: it
-// reaches the app as llave.lan, and localhost and 127.0.0.1 do not exist for it, so any URL built
+// reaches the app as mechaboard.lan, and localhost and 127.0.0.1 do not exist for it, so any URL built
 // from this server's idea of its own address fails, as on a phone. WebKit has no such switch and
 // uses 127.0.0.1.
 const port = 3200;
@@ -21,7 +21,7 @@ process.env.DATABASE_URL = stack.DATABASE_URL;
 // Invitation emails are faked at the server boundary and logged here for the specs to read.
 process.env.PILOT_FAKE_LOG ??= join(
   tmpdir(),
-  `llave-auth-fake-${Date.now()}.jsonl`,
+  `mechaboard-auth-fake-${Date.now()}.jsonl`,
 );
 const phone = { width: 390, height: 844 };
 
@@ -45,10 +45,10 @@ export default defineConfig({
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
-        baseURL: `http://llave.lan:${port}`,
+        baseURL: `http://mechaboard.lan:${port}`,
         launchOptions: {
           args: [
-            "--host-resolver-rules=MAP llave.lan 127.0.0.1, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND",
+            "--host-resolver-rules=MAP mechaboard.lan 127.0.0.1, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND",
           ],
         },
       },

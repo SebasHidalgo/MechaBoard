@@ -7,7 +7,7 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 ## 1. Supabase project
 
 1. supabase.com/dashboard → **New project**.
-   - **Organization:** yours. **Name:** `llave` (or `llave-<env>`).
+   - **Organization:** yours. **Name:** `mechaboard` (or `mechaboard-<env>`).
    - **Database password:** **Generate a password**; keep it in a password manager. It goes into `DATABASE_URL` and `DIRECT_URL`.
    - **Region:** **West US (Oregon)**, AWS `us-west-2` (the Vercel functions run next to it, §7).
    - Security options: the defaults. `pnpm db:deploy` revokes every Data API grant either way (§5).
@@ -23,8 +23,8 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 
 1. resend.com → sign up (the account's own address receives everything until a domain is verified).
 2. **API Keys → Create API Key**, twice, each with permission **Sending access** and domain **All domains**; each key is shown only once:
-   - `llave-app` → `RESEND_API_KEY` (Vercel; the pilot form's email);
-   - `llave-supabase-smtp` → `RESEND_SMTP_KEY` (`.env.local` only; `auth:sync` makes it Supabase Auth's SMTP password).
+   - `mechaboard-app` → `RESEND_API_KEY` (Vercel; the pilot form's email);
+   - `mechaboard-supabase-smtp` → `RESEND_SMTP_KEY` (`.env.local` only; `auth:sync` makes it Supabase Auth's SMTP password).
 3. `LEAD_NOTIFY_EMAIL` = the Resend account's own address.
 
 Until a domain is verified, mail goes only from `onboarding@resend.dev` and only to the Resend account's own address: pilot requests reach the account owner, but sign-in codes reach nobody else. A verified domain is needed before any email goes to a shop.
@@ -37,7 +37,7 @@ With the domain (§8):
 
 ## 3. Google sign-in (Google Cloud)
 
-1. console.cloud.google.com → project picker → **New project**: name `Llave`, no organization needed → **Create**, and select it.
+1. console.cloud.google.com → project picker → **New project**: name `MechaBoard`, no organization needed → **Create**, and select it.
 2. **Google Auth Platform** (search for it; it replaced "OAuth consent screen") → **Get started**:
    - **App information:** app name `MechaBoard`; user support email: an address you own.
    - **Audience:** **External**.
@@ -46,7 +46,7 @@ With the domain (§8):
 4. **Data Access → Add or remove scopes**: `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` (all non-sensitive, so no verification) → **Update** → **Save**.
 5. **Audience → Publishing status:** while **Testing**, only the **Test users** listed there (up to 100) can sign in. For anyone with a Google account: **Publish app** (In production).
 6. **Clients → Create client**:
-   - **Application type:** Web application. **Name:** `Llave web`.
+   - **Application type:** Web application. **Name:** `MechaBoard web`.
    - **Authorized JavaScript origins:** `https://www.mechaboard.com`, `https://llave-three.vercel.app`, `http://localhost:3000`.
    - **Authorized redirect URIs:** `https://<project-ref>.supabase.co/auth/v1/callback`.
    - **Create**; copy the **Client ID** → `GOOGLE_OAUTH_CLIENT_ID` and the **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`, both into `.env.local` only. The secret is shown in full only now; later, **Add secret** makes a new one.
@@ -59,7 +59,7 @@ Google's account chooser names `<project-ref>.supabase.co` as the destination un
 
 1. supabase.com/dashboard/account/tokens (account menu → **Access Tokens**) → **Generate new token**.
 2. Scope it to this project only, with exactly two permissions: **Auth Config: read-write** and **Project Settings: read-write** (the PATCH needs both). Nothing else.
-3. Name `llave auth:sync <machine>`; expiry: the shortest that covers the work (e.g. 30 days). Generate a new one when it runs out (`auth:sync` then fails with `GET config/auth: 401`).
+3. Name `mechaboard auth:sync <machine>`; expiry: the shortest that covers the work (e.g. 30 days). Generate a new one when it runs out (`auth:sync` then fails with `GET config/auth: 401`).
 4. Copy it (`sbp_…`) → `SUPABASE_ACCESS_TOKEN` in `.env.local` only. Never on Vercel or CI.
 
 ## 5. Database
@@ -107,7 +107,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `NEXT_PUBLIC_SUPABASE_URL`             | §1.4                                                    |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | §1.5                                                    |
    | `DATABASE_URL`                         | §1.3, transaction pooler (mark **Sensitive**)           |
-   | `RESEND_API_KEY`                       | §2, `llave-app` (mark **Sensitive**)                    |
+   | `RESEND_API_KEY`                       | §2, `mechaboard-app` (mark **Sensitive**)               |
    | `LEAD_NOTIFY_EMAIL`                    | §2.3                                                    |
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
    | `APP_URL`                              | **Production only:** `https://www.mechaboard.com` (§8)  |
@@ -122,7 +122,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 ## 8. Domain
 
-The product lives at `https://www.mechaboard.com`. Where the address is shown as text it reads `mechaboard.com`; every link points to `www`. The repo, the Vercel project and the Supabase project keep the name Llave. No value below is secret.
+The product lives at `https://www.mechaboard.com`. Where the address is shown as text it reads `mechaboard.com`; every link points to `www`. The repo is `MechaBoard` and the Vercel project `mechaboard`. Names set when a service was created and never shown to anyone (a Google Cloud project ID, a key's name) may keep an older name; nothing in the code depends on them. No value below is secret.
 
 | Where                                           | What it holds                                                                                                                                                                                                                                                                                                                                         | Why                                                                                                                                                                        |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -130,8 +130,8 @@ The product lives at `https://www.mechaboard.com`. Where the address is shown as
 | Vercel → **Settings → Environment Variables**   | `APP_URL=https://www.mechaboard.com` on **Production** only                                                                                                                                                                                                                                                                                           | Every absolute link the app makes starts there (`src/lib/app-url.ts`); a Production build without it fails. Previews use their branch URL                                  |
 | Hostinger (registrar) → **DNS**                 | Vercel's records (the apex `A` and the `www` `CNAME`, with the values Vercel shows); ImprovMX's two `MX` on the apex; one SPF `TXT` on the apex that includes ImprovMX (a second SPF record breaks both); DMARC `TXT` at `_dmarc` (start with `v=DMARC1; p=none;`); Resend's records: `MX` and SPF `TXT` on `send`, DKIM `TXT` at `resend._domainkey` | Hostinger serves the domain's DNS; each service below asks for its own records                                                                                             |
 | Resend → **Domains**                            | `mechaboard.com`, verified                                                                                                                                                                                                                                                                                                                            | Sends every email: the app's (from `APP_EMAIL_FROM`) and Supabase Auth's codes (SMTP, same address). Signed for the domain, so it reaches any inbox                        |
-| ImprovMX                                        | Forwards `contacto@mechaboard.com` to Guillermo's inbox                                                                                                                                                                                                                                                                                               | The public contact (site, `/privacidad`, `Reply-To` of every email) with no mailbox to run, and without publishing a personal address                                      |
-| Gmail → **Settings → Accounts → Send mail as**  | `contacto@mechaboard.com`, through an SMTP server allowed to send for the domain                                                                                                                                                                                                                                                                      | Guillermo answers from the public address                                                                                                                                  |
+| ImprovMX                                        | Forwards `contacto@<domain>` to Guillermo's inbox                                                                                                                                                                                                                                                                                                     | The public contact (site, `/privacidad`, `Reply-To` of every email) with no mailbox to run, and without publishing a personal address                                      |
+| Gmail → **Settings → Accounts → Send mail as**  | `contacto@<domain>`, through an SMTP server allowed to send for the domain                                                                                                                                                                                                                                                                            | Guillermo answers from the public address                                                                                                                                  |
 | Google Cloud → **Google Auth Platform**         | **Branding:** app name `MechaBoard`, home page `https://www.mechaboard.com`, privacy policy `https://www.mechaboard.com/privacidad`, authorized domain `mechaboard.com`. **Clients:** JavaScript origin `https://www.mechaboard.com`                                                                                                                  | Google shows the name and the domain on its consent screen, and only for listed domains                                                                                    |
 | Supabase Auth (`supabase/auth/config.json`, §6) | Site URL `https://www.mechaboard.com`; allow-list with `https://www.mechaboard.com/**` and `https://mechaboard.com/**`, plus localhost, the previews and `llave-three.vercel.app`; SMTP sender `APP_EMAIL_FROM` as "MechaBoard"                                                                                                                       | Auth returns only to listed addresses; the codes come from the same sender as every other email                                                                            |
 
@@ -147,5 +147,5 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] `pnpm auth:sync --apply` ends with "Applied: …".
 - [ ] Vercel: six variables on Preview and Production, `APP_URL` on Production, none of the forbidden ones; region `pdx1`; Vercel Authentication on All Deployments.
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.
-- [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@mechaboard.com` arrives, and a reply goes out from it.
+- [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives, and a reply goes out from it.
 - [ ] `.env.local` was never committed; nothing real in any committed file.

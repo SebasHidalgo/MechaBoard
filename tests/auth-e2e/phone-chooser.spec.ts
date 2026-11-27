@@ -80,13 +80,13 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   test.setTimeout(90_000);
   expect(new URL(baseURL!).hostname).not.toBe("localhost");
   // The other device really cannot reach this server as localhost or 127.0.0.1.
-  if (new URL(baseURL!).hostname === "llave.lan") {
+  if (new URL(baseURL!).hostname === "mechaboard.lan") {
     const probe = await context.newPage();
     for (const own of ["localhost", "127.0.0.1"])
       await expect(probe.goto(`http://${own}:3200/entrar`)).rejects.toThrow();
     await probe.close();
   }
-  const email = `nandu+${Date.now()}tel@llave.test`;
+  const email = `nandu+${Date.now()}tel@mechaboard.test`;
   await signUp(page, email);
   const [uno, dos] = await twoShops(email);
 
@@ -116,12 +116,12 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByText("Taller Ñ Dos").first()).toBeVisible();
   const shopCookie = async () =>
-    (await context.cookies()).find((c) => c.name === "llave_shop")?.value;
+    (await context.cookies()).find((c) => c.name === "mechaboard_shop")?.value;
   expect(await shopCookie()).toBe(dos);
 
   // Forged requests from Node, to the server's own address with the person's cookies.
   const api = await playwright.request.newContext({
-    baseURL: baseURL!.replace("//llave.lan:", "//127.0.0.1:"),
+    baseURL: baseURL!.replace("//mechaboard.lan:", "//127.0.0.1:"),
     extraHTTPHeaders: {
       cookie: (await context.cookies())
         .map((c) => `${c.name}=${c.value}`)
@@ -158,12 +158,12 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
     maxRedirects: 0,
   });
   expect(proxied.headers().location).toBe("/app");
-  expect(proxied.headers()["set-cookie"]).toMatch(/llave_shop=.*Secure/i);
+  expect(proxied.headers()["set-cookie"]).toMatch(/mechaboard_shop=.*Secure/i);
   await api.dispose();
 
   // Signed out, the proxy sends a relative path too, never this server's own address.
   const anon = await playwright.request.newContext({
-    baseURL: baseURL!.replace("//llave.lan:", "//127.0.0.1:"),
+    baseURL: baseURL!.replace("//mechaboard.lan:", "//127.0.0.1:"),
   });
   const out = await anon.get("/app", { maxRedirects: 0 });
   expect(out.headers().location).toBe("/entrar?next=%2Fapp");
@@ -176,7 +176,7 @@ test("the chooser works with JavaScript off", async ({
   baseURL,
 }) => {
   test.setTimeout(90_000);
-  const email = `nandu+${Date.now()}nojs@llave.test`;
+  const email = `nandu+${Date.now()}nojs@mechaboard.test`;
   await signUp(page, email);
   await twoShops(email);
   const plain = await browser.newContext({

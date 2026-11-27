@@ -13,7 +13,7 @@ test("the handover follows the members list when it changes", async ({
 }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  await signUp(page, `traspaso+${stamp}@llave.test`, "Dueña Traspaso");
+  await signUp(page, `traspaso+${stamp}@mechaboard.test`, "Dueña Traspaso");
   await page.getByLabel("Nombre del taller").fill("Taller Ñ Traspaso");
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
   await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
@@ -28,7 +28,7 @@ test("the handover follows the members list when it changes", async ({
   ]) {
     const ctx = await browser.newContext(test.info().project.use);
     const member = await ctx.newPage();
-    await signUp(member, `${who}+${stamp}@llave.test`, name);
+    await signUp(member, `${who}+${stamp}@mechaboard.test`, name);
     // The name is saved once the next step opens; closing earlier could cancel it.
     await expect(member).toHaveURL(/\/crear-taller$/);
     await ctx.close();
@@ -37,7 +37,7 @@ test("the handover follows the members list when it changes", async ({
        SELECT m.shop_id, p.id, 'mechanic' FROM memberships m, profiles p
        JOIN auth.users u ON u.id = p.id
        WHERE m.profile_id = (SELECT id FROM auth.users WHERE email = $1) AND u.email = $2`,
-      [`traspaso+${stamp}@llave.test`, `${who}+${stamp}@llave.test`],
+      [`traspaso+${stamp}@mechaboard.test`, `${who}+${stamp}@mechaboard.test`],
     );
   }
 
@@ -49,7 +49,7 @@ test("the handover follows the members list when it changes", async ({
   await db.query(
     `DELETE FROM memberships WHERE profile_id =
        (SELECT id FROM auth.users WHERE email = $1)`,
-    [`${chosen === "Ana Ñandú" ? "ana" : "beto"}+${stamp}@llave.test`],
+    [`${chosen === "Ana Ñandú" ? "ana" : "beto"}+${stamp}@mechaboard.test`],
   );
   await page.getByLabel(/Teléfono del taller/).fill("2551-0001");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
