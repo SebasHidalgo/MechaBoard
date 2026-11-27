@@ -150,7 +150,9 @@ test("'Otro código' works before the scripts once a minute has passed since the
   ]);
   await page.reload();
   await expect(resend).toBeEnabled();
-  // The server sends another code; Auth's own limit still guards it.
+  // The server sends another code; Auth's own limit still guards it: locally one code per address
+  // a second, and without scripts this tap can come sooner (Auth then answers too_many_codes).
+  await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await resend.click();
   await expect(page).toHaveURL(/\/entrar\/codigo$/);
