@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
@@ -41,14 +41,17 @@ function oldName(text: string, file = "") {
 
 // Every tracked text file (a NUL byte marks a binary one).
 function tracked() {
-  return execFileSync("git", ["ls-files", "-z"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
-    .split("\0")
-    .filter((f) => f && f !== SELF)
-    .map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }))
-    .filter(({ text }) => !text.includes("\0"));
+  return (
+    execFileSync("git", ["ls-files", "-z"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\0")
+      // A path deleted but not yet staged is still listed; there is nothing left to read.
+      .filter((f) => f && f !== SELF && existsSync(join(ROOT, f)))
+      .map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }))
+      .filter(({ text }) => !text.includes("\0"))
+  );
 }
 
 describe("the old name", () => {

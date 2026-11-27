@@ -56,6 +56,20 @@ if (!process.argv.includes("--no-docker")) {
   const loopbackOnly =
     bindings.length > 0 &&
     bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "54329");
+  // Another container on the port (one under an older name, say) stops the run, named.
+  const holders = out("docker", [
+    "ps",
+    "--filter",
+    "publish=54329",
+    "--format",
+    "{{.Names}}",
+  ])
+    .split("\n")
+    .filter((n) => n && n !== CONTAINER);
+  if (holders.length)
+    throw new Error(
+      `Port 54329 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
+    );
   if (state && !loopbackOnly) sh("docker", ["rm", "-f", CONTAINER]);
   if (!state || !loopbackOnly)
     sh("docker", [
