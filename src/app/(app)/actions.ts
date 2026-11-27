@@ -19,6 +19,7 @@ import {
 import {
   MAX_OWNED_SHOPS,
   SHOP_COOKIE,
+  nextAfter,
   requestOrigin,
   safeNext,
 } from "@/server/auth/rules";
@@ -32,6 +33,7 @@ import {
 import {
   ShopLimitError,
   createShopWithOwner,
+  membershipsOf,
   newShopSchema,
 } from "@/server/modules/shops/create";
 import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
@@ -161,11 +163,15 @@ export const codeStep = publicAction(
     const user = await currentUser();
     if (!user) throw new Refusal(SENT_ERROR);
     await recordSignIn(user);
+    // Next renders the redirect's target with this action's cookies: the only shop goes in them.
+    const mine = await membershipsOf(user.id);
+    if (mine.length === 1)
+      jar.set(SHOP_COOKIE, mine[0].shopId, shopCookie(await headers()));
     redirect(
       await destinationAfterSignIn(
         user,
         input.next ?? "",
-        jar.get(SHOP_COOKIE)?.value,
+        mine.length === 1 ? mine[0].shopId : jar.get(SHOP_COOKIE)?.value,
       ),
     );
   },
@@ -238,7 +244,7 @@ export const createShop = sessionAction(
     }
     (await cookies()).set(SHOP_COOKIE, created, shopCookie(await headers()));
     // Where the person was going, or /app; the shell there confirms this shop once.
-    const to = new URL(safeNext(next), "http://same.origin");
+    const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
     if (/^\/app(\/|$)/.test(to.pathname))
       to.searchParams.set("creado", created);
     redirect(`${to.pathname}${to.search}${to.hash}`);

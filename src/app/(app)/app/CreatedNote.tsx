@@ -23,6 +23,8 @@ export function CreatedNote({
     pathname,
   }));
   const [closed, setClosed] = useState(false);
+  // Gone for good once the person moves on, even back to the same page.
+  if (!closed && pathname !== landing.pathname) setClosed(true);
   useEffect(() => {
     if (!landing.created) return;
     const url = new URL(window.location.href);

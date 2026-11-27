@@ -10,9 +10,12 @@ test("a page that breaks shows the error screen with its code and two ways out",
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toBeVisible();
   await expect(page.getByText(/Código del error: \S+/)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Intentar de nuevo" }),
-  ).toBeVisible();
+  // "Intentar de nuevo" asks the server again, not only the browser.
+  const asked = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === "/dev/error" && r.method() === "GET",
+  );
+  await page.getByRole("button", { name: "Intentar de nuevo" }).click();
+  await asked;
   const reload = page.getByRole("button", { name: "Recargar la página" });
   await expect(reload).toBeVisible();
   // A full reload: a fresh document, not the same one re-rendered.
@@ -32,14 +35,20 @@ test("when everything fails, the global error screen stands alone with its code"
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toBeVisible();
   await expect(page.getByText(/Código del error: \S+/)).toBeVisible();
-  // Its own document: Spanish, without the root layout's font classes.
-  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  // Its own document: Costa Rican Spanish, without the root layout's font classes.
+  await expect(page.locator("html")).toHaveAttribute("lang", "es-CR");
   expect(await page.locator("html").getAttribute("class")).toBeNull();
-  await expect(
-    page.getByRole("button", { name: "Intentar de nuevo" }),
-  ).toBeVisible();
+  // "Intentar de nuevo" asks the server again. Under `next dev` its error overlay covers the
+  // page; the clicks go to the buttons themselves.
+  const asked = page.waitForRequest(
+    (r) =>
+      new URL(r.url()).pathname === "/dev/error-global" && r.method() === "GET",
+  );
+  await page
+    .getByRole("button", { name: "Intentar de nuevo" })
+    .dispatchEvent("click");
+  await asked;
   const loaded = page.waitForEvent("load");
-  // Under `next dev` its error overlay covers the page; the click goes to the button itself.
   await page
     .getByRole("button", { name: "Recargar la página" })
     .dispatchEvent("click");

@@ -17,8 +17,6 @@ import { cn } from "@/lib/utils";
 import { AuthFrame } from "../../AuthFrame";
 import { codeStep } from "../../actions";
 
-const RESEND_AFTER = 60;
-
 // True once the page's scripts run; false on the server and while hydrating.
 const noop = () => () => {};
 const useScripts = () =>
@@ -34,11 +32,13 @@ export function CodeStep({
   email,
   next,
   resendIn,
+  resendAfter,
 }: {
   email: string;
   next: string;
-  // Seconds "Otro código" still waits, counted by the server from the cookie.
+  // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
   resendIn: number;
+  resendAfter: number;
 }) {
   const [state, action, pending] = useActionState(staleSafe(codeStep), null);
   const failed = state?.ok === false ? state : null;
@@ -106,7 +106,7 @@ export function CodeStep({
           <ResendButton
             key={code.sends}
             pending={pending}
-            wait={code.sends ? RESEND_AFTER : resendIn}
+            wait={code.sends ? resendAfter : resendIn}
           />
           <Button
             type="submit"

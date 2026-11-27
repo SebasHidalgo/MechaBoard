@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   SHOP_COOKIE,
   requestOrigin,
-  safeNext,
+  nextAfter,
   sameOrigin,
 } from "@/server/auth/rules";
 import { currentUser, shopCookie } from "@/server/auth/session";
@@ -45,7 +45,9 @@ export async function POST(request: Request) {
     return refuse("not_a_member", "/elegir-taller");
   const options = shopCookie(h);
   // On to where the person was going (the chooser carries it), checked like every next.
-  const response = to(safeNext(String(form.get("next") ?? "")));
+  const response = to(
+    nextAfter(String(form.get("next") ?? ""), "/elegir-taller"),
+  );
   response.cookies.set(SHOP_COOKIE, shopId, options);
   logStep("shop_choice.accepted", {
     shops: mine.length,

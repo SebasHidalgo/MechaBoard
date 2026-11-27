@@ -42,7 +42,57 @@ function formsWithoutAction(file: string, text = readFileSync(file, "utf8")) {
   return found;
 }
 
+// Every useActionState gets its action through staleSafe (src/lib/stale-action.ts): a page from an
+// older version then says so in the form, never on the error screen.
+function actionsWithoutStaleSafe(
+  file: string,
+  text = readFileSync(file, "utf8"),
+) {
+  const source = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "useActionState"
+    ) {
+      const [action] = node.arguments;
+      const wrapped =
+        action &&
+        ts.isCallExpression(action) &&
+        ts.isIdentifier(action.expression) &&
+        action.expression.text === "staleSafe";
+      if (!wrapped) {
+        const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+        found.push(`${relative(SRC, file)}:${line + 1}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 describe("forms", () => {
+  it("the guardian catches an action that skips staleSafe", () => {
+    const sample =
+      "const [a] = useActionState(saveName, null);\n" +
+      "const [b] = useActionState(staleSafe(saveName), null);\n";
+    expect(actionsWithoutStaleSafe(join(SRC, "sample.tsx"), sample)).toEqual([
+      "sample.tsx:1",
+    ]);
+  });
+
+  it("every form's action goes through staleSafe", () => {
+    expect(walk(SRC).flatMap((f) => actionsWithoutStaleSafe(f))).toEqual([]);
+  });
+
   it("the guardian catches a form without an action", () => {
     const sample =
       "export const A = () => <form onSubmit={() => {}}><input name='x' /></form>;\n" +

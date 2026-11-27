@@ -9,6 +9,7 @@ import {
   type MembershipSummary,
   SHOP_COOKIE,
   chooseActiveShop,
+  nextAfter,
   requestOrigin,
   safeNext,
 } from "./rules";
@@ -50,15 +51,20 @@ export async function destinationAfterSignIn(
   remembered?: string,
 ) {
   const target = safeNext(next);
-  const carry = `?next=${encodeURIComponent(target)}`;
-  if (!(await profileExists(user.id))) return `/entrar/nombre${carry}`;
+  // A step with where to go after it; /app, or the step itself, goes unsaid.
+  const step = (path: string) => {
+    const after = nextAfter(target, path);
+    return after === "/app"
+      ? path
+      : `${path}?next=${encodeURIComponent(after)}`;
+  };
+  if (!(await profileExists(user.id)))
+    return `/entrar/nombre?next=${encodeURIComponent(target)}`;
   if (target.startsWith("/invitacion/")) return target;
   const memberships = await membershipsOf(user.id);
-  if (!memberships.length)
-    return target === "/app" ? "/crear-taller" : `/crear-taller${carry}`;
+  if (!memberships.length) return step("/crear-taller");
   // Several shops and none chosen yet: the chooser first, then where the person was going.
-  if (!chooseActiveShop(memberships, remembered))
-    return target === "/app" ? "/elegir-taller" : `/elegir-taller${carry}`;
+  if (!chooseActiveShop(memberships, remembered)) return step("/elegir-taller");
   return target;
 }
 

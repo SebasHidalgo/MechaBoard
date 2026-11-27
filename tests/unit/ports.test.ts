@@ -28,6 +28,7 @@ describe("local ports", () => {
     ".env.example",
     ".github/workflows/ci.yml",
     "README.md",
+    "tools/e2e/visual-baseline.sh",
   ];
 
   it("finds the stack's ports", () => {

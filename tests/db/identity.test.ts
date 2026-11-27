@@ -166,6 +166,30 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     ).toBe("/crear-taller?next=%2Fapp%2Fperfil");
   });
 
+  it("a next that is the step itself is not carried: the step once, then /app", async () => {
+    expect(
+      await destinationAfterSignIn(
+        { id: seed.profiles[4].id },
+        "/crear-taller",
+      ),
+    ).toBe("/crear-taller");
+    const id = randomUUID();
+    await ensureProfile(id, "Ñ prueba paso");
+    for (const name of ["Taller Ñ Paso Uno", "Taller Ñ Paso Dos"])
+      created.push(
+        (
+          await createShopWithOwner(id, {
+            name,
+            canton: "103",
+            phone: "2222-3333",
+          })
+        ).id,
+      );
+    expect(await destinationAfterSignIn({ id }, "/elegir-taller")).toBe(
+      "/elegir-taller",
+    );
+  });
+
   it("with no shop: creating one, unless an invitation link brought the person", async () => {
     const noShop = seed.profiles[4].id;
     expect(await destinationAfterSignIn({ id: noShop }, "/app")).toBe(

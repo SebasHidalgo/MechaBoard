@@ -47,10 +47,7 @@ export async function proxy(request: NextRequest) {
   );
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
-  // Where a person belongs, decided here with a real redirect: a page's own redirect streams and
-  // needs the scripts. A convenience only; every page and action still checks the session.
-  // A GET is answered with 303: WebKit can resend a 307 with the method that started the chain
-  // (a sign-in POST). Any other method keeps 307 and its method, as an action needs.
+  // A real redirect (a page's own needs the scripts); 303 for a GET, since WebKit resends a 307 as POST.
   const send = (pathname: string, search = "") => {
     const to = request.nextUrl.clone();
     to.pathname = pathname;

@@ -29,18 +29,13 @@ const sentValues = (args: unknown[]) => {
   );
 };
 
-// React keeps a form postable before the page's scripts load through these markers of a server
-// action, read with the action as `this`, and binds the previous state with the action's own
-// bind. The wrapper hands them over from the action itself.
+// React's markers that keep a form postable without scripts; they read the action as `this`.
 const MARKERS = ["$$FORM_ACTION", "$$IS_SIGNATURE_EQUAL"] as const;
 
 type AnyAction = (...args: never[]) => Promise<unknown>;
 const wrapped = new WeakMap<AnyAction, AnyAction>();
 
-/**
- * The action a form passes to useActionState: an unknown action answers as an ordinary refusal
- * (`stale`), shown in the form's own alert with what was typed, never as the error page.
- */
+/** For useActionState: an action this deploy no longer knows answers as a `stale` refusal. */
 export function staleSafe<A extends AnyAction>(action: A): A {
   const known = wrapped.get(action);
   if (known) return known as A;

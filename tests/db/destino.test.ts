@@ -12,6 +12,7 @@ vi.mock("@/server/auth/session", async (original) => ({
   currentUser: async () => fake.user,
 }));
 const { GET } = await import("@/app/auth/destino/route");
+const taller = await import("@/app/auth/taller/route");
 const { ensureProfile } = await import("@/server/modules/people/profile");
 const { createShopWithOwner } = await import("@/server/modules/shops/create");
 
@@ -109,5 +110,27 @@ describe("/auth/destino", () => {
       status: 303,
       location: "/elegir-taller",
     });
+  });
+
+  it("choosing a shop goes to next, but never back to the chooser", async () => {
+    const [first] = await person(2);
+    const choose = (next: string) => {
+      const body = new FormData();
+      body.set("shopId", first);
+      body.set("next", next);
+      return taller.POST(
+        new Request("http://127.0.0.1:3000/auth/taller", {
+          method: "POST",
+          headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" },
+          body,
+        }),
+      );
+    };
+    expect((await choose("/app/perfil")).headers.get("location")).toBe(
+      "/app/perfil",
+    );
+    expect((await choose("/elegir-taller")).headers.get("location")).toBe(
+      "/app",
+    );
   });
 });

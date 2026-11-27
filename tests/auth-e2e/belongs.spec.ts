@@ -209,4 +209,34 @@ test.describe("where a person belongs, before the scripts", () => {
       );
     }
   });
+
+  test("with the scripts, a returning person with one shop signs in and lands in the shop", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const email = `vuelveuno+${Date.now()}@mechaboard.test`;
+    await signUp(page, email, "Vuelve Uno Ñandú");
+    await createShop(page, "Taller Ñ Vuelve");
+    await expect(page).toHaveURL(/\/app/);
+    await context.close();
+    // Another browser: no shop cookie. The code step's action redirects, and Next renders the
+    // target on the server with the action's own cookies, so the shop must be in them.
+    const fresh = await browser.newContext(test.info().project.use);
+    const other = await fresh.newPage();
+    const before = (await codes(email)).length;
+    await other.goto("/entrar");
+    await other.getByLabel("Correo").fill(email);
+    await other.getByRole("button", { name: "Enviarme un código" }).click();
+    await expect(other).toHaveURL(/\/entrar\/codigo$/);
+    await other.getByLabel("Código").fill(await latestCode(email, before));
+    await expect(other).toHaveURL(/\/app$/, { timeout: 15_000 });
+    await expect(
+      other.getByRole("heading", { name: "Taller Ñ Vuelve" }),
+    ).toBeVisible();
+    expect(
+      (await fresh.cookies()).some((c) => c.name === "mechaboard_shop"),
+    ).toBe(true);
+    await fresh.close();
+  });
 });

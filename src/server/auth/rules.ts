@@ -35,6 +35,12 @@ export function safeNext(next: string | null | undefined): string {
   return LOOPS.test(path) ? FALLBACK : path;
 }
 
+// Where to go once a step is done: `next`, but never that same step again.
+export function nextAfter(next: string | null | undefined, step: string) {
+  const to = safeNext(next);
+  return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
+}
+
 // This request's own origin as the browser sees it: the proxy's forwarded host and protocol
 // (Vercel) when present, else the Host header. Never a fixed URL.
 export function requestOrigin(headers: Headers): URL | null {

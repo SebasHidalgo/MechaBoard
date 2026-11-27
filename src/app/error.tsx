@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { startTransition, useEffect } from "react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 
@@ -9,14 +8,13 @@ import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 // the same one the server's log line carries), and two ways out. Never the error itself.
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   // Only /dev/error-global throws this: it goes on to global-error, as a failing root layout would.
   if (error.digest === ESCALATE_DIGEST) throw error;
-  const router = useRouter();
   useEffect(() => {
     console.error(
       JSON.stringify({ event: "page.error", digest: error.digest ?? null }),
@@ -42,16 +40,7 @@ export default function ErrorPage({
           </p>
         )}
         <div className="mt-6 grid gap-2">
-          <Button
-            type="button"
-            size="lg"
-            onClick={() =>
-              startTransition(() => {
-                router.refresh();
-                reset();
-              })
-            }
-          >
+          <Button type="button" size="lg" onClick={retry}>
             {ERROR_COPY.retry}
           </Button>
           <Button

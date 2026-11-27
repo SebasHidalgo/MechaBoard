@@ -65,7 +65,10 @@ export default async function Page({
     offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
   } catch (e) {
     if (!(e instanceof InvitationError)) throw e;
-    reason = e.reason;
+    // A shop that went while the person accepted took its invitations with it: the link is gone,
+    // and the reason the accept action gave is the one that explains it.
+    reason =
+      reason === "shop_gone" && e.reason === "not_found" ? reason : e.reason;
   }
   const said = reason ? describeInvitation(reason) : null;
 

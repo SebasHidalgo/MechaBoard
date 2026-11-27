@@ -27,9 +27,9 @@ function Toaster(props: ToasterProps) {
           title: "font-bold",
           description: "text-app-label text-ink-muted",
           actionButton:
-            "ml-auto min-h-tap cursor-pointer rounded-control border-2 border-border-strong bg-primary px-3 font-bold text-primary-foreground",
+            "ml-auto min-h-tap shrink-0 cursor-pointer self-center rounded-control border-2 border-border-strong bg-primary px-3 font-bold whitespace-nowrap text-primary-foreground",
           cancelButton:
-            "min-h-tap cursor-pointer rounded-control border-2 border-border-strong bg-surface-raised px-3 font-bold",
+            "min-h-tap shrink-0 cursor-pointer self-center rounded-control border-2 border-border-strong bg-surface-raised px-3 font-bold whitespace-nowrap",
           warning: "bg-warning text-warning-ink",
           error: "border-danger",
         },

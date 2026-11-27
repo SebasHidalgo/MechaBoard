@@ -9,10 +9,10 @@ import { color } from "@/lib/tokens";
 // the server's log line).
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   const button = {
     minHeight: "3rem",
@@ -24,7 +24,7 @@ export default function GlobalError({
     cursor: "pointer",
   } as const;
   return (
-    <html lang="es">
+    <html lang="es-CR">
       <head>
         <title>{ERROR_COPY.title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -87,7 +87,7 @@ export default function GlobalError({
           <div style={{ display: "grid", gap: "0.5rem", marginTop: "1.5rem" }}>
             <button
               type="button"
-              onClick={reset}
+              onClick={retry}
               style={{ ...button, background: color.accent, color: color.ink }}
             >
               {ERROR_COPY.retry}

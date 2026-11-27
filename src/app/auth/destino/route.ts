@@ -7,10 +7,7 @@ import {
 } from "@/server/auth/session";
 import { membershipsOf } from "@/server/modules/shops/create";
 
-// Where a signed-in person belongs, with a real redirect (the proxy sends here what needs the
-// database): the name step, a first shop, the chooser, or `next`. With exactly one shop it is
-// remembered, and the way back carries REMEMBERED so the proxy knows whether the cookie stuck.
-// Pages and actions still check the session themselves.
+// Where a signed-in person belongs, decided with the database (docs/tenancy.md, "Outside a shop context").
 export async function GET(request: NextRequest) {
   // 303: followed with a GET by every browser. Relative: the browser stays on its own host.
   const to = (path: string) =>

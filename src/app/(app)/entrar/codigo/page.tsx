@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { CODE_COOKIE, heldCode, resendWait } from "@/server/auth/code-step";
+import {
+  CODE_COOKIE,
+  RESEND_AFTER,
+  heldCode,
+  resendWait,
+} from "@/server/auth/code-step";
 import { safeNext } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { CodeStep } from "./CodeStep";
@@ -33,6 +38,7 @@ export default async function Page({
       email={held.email}
       next={next}
       resendIn={resendWait(held.sentAt)}
+      resendAfter={RESEND_AFTER}
     />
   );
 }

@@ -11,7 +11,7 @@ export const CODE_SECONDS = 600;
 
 // "Otro código" waits this long after each send (Auth refuses earlier requests anyway). The server
 // counts it from the cookie, so the button is right before the page's scripts run.
-const RESEND_AFTER = 60;
+export const RESEND_AFTER = 60;
 export const resendWait = (sentAt: number, now = Date.now()) =>
   Math.max(0, Math.ceil((sentAt + RESEND_AFTER * 1000 - now) / 1000));
 

@@ -39,9 +39,11 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
   const pending = page.getByRole("region", { name: "Invitaciones pendientes" });
   await pending.getByRole("button", { name: "Revocar" }).first().click();
   await actionsAreGone(page);
-  const reported = page.waitForRequest(
+  // The server takes it: a page of this site, so it logs it (204).
+  const reported = page.waitForResponse(
     (r) =>
-      r.method() === "POST" && new URL(r.url()).pathname === "/version-nueva",
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname === "/version-nueva",
   );
   await page
     .getByRole("dialog")
@@ -49,14 +51,17 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
     .click();
   const toast = page.getByRole("listitem").filter({ hasText: STALE });
   await expect(toast).toBeVisible();
-  await reported;
+  expect((await reported).status()).toBe(204);
   // It stays: longer than any other toast lasts.
   await page.waitForTimeout(6_000);
   await expect(toast).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toHaveCount(0);
+  // "Recargar" reads on one line, on a phone too.
+  const reload = toast.getByRole("button", { name: "Recargar" });
+  expect((await reload.boundingBox())!.height).toBeLessThanOrEqual(48);
   const loaded = page.waitForEvent("load");
-  await toast.getByRole("button", { name: "Recargar" }).click();
+  await reload.click();
   await loaded;
 });

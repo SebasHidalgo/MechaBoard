@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
-import { Detour } from "../Detour";
+import { Detour, NameFirst } from "../Detour";
 import { CreatedNote } from "./CreatedNote";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
@@ -15,7 +15,7 @@ export const instant = false;
 // Without a shop context the shell says where to go, with a link: the page's own redirect would
 // stream and need the scripts. The proxy and /auth/destino send most people on before this.
 const DETOURS: Record<
-  ShopSessionMissing["reason"],
+  Exclude<ShopSessionMissing["reason"], "no_profile">,
   { eyebrow: string; title: string; lead: string; cta: string }
 > = {
   signed_out: {
@@ -23,12 +23,6 @@ const DETOURS: Record<
     title: "Su sesión terminó",
     lead: "Entre de nuevo para seguir.",
     cta: "Entrar",
-  },
-  no_profile: {
-    eyebrow: "Primera vez",
-    title: "Antes, su nombre",
-    lead: "Para seguir, díganos cómo se llama.",
-    cta: "Seguir",
   },
   no_shop_chosen: {
     eyebrow: "Sus talleres",
@@ -47,7 +41,12 @@ const DETOURS: Record<
 export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   await connection();
   const found = await shopSession();
-  if (!found.ok) return <Detour {...DETOURS[found.reason]} href={found.to} />;
+  if (!found.ok)
+    return found.reason === "no_profile" ? (
+      <NameFirst next="/app" />
+    ) : (
+      <Detour {...DETOURS[found.reason]} href={found.to} />
+    );
   const s = found.session;
   const shop = (m: (typeof s.memberships)[number]) => ({
     shopId: m.shopId,

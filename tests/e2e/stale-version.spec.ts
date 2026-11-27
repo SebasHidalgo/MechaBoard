@@ -31,15 +31,17 @@ test("the pilot form after a deploy: the new-version message in its alert, with 
   await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
   await form.getByRole("checkbox", { name: /Acepto/ }).check();
   await actionsAreGone(page);
-  const reported = page.waitForRequest(
+  // The server takes it: a page of this site, so it logs it (204).
+  const reported = page.waitForResponse(
     (r) =>
-      r.method() === "POST" && new URL(r.url()).pathname === "/version-nueva",
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname === "/version-nueva",
   );
   await form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
   await expect(form.getByRole("alert")).toContainText(STALE);
   const reload = form.getByRole("button", { name: "Recargar" });
   await expect(reload).toBeVisible();
-  await reported;
+  expect((await reported).status()).toBe(204);
   await expect(
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toHaveCount(0);
