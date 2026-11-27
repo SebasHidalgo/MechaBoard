@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 
-// Something broke while rendering: say so in plain words, offer to try again, never show the error.
+// Something broke while rendering: say so in plain words, with the error's code (Next's digest,
+// the same one the server's log line carries), and two ways out. Never the error itself.
 export default function ErrorPage({
   error,
   reset,
@@ -13,6 +14,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const router = useRouter();
   useEffect(() => {
     console.error(
       JSON.stringify({ event: "page.error", digest: error.digest ?? null }),
@@ -33,14 +35,34 @@ export default function ErrorPage({
         </h1>
         <p className="mt-3 text-ink-muted">
           Fue un error de nuestro lado, no suyo. Intente de nuevo; si sigue
-          pasando, avísenos.
+          pasando, escríbanos a {brand.email}
+          {error.digest ? " con el código de abajo." : "."}
         </p>
+        {error.digest && (
+          <p className="mt-3 text-app-label font-semibold">
+            Código del error: <span className="numeric">{error.digest}</span>
+          </p>
+        )}
         <div className="mt-6 grid gap-2">
-          <Button type="button" size="lg" onClick={reset}>
+          <Button
+            type="button"
+            size="lg"
+            onClick={() =>
+              startTransition(() => {
+                router.refresh();
+                reset();
+              })
+            }
+          >
             Intentar de nuevo
           </Button>
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/app">Ir a su taller</Link>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => window.location.reload()}
+          >
+            Recargar la página
           </Button>
         </div>
       </article>
