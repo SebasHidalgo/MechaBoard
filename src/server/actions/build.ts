@@ -108,14 +108,18 @@ export function publicAction<S extends z.ZodType, T>(
 type SessionUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 
 // Signed in, no shop. Signed out, it goes to sign-in (`signIn`, from the form, says where to come
-// back to).
+// back to). `before` runs ahead of validation: a step the person is missing comes first.
 export function sessionAction<S extends z.ZodType, T>(
-  spec: Spec<S> & { signIn?: (form: FormData) => string },
+  spec: Spec<S> & {
+    signIn?: (form: FormData) => string;
+    before?: (user: SessionUser) => Promise<void>;
+  },
   fn: (input: z.output<S>, user: SessionUser) => Promise<T>,
 ): Action<T> {
   return run("session", spec, async (form) => {
     const user = await currentUser();
     if (!user) redirect(spec.signIn?.(form) ?? "/entrar");
+    await spec.before?.(user);
     return (input) => fn(input, user);
   });
 }

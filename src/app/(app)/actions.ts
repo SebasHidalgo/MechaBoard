@@ -140,10 +140,12 @@ export const createShop = sessionAction(
     schema: newShopSchema,
     fields: SHOP_FIELD_ERRORS,
     signIn: () => "/entrar?next=/crear-taller",
+    before: async (user) => {
+      if (!(await profileOf(user.id)))
+        redirect("/entrar/nombre?next=/crear-taller");
+    },
   },
   async (shop, user): Promise<never> => {
-    if (!(await profileOf(user.id)))
-      redirect("/entrar/nombre?next=/crear-taller");
     let created: string;
     try {
       created = (await createShopWithOwner(user.id, shop)).id;

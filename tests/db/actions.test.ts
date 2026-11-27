@@ -243,6 +243,13 @@ describe("server actions, called directly", () => {
     });
   });
 
+  it("sends someone without a profile to the name step before reading the shop form", async () => {
+    fake.session = { ctx: { profileId: randomUUID() } } as FakeSession;
+    await expect(createShop(form({ name: "" }))).rejects.toMatchObject({
+      digest: expect.stringContaining("/entrar/nombre?next=/crear-taller"),
+    });
+  });
+
   it("brings a form's field errors back, in the field's own words", async () => {
     const s = await shop();
     const answer = await updateShopAction(
