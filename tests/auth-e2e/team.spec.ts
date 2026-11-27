@@ -18,15 +18,21 @@ import { signIn, signUp } from "../support/auth";
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 test.afterAll(() => db.end());
 
-// Screenshots at 390 px for the report, when AUTH_SHOTS names a folder.
+// Screenshots at 390 px for the report, when AUTH_SHOTS names a folder; `wide` adds 1440 px.
 const shots = process.env.AUTH_SHOTS;
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, wide = false) {
   if (!shots) return;
-  await page.screenshot({
-    path: `${shots}/${name}-390.png`,
-    fullPage: true,
-    animations: "disabled",
-  });
+  const take = (width: number) =>
+    page.screenshot({
+      path: `${shots}/${name}-${width}.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+  await take(390);
+  if (!wide) return;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await take(1440);
+  await page.setViewportSize({ width: 390, height: 844 });
 }
 
 // The last invitation email the server "sent" to an address (faked into PILOT_FAKE_LOG).
@@ -353,7 +359,7 @@ test.describe.serial("the team page", () => {
       otherPage.getByText("Recepción", { exact: true }),
     ).toBeVisible();
     await expect(otherPage.getByRole("radio")).toHaveCount(0);
-    await shot(otherPage, "perfil-recepcion");
+    await shot(otherPage, "perfil-recepcion", true);
     // Removing asks in the destructive dialog; cancelling changes nothing.
     await row.getByRole("button", { name: "Quitar del taller" }).click();
     await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");

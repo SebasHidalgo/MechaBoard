@@ -29,6 +29,7 @@
 ## Working speed
 
 - While working, run only the tests related to the change; run the full local suite (`pnpm e2e`) once, at the end.
+- An investigation gets 15 minutes. If the cause is not found by then, write down what was measured and move on.
 - No local Docker CI-mode runs unless GitHub CI fails.
 - No design-review rounds unless the prompt asks for them: build with the design skills, then look at the screenshots yourself.
 - After pushing, check CI once with `gh`; if it is still running, give the URL and finish. The next prompt starts by checking it.

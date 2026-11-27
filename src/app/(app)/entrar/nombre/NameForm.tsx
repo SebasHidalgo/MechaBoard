@@ -11,11 +11,14 @@ import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
 
 // First sign-in with an email code: the board's blank name tag fills in as the person types.
+// The form posts the action itself, so it works before the page's scripts arrive; its fields are
+// uncontrolled, and a refusal fills them again with what was sent.
 export function NameForm({ next }: { next: string }) {
+  // Only the board's tag; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
   const [state, action] = useActionState(saveName, null);
-  const failed = state?.ok === false;
+  const failed = state?.ok === false ? state : null;
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
@@ -31,13 +34,13 @@ export function NameForm({ next }: { next: string }) {
             id="name"
             name="name"
             autoComplete="name"
-            value={name}
+            defaultValue={failed?.values?.name}
             onChange={(e) => setName(e.target.value)}
             required
             minLength={2}
             maxLength={120}
             className="h-14"
-            aria-invalid={failed || undefined}
+            aria-invalid={failed ? true : undefined}
             aria-describedby={failed ? "name-error" : undefined}
           />
           {failed && (
@@ -45,12 +48,13 @@ export function NameForm({ next }: { next: string }) {
               id="name-error"
               className="text-app-label font-semibold text-danger"
             >
-              {state.fieldErrors?.name ?? state.error}
+              {failed.fieldErrors?.name ?? failed.error}
             </p>
           )}
         </div>
         <RoleFormChoice
           options={["Dueño, Mecánico", "Dueña, Mecánica"]}
+          defaultValue={failed?.values?.roleForm}
           legend="¿Cómo se lee su rol? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />

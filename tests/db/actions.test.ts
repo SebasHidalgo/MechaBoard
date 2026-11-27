@@ -155,7 +155,7 @@ describe("server actions, called directly", () => {
         email: `no-llega+${randomUUID()}@example.com`,
       }),
     );
-    expect(answer).toEqual({
+    expect(answer).toMatchObject({
       ok: false,
       error:
         "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
@@ -226,7 +226,10 @@ describe("server actions, called directly", () => {
       leaveAction: () => team.leaveAction(form({ shopId: other })),
     };
     for (const [name, call] of Object.entries(calls))
-      expect(await call(), name).toEqual({ ok: false, error: STALE_PAGE });
+      expect(await call(), name).toMatchObject({
+        ok: false,
+        error: STALE_PAGE,
+      });
     expect(await roles(s.id)).toEqual(before);
     expect(await emails(s.id)).toEqual(["pending"]);
   });
@@ -250,14 +253,44 @@ describe("server actions, called directly", () => {
     });
   });
 
-  it("brings a form's field errors back, in the field's own words", async () => {
+  it("brings a form's field errors back, in the field's own words, with what was sent", async () => {
     const s = await shop();
-    const answer = await updateShopAction(
-      form({ shopId: s.id, name: "Taller Ñ", canton: "103", phone: "123" }),
-    );
+    const sent = {
+      shopId: s.id,
+      name: "Taller Ñ",
+      canton: "103",
+      phone: "123",
+    };
+    const answer = await updateShopAction(form(sent));
+    expect(answer).toEqual({
+      ok: false,
+      error: "Escriba los 8 dígitos del teléfono del taller.",
+      fieldErrors: { phone: "Escriba los 8 dígitos del teléfono del taller." },
+      values: sent,
+    });
+  });
+
+  it("a refusal brings back what was sent too, without React's own fields", async () => {
+    const s = await shop();
+    const f = form({ shopId: s.id, mode: "email", role: "mechanic" });
+    f.set("email", `no-llega+${randomUUID()}@example.com`);
+    f.set("$ACTION_ID_abc", "");
+    f.append("photo", new Blob(["x"]), "x.png");
+    const answer = await team.inviteAction(f);
     expect(answer).toMatchObject({
       ok: false,
-      fieldErrors: { phone: "Escriba los 8 dígitos del teléfono del taller." },
+      values: {
+        shopId: s.id,
+        mode: "email",
+        role: "mechanic",
+        email: f.get("email"),
+      },
     });
+    expect(Object.keys(answer.ok ? {} : (answer.values ?? {}))).toEqual([
+      "shopId",
+      "mode",
+      "role",
+      "email",
+    ]);
   });
 });

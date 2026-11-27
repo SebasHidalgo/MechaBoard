@@ -32,7 +32,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { trace: { mode: "retain-on-failure", screenshots: false } },
+  // Screenshots are how a CI failure gets read; locally the screencast pegs WebKit's UI process on
+  // Windows and every step crawls.
+  use: {
+    trace: { mode: "retain-on-failure", screenshots: !!process.env.CI },
+  },
   projects: [
     {
       name: "other-device",

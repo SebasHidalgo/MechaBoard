@@ -3,4 +3,10 @@
 export type FieldErrors = Partial<Record<string, string>>;
 export type ActionResult<T = null> =
   | { ok: true; data: T }
-  | { ok: false; error: string; fieldErrors?: FieldErrors };
+  | {
+      ok: false;
+      error: string;
+      fieldErrors?: FieldErrors;
+      // The form's text fields as they were sent, for the form to show again.
+      values?: Record<string, string>;
+    };
