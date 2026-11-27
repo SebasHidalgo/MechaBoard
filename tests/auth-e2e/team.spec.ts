@@ -579,7 +579,7 @@ test.describe.serial("the team page", () => {
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),
     ).toHaveCount(0);
-    await otherPage.goto(url);
+    await otherPage.goto(pathOf(url));
     await expect(otherPage.getByText(/fue revocado/)).toBeVisible();
   });
 

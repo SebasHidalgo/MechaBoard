@@ -29,7 +29,7 @@ const TEXT = new Set([
   ".svg",
   ".md",
 ]);
-const AS_A_THING = [/Llave de\b/, /Llaves\b/];
+const AS_A_THING = [/Llave de\b/g, /Llaves\b/g];
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
@@ -43,9 +43,8 @@ function oldName(text: string) {
   return text
     .split("\n")
     .map((line, i) => ({ line, n: i + 1 }))
-    .filter(
-      ({ line }) =>
-        /\bLlave\b/.test(line) && !AS_A_THING.some((t) => t.test(line)),
+    .filter(({ line }) =>
+      /\bLlave\b/.test(AS_A_THING.reduce((l, t) => l.replace(t, ""), line)),
     );
 }
 
@@ -54,6 +53,21 @@ describe("the old name", () => {
     expect(oldName("<p>Bienvenido a Llave</p>\n<span>Llave de</span>")).toEqual(
       [{ line: "<p>Bienvenido a Llave</p>", n: 1 }],
     );
+  });
+
+  it("is caught beside an allowed use on the same line", () => {
+    expect(oldName("<span>Llave de</span><p>Bienvenido a Llave</p>")).toEqual([
+      { line: "<span>Llave de</span><p>Bienvenido a Llave</p>", n: 1 },
+    ]);
+  });
+
+  // Next reads the image's alt text only from this file, so it is held to brand.ts here.
+  it("is never the OG image's alt text: that starts with brand.name", () => {
+    const alt = readFileSync(
+      join(ROOT, "src/app/(marketing)/opengraph-image.alt.txt"),
+      "utf8",
+    );
+    expect(alt.startsWith(`${brand.name}: `)).toBe(true);
   });
 
   it("is gone from src/, supabase/auth/ and public/", () => {

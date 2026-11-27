@@ -76,7 +76,8 @@ export function ShopDetails({
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields
-          key={answer}
+          // A new answer or a new saved place (from another session): fields again from it.
+          key={`${answer}/${defaults.province}/${defaults.canton}`}
           defaults={defaults}
           error={error}
           onEdit={edit}

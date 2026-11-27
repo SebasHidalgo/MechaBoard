@@ -7,11 +7,16 @@ import { signUp } from "../support/auth";
 const scripts = "**/_next/static/chunks/**/*.js";
 const fieldInAddress = /[?&](name|phone|province|canton|roleForm)=/;
 
-// Without scripts a click only starts the POST; a reload before its answer would cancel it.
+// Without scripts a click only starts the POST; a reload before its page lands would cancel it,
+// or hit the page being swapped out.
 async function saved(page: Page, submit: () => Promise<void>) {
-  const answer = page.waitForResponse((r) => r.request().method() === "POST");
+  const landed = page.waitForEvent(
+    "framenavigated",
+    (f) => f === page.mainFrame(),
+  );
   await submit();
-  await answer;
+  await landed;
+  await page.waitForLoadState("load");
 }
 
 function addresses(page: Page) {
