@@ -61,6 +61,11 @@ const driverCause = (e: unknown): DriverCause | undefined => {
     : undefined;
 };
 
+/** The SQLSTATE of a database error, wherever Prisma put it; for the logs. */
+export function sqlState(e: unknown): string | undefined {
+  return driverCause(e)?.originalCode;
+}
+
 /** The app's error for a database refusal; anything else unchanged. */
 export function mapDbError(e: unknown): unknown {
   const cause = driverCause(e);

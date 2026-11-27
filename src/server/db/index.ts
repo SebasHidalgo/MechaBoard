@@ -12,4 +12,5 @@ export {
   InvitationError,
   LastOwnerError,
   ShopLimitError,
+  sqlState,
 } from "./errors";

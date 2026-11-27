@@ -14,8 +14,12 @@ import {
   NotFoundError,
 } from "./members";
 
-// What the person reads when the server or the database refuses a change. Never a raw error.
-export function describeError(e: unknown): string {
+// A hidden field that did not pass: nothing the person can fix but try again.
+export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
+
+// What the person reads when the server or the database refuses a change; nothing for an error
+// no rule explains, which the action builder logs as a failure with an id.
+export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
     return "Usted es el único dueño del taller. Nombre a otro dueño antes de salir o de cambiar su rol.";
   if (e instanceof ShopLimitError)
@@ -37,7 +41,7 @@ export function describeError(e: unknown): string {
       case "limit":
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
-  return "No pudimos guardar el cambio. Intente de nuevo.";
+  return undefined;
 }
 
 export function describeInvitation(reason: InvitationError["reason"]) {

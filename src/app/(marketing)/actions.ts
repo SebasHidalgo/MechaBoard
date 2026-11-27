@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { publicAction, Refusal } from "@/server/actions/build";
-import { logStep } from "@/server/log";
+import { logFailure } from "@/server/log";
 import { hashIp, pilotDeps } from "@/server/modules/pilot/deps";
 import { submitPilot } from "@/server/modules/pilot/submit";
 
@@ -27,7 +27,7 @@ export const requestPilot = publicAction(
     try {
       ipHash = hashIp(ip);
     } catch (e) {
-      logStep("pilot.config", {
+      logFailure("pilot.config", {
         detail: e instanceof Error ? e.message : "unknown",
       });
       throw new Refusal(FAILED);

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { withShop, type ShopContext } from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
-import { logStep } from "@/server/log";
+import { logFailure, logStep } from "@/server/log";
 import {
   INVITATION_DAYS,
   hashToken,
@@ -196,7 +196,7 @@ export async function deliverInvitationEmail(
         }),
       );
     } catch (e) {
-      logStep("invitation_email.unrecorded", {
+      logFailure("invitation_email.unrecorded", {
         status,
         reason: e instanceof Error ? e.name : "unknown",
       });

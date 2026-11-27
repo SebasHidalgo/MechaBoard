@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
+import { logStep, logUnexpected } from "@/server/log";
 import { SHOP_COOKIE, shopCookie } from "@/server/auth/session";
 import {
   InvitationError,
@@ -33,6 +34,10 @@ export const acceptAction = sessionAction(
           : e instanceof ShopLimitError
             ? "limit"
             : "error";
+      // The page says why; the logs say whether it was expected.
+      if (why === "error")
+        logUnexpected("action.failed", e, { kind: "session" });
+      else logStep("action.rejected", { kind: "session", reason: why });
       redirect(`${pathOf(token)}?error=${why}`);
     }
     (await cookies()).set(SHOP_COOKIE, shopId, shopCookie(await headers()));

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { Refusal, sessionAction } from "@/server/actions/build";
+import { sessionAction } from "@/server/actions/build";
 import { phoneSchema, updateProfile } from "@/server/modules/people/profile";
 
 // The person's own profile. The phone keeps the shop's rule: 8 digits, or none. The name and the
@@ -28,11 +28,7 @@ export const saveProfileAction = sessionAction(
     revalidate: [["/app", "layout"]],
   },
   async (input, user) => {
-    try {
-      await updateProfile(user.id, input);
-    } catch {
-      throw new Refusal("No pudimos guardar los cambios. Intente de nuevo.");
-    }
+    await updateProfile(user.id, input);
     return null;
   },
 );

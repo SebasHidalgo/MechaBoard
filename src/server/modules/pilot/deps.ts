@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { withAdvisoryLock } from "@/server/db";
 import { envelope, fakeBoundary } from "@/server/email/boundary";
+import { logFailure, logStep } from "@/server/log";
 import type { PilotDeps, PilotRecord } from "./submit";
 
 export function hashIp(ip: string) {
@@ -13,8 +14,9 @@ export function hashIp(ip: string) {
   return createHmac("sha256", salt).update(ip).digest("hex");
 }
 
+// A save or a notice that failed is an error in the logs; a dropped request is not.
 const log = (event: string, detail: string) =>
-  console.info(JSON.stringify({ event, detail }));
+  (event.endsWith("_failed") ? logFailure : logStep)(event, { detail });
 
 // On globalThis: the dev server can load this module more than once.
 const memory = ((globalThis as { pilotFake?: PilotRecord[] }).pilotFake ??= []);

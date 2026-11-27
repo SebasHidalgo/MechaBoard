@@ -18,6 +18,8 @@ describe("describeError", () => {
   });
 
   it("does not blame the person's access for a guard's refusal, which is a bug", () => {
-    expect(describeError(new TenantError())).toBe(describeError(new Error()));
+    // Nothing explains it: the action builder logs it as a failure with an id.
+    expect(describeError(new TenantError())).toBeUndefined();
+    expect(describeError(new Error())).toBeUndefined();
   });
 });
