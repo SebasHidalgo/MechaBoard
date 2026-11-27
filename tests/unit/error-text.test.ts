@@ -88,7 +88,16 @@ function decisionsOnText(source: string, file = "file.tsx") {
   );
   const lines: number[] = [];
   const visit = (n: ts.Node) => {
-    if (isMessage(n) && decides(n))
+    // `const { message } = e`: the text kept under any name, so out of sight from here on.
+    const destructured =
+      ts.isBindingElement(n) &&
+      ts.isObjectBindingPattern(n.parent) &&
+      (n.propertyName && ts.isIdentifier(n.propertyName)
+        ? n.propertyName.text
+        : ts.isIdentifier(n.name)
+          ? n.name.text
+          : "") === "message";
+    if (destructured || (isMessage(n) && decides(n)))
       lines.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
     ts.forEachChild(n, visit);
   };
@@ -126,6 +135,11 @@ describe("errors are told apart by code, never by text", () => {
     ["a branch", "const m = e.message ? 1 : 2;"],
     ["a switch", "switch (e.message) { default: }"],
     ["by key", 'if (e["message"].startsWith("x")) {}'],
+    [
+      "a destructured alias, tested later",
+      "const { message: text } = e;\nif (/last_owner/.test(text)) {}",
+    ],
+    ["a destructured message", "const { message } = e;"],
   ])("the guardian catches %s", (_, code) => {
     expect(decisionsOnText(code)).not.toEqual([]);
   });

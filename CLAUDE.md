@@ -34,6 +34,7 @@
 - No design-review rounds unless the prompt asks for them: build with the design skills, then look at the screenshots yourself.
 - After pushing, check CI once with `gh`; if it is still running, give the URL and finish. The next prompt starts by checking it.
 - Reports stay short: what changed, what is left, defects. The Spanish verification is 10 lines at most.
+- A verification step that checks a server refusal or a log uses a case the screen cannot block by itself (a second tab, a second account, a page left open while the other changes), never one the interface already prevents before calling the server.
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
 - CI: pushes run the fast e2e set; WebKit (touch story, form, in-page links), the overlap matrix and visual snapshots run on PRs to `main` and manual dispatch (`E2E_FULL=1`).
 - Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it on every push (about 2.5 min); run it locally when auth changes. Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.

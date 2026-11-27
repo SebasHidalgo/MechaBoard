@@ -68,7 +68,9 @@ async function signInWithCode(
     await shot(page, "2-codigo");
     // The sixth digit sends it: a wrong code is refused calmly, and the right one still works.
     await page.getByLabel("Código").fill("000000");
-    await expect(page.getByText("no es correcto o ya venció")).toBeVisible();
+    await expect(page.locator("#code-error")).toHaveText(
+      "Ese código no es correcto. Revíselo o pida otro.",
+    );
   }
   await page.getByLabel("Código").fill(await latestCode(email));
 }

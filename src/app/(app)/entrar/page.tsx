@@ -19,5 +19,11 @@ export default async function Page({ searchParams }: PageProps<"/entrar">) {
   const next = safeNext(typeof params.next === "string" ? params.next : null);
   const user = await currentUser();
   if (user) redirect(await destinationAfterSignIn(user, next));
-  return <SignIn next={next} googleFailed={params.error === "google"} />;
+  return (
+    <SignIn
+      next={next}
+      googleFailed={params.error === "google"}
+      codeExpired={params.codigo === "vencido"}
+    />
+  );
 }

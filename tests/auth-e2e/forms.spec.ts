@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signUp } from "../support/auth";
+import { codes, latestCode, signUp } from "../support/auth";
 
 // Every form on a slow phone whose scripts never arrive: it still posts its action and saves, and
 // the address never carries a field. A refusal keeps what was typed, with the reason beside its
@@ -67,6 +67,59 @@ test("creating a shop, the profile and the shop's details work before the script
   await expect(shopPhone).toHaveValue(/2551.?1111/);
 
   expect(seen.filter((u) => fieldInAddress.test(u))).toEqual([]);
+});
+
+test("signing in with a code works before the scripts: the email, the code page, the code", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  const seen = addresses(page);
+  const email = `sincodigo+${Date.now()}@mechaboard.test`;
+  const held = async () =>
+    (await context.cookies()).find((c) => c.name === "mechaboard_code");
+  await page.route(scripts, (r) => r.abort());
+
+  // Without the cookie the code page is the email step.
+  await page.goto("/entrar/codigo");
+  await expect(page).toHaveURL(/\/entrar$/);
+
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await expect(page.getByText(email)).toBeVisible();
+  // The address travels in an httpOnly cookie that lives as long as the code.
+  const cookie = await held();
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie!.expires * 1000 - Date.now()).toBeLessThanOrEqual(600_000);
+  expect(cookie!.expires * 1000 - Date.now()).toBeGreaterThan(500_000);
+  // A reload keeps the step.
+  await page.reload();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await expect(page.getByText(email)).toBeVisible();
+
+  // "Usar otro correo" goes back and forgets the address.
+  await page.getByRole("button", { name: "Usar otro correo" }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  expect(await held()).toBeUndefined();
+
+  // Again, and this time the code, typed and sent before any script runs. Locally Auth takes
+  // one request per address a second.
+  await page.waitForTimeout(1100);
+  const before = (await codes(email)).length;
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await page.getByLabel("Código").fill(await latestCode(email, before));
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  expect(await held()).toBeUndefined();
+  // The address never in any address the browser went to.
+  expect(
+    seen.filter(
+      (u) => u.includes(email) || u.includes(encodeURIComponent(email)),
+    ),
+  ).toEqual([]);
 });
 
 test("a refusal keeps what was typed, with the reason beside its field", async ({

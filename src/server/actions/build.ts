@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import type { z } from "zod";
+import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
 import { brand } from "@/lib/brand";
 import { sqlState } from "@/server/db";
@@ -95,10 +95,20 @@ function run<S extends z.ZodType, T>(
           const field = String(issue.path[0] ?? "form");
           fieldErrors[field] ??= spec.fields?.[field] ?? COULD_NOT_SAVE;
         }
+        // A form's keys are the sender's to choose: only the names the code declares are logged.
+        const declared = new Set([
+          ...Object.keys(spec.fields ?? {}),
+          ...(spec.schema instanceof ZodObject
+            ? Object.keys(spec.schema.shape)
+            : []),
+        ]);
         logStep("action.rejected", {
           kind,
           reason: "invalid",
-          fields: Object.keys(fieldErrors).join(","),
+          invalid: Object.keys(fieldErrors).length,
+          fields: Object.keys(fieldErrors)
+            .filter((f) => declared.has(f))
+            .join(","),
         });
         return {
           ok: false,
@@ -130,14 +140,11 @@ function run<S extends z.ZodType, T>(
         logStep("action.rejected", {
           kind,
           reason: reasonOf(e),
-          code: sqlState(e.cause),
+          sqlState: sqlState(e.cause),
         });
         return { ok: false, error: known, values };
       }
-      const errorId = logUnexpected("action.failed", e, {
-        kind,
-        code: sqlState(e),
-      });
+      const errorId = logUnexpected("action.failed", e, { kind });
       return { ok: false, error: unexpected(errorId), values };
     }
   };

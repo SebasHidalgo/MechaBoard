@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import auth from "../../supabase/auth/config.json";
+import {
+  CODE_SECONDS,
+  codeCookie,
+  codeRefusal,
+  heldCode,
+  holdCode,
+} from "@/server/auth/code-step";
+
+// The code step: the address waits in a cookie as long as the code lives, and each way a code
+// fails is told apart by Auth's error code, never its text.
+describe("the code step", () => {
+  it("the cookie lives exactly as long as Auth's code", () => {
+    expect(CODE_SECONDS).toBe(auth.email.otp_expiry_seconds);
+    const c = codeCookie(
+      new Headers({ host: "www.mechaboard.com", "x-forwarded-proto": "https" }),
+    );
+    expect(c).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      maxAge: CODE_SECONDS,
+      path: "/entrar",
+    });
+  });
+
+  it("holds the address and when the code went out, and refuses anything else", () => {
+    const value = holdCode("ana@example.com", 1_000);
+    expect(value).not.toContain("ana@example.com");
+    expect(heldCode(value)).toEqual({
+      email: "ana@example.com",
+      sentAt: 1_000,
+    });
+    for (const bad of [
+      undefined,
+      "",
+      "x",
+      Buffer.from('{"email":"no"}').toString("base64url"),
+    ])
+      expect(heldCode(bad)).toBeNull();
+  });
+
+  it("a wrong code, while the code still lives", () => {
+    expect(codeRefusal("otp_expired", 0, 60_000)).toEqual({
+      reason: "wrong_code",
+      message: "Ese código no es correcto. Revíselo o pida otro.",
+    });
+  });
+
+  it("an expired code: Auth gives the same code, the time it went out tells them apart", () => {
+    expect(codeRefusal("otp_expired", 0, CODE_SECONDS * 1000)).toEqual({
+      reason: "expired_code",
+      message: "Ese código venció. Pida uno nuevo.",
+    });
+  });
+
+  it("too many tries", () => {
+    expect(codeRefusal("over_request_rate_limit", 0, 1)).toEqual({
+      reason: "too_many_tries",
+      message:
+        "Demasiados intentos seguidos. Espere unos minutos y vuelva a probar.",
+    });
+  });
+
+  it("too many codes asked for", () => {
+    expect(codeRefusal("over_email_send_rate_limit", 0, 1)).toEqual({
+      reason: "too_many_codes",
+      message:
+        "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
+    });
+  });
+
+  it("anything else is not explained", () => {
+    expect(codeRefusal("unexpected_failure", 0, 1)).toBeNull();
+    expect(codeRefusal(undefined, 0, 1)).toBeNull();
+  });
+});

@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { CODE_COOKIE, heldCode } from "@/server/auth/code-step";
+import { safeNext } from "@/server/auth/rules";
+import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
+import { CodeStep } from "./CodeStep";
+
+export const metadata: Metadata = {
+  title: "Su código",
+  robots: { index: false, follow: false },
+};
+export const instant = false;
+
+// The code step, its own page: a reload keeps it. The address comes from the code step's cookie;
+// without it the email step opens.
+export default async function Page({
+  searchParams,
+}: PageProps<"/entrar/codigo">) {
+  await connection();
+  const params = await searchParams;
+  const next = safeNext(typeof params.next === "string" ? params.next : null);
+  const user = await currentUser();
+  if (user) redirect(await destinationAfterSignIn(user, next));
+  const held = heldCode((await cookies()).get(CODE_COOKIE)?.value);
+  if (!held)
+    redirect(
+      next === "/app" ? "/entrar" : `/entrar?next=${encodeURIComponent(next)}`,
+    );
+  return <CodeStep email={held.email} next={next} />;
+}

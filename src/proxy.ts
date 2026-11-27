@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
+import { CODE_COOKIE } from "@/server/auth/code-step";
 import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
@@ -45,6 +46,19 @@ export async function proxy(request: NextRequest) {
   );
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
+  // The code page without its cookie is the email step. Here, not in the page: the page streams,
+  // so its own redirect needs the scripts, and a slow phone has none yet.
+  if (
+    path === "/entrar/codigo" &&
+    request.method === "GET" &&
+    !request.cookies.has(CODE_COOKIE)
+  ) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/entrar";
+    const redirect = NextResponse.redirect(to);
+    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
+    return redirect;
+  }
   if (!data?.claims && PROTECTED.test(path)) {
     // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
     // whatever host it used.
