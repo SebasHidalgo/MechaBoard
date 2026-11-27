@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { SHOP_COOKIE, safeNext } from "@/server/auth/rules";
+import { REMEMBERED, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
 import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
@@ -49,11 +49,16 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   // Where a person belongs, decided here with a real redirect: a page's own redirect streams and
   // needs the scripts. A convenience only; every page and action still checks the session.
+  // A GET is answered with 303: WebKit can resend a 307 with the method that started the chain
+  // (a sign-in POST). Any other method keeps 307 and its method, as an action needs.
   const send = (pathname: string, search = "") => {
     const to = request.nextUrl.clone();
     to.pathname = pathname;
     to.search = search;
-    const redirect = NextResponse.redirect(to);
+    const redirect = NextResponse.redirect(
+      to,
+      request.method === "GET" ? 303 : 307,
+    );
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return redirect;
   };
@@ -64,8 +69,19 @@ export async function proxy(request: NextRequest) {
   if (data?.claims && request.method === "GET") {
     if (path === "/entrar" || path === "/entrar/codigo")
       return onward(safeNext(request.nextUrl.searchParams.get("next")));
-    if (/^\/app(\/|$)/.test(path) && !request.cookies.has(SHOP_COOKIE))
-      return onward(`${path}${request.nextUrl.search}`);
+    if (/^\/app(\/|$)/.test(path)) {
+      // Back from /auth/destino, which remembered the only shop (REMEMBERED): with the cookie, the
+      // page without the mark; without it the cookie did not stick, so the chooser, never a loop.
+      const query = new URLSearchParams(request.nextUrl.search);
+      const marked = query.has(REMEMBERED);
+      query.delete(REMEMBERED);
+      const page = `${path}${query.size ? `?${query}` : ""}`;
+      if (request.cookies.has(SHOP_COOKIE))
+        return marked ? send(path, query.toString()) : response;
+      return marked
+        ? send("/elegir-taller", new URLSearchParams({ next: page }).toString())
+        : onward(page);
+    }
   }
   if (
     path === "/entrar/codigo" &&

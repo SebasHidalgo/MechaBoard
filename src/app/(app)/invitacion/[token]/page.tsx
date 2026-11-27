@@ -16,6 +16,7 @@ import {
 } from "@/server/modules/invitations/accept";
 import { profileOf } from "@/server/modules/people/profile";
 import { describeInvitation } from "@/server/modules/shops/messages";
+import { NameFirst } from "../../Detour";
 import { acceptAction } from "../actions";
 
 export const metadata: Metadata = {
@@ -36,7 +37,7 @@ export default async function Page({
   const user = await currentUser();
   if (!user) redirect(`/entrar?next=${encodeURIComponent(path)}`);
   const me = await profileOf(user.id);
-  if (!me) redirect(`/entrar/nombre?next=${encodeURIComponent(path)}`);
+  if (!me) return <NameFirst next={path} />;
   const name = me.name;
 
   const { error } = await searchParams;

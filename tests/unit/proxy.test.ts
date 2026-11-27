@@ -36,7 +36,7 @@ beforeEach(() => {
 describe("the proxy", () => {
   it("signed out on an /app page: to sign-in, with that page as next", async () => {
     expect(where(await visit("/app/ajustes/equipo?x=1"))).toEqual({
-      status: 307,
+      status: 303,
       location: "/entrar?next=%2Fapp%2Fajustes%2Fequipo%3Fx%3D1",
     });
   });
@@ -47,7 +47,7 @@ describe("the proxy", () => {
     async (path) => {
       session.signedIn = true;
       expect(where(await visit(path))).toEqual({
-        status: 307,
+        status: 303,
         location: "/auth/destino?next=%2Fapp",
       });
     },
@@ -58,7 +58,7 @@ describe("the proxy", () => {
     expect(
       where(await visit("/entrar?next=%2Fapp%2Fajustes%2Fequipo")),
     ).toEqual({
-      status: 307,
+      status: 303,
       location: "/auth/destino?next=%2Fapp%2Fajustes%2Fequipo",
     });
   });
@@ -66,7 +66,7 @@ describe("the proxy", () => {
   it("signed in with a next that leaves the site: /app instead", async () => {
     session.signedIn = true;
     expect(where(await visit("/entrar?next=%2F%2Fevil.com"))).toEqual({
-      status: 307,
+      status: 303,
       location: "/auth/destino?next=%2Fapp",
     });
   });
@@ -74,7 +74,7 @@ describe("the proxy", () => {
   it("signed in on an /app page with no shop chosen: on, carrying the page", async () => {
     session.signedIn = true;
     expect(where(await visit("/app/perfil?x=1"))).toEqual({
-      status: 307,
+      status: 303,
       location: "/auth/destino?next=%2Fapp%2Fperfil%3Fx%3D1",
     });
   });
@@ -88,9 +88,40 @@ describe("the proxy", () => {
     ).toBeNull();
   });
 
+  // WebKit can resend a 307 with the method that started the chain (a sign-in POST), so a redirect
+  // that answers a GET says 303: every browser follows it with a GET.
+  it("answers every GET it redirects with 303", async () => {
+    session.signedIn = true;
+    expect((await visit("/app/perfil")).status).toBe(303);
+    session.signedIn = false;
+    expect((await visit("/app/perfil")).status).toBe(303);
+    expect((await visit("/entrar/codigo")).status).toBe(303);
+  });
+
+  it("back from /auth/destino with the shop remembered: the page, without the mark", async () => {
+    session.signedIn = true;
+    expect(
+      where(
+        await visit("/app/perfil?x=1&taller=1", "GET", "mechaboard_shop=abc"),
+      ),
+    ).toEqual({ status: 303, location: "/app/perfil?x=1" });
+  });
+
+  it("back from /auth/destino but the shop cookie did not stick: the chooser, never /auth/destino again", async () => {
+    session.signedIn = true;
+    expect(where(await visit("/app/perfil?x=1&taller=1"))).toEqual({
+      status: 303,
+      location: "/elegir-taller?next=%2Fapp%2Fperfil%3Fx%3D1",
+    });
+  });
+
   it("a form posted to /entrar is the action's, not the proxy's", async () => {
     session.signedIn = true;
     expect((await visit("/entrar", "POST")).headers.get("location")).toBeNull();
+  });
+
+  it("a POST signed out keeps its method (an action), as before", async () => {
+    expect((await visit("/app/ajustes", "POST")).status).toBe(307);
   });
 
   it("signed out on /entrar stays", async () => {

@@ -9,6 +9,7 @@ import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
+import { NameFirst } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
 
@@ -27,7 +28,16 @@ export default async function Page({
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
   const me = await profileOf(user.id);
-  if (!me) redirect("/entrar/nombre?next=/crear-taller");
+  if (!me)
+    return (
+      <NameFirst
+        next={
+          next === "/app"
+            ? "/crear-taller"
+            : `/crear-taller?next=${encodeURIComponent(next)}`
+        }
+      />
+    );
   const memberships = await membershipsOf(user.id);
   const owned = memberships.filter((m) => m.role === "owner").length;
   if (owned >= MAX_OWNED_SHOPS) {

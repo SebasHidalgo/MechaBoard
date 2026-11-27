@@ -9,8 +9,9 @@ export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
   // Relative Location: NextRequest renames 127.0.0.1 to localhost, where the cookies don't exist.
+  // 303: a GET for every browser, even a WebKit that would resend a 307 with the sign-in's POST.
   const to = (path: string) =>
-    new NextResponse(null, { status: 307, headers: { Location: path } });
+    new NextResponse(null, { status: 303, headers: { Location: path } });
   const fail = to("/entrar?error=google");
   if (!code) return fail;
   const supabase = await supabaseServer();

@@ -237,9 +237,11 @@ export const createShop = sessionAction(
       );
     }
     (await cookies()).set(SHOP_COOKIE, created, shopCookie(await headers()));
-    // Where the person was going; else /app, which confirms this shop once.
-    const to = safeNext(next);
-    redirect(to === "/app" ? `/app?creado=${created}` : to);
+    // Where the person was going, or /app; the shell there confirms this shop once.
+    const to = new URL(safeNext(next), "http://same.origin");
+    if (/^\/app(\/|$)/.test(to.pathname))
+      to.searchParams.set("creado", created);
+    redirect(`${to.pathname}${to.search}${to.hash}`);
   },
 );
 

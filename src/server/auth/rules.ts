@@ -5,6 +5,9 @@ import type { Role } from "@/shared/permissions";
 
 // The active shop, remembered per browser (src/app/auth/taller sets it).
 export const SHOP_COOKIE = "mechaboard_shop";
+// The mark /auth/destino puts on its way back after remembering the only shop: the proxy then
+// knows whether the cookie stuck, and never sends the person round again.
+export const REMEMBERED = "taller";
 
 const FALLBACK = "/app";
 // Never back into the sign-in flow itself.

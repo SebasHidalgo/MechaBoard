@@ -405,8 +405,13 @@ test.describe.serial("the team page", () => {
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
-    // On their next request, the removed person is out of the shop.
+    // On their next request, the removed person is out of the shop: the page says so, with the
+    // way on (a notice, not a redirect from inside the streamed page).
     await otherPage.goto("/app");
+    await expect(
+      otherPage.getByRole("heading", { name: "Ya no tiene un taller" }),
+    ).toBeVisible();
+    await otherPage.getByRole("link", { name: "Crear su taller" }).click();
     await expect(otherPage).toHaveURL(/\/crear-taller$/);
   });
 

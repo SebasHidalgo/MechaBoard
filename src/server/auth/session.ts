@@ -58,7 +58,7 @@ export async function destinationAfterSignIn(
     return target === "/app" ? "/crear-taller" : `/crear-taller${carry}`;
   // Several shops and none chosen yet: the chooser first, then where the person was going.
   if (!chooseActiveShop(memberships, remembered))
-    return `/elegir-taller${carry}`;
+    return target === "/app" ? "/elegir-taller" : `/elegir-taller${carry}`;
   return target;
 }
 
@@ -69,40 +69,66 @@ type ShopSession = {
   memberships: MembershipSummary[];
 };
 
+// Why there is no shop context, and where the person goes for one.
+export type ShopSessionMissing = {
+  reason: "signed_out" | "no_profile" | "no_shop_chosen" | "no_shops";
+  to: string;
+};
+
 // Every page under /app gets its context here (once per request), and reaches shop data only
 // through withShop(ctx). The shell reads the rest: who is signed in and their other shops.
-export const requireShopSession = cache(async (): Promise<ShopSession> => {
-  const missing = (reason: string, to: string, detail = {}): never => {
-    logStep("shop_context.missing", { reason, ...detail });
-    redirect(to);
-  };
-  const user = await currentUser();
-  if (!user) return missing("signed_out", "/entrar?next=/app");
-  const profile = await profileOf(user.id);
-  if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
-  const memberships = await membershipsOf(user.id);
-  const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
-  const active = chooseActiveShop(memberships, remembered);
-  if (!active)
-    return memberships.length
-      ? missing("no_shop_chosen", "/elegir-taller", {
-          shops: memberships.length,
-          shop_cookie: remembered ? "not_a_member" : "absent",
-        })
-      : missing("no_shops", "/crear-taller");
-  logStep("shop_context.found", {
-    shops: memberships.length,
-    shop_cookie:
-      remembered === active.shopId ? "used" : "not_needed_single_shop",
-  });
-  return {
-    ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
-    person: {
-      name: profile.name,
-      email: user.email,
-      roleForm: profile.roleForm,
-    },
-    active,
-    memberships,
-  };
-});
+// Without a context it says why: the shell shows a notice (a page's redirect needs the scripts).
+export const shopSession = cache(
+  async (): Promise<
+    { ok: true; session: ShopSession } | ({ ok: false } & ShopSessionMissing)
+  > => {
+    const missing = (
+      reason: ShopSessionMissing["reason"],
+      to: string,
+      detail = {},
+    ) => {
+      logStep("shop_context.missing", { reason, ...detail });
+      return { ok: false as const, reason, to };
+    };
+    const user = await currentUser();
+    if (!user) return missing("signed_out", "/entrar?next=/app");
+    const profile = await profileOf(user.id);
+    if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
+    const memberships = await membershipsOf(user.id);
+    const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
+    const active = chooseActiveShop(memberships, remembered);
+    if (!active)
+      return memberships.length
+        ? missing("no_shop_chosen", "/elegir-taller", {
+            shops: memberships.length,
+            shop_cookie: remembered ? "not_a_member" : "absent",
+          })
+        : missing("no_shops", "/crear-taller");
+    logStep("shop_context.found", {
+      shops: memberships.length,
+      shop_cookie:
+        remembered === active.shopId ? "used" : "not_needed_single_shop",
+    });
+    return {
+      ok: true,
+      session: {
+        ctx: { profileId: user.id, shopId: active.shopId, role: active.role },
+        person: {
+          name: profile.name,
+          email: user.email,
+          roleForm: profile.roleForm,
+        },
+        active,
+        memberships,
+      },
+    };
+  },
+);
+
+// For actions and pages inside the shell: a redirect when there is no context (an action's is a
+// real one; inside the shell the layout has already shown its notice instead).
+export async function requireShopSession(): Promise<ShopSession> {
+  const s = await shopSession();
+  if (!s.ok) redirect(s.to);
+  return s.session;
+}

@@ -1,0 +1,113 @@
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import pg from "pg";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// /auth/destino decides with the database where a signed-in person belongs, and answers with a
+// redirect a browser follows with a GET (303). With the only shop it remembers it, and marks the
+// way back so the proxy can tell whether the cookie stuck.
+const fake = vi.hoisted(() => ({ user: null as { id: string } | null }));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  currentUser: async () => fake.user,
+}));
+const { GET } = await import("@/app/auth/destino/route");
+const { ensureProfile } = await import("@/server/modules/people/profile");
+const { createShopWithOwner } = await import("@/server/modules/shops/create");
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const shops: string[] = [];
+const profiles: string[] = [];
+afterAll(async () => {
+  await db.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
+  await db.query("DELETE FROM profiles WHERE id = ANY($1)", [profiles]);
+  await db.end();
+});
+beforeEach(() => {
+  fake.user = null;
+});
+
+async function person(shopCount: number, withProfile = true) {
+  const id = randomUUID();
+  profiles.push(id);
+  if (withProfile) await ensureProfile(id, "Ñ destino");
+  const owned: string[] = [];
+  for (let i = 0; i < shopCount; i++) {
+    const s = await createShopWithOwner(id, {
+      name: `Taller Ñ Destino ${i}`,
+      canton: "103",
+      phone: "2222-3333",
+    });
+    shops.push(s.id);
+    owned.push(s.id);
+  }
+  fake.user = { id };
+  return owned;
+}
+
+const visit = (next: string, cookie = "") =>
+  GET(
+    new NextRequest(
+      `http://127.0.0.1:3000/auth/destino?next=${encodeURIComponent(next)}`,
+      { headers: cookie ? { cookie } : {} },
+    ),
+  );
+const where = (r: Response) => ({
+  status: r.status,
+  location: r.headers.get("location"),
+});
+
+describe("/auth/destino", () => {
+  it("signed out: sign-in, carrying next", async () => {
+    expect(where(await visit("/app/perfil"))).toEqual({
+      status: 303,
+      location: "/entrar?next=%2Fapp%2Fperfil",
+    });
+  });
+
+  it("no profile: the name step, carrying next", async () => {
+    await person(0, false);
+    expect(where(await visit("/app/perfil"))).toEqual({
+      status: 303,
+      location: "/entrar/nombre?next=%2Fapp%2Fperfil",
+    });
+  });
+
+  it("no shop: a first shop, carrying next", async () => {
+    await person(0);
+    expect(where(await visit("/app/perfil"))).toEqual({
+      status: 303,
+      location: "/crear-taller?next=%2Fapp%2Fperfil",
+    });
+  });
+
+  it("one shop: remembered, and on with the mark", async () => {
+    const [shop] = await person(1);
+    const r = await visit("/app/perfil");
+    expect(where(r)).toEqual({ status: 303, location: "/app/perfil?taller=1" });
+    expect(r.headers.get("set-cookie")).toContain(`mechaboard_shop=${shop}`);
+  });
+
+  it("one shop already remembered: straight on, no mark", async () => {
+    const [shop] = await person(1);
+    const r = await visit("/app/perfil", `mechaboard_shop=${shop}`);
+    expect(where(r)).toEqual({ status: 303, location: "/app/perfil" });
+    expect(r.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("several shops, none chosen: the chooser, carrying next", async () => {
+    await person(2);
+    expect(where(await visit("/app/perfil"))).toEqual({
+      status: 303,
+      location: "/elegir-taller?next=%2Fapp%2Fperfil",
+    });
+  });
+
+  it("several shops, next is /app: the chooser alone", async () => {
+    await person(2);
+    expect(where(await visit("/app"))).toEqual({
+      status: 303,
+      location: "/elegir-taller",
+    });
+  });
+});
