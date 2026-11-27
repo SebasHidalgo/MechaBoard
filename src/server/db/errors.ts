@@ -48,8 +48,10 @@ const UNIQUE: Record<string, () => Error> = {
 
 type DriverCause = {
   originalCode?: string;
+  originalMessage?: string;
   kind?: string;
-  constraint?: { index?: string };
+  constraint?: { index?: string; fields?: string[] };
+  table?: string;
 };
 // Prisma 7 with the pg adapter keeps the driver's answer on meta.driverAdapterError.cause.
 const driverCause = (e: unknown): DriverCause | undefined => {
@@ -64,6 +66,31 @@ const driverCause = (e: unknown): DriverCause | undefined => {
 /** The SQLSTATE of a database error, wherever Prisma put it; for the logs. */
 export function sqlState(e: unknown): string | undefined {
   return driverCause(e)?.originalCode;
+}
+
+// Postgres names a check's relation and constraint in its message ("new row for relation "x"
+// violates check constraint "y""), and adapter-pg 7.10.1 keeps nothing else of them. Identifiers
+// only: the row itself is in the detail, which is never read.
+const quoted = (text: string | undefined, after: string) =>
+  text?.match(new RegExp(`${after} "([^"]+)"`))?.[1];
+
+/**
+ * What the logs keep of a database error: its codes, constraint and table. Never its message or
+ * detail, which hold the failing row's values, names included.
+ */
+export function dbFacts(e: unknown) {
+  const cause = driverCause(e);
+  if (!cause) return undefined;
+  const code = (e as { code?: unknown }).code;
+  return {
+    sqlState: cause.originalCode,
+    ...(typeof code === "string" && { prismaCode: code }),
+    constraint:
+      cause.constraint?.index ??
+      cause.constraint?.fields?.join(",") ??
+      quoted(cause.originalMessage, "constraint"),
+    table: cause.table ?? quoted(cause.originalMessage, "relation"),
+  };
 }
 
 /** The app's error for a database refusal; anything else unchanged. */

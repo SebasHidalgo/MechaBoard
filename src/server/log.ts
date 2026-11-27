@@ -1,5 +1,6 @@
 import "server-only";
 import { randomInt } from "node:crypto";
+import { dbFacts } from "@/server/db/errors";
 
 // One JSON line per step, for the server terminal (pnpm start) and Vercel's logs. Each level goes
 // out through its own console method, which is how Vercel files it: info, warning or error.
@@ -39,11 +40,34 @@ function scrub(text: string) {
   );
 }
 
+// Any thrown value as text; a circular object or a bigint must not break the error handler.
+function asText(e: unknown) {
+  if (typeof e === "string") return e;
+  try {
+    return JSON.stringify(e) ?? String(e);
+  } catch {
+    return typeof e === "bigint" ? `${e}n` : Object.prototype.toString.call(e);
+  }
+}
+const frames = (stack: string | undefined) =>
+  (stack ?? "")
+    .split("\n")
+    .filter((l) => /^\s+at /.test(l))
+    .slice(0, 12)
+    .join("\n");
+
 // An error as the logs keep it: what it is, where it came from, and why, without personal data.
+// A database error keeps only its codes, constraint and table, and its stack's frames.
 function describeFailure(e: unknown, depth = 0): unknown {
   if (depth > 3) return "…";
-  if (!(e instanceof Error))
-    return scrub(typeof e === "string" ? e : (JSON.stringify(e) ?? String(e)));
+  if (!(e instanceof Error)) return scrub(asText(e));
+  const db = dbFacts(e);
+  if (db)
+    return {
+      name: e.name,
+      ...db,
+      ...(depth === 0 && { stack: scrub(frames(e.stack)) }),
+    };
   const code = (e as { code?: unknown }).code;
   return {
     name: e.name,
