@@ -89,14 +89,21 @@ function decisionsOnText(source: string, file = "file.tsx") {
   const lines: number[] = [];
   const visit = (n: ts.Node) => {
     // `const { message } = e`: the text kept under any name, so out of sight from here on.
+    // The property read, quoted or not; the binding's own name only when no property is named.
+    const read = !ts.isBindingElement(n)
+      ? ""
+      : n.propertyName
+        ? ts.isIdentifier(n.propertyName) ||
+          ts.isStringLiteralLike(n.propertyName)
+          ? n.propertyName.text
+          : ""
+        : ts.isIdentifier(n.name)
+          ? n.name.text
+          : "";
     const destructured =
       ts.isBindingElement(n) &&
       ts.isObjectBindingPattern(n.parent) &&
-      (n.propertyName && ts.isIdentifier(n.propertyName)
-        ? n.propertyName.text
-        : ts.isIdentifier(n.name)
-          ? n.name.text
-          : "") === "message";
+      read === "message";
     if (destructured || (isMessage(n) && decides(n)))
       lines.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
     ts.forEachChild(n, visit);
@@ -140,6 +147,10 @@ describe("errors are told apart by code, never by text", () => {
       "const { message: text } = e;\nif (/last_owner/.test(text)) {}",
     ],
     ["a destructured message", "const { message } = e;"],
+    [
+      "a quoted destructured name",
+      'const { "message": text } = e;\nif (/expired/.test(text)) {}',
+    ],
   ])("the guardian catches %s", (_, code) => {
     expect(decisionsOnText(code)).not.toEqual([]);
   });
@@ -151,6 +162,10 @@ describe("errors are told apart by code, never by text", () => {
       'log("x", { detail: e instanceof Error ? e.message : "unknown" });',
     ],
     ["passed on", "throw new SendError(error.message);"],
+    [
+      "another property bound to the name message",
+      'const { "code": message } = e;',
+    ],
     ["a Zod issue's words", "out[key] ??= issue.message;"],
     [
       "returned by a callback",

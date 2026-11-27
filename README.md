@@ -47,6 +47,8 @@ pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.
 
 `AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px.
 
+To check a page before its scripts load, as a slow phone sees it, use the Vercel preview in Chrome: DevTools → **Network request blocking** (⋮ → More tools) → add the pattern `*://*/_next/static/*.js*`, tick it, and reload. The scripts stay blocked and the page keeps its styles. Patterns starting with `/_next/static/chunks/` do not match on Vercel. The e2e does the same with `**/_next/static/chunks/**/*.js` (`tests/auth-e2e/forms.spec.ts`).
+
 The `/design` visual baselines are Linux-only. After a change to the living guide, regenerate them in Playwright's image (same version as `@playwright/test`); the script copies the repo without `node_modules` and `.env.local`, builds like CI and writes the new baselines into the snapshot folder:
 
 ```bash

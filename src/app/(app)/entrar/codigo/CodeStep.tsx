@@ -28,7 +28,16 @@ const useScripts = () =>
 
 // The code step. Its one form posts codeStep itself (the button says what to do), so it works
 // before the page's scripts arrive: the code field is a plain input until they do.
-export function CodeStep({ email, next }: { email: string; next: string }) {
+export function CodeStep({
+  email,
+  next,
+  resendIn,
+}: {
+  email: string;
+  next: string;
+  // Seconds "Otro código" still waits, counted by the server from the cookie.
+  resendIn: number;
+}) {
   const [state, action, pending] = useActionState(codeStep, null);
   const failed = state?.ok === false ? state : null;
   const error = failed?.fieldErrors?.code;
@@ -92,7 +101,11 @@ export function CodeStep({ email, next }: { email: string; next: string }) {
           {pending ? "Revisando…" : "Entrar"}
         </Button>
         <div className="grid gap-2 min-[420px]:grid-cols-2">
-          <ResendButton key={code.sends} pending={pending} />
+          <ResendButton
+            key={code.sends}
+            pending={pending}
+            wait={code.sends ? RESEND_AFTER : resendIn}
+          />
           <Button
             type="submit"
             name="intent"
@@ -111,9 +124,10 @@ export function CodeStep({ email, next }: { email: string; next: string }) {
   );
 }
 
-// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway.
-function ResendButton({ pending }: { pending: boolean }) {
-  const [left, setLeft] = useState(RESEND_AFTER);
+// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway. The first
+// wait comes from the server, so the button is right before the scripts run.
+function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
+  const [left, setLeft] = useState(wait);
   useEffect(() => {
     if (left <= 0) return;
     const t = setTimeout(() => setLeft((s) => s - 1), 1000);

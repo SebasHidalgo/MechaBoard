@@ -6,6 +6,7 @@ import {
   codeRefusal,
   heldCode,
   holdCode,
+  resendWait,
 } from "@/server/auth/code-step";
 
 // The code step: the address waits in a cookie as long as the code lives, and each way a code
@@ -69,6 +70,13 @@ describe("the code step", () => {
       message:
         "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
     });
+  });
+
+  it("'Otro código' waits a minute from the send, counted on the server", () => {
+    expect(resendWait(0, 0)).toBe(60);
+    expect(resendWait(0, 59_001)).toBe(1);
+    expect(resendWait(0, 60_000)).toBe(0);
+    expect(resendWait(0, 3_600_000)).toBe(0);
   });
 
   it("anything else is not explained", () => {

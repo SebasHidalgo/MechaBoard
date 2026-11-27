@@ -45,15 +45,17 @@ const email = z.preprocess(
   z.email().max(254),
 );
 
-// Asks Auth for a code. Same answer whether or not the email has an account.
+// Asks Auth for a code. Same answer whether or not the email has an account. Answers the time
+// from before Auth was asked: its clock for the code starts on its side.
 async function sendCodeTo(address: string) {
+  const sentAt = Date.now();
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithOtp({
     email: address,
     options: { shouldCreateUser: true },
   });
-  if (!error) return;
-  const refused = codeRefusal(error.code, Date.now());
+  if (!error) return sentAt;
+  const refused = codeRefusal(error.code, sentAt);
   if (refused) throw new Refusal(refused.message, { reason: refused.reason });
   logFailure("auth.otp_failed", {
     detail: error.code ?? String(error.status ?? "unknown"),
@@ -83,10 +85,10 @@ export const requestCode = publicAction(
     },
   },
   async ({ email: address, next }): Promise<never> => {
-    await sendCodeTo(address);
+    const sentAt = await sendCodeTo(address);
     (await cookies()).set(
       CODE_COOKIE,
-      holdCode(address, Date.now()),
+      holdCode(address, sentAt),
       codeCookie(await headers()),
     );
     redirect(withNext("/entrar/codigo", next));
@@ -122,10 +124,10 @@ export const codeStep = publicAction(
     }
     if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
-      await sendCodeTo(held.email);
+      const sentAt = await sendCodeTo(held.email);
       jar.set(
         CODE_COOKIE,
-        holdCode(held.email, Date.now()),
+        holdCode(held.email, sentAt),
         codeCookie(await headers()),
       );
       return { notice: "Le mandamos otro código." };

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PRIVACY } from "@/lib/pilot";
+import { CODE_COOKIE } from "@/server/auth/code-step";
+import { SHOP_COOKIE } from "@/server/auth/session";
 
 export const metadata: Metadata = {
   title: `Aviso de privacidad · ${brand.name}`,
@@ -93,6 +95,30 @@ export default function Privacidad() {
             Guardamos su solicitud por 12 meses y después la eliminamos, salvo
             que su taller pase a ser cliente de {brand.name}.
           </p>
+
+          <h2>Cookies</h2>
+          <p>
+            Para entrar y trabajar en su taller, el sitio guarda estas cookies
+            en su navegador, y ninguna otra:
+          </p>
+          <ul>
+            <li>
+              <code>{SHOP_COOKIE}</code>: recuerda qué taller tiene abierto.
+              Dura 180 días.
+            </li>
+            <li>
+              <code>sb-…-auth-token</code>, de Supabase (a veces en partes que
+              terminan en .0, .1): mantiene su sesión abierta. Dura hasta 400
+              días, o hasta que usted salga. Al entrar con Google, Supabase usa
+              además <code>sb-…-auth-token-code-verifier</code> mientras termina
+              la entrada.
+            </li>
+            <li>
+              <code>{CODE_COOKIE}</code>: guarda su correo y la hora en que le
+              mandamos el código para entrar, mientras usted lo escribe. Dura 10
+              minutos y se borra al entrar o al usar otro correo.
+            </li>
+          </ul>
 
           <h2>Sus derechos</h2>
           <p>

@@ -122,6 +122,43 @@ test("signing in with a code works before the scripts: the email, the code page,
   ).toEqual([]);
 });
 
+test("'Otro código' works before the scripts once a minute has passed since the code", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const email = `otrocodigo+${Date.now()}@mechaboard.test`;
+  await page.route(scripts, (r) => r.abort());
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  const resend = page.getByRole("button", { name: /Otro código/ });
+  await expect(resend).toBeDisabled();
+  // The cookie says the code went out over a minute ago: a reload is enough, no real wait.
+  const cookie = (await context.cookies()).find(
+    (c) => c.name === "mechaboard_code",
+  )!;
+  const held = JSON.parse(Buffer.from(cookie.value, "base64url").toString());
+  await context.addCookies([
+    {
+      ...cookie,
+      value: Buffer.from(
+        JSON.stringify({ ...held, sentAt: held.sentAt - 61_000 }),
+      ).toString("base64url"),
+    },
+  ]);
+  await page.reload();
+  await expect(resend).toBeEnabled();
+  // The server sends another code; Auth's own limit still guards it.
+  const before = (await codes(email)).length;
+  await resend.click();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await expect
+    .poll(async () => (await codes(email)).length, { timeout: 15_000 })
+    .toBeGreaterThan(before);
+});
+
 test("a refusal keeps what was typed, with the reason beside its field", async ({
   page,
 }) => {
