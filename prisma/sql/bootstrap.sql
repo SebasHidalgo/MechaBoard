@@ -110,6 +110,9 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
   AS $$ SELECT CASE WHEN address IS NULL THEN NULL
                     ELSE regexp_replace(lower(address), '^(.)[^@]*(@.*)$', '\1•••\2') END $$;
 
+-- Every refusal raised below has its own SQLSTATE in class MB (docs/tenancy.md, "Refusal codes");
+-- the app reads the code, never the text, which stays as it was.
+
 -- 7. The membership rules the database holds on its own (docs/tenancy.md, "Roles"), whatever the
 -- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
 -- role, the owned-shop limit. Same rules as src/server/db/permissions.ts.
@@ -135,7 +138,7 @@ BEGIN
   PERFORM 1 FROM public.profiles WHERE id = person FOR UPDATE;
   IF (SELECT count(*) FROM public.memberships WHERE profile_id = person AND role = 'owner')
      > app.max_owned_shops() THEN
-    RAISE EXCEPTION 'owned_shop_limit' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'owned_shop_limit' USING ERRCODE = 'MB004';
   END IF;
 END
 $$;
@@ -153,7 +156,7 @@ BEGIN
   -- The shop itself is going (cascade): nothing to hold.
   IF NOT EXISTS (SELECT 1 FROM public.shops WHERE id = shop) THEN RETURN NULL; END IF;
   IF TG_OP = 'UPDATE' AND (NEW.shop_id <> OLD.shop_id OR NEW.profile_id <> OLD.profile_id) THEN
-    RAISE EXCEPTION 'membership_immutable' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'membership_immutable' USING ERRCODE = 'MB006';
   END IF;
   -- One shop's memberships change one at a time: two owners stepping down together cannot both pass.
   PERFORM 1 FROM public.shops WHERE id = shop FOR UPDATE;
@@ -161,23 +164,23 @@ BEGIN
   IF current_user = 'app_user' THEN
     acting := CASE WHEN own AND TG_OP <> 'INSERT' THEN OLD.role ELSE app.actor_role() END;
     IF acting IS NULL THEN
-      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
     END IF;
     IF own AND TG_OP = 'UPDATE' AND app.rank(NEW.role) > app.rank(OLD.role) THEN
-      RAISE EXCEPTION 'self_raise' USING ERRCODE = 'insufficient_privilege';
+      RAISE EXCEPTION 'self_raise' USING ERRCODE = 'MB002';
     END IF;
     -- Leaving is everyone's right; everything else needs both roles managed.
     IF NOT (own AND TG_OP = 'DELETE') THEN
       IF (TG_OP <> 'INSERT' AND NOT app.manages(acting, OLD.role))
          OR (TG_OP <> 'DELETE' AND NOT app.manages(acting, NEW.role)) THEN
-        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
       END IF;
     END IF;
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.role = OLD.role THEN RETURN NULL; END IF;
   IF TG_OP <> 'INSERT' AND OLD.role = 'owner' AND (TG_OP = 'DELETE' OR NEW.role <> 'owner')
      AND NOT EXISTS (SELECT 1 FROM public.memberships WHERE shop_id = shop AND role = 'owner') THEN
-    RAISE EXCEPTION 'last_owner' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'last_owner' USING ERRCODE = 'MB001';
   END IF;
   IF TG_OP <> 'DELETE' AND NEW.role = 'owner' AND (TG_OP = 'INSERT' OR OLD.role <> 'owner') THEN
     PERFORM app.assert_owner_limit(NEW.profile_id);
@@ -233,19 +236,19 @@ BEGIN
            AND (NEW.accepted_at, NEW.accepted_by) IS DISTINCT FROM (OLD.accepted_at, OLD.accepted_by))
        OR (OLD.revoked_at IS NOT NULL
            AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))) THEN
-    RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
      AND (OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NOT NULL OR OLD.expires_at <= now()
           OR NEW.accepted_by IS NULL) THEN
-    RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
   END IF;
   IF current_user = 'app_user' THEN
     acting := app.actor_role();
     IF TG_OP = 'INSERT' THEN
       IF acting IS NULL OR NOT app.manages(acting, NEW.role)
          OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
-        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+        RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
       END IF;
     -- A member may revoke, in their own name, or resend (a fresh token); nothing else.
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
@@ -256,7 +259,7 @@ BEGIN
              AND NEW.token_hash = OLD.token_hash)
             OR (NEW.token_hash <> OLD.token_hash AND NEW.revoked_at IS NULL)
           ) THEN
-      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'insufficient_privilege';
+      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
     END IF;
   END IF;
   RETURN NULL;
@@ -290,10 +293,12 @@ BEGIN
     -- Foreign keys skip row security: the invitation must be one of this shop's.
     IF NOT EXISTS (SELECT 1 FROM public.invitations i
                    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id) THEN
-      RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop';
+      RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop'
+        USING ERRCODE = 'MB009';
     END IF;
     IF NEW.status <> 'pending' THEN
-      RAISE EXCEPTION 'invitation_email_immutable: an email starts pending';
+      RAISE EXCEPTION 'invitation_email_immutable: an email starts pending'
+        USING ERRCODE = 'MB010';
     END IF;
     RETURN NULL;
   END IF;
@@ -301,7 +306,8 @@ BEGIN
   IF OLD.status <> 'pending' OR NEW.status = 'pending'
      OR (NEW.shop_id, NEW.invitation_id, NEW.token_hash, NEW.sent_at)
         IS DISTINCT FROM (OLD.shop_id, OLD.invitation_id, OLD.token_hash, OLD.sent_at) THEN
-    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed';
+    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed'
+      USING ERRCODE = 'MB010';
   END IF;
   -- The trail says "sent" only after the email really went out.
   IF NEW.status = 'sent' THEN
@@ -339,7 +345,8 @@ BEGIN
   IF changed = '' THEN RETURN NULL; END IF;
   IF app.shop_id() IS NOT NULL AND app.actor_role() IS DISTINCT FROM 'owner'
      AND app.actor_role() IS DISTINCT FROM 'admin' THEN
-    RAISE EXCEPTION 'shop_edit_not_allowed: only owners and admins edit the shop';
+    RAISE EXCEPTION 'shop_edit_not_allowed: only owners and admins edit the shop'
+      USING ERRCODE = 'MB005';
   END IF;
   INSERT INTO public.membership_events (shop_id, actor_id, action, detail)
   VALUES (NEW.id, app.profile_id(), 'shop.updated', changed);

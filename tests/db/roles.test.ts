@@ -8,7 +8,7 @@ import {
   type Attempt,
   type Role,
 } from "@/shared/permissions";
-import { TenantError } from "@/server/db";
+import { LastOwnerError, NotMemberError, RoleChangedError } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
 import {
   ShopLimitError,
@@ -16,7 +16,6 @@ import {
 } from "@/server/modules/shops/create";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
-  LastOwnerError,
   changeRole,
   handOverShop,
   inviteMember,
@@ -396,7 +395,9 @@ describe("the special cases", () => {
     await inviteMember(admin, "mechanic");
     await changeRole(ctxOf(f, "owner"), f.a.admin.membershipId, "reception");
     // The context from before the demotion no longer matches the membership.
-    await expect(inviteMember(admin, "mechanic")).rejects.toThrow(TenantError);
+    await expect(inviteMember(admin, "mechanic")).rejects.toThrow(
+      RoleChangedError,
+    );
     // The next request reads the new role, and reception invites nobody.
     await expect(
       inviteMember({ ...admin, role: "reception" }, "mechanic"),
@@ -412,7 +413,7 @@ describe("the special cases", () => {
         shopId: f.shopId,
         role: "mechanic",
       }),
-    ).rejects.toThrow(TenantError);
+    ).rejects.toThrow(NotMemberError);
   });
 
   it("the database and the server agree on the owned-shop limit", async () => {

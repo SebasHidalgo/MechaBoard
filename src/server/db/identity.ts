@@ -3,6 +3,7 @@ import type { MembershipSummary } from "@/server/auth/rules";
 import type { Role } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
 import { baseClient } from "./client";
+import { mapDbError } from "./errors";
 
 // Data access before any shop context (sign-in, onboarding, invitations): one person's own rows
 // and an invitation by its hash, on the owner connection. No rules here; the modules decide.
@@ -147,5 +148,9 @@ function operations(tx: Sql) {
 type IdentityTx = ReturnType<typeof operations>;
 
 export function identityTransaction<T>(fn: (tx: IdentityTx) => Promise<T>) {
-  return baseClient().$transaction((tx) => fn(operations(tx)));
+  return baseClient()
+    .$transaction((tx) => fn(operations(tx)))
+    .catch((e: unknown) => {
+      throw mapDbError(e);
+    });
 }

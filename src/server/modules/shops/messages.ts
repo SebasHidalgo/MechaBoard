@@ -1,13 +1,16 @@
 import "server-only";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
-import { TenantError } from "@/server/db";
-import { InvitationError } from "@/server/modules/invitations/accept";
-import { ShopLimitError } from "@/server/modules/shops/create";
+import {
+  InvitationError,
+  LastOwnerError,
+  NotMemberError,
+  RoleChangedError,
+  ShopLimitError,
+} from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
   InviteEmailError,
-  LastOwnerError,
   NotFoundError,
 } from "./members";
 
@@ -20,8 +23,10 @@ export function describeError(e: unknown): string {
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
   if (e instanceof NotFoundError)
     return "Eso ya no está en el taller. Vuelva a cargar la página.";
-  if (e instanceof TenantError)
-    return "Su acceso al taller cambió. Vuelva a cargar la página.";
+  if (e instanceof NotMemberError)
+    return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
+  if (e instanceof RoleChangedError)
+    return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
   if (e instanceof InvitationError) return describeInvitation(e.reason);
   if (e instanceof InviteEmailError)
     switch (e.reason) {

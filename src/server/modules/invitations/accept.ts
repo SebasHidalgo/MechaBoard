@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { InvitationError } from "@/server/db";
 import {
   identityTransaction,
   invitationByHash,
@@ -7,29 +8,13 @@ import {
   type InvitationRow,
 } from "@/server/db/identity";
 import { normalizeEmail } from "@/server/modules/people/profile";
-import { ShopLimitError } from "@/server/modules/shops/create";
 
 // Invitations are accepted by people who are not members yet, so outside any shop context.
 export const INVITATION_DAYS = 7;
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-export const INVITATION_PROBLEMS = [
-  "not_found",
-  "replaced",
-  "expired",
-  "used",
-  "revoked",
-  "already_member",
-  "wrong_account",
-] as const;
-type InvitationProblem = (typeof INVITATION_PROBLEMS)[number];
-export class InvitationError extends Error {
-  name = "InvitationError";
-  constructor(public reason: InvitationProblem) {
-    super(reason);
-  }
-}
+export { INVITATION_PROBLEMS, InvitationError } from "@/server/db";
 
 async function usable(
   i: InvitationRow | null,
@@ -85,13 +70,8 @@ export async function acceptInvitation(
     await tx.actAs(profileId);
     await tx.markAccepted(i.id, profileId);
     await tx.insertMembership(i.shopId, profileId, i.role);
+    // Two links for the same person and shop accepted at once: the unique key decides
+    // (InvitationError "already_member", from mapDbError).
     return { shopId: i.shopId, shopName: i.shopName, role: i.role };
-  }).catch((e: unknown) => {
-    const text = e instanceof Error ? e.message : "";
-    if (/owned_shop_limit/.test(text)) throw new ShopLimitError();
-    // Two links for the same person and shop accepted at once: the unique key decides.
-    if (/memberships_profile_id_shop_id_key|23505/.test(text))
-      throw new InvitationError("already_member");
-    throw e;
   });
 }

@@ -1,8 +1,15 @@
 import "server-only";
 
 export {
-  TenantError,
+  NotMemberError,
+  RoleChangedError,
   withAdvisoryLock,
   withShop,
   type ShopContext,
 } from "./tenant";
+export {
+  INVITATION_PROBLEMS,
+  InvitationError,
+  LastOwnerError,
+  ShopLimitError,
+} from "./errors";

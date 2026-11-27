@@ -1,6 +1,12 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { TenantError, withAdvisoryLock, withShop } from "@/server/db";
+import {
+  NotMemberError,
+  RoleChangedError,
+  withAdvisoryLock,
+  withShop,
+} from "@/server/db";
+import { TenantError } from "@/server/db/tenant";
 import { ForbiddenError } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
@@ -211,14 +217,14 @@ describe("getting a context", () => {
       withShop({ profileId: outsider, shopId: A, role: "owner" }, async () => {
         ran = true;
       }),
-    ).rejects.toThrow(TenantError);
+    ).rejects.toThrow(NotMemberError);
     expect(ran).toBe(false);
   });
 
   it("a member of shop B cannot get a context for shop A", async () => {
     await expect(
       withShop({ profileId: ownerB, shopId: A, role: "owner" }, async () => 1),
-    ).rejects.toThrow(TenantError);
+    ).rejects.toThrow(NotMemberError);
   });
 
   it("a role that does not match the membership is refused", async () => {
@@ -227,7 +233,7 @@ describe("getting a context", () => {
         { profileId: mechanicA, shopId: A, role: "owner" },
         async () => 1,
       ),
-    ).rejects.toThrow(TenantError);
+    ).rejects.toThrow(RoleChangedError);
   });
 
   it("a malformed context is refused", async () => {
