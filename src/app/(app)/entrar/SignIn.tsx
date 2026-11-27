@@ -1,131 +1,33 @@
 "use client";
 
-import { ArrowLeft, RotateCw } from "lucide-react";
 import Image from "next/image";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import { AuthFrame } from "../AuthFrame";
-import type { ActionResult } from "@/shared/result";
-import { continueWithGoogle, signInStep, type SignInStep } from "../actions";
+import { continueWithGoogle, requestCode } from "../actions";
 
-const RESEND_AFTER = 60;
-
-// What the page shows, from the last answer. Both forms post signInStep themselves, so they work
-// before the page's scripts arrive; a failed answer brings back what was sent (`values`).
-type View =
-  | { step: "email"; error?: string; typed?: string }
-  | { step: "code"; email: string; error?: string; notice?: string };
-
-function viewOf(state: ActionResult<SignInStep> | null): View {
-  if (!state) return { step: "email" };
-  if (state.ok) return state.data;
-  const sent = state.values ?? {};
-  // An email that did not pass, a send that failed, or a lost session: back to the email.
-  if (sent.intent === "send" || state.fieldErrors?.email || !sent.email)
-    return { step: "email", error: state.error, typed: sent.email };
-  // A resend that failed stays on the code step: the first code may still be valid.
-  if (sent.intent === "resend")
-    return { step: "code", email: sent.email, notice: state.error };
-  return { step: "code", email: sent.email, error: state.error };
-}
-
-// One flow for new and returning people: email → 6-digit code. Google is the other door.
+// The email step. The form posts requestCode itself, so it works before the page's scripts
+// arrive; the code then opens on its own page (/entrar/codigo). A refusal brings back what was
+// typed (`values`).
 export function SignIn({
   next,
   googleFailed,
+  codeExpired,
 }: {
   next: string;
   googleFailed: boolean;
+  codeExpired: boolean;
 }) {
-  const [state, action, pending] = useActionState(signInStep, null);
-  const view = viewOf(state);
+  const [state, action, pending] = useActionState(requestCode, null);
+  const failed = state?.ok === false ? state : null;
+  const error = failed?.fieldErrors?.email ?? failed?.error;
   const emailField = useRef<HTMLInputElement>(null);
-  const verify = useRef<HTMLButtonElement>(null);
-  // What the board stamps; cleared by a wrong code. `sends` restarts the resend countdown.
-  const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
-  if (code.for !== state) {
-    const was = viewOf(code.for);
-    const sent =
-      view.step === "code" &&
-      (was.step === "email" || view.notice !== undefined);
-    setCode({
-      for: state,
-      // Kept only while staying on the code step (a resend); a wrong code or another email clears them.
-      digits:
-        view.step === "code" && was.step === "code" && !view.error
-          ? code.digits
-          : "",
-      sends: code.sends + (sent ? 1 : 0),
-    });
-  }
   useEffect(() => {
-    if (view.step === "email" && view.error) emailField.current?.focus();
-  }, [view.step, view.error]);
-
-  if (view.step === "code")
-    return (
-      <AuthFrame
-        scene={{ step: "codigo", digits: code.digits }}
-        eyebrow="Entrar · código"
-        title="Revise su correo"
-        lead={
-          <p role="status" id="code-lead">
-            Si <b className="break-all text-ink">{view.email}</b> es correcto,
-            ahí le llegó un código de 6 dígitos. Vence en 10 minutos.
-            {view.notice && (
-              <b className="mt-2 block text-ink">{view.notice}</b>
-            )}
-          </p>
-        }
-      >
-        <form action={action} className="grid gap-4" noValidate>
-          <input type="hidden" name="email" value={view.email} />
-          <input type="hidden" name="next" value={next} />
-          <CodeField
-            digits={code.digits}
-            error={view.error}
-            onDigits={(digits, input) => {
-              setCode((c) => ({ ...c, digits }));
-              // The sixth digit sends the code on its own.
-              if (digits.length === 6 && !pending) {
-                input.value = digits;
-                input.form?.requestSubmit(verify.current);
-              }
-            }}
-          />
-          <Button
-            ref={verify}
-            type="submit"
-            name="intent"
-            value="verify"
-            size="lg"
-            className="w-full"
-            disabled={pending}
-          >
-            {pending ? "Revisando…" : "Entrar"}
-          </Button>
-          <div className="grid gap-2 min-[420px]:grid-cols-2">
-            <ResendButton key={code.sends} pending={pending} />
-            <Button
-              type="submit"
-              name="intent"
-              value="back"
-              variant="outline"
-              size="sm"
-              className="px-2"
-              disabled={pending}
-            >
-              <ArrowLeft aria-hidden="true" strokeWidth={2.5} />
-              Otro correo
-            </Button>
-          </div>
-        </form>
-      </AuthFrame>
-    );
+    if (error) emailField.current?.focus();
+  }, [error]);
 
   return (
     <AuthFrame
@@ -139,8 +41,13 @@ export function SignIn({
         </p>
       }
     >
+      {codeExpired && !failed && (
+        <p role="status" className="mb-4 font-semibold">
+          Su código venció. Escriba su correo y le mandamos otro.
+        </p>
+      )}
       <form action={action} className="grid gap-4" noValidate>
-        <input type="hidden" name="intent" value="send" />
+        <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
           <Label htmlFor="email">Correo</Label>
           <Input
@@ -153,17 +60,17 @@ export function SignIn({
             placeholder="nombre@gmail.com"
             className="h-14"
             // React resets the form after the action; this keeps what was typed.
-            defaultValue={view.typed}
+            defaultValue={failed?.values?.email}
             required
-            aria-invalid={view.error ? true : undefined}
-            aria-describedby={view.error ? "email-error" : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "email-error" : undefined}
           />
-          {view.error && (
+          {error && (
             <p
               id="email-error"
               className="text-app-label font-semibold text-danger"
             >
-              {view.error}
+              {error}
             </p>
           )}
         </div>
@@ -207,109 +114,5 @@ export function SignIn({
         )}
       </ActionForm>
     </AuthFrame>
-  );
-}
-
-// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway.
-function ResendButton({ pending }: { pending: boolean }) {
-  const [left, setLeft] = useState(RESEND_AFTER);
-  useEffect(() => {
-    if (left <= 0) return;
-    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
-  return (
-    <Button
-      type="submit"
-      name="intent"
-      value="resend"
-      variant="outline"
-      size="sm"
-      className="px-2"
-      disabled={pending || left > 0}
-    >
-      <RotateCw aria-hidden="true" strokeWidth={2.5} />
-      {left > 0 ? (
-        <span>
-          Otro código{" "}
-          <span className="numeric">
-            ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
-          </span>
-        </span>
-      ) : (
-        "Otro código"
-      )}
-    </Button>
-  );
-}
-
-// Six plate-style boxes over one real input: autofill, paste and screen readers see a normal field.
-function CodeField({
-  digits,
-  error,
-  onDigits,
-}: {
-  digits: string;
-  error?: string;
-  onDigits: (digits: string, input: HTMLInputElement) => void;
-}) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor="code">Código</Label>
-      <div className="relative">
-        <input
-          id="code"
-          name="code"
-          value={digits}
-          onChange={(e) =>
-            onDigits(
-              e.target.value.replace(/\D/g, "").slice(0, 6),
-              e.currentTarget,
-            )
-          }
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          // The code step opens on this field.
-          autoFocus
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          required
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`code-lead ${error ? "code-error" : "code-hint"}`}
-          className="peer absolute inset-0 z-raised size-full cursor-text opacity-0"
-        />
-        <div
-          aria-hidden="true"
-          className="grid grid-cols-6 gap-1.5 rounded-control peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:gap-2"
-        >
-          {Array.from({ length: 6 }, (_, i) => (
-            <span
-              key={i}
-              className={cn(
-                "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
-                // Back to normal as soon as the person types again.
-                error && !digits ? "border-danger" : "border-border-strong",
-                focused &&
-                  i === Math.min(digits.length, 5) &&
-                  "bg-accent text-accent-ink",
-              )}
-            >
-              {digits[i] ?? ""}
-            </span>
-          ))}
-        </div>
-      </div>
-      {error ? (
-        <p id="code-error" className="text-app-label font-semibold text-danger">
-          {error}
-        </p>
-      ) : (
-        <p id="code-hint" className="text-app-label text-ink-muted">
-          Puede pegarlo completo. Al completar el sexto dígito, entra de una
-          vez.
-        </p>
-      )}
-    </div>
   );
 }

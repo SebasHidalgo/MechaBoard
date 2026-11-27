@@ -10,6 +10,13 @@ import {
   destinationAfterSignIn,
   shopCookie,
 } from "@/server/auth/session";
+import {
+  CODE_COOKIE,
+  codeCookie,
+  codeRefusal,
+  heldCode,
+  holdCode,
+} from "@/server/auth/code-step";
 import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logFailure } from "@/server/log";
@@ -27,6 +34,8 @@ import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
 
 const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
+const VERIFY_ERROR =
+  "No pudimos revisar el código. Intente de nuevo en unos minutos.";
 
 const email = z.preprocess(
   (v) =>
@@ -43,73 +52,108 @@ async function sendCodeTo(address: string) {
     email: address,
     options: { shouldCreateUser: true },
   });
-  if (error?.status === 429)
-    throw new Refusal(
-      "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
-    );
-  if (error) {
-    logFailure("auth.otp_failed", {
-      detail: error.code ?? String(error.status ?? "unknown"),
-    });
-    throw new Refusal(SENT_ERROR);
-  }
+  if (!error) return;
+  const refused = codeRefusal(error.code, Date.now());
+  if (refused) throw new Refusal(refused.message, { reason: refused.reason });
+  logFailure("auth.otp_failed", {
+    detail: error.code ?? String(error.status ?? "unknown"),
+  });
+  throw new Refusal(SENT_ERROR);
 }
 
-// Where the sign-in page goes next: the email step, or the code step for this address.
-export type SignInStep =
-  { step: "email" } | { step: "code"; email: string; notice?: string };
+// Where a sign-in step leads, keeping where the person was going.
+const withNext = (
+  path: string,
+  next: string | undefined,
+  params: Record<string, string> = {},
+) => {
+  const query = new URLSearchParams(params);
+  const to = safeNext(next);
+  if (to !== "/app") query.set("next", to);
+  return query.size ? `${path}?${query}` : path;
+};
 
-// The one sign-in form, posted directly (it works before the page's scripts arrive); the button
-// says what to do. A wrong code stays on the code step; a lost session goes back to the email
-// (fieldErrors.email). A right code signs in and moves on.
-export const signInStep = publicAction(
+// The email step, posted directly (it works before the page's scripts arrive): the code goes
+// out, the address waits in the code step's cookie, and the code page opens.
+export const requestCode = publicAction(
+  {
+    schema: z.object({ email, next: z.string().optional() }),
+    fields: {
+      email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
+    },
+  },
+  async ({ email: address, next }): Promise<never> => {
+    await sendCodeTo(address);
+    (await cookies()).set(
+      CODE_COOKIE,
+      holdCode(address, Date.now()),
+      codeCookie(await headers()),
+    );
+    redirect(withNext("/entrar/codigo", next));
+  },
+);
+
+// The code step: the code, another code, or another email. The address comes from the cookie;
+// without it (the code's time is over) the email step opens again.
+type CodeAnswer = { notice?: string };
+export const codeStep = publicAction(
   {
     schema: z.discriminatedUnion("intent", [
-      z.object({ intent: z.literal("send"), email }),
-      z.object({ intent: z.literal("resend"), email }),
       z.object({
         intent: z.literal("verify"),
-        email: z.string(),
         code: z.preprocess(
           (v) => String(v ?? "").replace(/\s/g, ""),
           z.string().regex(/^\d{6}$/),
         ),
         next: z.string().optional(),
       }),
-      z.object({ intent: z.literal("back") }),
+      z.object({ intent: z.literal("resend"), next: z.string().optional() }),
+      z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
-    fields: {
-      email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
-      code: "El código tiene 6 dígitos.",
-    },
+    fields: { code: "El código tiene 6 dígitos." },
   },
-  async (input): Promise<SignInStep> => {
-    if (input.intent === "back") return { step: "email" };
-    if (input.intent === "send") {
-      await sendCodeTo(input.email);
-      return { step: "code", email: input.email };
+  async (input): Promise<CodeAnswer> => {
+    const jar = await cookies();
+    const held = heldCode(jar.get(CODE_COOKIE)?.value);
+    const forget = () => jar.delete({ name: CODE_COOKIE, path: "/entrar" });
+    if (input.intent === "back") {
+      forget();
+      redirect(withNext("/entrar", input.next));
     }
+    if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
-      await sendCodeTo(input.email);
-      return {
-        step: "code",
-        email: input.email,
-        notice: "Le mandamos otro código.",
-      };
+      await sendCodeTo(held.email);
+      jar.set(
+        CODE_COOKIE,
+        holdCode(held.email, Date.now()),
+        codeCookie(await headers()),
+      );
+      return { notice: "Le mandamos otro código." };
     }
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.verifyOtp({
-      email: input.email,
+      email: held.email,
       token: input.code,
       type: "email",
     });
-    if (error)
-      throw new Refusal(
-        "Ese código no es correcto o ya venció. Revíselo o pida uno nuevo.",
-      );
+    if (error) {
+      const refused = codeRefusal(error.code, held.sentAt);
+      if (!refused) {
+        logFailure("auth.verify_failed", {
+          detail: error.code ?? String(error.status ?? "unknown"),
+        });
+        throw new Refusal(VERIFY_ERROR, {
+          fieldErrors: { code: VERIFY_ERROR },
+        });
+      }
+      throw new Refusal(refused.message, {
+        reason: refused.reason,
+        fieldErrors: { code: refused.message },
+      });
+    }
+    forget();
     const user = await currentUser();
-    if (!user)
-      throw new Refusal(SENT_ERROR, { fieldErrors: { email: SENT_ERROR } });
+    if (!user) throw new Refusal(SENT_ERROR);
     await recordSignIn(user);
     redirect(await destinationAfterSignIn(user, input.next ?? ""));
   },

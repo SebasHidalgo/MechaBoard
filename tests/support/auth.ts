@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 // Signing up against the local stack: Mailpit gives the codes.
 
-async function codes(to: string): Promise<string[]> {
+export async function codes(to: string): Promise<string[]> {
   const r = await fetch(
     `${process.env.MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
   );
@@ -13,7 +13,7 @@ async function codes(to: string): Promise<string[]> {
 }
 
 // The newest code once more than `seen` emails reached the address.
-async function latestCode(to: string, seen = 0): Promise<string> {
+export async function latestCode(to: string, seen = 0): Promise<string> {
   for (let i = 0; i < 40; i++) {
     const all = await codes(to);
     if (all.length > seen && all[0]) return all[0];

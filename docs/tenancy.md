@@ -90,6 +90,8 @@ Guillermo, who runs MechaBoard, is not a shop role and has no "see everything" s
 
 Sign-in and onboarding run before any shop context exists. `src/server/db/identity.ts` holds their data access only (a person's own memberships and profile, an invitation by its hash, and one transaction with named operations); the rules live in `src/server/modules` (`people/profile.ts`, `shops/create.ts` with the limit of 3 owned shops enforced in the same transaction with the profile row locked, `invitations/accept.ts`).
 
+The email sign-in has two pages. `/entrar` posts `requestCode`, which asks Auth for the code, keeps the address and the time it went out in the `mechaboard_code` cookie (httpOnly, path `/entrar`, as long as the code lives: 600 s) and redirects to `/entrar/codigo`; the address is never in a URL. The code page posts `codeStep` (the code, another code, or "Usar otro correo", which forgets the cookie). The proxy sends a code page without its cookie to `/entrar` with a real redirect, since the page streams and its own redirect needs the scripts. Why a code failed comes from Auth's error code (`src/server/auth/code-step.ts`): `otp_expired` (a wrong code, or an expired one when the cookie says it went out 600 s ago or more), `over_request_rate_limit` (too many tries) and `over_email_send_rate_limit` (too many codes asked for).
+
 ## Code boundaries
 
 Enforced by tools, not by memory (`eslint.config.mjs`; `tests/unit/boundaries.test.ts` proves each rule catches its violation). Import patterns check `@/` imports; a rule that resolves paths applies the same boundaries to relative and dynamic imports:
