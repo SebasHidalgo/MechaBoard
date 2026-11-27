@@ -370,14 +370,37 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByRole("dialog")).toBeHidden();
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: "Quitar del taller" }).click();
-    await owner
+    // Removed from a second page while this one still shows them.
+    const second = await owner.context().newPage();
+    await second.goto("/app/ajustes/equipo");
+    const there = members(second)
+      .getByRole("listitem")
+      .filter({ hasText: "Toño Ibáñez" });
+    await there.getByRole("button", { name: "Quitar del taller" }).click();
+    await second
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, quitar" })
       .click();
     await expect(
-      owner.getByText("Toño Ibáñez ya no está en el taller."),
+      second.getByText("Toño Ibáñez ya no está en el taller."),
     ).toBeVisible();
+    await expect(there).toHaveCount(0);
+    await second.close();
+    // Changing their role on the first page, unreloaded, is refused: the sheet stays open and
+    // says why, and Cancel still closes it.
+    await select.selectOption("mechanic");
+    const sheet = owner.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(
+      "Eso ya no está en el taller. Vuelva a cargar la página.",
+    );
+    await expect(
+      sheet.getByRole("button", { name: "Sí, cambiar" }),
+    ).toBeEnabled();
+    await shot(owner, "dialogo-rechazo", true);
+    await sheet.getByRole("button", { name: "Cancelar" }).click();
+    await expect(sheet).toBeHidden();
+    await owner.reload();
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
@@ -519,11 +542,30 @@ test.describe.serial("the team page", () => {
       .filter({ hasText: "Recepción" })
       .getByRole("button", { name: "Revocar" })
       .click();
-    await owner
-      .getByRole("dialog")
-      .getByRole("button", { name: "Sí, revocar" })
-      .click();
+    // The action's answer is held: the sheet says "Un momento…", and neither Cancel, Esc nor
+    // the backdrop closes it until the answer comes.
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    await owner.route("**/app/ajustes/equipo", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    const sheet = owner.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Sí, revocar" }).click();
+    await expect(
+      sheet.getByRole("button", { name: "Un momento…" }),
+    ).toBeDisabled();
+    await expect(
+      sheet.getByRole("button", { name: "Cancelar" }),
+    ).toBeDisabled();
+    await shot(owner, "dialogo-pendiente");
+    await owner.keyboard.press("Escape");
+    await owner.mouse.click(195, 40);
+    await expect(sheet).toBeVisible();
+    answer();
     await expect(owner.getByText("Invitación revocada.")).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await owner.unroute("**/app/ajustes/equipo");
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),
     ).toHaveCount(0);

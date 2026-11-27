@@ -94,10 +94,8 @@ function ConfirmDemo() {
         title="¿Avisar a Carlos que el carro está listo?"
         description="Le llega un WhatsApp con el total y la hora de cierre."
         confirmLabel="Sí, avisar"
-        onConfirm={() => {
-          setOpen(null);
-          toast.success("Aviso enviado");
-        }}
+        onConfirm={async () => ({ ok: true, data: null })}
+        success="Aviso enviado"
       />
       <ConfirmDialog
         open={open === "destructive"}
@@ -106,10 +104,8 @@ function ConfirmDemo() {
         description="Deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
         confirmLabel="Sí, quitar"
         destructive
-        onConfirm={() => {
-          setOpen(null);
-          toast.success("Íñigo Peña ya no está en el taller.");
-        }}
+        onConfirm={async () => ({ ok: true, data: null })}
+        success="Íñigo Peña ya no está en el taller."
       />
       <ConfirmDialog
         open={open === "blocked"}

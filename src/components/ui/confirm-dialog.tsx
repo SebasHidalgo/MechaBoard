@@ -1,9 +1,10 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { useCallback, useRef } from "react";
-import { useFormStatus } from "react-dom";
+import { useCallback, useRef, useState } from "react";
+import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+import type { ActionResult } from "@/shared/result";
 import { Button } from "./button";
 
 // The one confirmation for sensitive actions. A bottom sheet on phones, a centred dialog on wider
@@ -13,6 +14,8 @@ import { Button } from "./button";
 // The sheet has no drag handle on purpose: the only maintained option for drag-to-close on iOS
 // was shadcn's Drawer, whose library (vaul) declares itself unmaintained, and a handle that does
 // not drag is worse than none. `blocked` replaces the confirm button with the reason.
+// Confirming waits for the server: "Un momento…" until the answer, with Cancel, Esc and the
+// backdrop doing nothing meanwhile. Success closes it with its toast; a refusal stays inside it.
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -23,9 +26,9 @@ export function ConfirmDialog({
   cancelLabel = "Cancelar",
   destructive = false,
   blocked,
-  action,
-  hidden,
   onConfirm,
+  success,
+  onSuccess,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,11 +39,33 @@ export function ConfirmDialog({
   cancelLabel?: string;
   destructive?: boolean;
   blocked?: string;
-  // Either a server action the confirm button submits (with hidden fields), or a plain callback.
-  action?: (form: FormData) => void;
-  hidden?: Record<string, string>;
-  onConfirm?: () => void;
+  onConfirm?: () => Promise<ActionResult<unknown>>;
+  // The toast once the answer is a success, and what follows it.
+  success?: string;
+  onSuccess?: () => void;
 }) {
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useAction(
+    onConfirm ?? (async () => ({ ok: true, data: null })),
+    {
+      success,
+      errorToast: false,
+    },
+  );
+  const pending = confirm.pending;
+  const change = (next: boolean) => {
+    if (pending) return;
+    if (!next) setError(null);
+    onOpenChange(next);
+  };
+  const confirmNow = async () => {
+    setError(null);
+    const answer = await confirm.run();
+    if (!answer.ok) return setError(answer.error);
+    onOpenChange(false);
+    onSuccess?.();
+  };
+  const hold = (e: Event) => pending && e.preventDefault();
   // Radix returns focus to its own trigger, which this dialog does not use: it remembers the
   // element that was active when it opened (the button or select) and gives focus back to it.
   const opener = useRef<HTMLElement | null>(null);
@@ -58,11 +83,14 @@ export function ConfirmDialog({
     };
   }, []);
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={change}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
         <Dialog.Content
           ref={inertBehind}
+          onEscapeKeyDown={hold}
+          onPointerDownOutside={hold}
+          onInteractOutside={hold}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null;
           }}
@@ -101,56 +129,40 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
+          {error && (
+            <p
+              role="alert"
+              className="rounded-control border-3 border-danger bg-surface-raised p-3 font-semibold text-danger"
+            >
+              {error}
+            </p>
+          )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Dialog.Close asChild>
-              <Button type="button" variant="outline" size="md">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={pending}
+              >
                 {blocked ? "Entendido" : cancelLabel}
               </Button>
             </Dialog.Close>
-            {!blocked && action && (
-              <form action={action} className="contents">
-                {Object.entries(hidden ?? {}).map(([k, v]) => (
-                  <input key={k} type="hidden" name={k} value={v} />
-                ))}
-                <SubmitButton destructive={destructive}>
-                  {confirmLabel}
-                </SubmitButton>
-              </form>
-            )}
-            {!blocked && !action && (
+            {!blocked && (
               <Button
                 type="button"
                 variant={destructive ? "destructive" : "primary"}
                 size="md"
-                onClick={onConfirm}
+                disabled={pending}
+                aria-busy={pending || undefined}
+                onClick={confirmNow}
               >
-                {confirmLabel}
+                {pending ? "Un momento…" : confirmLabel}
               </Button>
             )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-
-function SubmitButton({
-  destructive,
-  children,
-}: {
-  destructive: boolean;
-  children: React.ReactNode;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <Button
-      type="submit"
-      variant={destructive ? "destructive" : "primary"}
-      size="md"
-      disabled={pending}
-      aria-busy={pending || undefined}
-    >
-      {pending ? "Un momento…" : children}
-    </Button>
   );
 }

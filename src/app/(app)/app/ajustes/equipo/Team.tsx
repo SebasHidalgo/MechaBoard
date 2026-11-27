@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
+import { fields } from "@/lib/use-action";
 import { describeRoleChange } from "@/shared/roles";
 import { cn } from "@/lib/utils";
-import type { ActionResult } from "@/shared/result";
 import type { Role } from "@/shared/permissions";
 import {
   changeRoleAction,
@@ -23,7 +23,7 @@ import {
 
 // The team page's interactive parts. Each form posts to a server action that re-checks the
 // permission; what is shown here only mirrors the map. Every sensitive action goes through
-// ConfirmDialog, and every outcome through the design system's toasts.
+// ConfirmDialog, which waits for the answer; every outcome reaches the design system's toasts.
 
 type Option = { value: Role; label: string };
 
@@ -31,15 +31,6 @@ const selectClass = cn(
   fieldClass,
   "min-h-tap cursor-pointer appearance-none py-1 pr-9 text-app-body",
 );
-
-// Feedback for a server action: one toast per answer, success or error.
-function useFeedback(state: ActionResult | null, success: string) {
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) toast.success(success);
-    else toast.error(state.error);
-  }, [state, success]);
-}
 
 function Chevron() {
   return (
@@ -82,22 +73,17 @@ export function MemberRow({
   canRemove: boolean;
   self: boolean;
 }) {
-  const [change, submitChange] = useActionState(changeRoleAction, null);
   const [chosen, setChosen] = useState<Role | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useFeedback(change, `Rol de ${name} cambiado.`);
   const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
   const diff = chosen ? describeRoleChange(role, chosen) : null;
   return (
     <li
       data-leaving={gone || undefined}
-      aria-busy={busy || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
         leaving,
-        busy && "opacity-60",
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
@@ -156,11 +142,12 @@ export function MemberRow({
         description={`${name} pasa de ${roleLabel} a ${chosenLabel}.`}
         confirmLabel="Sí, cambiar"
         destructive={!!diff && diff.losses.length > 0}
-        action={(form) => {
-          submitChange(form);
-          setChosen(null);
-        }}
-        hidden={{ shopId, membershipId, role: chosen ?? role }}
+        onConfirm={() =>
+          changeRoleAction(
+            fields({ shopId, membershipId, role: chosen ?? role }),
+          )
+        }
+        success={`Rol de ${name} cambiado.`}
       >
         {diff && (
           <div className="grid gap-2 text-app-label">
@@ -188,18 +175,9 @@ export function MemberRow({
         description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
         confirmLabel="Sí, quitar"
         destructive
-        action={async (form) => {
-          // Called directly: the row leaves the list when the server answers, and the toast
-          // must still arrive. Until then the row is pending; a refusal leaves it in place.
-          setBusy(true);
-          const r = await removeMemberAction(form);
-          setBusy(false);
-          if (!r.ok) return void toast.error(r.error);
-          setGone(true);
-          setAsking(false);
-          toast.success(`${name} ya no está en el taller.`);
-        }}
-        hidden={{ shopId, membershipId }}
+        onConfirm={() => removeMemberAction(fields({ shopId, membershipId }))}
+        success={`${name} ya no está en el taller.`}
+        onSuccess={() => setGone(true)}
       />
     </li>
   );
@@ -469,13 +447,8 @@ export function InvitationRow({
           }
           description="Le llega un correo nuevo con un enlace nuevo; el anterior deja de servir."
           confirmLabel={emailFailed ? "Sí, reintentar" : "Sí, reenviar"}
-          action={async (form) => {
-            const r = await resendAction(form);
-            setResending(false);
-            if (!r.ok) return void toast.error(r.error);
-            toast.success(`Invitación reenviada a ${email}.`);
-          }}
-          hidden={{ shopId, invitationId }}
+          onConfirm={() => resendAction(fields({ shopId, invitationId }))}
+          success={`Invitación reenviada a ${email}.`}
         />
       )}
       <ConfirmDialog
@@ -485,14 +458,9 @@ export function InvitationRow({
         description="El enlace deja de servir de inmediato. Si hace falta, puede crear otro."
         confirmLabel="Sí, revocar"
         destructive
-        action={async (form) => {
-          const r = await revokeAction(form);
-          if (!r.ok) return void toast.error(r.error);
-          setGone(true);
-          setAsking(false);
-          toast.success("Invitación revocada.");
-        }}
-        hidden={{ shopId, invitationId }}
+        onConfirm={() => revokeAction(fields({ shopId, invitationId }))}
+        success="Invitación revocada."
+        onSuccess={() => setGone(true)}
       />
     </li>
   );
@@ -572,13 +540,10 @@ export function HandOver({
         description={`${who} pasa a ser dueño del taller y usted queda como ${stayLabel}. Solo ${who} podrá devolverle el taller.`}
         confirmLabel="Sí, traspasar"
         destructive
-        action={async (form) => {
-          const r = await handOverAction(form);
-          if (!r.ok) return void toast.error(r.error);
-          setAsking(false);
-          toast.success(`Taller traspasado a ${who}.`);
-        }}
-        hidden={{ shopId, membershipId: target, stayAs }}
+        onConfirm={() =>
+          handOverAction(fields({ shopId, membershipId: target, stayAs }))
+        }
+        success={`Taller traspasado a ${who}.`}
       />
     </div>
   );
@@ -615,12 +580,8 @@ export function LeaveShop({
             ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
             : undefined
         }
-        action={async (form) => {
-          // On success the action redirects; only a refusal comes back.
-          const r = await leaveAction(form);
-          if (!r.ok) toast.error(r.error);
-        }}
-        hidden={{ shopId }}
+        // On success the action redirects; only a refusal comes back.
+        onConfirm={() => leaveAction(fields({ shopId }))}
       />
     </>
   );
