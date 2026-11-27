@@ -6,9 +6,10 @@ import { board, order } from "@/lib/sample";
 // Every plate on screen is fictitious: it carries Ñ (never issued by the Registro Nacional) and
 // lives in the sample-data module. A plate-shaped string anywhere else in src/ without Ñ fails.
 const SAMPLE = join("src", "lib", "sample.ts");
-// Order numbers (OT-0142) share the shape and are not plates.
+// Order numbers (OT-0142) and the database's refusal codes (MB001, docs/tenancy.md) share the
+// shape and are not plates.
 const PLATE =
-  /(?<![A-Za-zÑñ0-9])(?!OT-)((?:[A-ZÑ]{2,3}|MOT)[ -]?\d{3,6})(?![0-9])/g;
+  /(?<![A-Za-zÑñ0-9])(?!OT-|MB\d{3}(?![0-9 -]))((?:[A-ZÑ]{2,3}|MOT)[ -]?\d{3,6})(?![0-9])/g;
 
 // All-digit plates exist too (123456); they are found where a value is named as a plate.
 const NUMERIC_PLATE = /plate\w*["']?\s*[:=]\s*\{?\s*["'`](\d{3,6})["'`]/gi;
@@ -42,6 +43,9 @@ describe("plates", () => {
     expect(plates('plate: "123456"')).toEqual(["123456"]);
     expect(plates('<PlateBadge plate="804512" />')).toEqual(["804512"]);
     expect(plates('plate: "BÑT-482"')).toEqual([]);
+    expect(plates('MB001: () => new LastOwnerError("last_owner")')).toEqual([]);
+    expect(plates('plate: "MB 123"')).toEqual(["MB 123"]);
+    expect(plates('plate: "MB1234"')).toEqual(["MB1234"]);
     expect(plates("const port = 3200; maxAge: 180, code: '482913'")).toEqual(
       [],
     );

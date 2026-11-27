@@ -3,8 +3,10 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
-import { logStep } from "@/server/log";
-import { describeError } from "@/server/modules/shops/messages";
+import { brand } from "@/lib/brand";
+import { sqlState } from "@/server/db";
+import { logStep, logUnexpected } from "@/server/log";
+import { COULD_NOT_SAVE, describeError } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
 
 // The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
@@ -17,16 +19,30 @@ type Kind = "public" | "session" | "shop";
 const BUILT = Symbol.for("mechaboard.action");
 
 // A refusal in the action's own words. `changed`: something was saved anyway, so the pages
-// still revalidate (an invitation whose email did not go out).
+// still revalidate (an invitation whose email did not go out). `reason`: its code in the logs.
 export class Refusal extends Error {
   name = "Refusal";
   constructor(
     message: string,
-    public options: { fieldErrors?: FieldErrors; changed?: boolean } = {},
+    public options: {
+      fieldErrors?: FieldErrors;
+      changed?: boolean;
+      reason?: string;
+    } = {},
   ) {
     super(message);
   }
 }
+
+// What the person reads when nothing explains the failure, with the id its log line carries.
+const unexpected = (errorId: string) =>
+  `Algo salió mal. Si vuelve a pasar, escríbanos a ${brand.email} con el código ${errorId}.`;
+
+// A refusal's code in the logs: its class, and the case it names; the database's code if any.
+const reasonOf = (e: Error) => {
+  const reason = (e as { reason?: unknown }).reason;
+  return typeof reason === "string" ? `${e.name}:${reason}` : e.name;
+};
 
 /** @internal */
 export const STALE_PAGE = "Esta página es de otro taller. Vuelva a cargarla.";
@@ -77,11 +93,16 @@ function run<S extends z.ZodType, T>(
         const fieldErrors: FieldErrors = {};
         for (const issue of parsed.error.issues) {
           const field = String(issue.path[0] ?? "form");
-          fieldErrors[field] ??= spec.fields?.[field] ?? describeError(null);
+          fieldErrors[field] ??= spec.fields?.[field] ?? COULD_NOT_SAVE;
         }
+        logStep("action.rejected", {
+          kind,
+          reason: "invalid",
+          fields: Object.keys(fieldErrors).join(","),
+        });
         return {
           ok: false,
-          error: Object.values(fieldErrors)[0] ?? describeError(null),
+          error: Object.values(fieldErrors)[0] ?? COULD_NOT_SAVE,
           fieldErrors,
           values,
         };
@@ -92,6 +113,10 @@ function run<S extends z.ZodType, T>(
     } catch (e) {
       unstable_rethrow(e);
       if (e instanceof Refusal) {
+        logStep("action.rejected", {
+          kind,
+          reason: e.options.reason ?? "refused",
+        });
         if (e.options.changed) revalidate();
         return {
           ok: false,
@@ -100,11 +125,20 @@ function run<S extends z.ZodType, T>(
           values,
         };
       }
-      logStep("action.failed", {
+      const known = describeError(e);
+      if (known && e instanceof Error) {
+        logStep("action.rejected", {
+          kind,
+          reason: reasonOf(e),
+          code: sqlState(e.cause),
+        });
+        return { ok: false, error: known, values };
+      }
+      const errorId = logUnexpected("action.failed", e, {
         kind,
-        error: e instanceof Error ? e.name : "unknown",
+        code: sqlState(e),
       });
-      return { ok: false, error: describeError(e), values };
+      return { ok: false, error: unexpected(errorId), values };
     }
   };
   return Object.defineProperty(action, BUILT, { value: kind }) as Action<T>;

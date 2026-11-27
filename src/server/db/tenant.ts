@@ -3,14 +3,28 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { baseClient } from "./client";
+import { mapDbError } from "./errors";
 import { ROLES, type Role } from "@/shared/permissions";
 
 // Isolation, twice over: every shop-scoped query runs as app_user under RLS with the shop's id in
 // app.shop_id, and this layer also injects shopId into every query and refuses one without a context.
 
+// A guard refused a query the code should never make: a bug, not the person's access.
+/** @internal */
 export class TenantError extends Error {
   name = "TenantError";
 }
+// The person's access changed since the page was loaded: removed from the shop, or another role.
+export class NotMemberError extends Error {
+  name = "NotMemberError";
+}
+export class RoleChangedError extends Error {
+  name = "RoleChangedError";
+}
+// Every way in hands back the app's error for a database refusal (errors.ts).
+const rethrowMapped = (e: unknown): never => {
+  throw mapDbError(e);
+};
 
 const contextSchema = z.object({
   profileId: z.uuid(),
@@ -198,10 +212,12 @@ export function withAdvisoryLock<T>(
   key: string,
   fn: (db: LockedDb) => Promise<T>,
 ): Promise<T> {
-  return system().$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`;
-    return fn(closed(tx));
-  });
+  return system()
+    .$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`;
+      return fn(closed(tx));
+    })
+    .catch(rethrowMapped);
 }
 
 // The acting member as the database knows them on this request, not as the browser says.
@@ -216,18 +232,20 @@ export async function withShop<T>(
   options?: { timeout: number },
 ): Promise<T> {
   const c = contextSchema.parse(ctx);
-  return store.run({ shopId: c.shopId }, () =>
-    guarded().$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.shop_id', ${c.shopId}, true), set_config('app.profile_id', ${c.profileId}, true)`;
-      await tx.$executeRaw`SET LOCAL ROLE app_user`;
-      const m = await tx.membership.findFirst({
-        where: { profileId: c.profileId },
-        select: { id: true, profileId: true, role: true },
-      });
-      if (!m) throw new TenantError("Not a member of this shop");
-      if (m.role !== c.role)
-        throw new TenantError("The role does not match the membership");
-      return fn(tx as Prisma.TransactionClient, m);
-    }, options),
-  );
+  return store
+    .run({ shopId: c.shopId }, () =>
+      guarded().$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.shop_id', ${c.shopId}, true), set_config('app.profile_id', ${c.profileId}, true)`;
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        const m = await tx.membership.findFirst({
+          where: { profileId: c.profileId },
+          select: { id: true, profileId: true, role: true },
+        });
+        if (!m) throw new NotMemberError("Not a member of this shop");
+        if (m.role !== c.role)
+          throw new RoleChangedError("The role does not match the membership");
+        return fn(tx as Prisma.TransactionClient, m);
+      }, options),
+    )
+    .catch(rethrowMapped);
 }

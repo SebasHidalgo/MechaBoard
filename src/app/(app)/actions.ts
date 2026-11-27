@@ -12,7 +12,7 @@ import {
 } from "@/server/auth/session";
 import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
-import { logStep } from "@/server/log";
+import { logFailure } from "@/server/log";
 import {
   ensureProfile,
   profileOf,
@@ -48,7 +48,7 @@ async function sendCodeTo(address: string) {
       "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
     );
   if (error) {
-    logStep("auth.otp_failed", {
+    logFailure("auth.otp_failed", {
       detail: error.code ?? String(error.status ?? "unknown"),
     });
     throw new Refusal(SENT_ERROR);
@@ -131,7 +131,7 @@ export const continueWithGoogle = publicAction(
       },
     });
     if (error || !data.url) {
-      logStep("auth.google_failed", { detail: error?.code ?? "no_url" });
+      logFailure("auth.google_failed", { detail: error?.code ?? "no_url" });
       redirect("/entrar?error=google");
     }
     redirect(data.url);

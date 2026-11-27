@@ -7,6 +7,7 @@ import { Refusal, shopAction } from "@/server/actions/build";
 import { appUrl } from "@/lib/app-url";
 import { SHOP_COOKIE } from "@/server/auth/session";
 import { sendInvitationEmail } from "@/server/email/invitation";
+import { logFailure } from "@/server/log";
 import {
   InviteEmailError,
   changeRole,
@@ -35,6 +36,14 @@ const SEND_FAILED =
   "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.";
 const RESEND_FAILED =
   "El correo no salió. Puede reintentar desde la lista de invitaciones.";
+
+// The invitation stays and the list offers a retry; the send's own failure is logged as one.
+function emailFailed(e: unknown, message: string) {
+  logFailure("invitation_email.failed", {
+    error: e instanceof Error ? e.name : "unknown",
+  });
+  return new Refusal(message, { changed: true, reason: "email_failed" });
+}
 
 // What an invitation answers: the link (shown once) and the role it grants, the address an email
 // went to, or a warning that nothing was needed ("Toño ya es parte del taller.").
@@ -92,8 +101,8 @@ export const inviteAction = shopAction(
           expiresAt: created.expiresAt,
         }),
       );
-    } catch {
-      throw new Refusal(SEND_FAILED, { changed: true });
+    } catch (e) {
+      throw emailFailed(e, SEND_FAILED);
     }
     return { sent: input.email };
   },
@@ -116,8 +125,8 @@ export const resendAction = shopAction(
           expiresAt: fresh.expiresAt,
         }),
       );
-    } catch {
-      throw new Refusal(RESEND_FAILED, { changed: true });
+    } catch (e) {
+      throw emailFailed(e, RESEND_FAILED);
     }
     return { sent: fresh.email };
   },

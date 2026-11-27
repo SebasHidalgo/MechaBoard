@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
@@ -41,18 +41,36 @@ function oldName(text: string, file = "") {
 
 // Every tracked text file (a NUL byte marks a binary one).
 function tracked() {
-  return (
-    execFileSync("git", ["ls-files", "-z"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    })
-      .split("\0")
-      // A path deleted but not yet staged is still listed; there is nothing left to read.
-      .filter((f) => f && f !== SELF && existsSync(join(ROOT, f)))
-      .map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }))
-      .filter(({ text }) => !text.includes("\0"))
-  );
+  return execFileSync("git", ["ls-files", "-z"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter((f) => f && f !== SELF)
+    .map((f) => ({ f, text: readTracked(join(ROOT, f)) }))
+    .filter(
+      (r): r is { f: string; text: string } =>
+        r.text !== null && !r.text.includes("\0"),
+    );
 }
+
+// A path deleted but not yet staged is still listed: nothing left to read. Any other failure
+// (a file it may not read) still stops the test.
+function readTracked(path: string) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+describe("reading the tracked files", () => {
+  it("skips a path deleted from the tree, and stops on any other failure", () => {
+    expect(readTracked(join(ROOT, "no-such-file.txt"))).toBeNull();
+    expect(() => readTracked(join(ROOT, "src"))).toThrow(/EISDIR/);
+  });
+});
 
 describe("the old name", () => {
   it("is caught in a sample, in any letter case", () => {
