@@ -26,10 +26,19 @@ export function ShopFields({
 }) {
   const live = useHydrated();
   const [province, setProvince] = useState(defaults.province);
+  // Bumped only when the person picks a province: the canton list starts over. A province
+  // picked before the scripts ran is adopted without it, so the canton picked with it stays.
+  const [picks, setPicks] = useState(0);
   const choose = (v: string) => {
     setProvince(v);
+    setPicks((n) => n + 1);
     onEdit("province", v);
     onEdit("canton", "");
+  };
+  const adopt = (v: string) => {
+    if (v === province) return;
+    setProvince(v);
+    onEdit("province", v);
   };
   const groups = PROVINCES.filter((p) => !live || p.code === province);
   return (
@@ -58,7 +67,7 @@ export function ShopFields({
             label="Provincia"
             defaultValue={defaults.province}
             // A province chosen before the scripts ran is the one the canton list follows.
-            sync={(v) => v !== province && choose(v)}
+            sync={adopt}
             onChange={choose}
             invalid={!!error("canton")}
           >
@@ -73,10 +82,10 @@ export function ShopFields({
           </Picker>
           <Picker
             // A new province starts the canton over.
-            key={province}
+            key={picks}
             id="canton"
             label="Cantón"
-            defaultValue={province === defaults.province ? defaults.canton : ""}
+            defaultValue={picks === 0 ? defaults.canton : ""}
             onChange={(v) => onEdit("canton", v)}
             disabled={live && !province}
             invalid={!!error("canton")}

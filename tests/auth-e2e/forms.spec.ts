@@ -108,4 +108,39 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await expect(page.getByLabel("Cantón")).toHaveValue("103");
   await page.reload();
   await expect(page.getByLabel("Cantón")).toHaveValue("103");
+
+  // An invitation the server refuses at delivery keeps the address typed.
+  await page.goto("/app/ajustes/equipo");
+  await page.getByRole("radio", { name: "Por correo" }).click();
+  const address = page.getByLabel("Correo de la persona");
+  const failing = `no-llega+${Date.now()}@example.com`;
+  await address.fill(failing);
+  await page.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(page.getByText(/el correo no salió/)).toBeVisible();
+  await expect(address).toHaveValue(failing);
+});
+
+test("a place chosen before the scripts arrive survives them", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signUp(page, `lugar+${Date.now()}@llave.test`, "Lugar Ñandú");
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(scripts, async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+  release();
+  await page.waitForFunction(() =>
+    Object.keys(document.getElementById("canton") ?? {}).some((k) =>
+      k.startsWith("__reactProps"),
+    ),
+  );
+  await expect(page.getByLabel("Provincia")).toHaveValue("3");
+  await expect(page.getByLabel("Cantón")).toHaveValue("302");
 });

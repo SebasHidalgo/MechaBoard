@@ -83,6 +83,10 @@ export function InvitePanel({
             <input
               type="email"
               name="email"
+              // React empties the form after its action; a refusal puts the address back.
+              defaultValue={
+                state?.ok === false ? state.values?.email : undefined
+              }
               required
               autoComplete="off"
               inputMode="email"

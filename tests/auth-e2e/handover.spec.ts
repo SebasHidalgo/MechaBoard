@@ -27,7 +27,10 @@ test("the handover follows the members list when it changes", async ({
     ["beto", "Beto Ñandú"],
   ]) {
     const ctx = await browser.newContext(test.info().project.use);
-    await signUp(await ctx.newPage(), `${who}+${stamp}@llave.test`, name);
+    const member = await ctx.newPage();
+    await signUp(member, `${who}+${stamp}@llave.test`, name);
+    // The name is saved once the next step opens; closing earlier could cancel it.
+    await expect(member).toHaveURL(/\/crear-taller$/);
     await ctx.close();
     await db.query(
       `INSERT INTO memberships (shop_id, profile_id, role)
