@@ -20,3 +20,28 @@ test("a page that breaks shows the error screen with its code and two ways out",
   await reload.click();
   await loaded;
 });
+
+// When the root layout itself fails, global-error stands alone: its own <html> and <body>, no
+// provider or font of the layout's, the same words and code. /dev/error-global (dev routes only)
+// sends its error past error.tsx to reach it.
+test("when everything fails, the global error screen stands alone with its code", async ({
+  page,
+}) => {
+  await page.goto("/dev/error-global");
+  await expect(
+    page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Código del error: \S+/)).toBeVisible();
+  // Its own document: Spanish, without the root layout's font classes.
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  expect(await page.locator("html").getAttribute("class")).toBeNull();
+  await expect(
+    page.getByRole("button", { name: "Intentar de nuevo" }),
+  ).toBeVisible();
+  const loaded = page.waitForEvent("load");
+  // Under `next dev` its error overlay covers the page; the click goes to the button itself.
+  await page
+    .getByRole("button", { name: "Recargar la página" })
+    .dispatchEvent("click");
+  await loaded;
+});

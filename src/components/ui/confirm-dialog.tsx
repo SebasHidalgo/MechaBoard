@@ -61,6 +61,8 @@ export function ConfirmDialog({
   const confirmNow = async () => {
     setError(null);
     const answer = await confirm.run();
+    // A page from an older version: the toast says to reload; nothing is left to confirm here.
+    if (!answer.ok && answer.stale) return onOpenChange(false);
     if (!answer.ok) return setError(answer.error);
     onOpenChange(false);
     onSuccess?.();

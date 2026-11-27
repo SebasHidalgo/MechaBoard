@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useActionState, useEffect, useRef } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
@@ -21,7 +23,7 @@ export function SignIn({
   googleFailed: boolean;
   codeExpired: boolean;
 }) {
-  const [state, action, pending] = useActionState(requestCode, null);
+  const [state, action, pending] = useActionState(staleSafe(requestCode), null);
   const failed = state?.ok === false ? state : null;
   const error = failed?.fieldErrors?.email ?? failed?.error;
   const emailField = useRef<HTMLInputElement>(null);
@@ -74,6 +76,7 @@ export function SignIn({
             </p>
           )}
         </div>
+        {failed?.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}
         </Button>

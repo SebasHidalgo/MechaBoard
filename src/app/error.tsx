@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { brand } from "@/lib/brand";
+import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 
 // Something broke while rendering: say so in plain words, with the error's code (Next's digest,
 // the same one the server's log line carries), and two ways out. Never the error itself.
@@ -14,6 +14,8 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // Only /dev/error-global throws this: it goes on to global-error, as a failing root layout would.
+  if (error.digest === ESCALATE_DIGEST) throw error;
   const router = useRouter();
   useEffect(() => {
     console.error(
@@ -28,19 +30,15 @@ export default function ErrorPage({
           className="absolute top-3 left-1/2 size-4 -translate-x-1/2 rounded-full border-3 border-danger bg-surface"
         />
         <p className="text-app-label font-bold tracking-[0.14em] text-danger uppercase">
-          Algo falló · {brand.name}
+          {ERROR_COPY.eyebrow}
         </p>
         <h1 className="mt-2 font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
-          No pudimos mostrar esta página
+          {ERROR_COPY.title}
         </h1>
-        <p className="mt-3 text-ink-muted">
-          Fue un error de nuestro lado, no suyo. Intente de nuevo; si sigue
-          pasando, escríbanos a {brand.email}
-          {error.digest ? " con el código de abajo." : "."}
-        </p>
+        <p className="mt-3 text-ink-muted">{ERROR_COPY.lead(!!error.digest)}</p>
         {error.digest && (
           <p className="mt-3 text-app-label font-semibold">
-            Código del error: <span className="numeric">{error.digest}</span>
+            {ERROR_COPY.code} <span className="numeric">{error.digest}</span>
           </p>
         )}
         <div className="mt-6 grid gap-2">
@@ -54,7 +52,7 @@ export default function ErrorPage({
               })
             }
           >
-            Intentar de nuevo
+            {ERROR_COPY.retry}
           </Button>
           <Button
             type="button"
@@ -62,7 +60,7 @@ export default function ErrorPage({
             size="lg"
             onClick={() => window.location.reload()}
           >
-            Recargar la página
+            {ERROR_COPY.reload}
           </Button>
         </div>
       </article>

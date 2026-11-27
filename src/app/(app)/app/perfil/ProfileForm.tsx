@@ -3,6 +3,8 @@
 import { CircleCheck } from "lucide-react";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RoleFormChoice } from "../../RoleFormChoice";
@@ -17,7 +19,10 @@ export function ProfileForm({
   options: [string, string] | null;
   roleLabel: string;
 }) {
-  const [state, submit, pending] = useActionState(saveProfileAction, null);
+  const [state, submit, pending] = useActionState(
+    staleSafe(saveProfileAction),
+    null,
+  );
   // After a refusal the fields show what was sent; otherwise what is saved.
   const sent = state?.ok === false ? state.values : undefined;
   const v = {
@@ -88,6 +93,7 @@ export function ProfileForm({
           </div>
         )}
         <FieldError id="form-error" text={formError} />
+        {state?.ok === false && state.stale && <StaleReload />}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="lg" disabled={pending}>

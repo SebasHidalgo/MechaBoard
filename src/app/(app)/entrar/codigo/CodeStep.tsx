@@ -10,6 +10,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../../AuthFrame";
@@ -38,7 +40,7 @@ export function CodeStep({
   // Seconds "Otro código" still waits, counted by the server from the cookie.
   resendIn: number;
 }) {
-  const [state, action, pending] = useActionState(codeStep, null);
+  const [state, action, pending] = useActionState(staleSafe(codeStep), null);
   const failed = state?.ok === false ? state : null;
   const error = failed?.fieldErrors?.code;
   // A resend's answer, or why it failed: the first code may still be valid.
@@ -119,6 +121,7 @@ export function CodeStep({
             Usar otro correo
           </Button>
         </div>
+        {failed?.stale && <StaleReload />}
       </form>
     </AuthFrame>
   );

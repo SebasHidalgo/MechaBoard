@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import { requestPilot } from "@/app/(marketing)/actions";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import {
@@ -40,7 +42,7 @@ export function Demo() {
   const [state, action, pending] = useActionState<
     ActionResult | null,
     FormData
-  >(requestPilot, null);
+  >(staleSafe(requestPilot), null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const invalid = (name: keyof FieldErrors) =>
     errors[name]
@@ -213,6 +215,7 @@ export function Demo() {
                   {notice}
                 </p>
               )}
+              {state?.ok === false && state.stale && <StaleReload />}
               <Button type="submit" variant="ink" size="lg" disabled={pending}>
                 {pending ? "Enviando…" : "Quiero ser taller piloto"}
               </Button>

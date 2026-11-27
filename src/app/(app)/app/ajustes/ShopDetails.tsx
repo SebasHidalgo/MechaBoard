@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { staleSafe } from "@/lib/stale-action";
+import { staleToast } from "@/lib/use-action";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -22,7 +24,10 @@ export function ShopDetails({
   shopId: string;
   initial: ShopValues;
 }) {
-  const [state, action, pending] = useActionState(updateShopAction, null);
+  const [state, action, pending] = useActionState(
+    staleSafe(updateShopAction),
+    null,
+  );
   const answer = useAnswerKey(state);
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
@@ -57,6 +62,7 @@ export function ShopDetails({
     if (seen.current === state || !state) return;
     seen.current = state;
     if (state.ok) toast.success("Datos del taller guardados.");
+    else if (state.stale) staleToast();
     else if (!state.fieldErrors) toast.error(state.error);
   }, [state]);
   const edit = (k: ShopField, v: string) => {

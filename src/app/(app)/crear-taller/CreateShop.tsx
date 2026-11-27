@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
@@ -25,7 +27,7 @@ export function CreateShop({
   // Where the person was going before they had a shop.
   next: string;
 }) {
-  const [state, action, pending] = useActionState(createShop, null);
+  const [state, action, pending] = useActionState(staleSafe(createShop), null);
   const answer = useAnswerKey(state);
   const sent = state?.ok === false ? state.values : undefined;
   const defaults: ShopValues = {
@@ -85,6 +87,7 @@ export function CreateShop({
             {formError}
           </p>
         )}
+        {state?.ok === false && state.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Creando…" : "Crear taller"}
         </Button>
