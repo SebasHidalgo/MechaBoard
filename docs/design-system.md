@@ -1,4 +1,4 @@
-# Llave design system
+# MechaBoard design system
 
 Direction C · Pizarra. A daylight shop floor told from the customer's question, "¿Ya está mi carro?". Paper and floor neutrals, ink black, safety yellow, signal red and green, hazard stripes, Costa Rican plates, the order board and a WhatsApp thread.
 

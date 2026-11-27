@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# Llave — project rules
+# MechaBoard — project rules
 
 - Package manager: pnpm only. Never use npm or yarn, never commit another lockfile.
 - Structure: app code lives in `src/`. Routes in `src/app`, shared code in `src/lib`. Business logic will live in `src/server/modules`; components never touch the database.

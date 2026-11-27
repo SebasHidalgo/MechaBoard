@@ -8,7 +8,7 @@
     }
   }
 }
-/* ---- Llave design tokens: the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
+/* ---- MechaBoard design tokens: the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
 @theme static {
   /* ---- colour: surfaces ---- */
   --color-surface: #f5f4ef;

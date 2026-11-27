@@ -6,7 +6,12 @@ import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
 import { AuthFrame } from "../AuthFrame";
 import { createShop } from "../actions";
-import { ShopFields, type ShopField, type ShopValues } from "./ShopFields";
+import {
+  ShopFields,
+  useAnswerKey,
+  type ShopField,
+  type ShopValues,
+} from "./ShopFields";
 
 // The board's sign is painted live from what is typed; `footer` is the way back or out. The form
 // posts the action itself (docs/tenancy.md), and a refusal fills the fields again.
@@ -18,6 +23,7 @@ export function CreateShop({
   footer: React.ReactNode;
 }) {
   const [state, action, pending] = useActionState(createShop, null);
+  const answer = useAnswerKey(state);
   const sent = state?.ok === false ? state.values : undefined;
   const defaults: ShopValues = {
     name: sent?.name ?? "",
@@ -60,8 +66,7 @@ export function CreateShop({
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
           <ShopFields
-            // React never moves an uncontrolled select's default: new defaults, new fields.
-            key={`${defaults.province}/${defaults.canton}`}
+            key={answer}
             defaults={defaults}
             error={error}
             onEdit={edit}

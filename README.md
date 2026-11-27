@@ -1,4 +1,4 @@
-# Llave
+# MechaBoard
 
 Software for small and mid-size auto repair shops in Costa Rica: a public landing with a pilot sign-up form, and the shop app under `/app`.
 Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend.

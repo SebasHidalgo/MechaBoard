@@ -1,5 +1,5 @@
 export const brand = {
-  name: "Llave",
+  name: "MechaBoard",
   tagline: "Menos llamadas de “¿ya está mi carro?”, más carros que vuelven.",
   // Production address: absolute URLs in metadata (Open Graph images). docs/deploy.md §7.5.
   url: "https://llave-three.vercel.app",

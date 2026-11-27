@@ -39,7 +39,7 @@ Later, with a domain:
 
 1. console.cloud.google.com → project picker → **New project**: name `Llave`, no organization needed → **Create**, and select it.
 2. **Google Auth Platform** (search for it; it replaced "OAuth consent screen") → **Get started**:
-   - **App information:** app name `Llave`; user support email: an address you own.
+   - **App information:** app name `MechaBoard`; user support email: an address you own.
    - **Audience:** **External**.
    - **Contact information:** your address. Accept the policy → **Create**.
 3. **Branding** → **Authorized domains**: add `<project-ref>.supabase.co` and `llave-three.vercel.app` (both `supabase.co` and `vercel.app` are public suffixes, so Google wants the full name). Optionally the home page and `/privacidad` as the privacy policy link. **Save**.
@@ -87,7 +87,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 - the site URL and the redirect allow-list;
 - 6-digit email codes that expire in 10 minutes, at most 30 emails an hour;
-- SMTP through Resend (`smtp.resend.com:465`, user `resend`), sender "Llave";
+- SMTP through Resend (`smtp.resend.com:465`, user `resend`), sender "MechaBoard";
 - the Spanish code template (colours from the design tokens, name from `src/lib/brand.ts`);
 - the Google provider.
 
