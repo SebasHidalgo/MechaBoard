@@ -12,9 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
-import { outcome } from "@/lib/feedback";
 import { FieldError, Picker } from "../../crear-taller/CreateShop";
-import { type DetailsState, updateShopAction } from "./actions";
+import { updateShopAction } from "./actions";
 
 type Details = {
   name: string;
@@ -33,24 +32,17 @@ export function ShopDetails({
   shopId: string;
   initial: Details;
 }) {
-  const [state, action, pending] = useActionState<DetailsState, FormData>(
-    updateShopAction,
-    {},
-  );
+  const [state, action, pending] = useActionState(updateShopAction, null);
   const [draft, setDraft] = useState(initial);
   const [fixed, setFixed] = useState<Field[]>([]);
   const seen = useRef(state);
-  const shown = useRef(state.done ?? 0);
+  // One toast per answer; a field that did not pass says so next to it instead.
   useEffect(() => {
-    if (seen.current === state) return;
+    if (seen.current === state || !state) return;
     seen.current = state;
     setFixed([]);
-    const result = outcome(shown.current, state);
-    if (result === "error") toast.error(state.error);
-    if (result === "success") {
-      shown.current = state.done ?? 0;
-      toast.success("Datos del taller guardados.");
-    }
+    if (state.ok) toast.success("Datos del taller guardados.");
+    else if (!state.fieldErrors) toast.error(state.error);
   }, [state]);
   const set = (k: Field, v: string) => {
     setDraft((d) => ({
@@ -65,7 +57,9 @@ export function ShopDetails({
     ]);
   };
   const error = (k: Field) =>
-    fixed.includes(k) ? undefined : state.errors?.[k];
+    fixed.includes(k) || state?.ok !== false
+      ? undefined
+      : state.fieldErrors?.[k];
   const cantons = CANTONS.filter((c) => c.province === draft.province);
   const unchanged = (Object.keys(initial) as Field[]).every(
     (k) => draft[k] === initial[k],

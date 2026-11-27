@@ -1,4 +1,4 @@
-import { ROLES, can, type Role } from "@/server/db/permissions";
+import { ROLES, can, type Role } from "./permissions";
 
 // What each role can do, in words, read off the permission map so the text can never drift from
 // the rules. Used to say what a role change gains and loses.
@@ -29,4 +29,17 @@ export function describeRoleChange(from: Role, to: Role) {
     gains: after.filter((a) => !before.includes(a)),
     losses: before.filter((a) => !after.includes(a)),
   };
+}
+
+// How a role reads is each person's own choice (their profile); until they choose, the masculine
+// form. Never inferred from the name. Guillermo's decision.
+export type RoleForm = "masculine" | "feminine";
+const LABELS: Record<Role, [string, string]> = {
+  owner: ["Dueño", "Dueña"],
+  admin: ["Administrador", "Administradora"],
+  reception: ["Recepción", "Recepción"],
+  mechanic: ["Mecánico", "Mecánica"],
+};
+export function roleLabel(role: Role, form?: RoleForm | null) {
+  return LABELS[role][form === "feminine" ? 1 : 0];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 
 describe("how a role reads", () => {
   it("is the person's choice; masculine until they choose; Recepción never changes", () => {

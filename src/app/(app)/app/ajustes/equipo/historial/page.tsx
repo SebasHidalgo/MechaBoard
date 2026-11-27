@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { requireShopSession } from "@/server/auth/session";
-import { can } from "@/server/db/permissions";
+import { can } from "@/shared/permissions";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import { HistoryList } from "../history";
 

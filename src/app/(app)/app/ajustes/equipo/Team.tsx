@@ -1,15 +1,16 @@
 "use client";
 
 import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
-import { describeRoleChange } from "@/lib/role-text";
+import { describeRoleChange } from "@/shared/roles";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/server/db/permissions";
+import type { ActionResult } from "@/shared/result";
+import type { Role } from "@/shared/permissions";
 import {
   changeRoleAction,
   handOverAction,
@@ -18,7 +19,6 @@ import {
   removeMemberAction,
   resendAction,
   revokeAction,
-  type ActionState,
 } from "./actions";
 
 // The team page's interactive parts. Each form posts to a server action that re-checks the
@@ -32,18 +32,13 @@ const selectClass = cn(
   "min-h-tap cursor-pointer appearance-none py-1 pr-9 text-app-body",
 );
 
-// Feedback for a server action: a success toast once per completed call, an error toast per failure.
-function useFeedback(state: ActionState, success: string) {
-  const seen = useRef(state.done ?? 0);
+// Feedback for a server action: one toast per answer, success or error.
+function useFeedback(state: ActionResult | null, success: string) {
   useEffect(() => {
-    if (state.done && state.done !== seen.current) {
-      seen.current = state.done;
-      toast.success(success);
-    }
-  }, [state.done, success]);
-  useEffect(() => {
-    if (state.error) toast.error(state.error);
-  }, [state]);
+    if (!state) return;
+    if (state.ok) toast.success(success);
+    else toast.error(state.error);
+  }, [state, success]);
 }
 
 function Chevron() {
@@ -69,6 +64,7 @@ const leaving =
 
 // One member: name and role, the role select (confirmed before it applies) and "Quitar".
 export function MemberRow({
+  shopId,
   membershipId,
   name,
   role,
@@ -77,6 +73,7 @@ export function MemberRow({
   canRemove,
   self,
 }: {
+  shopId: string;
   membershipId: string;
   name: string;
   role: Role;
@@ -85,24 +82,23 @@ export function MemberRow({
   canRemove: boolean;
   self: boolean;
 }) {
-  const [change, submitChange] = useActionState(changeRoleAction, {});
+  const [change, submitChange] = useActionState(changeRoleAction, null);
   const [chosen, setChosen] = useState<Role | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
   useFeedback(change, `Rol de ${name} cambiado.`);
-  const collapsed = gone;
   const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
   const diff = chosen ? describeRoleChange(role, chosen) : null;
   return (
     <li
-      data-leaving={collapsed || undefined}
+      data-leaving={gone || undefined}
       aria-busy={busy || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
         leaving,
         busy && "opacity-60",
-        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
       <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -164,7 +160,7 @@ export function MemberRow({
           submitChange(form);
           setChosen(null);
         }}
-        hidden={{ membershipId, role: chosen ?? role }}
+        hidden={{ shopId, membershipId, role: chosen ?? role }}
       >
         {diff && (
           <div className="grid gap-2 text-app-label">
@@ -196,14 +192,14 @@ export function MemberRow({
           // Called directly: the row leaves the list when the server answers, and the toast
           // must still arrive. Until then the row is pending; a refusal leaves it in place.
           setBusy(true);
-          const r = await removeMemberAction({}, form);
+          const r = await removeMemberAction(form);
           setBusy(false);
-          if (r.error) return void toast.error(r.error);
+          if (!r.ok) return void toast.error(r.error);
           setGone(true);
           setAsking(false);
           toast.success(`${name} ya no está en el taller.`);
         }}
-        hidden={{ membershipId }}
+        hidden={{ shopId, membershipId }}
       />
     </li>
   );
@@ -218,22 +214,22 @@ export function InvitePanel({
   shopName: string;
   shopId: string;
 }) {
-  const [state, submit, pending] = useActionState(inviteAction, {});
+  const [state, submit, pending] = useActionState(inviteAction, null);
+  const answer = state?.ok ? state.data : undefined;
   const [copied, setCopied] = useState(false);
   const [mode, setMode] = useState<"email" | "link">("email");
   // Controlled: React resets uncontrolled fields after the action, and the choice must stay.
   const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
-  const issued = options.find((o) => o.value === state.linkRole)?.label ?? "";
-  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${state.link}`;
+  const link = answer?.link;
+  const issued = options.find((o) => o.value === answer?.linkRole)?.label ?? "";
+  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   useEffect(() => {
-    if (state.link) toast.success("Enlace de invitación creado.");
-  }, [state.link]);
-  useEffect(() => {
-    if (state.sent) toast.success(`Invitación enviada a ${state.sent}.`);
-  }, [state.sent, state.done]);
-  useEffect(() => {
-    if (state.error) toast.error(state.error);
-    if (state.warning) toast.warning(state.warning);
+    if (!state) return;
+    if (!state.ok) return void toast.error(state.error);
+    if (state.data.link) toast.success("Enlace de invitación creado.");
+    if (state.data.sent)
+      toast.success(`Invitación enviada a ${state.data.sent}.`);
+    if (state.data.warning) toast.warning(state.data.warning);
   }, [state]);
   const modes = [
     { value: "email", label: "Por correo", Icon: Mail },
@@ -326,7 +322,7 @@ export function InvitePanel({
               : "Crear enlace"}
         </Button>
       </form>
-      {state.link && mode === "link" && (
+      {link && mode === "link" && (
         <div
           role="status"
           className="grid gap-3 rounded-control border-3 border-border-strong bg-accent p-3"
@@ -339,7 +335,7 @@ export function InvitePanel({
             id="invite-link"
             readOnly
             aria-label="Enlace de invitación"
-            value={state.link}
+            value={link}
             onFocus={(e) => e.currentTarget.select()}
             className={cn(fieldClass, "min-h-tap text-app-label")}
           />
@@ -362,12 +358,10 @@ export function InvitePanel({
                   "invite-link",
                 ) as HTMLInputElement | null;
                 // Plain-http pages (the local e2e) have no clipboard API: the selection fallback.
-                const ok = await navigator.clipboard
-                  ?.writeText(state.link!)
-                  .then(
-                    () => true,
-                    () => false,
-                  );
+                const ok = await navigator.clipboard?.writeText(link).then(
+                  () => true,
+                  () => false,
+                );
                 if (!ok) {
                   field?.select();
                   if (!document.execCommand("copy")) {
@@ -397,6 +391,7 @@ export function InvitePanel({
 
 // One pending invitation with its "Revocar", confirmed first.
 export function InvitationRow({
+  shopId,
   invitationId,
   roleLabel,
   detail,
@@ -404,6 +399,7 @@ export function InvitationRow({
   emailFailed = false,
   canRevoke,
 }: {
+  shopId: string;
   invitationId: string;
   roleLabel: string;
   detail: string;
@@ -414,14 +410,13 @@ export function InvitationRow({
   const [asking, setAsking] = useState(false);
   const [resending, setResending] = useState(false);
   const [gone, setGone] = useState(false);
-  const collapsed = gone;
   return (
     <li
-      data-leaving={collapsed || undefined}
+      data-leaving={gone || undefined}
       className={cn(
         "grid grid-rows-[1fr] rounded-control border-2 border-border-strong bg-surface-raised p-3",
         leaving,
-        collapsed && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden">
@@ -475,12 +470,12 @@ export function InvitationRow({
           description="Le llega un correo nuevo con un enlace nuevo; el anterior deja de servir."
           confirmLabel={emailFailed ? "Sí, reintentar" : "Sí, reenviar"}
           action={async (form) => {
-            const r = await resendAction({}, form);
+            const r = await resendAction(form);
             setResending(false);
-            if (r.error) return void toast.error(r.error);
+            if (!r.ok) return void toast.error(r.error);
             toast.success(`Invitación reenviada a ${email}.`);
           }}
-          hidden={{ invitationId }}
+          hidden={{ shopId, invitationId }}
         />
       )}
       <ConfirmDialog
@@ -491,22 +486,24 @@ export function InvitationRow({
         confirmLabel="Sí, revocar"
         destructive
         action={async (form) => {
-          const r = await revokeAction({}, form);
-          if (r.error) return void toast.error(r.error);
+          const r = await revokeAction(form);
+          if (!r.ok) return void toast.error(r.error);
           setGone(true);
           setAsking(false);
           toast.success("Invitación revocada.");
         }}
-        hidden={{ invitationId }}
+        hidden={{ shopId, invitationId }}
       />
     </li>
   );
 }
 
 export function HandOver({
+  shopId,
   members,
   stayOptions,
 }: {
+  shopId: string;
   members: { membershipId: string; name: string }[];
   stayOptions: Option[];
 }) {
@@ -576,12 +573,12 @@ export function HandOver({
         confirmLabel="Sí, traspasar"
         destructive
         action={async (form) => {
-          const r = await handOverAction({}, form);
-          if (r.error) return void toast.error(r.error);
+          const r = await handOverAction(form);
+          if (!r.ok) return void toast.error(r.error);
           setAsking(false);
           toast.success(`Taller traspasado a ${who}.`);
         }}
-        hidden={{ membershipId: target, stayAs }}
+        hidden={{ shopId, membershipId: target, stayAs }}
       />
     </div>
   );
@@ -618,11 +615,12 @@ export function LeaveShop({
             ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
             : undefined
         }
-        action={async () => {
+        action={async (form) => {
           // On success the action redirects; only a refusal comes back.
-          const r = await leaveAction(shopId);
-          if (r?.error) toast.error(r.error);
+          const r = await leaveAction(form);
+          if (!r.ok) toast.error(r.error);
         }}
+        hidden={{ shopId }}
       />
     </>
   );

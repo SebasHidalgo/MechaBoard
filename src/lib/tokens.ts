@@ -12,19 +12,6 @@ export const color = {
   danger: "#c4122f",
 } as const;
 
-export const cssVar = {
-  surface: "--color-surface",
-  surfaceRaised: "--color-surface-raised",
-  surfaceSunken: "--color-surface-sunken",
-  surfaceInverse: "--color-surface-inverse",
-  ink: "--color-ink",
-  inkMuted: "--color-ink-muted",
-  accent: "--color-accent",
-  heat: "--color-heat",
-  success: "--color-success",
-  danger: "--color-danger",
-} as const satisfies Record<keyof typeof color, string>;
-
 // three.js material colours for the landing's 3D look.
 export const material = {
   glow: color.heat,

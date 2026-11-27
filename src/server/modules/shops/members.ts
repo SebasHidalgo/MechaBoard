@@ -1,19 +1,21 @@
+import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { normalizeEmail } from "@/server/db/identity";
-import {
-  ForbiddenError,
-  assertCan,
-  withShop,
-  type Role,
-  type ShopContext,
-} from "@/server/db";
+import { withShop, type ShopContext } from "@/server/db";
+import { membershipsOf } from "@/server/db/identity";
+import { logStep } from "@/server/log";
 import {
   INVITATION_DAYS,
-  ShopLimitError,
   hashToken,
-} from "@/server/db/identity";
-import { ROLES } from "@/server/db/permissions";
+} from "@/server/modules/invitations/accept";
+import { normalizeEmail } from "@/server/modules/people/profile";
+import { ShopLimitError } from "@/server/modules/shops/create";
+import {
+  ForbiddenError,
+  ROLES,
+  assertCan,
+  type Role,
+} from "@/shared/permissions";
 
 // The members of a shop: one function per action. Each runs inside withShop, which reads the
 // acting member's role from the database on this request, checks the permission map with that
@@ -195,15 +197,31 @@ export async function deliverInvitationEmail(
   send: () => Promise<unknown>,
 ) {
   const id = uuid.parse(emailId);
-  const mark = (status: "sent" | "failed") =>
-    guarded(
-      withShop(ctx, (db) =>
+  // The sender's role may change while the email is on its way: the answer is recorded with the
+  // role they hold when it comes back, and never replaces the send's own outcome.
+  const mark = async (status: "sent" | "failed") => {
+    try {
+      const now = (await membershipsOf(ctx.profileId)).find(
+        (m) => m.shopId === ctx.shopId,
+      );
+      if (!now)
+        return logStep("invitation_email.unrecorded", {
+          status,
+          reason: "left",
+        });
+      await withShop({ ...ctx, role: now.role }, (db) =>
         db.invitationEmail.updateMany({
           where: { id, status: "pending" },
           data: { status },
         }),
-      ),
-    );
+      );
+    } catch (e) {
+      logStep("invitation_email.unrecorded", {
+        status,
+        reason: e instanceof Error ? e.name : "unknown",
+      });
+    }
+  };
   try {
     await send();
   } catch (e) {
@@ -354,22 +372,19 @@ export function listMembershipEvents(
       after !== undefined ? (more ? rows.slice(1) : rows) : rows.slice(0, size);
     const newest = events[0]?.seq;
     const oldest = events[events.length - 1]?.seq;
-    const [hasNewer, hasOlder] = await Promise.all([
+    const any = async (seq: { gt: number } | { lt: number }) =>
+      (await db.membershipEvent.count({ where: { seq } })) > 0;
+    // The extra row answers one direction; the other needs a count, except on the newest page.
+    const hasNewer =
       after !== undefined
         ? more
-        : newest !== undefined
-          ? (await db.membershipEvent.count({
-              where: { seq: { gt: newest } },
-            })) > 0
-          : false,
+        : before !== undefined && newest !== undefined
+          ? await any({ gt: newest })
+          : false;
+    const hasOlder =
       after !== undefined
-        ? oldest !== undefined
-          ? (await db.membershipEvent.count({
-              where: { seq: { lt: oldest } },
-            })) > 0
-          : false
-        : more,
-    ]);
+        ? oldest !== undefined && (await any({ lt: oldest }))
+        : more;
     const ids = [
       ...new Set(
         events.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean),

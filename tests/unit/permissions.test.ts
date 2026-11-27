@@ -5,7 +5,7 @@ import {
   ROLES,
   assertCan,
   can,
-} from "@/server/db/permissions";
+} from "@/shared/permissions";
 
 // The rules Guillermo approved (docs/tenancy.md), as the one map the interface and the server share.
 describe("whom each role manages", () => {

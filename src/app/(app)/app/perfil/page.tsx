@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
-import { profileOf } from "@/server/db/identity";
+import { profileOf } from "@/server/modules/people/profile";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = {
@@ -16,7 +16,6 @@ export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();
   const me = await profileOf(ctx.profileId);
-  const role = ctx.role === "reception" ? "mechanic" : ctx.role;
   return (
     <div className="mx-auto grid max-w-md gap-6">
       <header>
@@ -33,7 +32,16 @@ export default async function Page() {
           phone: me?.phone ?? "",
           roleForm: me?.roleForm ?? "",
         }}
-        options={[roleLabel(role, "masculine"), roleLabel(role, "feminine")]}
+        // Recepción has one form: nothing to choose.
+        options={
+          ctx.role === "reception"
+            ? null
+            : [
+                roleLabel(ctx.role, "masculine"),
+                roleLabel(ctx.role, "feminine"),
+              ]
+        }
+        roleLabel={roleLabel(ctx.role)}
       />
     </div>
   );

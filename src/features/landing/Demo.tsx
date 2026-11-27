@@ -18,7 +18,7 @@ import {
   pilotSchema,
   type FieldErrors,
 } from "@/lib/pilot";
-import type { PilotState } from "@/server/modules/pilot/submit";
+import type { ActionResult } from "@/shared/result";
 import { useScrub } from "./useScrub";
 
 function Err({
@@ -36,31 +36,25 @@ function Err({
   );
 }
 
-const NOTICE: Partial<Record<PilotState["status"], string>> = {
-  limited:
-    "Ya recibimos varias solicitudes desde esta conexión. Intente de nuevo dentro de una hora.",
-  error:
-    "No pudimos enviar su solicitud. Intente de nuevo en unos minutos; sus datos siguen en el formulario.",
-};
-
 export function Demo() {
-  const [state, action, pending] = useActionState<PilotState, FormData>(
-    requestPilot,
-    { status: "idle" },
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >(requestPilot, null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const invalid = (name: keyof FieldErrors) =>
     errors[name]
       ? { "aria-invalid": true, "aria-describedby": `err-${name}` }
       : {};
   const panel = useRef<HTMLDivElement>(null);
-  const sent = state.status === "ok";
+  const sent = state?.ok === true;
 
   // The server has the last word on each field.
   const [seen, setSeen] = useState(state);
   if (seen !== state) {
     setSeen(state);
-    if (state.status === "invalid") setErrors(state.errors);
+    if (state?.ok === false && state.fieldErrors)
+      setErrors(state.fieldErrors as FieldErrors);
   }
   useEffect(() => {
     if (sent) panel.current?.focus();
@@ -71,7 +65,8 @@ export function Demo() {
     { start: "top bottom", end: "center center" },
   );
 
-  const notice = NOTICE[state.status];
+  const notice =
+    state?.ok === false && !state.fieldErrors ? state.error : undefined;
 
   return (
     <section ref={ref} id="demo" className="demo" aria-labelledby="demo-title">

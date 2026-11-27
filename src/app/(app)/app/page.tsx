@@ -6,9 +6,9 @@ import {
 } from "@/components/domain/order-state-chip";
 import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
-import { withShop } from "@/server/db";
+import { shopDetails } from "@/server/modules/shops/admin";
 import { CreatedNote } from "./CreatedNote";
 
 export const metadata: Metadata = {
@@ -27,12 +27,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
   const { ctx, person } = await requireShopSession();
   // Set by createShop's redirect: the note shows only for the shop just created, now active.
   const created = (await searchParams).creado === ctx.shopId;
-  const shop = await withShop(ctx, (db) =>
-    db.shop.findUniqueOrThrow({
-      where: { id: ctx.shopId },
-      select: { name: true, canton: true, phone: true },
-    }),
-  );
+  const shop = await shopDetails(ctx);
   return (
     <>
       {created && <CreatedNote shopName={shop.name} />}

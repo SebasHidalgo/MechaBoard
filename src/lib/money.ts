@@ -19,15 +19,7 @@ export function formatColones(centimos: number): string {
   return `${neg ? "−" : ""}₡${group(whole)}${tail}`;
 }
 
-// Rounds céntimos to the nearest whole colón (half away from zero), then formats.
-export function formatColonesRounded(centimos: number): string {
-  assertInt(centimos, "centimos");
-  const sign = centimos < 0 ? -1 : 1;
-  const whole = Math.round(Math.abs(centimos) / 100) * sign;
-  return formatColones(whole * 100 || 0);
-}
-
-export function toCentimos(colones: number): number {
+function toCentimos(colones: number): number {
   assertInt(colones, "colones");
   return colones * 100;
 }

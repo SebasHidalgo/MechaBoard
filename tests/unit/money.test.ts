@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatColones,
-  formatColonesRounded,
-  formatWholeColones,
-  toCentimos,
-} from "@/lib/money";
+import { formatColones, formatWholeColones } from "@/lib/money";
 
 describe("formatColones", () => {
   it("formats zero", () => {
@@ -36,19 +31,10 @@ describe("formatColones", () => {
   });
 });
 
-describe("formatColonesRounded", () => {
-  it("rounds half away from zero", () => {
-    expect(formatColonesRounded(10_441_250)).toBe("₡104.413");
-    expect(formatColonesRounded(10_441_249)).toBe("₡104.412");
-    expect(formatColonesRounded(-150)).toBe("−₡2");
-    expect(formatColonesRounded(-49)).toBe("₡0");
-  });
-});
-
 describe("whole colones", () => {
   it("converts and formats", () => {
-    expect(toCentimos(14_900)).toBe(1_490_000);
+    expect(formatWholeColones(14_900)).toBe("₡14.900");
     expect(formatWholeColones(44_900)).toBe("₡44.900");
-    expect(() => toCentimos(1.2)).toThrow(TypeError);
+    expect(() => formatWholeColones(1.2)).toThrow(TypeError);
   });
 });

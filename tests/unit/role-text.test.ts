@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeRoleChange } from "@/lib/role-text";
+import { describeRoleChange } from "@/shared/roles";
 
 // What a role change means, in words, derived from the permission map (never written by hand).
 describe("describeRoleChange", () => {

@@ -1,4 +1,5 @@
-import type { Role } from "@/server/db";
+import "server-only";
+import type { Role } from "@/shared/permissions";
 
 // Pure rules for sign-in: unit-tested, no I/O.
 
@@ -66,16 +67,3 @@ export function chooseActiveShop(
 
 // Guillermo's default, changeable: how many shops one person can own.
 export const MAX_OWNED_SHOPS = 3;
-
-// How a role reads is each person's own choice (their profile); until they choose, the masculine
-// form. Never inferred from the name. Guillermo's decision.
-export type RoleForm = "masculine" | "feminine";
-const LABELS: Record<Role, [string, string]> = {
-  owner: ["Dueño", "Dueña"],
-  admin: ["Administrador", "Administradora"],
-  reception: ["Recepción", "Recepción"],
-  mechanic: ["Mecánico", "Mecánica"],
-};
-export function roleLabel(role: Role, form?: RoleForm | null) {
-  return LABELS[role][form === "feminine" ? 1 : 0];
-}

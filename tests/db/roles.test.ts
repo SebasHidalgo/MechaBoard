@@ -7,13 +7,13 @@ import {
   can,
   type Attempt,
   type Role,
-} from "@/server/db/permissions";
+} from "@/shared/permissions";
 import { TenantError } from "@/server/db";
+import { ensureProfile } from "@/server/modules/people/profile";
 import {
   ShopLimitError,
   createShopWithOwner,
-  ensureProfile,
-} from "@/server/db/identity";
+} from "@/server/modules/shops/create";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
   LastOwnerError,

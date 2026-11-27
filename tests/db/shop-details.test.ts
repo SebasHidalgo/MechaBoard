@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { ForbiddenError, type Role, type ShopContext } from "@/server/db";
-import { createShopWithOwner, ensureProfile } from "@/server/db/identity";
+import type { ShopContext } from "@/server/db";
+import { ensureProfile } from "@/server/modules/people/profile";
+import { createShopWithOwner } from "@/server/modules/shops/create";
+import { ForbiddenError, type Role } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 
 // The shop's details in Ajustes: owners and admins edit them, every change is in the history.

@@ -9,10 +9,10 @@ import { Label } from "@/components/ui/label";
 import { CANTONS, PROVINCES, cantonLabel } from "@/lib/costa-rica";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../AuthFrame";
-import { createShop, type ShopState } from "../actions";
+import { createShop } from "../actions";
 import { brand } from "@/lib/brand";
 
-type Field = keyof NonNullable<ShopState["values"]>;
+type Field = "name" | "province" | "canton" | "phone";
 
 // The board's sign is painted live from what is typed; `footer` is the way back or out.
 export function CreateShop({
@@ -22,30 +22,19 @@ export function CreateShop({
   eyebrow: string;
   footer: React.ReactNode;
 }) {
-  const [state, action, pending] = useActionState<ShopState, FormData>(
-    createShop,
-    {},
-  );
+  const [state, action, pending] = useActionState(createShop, null);
   // Controlled fields: the sign at the top follows them and the canton list follows the province.
   // Submitted through a transition, so React's form reset never puts the selects back.
   const [draft, setDraft] = useState({
     for: state,
-    name: state.values?.name ?? "",
-    province: state.values?.province ?? "",
-    canton: state.values?.canton ?? "",
-    phone: state.values?.phone ?? "",
+    name: "",
+    province: "",
+    canton: "",
+    phone: "",
     fixed: [] as Field[],
   });
-  // A new answer from the server brings its values back and fresh errors.
-  if (draft.for !== state)
-    setDraft({
-      for: state,
-      name: state.values?.name ?? draft.name,
-      province: state.values?.province ?? draft.province,
-      canton: state.values?.canton ?? draft.canton,
-      phone: state.values?.phone ?? draft.phone,
-      fixed: [],
-    });
+  // A new answer from the server brings fresh errors.
+  if (draft.for !== state) setDraft({ ...draft, for: state, fixed: [] });
   const set = (k: Field, v: string) =>
     setDraft((d) => ({
       ...d,
@@ -54,7 +43,11 @@ export function CreateShop({
       fixed: [...d.fixed, k, ...(k === "province" ? ["canton" as const] : [])],
     }));
   const error = (k: Field) =>
-    draft.fixed.includes(k) ? undefined : state.errors?.[k];
+    draft.fixed.includes(k) || state?.ok !== false
+      ? undefined
+      : state.fieldErrors?.[k];
+  const formError =
+    state?.ok === false && !state.fieldErrors ? state.error : undefined;
   const cantons = CANTONS.filter((c) => c.province === draft.province);
 
   return (
@@ -158,12 +151,12 @@ export function CreateShop({
           </div>
         </fieldset>
 
-        {state.errors?.form && (
+        {formError && (
           <p
             role="alert"
             className="rounded-control border-3 border-danger bg-surface-raised p-3 font-semibold text-danger"
           >
-            {state.errors.form}
+            {formError}
           </p>
         )}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>

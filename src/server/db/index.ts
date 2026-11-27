@@ -1,8 +1,8 @@
-export { ForbiddenError, assertCan, type Role } from "./permissions";
+import "server-only";
+
 export {
   TenantError,
-  systemDb,
+  withAdvisoryLock,
   withShop,
   type ShopContext,
-  type SystemDb,
 } from "./tenant";

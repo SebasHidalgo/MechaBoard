@@ -4,6 +4,7 @@ export const ROLES = ["owner", "admin", "reception", "mechanic"] as const;
 export type Role = (typeof ROLES)[number];
 
 // Whom each role manages: a member's current role and their new role must both be in the list.
+/** @internal */
 export const MANAGES: Record<Role, readonly Role[]> = {
   owner: ROLES,
   admin: ["reception", "mechanic"],
@@ -19,6 +20,7 @@ const RANK: Record<Role, number> = {
   mechanic: 1,
 };
 
+/** @internal */
 export type Attempt =
   | { action: "editShop" }
   | { action: "viewTeam" }

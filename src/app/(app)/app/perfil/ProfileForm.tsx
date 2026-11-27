@@ -1,27 +1,40 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RoleFormChoice } from "../../RoleFormChoice";
-import { saveProfileAction, type ProfileState } from "./actions";
+import { saveProfileAction } from "./actions";
 
 export function ProfileForm({
   initial,
   options,
+  roleLabel,
 }: {
   initial: { name: string; phone: string; roleForm: string };
-  options: [string, string];
+  options: [string, string] | null;
+  roleLabel: string;
 }) {
-  const [state, submit, pending] = useActionState<ProfileState, FormData>(
-    saveProfileAction,
-    {},
-  );
-  const v = state.values ?? initial;
+  const [state, submit, pending] = useActionState(saveProfileAction, null);
+  const v = initial;
+  const errors = state?.ok === false ? (state.fieldErrors ?? {}) : {};
+  const formError =
+    state?.ok === false
+      ? (state.fieldErrors?.roleForm ??
+        (state.fieldErrors ? undefined : state.error))
+      : undefined;
   return (
-    <form action={submit} className="grid gap-5">
+    // Submitted through a transition: no form reset, so what was typed stays after a refusal.
+    <form
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => submit(data));
+      }}
+    >
       <fieldset disabled={pending} className="grid gap-5">
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>
@@ -33,10 +46,10 @@ export function ProfileForm({
             required
             minLength={2}
             maxLength={120}
-            aria-invalid={state.errors?.name ? true : undefined}
-            aria-describedby={state.errors?.name ? "name-error" : undefined}
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? "name-error" : undefined}
           />
-          <FieldError id="name-error" text={state.errors?.name} />
+          <FieldError id="name-error" text={errors.name} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="phone">
@@ -52,24 +65,36 @@ export function ProfileForm({
             inputMode="tel"
             autoComplete="tel"
             defaultValue={v.phone}
-            aria-invalid={state.errors?.phone ? true : undefined}
-            aria-describedby={state.errors?.phone ? "phone-error" : undefined}
+            aria-invalid={errors.phone ? true : undefined}
+            aria-describedby={errors.phone ? "phone-error" : undefined}
           />
-          <FieldError id="phone-error" text={state.errors?.phone} />
+          <FieldError id="phone-error" text={errors.phone} />
         </div>
-        <RoleFormChoice
-          options={options}
-          defaultValue={v.roleForm}
-          legend="¿Cómo se lee su rol?"
-          hint="Así aparece su rol en el taller. Nadie lo decide por usted."
-        />
-        <FieldError id="form-error" text={state.errors?.form} />
+        {options ? (
+          <RoleFormChoice
+            options={options}
+            defaultValue={v.roleForm}
+            legend="¿Cómo se lee su rol?"
+            hint="Así aparece su rol en el taller. Nadie lo decide por usted."
+          />
+        ) : (
+          <div className="grid gap-1">
+            {/* The stored choice stays as it is: it still applies in the person's other shops. */}
+            <input type="hidden" name="roleForm" value={v.roleForm} />
+            <p className="text-app-label font-semibold">Su rol</p>
+            <p className="font-bold">{roleLabel}</p>
+            <p className="text-app-label text-ink-muted">
+              Se lee igual para todas las personas.
+            </p>
+          </div>
+        )}
+        <FieldError id="form-error" text={formError} />
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Guardando…" : "Guardar"}
         </Button>
-        {state.saved && !pending && (
+        {state?.ok && !pending && (
           <p role="status" className="flex items-center gap-2 font-semibold">
             <CircleCheck
               aria-hidden="true"

@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
-import { roleLabel } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
-import { withShop } from "@/server/db";
-import { ROLES, can } from "@/server/db/permissions";
+import { ROLES, can } from "@/shared/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
 import { BackToSettings } from "../BackToSettings";
 import { HistoryList } from "./history";
@@ -21,37 +20,27 @@ const day = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeZone: "America/Costa_Rica",
 });
-const label = roleLabel;
-
 // The people of the shop, for owners and admins. Opening the URL with another role gets a refusal,
 // not the page; every action re-checks the permission on the server besides.
 export default async function Page() {
   await connection();
-  const { ctx } = await requireShopSession();
+  const { ctx, active } = await requireShopSession();
   if (!can(ctx.role, { action: "viewTeam" })) return <Refused />;
   const team = await listTeam(ctx);
   const me = team.me;
-  const [shop, events] = await Promise.all([
-    withShop(ctx, (db) =>
-      db.shop.findUniqueOrThrow({
-        where: { id: ctx.shopId },
-        select: { name: true },
-      }),
-    ),
-    can(me.role, { action: "readAudit" })
-      ? listMembershipEvents(ctx, { take: 3 })
-      : null,
-  ]);
+  const events = can(me.role, { action: "readAudit" })
+    ? await listMembershipEvents(ctx, { take: 3 })
+    : null;
   const inviteOptions = ROLES.filter((r) =>
     can(me.role, { action: "invite", role: r }),
-  ).map((r) => ({ value: r, label: label(r) }));
+  ).map((r) => ({ value: r, label: roleLabel(r) }));
 
   return (
     <div className="grid gap-8">
       <header>
         <BackToSettings />
         <p className="mt-4 text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-          {shop.name}
+          {active.shopName}
         </p>
         <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
           Equipo
@@ -85,7 +74,7 @@ export default async function Page() {
                       to: r,
                       self,
                     }),
-                ).map((r) => ({ value: r, label: label(r) }));
+                ).map((r) => ({ value: r, label: roleLabel(r) }));
             const canRemove = can(me.role, {
               action: "removeMember",
               target: m.role,
@@ -94,10 +83,11 @@ export default async function Page() {
             return (
               <MemberRow
                 key={m.id}
+                shopId={ctx.shopId}
                 membershipId={m.id}
                 name={m.name}
                 role={m.role}
-                roleLabel={label(m.role, m.roleForm)}
+                roleLabel={roleLabel(m.role, m.roleForm)}
                 options={options}
                 canRemove={canRemove}
                 self={self}
@@ -125,7 +115,7 @@ export default async function Page() {
           </p>
           <InvitePanel
             options={inviteOptions}
-            shopName={shop.name}
+            shopName={active.shopName}
             shopId={ctx.shopId}
           />
         </section>
@@ -145,8 +135,9 @@ export default async function Page() {
             {team.invitations.map((i) => (
               <InvitationRow
                 key={i.id}
+                shopId={ctx.shopId}
                 invitationId={i.id}
-                roleLabel={label(i.role)}
+                roleLabel={roleLabel(i.role)}
                 email={i.email}
                 emailFailed={i.emailFailed}
                 detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}

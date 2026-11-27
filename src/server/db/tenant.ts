@@ -1,8 +1,9 @@
+import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { baseClient } from "./client";
-import { ROLES, type Role } from "./permissions";
+import { ROLES, type Role } from "@/shared/permissions";
 
 // Isolation, twice over: every shop-scoped query runs as app_user under RLS with the shop's id in
 // app.shop_id, and this layer also injects shopId into every query and refuses one without a context.
@@ -21,13 +22,16 @@ export type ShopContext = z.infer<typeof contextSchema>;
 const store = new AsyncLocalStorage<{ shopId: string }>();
 
 // Shop-scoped models and the column that names their shop. New shop-owned models are added here.
+type ShopModel =
+  "Shop" | "Membership" | "Invitation" | "InvitationEmail" | "MembershipEvent";
+/** @internal */
 export const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
   Invitation: "shopId",
   InvitationEmail: "shopId",
   MembershipEvent: "shopId",
-};
+} satisfies Record<ShopModel, string>;
 
 type Args = Record<string, unknown> & {
   where?: Record<string, unknown>;
@@ -100,6 +104,7 @@ function scope(
 
 // Relations from other models into shop-scoped ones; tests/unit/tenant-relations.test.ts keeps it
 // in step with the schema. Extensions never see nested operations, so these are refused by name.
+/** @internal */
 export const TENANT_RELATIONS: Record<string, readonly string[]> = {
   Profile: ["memberships"],
 };
@@ -166,43 +171,38 @@ const makeTenant = () => baseClient().$extends(tenantGuard);
 const makeSystem = () => baseClient().$extends(systemGuard);
 const guarded = () => (tenantClient ??= makeTenant());
 
-// The client for everything that is not shop data (pilot requests, profiles without their shops).
-// Raw writes and unsafe raw queries are not on it: the extension cannot scope them. The tagged
-// $queryRaw stays for the pilot quota's advisory lock; shop tables stay out of it by review.
-const SYSTEM_HIDDEN = [
-  "shop",
-  "membership",
-  "invitation",
-  "invitationEmail",
-  "membershipEvent",
-  "$executeRaw",
-  "$executeRawUnsafe",
-  "$queryRawUnsafe",
-] as const;
-export type SystemDb = Omit<PrismaClient, (typeof SYSTEM_HIDDEN)[number]>;
-const hiddenRaw = (key: PropertyKey) =>
-  typeof key === "string" &&
-  key.startsWith("$") &&
-  (SYSTEM_HIDDEN as readonly string[]).includes(key);
-// Shop models are refused by the guard when queried; raw methods have no guard, so here. The
-// client a $transaction callback receives gets the same treatment.
-const restrict = <T extends object>(client: T): T =>
+// The client under an advisory lock: the models that are not a shop's, and nothing else. Raw SQL
+// and transactions are not on it, at runtime or on its type: the guard cannot scope them.
+/** @internal */
+export type LockedDb = Pick<
+  PrismaClient,
+  Uncapitalize<Exclude<Prisma.ModelName, ShopModel>>
+>;
+const system = () => (systemClient ??= makeSystem());
+// Shop models are refused by the guard when queried; the client's own $ members, here.
+const closed = (client: object) =>
   new Proxy(client, {
     get: (target, key) => {
-      if (hiddenRaw(key))
-        throw new TenantError(`${String(key)} is not available on systemDb`);
+      if (typeof key === "string" && key.startsWith("$") && key in target)
+        throw new TenantError(
+          `${key} is not available under the advisory lock`,
+        );
       const value = Reflect.get(target, key);
-      if (key === "$transaction" && typeof value === "function")
-        return (fn: unknown, opts?: unknown) =>
-          typeof fn === "function"
-            ? value.call(target, (tx: object) => fn(restrict(tx)), opts)
-            : value.call(target, fn, opts);
       return typeof value === "function" ? value.bind(target) : value;
     },
+  }) as LockedDb;
+
+// Serialises everything that takes the same key (a transaction-scoped advisory lock, which works
+// through Supavisor's transaction mode), then runs fn on the closed client in that transaction.
+export function withAdvisoryLock<T>(
+  key: string,
+  fn: (db: LockedDb) => Promise<T>,
+): Promise<T> {
+  return system().$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`;
+    return fn(closed(tx));
   });
-export const systemDb = new Proxy({} as SystemDb, {
-  get: (_, key) => Reflect.get(restrict((systemClient ??= makeSystem())), key),
-});
+}
 
 // The acting member as the database knows them on this request, not as the browser says.
 type ActingMember = { id: string; profileId: string; role: Role };

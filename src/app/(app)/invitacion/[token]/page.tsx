@@ -4,15 +4,16 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
-import { MAX_OWNED_SHOPS, roleLabel } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import {
   INVITATION_PROBLEMS,
   InvitationError,
   boundTo,
   invitationByToken,
-  profileOf,
-} from "@/server/db/identity";
+} from "@/server/modules/invitations/accept";
+import { profileOf } from "@/server/modules/people/profile";
 import { describeInvitation } from "@/server/modules/shops/messages";
 import { acceptAction } from "../actions";
 

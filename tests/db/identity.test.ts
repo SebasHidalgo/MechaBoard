@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { ensureProfile } from "@/server/modules/people/profile";
 import {
   ShopLimitError,
   createShopWithOwner,
-  ensureProfile,
   membershipsOf,
-  ownedShopCount,
-} from "@/server/db/identity";
+} from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 
@@ -57,6 +56,9 @@ describe("creating a shop", () => {
   });
 });
 
+const ownedCount = async (profileId: string) =>
+  (await membershipsOf(profileId)).filter((m) => m.role === "owner").length;
+
 describe("the limit of shops per person", () => {
   const shopFor = (profileId: string, n: number) =>
     createShopWithOwner(profileId, {
@@ -70,7 +72,7 @@ describe("the limit of shops per person", () => {
     await ensureProfile(profileId, "Ñ prueba tres talleres");
     for (const n of [1, 2, 3]) await shopFor(profileId, n);
     await expect(shopFor(profileId, 4)).rejects.toThrow(ShopLimitError);
-    expect(await ownedShopCount(profileId)).toBe(3);
+    expect(await ownedCount(profileId)).toBe(3);
   });
 
   it("holds when two creations race for the last place", async () => {
@@ -83,7 +85,7 @@ describe("the limit of shops per person", () => {
       shopFor(profileId, 4),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await ownedShopCount(profileId)).toBe(3);
+    expect(await ownedCount(profileId)).toBe(3);
   });
 
   it("refuses a canton that is not an official code", async () => {

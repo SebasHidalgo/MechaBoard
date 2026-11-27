@@ -200,7 +200,7 @@ test.describe.serial("the team page", () => {
       .getByRole("button", { name: "Sí, reenviar" })
       .click();
     await expect(
-      owner.getByText(`Invitación enviada a ${otherEmail}.`),
+      owner.getByText(`Invitación reenviada a ${otherEmail}.`),
     ).toBeVisible();
     const replaced = emailUrl;
     await expect.poll(() => emailedLink(otherEmail)).not.toBe(replaced);
@@ -346,6 +346,14 @@ test.describe.serial("the team page", () => {
     await owner.reload();
     await expect(row).toContainText("Recepción");
     await expect(select).toHaveValue("reception");
+    // Recepción reads the same for everyone: their profile offers no choice.
+    await otherPage.goto("/app/perfil");
+    await expect(otherPage.getByText("Su rol", { exact: true })).toBeVisible();
+    await expect(
+      otherPage.getByText("Recepción", { exact: true }),
+    ).toBeVisible();
+    await expect(otherPage.getByRole("radio")).toHaveCount(0);
+    await shot(otherPage, "perfil-recepcion");
     // Removing asks in the destructive dialog; cancelling changes nothing.
     await row.getByRole("button", { name: "Quitar del taller" }).click();
     await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");
