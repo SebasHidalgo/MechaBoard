@@ -17,7 +17,7 @@ export function NameForm({ next }: { next: string }) {
   // Only the board's tag; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
-  const [state, action] = useActionState(saveName, null);
+  const [state, action, pending] = useActionState(saveName, null);
   const failed = state?.ok === false ? state : null;
   return (
     <AuthFrame
@@ -35,6 +35,8 @@ export function NameForm({ next }: { next: string }) {
             name="name"
             autoComplete="name"
             defaultValue={failed?.values?.name}
+            // While it is on its way: a refusal fills the field again with what was sent.
+            disabled={pending}
             onChange={(e) => setName(e.target.value)}
             required
             minLength={2}
@@ -55,6 +57,7 @@ export function NameForm({ next }: { next: string }) {
         <RoleFormChoice
           options={["Dueño, Mecánico", "Dueña, Mecánica"]}
           defaultValue={failed?.values?.roleForm}
+          disabled={pending}
           legend="¿Cómo se lee su rol? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />

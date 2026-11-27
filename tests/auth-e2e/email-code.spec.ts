@@ -243,13 +243,24 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   test.setTimeout(60_000);
   const email = `tarde+${Date.now()}@llave.test`;
   await toNameStep(page, email);
-  // A name the server refuses stays in the field, with the reason beside it.
+  // A name the server refuses stays in the field, with the reason beside it; while the answer
+  // is on its way, the field cannot change.
+  let reply = () => {};
+  const saving = new Promise<void>((r) => (reply = r));
+  await page.route("**/entrar/nombre**", async (route) => {
+    if (route.request().method() === "POST") await saving;
+    await route.continue();
+  });
   await page.getByLabel("Nombre y apellido").fill(" Ñ");
   await page.getByRole("button", { name: "Seguir" }).click();
+  await expect(page.getByLabel("Nombre y apellido")).toBeDisabled();
+  await expect(page.getByRole("radio").first()).toBeDisabled();
+  reply();
   await expect(
     page.getByText("Escriba su nombre, por lo menos 2 letras."),
   ).toBeVisible();
   await expect(page.getByLabel("Nombre y apellido")).toHaveValue(" Ñ");
+  await page.unroute("**/entrar/nombre**");
   // The scripts are held while the person types and chooses; React takes the page over; then
   // the tap comes.
   let release = () => {};

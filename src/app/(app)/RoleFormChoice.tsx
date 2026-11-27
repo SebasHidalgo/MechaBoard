@@ -10,11 +10,13 @@ export function RoleFormChoice({
   defaultValue = "",
   legend,
   hint,
+  disabled = false,
 }: {
   options: [string, string];
   defaultValue?: string;
   legend: string;
   hint?: string;
+  disabled?: boolean;
 }) {
   const items = [
     { value: "masculine", label: options[0] },
@@ -37,6 +39,7 @@ export function RoleFormChoice({
               name="roleForm"
               value={o.value}
               defaultChecked={defaultValue === o.value}
+              disabled={disabled}
               className="sr-only"
             />
             {o.label}

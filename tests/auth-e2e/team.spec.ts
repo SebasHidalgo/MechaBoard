@@ -542,6 +542,16 @@ test.describe.serial("the team page", () => {
       .filter({ hasText: "Recepción" })
       .getByRole("button", { name: "Revocar" })
       .click();
+    // The request fails on the way: the sheet stays open and says so, and confirming again works.
+    const sheet = owner.getByRole("dialog");
+    await owner.route("**/app/ajustes/equipo", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await sheet.getByRole("button", { name: "Sí, revocar" }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(
+      "No pudimos guardar el cambio. Intente de nuevo.",
+    );
+    await owner.unroute("**/app/ajustes/equipo");
     // The action's answer is held: the sheet says "Un momento…", and neither Cancel, Esc nor
     // the backdrop closes it until the answer comes.
     let answer = () => {};
@@ -550,7 +560,6 @@ test.describe.serial("the team page", () => {
       if (route.request().method() === "POST") await held;
       await route.continue();
     });
-    const sheet = owner.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, revocar" }).click();
     await expect(
       sheet.getByRole("button", { name: "Un momento…" }),
