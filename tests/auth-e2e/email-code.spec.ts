@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import pg from "pg";
 
 // Email code → name → create the shop → /app, then sign out and back in, against the local stack.
 // The code comes from Mailpit, the stack's mail catcher. Sample data only.
@@ -195,4 +196,92 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   // The sixth digit sends the code on its own.
   await page.getByLabel("Código").fill(await latestCode(email));
   await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
+});
+
+// A slow phone: the name step arrives before its scripts. What was typed and chosen meanwhile is
+// what gets sent, whether the tap on "Seguir" comes before the scripts or after them.
+async function toNameStep(page: Page, email: string) {
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await page.getByLabel("Código").fill(await latestCode(email));
+  await expect(page).toHaveURL(/\/entrar\/nombre/);
+}
+async function savedProfile(email: string) {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const { rows } = await db.query(
+    "SELECT p.name, p.role_form::text FROM profiles p JOIN auth.users u ON u.id = p.id WHERE u.email = $1",
+    [email],
+  );
+  await db.end();
+  return rows;
+}
+// The scripts only: the stylesheets live there too, and the page must render.
+const chunks = "**/_next/static/chunks/**/*.js";
+
+test("the name step sends a tap that comes before the page's scripts", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const email = `lenta+${Date.now()}@llave.test`;
+  await toNameStep(page, email);
+  await page.route(chunks, (r) => r.abort());
+  await page.reload();
+  await page.getByLabel("Nombre y apellido").fill("Lenta Ñandú");
+  await page.getByText("Dueña, Mecánica").click();
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  expect(await savedProfile(email)).toEqual([
+    { name: "Lenta Ñandú", role_form: "feminine" },
+  ]);
+});
+
+test("the name step keeps what was typed before the scripts arrived", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const email = `tarde+${Date.now()}@llave.test`;
+  await toNameStep(page, email);
+  // A name the server refuses stays in the field, with the reason beside it; while the answer
+  // is on its way, the field cannot change.
+  let reply = () => {};
+  const saving = new Promise<void>((r) => (reply = r));
+  await page.route("**/entrar/nombre**", async (route) => {
+    if (route.request().method() === "POST") await saving;
+    await route.continue();
+  });
+  await page.getByLabel("Nombre y apellido").fill(" Ñ");
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await expect(page.getByLabel("Nombre y apellido")).toBeDisabled();
+  await expect(page.getByRole("radio").first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Seguir" })).toBeDisabled();
+  reply();
+  await expect(
+    page.getByText("Escriba su nombre, por lo menos 2 letras."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Nombre y apellido")).toHaveValue(" Ñ");
+  await page.unroute("**/entrar/nombre**");
+  // The scripts are held while the person types and chooses; React takes the page over; then
+  // the tap comes.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(chunks, async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  await page.getByLabel("Nombre y apellido").fill("Tarde Ñandú");
+  await page.getByText("Dueña, Mecánica").click();
+  release();
+  await page.waitForFunction(() =>
+    Object.keys(document.getElementById("name") ?? {}).some((k) =>
+      k.startsWith("__reactProps"),
+    ),
+  );
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  expect(await savedProfile(email)).toEqual([
+    { name: "Tarde Ñandú", role_form: "feminine" },
+  ]);
 });

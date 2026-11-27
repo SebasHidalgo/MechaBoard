@@ -9,7 +9,8 @@ import type { ActionResult, FieldErrors } from "@/shared/result";
 
 // The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
 // "use server" file comes from one of them. Each validates its form with a Zod schema, answers an
-// ActionResult and never throws, except Next's own redirect and notFound.
+// ActionResult and never throws, except Next's own redirect and notFound. A failure carries the
+// text fields as sent (`values`), for an uncontrolled form to show again (docs/tenancy.md).
 
 type Kind = "public" | "session" | "shop";
 // Every built action carries its kind under this global symbol; the guardian reads it.
@@ -48,6 +49,15 @@ type Action<T> = {
 const formOf = (args: unknown[]) =>
   (args[1] ?? args[0]) as FormData | undefined;
 
+// The text fields a person sent, without React's own ($ACTION_…).
+const sentValues = (form: FormData) =>
+  Object.fromEntries(
+    [...form].filter(
+      (e): e is [string, string] =>
+        typeof e[1] === "string" && !e[0].startsWith("$ACTION_"),
+    ),
+  );
+
 function run<S extends z.ZodType, T>(
   kind: Kind,
   spec: Spec<S>,
@@ -58,8 +68,9 @@ function run<S extends z.ZodType, T>(
       revalidatePath(path, type);
   };
   const action = async (...args: unknown[]): Promise<ActionResult<T>> => {
+    const form = formOf(args) ?? new FormData();
+    const values = sentValues(form);
     try {
-      const form = formOf(args) ?? new FormData();
       const fn = await body(form);
       const parsed = spec.schema.safeParse(Object.fromEntries(form));
       if (!parsed.success) {
@@ -72,6 +83,7 @@ function run<S extends z.ZodType, T>(
           ok: false,
           error: Object.values(fieldErrors)[0] ?? describeError(null),
           fieldErrors,
+          values,
         };
       }
       const data = await fn(parsed.data);
@@ -85,13 +97,14 @@ function run<S extends z.ZodType, T>(
           ok: false,
           error: e.message,
           ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
+          values,
         };
       }
       logStep("action.failed", {
         kind,
         error: e instanceof Error ? e.name : "unknown",
       });
-      return { ok: false, error: describeError(e) };
+      return { ok: false, error: describeError(e), values };
     }
   };
   return Object.defineProperty(action, BUILT, { value: kind }) as Action<T>;

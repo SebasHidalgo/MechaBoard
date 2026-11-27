@@ -28,60 +28,79 @@ import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
 const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
 
-// Same answer whether or not the email has an account: the code step always follows.
-export const sendCode = publicAction(
-  {
-    schema: z.object({
-      email: z.preprocess(
-        (v) =>
-          String(v ?? "")
-            .trim()
-            .toLowerCase(),
-        z.email().max(254),
-      ),
-    }),
-    fields: {
-      email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
-    },
-  },
-  async ({ email }) => {
-    const supabase = await supabaseServer();
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: true },
-    });
-    if (error?.status === 429)
-      throw new Refusal(
-        "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
-      );
-    if (error) {
-      logStep("auth.otp_failed", {
-        detail: error.code ?? String(error.status ?? "unknown"),
-      });
-      throw new Refusal(SENT_ERROR);
-    }
-    return { email };
-  },
+const email = z.preprocess(
+  (v) =>
+    String(v ?? "")
+      .trim()
+      .toLowerCase(),
+  z.email().max(254),
 );
 
-// A wrong code stays on the code step; a lost session goes back to the email (fieldErrors.email).
-export const verifyCode = publicAction(
+// Asks Auth for a code. Same answer whether or not the email has an account.
+async function sendCodeTo(address: string) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase.auth.signInWithOtp({
+    email: address,
+    options: { shouldCreateUser: true },
+  });
+  if (error?.status === 429)
+    throw new Refusal(
+      "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
+    );
+  if (error) {
+    logStep("auth.otp_failed", {
+      detail: error.code ?? String(error.status ?? "unknown"),
+    });
+    throw new Refusal(SENT_ERROR);
+  }
+}
+
+// Where the sign-in page goes next: the email step, or the code step for this address.
+export type SignInStep =
+  { step: "email" } | { step: "code"; email: string; notice?: string };
+
+// The one sign-in form, posted directly (it works before the page's scripts arrive); the button
+// says what to do. A wrong code stays on the code step; a lost session goes back to the email
+// (fieldErrors.email). A right code signs in and moves on.
+export const signInStep = publicAction(
   {
-    schema: z.object({
-      email: z.string(),
-      code: z.preprocess(
-        (v) => String(v ?? "").replace(/\s/g, ""),
-        z.string().regex(/^\d{6}$/),
-      ),
-      next: z.string().optional(),
-    }),
-    fields: { code: "El código tiene 6 dígitos." },
+    schema: z.discriminatedUnion("intent", [
+      z.object({ intent: z.literal("send"), email }),
+      z.object({ intent: z.literal("resend"), email }),
+      z.object({
+        intent: z.literal("verify"),
+        email: z.string(),
+        code: z.preprocess(
+          (v) => String(v ?? "").replace(/\s/g, ""),
+          z.string().regex(/^\d{6}$/),
+        ),
+        next: z.string().optional(),
+      }),
+      z.object({ intent: z.literal("back") }),
+    ]),
+    fields: {
+      email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
+      code: "El código tiene 6 dígitos.",
+    },
   },
-  async ({ email, code, next }): Promise<never> => {
+  async (input): Promise<SignInStep> => {
+    if (input.intent === "back") return { step: "email" };
+    if (input.intent === "send") {
+      await sendCodeTo(input.email);
+      return { step: "code", email: input.email };
+    }
+    if (input.intent === "resend") {
+      await sendCodeTo(input.email);
+      return {
+        step: "code",
+        email: input.email,
+        notice: "Le mandamos otro código.",
+      };
+    }
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.verifyOtp({
-      email,
-      token: code,
+      email: input.email,
+      token: input.code,
       type: "email",
     });
     if (error)
@@ -92,7 +111,7 @@ export const verifyCode = publicAction(
     if (!user)
       throw new Refusal(SENT_ERROR, { fieldErrors: { email: SENT_ERROR } });
     await recordSignIn(user);
-    redirect(await destinationAfterSignIn(user, next ?? ""));
+    redirect(await destinationAfterSignIn(user, input.next ?? ""));
   },
 );
 

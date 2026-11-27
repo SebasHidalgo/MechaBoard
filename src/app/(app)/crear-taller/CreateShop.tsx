@@ -1,20 +1,15 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-import { startTransition, useActionState, useState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { CANTONS, PROVINCES, cantonLabel } from "@/lib/costa-rica";
-import { cn } from "@/lib/utils";
+import { brand } from "@/lib/brand";
+import { cantonLabel } from "@/lib/costa-rica";
 import { AuthFrame } from "../AuthFrame";
 import { createShop } from "../actions";
-import { brand } from "@/lib/brand";
+import { ShopFields, type ShopField, type ShopValues } from "./ShopFields";
 
-type Field = "name" | "province" | "canton" | "phone";
-
-// The board's sign is painted live from what is typed; `footer` is the way back or out.
+// The board's sign is painted live from what is typed; `footer` is the way back or out. The form
+// posts the action itself (docs/tenancy.md), and a refusal fills the fields again.
 export function CreateShop({
   eyebrow,
   footer,
@@ -23,132 +18,54 @@ export function CreateShop({
   footer: React.ReactNode;
 }) {
   const [state, action, pending] = useActionState(createShop, null);
-  // Controlled fields: the sign at the top follows them and the canton list follows the province.
-  // Submitted through a transition, so React's form reset never puts the selects back.
-  const [draft, setDraft] = useState({
+  const sent = state?.ok === false ? state.values : undefined;
+  const defaults: ShopValues = {
+    name: sent?.name ?? "",
+    province: sent?.province ?? "",
+    canton: sent?.canton ?? "",
+    phone: sent?.phone ?? "",
+  };
+  // The sign, and the fields edited since the last answer (their errors are hidden).
+  const [sign, setSign] = useState({ for: state, name: "", canton: "" });
+  const [fixed, setFixed] = useState<{ for: typeof state; k: ShopField[] }>({
     for: state,
-    name: "",
-    province: "",
-    canton: "",
-    phone: "",
-    fixed: [] as Field[],
+    k: [],
   });
-  // A new answer from the server brings fresh errors.
-  if (draft.for !== state) setDraft({ ...draft, for: state, fixed: [] });
-  const set = (k: Field, v: string) =>
-    setDraft((d) => ({
-      ...d,
-      [k]: v,
-      ...(k === "province" && { canton: "" }),
-      fixed: [...d.fixed, k, ...(k === "province" ? ["canton" as const] : [])],
-    }));
-  const error = (k: Field) =>
-    draft.fixed.includes(k) || state?.ok !== false
+  if (fixed.for !== state) setFixed({ for: state, k: [] });
+  if (sign.for !== state)
+    setSign({ for: state, name: defaults.name, canton: defaults.canton });
+  const edit = (k: ShopField, v: string) => {
+    if (k === "name" || k === "canton") setSign((s) => ({ ...s, [k]: v }));
+    setFixed((f) => ({ ...f, k: [...f.k, k] }));
+  };
+  const error = (k: ShopField) =>
+    fixed.k.includes(k) || state?.ok !== false
       ? undefined
       : state.fieldErrors?.[k];
   const formError =
     state?.ok === false && !state.fieldErrors ? state.error : undefined;
-  const cantons = CANTONS.filter((c) => c.province === draft.province);
 
   return (
     <AuthFrame
       scene={{
         step: "crear",
-        name: draft.name,
-        where: draft.canton ? cantonLabel(draft.canton) : "",
+        name: sign.name,
+        where: sign.canton ? cantonLabel(sign.canton) : "",
       }}
       eyebrow={eyebrow}
       title={`Su taller en ${brand.name}`}
       lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
     >
-      <form
-        className="grid gap-5"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          startTransition(() => action(data));
-        }}
-      >
+      <form action={action} className="grid gap-5" noValidate>
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
-          <div className="grid gap-1.5">
-            <Label htmlFor="name">Nombre del taller</Label>
-            <Input
-              id="name"
-              name="name"
-              autoComplete="organization"
-              value={draft.name}
-              onChange={(e) => set("name", e.target.value)}
-              maxLength={120}
-              required
-              aria-invalid={error("name") ? true : undefined}
-              aria-describedby={error("name") ? "name-error" : undefined}
-            />
-            <FieldError id="name-error" text={error("name")} />
-          </div>
-
-          <fieldset className="grid gap-1.5">
-            <legend className="sr-only">Dónde está el taller</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Picker
-                id="province"
-                label="Provincia"
-                value={draft.province}
-                onChange={(v) => set("province", v)}
-                invalid={!!error("canton")}
-              >
-                <option value="" disabled>
-                  Provincia
-                </option>
-                {PROVINCES.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </Picker>
-              <Picker
-                id="canton"
-                label="Cantón"
-                value={draft.canton}
-                onChange={(v) => set("canton", v)}
-                disabled={!draft.province}
-                invalid={!!error("canton")}
-              >
-                <option value="" disabled>
-                  Cantón
-                </option>
-                {cantons.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </Picker>
-            </div>
-            <FieldError id="canton-error" text={error("canton")} />
-          </fieldset>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="phone">
-              Teléfono del taller
-              <span className="font-normal text-ink-muted">
-                (8 dígitos, fijo o celular)
-              </span>
-            </Label>
-            <Input
-              id="phone"
-              name="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={draft.phone}
-              onChange={(e) => set("phone", e.target.value)}
-              required
-              aria-invalid={error("phone") ? true : undefined}
-              aria-describedby={error("phone") ? "phone-error" : undefined}
-            />
-            <FieldError id="phone-error" text={error("phone")} />
-          </div>
+          <ShopFields
+            // React never moves an uncontrolled select's default: new defaults, new fields.
+            key={`${defaults.province}/${defaults.canton}`}
+            defaults={defaults}
+            error={error}
+            onEdit={edit}
+          />
         </fieldset>
 
         {formError && (
@@ -165,64 +82,5 @@ export function CreateShop({
       </form>
       {footer}
     </AuthFrame>
-  );
-}
-
-// Also used by the shop's details in Ajustes.
-export function Picker({
-  id,
-  label,
-  value,
-  onChange,
-  disabled,
-  invalid,
-  children,
-}: {
-  id: "province" | "canton";
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-  invalid: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-app-label font-semibold">
-        {label}
-      </label>
-      <div className="relative">
-        <select
-          id={id}
-          name={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={disabled}
-          required
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? "canton-error" : undefined}
-          className={cn(
-            fieldClass,
-            "h-12 cursor-pointer appearance-none pr-9 invalid:text-ink-muted",
-          )}
-        >
-          {children}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          strokeWidth={2.5}
-          className="pointer-events-none absolute top-1/2 right-2.5 size-5 -translate-y-1/2"
-        />
-      </div>
-    </div>
-  );
-}
-
-export function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} className="text-app-label font-semibold text-danger">
-      {text}
-    </p>
   );
 }

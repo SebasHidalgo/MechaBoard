@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { startTransition, useActionState } from "react";
+import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,13 @@ export function ProfileForm({
   roleLabel: string;
 }) {
   const [state, submit, pending] = useActionState(saveProfileAction, null);
-  const v = initial;
+  // After a refusal the fields show what was sent; otherwise what is saved.
+  const sent = state?.ok === false ? state.values : undefined;
+  const v = {
+    name: sent?.name ?? initial.name,
+    phone: sent?.phone ?? initial.phone,
+    roleForm: sent?.roleForm ?? initial.roleForm,
+  };
   const errors = state?.ok === false ? (state.fieldErrors ?? {}) : {};
   const formError =
     state?.ok === false
@@ -26,15 +32,8 @@ export function ProfileForm({
         (state.fieldErrors ? undefined : state.error))
       : undefined;
   return (
-    // Submitted through a transition: no form reset, so what was typed stays after a refusal.
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        startTransition(() => submit(data));
-      }}
-    >
+    // Posts the action itself (docs/tenancy.md): it works before the page's scripts arrive.
+    <form action={submit} className="grid gap-5">
       <fieldset disabled={pending} className="grid gap-5">
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>

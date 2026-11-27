@@ -18,15 +18,21 @@ import { signIn, signUp } from "../support/auth";
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 test.afterAll(() => db.end());
 
-// Screenshots at 390 px for the report, when AUTH_SHOTS names a folder.
+// Screenshots at 390 px for the report, when AUTH_SHOTS names a folder; `wide` adds 1440 px.
 const shots = process.env.AUTH_SHOTS;
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, wide = false) {
   if (!shots) return;
-  await page.screenshot({
-    path: `${shots}/${name}-390.png`,
-    fullPage: true,
-    animations: "disabled",
-  });
+  const take = (width: number) =>
+    page.screenshot({
+      path: `${shots}/${name}-${width}.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+  await take(390);
+  if (!wide) return;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await take(1440);
+  await page.setViewportSize({ width: 390, height: 844 });
 }
 
 // The last invitation email the server "sent" to an address (faked into PILOT_FAKE_LOG).
@@ -353,7 +359,7 @@ test.describe.serial("the team page", () => {
       otherPage.getByText("Recepción", { exact: true }),
     ).toBeVisible();
     await expect(otherPage.getByRole("radio")).toHaveCount(0);
-    await shot(otherPage, "perfil-recepcion");
+    await shot(otherPage, "perfil-recepcion", true);
     // Removing asks in the destructive dialog; cancelling changes nothing.
     await row.getByRole("button", { name: "Quitar del taller" }).click();
     await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");
@@ -364,14 +370,37 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByRole("dialog")).toBeHidden();
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: "Quitar del taller" }).click();
-    await owner
+    // Removed from a second page while this one still shows them.
+    const second = await owner.context().newPage();
+    await second.goto("/app/ajustes/equipo");
+    const there = members(second)
+      .getByRole("listitem")
+      .filter({ hasText: "Toño Ibáñez" });
+    await there.getByRole("button", { name: "Quitar del taller" }).click();
+    await second
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, quitar" })
       .click();
     await expect(
-      owner.getByText("Toño Ibáñez ya no está en el taller."),
+      second.getByText("Toño Ibáñez ya no está en el taller."),
     ).toBeVisible();
+    await expect(there).toHaveCount(0);
+    await second.close();
+    // Changing their role on the first page, unreloaded, is refused: the sheet stays open and
+    // says why, and Cancel still closes it.
+    await select.selectOption("mechanic");
+    const sheet = owner.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(
+      "Eso ya no está en el taller. Vuelva a cargar la página.",
+    );
+    await expect(
+      sheet.getByRole("button", { name: "Sí, cambiar" }),
+    ).toBeEnabled();
+    await shot(owner, "dialogo-rechazo", true);
+    await sheet.getByRole("button", { name: "Cancelar" }).click();
+    await expect(sheet).toBeHidden();
+    await owner.reload();
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
@@ -513,11 +542,39 @@ test.describe.serial("the team page", () => {
       .filter({ hasText: "Recepción" })
       .getByRole("button", { name: "Revocar" })
       .click();
-    await owner
-      .getByRole("dialog")
-      .getByRole("button", { name: "Sí, revocar" })
-      .click();
+    // The request fails on the way: the sheet stays open and says so, and confirming again works.
+    const sheet = owner.getByRole("dialog");
+    await owner.route("**/app/ajustes/equipo", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await sheet.getByRole("button", { name: "Sí, revocar" }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(
+      "No pudimos guardar el cambio. Intente de nuevo.",
+    );
+    await owner.unroute("**/app/ajustes/equipo");
+    // The action's answer is held: the sheet says "Un momento…", and neither Cancel, Esc nor
+    // the backdrop closes it until the answer comes.
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    await owner.route("**/app/ajustes/equipo", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await sheet.getByRole("button", { name: "Sí, revocar" }).click();
+    await expect(
+      sheet.getByRole("button", { name: "Un momento…" }),
+    ).toBeDisabled();
+    await expect(
+      sheet.getByRole("button", { name: "Cancelar" }),
+    ).toBeDisabled();
+    await shot(owner, "dialogo-pendiente");
+    await owner.keyboard.press("Escape");
+    await owner.mouse.click(195, 40);
+    await expect(sheet).toBeVisible();
+    answer();
     await expect(owner.getByText("Invitación revocada.")).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await owner.unroute("**/app/ajustes/equipo");
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),
     ).toHaveCount(0);
