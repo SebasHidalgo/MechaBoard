@@ -7,6 +7,7 @@ import { PRIVACY } from "@/lib/pilot";
 export const metadata: Metadata = {
   title: `Aviso de privacidad · ${brand.name}`,
   description: `Qué datos recoge el formulario de talleres piloto de ${brand.name}, para qué y cómo ejercer sus derechos.`,
+  alternates: { canonical: "/privacidad" },
 };
 
 export default function Privacidad() {

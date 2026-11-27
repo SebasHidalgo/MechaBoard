@@ -21,6 +21,7 @@ const env = parseEnv(
     "GOOGLE_OAUTH_CLIENT_ID",
     "GOOGLE_OAUTH_CLIENT_SECRET",
     "RESEND_SMTP_KEY",
+    "APP_EMAIL_FROM",
   ],
   parseDotenv(readFileSync(".env.local", "utf8")),
 );
@@ -60,7 +61,11 @@ const desired = {
   smtp_host: cfg.smtp.host,
   smtp_port: cfg.smtp.port,
   smtp_user: cfg.smtp.user,
-  smtp_admin_email: cfg.smtp.sender_email,
+  // The same sender as every email the app sends.
+  smtp_admin_email:
+    cfg.smtp.sender_email === "APP_EMAIL_FROM"
+      ? env.APP_EMAIL_FROM
+      : cfg.smtp.sender_email,
   smtp_sender_name:
     cfg.smtp.sender_name === "brand" ? brand : cfg.smtp.sender_name,
   mailer_subjects_magic_link: cfg.templates.magic_link.subject,

@@ -59,7 +59,7 @@ By email, the invitation stores the lower-cased address and only an account sign
 
 ## The platform operator
 
-Guillermo, who runs Llave, is not a shop role and has no "see everything" shortcut.
+Guillermo, who runs MechaBoard, is not a shop role and has no "see everything" shortcut.
 
 - A later panel (F6) shows platform data and usage counts, not shop data.
 - A shop's data is reachable only through support access the shop's owner grants: limited in time and logged.

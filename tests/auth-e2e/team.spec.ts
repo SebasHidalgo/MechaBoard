@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
+import { pathOf } from "../support/app-url";
 import { signIn, signUp } from "../support/auth";
 
 // Ajustes and its team page: an owner invites by link and by email, a second person accepts, roles
@@ -46,7 +47,7 @@ function emailedLink(to: string) {
     .find((l) => l.event === "invitation_emailed" && l.to === to);
   if (!hit?.link)
     throw new Error(`No invitation email to ${to} in the fake log`);
-  return hit.link;
+  return pathOf(hit.link);
 }
 
 // The headings of the sections Ajustes shows this person, in order.
@@ -256,7 +257,7 @@ test.describe.serial("the team page", () => {
     await otherPage.goto(emailUrl);
     await expect(otherPage.getByText(/ya fue usado/)).toBeVisible();
     // Accepting an unused link to a shop they are already in says so.
-    await otherPage.goto(inviteUrl);
+    await otherPage.goto(pathOf(inviteUrl));
     await otherPage.getByRole("button", { name: "Aceptar" }).click();
     await expect(
       otherPage.getByText("Usted ya es parte de este taller."),
@@ -578,7 +579,7 @@ test.describe.serial("the team page", () => {
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),
     ).toHaveCount(0);
-    await otherPage.goto(url);
+    await otherPage.goto(pathOf(url));
     await expect(otherPage.getByText(/fue revocado/)).toBeVisible();
   });
 

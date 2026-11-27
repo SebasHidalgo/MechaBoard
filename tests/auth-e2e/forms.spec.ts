@@ -7,6 +7,18 @@ import { signUp } from "../support/auth";
 const scripts = "**/_next/static/chunks/**/*.js";
 const fieldInAddress = /[?&](name|phone|province|canton|roleForm)=/;
 
+// Without scripts a click only starts the POST; a reload before its page lands would cancel it,
+// or hit the page being swapped out.
+async function saved(page: Page, submit: () => Promise<void>) {
+  const landed = page.waitForEvent(
+    "framenavigated",
+    (f) => f === page.mainFrame(),
+  );
+  await submit();
+  await landed;
+  await page.waitForLoadState("load");
+}
+
 function addresses(page: Page) {
   const seen: string[] = [];
   page.on("framenavigated", (f) => {
@@ -39,14 +51,18 @@ test("creating a shop, the profile and the shop's details work before the script
   await page.goto("/app/perfil");
   const phone = page.getByLabel(/^Teléfono/);
   await phone.fill("8888-1111");
-  await page.getByRole("button", { name: "Guardar" }).click();
+  await saved(page, () =>
+    page.getByRole("button", { name: "Guardar" }).click(),
+  );
   await page.reload();
   await expect(phone).toHaveValue(/8888.?1111/);
 
   // The shop's details in Ajustes.
   await page.goto("/app/ajustes");
   await shopPhone.fill("2551-1111");
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await saved(page, () =>
+    page.getByRole("button", { name: "Guardar cambios" }).click(),
+  );
   await page.reload();
   await expect(shopPhone).toHaveValue(/2551.?1111/);
 
@@ -56,7 +72,7 @@ test("creating a shop, the profile and the shop's details work before the script
 test("a refusal keeps what was typed, with the reason beside its field", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill("no-es-un-correo");
   await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -107,6 +123,14 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
   await expect(page.getByLabel("Cantón")).toHaveValue("103");
   await page.reload();
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  // Another province and back, the same canton again: a refusal still keeps it.
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByLabel("Provincia").selectOption({ label: "San José" });
+  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await shopPhone.fill("123");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.locator("#phone-error")).toBeVisible();
   await expect(page.getByLabel("Cantón")).toHaveValue("103");
 
   // An invitation the server refuses at delivery keeps the address typed.

@@ -1,4 +1,4 @@
-# Llave
+# MechaBoard
 
 Software for small and mid-size auto repair shops in Costa Rica: a public landing with a pilot sign-up form, and the shop app under `/app`.
 Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend.
@@ -23,6 +23,8 @@ pnpm dev           # http://localhost:3000
 ```
 
 `pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 55321, 55322 and 55324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
+
+Links the app builds (invitations, metadata) start at `APP_URL`, or at `http://localhost:3000` when it is empty; on another port, set `APP_URL` in `.env.local`. Production sets it to `https://www.mechaboard.com` (`docs/deploy.md`, "Domain").
 
 Sign in at http://localhost:3000/entrar with any email address; the 6-digit code arrives in Mailpit at http://127.0.0.1:55324. Google sign-in does not work locally (the local stack has no Google client). The seeded sample shops are not tied to any sign-in; signing in leads you to create your own shop.
 

@@ -22,7 +22,7 @@ reviews:
   path_instructions:
     - path: "**/*"
       instructions: |
-        Llave: software for Costa Rican auto repair shops (Next.js 16, React 19, Prisma 7 on Supabase).
+        MechaBoard: software for Costa Rican auto repair shops (Next.js 16, React 19, Prisma 7 on Supabase).
         Focus on bugs, security, privacy (Costa Rica's Ley 8968) and missing tests, not style.
         - UI text is Costa Rican Spanish using "usted"; code, comments and docs are English.
         - Money is integer céntimos, formatted only through src/lib/money.ts.

@@ -12,6 +12,14 @@ import { cn } from "@/lib/utils";
 export type ShopField = "name" | "province" | "canton" | "phone";
 export type ShopValues = Record<ShopField, string>;
 
+// The fields' key: every answer mounts them again from what it sent back, so React's form reset
+// returns each one (the selects too) to it, even when the same values come back.
+export function useAnswerKey(state: unknown) {
+  const [seen, setSeen] = useState({ state, n: 0 });
+  if (seen.state !== state) setSeen({ state, n: seen.n + 1 });
+  return seen.n;
+}
+
 // The shop's name, place and phone, for creating a shop and for Ajustes. Uncontrolled, so the
 // browser posts them before the page's scripts arrive; until then the canton list holds every
 // canton under its province, and afterwards it follows the province chosen.

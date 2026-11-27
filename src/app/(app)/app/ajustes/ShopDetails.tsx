@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
   ShopFields,
+  useAnswerKey,
   type ShopField,
   type ShopValues,
 } from "../../crear-taller/ShopFields";
@@ -22,6 +23,7 @@ export function ShopDetails({
   initial: ShopValues;
 }) {
   const [state, action, pending] = useActionState(updateShopAction, null);
+  const answer = useAnswerKey(state);
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
   const defaults: ShopValues = {
@@ -74,8 +76,8 @@ export function ShopDetails({
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields
-          // React never moves an uncontrolled select's default: new defaults, new fields.
-          key={`${defaults.province}/${defaults.canton}`}
+          // A new answer or a new saved place (from another session): fields again from it.
+          key={`${answer}/${defaults.province}/${defaults.canton}`}
           defaults={defaults}
           error={error}
           onEdit={edit}

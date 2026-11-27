@@ -22,6 +22,21 @@ async function latestCode(to: string, seen = 0): Promise<string> {
   throw new Error("No code email arrived in Mailpit");
 }
 
+// The sixth digit sends the code; "Entrar" only when it did not (scripts late). Once the code is
+// on its way the button is gone, so a click then would wait for nothing.
+async function sendCode(page: Page, next: RegExp) {
+  const sent = await page.waitForURL(next, { timeout: 3000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!sent)
+    await page
+      .getByRole("button", { name: "Entrar", exact: true })
+      .click({ timeout: 2000 })
+      .catch(() => {});
+  await expect(page).toHaveURL(next, { timeout: 15_000 });
+}
+
 // Email code, then the name step (skipping the role question), ending wherever `next` leads.
 export async function signUp(
   page: Page,
@@ -33,12 +48,7 @@ export async function signUp(
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email));
-  await page
-    .waitForURL(/\/entrar\/nombre/, { timeout: 3000 })
-    .catch(() =>
-      page.getByRole("button", { name: "Entrar", exact: true }).click(),
-    );
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await sendCode(page, /\/entrar\/nombre/);
   await page.locator('input[name="name"]').fill(name);
   await page.getByRole("button", { name: "Seguir" }).click();
 }
@@ -50,10 +60,5 @@ export async function signIn(page: Page, email: string) {
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email, seen));
-  await page
-    .waitForURL(/\/app/, { timeout: 3000 })
-    .catch(() =>
-      page.getByRole("button", { name: "Entrar", exact: true }).click(),
-    );
-  await expect(page).toHaveURL(/\/app/);
+  await sendCode(page, /\/app/);
 }

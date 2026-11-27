@@ -15,6 +15,7 @@ const description =
 export const metadata: Metadata = {
   title: `${brand.name} · ${brand.tagline}`,
   description,
+  alternates: { canonical: "/" },
   openGraph: {
     title: brand.name,
     description: brand.tagline,

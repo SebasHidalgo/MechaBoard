@@ -1,9 +1,11 @@
 {
-  "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from .env.local, never from here.",
-  "site_url": "https://llave-three.vercel.app",
+  "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from .env.local, never from here; sender_email APP_EMAIL_FROM and sender_name brand are read from .env.local and src/lib/brand.ts.",
+  "site_url": "https://www.mechaboard.com",
   "redirect_allow_list": [
     "http://localhost:3000/**",
     "http://127.0.0.1:3000/**",
+    "https://www.mechaboard.com/**",
+    "https://mechaboard.com/**",
     "https://llave-three.vercel.app/**",
     "https://llave-*-sebastians-projects-66a5dd92.vercel.app/**"
   ],
@@ -18,7 +20,7 @@
     "host": "smtp.resend.com",
     "port": "465",
     "user": "resend",
-    "sender_email": "onboarding@resend.dev",
+    "sender_email": "APP_EMAIL_FROM",
     "sender_name": "brand"
   },
   "templates": {

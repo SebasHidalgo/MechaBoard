@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { brand } from "@/lib/brand";
 import { color } from "@/lib/tokens";
-import { emailSender, fakeBoundary } from "./boundary";
+import { envelope, fakeBoundary } from "./boundary";
 
 // The invitation email: Spanish, "usted", the look of the sign-in code email. Sent with the app's
 // Resend key from APP_EMAIL_FROM, the one sender of every email the app sends. Under PILOT_FAKE
@@ -116,7 +116,7 @@ export async function sendInvitationEmail(m: InvitationMail) {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new EmailSendError("RESEND_API_KEY is not set");
   const { error } = await new Resend(key).emails.send({
-    from: emailSender(),
+    ...envelope(),
     to: m.to,
     subject: invitationSubject(m),
     html: invitationHtml(m),

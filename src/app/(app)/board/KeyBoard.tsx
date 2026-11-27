@@ -44,7 +44,8 @@ export function KeyBoard({ scene }: { scene: Scene }) {
       className="surface-inverse relative flex flex-col overflow-hidden lg:min-h-svh"
     >
       <div className="flex flex-1 flex-col gap-4 px-4 pt-5 pb-5 sm:px-8 lg:gap-10 lg:px-14 lg:pt-12 lg:pb-14">
-        <div className="flex items-center justify-between gap-4">
+        {/* On a phone the sign goes under the name: both never fit on one line there. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <Link
             href="/"
             className="inline-flex items-center font-display text-[2rem] leading-none font-black tracking-tight text-accent font-stretch-125% lg:text-[3.5rem]"
