@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 // The guardian: errors are told apart by their class or their code (mapDbError in
 // src/server/db/errors.ts), never by their text. Outside that file, `.message` may be shown,
 // logged or passed on, but never tested, compared, branched on or kept in a variable for later.
+// Nor is anything decided by matching what the person reads (copy): a reason code decides.
 const ROOT = join(__dirname, "../..");
 const SRC = join(ROOT, "src");
 const MAPPER = "server/db/errors.ts";
@@ -77,7 +78,42 @@ function decides(read: ts.Node): boolean {
   return false;
 }
 
-/** The lines where a file decides something from an error's text. */
+// Copy: two words or more, as a person reads them (accents included).
+const PROSE = /[A-Za-zÀ-ÿ]+\s+[A-Za-zÀ-ÿ]+/;
+const isCopy = (n: ts.Node) =>
+  (ts.isStringLiteralLike(n) || ts.isRegularExpressionLiteral(n)) &&
+  PROSE.test(n.text);
+// Text that is not ours and carries no code: the exact literal, and why it is matched.
+const ALLOWED_TEXT: Record<string, string> = {
+  "THREE.Clock: This module has been deprecated":
+    "a three.js console notice the brake story drops; three.js gives it no code",
+};
+// Copy compared with something, tested against it, or switched on.
+function decidesByCopy(n: ts.Node): boolean {
+  if (!isCopy(n)) return false;
+  if ((n as ts.StringLiteral).text in ALLOWED_TEXT) return false;
+  const p = n.parent;
+  if (ts.isBinaryExpression(p) && COMPARE.has(p.operatorToken.kind))
+    return true;
+  if (ts.isCaseClause(p) && p.expression === n) return true;
+  // x.startsWith("copy"), x.includes("copy")
+  if (
+    ts.isCallExpression(p) &&
+    p.arguments.some((a) => a === n) &&
+    ts.isPropertyAccessExpression(p.expression) &&
+    TESTS.has(p.expression.name.text)
+  )
+    return true;
+  // /copy/.test(x), "copy".includes(x)
+  return (
+    ts.isPropertyAccessExpression(p) &&
+    p.expression === n &&
+    TESTS.has(p.name.text) &&
+    ts.isCallExpression(p.parent)
+  );
+}
+
+/** The lines where a file decides something from an error's text, or from copy. */
 function decisionsOnText(source: string, file = "file.tsx") {
   const sf = ts.createSourceFile(
     file,
@@ -104,7 +140,7 @@ function decisionsOnText(source: string, file = "file.tsx") {
       ts.isBindingElement(n) &&
       ts.isObjectBindingPattern(n.parent) &&
       read === "message";
-    if (destructured || (isMessage(n) && decides(n)))
+    if (destructured || (isMessage(n) && decides(n)) || decidesByCopy(n))
       lines.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
     ts.forEachChild(n, visit);
   };
@@ -176,6 +212,30 @@ describe("errors are told apart by code, never by text", () => {
       "if (e instanceof Refusal) return e.message;",
     ],
   ])("lets an error's text be %s", (_, code) => {
+    expect(decisionsOnText(code)).toEqual([]);
+  });
+
+  // What the person reads is never what the code decides by: a reason code is.
+  it.each([
+    [
+      "a heading picked by a message's start",
+      'const h = problem?.startsWith("Usted ya es parte") ? 1 : 2;',
+    ],
+    ["a comparison with copy", 'if (text === "Este enlace no sirve") {}'],
+    ["a regex over copy", "if (/ya fue usado/.test(problem)) {}"],
+    ["a case on copy", 'switch (shown) { case "Ya está adentro": break; }'],
+  ])("the guardian catches %s", (_, code) => {
+    expect(decisionsOnText(code)).not.toEqual([]);
+  });
+
+  it.each([
+    ["a comparison with a code", 'if (role === "owner") {}'],
+    ["a prefix that is not copy", 'name.startsWith("$ACTION_");'],
+    [
+      "copy shown, not compared",
+      'const p = <p>{"Su rol no permite esta acción."}</p>;',
+    ],
+  ])("lets through %s", (_, code) => {
     expect(decisionsOnText(code)).toEqual([]);
   });
 

@@ -35,11 +35,14 @@ export const acceptAction = sessionAction(
           : e instanceof ShopLimitError
             ? "limit"
             : "error";
-      // The page says why; the logs say whether it was expected.
-      if (why === "error")
-        logUnexpected("action.failed", e, { kind: "session" });
-      else logStep("action.rejected", { kind: "session", reason: why });
-      redirect(`${pathOf(token)}?error=${why}`);
+      // The page says why; the logs say whether it was expected, and an unexpected failure's
+      // code reaches the page, as with every other one.
+      if (why !== "error") {
+        logStep("action.rejected", { kind: "session", reason: why });
+        redirect(`${pathOf(token)}?error=${why}`);
+      }
+      const id = logUnexpected("action.failed", e, { kind: "session" });
+      redirect(`${pathOf(token)}?error=error&codigo=${id}`);
     }
     (await cookies()).set(SHOP_COOKIE, shopId, shopCookie(await headers()));
     redirect("/app");

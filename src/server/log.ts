@@ -84,6 +84,8 @@ function describeFailure(e: unknown, depth = 0): unknown {
 
 // No 0/O or 1/I: read aloud or typed back from a screenshot, it stays one code.
 const ID_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** The shape of an error id, for a page that receives one in its address. */
+export const ERROR_ID = /^[A-HJ-NP-Z2-9]{6}$/;
 const newErrorId = () =>
   Array.from(
     { length: 6 },

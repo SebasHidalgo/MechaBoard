@@ -3,10 +3,13 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
-import { brand } from "@/lib/brand";
 import { sqlState } from "@/server/db";
 import { logStep, logUnexpected } from "@/server/log";
-import { COULD_NOT_SAVE, describeError } from "@/server/modules/shops/messages";
+import {
+  COULD_NOT_SAVE,
+  describeError,
+  unexpectedMessage,
+} from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
 
 // The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
@@ -33,10 +36,6 @@ export class Refusal extends Error {
     super(message);
   }
 }
-
-// What the person reads when nothing explains the failure, with the id its log line carries.
-const unexpected = (errorId: string) =>
-  `Algo salió mal. Si vuelve a pasar, escríbanos a ${brand.email} con el código ${errorId}.`;
 
 // A refusal's code in the logs: its class, and the case it names; the database's code if any.
 const reasonOf = (e: Error) => {
@@ -145,7 +144,7 @@ function run<S extends z.ZodType, T>(
         return { ok: false, error: known, values };
       }
       const errorId = logUnexpected("action.failed", e, { kind });
-      return { ok: false, error: unexpected(errorId), values };
+      return { ok: false, error: unexpectedMessage(errorId), values };
     }
   };
   return Object.defineProperty(action, BUILT, { value: kind }) as Action<T>;

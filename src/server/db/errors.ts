@@ -19,6 +19,8 @@ export const INVITATION_PROBLEMS = [
   "revoked",
   "already_member",
   "wrong_account",
+  // The shop went away while the person was accepting (its invitations go with it).
+  "shop_gone",
 ] as const;
 type InvitationProblem = (typeof INVITATION_PROBLEMS)[number];
 export class InvitationError extends Error {
@@ -44,6 +46,11 @@ const UNIQUE: Record<string, () => Error> = {
   // Two links for the same person and shop accepted at once.
   memberships_profile_id_shop_id_key: () =>
     new InvitationError("already_member"),
+};
+// Foreign keys the app relies on.
+const FOREIGN: Record<string, () => Error> = {
+  // The shop was deleted while the person was accepting its invitation.
+  memberships_shop_id_fkey: () => new InvitationError("shop_gone"),
 };
 
 type DriverCause = {
@@ -111,9 +118,11 @@ export function mapDbError(e: unknown): unknown {
   if (!cause) return e;
   const refusal = REFUSALS[cause.originalCode ?? ""];
   if (refusal) return Object.assign(refusal(), { cause: e });
-  const unique =
+  const known =
     cause.kind === "UniqueConstraintViolation"
       ? UNIQUE[cause.constraint?.index ?? ""]
-      : undefined;
-  return unique ? Object.assign(unique(), { cause: e }) : e;
+      : cause.kind === "ForeignKeyConstraintViolation"
+        ? FOREIGN[cause.constraint?.index ?? ""]
+        : undefined;
+  return known ? Object.assign(known(), { cause: e }) : e;
 }
