@@ -35,6 +35,17 @@ describe("safeNext: only same-origin paths after sign-in", () => {
   );
 });
 
+// The cases R2 names, one by one: only a relative path on this site, checked after decoding.
+describe("safeNext refuses every way out of the site", () => {
+  it.each([
+    "//evil.com",
+    "/\\evil.com",
+    "https://evil.com",
+    "%2F%2Fevil.com",
+    "javascript:alert(1)",
+  ])("%j goes to /app", (input) => expect(safeNext(input)).toBe("/app"));
+});
+
 const m = (shopId: string, role = "owner" as const) => ({
   shopId,
   shopName: `Taller ${shopId}`,

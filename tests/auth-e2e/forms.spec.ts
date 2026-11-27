@@ -159,6 +159,45 @@ test("'Otro código' works before the scripts once a minute has passed since the
     .toBeGreaterThan(before);
 });
 
+test("before the scripts, a signed-out person on a deep page signs in and lands back on it", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  const email = `vuelta+${Date.now()}@mechaboard.test`;
+  await signUp(page, email, "Vuelta Ñandú");
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await page.getByLabel("Nombre del taller").fill("Taller Ñ Vuelta");
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(page).toHaveURL(/\/app/);
+  await context.clearCookies();
+  await page.route(scripts, (r) => r.abort());
+
+  // Signed out, the deep page sends to sign-in with itself as next.
+  await page.goto("/app/ajustes/equipo");
+  await expect(page).toHaveURL(/\/entrar\?next=%2Fapp%2Fajustes%2Fequipo$/);
+  const before = (await codes(email)).length;
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(
+    /\/entrar\/codigo\?next=%2Fapp%2Fajustes%2Fequipo$/,
+  );
+  // A reload of the code page keeps next.
+  await page.reload();
+  await page.getByLabel("Código").fill(await latestCode(email, before));
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/ajustes\/equipo$/);
+
+  // Signed in, the sign-in pages send on, to next or to /app.
+  await page.goto("/entrar?next=%2Fapp%2Fperfil");
+  await expect(page).toHaveURL(/\/app\/perfil$/);
+  await page.goto("/entrar?next=%2F%2Fevil.com");
+  await expect(page).toHaveURL(/\/app$/);
+});
+
 test("a refusal keeps what was typed, with the reason beside its field", async ({
   page,
 }) => {

@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
+import { safeNext } from "@/server/auth/rules";
 import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
@@ -46,31 +47,44 @@ export async function proxy(request: NextRequest) {
   );
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
+  // Where a person belongs, decided here with a real redirect: a page's own redirect streams and
+  // needs the scripts. A convenience only; every page and action still checks the session.
+  const send = (pathname: string, search = "") => {
+    const to = request.nextUrl.clone();
+    to.pathname = pathname;
+    to.search = search;
+    const redirect = NextResponse.redirect(to);
+    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
+    return redirect;
+  };
+  if (
+    data?.claims &&
+    request.method === "GET" &&
+    (path === "/entrar" || path === "/entrar/codigo")
+  ) {
+    const next = new URL(
+      safeNext(request.nextUrl.searchParams.get("next")),
+      request.nextUrl,
+    );
+    return send(next.pathname, next.search);
+  }
   // The code page without its cookie is the email step. Here, not in the page: the page streams,
   // so its own redirect needs the scripts, and a slow phone has none yet.
   if (
     path === "/entrar/codigo" &&
     request.method === "GET" &&
     !request.cookies.has(CODE_COOKIE)
-  ) {
-    const to = request.nextUrl.clone();
-    to.pathname = "/entrar";
-    const redirect = NextResponse.redirect(to);
-    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
-    return redirect;
-  }
-  if (!data?.claims && PROTECTED.test(path)) {
-    // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
-    // whatever host it used.
-    const to = request.nextUrl.clone();
-    to.pathname = "/entrar";
-    to.search = new URLSearchParams({
-      next: `${path}${request.nextUrl.search}`,
-    }).toString();
-    const redirect = NextResponse.redirect(to);
-    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
-    return redirect;
-  }
+  )
+    return send("/entrar", request.nextUrl.search);
+  // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
+  // whatever host it used.
+  if (!data?.claims && PROTECTED.test(path))
+    return send(
+      "/entrar",
+      new URLSearchParams({
+        next: `${path}${request.nextUrl.search}`,
+      }).toString(),
+    );
   return response;
 }
 
