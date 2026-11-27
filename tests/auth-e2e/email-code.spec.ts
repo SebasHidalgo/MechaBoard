@@ -255,6 +255,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   await page.getByRole("button", { name: "Seguir" }).click();
   await expect(page.getByLabel("Nombre y apellido")).toBeDisabled();
   await expect(page.getByRole("radio").first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Seguir" })).toBeDisabled();
   reply();
   await expect(
     page.getByText("Escriba su nombre, por lo menos 2 letras."),

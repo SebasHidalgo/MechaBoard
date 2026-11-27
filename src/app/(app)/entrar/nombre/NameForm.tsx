@@ -61,7 +61,7 @@ export function NameForm({ next }: { next: string }) {
           legend="¿Cómo se lee su rol? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
-        <Button type="submit" size="lg" className="w-full">
+        <Button type="submit" size="lg" className="w-full" disabled={pending}>
           Seguir
         </Button>
       </form>

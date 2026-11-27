@@ -1,163 +1,81 @@
 "use client";
 
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { CANTONS, PROVINCES } from "@/lib/costa-rica";
-import { FieldError, Picker } from "../../crear-taller/CreateShop";
+import { useHydrated } from "@/lib/use-hydrated";
+import {
+  ShopFields,
+  type ShopField,
+  type ShopValues,
+} from "../../crear-taller/ShopFields";
 import { updateShopAction } from "./actions";
 
-type Details = {
-  name: string;
-  province: string;
-  canton: string;
-  phone: string;
-};
-type Field = keyof Details;
-
-// The shop's name, place and phone, edited in place by owners and admins. The same rules and
-// messages as creating the shop; saving says so in a toast, a refusal in an error toast.
+// The shop's name, place and phone, edited in place by owners and admins. The same fields, rules
+// and messages as creating the shop; saving says so in a toast, a refusal next to its field or
+// in an error toast. The form posts the action itself (docs/tenancy.md).
 export function ShopDetails({
   shopId,
   initial,
 }: {
   shopId: string;
-  initial: Details;
+  initial: ShopValues;
 }) {
   const [state, action, pending] = useActionState(updateShopAction, null);
-  const [draft, setDraft] = useState(initial);
-  const [fixed, setFixed] = useState<Field[]>([]);
+  const live = useHydrated();
+  const sent = state?.ok === false ? state.values : undefined;
+  const defaults: ShopValues = {
+    name: sent?.name ?? initial.name,
+    province: sent?.province ?? initial.province,
+    canton: sent?.canton ?? initial.canton,
+    phone: sent?.phone ?? initial.phone,
+  };
+  // What the fields hold now, to tell a change; and the fields edited since the last answer.
+  const [draft, setDraft] = useState({ for: state, ...defaults });
+  const [fixed, setFixed] = useState<{ for: typeof state; k: ShopField[] }>({
+    for: state,
+    k: [],
+  });
+  if (draft.for !== state) setDraft({ for: state, ...defaults });
+  if (fixed.for !== state) setFixed({ for: state, k: [] });
   const seen = useRef(state);
   // One toast per answer; a field that did not pass says so next to it instead.
   useEffect(() => {
     if (seen.current === state || !state) return;
     seen.current = state;
-    setFixed([]);
     if (state.ok) toast.success("Datos del taller guardados.");
     else if (!state.fieldErrors) toast.error(state.error);
   }, [state]);
-  const set = (k: Field, v: string) => {
-    setDraft((d) => ({
-      ...d,
-      [k]: v,
-      ...(k === "province" && { canton: "" }),
-    }));
-    setFixed((f) => [
-      ...f,
-      k,
-      ...(k === "province" ? ["canton" as const] : []),
-    ]);
+  const edit = (k: ShopField, v: string) => {
+    setDraft((d) => ({ ...d, [k]: v }));
+    setFixed((f) => ({ ...f, k: [...f.k, k] }));
   };
-  const error = (k: Field) =>
-    fixed.includes(k) || state?.ok !== false
+  const error = (k: ShopField) =>
+    fixed.k.includes(k) || state?.ok !== false
       ? undefined
       : state.fieldErrors?.[k];
-  const cantons = CANTONS.filter((c) => c.province === draft.province);
-  const unchanged = (Object.keys(initial) as Field[]).every(
+  const unchanged = (Object.keys(initial) as ShopField[]).every(
     (k) => draft[k] === initial[k],
   );
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        startTransition(() => action(data));
-      }}
-    >
+    <form action={action} noValidate className="grid gap-5">
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
-        <div className="grid gap-1.5">
-          <Label htmlFor="name">Nombre del taller</Label>
-          <Input
-            id="name"
-            name="name"
-            autoComplete="organization"
-            value={draft.name}
-            onChange={(e) => set("name", e.target.value)}
-            maxLength={120}
-            required
-            aria-invalid={error("name") ? true : undefined}
-            aria-describedby={error("name") ? "name-error" : undefined}
-          />
-          <FieldError id="name-error" text={error("name")} />
-        </div>
-        <fieldset className="grid gap-1.5">
-          <legend className="sr-only">Dónde está el taller</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Picker
-              id="province"
-              label="Provincia"
-              value={draft.province}
-              onChange={(v) => set("province", v)}
-              invalid={!!error("canton")}
-            >
-              <option value="" disabled>
-                Provincia
-              </option>
-              {PROVINCES.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </Picker>
-            <Picker
-              id="canton"
-              label="Cantón"
-              value={draft.canton}
-              onChange={(v) => set("canton", v)}
-              disabled={!draft.province}
-              invalid={!!error("canton")}
-            >
-              <option value="" disabled>
-                Cantón
-              </option>
-              {cantons.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </Picker>
-          </div>
-          <FieldError id="canton-error" text={error("canton")} />
-        </fieldset>
-        <div className="grid gap-1.5">
-          <Label htmlFor="phone">
-            Teléfono del taller
-            <span className="font-normal text-ink-muted">
-              (8 dígitos, fijo o celular)
-            </span>
-          </Label>
-          <Input
-            id="phone"
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={draft.phone}
-            onChange={(e) => set("phone", e.target.value)}
-            required
-            aria-invalid={error("phone") ? true : undefined}
-            aria-describedby={error("phone") ? "phone-error" : undefined}
-          />
-          <FieldError id="phone-error" text={error("phone")} />
-        </div>
+        <ShopFields
+          // React never moves an uncontrolled select's default: new defaults, new fields.
+          key={`${defaults.province}/${defaults.canton}`}
+          defaults={defaults}
+          error={error}
+          onEdit={edit}
+        />
       </fieldset>
       <Button
         type="submit"
         size="lg"
         className="w-full sm:w-auto sm:justify-self-start"
-        disabled={pending || unchanged}
+        // Before the scripts run there is no telling a change: the button stays on.
+        disabled={pending || (live && unchanged)}
       >
         {pending ? "Guardando…" : "Guardar cambios"}
       </Button>

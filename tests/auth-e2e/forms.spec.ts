@@ -1,0 +1,111 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signUp } from "../support/auth";
+
+// Every form on a slow phone whose scripts never arrive: it still posts its action and saves, and
+// the address never carries a field. A refusal keeps what was typed, with the reason beside its
+// field, once the scripts run (Next renders a refusal's answer into the page's data, not its HTML).
+const scripts = "**/_next/static/chunks/**/*.js";
+const fieldInAddress = /[?&](name|phone|province|canton|roleForm)=/;
+
+function addresses(page: Page) {
+  const seen: string[] = [];
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) seen.push(f.url());
+  });
+  return seen;
+}
+
+test("creating a shop, the profile and the shop's details work before the scripts", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const seen = addresses(page);
+  await signUp(page, `formas+${Date.now()}@llave.test`, "Formas Ñandú");
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await page.route(scripts, (r) => r.abort());
+
+  // Creating the shop.
+  await page.reload();
+  const shopPhone = page.getByLabel(/Teléfono del taller/);
+  await page.getByLabel("Nombre del taller").fill("Taller Ñ Sin Guion");
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+  await shopPhone.fill("2551-0000");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  // The app's own welcome mark (its scripts take it out of the address); not a field.
+  await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);
+
+  // The profile.
+  await page.goto("/app/perfil");
+  const phone = page.getByLabel(/^Teléfono/);
+  await phone.fill("8888-1111");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.reload();
+  await expect(phone).toHaveValue(/8888.?1111/);
+
+  // The shop's details in Ajustes.
+  await page.goto("/app/ajustes");
+  await shopPhone.fill("2551-1111");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.reload();
+  await expect(shopPhone).toHaveValue(/2551.?1111/);
+
+  expect(seen.filter((u) => fieldInAddress.test(u))).toEqual([]);
+});
+
+test("a refusal keeps what was typed, with the reason beside its field", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill("no-es-un-correo");
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page.locator("#email-error")).toHaveText(
+    "Escriba un correo válido, por ejemplo nombre@gmail.com.",
+  );
+  await expect(page.getByLabel("Correo")).toHaveValue("no-es-un-correo");
+
+  await signUp(page, `rechazos+${Date.now()}@llave.test`, "Rechazos Ñandú");
+  await expect(page).toHaveURL(/\/crear-taller$/);
+  await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazos");
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
+  await page.getByRole("button", { name: "Crear taller" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto("/app/perfil");
+  const phone = page.getByLabel(/^Teléfono/);
+  await phone.fill("123");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.locator("#phone-error")).toHaveText(
+    "Escriba los 8 dígitos de su teléfono, o déjelo vacío.",
+  );
+  await expect(phone).toHaveValue("123");
+  await expect(page.getByLabel("Nombre y apellido")).toHaveValue(
+    "Rechazos Ñandú",
+  );
+
+  await page.goto("/app/ajustes");
+  const shopPhone = page.getByLabel(/Teléfono del taller/);
+  await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazado");
+  await page.getByLabel("Provincia").selectOption({ label: "San José" });
+  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await shopPhone.fill("123");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.locator("#phone-error")).toHaveText(
+    "Escriba los 8 dígitos del teléfono del taller.",
+  );
+  await expect(shopPhone).toHaveValue("123");
+  await expect(page.getByLabel("Nombre del taller")).toHaveValue(
+    "Taller Ñ Rechazado",
+  );
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  // Corrected, it saves the place chosen before the refusal.
+  await shopPhone.fill("2551-2222");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await page.reload();
+  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+});

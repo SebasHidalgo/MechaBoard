@@ -8,46 +8,31 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../AuthFrame";
-import { continueWithGoogle, sendCode, verifyCode } from "../actions";
+import type { ActionResult } from "@/shared/result";
+import { continueWithGoogle, signInStep, type SignInStep } from "../actions";
 
 const RESEND_AFTER = 60;
 
-// typed: the email as written, so React's form reset after the action puts it back.
-type CodeState =
+// What the page shows, from the last answer. Both forms post signInStep themselves, so they work
+// before the page's scripts arrive; a failed answer brings back what was sent (`values`).
+type View =
   | { step: "email"; error?: string; typed?: string }
   | { step: "code"; email: string; error?: string; notice?: string };
 
-async function send(form: FormData): Promise<CodeState> {
-  const r = await sendCode(form);
-  return r.ok
-    ? { step: "code", email: r.data.email }
-    : { step: "email", typed: String(form.get("email") ?? ""), error: r.error };
-}
-
-// A right code signs in and moves on (the action redirects); a lost session starts over.
-async function verify(form: FormData): Promise<CodeState> {
-  const r = await verifyCode(form);
-  if (!r.ok && r.fieldErrors?.email) return { step: "email", error: r.error };
-  return {
-    step: "code",
-    email: String(form.get("email") ?? ""),
-    error: r.ok ? undefined : r.error,
-  };
+function viewOf(state: ActionResult<SignInStep> | null): View {
+  if (!state) return { step: "email" };
+  if (state.ok) return state.data;
+  const sent = state.values ?? {};
+  // An email that did not pass, a send that failed, or a lost session: back to the email.
+  if (sent.intent === "send" || state.fieldErrors?.email || !sent.email)
+    return { step: "email", error: state.error, typed: sent.email };
+  // A resend that failed stays on the code step: the first code may still be valid.
+  if (sent.intent === "resend")
+    return { step: "code", email: sent.email, notice: state.error };
+  return { step: "code", email: sent.email, error: state.error };
 }
 
 // One flow for new and returning people: email → 6-digit code. Google is the other door.
-async function step(prev: CodeState, form: FormData): Promise<CodeState> {
-  const intent = form.get("intent");
-  if (intent === "back") return { step: "email" };
-  if (intent === "verify") return verify(form);
-  const sent = await send(form);
-  if (intent !== "resend" || prev.step !== "code") return sent;
-  // A resend never leaves the code step: the first code may still be valid.
-  return sent.step === "code"
-    ? { ...sent, notice: "Le mandamos otro código." }
-    : { step: "code", email: prev.email, notice: sent.error };
-}
-
 export function SignIn({
   next,
   googleFailed,
@@ -55,30 +40,32 @@ export function SignIn({
   next: string;
   googleFailed: boolean;
 }) {
-  const [state, action, pending] = useActionState(step, { step: "email" });
+  const [state, action, pending] = useActionState(signInStep, null);
+  const view = viewOf(state);
   const emailField = useRef<HTMLInputElement>(null);
   const verify = useRef<HTMLButtonElement>(null);
   // What the board stamps; cleared by a wrong code. `sends` restarts the resend countdown.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
   if (code.for !== state) {
+    const was = viewOf(code.for);
     const sent =
-      state.step === "code" &&
-      (code.for.step === "email" || state.notice !== undefined);
+      view.step === "code" &&
+      (was.step === "email" || view.notice !== undefined);
     setCode({
       for: state,
       // Kept only while staying on the code step (a resend); a wrong code or another email clears them.
       digits:
-        state.step === "code" && code.for.step === "code" && !state.error
+        view.step === "code" && was.step === "code" && !view.error
           ? code.digits
           : "",
       sends: code.sends + (sent ? 1 : 0),
     });
   }
   useEffect(() => {
-    if (state.step === "email" && state.error) emailField.current?.focus();
-  }, [state]);
+    if (view.step === "email" && view.error) emailField.current?.focus();
+  }, [view.step, view.error]);
 
-  if (state.step === "code")
+  if (view.step === "code")
     return (
       <AuthFrame
         scene={{ step: "codigo", digits: code.digits }}
@@ -86,20 +73,20 @@ export function SignIn({
         title="Revise su correo"
         lead={
           <p role="status" id="code-lead">
-            Si <b className="break-all text-ink">{state.email}</b> es correcto,
+            Si <b className="break-all text-ink">{view.email}</b> es correcto,
             ahí le llegó un código de 6 dígitos. Vence en 10 minutos.
-            {state.notice && (
-              <b className="mt-2 block text-ink">{state.notice}</b>
+            {view.notice && (
+              <b className="mt-2 block text-ink">{view.notice}</b>
             )}
           </p>
         }
       >
         <form action={action} className="grid gap-4" noValidate>
-          <input type="hidden" name="email" value={state.email} />
+          <input type="hidden" name="email" value={view.email} />
           <input type="hidden" name="next" value={next} />
           <CodeField
             digits={code.digits}
-            error={state.error}
+            error={view.error}
             onDigits={(digits, input) => {
               setCode((c) => ({ ...c, digits }));
               // The sixth digit sends the code on its own.
@@ -152,6 +139,7 @@ export function SignIn({
       }
     >
       <form action={action} className="grid gap-4" noValidate>
+        <input type="hidden" name="intent" value="send" />
         <div className="grid gap-1.5">
           <Label htmlFor="email">Correo</Label>
           <Input
@@ -164,17 +152,17 @@ export function SignIn({
             placeholder="nombre@gmail.com"
             className="h-14"
             // React resets the form after the action; this keeps what was typed.
-            defaultValue={state.typed}
+            defaultValue={view.typed}
             required
-            aria-invalid={state.error ? true : undefined}
-            aria-describedby={state.error ? "email-error" : undefined}
+            aria-invalid={view.error ? true : undefined}
+            aria-describedby={view.error ? "email-error" : undefined}
           />
-          {state.error && (
+          {view.error && (
             <p
               id="email-error"
               className="text-app-label font-semibold text-danger"
             >
-              {state.error}
+              {view.error}
             </p>
           )}
         </div>
