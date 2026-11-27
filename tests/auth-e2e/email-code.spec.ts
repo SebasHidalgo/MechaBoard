@@ -285,3 +285,32 @@ test("the name step keeps what was typed before the scripts arrived", async ({
     { name: "Tarde Ñandú", role_form: "feminine" },
   ]);
 });
+
+// Mailpit shows the code email as the hosted project sends it: no raw %placeholder% left.
+test("the code email arrives filled, with where to write instead of replying", async ({
+  page,
+}) => {
+  const to = `correo+${Date.now()}@mechaboard.test`;
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(to);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page.getByLabel("Código")).toBeVisible();
+  const mailpit = process.env.MAILPIT_URL;
+  let html = "";
+  await expect
+    .poll(async () => {
+      const found = await fetch(
+        `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+      ).then((r) => r.json() as Promise<{ messages?: { ID: string }[] }>);
+      const id = found.messages?.[0]?.ID;
+      if (!id) return "";
+      html = await fetch(`${mailpit}/api/v1/message/${id}`)
+        .then((r) => r.json() as Promise<{ HTML: string }>)
+        .then((m) => m.HTML);
+      return html;
+    })
+    .not.toBe("");
+  expect(html).not.toMatch(/%[a-z-]+%/);
+  expect(html).toContain("MechaBoard");
+  expect(html).toContain("No responda a este correo.");
+});

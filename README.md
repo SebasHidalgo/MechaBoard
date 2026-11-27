@@ -30,6 +30,8 @@ Sign in at http://localhost:3000/entrar with any email address; the 6-digit code
 
 The Supabase CLI publishes the stack's ports on every network interface, and Docker Desktop has no per-project way to change that: on a shared Wi-Fi, other devices can reach the local database (password `postgres`) and Mailpit (sign-in codes). Use it on a trusted network, or block inbound connections to ports 55321–55324 in the Windows firewall (or set Docker Desktop's default bind address to 127.0.0.1). Only sample data lives there.
 
+The stack sends the sign-in code email filled like the hosted one (name, contact address and colours, from `supabase/auth/templates/code.html`); it reads the template when it starts, so after changing it run `pnpm local:stop`, then `pnpm local:start`.
+
 `pnpm local:stop` stops the stack and keeps its data.
 
 ## Testing on a phone

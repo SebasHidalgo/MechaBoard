@@ -20,23 +20,22 @@ describe("brand", () => {
 // cannot change. This file names it to keep it out, so it is the one file not read.
 const ROOT = join(__dirname, "../..");
 const SELF = "tests/unit/brand.test.ts";
-const ALLOWED = [
+const ALLOWED: { text: RegExp; in?: string }[] = [
   // The key on its hook: "Llave de Toño".
-  /\bLlave de\b/g,
-  /\btablero de llaves\b/gi,
-  /\bla llave del taller\b/gi,
-  // The old Vercel address, now a redirect to www.
-  /\bllave-three\.vercel\.app\b/g,
-  // The previews under the old Vercel project name.
-  /\bllave-\*-\S+?\.vercel\.app\b/g,
+  { text: /\bLlave de\b/g },
+  { text: /\btablero de llaves\b/gi },
+  { text: /\bla llave del taller\b/gi },
+  // Vercel's old address, now a redirect to www: one line of the deploy docs says so.
+  { text: /\bllave-three\.vercel\.app\b/g, in: "docs/deploy.md" },
 ];
 
-function oldName(text: string) {
+function oldName(text: string, file = "") {
+  const allowed = ALLOWED.filter((a) => !a.in || a.in === file);
   return text
     .split("\n")
     .map((line, i) => ({ line, n: i + 1 }))
     .filter(({ line }) =>
-      /llave/i.test(ALLOWED.reduce((l, t) => l.replace(t, ""), line)),
+      /llave/i.test(allowed.reduce((l, a) => l.replace(a.text, ""), line)),
     );
 }
 
@@ -79,8 +78,14 @@ describe("the old name", () => {
 
   it("is gone from every file in the repo", () => {
     const found = tracked().flatMap(({ f, text }) =>
-      oldName(text).map(({ n }) => `${f}:${n}`),
+      oldName(text, f).map(({ n }) => `${f}:${n}`),
     );
     expect(found).toEqual([]);
+  });
+
+  it("keeps the old Vercel address on one line of the deploy docs", () => {
+    const docs = readFileSync(join(ROOT, "docs/deploy.md"), "utf8");
+    const lines = docs.split("\n").filter((l) => l.includes("llave-three"));
+    expect(lines).toHaveLength(1);
   });
 });

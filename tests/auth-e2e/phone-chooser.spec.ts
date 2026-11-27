@@ -150,8 +150,8 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   // Behind a proxy (Vercel): the origin is compared with the forwarded host, not this server's.
   const proxied = await api.post("/auth/taller", {
     headers: {
-      Origin: "https://llave-three.vercel.app",
-      "X-Forwarded-Host": "llave-three.vercel.app",
+      Origin: "https://www.mechaboard.com",
+      "X-Forwarded-Host": "www.mechaboard.com",
       "X-Forwarded-Proto": "https",
     },
     form: { shopId: uno },

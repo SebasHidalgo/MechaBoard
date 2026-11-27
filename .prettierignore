@@ -8,3 +8,4 @@ test-results
 next-env.d.ts
 src/generated
 tools/blender/brake/explode.json
+supabase/.temp

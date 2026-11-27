@@ -288,15 +288,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // The same Spanish code template the hosted project uses (its %color% tokens stay unfilled here).
+      // The same Spanish code email the hosted project sends, filled by tools/auth/local-stack.mjs.
       "template": {
         "magic_link": {
           "subject": "{{ .Token }} es su código para entrar",
-          "content_path": "./supabase/auth/templates/code.html",
+          "content_path": "./supabase/.temp/code-email.html",
         },
         "confirmation": {
           "subject": "{{ .Token }} es su código para entrar",
-          "content_path": "./supabase/auth/templates/code.html",
+          "content_path": "./supabase/.temp/code-email.html",
         },
       },
 
