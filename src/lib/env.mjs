@@ -33,6 +33,7 @@ const localPg = pgUrl.refine((u) => {
 const platform = {
   CI: opt(z.string()),
   VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
+  VERCEL_BRANCH_URL: opt(z.string()),
 };
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
@@ -54,6 +55,7 @@ export const appSchema = z.object({
   RESEND_API_KEY: opt(prefixed("re_", "a Resend API key")),
   LEAD_NOTIFY_EMAIL: opt(z.email({ error: "must be an email address" })),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
+  APP_URL: opt(httpUrl),
   IP_HASH_SALT: opt(z.string().min(32, "must be at least 32 characters")),
   ENABLE_DEV_ROUTES: opt(flag),
   NEXT_PUBLIC_BRAKE_TEST: opt(flag),
@@ -79,6 +81,7 @@ export const scriptSchema = z.object({
   ),
   GOOGLE_OAUTH_CLIENT_SECRET: opt(z.string().min(10, "looks too short")),
   RESEND_SMTP_KEY: opt(prefixed("re_", "a Resend API key")),
+  APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
   BLENDER_BIN: opt(z.string()),
 });
 
@@ -111,7 +114,11 @@ export function appEnv(source = process.env) {
   return parseEnv(
     appSchema,
     "app",
-    source.VERCEL_ENV ? VERCEL_ONLY : [],
+    [
+      ...(source.VERCEL_ENV ? VERCEL_ONLY : []),
+      // Production links start at its own domain, never a guess.
+      ...(source.VERCEL_ENV === "production" ? ["APP_URL"] : []),
+    ],
     source,
     extra,
   );

@@ -33,7 +33,13 @@ describe("app environment", () => {
     expect(() => appEnv({ ...base, VERCEL_ENV: "preview" })).toThrow(
       /RESEND_API_KEY: missing\n {2}LEAD_NOTIFY_EMAIL: missing\n {2}IP_HASH_SALT: missing/,
     );
-    expect(appEnv({ ...vercel, VERCEL_ENV: "production" })).toBeDefined();
+    expect(
+      appEnv({
+        ...vercel,
+        VERCEL_ENV: "production",
+        APP_URL: "https://www.mechaboard.com",
+      }),
+    ).toBeDefined();
   });
 
   it("refuses the e2e hook on a production deploy, allows it elsewhere", () => {

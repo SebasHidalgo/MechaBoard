@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Anybody, Barlow } from "next/font/google";
+import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
 import "./globals.css";
 
@@ -23,7 +24,7 @@ const barlow = Barlow({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(brand.url),
+  metadataBase: new URL(appUrl()),
   title: brand.name,
   description: brand.tagline,
 };

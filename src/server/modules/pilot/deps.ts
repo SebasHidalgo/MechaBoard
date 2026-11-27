@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { withAdvisoryLock } from "@/server/db";
-import { emailSender, fakeBoundary } from "@/server/email/boundary";
+import { envelope, fakeBoundary } from "@/server/email/boundary";
 import type { PilotDeps, PilotRecord } from "./submit";
 
 export function hashIp(ip: string) {
@@ -76,7 +76,7 @@ function real(): PilotDeps {
       const to = process.env.LEAD_NOTIFY_EMAIL;
       if (!key || !to) throw new Error("Resend is not configured");
       const { error } = await new Resend(key).emails.send({
-        from: emailSender(),
+        ...envelope(),
         to,
         subject: `Nuevo taller piloto: ${r.taller}`,
         text: [

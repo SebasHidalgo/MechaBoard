@@ -1,10 +1,10 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, shopAction } from "@/server/actions/build";
-import { requestOrigin } from "@/server/auth/rules";
+import { appUrl } from "@/lib/app-url";
 import { SHOP_COOKIE } from "@/server/auth/session";
 import { sendInvitationEmail } from "@/server/email/invitation";
 import {
@@ -35,12 +35,6 @@ const SEND_FAILED =
   "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.";
 const RESEND_FAILED =
   "El correo no salió. Puede reintentar desde la lista de invitaciones.";
-
-const origin = async () => {
-  const o = requestOrigin(await headers());
-  if (!o) throw new Refusal(describeError(null));
-  return o.origin;
-};
 
 // What an invitation answers: the link (shown once) and the role it grants, the address an email
 // went to, or a warning that nothing was needed ("Toño ya es parte del taller.").
@@ -74,7 +68,7 @@ export const inviteAction = shopAction(
     revalidate: TEAM,
   },
   async (input, { ctx, person, active }): Promise<Invited> => {
-    const base = await origin();
+    const base = appUrl();
     if (input.mode === "link") {
       const { token } = await inviteMember(ctx, input.role);
       return { link: `${base}/invitacion/${token}`, linkRole: input.role };
@@ -109,7 +103,7 @@ export const inviteAction = shopAction(
 export const resendAction = shopAction(
   { schema: z.object({ invitationId: id }), revalidate: TEAM },
   async ({ invitationId }, { ctx, person, active }) => {
-    const base = await origin();
+    const base = appUrl();
     const fresh = await resendInvitation(ctx, invitationId);
     try {
       await deliverInvitationEmail(ctx, fresh.emailId, () =>

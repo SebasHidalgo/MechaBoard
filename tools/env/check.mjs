@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { appSchema, scriptSchema, testSchema } from "../../src/lib/env.mjs";
 
-const PLATFORM = new Set(["CI", "NODE_ENV", "VERCEL_ENV"]);
+const PLATFORM = new Set(["CI", "NODE_ENV", "VERCEL_ENV", "VERCEL_BRANCH_URL"]);
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const SKIP = new Set(["src/generated", "src/lib/env.mjs"]);
 const NAME = "[A-Z][A-Z0-9_]+";

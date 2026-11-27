@@ -38,6 +38,21 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 process.env.PILOT_FAKE = "1";
+// The invitation email as sent; the link comes from APP_URL, never from the request (llave.test).
+const mailed = vi.hoisted(() => [] as { to: string; link: string }[]);
+vi.mock("@/server/email/invitation", async (original) => {
+  const real = await original<typeof import("@/server/email/invitation")>();
+  return {
+    ...real,
+    sendInvitationEmail: async (
+      m: Parameters<typeof real.sendInvitationEmail>[0],
+    ) => {
+      mailed.push({ to: m.to, link: m.link });
+      return real.sendInvitationEmail(m);
+    },
+  };
+});
+process.env.APP_URL = "https://www.mechaboard.com";
 
 const { createShop } = await import("@/app/(app)/actions");
 const { updateShopAction } = await import("@/app/(app)/app/ajustes/actions");
@@ -268,6 +283,24 @@ describe("server actions, called directly", () => {
       fieldErrors: { phone: "Escriba los 8 dígitos del teléfono del taller." },
       values: sent,
     });
+  });
+
+  it("builds the invitation's link and its email from APP_URL, not the request's host", async () => {
+    const s = await shop();
+    const address = `enlace+${randomUUID()}@example.com`;
+    const byEmail = await team.inviteAction(
+      form({ shopId: s.id, mode: "email", role: "mechanic", email: address }),
+    );
+    expect(byEmail).toMatchObject({ ok: true });
+    expect(mailed.find((m) => m.to === address)?.link).toMatch(
+      /^https:\/\/www\.mechaboard\.com\/invitacion\/[\w-]+$/,
+    );
+    const byLink = await team.inviteAction(
+      form({ shopId: s.id, mode: "link", role: "mechanic" }),
+    );
+    expect(byLink.ok && byLink.data.link).toMatch(
+      /^https:\/\/www\.mechaboard\.com\/invitacion\/[\w-]+$/,
+    );
   });
 
   it("a refusal brings back what was sent too, without React's own fields", async () => {

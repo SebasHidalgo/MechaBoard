@@ -2,6 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { parseEnv, testSchema } from "./src/lib/env.mjs";
+import { APP_URL } from "./tests/support/app-url";
 import { stackEnv } from "./tools/auth/stack-env.mjs";
 
 parseEnv(testSchema, "tests");
@@ -77,6 +78,7 @@ export default defineConfig({
       NEXT_DIST_DIR: ".next-auth-e2e",
       PILOT_FAKE: "1",
       PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
+      APP_URL,
       NEXT_PUBLIC_SUPABASE_URL: stack.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
