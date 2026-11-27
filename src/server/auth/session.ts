@@ -7,6 +7,7 @@ import { membershipsOf, profileExists, profileOf } from "@/server/db/identity";
 import type { RoleForm } from "@/shared/roles";
 import {
   type MembershipSummary,
+  SHOP_COOKIE,
   chooseActiveShop,
   requestOrigin,
   safeNext,
@@ -17,7 +18,6 @@ import { supabaseServer } from "./supabase";
 // The active shop is remembered in this cookie, but always checked against the memberships.
 // Secure follows the request's real protocol: the dev server and the auth e2e run over plain http
 // on the PC and would otherwise drop the cookie. Phones only ever reach the app over https.
-export const SHOP_COOKIE = "mechaboard_shop";
 export const shopCookie = (headers: Headers) =>
   ({
     httpOnly: true,
@@ -44,13 +44,22 @@ export async function currentUser(): Promise<SessionUser | null> {
 
 // After any sign-in: the name step if there is no profile yet, then the next path, or the first
 // shop's creation when the person has none. An invitation link wins over that: it is their shop.
-export async function destinationAfterSignIn(user: SessionUser, next?: string) {
+export async function destinationAfterSignIn(
+  user: SessionUser,
+  next?: string,
+  remembered?: string,
+) {
   const target = safeNext(next);
-  if (!(await profileExists(user.id)))
-    return `/entrar/nombre?next=${encodeURIComponent(target)}`;
+  const carry = `?next=${encodeURIComponent(target)}`;
+  if (!(await profileExists(user.id))) return `/entrar/nombre${carry}`;
   if (target.startsWith("/invitacion/")) return target;
   const memberships = await membershipsOf(user.id);
-  return memberships.length ? target : "/crear-taller";
+  if (!memberships.length)
+    return target === "/app" ? "/crear-taller" : `/crear-taller${carry}`;
+  // Several shops and none chosen yet: the chooser first, then where the person was going.
+  if (!chooseActiveShop(memberships, remembered))
+    return `/elegir-taller${carry}`;
+  return target;
 }
 
 type ShopSession = {

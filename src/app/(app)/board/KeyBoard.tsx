@@ -17,6 +17,8 @@ export type Scene =
   | {
       step: "elegir";
       shops: { shopId: string; shopName: string; roleLabel: string }[];
+      // Where the person was going, once the shop is chosen.
+      next: string;
     };
 
 // Tailwind needs whole class names: the colour stripe each status leaves on a phone's tag.
@@ -129,7 +131,7 @@ function Board({ scene }: { scene: Scene }) {
   if (scene.step === "elegir")
     return (
       <Pegboard label="Sus talleres" scroll>
-        <ChooserKeys shops={scene.shops} />
+        <ChooserKeys shops={scene.shops} next={scene.next} />
       </Pegboard>
     );
 

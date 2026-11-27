@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import Privacidad from "@/app/(marketing)/privacidad/page";
 import { PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { SHOP_COOKIE } from "@/server/auth/session";
+import { SHOP_COOKIE } from "@/server/auth/rules";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
 describe("/privacidad", () => {

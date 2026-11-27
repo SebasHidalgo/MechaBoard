@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { SHOP_COOKIE } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
 import { recordSignIn } from "@/server/modules/people/profile";
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
   const path = await destinationAfterSignIn(
     user,
     url.searchParams.get("next") ?? undefined,
+    request.cookies.get(SHOP_COOKIE)?.value,
   );
   // A path from destinationAfterSignIn is always same-origin.
   return to(path);

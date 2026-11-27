@@ -3,6 +3,9 @@ import type { Role } from "@/shared/permissions";
 
 // Pure rules for sign-in: unit-tested, no I/O.
 
+// The active shop, remembered per browser (src/app/auth/taller sets it).
+export const SHOP_COOKIE = "mechaboard_shop";
+
 const FALLBACK = "/app";
 // Never back into the sign-in flow itself.
 const LOOPS = /^\/(entrar|auth)(\/|\?|#|$)/;

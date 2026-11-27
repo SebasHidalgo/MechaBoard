@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
 import { logStep, logUnexpected } from "@/server/log";
-import { SHOP_COOKIE, shopCookie } from "@/server/auth/session";
+import { SHOP_COOKIE } from "@/server/auth/rules";
+import { shopCookie } from "@/server/auth/session";
 import {
   InvitationError,
   acceptInvitation,

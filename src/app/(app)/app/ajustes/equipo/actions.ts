@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { appUrl } from "@/lib/app-url";
-import { SHOP_COOKIE } from "@/server/auth/session";
+import { SHOP_COOKIE } from "@/server/auth/rules";
 import { sendInvitationEmail } from "@/server/email/invitation";
 import { logFailure } from "@/server/log";
 import {

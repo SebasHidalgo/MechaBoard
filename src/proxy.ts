@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { safeNext } from "@/server/auth/rules";
+import { SHOP_COOKIE, safeNext } from "@/server/auth/rules";
 import { logStep } from "@/server/log";
 
 // Pages that need a signed-in person; the rest of the auth paths only refresh the session.
@@ -57,19 +57,16 @@ export async function proxy(request: NextRequest) {
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return redirect;
   };
-  if (
-    data?.claims &&
-    request.method === "GET" &&
-    (path === "/entrar" || path === "/entrar/codigo")
-  ) {
-    const next = new URL(
-      safeNext(request.nextUrl.searchParams.get("next")),
-      request.nextUrl,
-    );
-    return send(next.pathname, next.search);
+  // Signed in, on a sign-in page or on an /app page with no shop chosen: /auth/destino decides
+  // with the database (the name step, a first shop, the chooser) and goes on to next.
+  const onward = (next: string) =>
+    send("/auth/destino", new URLSearchParams({ next }).toString());
+  if (data?.claims && request.method === "GET") {
+    if (path === "/entrar" || path === "/entrar/codigo")
+      return onward(safeNext(request.nextUrl.searchParams.get("next")));
+    if (/^\/app(\/|$)/.test(path) && !request.cookies.has(SHOP_COOKIE))
+      return onward(`${path}${request.nextUrl.search}`);
   }
-  // The code page without its cookie is the email step. Here, not in the page: the page streams,
-  // so its own redirect needs the scripts, and a slow phone has none yet.
   if (
     path === "/entrar/codigo" &&
     request.method === "GET" &&

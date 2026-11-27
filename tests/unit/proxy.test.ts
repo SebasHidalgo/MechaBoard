@@ -41,30 +41,51 @@ describe("the proxy", () => {
     });
   });
 
+  // What needs the database (a profile, the shops) is decided by /auth/destino.
   it.each(["/entrar", "/entrar/codigo"])(
-    "signed in on %s: to /app",
+    "signed in on %s: on to where the person belongs",
     async (path) => {
       session.signedIn = true;
       expect(where(await visit(path))).toEqual({
         status: 307,
-        location: "/app",
+        location: "/auth/destino?next=%2Fapp",
       });
     },
   );
 
-  it("signed in on /entrar with next: to next", async () => {
+  it("signed in on /entrar with next: on, carrying next", async () => {
     session.signedIn = true;
     expect(
       where(await visit("/entrar?next=%2Fapp%2Fajustes%2Fequipo")),
-    ).toEqual({ status: 307, location: "/app/ajustes/equipo" });
+    ).toEqual({
+      status: 307,
+      location: "/auth/destino?next=%2Fapp%2Fajustes%2Fequipo",
+    });
   });
 
-  it("signed in with a next that leaves the site: to /app", async () => {
+  it("signed in with a next that leaves the site: /app instead", async () => {
     session.signedIn = true;
     expect(where(await visit("/entrar?next=%2F%2Fevil.com"))).toEqual({
       status: 307,
-      location: "/app",
+      location: "/auth/destino?next=%2Fapp",
     });
+  });
+
+  it("signed in on an /app page with no shop chosen: on, carrying the page", async () => {
+    session.signedIn = true;
+    expect(where(await visit("/app/perfil?x=1"))).toEqual({
+      status: 307,
+      location: "/auth/destino?next=%2Fapp%2Fperfil%3Fx%3D1",
+    });
+  });
+
+  it("signed in on an /app page with a shop chosen: the page itself", async () => {
+    session.signedIn = true;
+    expect(
+      (await visit("/app/perfil", "GET", "mechaboard_shop=abc")).headers.get(
+        "location",
+      ),
+    ).toBeNull();
   });
 
   it("a form posted to /entrar is the action's, not the proxy's", async () => {

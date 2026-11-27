@@ -18,9 +18,12 @@ import {
 export function CreateShop({
   eyebrow,
   footer,
+  next,
 }: {
   eyebrow: string;
   footer: React.ReactNode;
+  // Where the person was going before they had a shop.
+  next: string;
 }) {
   const [state, action, pending] = useActionState(createShop, null);
   const answer = useAnswerKey(state);
@@ -63,6 +66,7 @@ export function CreateShop({
       lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
     >
       <form action={action} className="grid gap-5" noValidate>
+        <input type="hidden" name="next" value={next} />
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
           <ShopFields

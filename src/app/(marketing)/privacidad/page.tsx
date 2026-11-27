@@ -4,7 +4,7 @@ import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { SHOP_COOKIE } from "@/server/auth/session";
+import { SHOP_COOKIE } from "@/server/auth/rules";
 
 export const metadata: Metadata = {
   title: `Aviso de privacidad · ${brand.name}`,
