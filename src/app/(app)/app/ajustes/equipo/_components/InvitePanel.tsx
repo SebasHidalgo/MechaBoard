@@ -1,0 +1,196 @@
+"use client";
+
+import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/field";
+import { brand } from "@/lib/brand";
+import { cn } from "@/lib/utils";
+import type { Role } from "@/shared/permissions";
+import { inviteAction } from "../actions";
+import { Chevron } from "./Chevron";
+import { selectClass, type Option } from "./styles";
+
+// Inviting by email or by a link shown once; the form posts the action itself.
+export function InvitePanel({
+  options,
+  shopName,
+  shopId,
+}: {
+  options: Option[];
+  shopName: string;
+  shopId: string;
+}) {
+  const [state, submit, pending] = useActionState(inviteAction, null);
+  const answer = state?.ok ? state.data : undefined;
+  const [copied, setCopied] = useState(false);
+  const linkField = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<"email" | "link">("email");
+  // Controlled: React resets uncontrolled fields after the action, and the choice must stay.
+  const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
+  const link = answer?.link;
+  const issued = options.find((o) => o.value === answer?.linkRole)?.label ?? "";
+  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
+  useEffect(() => {
+    if (!state) return;
+    if (!state.ok) return void toast.error(state.error);
+    if (state.data.link) toast.success("Enlace de invitación creado.");
+    if (state.data.sent)
+      toast.success(`Invitación enviada a ${state.data.sent}.`);
+    if (state.data.warning) toast.warning(state.data.warning);
+  }, [state]);
+  const modes = [
+    { value: "email", label: "Por correo", Icon: Mail },
+    { value: "link", label: "Por enlace", Icon: Link2 },
+  ] as const;
+  return (
+    <div className="grid gap-3">
+      <div
+        role="radiogroup"
+        aria-label="Cómo invitar"
+        className="grid grid-cols-2 gap-2"
+      >
+        {modes.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === m.value}
+            onClick={() => setMode(m.value)}
+            className={cn(
+              "flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong px-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+              mode === m.value
+                ? "bg-accent text-accent-ink"
+                : "bg-surface-raised",
+            )}
+          >
+            <m.Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <form
+        action={submit}
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={() => setCopied(false)}
+      >
+        <input type="hidden" name="shopId" value={shopId} />
+        <input type="hidden" name="mode" value={mode} />
+        {mode === "email" && (
+          <label className="grid w-full gap-1.5 text-app-label font-semibold">
+            Correo de la persona
+            <input
+              type="email"
+              name="email"
+              required
+              autoComplete="off"
+              inputMode="email"
+              disabled={pending}
+              placeholder="nombre@gmail.com"
+              className={cn(fieldClass, "min-h-tap font-normal")}
+            />
+          </label>
+        )}
+        <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">
+          Rol de la persona invitada
+          <span className="relative block">
+            <select
+              name="role"
+              value={role}
+              disabled={pending}
+              className={cn(selectClass, "font-normal")}
+              onChange={(e) => setRole(e.target.value as Role)}
+            >
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <Chevron />
+          </span>
+        </label>
+        <Button
+          type="submit"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          className="min-h-tap"
+        >
+          {mode === "email" ? (
+            <Mail aria-hidden="true" strokeWidth={2.5} />
+          ) : (
+            <Link2 aria-hidden="true" strokeWidth={2.5} />
+          )}
+          {mode === "email"
+            ? pending
+              ? "Enviando…"
+              : "Enviar invitación"
+            : pending
+              ? "Creando…"
+              : "Crear enlace"}
+        </Button>
+      </form>
+      {link && mode === "link" && (
+        <div
+          role="status"
+          className="grid gap-3 rounded-control border-3 border-border-strong bg-accent p-3"
+        >
+          <p className="text-app-label font-semibold">
+            Enlace listo para {issued}. Se muestra una sola vez, sirve para una
+            persona y vence en 7 días.
+          </p>
+          <input
+            ref={linkField}
+            readOnly
+            aria-label="Enlace de invitación"
+            value={link}
+            onFocus={(e) => e.currentTarget.select()}
+            className={cn(fieldClass, "min-h-tap text-app-label")}
+          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button asChild variant="ink">
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle aria-hidden="true" strokeWidth={2.5} />
+                Enviar por WhatsApp
+              </a>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                // Plain-http pages (the local e2e) have no clipboard API: the selection fallback.
+                const ok = await navigator.clipboard?.writeText(link).then(
+                  () => true,
+                  () => false,
+                );
+                if (!ok) {
+                  linkField.current?.select();
+                  if (!document.execCommand("copy")) {
+                    toast.error(
+                      "No pudimos copiar. Seleccione el enlace y cópielo.",
+                    );
+                    return;
+                  }
+                }
+                setCopied(true);
+                toast.success("Enlace copiado.");
+              }}
+            >
+              {copied ? (
+                <Check aria-hidden="true" strokeWidth={2.5} />
+              ) : (
+                <Copy aria-hidden="true" strokeWidth={2.5} />
+              )}
+              {copied ? "Enlace copiado" : "Copiar enlace"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

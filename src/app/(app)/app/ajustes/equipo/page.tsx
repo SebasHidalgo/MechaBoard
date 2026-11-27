@@ -8,7 +8,9 @@ import { ROLES, can } from "@/shared/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
 import { BackToSettings } from "../BackToSettings";
 import { HistoryList } from "./history";
-import { InvitationRow, InvitePanel, MemberRow } from "./Team";
+import { InvitationRow } from "./_components/InvitationRow";
+import { InvitePanel } from "./_components/InvitePanel";
+import { MemberRow } from "./_components/MemberRow";
 
 export const metadata: Metadata = {
   title: "Equipo",

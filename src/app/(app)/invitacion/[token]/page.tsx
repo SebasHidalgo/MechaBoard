@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActionForm } from "@/components/ui/action-form";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
@@ -98,7 +99,7 @@ export default async function Page({
                 No pudimos aceptar la invitación. Intente de nuevo.
               </p>
             )}
-            <form action={acceptAction} className="mt-6 grid gap-3">
+            <ActionForm action={acceptAction} className="mt-6 grid gap-3">
               <input type="hidden" name="token" value={token} />
               <Button type="submit" size="lg" className="w-full">
                 Aceptar
@@ -106,7 +107,7 @@ export default async function Page({
               <Button asChild variant="ghost" size="sm">
                 <Link href="/app">Ahora no</Link>
               </Button>
-            </form>
+            </ActionForm>
           </>
         ) : (
           <>

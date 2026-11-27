@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, LogOut, Plus, UserRound } from "lucide-react";
+import { ActionForm } from "@/components/ui/action-form";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 import { brand } from "@/lib/brand";
@@ -173,7 +174,7 @@ function PersonMenu({
                 Crear otro taller
               </Link>
             )}
-            <form action={signOut}>
+            <ActionForm action={signOut}>
               <button type="submit" className={row}>
                 <LogOut
                   aria-hidden="true"
@@ -182,7 +183,7 @@ function PersonMenu({
                 />
                 Salir
               </button>
-            </form>
+            </ActionForm>
           </div>
         </Popover.Content>
       </Popover.Portal>

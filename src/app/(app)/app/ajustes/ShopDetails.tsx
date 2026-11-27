@@ -39,6 +39,17 @@ export function ShopDetails({
   if (draft.for !== state) setDraft({ for: state, ...defaults });
   if (fixed.for !== state) setFixed({ for: state, k: [] });
   const seen = useRef(state);
+  // What was typed before the scripts ran never reached `edit`: read the fields once, on mount.
+  const read = useRef(false);
+  const readFields = (form: HTMLFormElement | null) => {
+    if (!form || read.current) return;
+    read.current = true;
+    const now = new FormData(form);
+    for (const k of Object.keys(initial) as ShopField[]) {
+      const v = String(now.get(k) ?? "");
+      if (v !== draft[k]) edit(k, v);
+    }
+  };
   // One toast per answer; a field that did not pass says so next to it instead.
   useEffect(() => {
     if (seen.current === state || !state) return;
@@ -59,7 +70,7 @@ export function ShopDetails({
   );
 
   return (
-    <form action={action} noValidate className="grid gap-5">
+    <form ref={readFields} action={action} noValidate className="grid gap-5">
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields

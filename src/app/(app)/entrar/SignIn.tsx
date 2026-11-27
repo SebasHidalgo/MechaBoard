@@ -3,6 +3,7 @@
 import { ArrowLeft, RotateCw } from "lucide-react";
 import Image from "next/image";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -178,7 +179,7 @@ export function SignIn({
         <span className="h-0.5 flex-1 bg-border-subtle" />o
         <span className="h-0.5 flex-1 bg-border-subtle" />
       </div>
-      <form action={continueWithGoogle}>
+      <ActionForm action={continueWithGoogle}>
         <input type="hidden" name="next" value={next} />
         {/* Google's sign-in branding: white button, the standard G, unaltered. */}
         <Button
@@ -204,7 +205,7 @@ export function SignIn({
             No pudimos entrar con Google. Intente de nuevo o use su correo.
           </p>
         )}
-      </form>
+      </ActionForm>
     </AuthFrame>
   );
 }

@@ -8,7 +8,8 @@ import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
 import { ROLES, can } from "@/shared/permissions";
 import { listTeam } from "@/server/modules/shops/members";
-import { HandOver, LeaveShop } from "./equipo/Team";
+import { HandOver } from "./equipo/_components/HandOver";
+import { LeaveShop } from "./equipo/_components/LeaveShop";
 import { ShopDetails } from "./ShopDetails";
 
 export const metadata: Metadata = {
