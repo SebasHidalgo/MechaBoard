@@ -10,9 +10,9 @@ import { parseEnv, testSchema } from "../../src/lib/env.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
-  TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:54329/postgres",
+  TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
   TEST_DATABASE_URL:
-    "postgresql://postgres_supabase:postgres@127.0.0.1:54329/mechaboard_test",
+    "postgresql://postgres_supabase:postgres@127.0.0.1:41339/mechaboard_test",
   ...process.env,
 });
 const ADMIN_URL = env.TEST_ADMIN_URL;
@@ -55,12 +55,12 @@ if (!process.argv.includes("--no-docker")) {
     : [];
   const loopbackOnly =
     bindings.length > 0 &&
-    bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "54329");
+    bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "41339");
   // Another container on the port (one under an older name, say) stops the run, named.
   const holders = out("docker", [
     "ps",
     "--filter",
-    "publish=54329",
+    "publish=41339",
     "--format",
     "{{.Names}}",
   ])
@@ -68,7 +68,7 @@ if (!process.argv.includes("--no-docker")) {
     .filter((n) => n && n !== CONTAINER);
   if (holders.length)
     throw new Error(
-      `Port 54329 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
+      `Port 41339 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
     );
   if (state && !loopbackOnly) sh("docker", ["rm", "-f", CONTAINER]);
   if (!state || !loopbackOnly)
@@ -78,7 +78,7 @@ if (!process.argv.includes("--no-docker")) {
       "--name",
       CONTAINER,
       "-p",
-      "127.0.0.1:54329:5432",
+      "127.0.0.1:41339:5432",
       "-e",
       "POSTGRES_PASSWORD=postgres",
       "postgres:17-alpine",
