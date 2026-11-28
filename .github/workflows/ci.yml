@@ -1,13 +1,16 @@
 name: CI
 
+# Once per change: a pull request's runs, then main's after a merge. The minutes are counted
+# (docs/deploy.md, "CI and its budget").
 on:
-  push:
   pull_request:
+  push:
     branches: [main]
   workflow_dispatch:
 
+# A newer push to a pull request cancels the run it replaces.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -19,11 +22,17 @@ env:
   DATABASE_URL: postgresql://placeholder@127.0.0.1:1/placeholder
 
 jobs:
+  # Always runs, docs included (the unit tests and env:check read them). It also says whether the
+  # change can affect the jobs below; a job skipped for docs still reports, as passed.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        run: node tools/ci/changed.mjs "${{ github.event.pull_request.base.sha || github.event.before }}" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -36,15 +45,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm knip
       - run: pnpm test
-      - uses: actions/cache@v6
-        with:
-          path: .next/cache
-          key: next-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**') }}
-          restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
-      - run: pnpm build
 
   # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
   db:
+    needs: checks
+    if: needs.checks.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -74,10 +79,12 @@ jobs:
       - run: pnpm exec vitest run --config vitest.db.config.mts
 
   e2e:
+    needs: checks
+    if: needs.checks.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Pushes run the fast set; PRs to main and manual runs add WebKit, the overlap matrix and visuals.
+      # Pull requests and manual runs: WebKit, the overlap matrix and visuals too; main's pushes, the fast set.
       E2E_FULL: ${{ github.event_name != 'push' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
@@ -89,16 +96,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: pw
         run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Browsers by Playwright's exact version; the system packages they need are installed every run.
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ steps.pw.outputs.version }}-${{ env.E2E_FULL && 'full' || 'fast' }}
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ env.E2E_FULL && 'full' || 'fast' }}
       - run: pnpm exec playwright install --with-deps chromium ${{ env.E2E_FULL && 'webkit' || '' }}
+      # Next's build cache: by dependencies and sources, falling back to the same dependencies only.
       - uses: actions/cache@v6
         with:
           path: .next/cache
-          key: next-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**') }}
-          restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json', 'postcss.config.*') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
       - run: pnpm e2e
       - uses: actions/upload-artifact@v7
@@ -111,6 +120,8 @@ jobs:
   # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
   # on 127.0.0.1 only: mobile Chromium as another device (mechaboard.lan; localhost unreachable) and mobile WebKit.
   auth-e2e:
+    needs: checks
+    if: needs.checks.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -126,8 +137,14 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ steps.pw.outputs.version }}-full
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-full
       - run: pnpm exec playwright install --with-deps chromium webkit
+      # The build Playwright's server makes, in its own folder (.next-auth-e2e), keeps its cache too.
+      - uses: actions/cache@v6
+        with:
+          path: .next-auth-e2e/cache
+          key: next-auth-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json', 'postcss.config.*') }}
+          restore-keys: next-auth-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
       - run: node tools/auth/local-stack.mjs
       - run: pnpm exec playwright test -c playwright.auth.config.ts
