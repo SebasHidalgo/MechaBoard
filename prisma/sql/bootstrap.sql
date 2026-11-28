@@ -83,9 +83,8 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_user;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM app_user;
 GRANT SELECT ON public.shops TO app_user;
 GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
--- Names and how a role reads; never phone. email until the follow-up migration (docs/deploy.md §5):
--- main's invitation check still reads it here.
-GRANT SELECT (id, name, role_form, email) ON public.profiles TO app_user;
+-- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
+GRANT SELECT (id, name, role_form) ON public.profiles TO app_user;
 GRANT SELECT, DELETE ON public.memberships TO app_user;
 GRANT UPDATE (role, updated_at) ON public.memberships TO app_user;
 

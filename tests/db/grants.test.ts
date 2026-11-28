@@ -54,6 +54,10 @@ describe("what app_user no longer holds", () => {
       `SELECT phone FROM profiles WHERE id = '${mechanicA}'`,
     ],
     [
+      "read a colleague's email",
+      `SELECT email FROM profiles WHERE id = '${mechanicA}'`,
+    ],
+    [
       "change a shop's dates",
       `UPDATE shops SET created_at = created_at WHERE id = '${A}'`,
     ],
