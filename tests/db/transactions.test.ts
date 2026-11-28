@@ -1,24 +1,30 @@
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 
-// withShop's transaction: its isolation level pinned, whatever the connection's default, and a lock
-// or a statement that would hang the request fails fast with the app's own error instead.
+// withShop's transaction, and identityTransaction's: the isolation level pinned, whatever the
+// connection's default, and a lock or a statement that would hang the request fails fast with the
+// app's own error instead.
 
 const [A] = seed.shops.map((s) => s.id);
 const [ownerA] = seed.profiles.map((p) => p.id);
 const mechanicMembership = seed.memberships[1].id;
 const ctxA = { profileId: ownerA, shopId: A, role: "owner" } as const;
 
-// This file's app connections default to SERIALIZABLE: only withShop's own setting gives READ COMMITTED.
+// This file's app connections default to REPEATABLE READ: only each transaction's own setting gives
+// READ COMMITTED. (REPEATABLE READ, not SERIALIZABLE: it breaks the rules silently, docs/tenancy.md.)
 const url = new URL(process.env.DATABASE_URL!);
 url.searchParams.set(
   "options",
-  "-c default_transaction_isolation=serializable",
+  // A space in a startup option is escaped with a backslash.
+  "-c default_transaction_isolation=repeatable\\ read",
 );
 process.env.DATABASE_URL = url.toString();
-const { BusyError, withShop } = await import("@/server/db");
+const { BusyError, ShopLimitError, withShop } = await import("@/server/db");
 const { changeRole } = await import("@/server/modules/shops/members");
+const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { ensureProfile } = await import("@/server/modules/people/profile");
 
 const owner = new pg.Pool({
   connectionString: process.env.DIRECT_URL,
@@ -36,7 +42,9 @@ const setting = (name: string) =>
 describe("withShop's transaction", () => {
   beforeAll(async () => {
     // The connection's default is what this file set, so the next check means something.
-    expect(await setting("default_transaction_isolation")).toBe("serializable");
+    expect(await setting("default_transaction_isolation")).toBe(
+      "repeatable read",
+    );
   });
 
   it("runs at READ COMMITTED, whatever the connection's default", async () => {
@@ -77,5 +85,65 @@ describe("withShop's transaction", () => {
       withShop(ctxA, (db) => db.$queryRaw`SELECT pg_sleep(8)`),
     ).rejects.toBeInstanceOf(BusyError);
     expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  it("Prisma's own limit on the transaction, past the waits, is the app's error too", async () => {
+    await expect(
+      withShop(ctxA, async (db) => {
+        await new Promise((r) => setTimeout(r, 5_500));
+        return db.$queryRaw`SELECT 1`;
+      }),
+    ).rejects.toBeInstanceOf(BusyError);
+  }, 15_000);
+});
+
+// Acceptance and a new shop run outside a shop context, on identityTransaction, with the same rules.
+describe("identityTransaction", () => {
+  const shops: string[] = [];
+  afterAll(async () => {
+    await owner.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
+  });
+
+  // Both requests wait on the person's profile row, then count their owned shops.
+  it("two new shops at once for a person with one left: one is refused", async () => {
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ dos a la vez");
+    const shop = (n: number) =>
+      createShopWithOwner(person, {
+        name: `Taller Ñ Doble ${n}`,
+        canton: "103",
+        phone: "2222-7777",
+      }).then((s) => (shops.push(s.id), "created"));
+    for (const n of [1, 2]) await shop(n);
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [
+      person,
+    ]);
+    const both = [shop(3), shop(4)].map((p) =>
+      p.catch((e: unknown) => (e instanceof ShopLimitError ? "limit" : e)),
+    );
+    // Both are waiting on the profile row, each with its transaction begun.
+    for (let i = 0; ; i++) {
+      const waiting = await owner.query(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FROM profiles%FOR UPDATE%' AND pid <> pg_backend_pid()",
+      );
+      if (waiting.rows[0].n >= 2) break;
+      if (i > 100) throw new Error("the two creations never waited");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await holder.query("ROLLBACK");
+    holder.release();
+    expect((await Promise.all(both)).sort()).toEqual(["created", "limit"]);
+    const owned = await owner.query(
+      "SELECT count(*)::int AS n FROM memberships WHERE profile_id = $1 AND role = 'owner'",
+      [person],
+    );
+    expect(owned.rows[0].n).toBe(3);
+    await owner.query(
+      "DELETE FROM shops WHERE id IN (SELECT shop_id FROM memberships WHERE profile_id = $1)",
+      [person],
+    );
+    await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
   });
 });

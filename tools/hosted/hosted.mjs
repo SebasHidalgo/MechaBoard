@@ -1,7 +1,7 @@
 // The only reader of the hosted file, for two commands, once a person at a terminal types the project ref (docs/deploy.md §5).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseEnv as parseDotenv } from "node:util";
 import { envFile, isLocalUrl, projectRef } from "../../src/lib/env.mjs";
@@ -10,8 +10,9 @@ import { command } from "../pnpm.mjs";
 export const HOSTED_FILE = ".env.hosted";
 
 /**
- * The hosted file: .env.hosted at the repo's root, or the file HOSTED_ENV_FILE in .env.local names,
- * which must be outside the repo (another file inside it could be committed).
+ * The hosted file: .env.hosted at the repo's root, or the one HOSTED_ENV_FILE in .env.local names,
+ * outside the repo (one inside could be committed). Always named .env.hosted: the guards (Claude
+ * Code's deny rules, its hook) know it by that name.
  * @param {Record<string, string | undefined>} [env] .env.local
  */
 export function hostedFile(env = envFile(".env.local"), root = process.cwd()) {
@@ -19,10 +20,15 @@ export function hostedFile(env = envFile(".env.local"), root = process.cwd()) {
   const named = env.HOSTED_ENV_FILE?.trim();
   if (!named) return own;
   const path = resolve(root, named);
-  const inside = relative(root, path);
-  if (path !== own && !inside.startsWith("..") && !isAbsolute(inside))
+  const up = relative(root, path);
+  const outside = up === ".." || up.startsWith(`..${sep}`) || isAbsolute(up);
+  if (path !== own && !outside)
     throw new Error(
       `HOSTED_ENV_FILE in .env.local names ${named}, inside the repo. Name a file outside the repo, or delete that line to use ${HOSTED_FILE} (docs/environment.md, "The hosted project").`,
+    );
+  if (basename(path) !== HOSTED_FILE)
+    throw new Error(
+      `HOSTED_ENV_FILE in .env.local names ${named}: the file must be named ${HOSTED_FILE} wherever it lives, so every guard still knows it.`,
     );
   return path;
 }

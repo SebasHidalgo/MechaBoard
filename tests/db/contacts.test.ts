@@ -125,14 +125,27 @@ describe.each(ROLES)("as %s, in the database", (role) => {
 });
 
 describe.each(ROLES)("as %s, from the server", (role) => {
-  it("gets no colleague's phone or email from any read it may make", async () => {
+  // Every server answer that names people: the team, the history, the shop's card, an invitation.
+  it("gets no colleague's phone or email from the team, the history, the shop's details or an invitation", async () => {
     const me = team[role];
-    const reads = await Promise.all(
-      [listTeam, listMembershipEvents, shopDetails].map((read) =>
-        read(me.ctx).catch((e: Error) => e.name),
-      ),
+    const answers = await Promise.all(
+      [
+        listTeam,
+        listMembershipEvents,
+        shopDetails,
+        (ctx: ShopContext) => inviteMember(ctx, "mechanic"),
+        (ctx: ShopContext) =>
+          inviteMember(ctx, "mechanic", `nadie-${randomUUID()}@example.com`),
+      ].map((read) => read(me.ctx).catch((e: Error) => e.name)),
     );
-    const text = JSON.stringify(reads);
+    const text = JSON.stringify(answers);
+    // Owners and admins invite; the rest are refused before anything is read.
+    const invites = answers.slice(3).map((a) => typeof a === "string");
+    expect(invites).toEqual(
+      role === "reception" || role === "mechanic"
+        ? [true, true]
+        : [false, false],
+    );
     for (const r of ROLES.filter((r) => r !== role)) {
       expect(text).not.toContain(team[r].phone);
       expect(text).not.toContain(team[r].email);
