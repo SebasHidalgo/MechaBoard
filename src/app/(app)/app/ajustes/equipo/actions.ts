@@ -46,11 +46,12 @@ function emailFailed(e: unknown, message: string) {
   return new Refusal(message, { changed: true, reason: "email_failed" });
 }
 
-// What an invitation answers: the link (shown once) and the role it grants, the address an email
-// went to, or a warning that nothing was needed ("Toño ya es parte del taller.").
+// What an invitation answers: the role it was for (the form keeps it for the next one), the link
+// (shown once), the address an email went to, or a warning that nothing was needed ("Toño ya es
+// parte del taller.").
 type Invited = {
+  role: Role;
   link?: string;
-  linkRole?: Role;
   sent?: string;
   warning?: string;
 };
@@ -81,14 +82,14 @@ export const inviteAction = shopAction(
     const base = appUrl();
     if (input.mode === "link") {
       const { token } = await inviteMember(ctx, input.role);
-      return { link: `${base}/invitacion/${token}`, linkRole: input.role };
+      return { role: input.role, link: `${base}/invitacion/${token}` };
     }
     let created: Awaited<ReturnType<typeof inviteMember>>;
     try {
       created = await inviteMember(ctx, input.role, input.email);
     } catch (e) {
       if (e instanceof InviteEmailError && e.reason === "already_member")
-        return { warning: describeError(e) };
+        return { role: input.role, warning: describeError(e) };
       throw e;
     }
     try {
@@ -105,7 +106,7 @@ export const inviteAction = shopAction(
     } catch (e) {
       throw emailFailed(e, SEND_FAILED);
     }
-    return { sent: input.email };
+    return { role: input.role, sent: input.email };
   },
 );
 

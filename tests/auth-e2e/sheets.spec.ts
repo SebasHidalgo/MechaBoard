@@ -105,6 +105,11 @@ for (const viewport of [
       .getByLabel("Rol de la persona invitada")
       .selectOption("mechanic");
     await owner.getByRole("button", { name: "Enviar invitación" }).click();
+    // Its answer first: at 375×667 the toast lands over "Enviar invitación", and a click racing
+    // its entrance reached the toast instead of the button.
+    await expect(
+      owner.getByText(`Invitación enviada a h+${stamp}@mechaboard.test.`),
+    ).toBeVisible();
     const pending = owner.getByRole("region", {
       name: "Invitaciones pendientes",
     });

@@ -25,6 +25,8 @@ export function acquireLenis() {
   users++;
   if (!lenis && wheelOnly()) {
     lenis = new Lenis({
+      // <html> is h-full and never grows; <body> does, so Lenis sees late content and keeps its limit.
+      content: document.body,
       duration: 1.1,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,

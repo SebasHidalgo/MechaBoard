@@ -89,6 +89,34 @@ test("a link clicked at its destination never pulls a later scroll back", async 
   await stays(900);
 });
 
+// Content that arrives after the scripts start (a streamed section on a slow server, a late image)
+// makes the page taller; the smooth scroll must still reach every target, never its first height.
+test("a page that grows after it loads still lands its links", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => {
+    const later = document.createElement("div");
+    later.style.height = "4000px";
+    document.getElementById("demo")!.before(later);
+  });
+  // Past any debounce on the page's measurements.
+  await page.waitForTimeout(600);
+  await page.locator('a[href="#demo"]').first().click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          Math.round(
+            document.getElementById("demo")!.getBoundingClientRect().top,
+          ),
+        ),
+      { timeout: 4000 },
+    )
+    .toBeLessThanOrEqual(4);
+});
+
 // Resolves once scrollY has not changed for 200 ms (or after 3 s).
 const scrollStopped = (page: Page) =>
   page.evaluate(

@@ -64,7 +64,7 @@ docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-s
 | `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                                                                        |
 | `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                    |
 | `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                         |
-| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                                                                                      |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`); a container whose database does not answer is recreated                             |
 | `pnpm test <file>`            | One unit test file, e.g. `pnpm test tests/unit/money.test.ts`                                                                                             |
 | `pnpm db:test:file <file>`    | One database test file, on the database the last `pnpm db:test` set up (its container keeps running)                                                      |
 | `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                       |
