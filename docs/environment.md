@@ -31,9 +31,16 @@ Without a terminal it says so; under Git Bash, whose window (mintty) gives a pro
 1. Create a folder outside the repo, for example `C:/Users/<you>/secrets/`.
 2. Move `.env.hosted` into it, keeping its name: every guard knows the file by that name (the hook below blocks any command naming it, wherever it is).
 3. In `.env.local`, add `HOSTED_ENV_FILE=C:/Users/<you>/secrets/.env.hosted`: the full path, with forward slashes and no quotes.
-4. Run `pnpm auth:sync` (a dry run): its prompt names the file it read, `(from …)`. Answer anything but the ref to stop there.
+4. In `.claude/settings.json`, add these two lines to `permissions.deny`, next to the ones that name `.env.hosted`: Claude Code's deny rules are written relative to the repo, and only these two match the file anywhere on the disk.
 
-`HOSTED_ENV_FILE` is read from `.env.local` only, by these two commands. A path inside the repo other than `.env.hosted` at its root is refused, since such a file could be committed, and so is a file with another name. To go back, move the file to the repo's root and delete the line. Outside the repo, Claude Code's deny rules (written relative to the repo) no longer match the file; what keeps it out there is the hook and Claude Code asking before it reads anything outside its working folder. Absolute deny rules (`Read(//**/.env.hosted)`, `Edit(//**/.env.hosted)`) in `.claude/settings.json` would cover it too.
+   ```json
+   "Read(//**/.env.hosted)",
+   "Edit(//**/.env.hosted)",
+   ```
+
+5. Run `pnpm auth:sync` (a dry run): its prompt names the file it read, `(from …)`. Answer anything but the ref to stop there.
+
+`HOSTED_ENV_FILE` is read from `.env.local` only, by these two commands. A path inside the repo other than `.env.hosted` at its root is refused, since such a file could be committed, and so is a file with another name. To go back, move the file to the repo's root and delete the line (the two deny lines may stay).
 
 Claude Code is kept out by `.claude/settings.json`: deny rules for both commands and for reading or editing `.env.hosted`, and a hook that blocks a shell command naming them in the usual spellings (`tools/claude/deny-hosted.mjs`, tested in `tests/unit/claude-guard.test.ts`). The hook matches text, so it is a guard against mistakes, not a sandbox: a name built from pieces or a wildcard gets past it. What keeps the hosted project out of reach is that its values are only in `.env.hosted`.
 

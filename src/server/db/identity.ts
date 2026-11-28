@@ -5,6 +5,7 @@ import type { RoleForm } from "@/shared/roles";
 import { Prisma } from "@/generated/prisma/client";
 import { baseClient } from "./client";
 import { mapDbError } from "./errors";
+import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // Data access before any shop context (sign-in, onboarding, invitations): one person's own rows
 // and an invitation by its hash, on the owner connection. No rules here; the modules decide.
@@ -153,12 +154,19 @@ function operations(tx: Sql) {
 }
 type IdentityTx = ReturnType<typeof operations>;
 
-// READ COMMITTED, pinned as withShop's: its counts after a row lock must see what the holder committed.
+// As withShop's: READ COMMITTED (its counts after a row lock see what the holder committed), and the
+// same lock and statement timeouts (limits.ts).
 export function identityTransaction<T>(fn: (tx: IdentityTx) => Promise<T>) {
   return baseClient()
-    .$transaction((tx) => fn(operations(tx)), {
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-    })
+    .$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
+        return fn(operations(tx));
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      },
+    )
     .catch((e: unknown) => {
       throw mapDbError(e);
     });

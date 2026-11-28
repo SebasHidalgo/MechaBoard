@@ -29,8 +29,27 @@ function foreignSessions(request: NextRequest) {
     });
 }
 
+// Deletes a cookie with an expiry in the past, never Max-Age=0: Next copies the proxy's cookies into
+// the page's answer and drops a Max-Age of 0, which would leave the cookie behind, empty.
+const EXPIRED = { path: "/", expires: new Date(0) } as const;
+type CookieOptions = Parameters<NextResponse["cookies"]["set"]>[2];
+const lasting = (options: CookieOptions): CookieOptions =>
+  options?.maxAge === 0
+    ? { ...options, maxAge: undefined, expires: new Date(0) }
+    : options;
+
+// The landing page: only another project's cookies to delete, when there are any. Nothing else
+// runs, so the page is as fast as without the proxy.
+function landing(request: NextRequest) {
+  const response = NextResponse.next();
+  for (const name of foreignSessions(request))
+    response.cookies.set(name, "", EXPIRED);
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (path === "/") return landing(request);
   // A form or action POST reached this server (before the session check), path only.
   // Route shape only: an invitation path carries its token.
   if (request.method === "POST")
@@ -58,7 +77,7 @@ export async function proxy(request: NextRequest) {
           for (const { name, value } of list) request.cookies.set(name, value);
           response = NextResponse.next({ request });
           for (const { name, value, options } of list)
-            response.cookies.set(name, value, options);
+            response.cookies.set(name, value, lasting(options));
           for (const [k, v] of Object.entries(headers ?? {}))
             response.headers.set(k, v);
         },
@@ -68,8 +87,7 @@ export async function proxy(request: NextRequest) {
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
   for (const name of foreignSessions(request))
-    // An expiry in the past, not Max-Age=0: Next copies the proxy's cookies into the page's answer and drops a Max-Age of 0.
-    response.cookies.set(name, "", { path: "/", expires: new Date(0) });
+    response.cookies.set(name, "", EXPIRED);
   // A real redirect (a page's own needs the scripts); 303 for a GET, since WebKit resends a 307 as POST.
   const send = (pathname: string, search = "") => {
     const to = request.nextUrl.clone();
@@ -123,6 +141,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/dev",
     "/dev/:path*",
     "/design",

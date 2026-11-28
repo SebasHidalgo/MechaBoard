@@ -9,8 +9,9 @@ import {
   inviteMember,
   listMembershipEvents,
   listTeam,
+  revokeInvitation,
 } from "@/server/modules/shops/members";
-import type { Role } from "@/shared/permissions";
+import { ForbiddenError, type Role } from "@/shared/permissions";
 
 // #19: a colleague's phone and email reach only the owners and admins of a shop they share; a person
 // always reaches their own. app_user reads no contact column, and its one way to contacts is
@@ -174,3 +175,41 @@ describe.each(["owner", "admin"] as const)(
     });
   },
 );
+
+// A pending invitation's address is the invitee's: only the roles that invite (owners and admins)
+// read it, at the server and in the database; reception and mechanics see no invitation at all.
+describe.each(ROLES)("as %s, a pending invitation's address", (role) => {
+  const invitee = `invitada-${randomUUID()}@example.com`;
+  let invitationId: string;
+  beforeAll(async () => {
+    invitationId = (await inviteMember(team.owner.ctx, "mechanic", invitee)).id;
+  });
+  const manages = role === "owner" || role === "admin";
+
+  it(
+    manages ? "is readable in the database" : "is not readable in the database",
+    async () => {
+      const rows = await withShop(
+        team[role].ctx,
+        (db) =>
+          db.$queryRaw<
+            { email: string }[]
+          >`SELECT email FROM invitations WHERE id = ${invitationId}::uuid`,
+      );
+      expect(rows.map((r) => r.email)).toEqual(manages ? [invitee] : []);
+    },
+  );
+
+  it(manages ? "is on the team page" : "is refused by the server", async () => {
+    const team_ = await listTeam(team[role].ctx).catch((e: Error) => e);
+    if (manages) expect(JSON.stringify(team_)).toContain(invitee);
+    else expect(team_).toBeInstanceOf(ForbiddenError);
+  });
+
+  if (!manages)
+    it("cannot revoke it either: the same refusal as before", async () => {
+      await expect(
+        revokeInvitation(team[role].ctx, invitationId),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+});

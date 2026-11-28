@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { baseClient } from "./client";
 import { mapDbError } from "./errors";
+import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 import { ROLES, type Role } from "@/shared/permissions";
 
 // Isolation, twice over: every shop-scoped query runs as app_user under RLS with the shop's id in
@@ -222,11 +223,6 @@ export function withAdvisoryLock<T>(
 
 // The acting member as the database knows them on this request, not as the browser says.
 type ActingMember = { id: string; profileId: string; role: Role };
-
-// A lock wait or a statement past these fails with BusyError, well before Prisma's 5 s on the
-// transaction, which never stops a query already waiting (docs/tenancy.md, "Transactions").
-const LOCK_TIMEOUT = "2s";
-const STATEMENT_TIMEOUT = "4s";
 
 // The only way to shop data: validates the context, checks it against the membership, then runs fn in
 // one transaction as app_user with app.shop_id / app.profile_id set (all local to the transaction).

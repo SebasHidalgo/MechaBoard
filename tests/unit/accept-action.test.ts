@@ -11,13 +11,17 @@ vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
   currentUser: async () => ({ id: "00000000-0000-4000-8000-000000000001" }),
 }));
+const failure = vi.hoisted(() => ({
+  next: (): Error => new TypeError("boom"),
+}));
 vi.mock("@/server/modules/invitations/accept", async (original) => ({
   ...(await original<typeof import("@/server/modules/invitations/accept")>()),
   acceptInvitation: async () => {
-    throw new TypeError("boom");
+    throw failure.next();
   },
 }));
 const { acceptAction } = await import("@/app/(app)/invitacion/actions");
+const { BusyError } = await import("@/server/db");
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -36,5 +40,27 @@ describe("accepting, when something unexpected fails", () => {
     expect(String((thrown as { digest?: string }).digest)).toContain(
       `/invitacion/abc?error=error&codigo=${failed.errorId}`,
     );
+  });
+});
+
+// A lock another change held past the timeout: the offer stays, and the page says to try again.
+describe("accepting, when the shop is busy", () => {
+  it("logs a refusal, not a failure, and the page says to try again", async () => {
+    failure.next = () => new BusyError("lock_timeout");
+    const info: string[] = [];
+    vi.spyOn(console, "info").mockImplementation((t: unknown) => {
+      info.push(String(t));
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const form = new FormData();
+    form.set("token", "abc");
+    const thrown = await acceptAction(form).catch((e: unknown) => e);
+    expect(String((thrown as { digest?: string }).digest)).toContain(
+      "/invitacion/abc?error=busy",
+    );
+    expect(info.map((l) => JSON.parse(l))).toContainEqual(
+      expect.objectContaining({ event: "action.rejected", reason: "busy" }),
+    );
+    expect(errors).not.toHaveBeenCalled();
   });
 });

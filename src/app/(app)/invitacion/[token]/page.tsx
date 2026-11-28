@@ -16,6 +16,7 @@ import {
 import { profileOf } from "@/server/modules/people/profile";
 import { ERROR_ID } from "@/server/log";
 import {
+  BUSY,
   type InvitationReason,
   describeInvitation,
   unexpectedMessage,
@@ -52,12 +53,15 @@ export default async function Page({
       (INVITATION_PROBLEMS as readonly string[]).includes(r));
   let reason: InvitationReason | null = known(error) ? error : null;
   // Accepting failed for no reason the rules know: the offer stays, with the code of its log line.
+  // The shop was busy with another change: the offer stays too, and a retry works.
   const failed =
     error === "error"
       ? typeof codigo === "string" && ERROR_ID.test(codigo)
         ? unexpectedMessage(codigo)
         : "No pudimos aceptar la invitación. Intente de nuevo."
-      : null;
+      : error === "busy"
+        ? BUSY
+        : null;
   let offer: { shopName: string; role: string } | null = null;
   try {
     const i = await invitationByToken(token);

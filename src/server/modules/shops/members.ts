@@ -4,10 +4,7 @@ import { z } from "zod";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
-import {
-  INVITATION_DAYS,
-  hashToken,
-} from "@/server/modules/invitations/accept";
+import { hashToken } from "@/server/modules/invitations/accept";
 import { normalizeEmail } from "@/server/modules/people/profile";
 import {
   ForbiddenError,
@@ -88,7 +85,6 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
         email: address,
         tokenHash: hashToken(token),
         invitedBy: me.profileId,
-        expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
       },
       select: { id: true, expiresAt: true },
     });
@@ -212,6 +208,8 @@ export async function deliverInvitationEmail(
 export function revokeInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   return withShop(ctx, async (db, me) => {
+    // Only the roles that revoke something see invitations at all (RLS): the rest are refused here.
+    assertCan(me.role, { action: "revokeInvitation", role: "mechanic" });
     const inv = await db.invitation.findUnique({
       where: { id },
       select: { role: true, acceptedAt: true, revokedAt: true },

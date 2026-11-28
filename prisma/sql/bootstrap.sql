@@ -70,6 +70,12 @@ CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
 CREATE OR REPLACE FUNCTION app.profile_id() RETURNS uuid
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.profile_id', true), '')::uuid $$;
+-- The acting member's role in the current shop, read now; null outside a member's context. Here, before
+-- the policies that ask for it.
+CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT m.role FROM public.memberships m
+        WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
@@ -128,11 +134,14 @@ GRANT INSERT (shop_id, invitation_id, token_hash, status) ON public.invitation_e
 GRANT UPDATE (status) ON public.invitation_emails TO app_user;
 GRANT SELECT ON public.membership_events TO app_user;
 
+-- An invitation names its invitee's address: only the roles that invite (owners and admins) see
+-- one at all; reception and mechanics, as at the server, none.
 DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
-CREATE POLICY invitations_tenant ON public.invitations
+DROP POLICY IF EXISTS invitations_managers ON public.invitations;
+CREATE POLICY invitations_managers ON public.invitations
   FOR ALL TO app_user
-  USING (shop_id = (SELECT app.shop_id()))
-  WITH CHECK (shop_id = (SELECT app.shop_id()));
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'));
 DROP POLICY IF EXISTS invitation_emails_tenant ON public.invitation_emails;
 CREATE POLICY invitation_emails_tenant ON public.invitation_emails
   FOR ALL TO app_user
@@ -159,11 +168,6 @@ CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
 CREATE OR REPLACE FUNCTION app.manages(actor public.role, target public.role) RETURNS boolean
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT actor = 'owner' OR (actor = 'admin' AND target IN ('reception', 'mechanic')) $$;
--- The acting member's role in the current shop, read now; null outside a member's context.
-CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
-  LANGUAGE sql STABLE SET search_path = ''
-  AS $$ SELECT m.role FROM public.memberships m
-        WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
 -- A colleague's phone and email reach only the owners and admins of a shop they share; a person
 -- always reaches their own (#19). app_user reads no contact column (section 4): this is its one way,
 -- as the owner, for the current shop and the acting member's role as the database knows it. It takes
@@ -341,6 +345,20 @@ BEGIN
 END
 $$;
 
+-- An invitation's dates are the database's: when it was made, and its expiry 7 days later, whatever
+-- a member's write says. (The owner connection's own writes keep theirs: tests and support.)
+CREATE OR REPLACE FUNCTION app.invitations_dates() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user = 'app_user' THEN
+    NEW.created_at := now();
+    NEW.expires_at := now() + interval '7 days';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
 -- One open invitation per address and shop: an expired one for the new row's address and shop gives
 -- way to it. As the owner, since no member marks one by hand; a refused insert undoes it.
 CREATE OR REPLACE FUNCTION app.invitations_supersede() RETURNS trigger
@@ -360,7 +378,20 @@ $$;
 DROP TRIGGER IF EXISTS invitation_emails_stamp ON public.invitation_emails;
 DROP FUNCTION IF EXISTS app.invitation_emails_stamp();
 
--- An email row's link becomes the invitation's once sent: only a member who may invite for its role writes one, for an open email invitation.
+-- Who sent an email row: the member writing it, never a name the write gives (app_user holds no INSERT
+-- on sent_by either). The owner connection's own writes keep theirs.
+CREATE OR REPLACE FUNCTION app.invitation_emails_sender() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user = 'app_user' THEN NEW.sent_by := app.profile_id(); END IF;
+  RETURN NEW;
+END
+$$;
+
+-- An email row's link becomes the invitation's once sent: only a member who may invite for its role
+-- writes one, for an open email invitation; and only its sender records its answer (a row from before
+-- senders were recorded, any member).
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -369,6 +400,12 @@ DECLARE
   acting public.role;
 BEGIN
   IF current_user <> 'app_user' THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.sent_by IS NOT NULL AND OLD.sent_by IS DISTINCT FROM app.profile_id() THEN
+      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+    END IF;
+    RETURN NULL;
+  END IF;
   SELECT i.role, i.email, i.accepted_at, i.revoked_at INTO inv
   FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
   acting := app.actor_role();
@@ -430,11 +467,15 @@ CREATE OR REPLACE TRIGGER memberships_owner_limit AFTER INSERT OR UPDATE OF role
 DROP FUNCTION IF EXISTS app.assert_owner_limit(uuid);
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
+CREATE OR REPLACE TRIGGER invitations_dates BEFORE INSERT ON public.invitations
+  FOR EACH ROW EXECUTE FUNCTION app.invitations_dates();
 CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations
   FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
-CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
+CREATE OR REPLACE TRIGGER invitation_emails_sender BEFORE INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_sender();
+CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();

@@ -9,12 +9,12 @@ import {
 } from "@/server/db/identity";
 import { normalizeEmail } from "@/server/modules/people/profile";
 
-// Invitations are accepted by people who are not members yet, so outside any shop context.
-export const INVITATION_DAYS = 7;
+// Invitations are accepted by people who are not members yet, so outside any shop context; they
+// expire 7 days after they are made, by the database's clock (bootstrap.sql, invitations_dates).
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-export { INVITATION_PROBLEMS, InvitationError } from "@/server/db";
+export { BusyError, INVITATION_PROBLEMS, InvitationError } from "@/server/db";
 
 async function usable(
   i: InvitationRow | null,
