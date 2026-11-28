@@ -1,18 +1,36 @@
-column public.invitation_emails.status: app_user UPDATE
+column public.invitation_emails.invitation_id: app_user INSERT
+column public.invitation_emails.shop_id: app_user INSERT
+column public.invitation_emails.status: app_user INSERT, UPDATE
+column public.invitation_emails.token_hash: app_user INSERT
+column public.invitations.created_at: app_user INSERT
+column public.invitations.email: app_user INSERT
+column public.invitations.expires_at: app_user INSERT
+column public.invitations.invited_by: app_user INSERT
+column public.invitations.revoked_at: app_user UPDATE
+column public.invitations.revoked_by: app_user UPDATE
+column public.invitations.role: app_user INSERT
+column public.invitations.shop_id: app_user INSERT
+column public.invitations.token_hash: app_user INSERT
+column public.memberships.role: app_user UPDATE
+column public.memberships.updated_at: app_user UPDATE
+column public.profiles.email: app_user SELECT
+column public.profiles.id: app_user SELECT
+column public.profiles.name: app_user SELECT
+column public.profiles.role_form: app_user SELECT
+column public.shops.canton: app_user UPDATE
+column public.shops.name: app_user UPDATE
+column public.shops.phone: app_user UPDATE
+column public.shops.updated_at: app_user UPDATE
 function app.actor_role(): app_user EXECUTE
-function app.assert_owner_limit(uuid): app_user EXECUTE
 function app.manages(role,role): app_user EXECUTE
-function app.mask_email(text): app_user EXECUTE
-function app.max_owned_shops(): app_user EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE
 schema app: app_user USAGE
 schema public: PUBLIC USAGE
 schema public: app_user USAGE
-table public.invitation_emails: app_user INSERT, SELECT
-table public.invitations: app_user INSERT, SELECT, UPDATE
+table public.invitation_emails: app_user SELECT
+table public.invitations: app_user SELECT
 table public.membership_events: app_user SELECT
-table public.memberships: app_user DELETE, INSERT, SELECT, UPDATE
-table public.profiles: app_user SELECT, UPDATE
-table public.shops: app_user SELECT, UPDATE
+table public.memberships: app_user DELETE, SELECT
+table public.shops: app_user SELECT

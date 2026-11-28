@@ -63,12 +63,13 @@ async function member(shopId: string, role: "admin" | "mechanic") {
   return { profileId: id, shopId, role } as ShopContext;
 }
 
-// The SQLSTATE behind a refusal that came back through withShop.
-const sqlState = (e: {
-  cause?: {
-    meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
-  };
-}) => e.cause?.meta?.driverAdapterError?.cause?.originalCode;
+// The SQLSTATE behind a refusal that came back through withShop: on the app's error it mapped to, or
+// on the database's own error when nothing maps it (a missing privilege).
+type DriverError = {
+  meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
+};
+const sqlState = (e: DriverError & { cause?: DriverError }) =>
+  (e.cause ?? e).meta?.driverAdapterError?.cause?.originalCode;
 
 const address = (tag: string) => `${tag}+${randomUUID()}@example.com`;
 
@@ -243,15 +244,16 @@ describe("one open invitation per address and shop", () => {
         (db) =>
           db.$executeRaw`UPDATE invitations SET superseded_at = now() WHERE id = ${expired}::uuid`,
       ).then(() => null, sqlState);
-      expect(code).toBe("MB003");
+      // app_user holds no UPDATE on superseded_at: refused before any trigger runs.
+      expect(code).toBe("42501");
     }
-    // Not even inside a resend's token change.
+    // Nor on the link: not even inside a token change.
     const code = await withShop(
       s.asOwner,
       (db) =>
         db.$executeRaw`UPDATE invitations SET superseded_at = now(), token_hash = ${hashToken(randomUUID())} WHERE id = ${expired}::uuid`,
     ).then(() => null, sqlState);
-    expect(code).toBe("MB003");
+    expect(code).toBe("42501");
   });
 
   it("through the app, the second is told the address already has one", async () => {
@@ -351,16 +353,18 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
   it("an email's time is the database's: a member never dates one", async () => {
     const s = await shop();
     const sent = await inviteMember(s.asOwner, "mechanic", address("fecha"));
-    const id = randomUUID();
-    await withShop(
+    // Naming a time is refused: app_user holds no INSERT on sent_at.
+    const code = await withShop(
       s.asOwner,
       (db) =>
-        db.$executeRaw`INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash, sent_at)
-        VALUES (${id}::uuid, ${s.id}::uuid, ${sent.id}::uuid, ${hashToken(randomUUID())}, now() + interval '1 day')`,
-    );
+        db.$executeRaw`INSERT INTO invitation_emails (shop_id, invitation_id, token_hash, sent_at)
+        VALUES (${s.id}::uuid, ${sent.id}::uuid, ${hashToken(randomUUID())}, now() + interval '1 day')`,
+    ).then(() => null, sqlState);
+    expect(code).toBe("42501");
+    // The row the app writes takes the database's clock, the moment it is written.
     const r = await owner.query(
-      "SELECT sent_at <= now() AS stamped FROM invitation_emails WHERE id = $1",
-      [id],
+      "SELECT sent_at <= now() AND sent_at > now() - interval '1 minute' AS stamped FROM invitation_emails WHERE id = $1",
+      [sent.emailId],
     );
     expect(r.rows[0].stamped).toBe(true);
   });

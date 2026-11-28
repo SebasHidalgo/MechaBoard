@@ -94,7 +94,10 @@ describe("through the data layer, acting as shop A", () => {
   });
 
   it("sees only the profiles of its own members", async () => {
-    const people = await withShop(ctxA, (db) => db.profile.findMany());
+    // Names only: app_user reads no contact column (tests/db/contacts.test.ts).
+    const people = await withShop(ctxA, (db) =>
+      db.profile.findMany({ select: { id: true } }),
+    );
     expect(people.map((p) => p.id).sort()).toEqual([ownerA, mechanicA].sort());
   });
 });
@@ -147,12 +150,13 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     });
   });
 
+  // Invitations: a table app_user may insert into at all (memberships it may not, tests/db/grants.test.ts).
   it("cannot insert a row into shop B", async () => {
     await expect(
       asAppUser(A, (c) =>
         c.query(
-          "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'owner')",
-          [B, outsider],
+          "INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at) VALUES ($1, 'mechanic', $2, $3, now() + interval '7 days')",
+          [B, `isolation-${Date.now()}`, ownerA],
         ),
       ),
     ).rejects.toThrow(/row-level security/);
@@ -440,4 +444,42 @@ describe("every shop's table", () => {
       expect(rows.every((r) => r.shopId === A)).toBe(true);
     });
   });
+});
+
+// A row points only to rows of its own shop. Foreign keys skip row security, so each one from a
+// shop's table to another's pairs shop_id (db:check-rls fails otherwise); each has its case here,
+// pointing across shops, which the database refuses on its own, even from the owner connection.
+const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
+  "invitation_emails → invitations": () => ({
+    sql: "INSERT INTO invitation_emails (shop_id, invitation_id, token_hash) VALUES ($1, $2, $3)",
+    params: [A, shopB.invitation, randomUUID()],
+  }),
+};
+
+describe("every pointer between shops' tables", () => {
+  it("has its case here: the guardian reads the foreign keys from the database", async () => {
+    const pointers = (
+      await owner.query(
+        `SELECT c.relname || ' → ' || f.relname AS fk
+         FROM pg_constraint k
+         JOIN pg_class c ON c.oid = k.conrelid
+         JOIN pg_class f ON f.oid = k.confrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE k.contype = 'f' AND n.nspname = 'public'
+           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped)
+           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = f.oid AND a.attname = 'shop_id' AND NOT a.attisdropped)`,
+      )
+    ).rows.map((r) => r.fk as string);
+    expect(Object.keys(CROSS_SHOP).sort()).toEqual(pointers.sort());
+  });
+
+  it.each(Object.entries(CROSS_SHOP))(
+    "%s: a row of shop A pointing to shop B's is refused, even as the owner",
+    async (_, row) => {
+      const { sql, params } = row();
+      await expect(owner.query(sql, params)).rejects.toMatchObject({
+        code: "23503",
+      });
+    },
+  );
 });
