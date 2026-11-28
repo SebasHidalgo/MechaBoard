@@ -97,17 +97,29 @@ describe("where the hosted file is", () => {
   });
 
   it("is the file HOSTED_ENV_FILE in .env.local names, outside the repo", () => {
-    const outside = join(dir, "secrets", "mechaboard.env");
+    const outside = join(dir, "secrets", ".env.hosted");
     expect(hostedFile({ HOSTED_ENV_FILE: outside }, root)).toBe(outside);
-    expect(hostedFile({ HOSTED_ENV_FILE: "../secrets/x.env" }, root)).toBe(
-      join(dir, "secrets", "x.env"),
-    );
+    expect(
+      hostedFile({ HOSTED_ENV_FILE: "../secrets/.env.hosted" }, root),
+    ).toBe(join(dir, "secrets", ".env.hosted"));
   });
 
   it("is never another file inside the repo, which could be committed", () => {
-    for (const named of ["hosted.env", "config/hosted", join(root, "x.env")])
+    for (const named of [
+      "config/.env.hosted",
+      join(root, "x", ".env.hosted"),
+      "..hosted/.env.hosted",
+    ])
       expect(() => hostedFile({ HOSTED_ENV_FILE: named }, root)).toThrow(
         /outside the repo/,
+      );
+  });
+
+  // Every guard (the deny rules, the hook) knows the file by its name.
+  it("keeps its name wherever it lives", () => {
+    for (const named of [join(dir, "secrets", "mechaboard.env"), "../x.env"])
+      expect(() => hostedFile({ HOSTED_ENV_FILE: named }, root)).toThrow(
+        /named \.env\.hosted/,
       );
   });
 });

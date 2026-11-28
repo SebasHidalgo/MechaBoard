@@ -7,7 +7,11 @@ import {
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
-import { REQUIRED_TRIGGERS, findProblems } from "./rls-rules.mjs";
+import {
+  CONTACT_COLUMNS,
+  REQUIRED_TRIGGERS,
+  findProblems,
+} from "./rls-rules.mjs";
 
 const local = envFile(".env.local");
 assertDatabaseTarget(
@@ -35,5 +39,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `db:check-rls: app_user is safe (no role to inherit, no TRUNCATE or TRIGGER, nothing to replace in schema app); RLS is on everywhere in public and forced on every shop's table, each with its policy; anon and authenticated hold nothing; ${REQUIRED_TRIGGERS.length} guard triggers in place; every function in app pins its search_path, none runs for PUBLIC, and app_user runs no SECURITY DEFINER one with arguments; app_user reads no one's contacts; every pointer between shops' tables carries shop_id.`,
+  `db:check-rls: app_user is safe (no role to inherit, no TRUNCATE or TRIGGER, nothing to replace in schema app); RLS is on everywhere in public and forced on every shop's table, each with its policy; anon and authenticated hold nothing; ${REQUIRED_TRIGGERS.length} guard triggers in place; every function in app pins its search_path, none runs for PUBLIC, and app_user runs no SECURITY DEFINER one with arguments; app_user reads no one's ${CONTACT_COLUMNS.join(" or ")}; every pointer between shops' tables carries shop_id.`,
 );

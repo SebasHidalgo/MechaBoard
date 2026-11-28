@@ -135,6 +135,9 @@ export function dbFacts(e: unknown) {
 
 /** The app's error for a database refusal; anything else unchanged. */
 export function mapDbError(e: unknown): unknown {
+  // Prisma's own limit on an interactive transaction ran out (its waits added up): nothing was saved.
+  if ((e as { code?: unknown })?.code === "P2028")
+    return Object.assign(new BusyError("transaction_timeout"), { cause: e });
   const cause = driverCause(e);
   if (!cause) return e;
   const refusal = REFUSALS[cause.originalCode ?? ""];

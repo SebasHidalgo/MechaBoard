@@ -2,6 +2,7 @@ import "server-only";
 import type { MembershipSummary } from "@/server/auth/rules";
 import type { Role } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
+import { Prisma } from "@/generated/prisma/client";
 import { baseClient } from "./client";
 import { mapDbError } from "./errors";
 
@@ -152,9 +153,12 @@ function operations(tx: Sql) {
 }
 type IdentityTx = ReturnType<typeof operations>;
 
+// READ COMMITTED, pinned as withShop's: its counts after a row lock must see what the holder committed.
 export function identityTransaction<T>(fn: (tx: IdentityTx) => Promise<T>) {
   return baseClient()
-    .$transaction((tx) => fn(operations(tx)))
+    .$transaction((tx) => fn(operations(tx)), {
+      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    })
     .catch((e: unknown) => {
       throw mapDbError(e);
     });

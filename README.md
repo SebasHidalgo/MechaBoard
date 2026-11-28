@@ -45,7 +45,7 @@ node tools/auth/local-stack.mjs
 pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.ts --project=other-device
 ```
 
-`AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px. Variables for one run are written `NAME=value pnpm …`, as in Git Bash; in PowerShell it is `$env:NAME="value"; pnpm …`, which lasts until that window closes.
+`AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px. Variables for one run, here and in `docs/environment.md`, are written `NAME=value pnpm …`, for Git Bash or a macOS or Linux shell.
 
 To check a page before its scripts load, as a slow phone sees it, use Chrome on the Vercel preview or on a local build (`pnpm build`, `pnpm start`): DevTools → **Network request blocking** (⋮ → More tools) → add the pattern `*://*:*/_next/static/*.js*`, tick it, and reload. The scripts stay blocked and the page keeps its styles. Chrome reads these patterns as URL patterns, where a pattern without a port matches only the default one: `*://*/_next/static/*.js*` blocks the scripts on Vercel but nothing on `localhost:3000`, and patterns starting with `/_next/static/chunks/` do not match on Vercel (`tests/unit/block-pattern.test.ts`). The e2e does the same with `**/_next/static/chunks/**/*.js` (`tests/auth-e2e/forms.spec.ts`).
 
@@ -59,7 +59,7 @@ It runs as written in PowerShell and in macOS or Linux shells. In Git Bash, star
 
 ## Troubleshooting
 
-**431 (Request Header Fields Too Large) on `http://localhost:3000`, while the same build works at the computer's LAN address.** A browser keeps cookies per host, not per port: every app ever served on `localhost` shares them, and each request carries them all. Node refuses a request whose headers pass 16 KB, and a form's server action adds its own headers to the cookies. Supabase session cookies of another project (`sb-<project-ref>-auth-token.0`, `.1`…, left from when `pnpm dev` used the hosted project) are deleted by the app on the first page it serves (`src/proxy.ts`). If even the first page answers 431, clear `localhost`'s cookies in Chrome: DevTools → **Application** → **Storage** → **Cookies** → right-click `http://localhost:3000` → **Clear**. That signs you out of every app on `localhost`.
+**431 (Request Header Fields Too Large) on `http://localhost:3000`, while the same build works at the computer's LAN address.** A browser keeps cookies per host, not per port: every app ever served on `localhost` shares them, and each request carries them all. Node refuses a request whose headers pass 16 KB, and a form's server action adds its own headers to the cookies. Supabase session cookies of another project (`sb-<project-ref>-auth-token.0`, `.1`…, left from when `pnpm dev` used the hosted project) are deleted by the app on the first sign-in or app page it serves (`/entrar`, `/app` and the rest under `src/proxy.ts`; not the landing page). If even the first page answers 431, clear `localhost`'s cookies in Chrome: DevTools → **Application** → **Storage** → **Cookies** → right-click `http://localhost:3000` → **Clear**. That signs you out of every app on `localhost`.
 
 **`pnpm db:deploy:hosted` or `pnpm auth:sync` says it needs a terminal, under Git Bash.** Git Bash's window (mintty) gives a program no terminal to type the project ref in. Run them from PowerShell.
 

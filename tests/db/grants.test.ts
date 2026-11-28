@@ -75,6 +75,34 @@ describe("what app_user no longer holds", () => {
       `INSERT INTO invitation_emails (shop_id, invitation_id, token_hash, sent_at)
        VALUES ('${A}', '${randomUUID()}', '${randomUUID()}', now() - interval '1 day')`,
     ],
+    [
+      "read when a profile was made or changed",
+      `SELECT created_at, updated_at FROM profiles WHERE id = '${ownerA}'`,
+    ],
+    [
+      "move a membership to another shop or person",
+      `UPDATE memberships SET shop_id = shop_id, profile_id = profile_id WHERE shop_id = '${A}'`,
+    ],
+    [
+      "write an invitation already accepted",
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at, accepted_at, accepted_by)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}', now(), '${ownerA}')`,
+    ],
+    [
+      "write an invitation already superseded",
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at, superseded_at)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}', now())`,
+    ],
+    [
+      "choose an invitation's id",
+      `INSERT INTO invitations (id, shop_id, role, token_hash, invited_by, expires_at)
+       VALUES ('${randomUUID()}', '${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}')`,
+    ],
+    [
+      "choose an invitation email's id",
+      `INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash)
+       VALUES ('${randomUUID()}', '${A}', '${randomUUID()}', '${randomUUID()}')`,
+    ],
     ["mask an address", "SELECT app.mask_email('ana@example.com')"],
     ["read the owned-shop limit", "SELECT app.max_owned_shops()"],
   ])("cannot %s", async (_, sql) => {

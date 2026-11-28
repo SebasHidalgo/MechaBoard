@@ -18,14 +18,15 @@ describe("describeError", () => {
     );
   });
 
-  // A lock or a statement past withShop's timeout: nothing was saved, and a retry works.
-  it("tells a person the shop was busy, for both timeouts, and to try again", () => {
-    for (const originalCode of ["55P03", "57014"]) {
-      const e = mapDbError(
-        Object.assign(new Error("db"), {
-          meta: { driverAdapterError: { cause: { originalCode } } },
-        }),
-      );
+  // A lock or a statement past withShop's timeout, or Prisma's own limit on the transaction: nothing
+  // was saved, and a retry works.
+  it("tells a person the shop was busy, for every timeout, and to try again", () => {
+    for (const error of [
+      { meta: { driverAdapterError: { cause: { originalCode: "55P03" } } } },
+      { meta: { driverAdapterError: { cause: { originalCode: "57014" } } } },
+      { code: "P2028" },
+    ]) {
+      const e = mapDbError(Object.assign(new Error("db"), error));
       expect(e).toBeInstanceOf(BusyError);
       expect(describeError(e)).toBe(
         "El taller está ocupado con otro cambio en este momento. Intente de nuevo en unos segundos.",
