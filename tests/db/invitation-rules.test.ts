@@ -201,6 +201,17 @@ describe("one open invitation per address and shop", () => {
     expect(rows.rows).toEqual([{ superseded: true }, { superseded: false }]);
   });
 
+  it("refuses an invitation born superseded, which the index would not count", async () => {
+    const s = await shop();
+    const email = address("nace");
+    await insertInvitation(s.id, s.ownerId, { email });
+    expect(
+      await refusal(
+        insertInvitation(s.id, s.ownerId, { email, superseded_at: new Date() }),
+      ),
+    ).toMatchObject({ code: "MB007" });
+  });
+
   it("through the app, the second is told the address already has one", async () => {
     const s = await shop();
     const email = address("app");
@@ -240,6 +251,75 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
     ).toEqual({
       code: "23503",
       constraint: "invitation_emails_shop_id_invitation_id_fkey",
+    });
+  });
+
+  // An email row's link becomes the invitation's once it is sent: only a member who may invite for
+  // that role writes one, and only for an open email invitation.
+  async function member(shopId: string, role: "admin" | "mechanic") {
+    const id = await person(`Ñ ${role} enlace`);
+    await owner.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+      [shopId, id, role],
+    );
+    return { profileId: id, shopId, role } as ShopContext;
+  }
+  const writeEmail = (ctx: ShopContext, invitationId: string) =>
+    refusal(
+      withShop(
+        ctx,
+        (db) =>
+          db.$executeRaw`INSERT INTO invitation_emails (shop_id, invitation_id, token_hash)
+          VALUES (${ctx.shopId}::uuid, ${invitationId}::uuid, ${hashToken(randomUUID())})`,
+      ).catch(
+        (e: {
+          cause?: {
+            meta?: {
+              driverAdapterError?: { cause?: { originalCode?: string } };
+            };
+          };
+        }) => {
+          throw {
+            code: e.cause?.meta?.driverAdapterError?.cause?.originalCode,
+          };
+        },
+      ),
+    );
+
+  it.each([
+    ["a mechanic, for a mechanic's invitation", "mechanic", "mechanic"],
+    ["an admin, for an admin's invitation", "admin", "admin"],
+  ] as const)(
+    "refuses a row from %s: no link of their own",
+    async (_, actor, invited) => {
+      const s = await shop();
+      const sent = await inviteMember(s.asOwner, invited, address("suyo"));
+      await deliverInvitationEmail(s.asOwner, sent.emailId!, async () => {});
+      expect(await writeEmail(await member(s.id, actor), sent.id)).toEqual({
+        code: "MB003",
+        constraint: undefined,
+      });
+      expect((await invitationByToken(sent.token)).email).toBe(sent.email);
+    },
+  );
+
+  it("refuses a row for a link invitation or a closed one, even from the owner", async () => {
+    const s = await shop();
+    const link = await inviteMember(s.asOwner, "mechanic");
+    expect(await writeEmail(s.asOwner, link.id)).toMatchObject({
+      code: "MB003",
+    });
+    const closed = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      address("cerrada"),
+    );
+    await owner.query(
+      "UPDATE invitations SET revoked_at = now(), revoked_by = $2 WHERE id = $1",
+      [closed.id, s.ownerId],
+    );
+    expect(await writeEmail(s.asOwner, closed.id)).toMatchObject({
+      code: "MB003",
     });
   });
 });
@@ -299,7 +379,10 @@ describe("a resend changes the link only once its email is out", () => {
     await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     const again = await resendInvitation(s.asOwner, first.id);
     expect((await invitationByToken(first.token)).email).toBe(email);
-    await expect(invitationByToken(again.token)).rejects.toBeInstanceOf(Error);
+    // No email carried it yet: not a link anyone was sent.
+    await expect(invitationByToken(again.token)).rejects.toMatchObject({
+      reason: "not_found",
+    });
     await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
     expect((await invitationByToken(again.token)).email).toBe(email);
     await expect(invitationByToken(first.token)).rejects.toMatchObject({
@@ -319,7 +402,10 @@ describe("a resend changes the link only once its email is out", () => {
       ),
     ).rejects.toThrow("Resend refused");
     expect((await invitationByToken(first.token)).email).toBe(email);
-    await expect(invitationByToken(again.token)).rejects.toBeInstanceOf(Error);
+    // No email carried it yet: not a link anyone was sent.
+    await expect(invitationByToken(again.token)).rejects.toMatchObject({
+      reason: "not_found",
+    });
     const joiner = await person("Ñ con el enlace viejo", email);
     await acceptInvitation(joiner, first.token, email);
   });
@@ -374,6 +460,73 @@ describe("at the same time", () => {
       await expect(invitationByToken(old)).rejects.toMatchObject({
         reason: "replaced",
       });
+  });
+
+  it("two emails answering at the same moment: the older one never takes the link back", async () => {
+    const s = await shop();
+    const email = address("cruzados");
+    const first = await inviteMember(s.asOwner, "mechanic", email);
+    await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
+    const older = await resendInvitation(s.asOwner, first.id);
+    const newer = await resendInvitation(s.asOwner, first.id);
+    const sent = "UPDATE invitation_emails SET status = 'sent' WHERE id = $1";
+    const a = await owner.connect();
+    const b = await owner.connect();
+    try {
+      // The newer email's answer holds the invitation, uncommitted, while the older one's arrives.
+      await a.query("BEGIN");
+      await a.query(sent, [newer.emailId]);
+      const late = b.query(sent, [older.emailId]);
+      await new Promise((r) => setTimeout(r, 300));
+      await a.query("COMMIT");
+      await late;
+    } finally {
+      a.release();
+      b.release();
+    }
+    expect((await invitationByToken(newer.token)).email).toBe(email);
+    await expect(invitationByToken(older.token)).rejects.toMatchObject({
+      reason: "replaced",
+    });
+  });
+
+  // A new invitation for the address holds the shop, then supersedes the expired one: a resend of
+  // that expired invitation must not hold its row while it waits for the shop.
+  it("a resend of an expired invitation never holds its row while a new one waits on it", async () => {
+    const s = await shop();
+    const expired = (
+      await insertInvitation(s.id, s.ownerId, {
+        email: address("vieja"),
+        created_at: new Date(Date.now() - 8 * 86_400_000),
+        expires_at: new Date(Date.now() - 86_400_000),
+      })
+    ).rows[0].id;
+    const shopHolder = await owner.connect();
+    const probe = await owner.connect();
+    try {
+      await shopHolder.query("BEGIN");
+      await shopHolder.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE", [
+        s.id,
+      ]);
+      const resend = resendInvitation(s.asOwner, expired).catch((e) => e);
+      await new Promise((r) => setTimeout(r, 300));
+      await probe.query("BEGIN");
+      const free = await probe
+        .query("SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE NOWAIT", [
+          expired,
+        ])
+        .then(
+          () => true,
+          () => false,
+        );
+      await probe.query("ROLLBACK");
+      await shopHolder.query("COMMIT");
+      expect(free).toBe(true);
+      expect(await resend).toBeInstanceOf(NotFoundError);
+    } finally {
+      shopHolder.release();
+      probe.release();
+    }
   });
 
   it("a resend while the person accepts: the resend waits, then finds it accepted", async () => {

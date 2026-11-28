@@ -540,6 +540,7 @@ describe("an invitation by email", () => {
         "mechanic",
         `n${n}+${randomUUID()}@example.com`,
       );
+    await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     // One send left: a resend takes it, and the next invitation is refused.
     const again = await resendInvitation(s.asOwner, first.id);
     expect(again.token).not.toBe(first.token);

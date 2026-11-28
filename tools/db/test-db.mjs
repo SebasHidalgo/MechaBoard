@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { parseEnv, testSchema } from "../../src/lib/env.mjs";
-import { ensureAnswering } from "./container.mjs";
+import { answers, ensureAnswering } from "./container.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
@@ -45,27 +45,6 @@ const runContainer = () =>
     "postgres:17-alpine",
   ]);
 const withDocker = !process.argv.includes("--no-docker");
-
-// Answers when a connection runs SELECT 1 within `ms`; a half-open port never hangs it.
-async function answers(url, ms) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    const c = new pg.Client({
-      connectionString: url,
-      connectionTimeoutMillis: 2000,
-    });
-    try {
-      await c.connect();
-      await c.query("SELECT 1");
-      return true;
-    } catch {
-      await new Promise((r) => setTimeout(r, 500));
-    } finally {
-      await c.end().catch(() => {});
-    }
-  }
-  return false;
-}
 
 if (withDocker) {
   const state = out("docker", [
@@ -134,6 +113,15 @@ const exists = await c.query("SELECT 1 FROM pg_database WHERE datname = $1", [
 if (!exists.rowCount)
   await c.query(`CREATE DATABASE "${dbName}" OWNER postgres_supabase`);
 await c.end();
+
+// Probes a db test commits for a moment (tests/db/check-rls.test.ts, bootstrap.test.ts): a run stopped
+// before its cleanup would otherwise fail this deploy's own check.
+const t = new pg.Client({ connectionString: TEST_URL });
+await t.connect();
+await t.query(
+  "DROP TABLE IF EXISTS public.zz_check_rls_probe, public.zz_bootstrap_probe",
+);
+await t.end();
 
 sh("pnpm", ["db:deploy"]);
 sh("pnpm", ["db:seed"]);

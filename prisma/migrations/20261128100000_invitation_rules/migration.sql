@@ -1,6 +1,6 @@
 -- The invitations table holds its own rules (docs/tenancy.md, "Invitations"). The existing rows are
--- checked first: one that breaks a rule stops the migration here, before anything changes, with the
--- rule's name and how many rows break it.
+-- checked first: one that breaks a rule stops the migration, with the rule's name, how many rows break
+-- it and how to find them. The whole migration is one transaction: a stop applies none of it.
 DO $$
 DECLARE
   n bigint;
@@ -8,7 +8,7 @@ BEGIN
   SELECT count(*) INTO n FROM "invitations"
   WHERE "email" <> lower("email") OR "email" ~ '^[[:space:]]|[[:space:]]$' OR "email" = '';
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE email <> lower(btrim(email)), delete them (their fields are fixed), then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
+    RAISE EXCEPTION 'invitations: % row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE email <> lower(email) OR email ~ ''^[[:space:]]|[[:space:]]$'' OR email = '''', delete them (their fields are fixed), then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   SELECT count(*) INTO n FROM "invitations" WHERE "expires_at" <= "created_at";
   IF n > 0 THEN
@@ -25,15 +25,6 @@ BEGIN
   SELECT count(*) INTO n FROM "invitations" WHERE "accepted_at" IS NOT NULL AND "revoked_at" IS NOT NULL;
   IF n > 0 THEN
     RAISE EXCEPTION 'invitations: % row(s) are both accepted and revoked (rule invitations_accepted_or_revoked). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE accepted_at IS NOT NULL AND revoked_at IS NOT NULL, delete them, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
-  END IF;
-  -- Two open invitations for one address and shop, both still valid: only a person can choose.
-  SELECT count(*) INTO n FROM (
-    SELECT 1 FROM "invitations"
-    WHERE "email" IS NOT NULL AND "accepted_at" IS NULL AND "revoked_at" IS NULL AND "expires_at" > now()
-    GROUP BY "shop_id", "email" HAVING count(*) > 1
-  ) d;
-  IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % address(es) have two open invitations in one shop (rule invitations_open_email_key). Revoke the extra ones in Ajustes, Equipo, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
 END
 $$;
@@ -55,6 +46,24 @@ WHERE i."email" IS NOT NULL AND i."accepted_at" IS NULL AND i."revoked_at" IS NU
     SELECT 1 FROM "invitations" n
     WHERE n."shop_id" = i."shop_id" AND n."email" = i."email"
       AND (n."created_at", n."id") > (i."created_at", i."id"));
+
+-- Checked after the backfill, on exactly what the index below counts: two invitations for one
+-- address and shop still open. Only a person can choose which one goes. The migration runs as one
+-- transaction, so stopping here also undoes the column and the backfill.
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  SELECT count(*) INTO n FROM (
+    SELECT 1 FROM "invitations"
+    WHERE "email" IS NOT NULL AND "accepted_at" IS NULL AND "revoked_at" IS NULL AND "superseded_at" IS NULL
+    GROUP BY "shop_id", "email" HAVING count(*) > 1
+  ) d;
+  IF n > 0 THEN
+    RAISE EXCEPTION 'invitations: % address(es) have two open invitations in one shop (rule invitations_open_email_key). Find them with SELECT id, shop_id, created_at FROM invitations WHERE email IS NOT NULL AND accepted_at IS NULL AND revoked_at IS NULL AND (shop_id, email) IN (SELECT shop_id, email FROM invitations WHERE email IS NOT NULL AND accepted_at IS NULL AND revoked_at IS NULL GROUP BY 1, 2 HAVING count(*) > 1), revoke all but one with UPDATE invitations SET revoked_at = now(), revoked_by = invited_by WHERE id = <id>, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
+  END IF;
+END
+$$;
 
 -- The rules, checked above.
 ALTER TABLE "invitations"

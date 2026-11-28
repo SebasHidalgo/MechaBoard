@@ -13,6 +13,7 @@ export const REQUIRED_TRIGGERS = [
   "invitations.invitations_guard",
   "invitations.invitations_log",
   "invitations.invitations_supersede",
+  "invitation_emails.invitation_emails_guard",
   "invitation_emails.invitation_emails_log",
   "shops.shops_guard",
 ];
@@ -54,9 +55,12 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const r of tables.rows) problems.push(`${r.name}: RLS is off.`);
 
-  // A shop's table (a shop_id column) is also forced, and app_user has a policy on it.
+  // A shop's table (a shop_id column) is also forced, and app_user has a policy on it. Forced, it is
+  // read outside withShop (sign-in, onboarding) only because its owner bypasses RLS.
   const shopTables = await db.query(`
     SELECT c.relname AS name, c.relforcerowsecurity AS forced,
+      pg_get_userbyid(c.relowner) AS owner,
+      (SELECT r.rolsuper OR r.rolbypassrls FROM pg_roles r WHERE r.oid = c.relowner) AS bypass,
       EXISTS (
         SELECT 1 FROM pg_policy p
         WHERE p.polrelid = c.oid
@@ -70,6 +74,10 @@ export async function findProblems(db) {
   for (const t of shopTables.rows) {
     if (!t.forced) problems.push(`${t.name}: RLS is not forced.`);
     if (!t.policy) problems.push(`${t.name}: no policy for app_user.`);
+    if (!t.bypass)
+      problems.push(
+        `${t.name}: its owner ${t.owner} does not bypass RLS; with RLS forced, the app's owner connection would read none of its rows.`,
+      );
   }
 
   // Supabase's Data API roles hold no privilege in public: direct, through PUBLIC or inherited.
@@ -135,7 +143,7 @@ export async function findProblems(db) {
   // Functions in app, and any SECURITY DEFINER one in public, pin their search_path: nothing can
   // shadow the objects they use. An extension's own functions are its maintainers'.
   const loose = await db.query(`
-    SELECT p.oid::regprocedure::text AS name
+    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE (n.nspname = 'app' OR (p.prosecdef AND n.nspname = 'public'))
       AND NOT EXISTS (

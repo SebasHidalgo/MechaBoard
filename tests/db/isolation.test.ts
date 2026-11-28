@@ -287,13 +287,17 @@ describe("permissions on the server", () => {
 const shopB = {
   invitation: randomUUID(),
   email: randomUUID(),
-  since: new Date(),
+  // An address of this run's own: an earlier run stopped before its cleanup leaves no clash.
+  address: `aislada+${randomUUID()}@example.com`,
+  // The trail rows this file causes, by the database's clock (the host's may drift from it).
+  since: "",
 };
 beforeAll(async () => {
+  shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
   await owner.query(
     `INSERT INTO invitations (id, shop_id, role, email, token_hash, invited_by, expires_at)
-     VALUES ($1, $2, 'mechanic', 'aislada@example.com', $3, $4, now() + interval '7 days')`,
-    [shopB.invitation, B, randomUUID(), ownerB],
+     VALUES ($1, $2, 'mechanic', $5, $3, $4, now() + interval '7 days')`,
+    [shopB.invitation, B, randomUUID(), ownerB, shopB.address],
   );
   await owner.query(
     "INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash) VALUES ($1, $2, $3, $4)",
@@ -305,7 +309,7 @@ afterAll(async () => {
     shopB.invitation,
   ]);
   await owner.query(
-    "DELETE FROM membership_events WHERE shop_id = $1 AND created_at >= $2",
+    "DELETE FROM membership_events WHERE shop_id = $1 AND created_at >= $2::timestamptz",
     [B, shopB.since],
   );
 });
@@ -367,10 +371,11 @@ describe("every shop's table", () => {
     const tables = (
       await owner.query(
         `SELECT table_name AS t FROM information_schema.columns
-         WHERE table_schema = 'public' AND column_name = 'shop_id' ORDER BY 1`,
+         WHERE table_schema = 'public' AND column_name = 'shop_id'`,
       )
-    ).rows.map((r) => r.t);
-    expect(Object.keys(SHOP_TABLES).sort()).toEqual(tables);
+    ).rows.map((r) => r.t as string);
+    // Both sides sorted the same way: Postgres's order depends on the database's collation.
+    expect(Object.keys(SHOP_TABLES).sort()).toEqual(tables.sort());
   });
 
   describe.each(Object.entries(SHOP_TABLES))("%s", (table, spec) => {

@@ -241,6 +241,11 @@ DECLARE
     AND (NEW.accepted_at, NEW.accepted_by, NEW.revoked_at, NEW.revoked_by, NEW.token_hash)
         IS NOT DISTINCT FROM (OLD.accepted_at, OLD.accepted_by, OLD.revoked_at, OLD.revoked_by, OLD.token_hash);
 BEGIN
+  -- Only the database supersedes, and only an invitation that already exists: one born superseded
+  -- would sit outside the one-open-invitation index.
+  IF TG_OP = 'INSERT' AND NEW.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
+  END IF;
   -- The token may change only as a resend: an open email invitation getting a fresh link.
   IF TG_OP = 'UPDATE' AND (
        NEW.shop_id <> OLD.shop_id OR NEW.role <> OLD.role
@@ -260,9 +265,10 @@ BEGIN
                     AND NEW.accepted_at IS NULL AND NEW.revoked_at IS NULL AND OLD.expires_at <= now()))) THEN
     RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
+  -- Accepting once the database's clock says it expired. A revoked one, or one with no acceptor, is
+  -- refused before this by the table's checks; a used one by the immutability above.
   IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
-     AND (OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NOT NULL OR OLD.expires_at <= now()
-          OR NEW.accepted_by IS NULL) THEN
+     AND OLD.expires_at <= now() THEN
     RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
   END IF;
   IF current_user = 'app_user' AND NOT superseding THEN
@@ -322,6 +328,29 @@ BEGIN
 END
 $$;
 
+-- An email row's link becomes the invitation's once it is sent (invitation_emails_log, which runs as
+-- the owner), so only a member who may invite for the invitation's role writes one, and only for an
+-- open email invitation. Runs as the caller: under app_user it sees its shop through RLS; the owner
+-- connection is not a member and is not limited here.
+CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  inv record;
+  acting public.role;
+BEGIN
+  IF current_user <> 'app_user' THEN RETURN NULL; END IF;
+  SELECT i.role, i.email, i.accepted_at, i.revoked_at INTO inv
+  FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
+  acting := app.actor_role();
+  IF NOT FOUND OR inv.email IS NULL OR inv.accepted_at IS NOT NULL OR inv.revoked_at IS NOT NULL
+     OR acting IS NULL OR NOT app.manages(acting, inv.role) THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -376,6 +405,8 @@ CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitati
   FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
+CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 

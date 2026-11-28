@@ -6,10 +6,21 @@ import { findProblems } from "../../tools/db/rls-rules.mjs";
 // db:check-rls is the last step of every deploy: it must fail on each state that would let RLS
 // pass by mistake. Each bad state is made inside a transaction that is always rolled back.
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
-afterAll(() => pool.end());
+// A few states need the test server's superuser (a superuser app_user, an owner losing BYPASSRLS),
+// on the same test database.
+const adminUrl = new URL(
+  process.env.TEST_ADMIN_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+);
+adminUrl.pathname = new URL(process.env.DIRECT_URL!).pathname;
+const admin = new pg.Pool({ connectionString: adminUrl.toString() });
+afterAll(() => Promise.all([pool.end(), admin.end()]));
 
 async function problemsAfter(...statements: string[]) {
-  const c = await pool.connect();
+  return problemsAs(pool, statements);
+}
+async function problemsAs(on: pg.Pool, statements: string[]) {
+  const c = await on.connect();
   try {
     await c.query("BEGIN");
     for (const s of statements) await c.query(s);
@@ -102,6 +113,52 @@ describe("db:check-rls", () => {
         about(await problemsAfter(shopTable, enable, force, policy)),
       ).toEqual([]);
     });
+  });
+
+  it.each([
+    [
+      "app_user is a superuser",
+      ["ALTER ROLE app_user SUPERUSER"],
+      /app_user is a superuser/,
+      true,
+    ],
+    [
+      "anon holds a privilege in public",
+      ["GRANT SELECT ON public.shops TO anon"],
+      /anon holds a privilege on table shops/,
+      false,
+    ],
+    [
+      "a guard trigger is disabled",
+      ["ALTER TABLE public.shops DISABLE TRIGGER shops_guard"],
+      /Trigger shops\.shops_guard is missing or disabled/,
+      false,
+    ],
+    [
+      "app_user can write the trail",
+      ["GRANT INSERT ON public.membership_events TO app_user"],
+      /app_user can write membership_events/,
+      false,
+    ],
+    [
+      "a SECURITY DEFINER function in public does not pin its search_path",
+      [
+        "CREATE FUNCTION public.zz_probe() RETURNS int LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$",
+      ],
+      /public\.zz_probe\(\) does not pin its search_path/,
+      false,
+    ],
+    // With RLS forced, the app's owner connection reads a shop's tables only by bypassing RLS.
+    [
+      "a shop table's owner does not bypass RLS",
+      ["ALTER ROLE postgres_supabase NOBYPASSRLS"],
+      /memberships: its owner postgres_supabase does not bypass RLS/,
+      true,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
   });
 
   it("fails when a function in app does not pin its search_path", async () => {

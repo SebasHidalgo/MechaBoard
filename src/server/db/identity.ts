@@ -100,11 +100,14 @@ const invitationRow = async (db: Sql, hash: string, forUpdate: boolean) =>
         FROM invitations i JOIN shops s ON s.id = i.shop_id
         WHERE i.token_hash = ${hash}`)[0] ?? null;
 
-// A link a resend replaced: an email carried it, but no invitation holds it any more.
+// A link a resend replaced: an email that went out carried it, but no invitation holds it any more.
+// The link of an email that never went out (failed, or still pending) was sent to nobody.
 const replaced = async (db: Sql, hash: string) =>
   (
     await db.$queryRaw<{ hit: boolean }[]>`
-      SELECT EXISTS (SELECT 1 FROM invitation_emails WHERE token_hash = ${hash}) AS hit`
+      SELECT EXISTS (
+        SELECT 1 FROM invitation_emails WHERE token_hash = ${hash} AND status = 'sent'
+      ) AS hit`
   )[0].hit;
 
 export const invitationByHash = (hash: string) =>
