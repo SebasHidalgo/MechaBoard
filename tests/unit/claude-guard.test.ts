@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
 // Claude Code never reaches the hosted project: .claude/settings.json denies the hosted commands
@@ -63,16 +64,32 @@ describe(".claude/settings.json", () => {
     expect(deny).toContain(rule);
   });
 
+  const HOOK = {
+    type: "command",
+    command: "node",
+    args: ["${CLAUDE_PROJECT_DIR}/tools/claude/deny-hosted.mjs"],
+    onFailure: "block",
+  };
+
   it("runs the hook before every shell command, and blocks if the hook itself fails", () => {
     expect(settings.hooks.PreToolUse).toContainEqual({
       matcher: "Bash|PowerShell",
-      hooks: [
-        {
-          type: "command",
-          command: "node tools/claude/deny-hosted.mjs",
-          onFailure: "block",
-        },
-      ],
+      hooks: [HOOK],
     });
+  });
+
+  // A hook runs in the shell's current folder: a relative path blocked every command after a cd elsewhere.
+  it("the hook, as configured, runs from any folder", () => {
+    const args = HOOK.args.map((a) =>
+      a.replace("${CLAUDE_PROJECT_DIR}", process.cwd()),
+    );
+    const from = (command: string) =>
+      spawnSync(HOOK.command, args, {
+        cwd: tmpdir(),
+        input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
+        encoding: "utf8",
+      }).status;
+    expect(from("git status")).toBe(0);
+    expect(from("pnpm db:deploy:hosted")).toBe(2);
   });
 });

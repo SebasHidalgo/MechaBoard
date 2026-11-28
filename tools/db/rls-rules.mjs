@@ -13,6 +13,7 @@ export const REQUIRED_TRIGGERS = [
   "invitations.invitations_guard",
   "invitations.invitations_log",
   "invitations.invitations_supersede",
+  "invitation_emails.invitation_emails_stamp",
   "invitation_emails.invitation_emails_guard",
   "invitation_emails.invitation_emails_log",
   "shops.shops_guard",
@@ -45,7 +46,38 @@ export async function findProblems(db) {
       [role.oid],
     );
     for (const r of owned.rows) problems.push(`app_user owns ${r.name}.`);
+    // No role to inherit from, and no TRUNCATE or TRIGGER, which skip or rewrite the rules.
+    const memberOf = await db.query(
+      `SELECT r.rolname AS name FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+       WHERE m.member = $1 ORDER BY 1`,
+      [role.oid],
+    );
+    for (const r of memberOf.rows)
+      problems.push(`app_user is a member of ${r.name}.`);
+    const rewrite = await db.query(
+      `SELECT c.relname AS name
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+         AND has_table_privilege($1::oid, c.oid, 'TRUNCATE,TRIGGER')
+       ORDER BY 1`,
+      [role.oid],
+    );
+    for (const r of rewrite.rows)
+      problems.push(`app_user can truncate or add triggers to ${r.name}.`);
   }
+
+  // Nobody the app or the Data API runs as can replace what is in schema app (app.shop_id() and the guards).
+  const appSchema = await db.query(
+    `SELECT r.rolname AS role, n.nspowner = r.oid AS owns,
+       has_schema_privilege(r.oid, n.oid, 'CREATE') AS creates
+     FROM pg_namespace n CROSS JOIN pg_roles r
+     WHERE n.nspname = 'app' AND r.rolname = ANY($1)
+     ORDER BY 1`,
+    [["app_user", ...API_ROLES]],
+  );
+  for (const s of appSchema.rows)
+    if (s.owns) problems.push(`${s.role} owns schema app.`);
+    else if (s.creates) problems.push(`${s.role} can create in schema app.`);
 
   // Every table in public has RLS on.
   const tables = await db.query(`

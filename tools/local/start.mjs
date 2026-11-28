@@ -26,7 +26,7 @@ const local = {
   ENABLE_DEV_ROUTES: "1",
 };
 if (existsSync(".env.local")) {
-  const { text, added, remote } = fillLocal(
+  const { text, added, remote, hosted } = fillLocal(
     readFileSync(".env.local", "utf8"),
     local,
   );
@@ -37,6 +37,10 @@ if (existsSync(".env.local")) {
   if (remote.length)
     console.log(
       `.env.local still sets ${remote.join(", ")} for another project: delete those lines and run pnpm local:start again. The hosted project's values belong in .env.hosted (docs/environment.md).`,
+    );
+  if (hosted.length)
+    console.log(
+      `.env.local still holds ${hosted.join(", ")}, which only the hosted project uses: move ${hosted.length === 1 ? "it" : "them"} to .env.hosted, or delete ${hosted.length === 1 ? "it" : "them"} (docs/environment.md).`,
     );
 } else {
   const text = readFileSync(".env.example", "utf8").replace(

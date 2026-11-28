@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
-import { appEnv, assertLocalStack } from "./src/lib/env.mjs";
+import { appEnv, assertLocalStack, onVercel } from "./src/lib/env.mjs";
 
 // Every `next dev`, `next build` and `next start` stops here with the list of missing or malformed
 // variables, instead of pages failing later (docs/environment.md).
@@ -32,13 +32,10 @@ const nextConfig: NextConfig = {
 };
 
 // On this machine the app runs on the local stack only: `next dev` always, a build and its server
-// unless Vercel runs them (VERCEL_ENV). `next typegen` reaches nothing and reads it as a build.
+// unless Vercel runs them. `next typegen` reaches nothing and reads it as a build.
 export default function config(phase: string): NextConfig {
   const typegen = process.argv.includes("typegen");
-  if (
-    phase === PHASE_DEVELOPMENT_SERVER ||
-    (!process.env.VERCEL_ENV && !typegen)
-  )
+  if (phase === PHASE_DEVELOPMENT_SERVER || (!onVercel() && !typegen))
     assertLocalStack(
       process.env,
       phase === PHASE_DEVELOPMENT_SERVER

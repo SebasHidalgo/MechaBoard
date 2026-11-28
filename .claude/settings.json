@@ -39,7 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node tools/claude/deny-hosted.mjs",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/tools/claude/deny-hosted.mjs"],
             "onFailure": "block"
           }
         ]

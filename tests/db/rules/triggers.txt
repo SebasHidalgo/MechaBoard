@@ -1,5 +1,6 @@
 CREATE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard()
 CREATE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log()
+CREATE TRIGGER invitation_emails_stamp BEFORE INSERT ON public.invitation_emails FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_stamp()
 CREATE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations FOR EACH ROW EXECUTE FUNCTION app.invitations_guard()
 CREATE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations FOR EACH ROW EXECUTE FUNCTION app.invitations_log()
 CREATE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations FOR EACH ROW WHEN ((new.email IS NOT NULL)) EXECUTE FUNCTION app.invitations_supersede()

@@ -368,10 +368,14 @@ async function attempt(c: pg.PoolClient, sql: string, params: unknown[]) {
 
 describe("every shop's table", () => {
   it("has its isolation test here: the guardian reads the tables from the database", async () => {
+    // The catalog itself: information_schema hides a table this role holds no privilege on.
     const tables = (
       await owner.query(
-        `SELECT table_name AS t FROM information_schema.columns
-         WHERE table_schema = 'public' AND column_name = 'shop_id'`,
+        `SELECT c.relname AS t
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')`,
       )
     ).rows.map((r) => r.t as string);
     // Both sides sorted the same way: Postgres's order depends on the database's collation.

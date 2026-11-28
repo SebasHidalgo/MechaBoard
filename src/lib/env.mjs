@@ -1,6 +1,9 @@
 // Environment variables, one schema per context: the app, the scripts, the tests.
 // docs/environment.md describes each one; `pnpm env:check` keeps this file, .env.example and that page
 // in step with the code.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv as parseDotenv } from "node:util";
 import { z } from "zod";
 
 const blank = (v) => (v === "" ? undefined : v);
@@ -19,15 +22,10 @@ const prefixed = (prefix, what) =>
   z
     .string()
     .regex(new RegExp(`^${prefix}\\S+$`), `must be ${what} (${prefix}…)`);
-// pg takes the host from a ?host= parameter over the URL's own, so neither may point elsewhere.
-const localPg = pgUrl.refine((u) => {
-  const url = new URL(u);
-  return (
-    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
-    !url.searchParams.has("host") &&
-    !url.searchParams.has("hostaddr")
-  );
-}, "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)");
+const localPg = pgUrl.refine(
+  isLocalUrl,
+  "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)",
+);
 
 // The local stack only (docs/environment.md, "The hosted project"): this machine's address, and for
 // Postgres no ?host= that points elsewhere.
@@ -82,19 +80,72 @@ export function assertLocalStack(source, who) {
     );
 }
 
-// DIRECT_URL for a migration or a check: the local stack, or the hosted database that
-// pnpm db:deploy:hosted names (HOSTED_DEPLOY_REF) after the project ref was typed.
+const VIA_DEPLOY =
+  "The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md).";
+
+// The local stack, or the hosted database pnpm db:deploy:hosted puts in its steps' environment, never in .env.local or argv.
 /**
- * @param {Record<string, string | undefined>} source
+ * @param {{ processEnv: Record<string, string | undefined>,
+ *   fileEnv: Record<string, string | undefined>, argv: string[] }} where
  * @param {string} who
  */
-export function assertLocalOrConfirmedHosted(source, who) {
-  const url = blank(source.DIRECT_URL);
-  if (url === undefined || isLocalUrl(url)) return;
+export function assertDatabaseTarget({ processEnv, fileEnv, argv }, who) {
+  if (blank(fileEnv.HOSTED_DEPLOY_REF) !== undefined)
+    throw new Error(
+      `${who}: HOSTED_DEPLOY_REF is set in .env.local. Only pnpm db:deploy:hosted sets it, for its own steps: delete that line.`,
+    );
+  const named = argv.map((a) =>
+    a.startsWith("--") && a.includes("=") ? a.slice(a.indexOf("=") + 1) : a,
+  );
+  if (named.some((a) => /^[a-z][a-z0-9+.-]*:\/\//i.test(a) && !isLocalUrl(a)))
+    throw new Error(
+      `${who} uses the local stack only, and the command line names a database elsewhere. ${VIA_DEPLOY}`,
+    );
+  const url = blank(processEnv.DIRECT_URL);
+  if (url === undefined) {
+    const fromFile = blank(fileEnv.DIRECT_URL);
+    if (fromFile !== undefined && !isLocalUrl(fromFile))
+      throw new Error(
+        `${who} uses the local stack only, and DIRECT_URL in .env.local points elsewhere. ${HOSTED_HOME}`,
+      );
+    return;
+  }
+  if (isLocalUrl(url)) return;
   const ref = projectRef(url);
-  if (ref && source.HOSTED_DEPLOY_REF === ref) return;
+  if (ref && processEnv.HOSTED_DEPLOY_REF === ref) return;
   throw new Error(
-    `${who} uses the local stack only, and DIRECT_URL points elsewhere. The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md).`,
+    `${who} uses the local stack only, and DIRECT_URL points elsewhere. ${VIA_DEPLOY}`,
+  );
+}
+
+const NEXT_ENV_FILES = [
+  ".env",
+  ".env.local",
+  ".env.development",
+  ".env.development.local",
+  ".env.production",
+  ".env.production.local",
+];
+
+// The variables a local env file sets, or none when it is missing.
+/** @param {string} name */
+export function envFile(name) {
+  const path = join(process.cwd(), name);
+  return existsSync(path) ? parseDotenv(readFileSync(path, "utf8")) : {};
+}
+
+// Vercel's own VERCEL_ENV, never one that vercel env pull wrote into a local env file.
+/**
+ * @param {Record<string, string | undefined>} [env]
+ * @param {Record<string, string | undefined>[]} [files]
+ */
+export function onVercel(
+  env = process.env,
+  files = NEXT_ENV_FILES.map(envFile),
+) {
+  return (
+    blank(env.VERCEL_ENV) !== undefined &&
+    !files.some((f) => "VERCEL_ENV" in f || "VERCEL" in f)
   );
 }
 

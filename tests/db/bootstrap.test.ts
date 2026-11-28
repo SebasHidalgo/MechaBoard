@@ -15,7 +15,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-function bootstrap(sql: string) {
+function run(sql: string) {
   // Never the hosted project: the test schema only allows a local host, checked again here.
   expect(["127.0.0.1", "localhost"]).toContain(new URL(url).hostname);
   const dir = mkdtempSync(join(tmpdir(), "mechaboard-bootstrap-"));
@@ -25,15 +25,18 @@ function bootstrap(sql: string) {
     execFileSync("pnpm", ["exec", "prisma", "db", "execute", "--file", file], {
       env: { ...process.env, DIRECT_URL: url },
       stdio: "pipe",
+      encoding: "utf8",
       shell: process.platform === "win32",
     });
-    return 0;
+    return { status: 0, out: "" };
   } catch (e) {
-    return (e as { status: number }).status;
+    const err = e as { status: number; stdout: string; stderr: string };
+    return { status: err.status, out: `${err.stdout}${err.stderr}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+const bootstrap = (sql: string) => run(sql).status;
 
 const rls = async () =>
   (
@@ -99,5 +102,35 @@ describe("bootstrap.sql", () => {
     expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(0);
     expect(await rls()).toBe(true);
     await pool.query(`DROP TABLE IF EXISTS ${probe}`);
+  }, 60_000);
+
+  // Forced, a shop's table hides its rows from an owner that does not bypass RLS.
+  it("stops before forcing RLS when a shop table's owner does not bypass it", async () => {
+    const adminUrl = new URL(
+      process.env.TEST_ADMIN_URL ??
+        "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    );
+    adminUrl.pathname = new URL(url).pathname;
+    const admin = new pg.Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    try {
+      await admin.query(`DROP TABLE IF EXISTS ${probe}`);
+      await admin.query("DROP ROLE IF EXISTS zz_bootstrap_owner");
+      await admin.query("CREATE ROLE zz_bootstrap_owner NOLOGIN NOBYPASSRLS");
+      await admin.query(`CREATE TABLE ${probe} (shop_id uuid)`);
+      await admin.query(`ALTER TABLE ${probe} OWNER TO zz_bootstrap_owner`);
+      const r = run(readFileSync("prisma/sql/bootstrap.sql", "utf8"));
+      expect(r.status).not.toBe(0);
+      expect(r.out).toMatch(/zz_bootstrap_probe.*zz_bootstrap_owner/);
+      const forced = await admin.query(
+        "SELECT relforcerowsecurity AS f FROM pg_class WHERE oid = $1::regclass",
+        [probe],
+      );
+      expect(forced.rows[0].f).toBe(false);
+    } finally {
+      await admin.query(`DROP TABLE IF EXISTS ${probe}`);
+      await admin.query("DROP ROLE IF EXISTS zz_bootstrap_owner");
+      await admin.end();
+    }
   }, 60_000);
 });

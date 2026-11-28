@@ -22,7 +22,7 @@ pnpm local:start   # Docker must be running; the first run downloads images for 
 pnpm dev           # http://localhost:3000
 ```
 
-`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 41321, 41322 and 41324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
+`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 41321, 41322 and 41324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` keeps every line it has: the stack's addresses it lacks are added at the end, and an address or `auth:sync` secret for the hosted project is named for you to move to `.env.hosted` (`docs/environment.md`). The stack is shared by every checkout of this repo on the machine.
 
 Links the app builds (invitations, metadata) start at `APP_URL`, or at `http://localhost:3000` when it is empty; on another port, set `APP_URL` in `.env.local`. Production sets it to `https://www.mechaboard.com` (`docs/deploy.md`, "Domain").
 

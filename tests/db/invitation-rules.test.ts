@@ -54,6 +54,22 @@ async function shop() {
   return { id: s.id, ownerId, asOwner };
 }
 
+async function member(shopId: string, role: "admin" | "mechanic") {
+  const id = await person(`Ñ ${role} reglas`);
+  await owner.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+    [shopId, id, role],
+  );
+  return { profileId: id, shopId, role } as ShopContext;
+}
+
+// The SQLSTATE behind a refusal that came back through withShop.
+const sqlState = (e: {
+  cause?: {
+    meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
+  };
+}) => e.cause?.meta?.driverAdapterError?.cause?.originalCode;
+
 const address = (tag: string) => `${tag}+${randomUUID()}@example.com`;
 
 // A row written straight to the table, as any caller could: the database must refuse it alone.
@@ -212,6 +228,25 @@ describe("one open invitation per address and shop", () => {
     ).toMatchObject({ code: "MB007" });
   });
 
+  it("only the database supersedes: a member never marks one by hand", async () => {
+    const s = await shop();
+    const expired = (
+      await insertInvitation(s.id, s.ownerId, {
+        email: address("mano"),
+        created_at: new Date(Date.now() - 8 * 86_400_000),
+        expires_at: new Date(Date.now() - 86_400_000),
+      })
+    ).rows[0].id;
+    for (const ctx of [s.asOwner, await member(s.id, "mechanic")]) {
+      const code = await withShop(
+        ctx,
+        (db) =>
+          db.$executeRaw`UPDATE invitations SET superseded_at = now() WHERE id = ${expired}::uuid`,
+      ).then(() => null, sqlState);
+      expect(code).toBe("MB003");
+    }
+  });
+
   it("through the app, the second is told the address already has one", async () => {
     const s = await shop();
     const email = address("app");
@@ -256,14 +291,6 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
 
   // An email row's link becomes the invitation's once it is sent: only a member who may invite for
   // that role writes one, and only for an open email invitation.
-  async function member(shopId: string, role: "admin" | "mechanic") {
-    const id = await person(`Ñ ${role} enlace`);
-    await owner.query(
-      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
-      [shopId, id, role],
-    );
-    return { profileId: id, shopId, role } as ShopContext;
-  }
   const writeEmail = (ctx: ShopContext, invitationId: string) =>
     refusal(
       withShop(
@@ -271,19 +298,9 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
         (db) =>
           db.$executeRaw`INSERT INTO invitation_emails (shop_id, invitation_id, token_hash)
           VALUES (${ctx.shopId}::uuid, ${invitationId}::uuid, ${hashToken(randomUUID())})`,
-      ).catch(
-        (e: {
-          cause?: {
-            meta?: {
-              driverAdapterError?: { cause?: { originalCode?: string } };
-            };
-          };
-        }) => {
-          throw {
-            code: e.cause?.meta?.driverAdapterError?.cause?.originalCode,
-          };
-        },
-      ),
+      ).catch((e) => {
+        throw { code: sqlState(e) };
+      }),
     );
 
   it.each([
@@ -321,6 +338,24 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
     expect(await writeEmail(s.asOwner, closed.id)).toMatchObject({
       code: "MB003",
     });
+  });
+
+  // The newest email sent wins the link, so its time is the database's, never the writer's.
+  it("an email's time is the database's: a member never dates one", async () => {
+    const s = await shop();
+    const sent = await inviteMember(s.asOwner, "mechanic", address("fecha"));
+    const id = randomUUID();
+    await withShop(
+      s.asOwner,
+      (db) =>
+        db.$executeRaw`INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash, sent_at)
+        VALUES (${id}::uuid, ${s.id}::uuid, ${sent.id}::uuid, ${hashToken(randomUUID())}, now() + interval '1 day')`,
+    );
+    const r = await owner.query(
+      "SELECT sent_at <= now() AS stamped FROM invitation_emails WHERE id = $1",
+      [id],
+    );
+    expect(r.rows[0].stamped).toBe(true);
   });
 });
 
@@ -412,6 +447,7 @@ describe("a resend changes the link only once its email is out", () => {
 });
 
 describe("at the same time", () => {
+  // The app's locks serialize these two; the index alone answers in "through the app" above.
   it("two invitations to one address: one invitation, and the other is told it exists", async () => {
     const s = await shop();
     const email = address("dos");
@@ -525,6 +561,44 @@ describe("at the same time", () => {
       expect(await resend).toBeInstanceOf(NotFoundError);
     } finally {
       shopHolder.release();
+      probe.release();
+    }
+  });
+
+  // Near the expiry moment a resend may still hold the row: the new invitation waits for it before the shop.
+  it("a new invitation takes the rows it may supersede before the shop", async () => {
+    const s = await shop();
+    const email = address("orden");
+    const expired = (
+      await insertInvitation(s.id, s.ownerId, {
+        email,
+        created_at: new Date(Date.now() - 8 * 86_400_000),
+        expires_at: new Date(Date.now() - 86_400_000),
+      })
+    ).rows[0].id;
+    const rowHolder = await owner.connect();
+    const probe = await owner.connect();
+    try {
+      await rowHolder.query("BEGIN");
+      await rowHolder.query(
+        "SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE",
+        [expired],
+      );
+      const invite = inviteMember(s.asOwner, "mechanic", email);
+      await new Promise((r) => setTimeout(r, 300));
+      await probe.query("BEGIN");
+      const free = await probe
+        .query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE NOWAIT", [s.id])
+        .then(
+          () => true,
+          () => false,
+        );
+      await probe.query("ROLLBACK");
+      await rowHolder.query("COMMIT");
+      expect(free).toBe(true);
+      expect((await invite).email).toBe(email);
+    } finally {
+      rowHolder.release();
       probe.release();
     }
   });

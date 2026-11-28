@@ -23,7 +23,26 @@ describe("fillLocal", () => {
     const text = Object.entries(stack)
       .map(([k, v]) => `${k}=${v}`)
       .join("\n");
-    expect(fillLocal(text, stack)).toEqual({ text, added: [], remote: [] });
+    expect(fillLocal(text, stack)).toEqual({
+      text,
+      added: [],
+      remote: [],
+      hosted: [],
+    });
+  });
+
+  it("names the hosted project's secrets left in it, which belong in .env.hosted", () => {
+    const text =
+      "SUPABASE_ACCESS_TOKEN=sbp_x\nGOOGLE_OAUTH_CLIENT_ID=x.apps.googleusercontent.com\nGOOGLE_OAUTH_CLIENT_SECRET=secret-xyz\nRESEND_SMTP_KEY=re_x\nRESEND_API_KEY=re_y\nHOSTED_DEPLOY_REF=abcdefghijklmnopqrst\n";
+    const r = fillLocal(text, stack);
+    expect(r.hosted).toEqual([
+      "SUPABASE_ACCESS_TOKEN",
+      "GOOGLE_OAUTH_CLIENT_ID",
+      "GOOGLE_OAUTH_CLIENT_SECRET",
+      "RESEND_SMTP_KEY",
+      "HOSTED_DEPLOY_REF",
+    ]);
+    expect(r.text.startsWith(text)).toBe(true);
   });
 
   it("names an address that still points elsewhere, and leaves it alone", () => {

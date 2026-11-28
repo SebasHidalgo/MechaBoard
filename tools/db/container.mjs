@@ -2,9 +2,7 @@
 // port published or no Postgres behind it (a start that failed halfway).
 import pg from "pg";
 
-// Answers when a connection runs SELECT 1 within `ms`; a half-open port never hangs it. A server
-// that answers with an error of its own (a wrong password, a missing database) is up: that error
-// stops the run as it is. Only no answer, or a server still starting (57P03), means wait.
+// True once SELECT 1 runs within `ms`; the server's own error (a wrong password) stops the run, and only no answer or 57P03 means wait.
 /**
  * @param {string} url
  * @param {number} ms
@@ -23,8 +21,7 @@ export async function answers(url, ms, Client = pg.Client) {
       await c.query("SELECT 1");
       return true;
     } catch (e) {
-      const code = /** @type {{ code?: string }} */ (e)?.code;
-      if (code && /^[0-9A-Z]{5}$/.test(code) && code !== "57P03") throw e;
+      if (e instanceof pg.DatabaseError && e.code !== "57P03") throw e;
       await new Promise((r) => setTimeout(r, 500));
     } finally {
       await c.end().catch(() => {});

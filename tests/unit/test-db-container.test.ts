@@ -1,3 +1,4 @@
+import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { answers, ensureAnswering } from "../../tools/db/container.mjs";
 
@@ -68,12 +69,13 @@ const client = (fail: () => unknown) =>
     async end() {}
   };
 
+const serverError = (message: string, code: string) =>
+  Object.assign(new pg.DatabaseError(message, 0, "error"), { code });
+
 describe("answers", () => {
   it("stops on the server's own refusal, without waiting or recreating", async () => {
     const d = fakeDocker(0);
-    const refused = Object.assign(new Error("password authentication failed"), {
-      code: "28P01",
-    });
+    const refused = serverError("password authentication failed", "28P01");
     await expect(
       ensureAnswering(
         {
@@ -101,7 +103,15 @@ describe("answers", () => {
     ],
     [
       "a server still starting",
-      () => Object.assign(new Error("starting up"), { code: "57P03" }),
+      () => serverError("the database system is starting up", "57P03"),
+    ],
+    // A Node code of five capitals is the socket's, not the server's.
+    [
+      "a socket closed while it starts",
+      () =>
+        Object.assign(new Error("write EPIPE"), {
+          code: "EPIPE",
+        }),
     ],
   ])(
     "keeps waiting through %s, then says it does not answer",

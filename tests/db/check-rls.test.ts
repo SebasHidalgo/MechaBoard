@@ -161,6 +161,47 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(problem));
   });
 
+  // Nothing past RLS: no role to inherit, no TRUNCATE or TRIGGER, nothing to replace in schema app.
+  it.each([
+    [
+      "app_user is a member of another role",
+      [
+        "CREATE ROLE zz_check_rls_role NOLOGIN",
+        "GRANT zz_check_rls_role TO app_user",
+      ],
+      /app_user is a member of zz_check_rls_role/,
+      false,
+    ],
+    [
+      "app_user can truncate a table",
+      ["GRANT TRUNCATE ON public.shops TO app_user"],
+      /app_user can truncate or add triggers to shops/,
+      false,
+    ],
+    [
+      "app_user can add triggers to a table",
+      ["GRANT TRIGGER ON public.invitations TO app_user"],
+      /app_user can truncate or add triggers to invitations/,
+      false,
+    ],
+    [
+      "app_user can create in schema app",
+      ["GRANT CREATE ON SCHEMA app TO app_user"],
+      /app_user can create in schema app/,
+      false,
+    ],
+    [
+      "app_user owns schema app",
+      ["ALTER SCHEMA app OWNER TO app_user"],
+      /app_user owns schema app/,
+      true,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
+  });
+
   it("fails when a function in app does not pin its search_path", async () => {
     expect(
       await problemsAfter(

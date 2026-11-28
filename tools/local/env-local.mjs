@@ -9,6 +9,14 @@ const AUTH = [
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
 ];
 const GROUPS = [AUTH, ["DATABASE_URL"], ["DIRECT_URL"]];
+// Read only by pnpm db:deploy:hosted and pnpm auth:sync, from .env.hosted.
+const HOSTED_ONLY = [
+  "SUPABASE_ACCESS_TOKEN",
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "RESEND_SMTP_KEY",
+  "HOSTED_DEPLOY_REF",
+];
 
 /**
  * @param {string} text the current .env.local
@@ -30,12 +38,14 @@ export function fillLocal(text, stack) {
         )
           remote.push(k);
   }
-  if (!added.length) return { text, added, remote };
+  const hosted = HOSTED_ONLY.filter((k) => current[k]);
+  if (!added.length) return { text, added, remote, hosted };
   const lines = added.map((k) => `${k}=${stack[k]}`).join("\n");
   const sep = text === "" || text.endsWith("\n") ? "" : "\n";
   return {
     text: `${text}${sep}# The local stack (pnpm local:start)\n${lines}\n`,
     added,
     remote,
+    hosted,
   };
 }

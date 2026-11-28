@@ -9,7 +9,18 @@ BEGIN;
 DO $$
 DECLARE
   t record;
+  blind text;
 BEGIN
+  -- Forced, a shop's table hides its rows from an owner that does not bypass RLS: stop before that.
+  SELECT string_agg(format('%s (owner %s)', c.relname, r.rolname), ', ' ORDER BY c.relname) INTO blind
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped
+  JOIN pg_roles r ON r.oid = c.relowner
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT (r.rolsuper OR r.rolbypassrls);
+  IF blind IS NOT NULL THEN
+    RAISE EXCEPTION 'bootstrap: % would read none of its own rows once RLS is forced: the owner does not bypass RLS. Give that role BYPASSRLS, or the table to one that has it, and run the bootstrap again; nothing was applied.', blind;
+  END IF;
   FOR t IN
     SELECT c.relname
     FROM pg_class c
@@ -236,10 +247,6 @@ CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
   AS $$
 DECLARE
   acting public.role;
-  -- The database's own step when a new invitation for the address arrives (invitations_supersede).
-  superseding boolean := TG_OP = 'UPDATE' AND NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
-    AND (NEW.accepted_at, NEW.accepted_by, NEW.revoked_at, NEW.revoked_by, NEW.token_hash)
-        IS NOT DISTINCT FROM (OLD.accepted_at, OLD.accepted_by, OLD.revoked_at, OLD.revoked_by, OLD.token_hash);
 BEGIN
   -- Only the database supersedes, and only an invitation that already exists: one born superseded
   -- would sit outside the one-open-invitation index.
@@ -271,7 +278,7 @@ BEGIN
      AND OLD.expires_at <= now() THEN
     RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
   END IF;
-  IF current_user = 'app_user' AND NOT superseding THEN
+  IF current_user = 'app_user' THEN
     acting := app.actor_role();
     IF TG_OP = 'INSERT' THEN
       IF acting IS NULL OR NOT app.manages(acting, NEW.role)
@@ -313,11 +320,10 @@ BEGIN
 END
 $$;
 
--- One open invitation per address and shop (the unique index invitations_open_email_key): an
--- expired one for the same address, still open on paper, gives way to the new one. Runs as the
--- caller, so under app_user it reaches only the current shop's rows.
+-- One open invitation per address and shop: an expired one for the new row's address and shop gives
+-- way to it. As the owner, since no member marks one by hand; a refused insert undoes it.
 CREATE OR REPLACE FUNCTION app.invitations_supersede() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = ''
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
   UPDATE public.invitations SET superseded_at = now()
@@ -328,10 +334,17 @@ BEGIN
 END
 $$;
 
--- An email row's link becomes the invitation's once it is sent (invitation_emails_log, which runs as
--- the owner), so only a member who may invite for the invitation's role writes one, and only for an
--- open email invitation. Runs as the caller: under app_user it sees its shop through RLS; the owner
--- connection is not a member and is not limited here.
+-- The newest email sent takes the link (invitation_emails_log), so a member never dates one.
+CREATE OR REPLACE FUNCTION app.invitation_emails_stamp() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user = 'app_user' THEN NEW.sent_at := clock_timestamp(); END IF;
+  RETURN NEW;
+END
+$$;
+
+-- An email row's link becomes the invitation's once sent: only a member who may invite for its role writes one, for an open email invitation.
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -371,16 +384,12 @@ BEGIN
       USING ERRCODE = 'MB010';
   END IF;
   IF NEW.status = 'sent' THEN
-    -- The invitation's row first, as accepting and resending take it before the shop's (the
-    -- trail's foreign key below holds the shop): never the other order, so they never deadlock.
-    -- The swap below then reads the emails after any newer one's answer committed.
+    -- The invitation's row before the shop's (the trail's key), as every other path takes them.
     PERFORM 1 FROM public.invitations WHERE id = NEW.invitation_id FOR UPDATE;
-    -- The trail says "sent" only after the email really went out.
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
     SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
     FROM public.invitations i WHERE i.id = NEW.invitation_id;
-    -- The invitation's link becomes this email's once it is out (a resend): until then the link
-    -- the person already has keeps working. An older email answering late never takes it back.
+    -- The link becomes this email's once it is out; an older email answering late never takes it back.
     UPDATE public.invitations i SET token_hash = NEW.token_hash
     WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND NEW.token_hash IS NOT NULL
       AND i.token_hash IS DISTINCT FROM NEW.token_hash
@@ -405,6 +414,8 @@ CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitati
   FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
+CREATE OR REPLACE TRIGGER invitation_emails_stamp BEFORE INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_stamp();
 CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails

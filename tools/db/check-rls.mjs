@@ -1,18 +1,30 @@
 // The last step of every deploy: fails on anything that would let RLS pass by mistake (the rules
-// are in rls-rules.mjs). node --env-file=.env.local tools/db/check-rls.mjs
+// are in rls-rules.mjs). pnpm db:check-rls
 import pg from "pg";
 import {
-  assertLocalOrConfirmedHosted,
+  assertDatabaseTarget,
+  envFile,
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
 import { REQUIRED_TRIGGERS, findProblems } from "./rls-rules.mjs";
 
-const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
-assertLocalOrConfirmedHosted(
-  { DIRECT_URL: url, HOSTED_DEPLOY_REF: process.env.HOSTED_DEPLOY_REF },
+const local = envFile(".env.local");
+assertDatabaseTarget(
+  {
+    processEnv: {
+      DIRECT_URL: process.env.DIRECT_URL,
+      HOSTED_DEPLOY_REF: process.env.HOSTED_DEPLOY_REF,
+    },
+    fileEnv: local,
+    argv: process.argv.slice(2),
+  },
   "db:check-rls",
 );
+const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"], {
+  ...local,
+  ...process.env,
+}).DIRECT_URL;
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 console.log(`Checking ${new URL(url).host}`);
@@ -23,5 +35,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `db:check-rls: app_user is safe; RLS is on everywhere in public and forced on every shop's table, each with its policy; anon and authenticated hold nothing; ${REQUIRED_TRIGGERS.length} guard triggers in place; every function in app pins its search_path.`,
+  `db:check-rls: app_user is safe (no role to inherit, no TRUNCATE or TRIGGER, nothing to replace in schema app); RLS is on everywhere in public and forced on every shop's table, each with its policy; anon and authenticated hold nothing; ${REQUIRED_TRIGGERS.length} guard triggers in place; every function in app pins its search_path.`,
 );

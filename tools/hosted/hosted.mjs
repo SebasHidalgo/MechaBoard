@@ -72,7 +72,7 @@ const runStep = (cmd, args, env) =>
 
 /**
  * pnpm db:deploy:hosted: db:deploy's steps against the hosted database. Each step accepts that one
- * database because HOSTED_DEPLOY_REF names it (assertLocalOrConfirmedHosted in src/lib/env.mjs).
+ * database because HOSTED_DEPLOY_REF names it (assertDatabaseTarget in src/lib/env.mjs).
  * @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options]
  */
 export async function deployHosted({ run = runStep, ...options } = {}) {
