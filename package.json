@@ -87,6 +87,7 @@
     "ignoredBuiltDependencies": [
       "@prisma/engines",
       "ffmpeg-static",
+      "prisma",
       "sharp",
       "unrs-resolver"
     ]
