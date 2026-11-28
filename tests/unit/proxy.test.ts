@@ -128,3 +128,55 @@ describe("the proxy", () => {
     expect((await visit("/entrar")).headers.get("location")).toBeNull();
   });
 });
+
+// Cookies are per host, not per port: a host that once signed in to another Supabase project keeps
+// that session's chunks, and with a server action's headers they can pass Node's 16 KB limit (431).
+describe("another Supabase project's session cookies", () => {
+  const foreign = [
+    "sb-abcdefghijklmnopqrst-auth-token.0",
+    "sb-abcdefghijklmnopqrst-auth-token.1",
+    "sb-abcdefghijklmnopqrst-auth-token-code-verifier",
+  ];
+  const jar = [
+    ...foreign.map((n) => `${n}=x`),
+    "sb-127-auth-token.0=own",
+    "sb-127-auth-token-code-verifier=own",
+    "another-app=1",
+  ].join("; ");
+  const cleared = (r: Response & { cookies?: unknown }) =>
+    (r as import("next/server").NextResponse).cookies
+      .getAll()
+      .filter(
+        (c) =>
+          c.value === "" &&
+          c.path === "/" &&
+          new Date(c.expires ?? NaN).getTime() === 0,
+      )
+      .map((c) => c.name)
+      .sort();
+
+  it("are deleted; this project's and other apps' stay", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    expect(cleared(await visit("/entrar", "GET", jar))).toEqual(
+      [...foreign].sort(),
+    );
+  });
+
+  it("are deleted on a redirect too", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    const r = await visit("/app/ajustes", "GET", jar);
+    expect(r.status).toBe(303);
+    expect(cleared(r)).toEqual([...foreign].sort());
+  });
+
+  it("a hosted project's own cookies stay on its own site", async () => {
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
+    expect(cleared(await visit("/entrar", "GET", jar))).toEqual([
+      "sb-127-auth-token-code-verifier",
+      "sb-127-auth-token.0",
+    ]);
+  });
+});

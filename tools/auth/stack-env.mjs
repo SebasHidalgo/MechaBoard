@@ -1,5 +1,5 @@
 // Endpoints of the local Supabase stack (supabase status), for local:start and the auth e2e. Local defaults only.
-import { execFileSync } from "node:child_process";
+import { pnpm } from "../pnpm.mjs";
 
 export const SUPABASE_CLI = ["dlx", "supabase@3.4.0"];
 
@@ -7,9 +7,8 @@ export const SUPABASE_CLI = ["dlx", "supabase@3.4.0"];
 export function stackEnv() {
   let out = "";
   try {
-    out = execFileSync("pnpm", [...SUPABASE_CLI, "status", "-o", "env"], {
+    out = pnpm([...SUPABASE_CLI, "status", "-o", "env"], {
       encoding: "utf8",
-      shell: process.platform === "win32",
       stdio: ["ignore", "pipe", "ignore"],
     });
   } catch {

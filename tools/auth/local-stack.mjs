@@ -1,17 +1,13 @@
 // Local Supabase stack for pnpm local:start and the auth e2e (Docker): Postgres, Auth, the gateway, Mailpit.
 // node tools/auth/local-stack.mjs   → starts it if needed and migrates its database like a deploy.
-import { execFileSync } from "node:child_process";
+import { pnpm } from "../pnpm.mjs";
 import { SUPABASE_CLI, stackEnv } from "./stack-env.mjs";
 import { writeFilled } from "./template.mjs";
 
 const EXCLUDE =
   "studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,postgrest";
 const run = (args, env = {}) =>
-  execFileSync("pnpm", args, {
-    stdio: "inherit",
-    shell: process.platform === "win32",
-    env: { ...process.env, ...env },
-  });
+  pnpm(args, { stdio: "inherit", env: { ...process.env, ...env } });
 
 // The code email as the hosted project sends it; the stack reads it when it starts.
 writeFilled();

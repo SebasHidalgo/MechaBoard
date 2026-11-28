@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { pnpm } from "../../tools/pnpm.mjs";
 
 // prisma/sql/bootstrap.sql runs in one transaction: a statement that fails leaves nothing of the
 // run applied. The run is the deploy's own (prisma db execute), on the local test database only.
@@ -22,11 +22,10 @@ function run(sql: string) {
   const file = join(dir, "bootstrap.sql");
   writeFileSync(file, sql);
   try {
-    execFileSync("pnpm", ["exec", "prisma", "db", "execute", "--file", file], {
+    pnpm(["exec", "prisma", "db", "execute", "--file", file], {
       env: { ...process.env, DIRECT_URL: url },
       stdio: "pipe",
       encoding: "utf8",
-      shell: process.platform === "win32",
     });
     return { status: 0, out: "" };
   } catch (e) {

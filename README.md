@@ -47,7 +47,7 @@ pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.
 
 `AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px.
 
-To check a page before its scripts load, as a slow phone sees it, use the Vercel preview in Chrome: DevTools → **Network request blocking** (⋮ → More tools) → add the pattern `*://*/_next/static/*.js*`, tick it, and reload. The scripts stay blocked and the page keeps its styles. Patterns starting with `/_next/static/chunks/` do not match on Vercel. The e2e does the same with `**/_next/static/chunks/**/*.js` (`tests/auth-e2e/forms.spec.ts`).
+To check a page before its scripts load, as a slow phone sees it, use Chrome on the Vercel preview or on a local build (`pnpm build`, `pnpm start`): DevTools → **Network request blocking** (⋮ → More tools) → add the pattern `*://*:*/_next/static/*.js*`, tick it, and reload. The scripts stay blocked and the page keeps its styles. Chrome reads these patterns as URL patterns, where a pattern without a port matches only the default one: `*://*/_next/static/*.js*` blocks the scripts on Vercel but nothing on `localhost:3000`, and patterns starting with `/_next/static/chunks/` do not match on Vercel (`tests/unit/block-pattern.test.ts`). The e2e does the same with `**/_next/static/chunks/**/*.js` (`tests/auth-e2e/forms.spec.ts`).
 
 The `/design` visual baselines are Linux-only. After a change to the living guide, regenerate them in Playwright's image (same version as `@playwright/test`); the script copies the repo without `node_modules` and `.env.local`, builds like CI and writes the new baselines into the snapshot folder:
 
@@ -55,30 +55,36 @@ The `/design` visual baselines are Linux-only. After a change to the living guid
 docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-snapshots:/out" mcr.microsoft.com/playwright:v1.65.1-noble bash /src/tools/e2e/visual-baseline.sh
 ```
 
+## Troubleshooting
+
+**431 (Request Header Fields Too Large) on `http://localhost:3000`, while the same build works at the computer's LAN address.** A browser keeps cookies per host, not per port: every app ever served on `localhost` shares them, and each request carries them all. Node refuses a request whose headers pass 16 KB, and a form's server action adds its own headers to the cookies. Supabase session cookies of another project (`sb-<project-ref>-auth-token.0`, `.1`…, left from when `pnpm dev` used the hosted project) are deleted by the app on the first page it serves (`src/proxy.ts`). If even the first page answers 431, clear `localhost`'s cookies in Chrome: DevTools → **Application** → **Storage** → **Cookies** → right-click `http://localhost:3000` → **Clear**. That signs you out of every app on `localhost`.
+
+**`pnpm db:deploy:hosted` or `pnpm auth:sync` says it needs a terminal, under Git Bash.** Git Bash's window (mintty) gives a program no terminal to type the project ref in. Run them from PowerShell.
+
 ## Daily commands
 
-| Command                       | What it does                                                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Dev server on http://localhost:3000                                                                                                                       |
-| `pnpm build`, `pnpm start`    | Production build and server                                                                                                                               |
-| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                                                                        |
-| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                    |
-| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                         |
-| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`); a container whose database does not answer is recreated                             |
-| `pnpm test <file>`            | One unit test file, e.g. `pnpm test tests/unit/money.test.ts`                                                                                             |
-| `pnpm db:test:file <file>`    | One database test file, on the database the last `pnpm db:test` set up (its container keeps running)                                                      |
-| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                       |
-| `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1) |
-| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                              |
-| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`                                                           |
-| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing, or adds the stack's addresses it lacks                                         |
-| `pnpm local:stop`             | Stops the local Supabase stack                                                                                                                            |
-| `pnpm db:migrate`             | New migration against the local stack's `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                               |
-| `pnpm db:deploy`              | Applies migrations to the local stack's `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check); refuses any other host                    |
-| `pnpm db:deploy:hosted`       | The same against the hosted database, from `.env.hosted`, after you type the project ref (`docs/deploy.md` §5)                                            |
-| `pnpm db:seed`                | Sample data into the local stack; refuses any other host                                                                                                  |
-| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings, from `.env.hosted` after you type the project ref; `--apply` writes them                         |
-| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                        |
+| Command                       | What it does                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Dev server on http://localhost:3000                                                                                                                                                                         |
+| `pnpm build`, `pnpm start`    | Production build and server                                                                                                                                                                                 |
+| `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                                                                                                                          |
+| `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                                                                      |
+| `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                                                                           |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`); a container whose database does not answer is recreated                                                                               |
+| `pnpm test <file>`            | One unit test file, e.g. `pnpm test tests/unit/money.test.ts`                                                                                                                                               |
+| `pnpm db:test:file <file>`    | One database test file, on the database the last `pnpm db:test` set up (its container keeps running)                                                                                                        |
+| `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                                                                         |
+| `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1)                                                   |
+| `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                                                                                |
+| `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`                                                                                                             |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing, or adds the stack's addresses it lacks                                                                                           |
+| `pnpm local:stop`             | Stops the local Supabase stack                                                                                                                                                                              |
+| `pnpm db:migrate`             | New migration against the local stack's `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                                                                                 |
+| `pnpm db:deploy`              | Applies migrations to the local stack's `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check); refuses any other host                                                                      |
+| `pnpm db:deploy:hosted`       | The same against the hosted database, from `.env.hosted`, after you type the project ref, in PowerShell; `--rolled-back <migration>` unlocks a migration whose check stopped a deploy (`docs/deploy.md` §5) |
+| `pnpm db:seed`                | Sample data into the local stack; refuses any other host                                                                                                                                                    |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings, from `.env.hosted` after you type the project ref; `--apply` writes them                                                                           |
+| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                                                                          |
 
 Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a working directory with a lowercase drive letter (VS Code's terminal opens in `c:`), Vitest loads its runner under two file URLs (`c:` and `C:`) and every test fails with `Cannot read properties of undefined (reading 'config')`; pnpm starts scripts from `C:`.
 

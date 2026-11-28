@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   DEPLOY_STEPS,
   deployHosted,
+  hostedFile,
   openHosted,
+  resolveHosted,
 } from "../../tools/hosted/hosted.mjs";
 
 // The hosted project's values live in .env.hosted, read by one module only, and only after a person
@@ -36,6 +38,15 @@ describe("opening the hosted project", () => {
     await expect(
       openHosted({ ...at(join(dir, "nowhere")), isTTY: false }),
     ).rejects.toThrow(/person types its project ref at a terminal/);
+  });
+
+  it("under Git Bash, which gives it no terminal, says to use PowerShell", async () => {
+    await expect(
+      openHosted({ ...at(join(dir, "nowhere")), isTTY: false, gitBash: true }),
+    ).rejects.toThrow(/Git Bash.*run it from PowerShell/);
+    await expect(
+      openHosted({ ...at(join(dir, "nowhere")), isTTY: false, gitBash: false }),
+    ).rejects.not.toThrow(/PowerShell/);
   });
 
   it("needs the file", async () => {
@@ -76,6 +87,31 @@ describe("opening the hosted project", () => {
   });
 });
 
+describe("where the hosted file is", () => {
+  const root = resolve(dir, "repo");
+  it("is .env.hosted at the repo's root by default", () => {
+    expect(hostedFile({}, root)).toBe(join(root, ".env.hosted"));
+    expect(hostedFile({ HOSTED_ENV_FILE: " " }, root)).toBe(
+      join(root, ".env.hosted"),
+    );
+  });
+
+  it("is the file HOSTED_ENV_FILE in .env.local names, outside the repo", () => {
+    const outside = join(dir, "secrets", "mechaboard.env");
+    expect(hostedFile({ HOSTED_ENV_FILE: outside }, root)).toBe(outside);
+    expect(hostedFile({ HOSTED_ENV_FILE: "../secrets/x.env" }, root)).toBe(
+      join(dir, "secrets", "x.env"),
+    );
+  });
+
+  it("is never another file inside the repo, which could be committed", () => {
+    for (const named of ["hosted.env", "config/hosted", join(root, "x.env")])
+      expect(() => hostedFile({ HOSTED_ENV_FILE: named }, root)).toThrow(
+        /outside the repo/,
+      );
+  });
+});
+
 describe("pnpm db:deploy:hosted", () => {
   it("runs nothing when the ref is wrong", async () => {
     const run = vi.fn();
@@ -97,10 +133,47 @@ describe("pnpm db:deploy:hosted", () => {
   });
 });
 
+describe("pnpm db:deploy:hosted --rolled-back <migration>", () => {
+  const migration = "20261128100000_invitation_rules";
+  it("marks that one migration rolled back, and runs nothing else", async () => {
+    const run = vi.fn();
+    await resolveHosted(migration, { ...at(HOSTED), run });
+    expect(run.mock.calls).toEqual([
+      [
+        "pnpm",
+        ["exec", "prisma", "migrate", "resolve", "--rolled-back", migration],
+        { DIRECT_URL: expect.stringContaining(REF), HOSTED_DEPLOY_REF: REF },
+      ],
+    ]);
+  });
+
+  it("runs nothing when the ref is wrong", async () => {
+    const run = vi.fn();
+    await expect(
+      resolveHosted(migration, { ...at(HOSTED, "nope"), run }),
+    ).rejects.toThrow(/Nothing was run/);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("refuses a name that is not one of the migrations, before asking", async () => {
+    const run = vi.fn();
+    const ask = vi.fn();
+    for (const name of ["", "20991231000000_nope", "../x", `${migration}/..`])
+      await expect(
+        resolveHosted(name, { ...at(HOSTED), ask, run }),
+      ).rejects.toThrow(/No migration named/);
+    expect(ask).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
 // The two commands, run as they are: without a terminal they refuse before reading the file.
-const spawn = (script: string) => {
+const spawn = (script: string, args: string[] = []) => {
   try {
-    execFileSync("node", [script], { stdio: "pipe", encoding: "utf8" });
+    execFileSync("node", [script, ...args], {
+      stdio: "pipe",
+      encoding: "utf8",
+    });
     return { status: 0, out: "" };
   } catch (e) {
     const err = e as { status: number; stdout: string; stderr: string };
@@ -115,6 +188,17 @@ describe("the hosted commands without a terminal", () => {
       const r = spawn(script);
       expect(r.status).toBe(1);
       expect(r.out).toMatch(/person types its project ref at a terminal/);
+    },
+  );
+});
+
+describe("pnpm db:deploy:hosted's arguments", () => {
+  it.each([["--rolledback", "x"], ["--apply"], ["--rolled-back"]])(
+    "anything but --rolled-back <migration> runs nothing: %s",
+    (...args) => {
+      const r = spawn("tools/hosted/deploy.mjs", args);
+      expect(r.status).toBe(1);
+      expect(r.out).toMatch(/Usage: pnpm db:deploy:hosted/);
     },
   );
 });

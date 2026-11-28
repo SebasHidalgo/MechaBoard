@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { parseEnv, testSchema } from "../../src/lib/env.mjs";
+import { command } from "../pnpm.mjs";
 import { answers, ensureAnswering } from "./container.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
@@ -21,9 +22,8 @@ const TEST_URL = env.TEST_DATABASE_URL;
 
 const CONTAINER = "mechaboard-pg";
 const sh = (cmd, args, env = {}) =>
-  execFileSync(cmd, args, {
+  execFileSync(...command(cmd, args), {
     stdio: "inherit",
-    shell: process.platform === "win32",
     env: {
       ...process.env,
       DIRECT_URL: TEST_URL,

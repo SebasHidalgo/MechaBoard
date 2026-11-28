@@ -13,6 +13,13 @@ const userId = async (email: string) =>
   (await db.query("SELECT id FROM auth.users WHERE email = $1", [email]))
     .rows[0].id as string;
 
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+
 // Opens a sheet, checks it, and closes it with `close` (Cancelar, or Entendido when blocked).
 async function checkSheet(
   page: Page,
@@ -104,12 +111,28 @@ for (const viewport of [
     await owner
       .getByLabel("Rol de la persona invitada")
       .selectOption("mechanic");
-    await owner.getByRole("button", { name: "Enviar invitación" }).click();
-    // Its answer first: at 375×667 the toast lands over "Enviar invitación", and a click racing
-    // its entrance reached the toast instead of the button.
-    await expect(
-      owner.getByText(`Invitación enviada a h+${stamp}@mechaboard.test.`),
-    ).toBeVisible();
+    const send = owner.getByRole("button", { name: "Enviar invitación" });
+    await send.click();
+    // No toast covers a primary action: the answer and the button it came from never meet, so
+    // the next invitation goes out at once.
+    const sent = owner
+      .getByRole("listitem")
+      .filter({ hasText: `Invitación enviada a h+${stamp}@mechaboard.test.` });
+    await expect(sent).toBeVisible();
+    await sent.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    );
+    const [toastBox, buttonBox] = [
+      await sent.boundingBox(),
+      await send.boundingBox(),
+    ];
+    expect(
+      overlaps(toastBox!, buttonBox!),
+      `toast ${JSON.stringify(toastBox)} over Enviar invitación ${JSON.stringify(buttonBox)}`,
+    ).toBe(false);
+    await owner.screenshot({
+      path: test.info().outputPath(`toast-${viewport.width}.png`),
+    });
     const pending = owner.getByRole("region", {
       name: "Invitaciones pendientes",
     });
