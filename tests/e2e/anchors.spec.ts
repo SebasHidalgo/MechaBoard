@@ -96,10 +96,9 @@ test("a page that grows after it loads still lands its links", async ({
 }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
+  // A style, not a new node: React may still be hydrating, and an extra node would make it rebuild the tree.
   await page.evaluate(() => {
-    const later = document.createElement("div");
-    later.style.height = "4000px";
-    document.getElementById("demo")!.before(later);
+    document.getElementById("demo")!.style.marginTop = "4000px";
   });
   // Past any debounce on the page's measurements.
   await page.waitForTimeout(600);
