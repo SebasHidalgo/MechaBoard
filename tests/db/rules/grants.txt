@@ -1,0 +1,18 @@
+column public.invitation_emails.status: app_user UPDATE
+function app.actor_role(): app_user EXECUTE
+function app.assert_owner_limit(uuid): app_user EXECUTE
+function app.manages(role,role): app_user EXECUTE
+function app.mask_email(text): app_user EXECUTE
+function app.max_owned_shops(): app_user EXECUTE
+function app.profile_id(): app_user EXECUTE
+function app.rank(role): app_user EXECUTE
+function app.shop_id(): app_user EXECUTE
+schema app: app_user USAGE
+schema public: PUBLIC USAGE
+schema public: app_user USAGE
+table public.invitation_emails: app_user INSERT, SELECT
+table public.invitations: app_user INSERT, SELECT, UPDATE
+table public.membership_events: app_user SELECT
+table public.memberships: app_user DELETE, INSERT, SELECT, UPDATE
+table public.profiles: app_user SELECT, UPDATE
+table public.shops: app_user SELECT, UPDATE

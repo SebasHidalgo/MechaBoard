@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   NotMemberError,
   RoleChangedError,
@@ -277,5 +278,157 @@ describe("permissions on the server", () => {
   it("the owner cannot change a role in shop B", async () => {
     await expect(changeRole(ctxA, memberB, "admin")).rejects.toThrow();
     expect(await roleOf(memberB)).toBe("reception");
+  });
+});
+
+// Every shop's table, the same checks, through raw SQL as app_user under shop A's context and
+// through the data layer: shop B's rows stay out of reach. The guardian reads the tables from the
+// database, so a new table with a shop_id fails here until it has its entry.
+const shopB = {
+  invitation: randomUUID(),
+  email: randomUUID(),
+  since: new Date(),
+};
+beforeAll(async () => {
+  await owner.query(
+    `INSERT INTO invitations (id, shop_id, role, email, token_hash, invited_by, expires_at)
+     VALUES ($1, $2, 'mechanic', 'aislada@example.com', $3, $4, now() + interval '7 days')`,
+    [shopB.invitation, B, randomUUID(), ownerB],
+  );
+  await owner.query(
+    "INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash) VALUES ($1, $2, $3, $4)",
+    [shopB.email, B, shopB.invitation, randomUUID()],
+  );
+});
+afterAll(async () => {
+  await owner.query("DELETE FROM invitations WHERE id = $1", [
+    shopB.invitation,
+  ]);
+  await owner.query(
+    "DELETE FROM membership_events WHERE shop_id = $1 AND created_at >= $2",
+    [B, shopB.since],
+  );
+});
+
+type ShopTable = {
+  model: "membership" | "invitation" | "invitationEmail" | "membershipEvent";
+  // A row for shop B that app_user must not be able to write.
+  insertForB: () => { sql: string; params: unknown[] };
+};
+const SHOP_TABLES: Record<string, ShopTable> = {
+  memberships: {
+    model: "membership",
+    insertForB: () => ({
+      sql: "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+      params: [B, outsider],
+    }),
+  },
+  invitations: {
+    model: "invitation",
+    insertForB: () => ({
+      sql: `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+            VALUES ($1, 'mechanic', $2, $3, now() + interval '7 days')`,
+      params: [B, randomUUID(), ownerA],
+    }),
+  },
+  invitation_emails: {
+    model: "invitationEmail",
+    insertForB: () => ({
+      sql: "INSERT INTO invitation_emails (shop_id, invitation_id, token_hash) VALUES ($1, $2, $3)",
+      params: [B, shopB.invitation, randomUUID()],
+    }),
+  },
+  membership_events: {
+    model: "membershipEvent",
+    insertForB: () => ({
+      sql: "INSERT INTO membership_events (shop_id, action) VALUES ($1, 'member.added')",
+      params: [B],
+    }),
+  },
+};
+
+// A statement's row count, or "refused" for an error with the given SQLSTATE (42501: RLS or no
+// grant), inside a savepoint so the transaction goes on.
+async function attempt(c: pg.PoolClient, sql: string, params: unknown[]) {
+  await c.query("SAVEPOINT attempt");
+  try {
+    const r = await c.query(sql, params);
+    await c.query("RELEASE SAVEPOINT attempt");
+    return r.rowCount;
+  } catch (e) {
+    await c.query("ROLLBACK TO SAVEPOINT attempt");
+    if ((e as { code?: string }).code === "42501") return "refused";
+    throw e;
+  }
+}
+
+describe("every shop's table", () => {
+  it("has its isolation test here: the guardian reads the tables from the database", async () => {
+    const tables = (
+      await owner.query(
+        `SELECT table_name AS t FROM information_schema.columns
+         WHERE table_schema = 'public' AND column_name = 'shop_id' ORDER BY 1`,
+      )
+    ).rows.map((r) => r.t);
+    expect(Object.keys(SHOP_TABLES).sort()).toEqual(tables);
+  });
+
+  describe.each(Object.entries(SHOP_TABLES))("%s", (table, spec) => {
+    it("has rows of shop B to protect", async () => {
+      const n = await owner.query(
+        `SELECT count(*)::int AS n FROM ${table} WHERE shop_id = $1`,
+        [B],
+      );
+      expect(n.rows[0].n).toBeGreaterThan(0);
+    });
+
+    it("as app_user with shop A's context: B's rows cannot be read, changed, removed or added", async () => {
+      const c = await owner.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query(
+          "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
+          [A, ownerA],
+        );
+        await c.query("SET LOCAL ROLE app_user");
+        const seen = await attempt(
+          c,
+          `SELECT 1 FROM ${table} WHERE shop_id = $1`,
+          [B],
+        );
+        const changed = await attempt(
+          c,
+          `UPDATE ${table} SET shop_id = shop_id WHERE shop_id = $1`,
+          [B],
+        );
+        const removed = await attempt(
+          c,
+          `DELETE FROM ${table} WHERE shop_id = $1`,
+          [B],
+        );
+        const { sql, params } = spec.insertForB();
+        const added = await attempt(c, sql, params);
+        expect({ seen, changed, removed, added }).toEqual({
+          seen: 0,
+          changed: changed === "refused" ? "refused" : 0,
+          removed: removed === "refused" ? "refused" : 0,
+          added: "refused",
+        });
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    });
+
+    it("through the data layer, acting as shop A: B's rows are not there", async () => {
+      const rows = await withShop(ctxA, (db) =>
+        (
+          db[spec.model] as unknown as {
+            findMany: (a: object) => Promise<{ shopId: string }[]>;
+          }
+        ).findMany({}),
+      );
+      expect(rows.every((r) => r.shopId === A)).toBe(true);
+    });
   });
 });

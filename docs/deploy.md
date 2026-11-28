@@ -74,8 +74,8 @@ It runs four steps:
 
 1. **Lockdown** (`prisma/sql/lockdown.sql`, idempotent): revokes default and existing privileges in `public` from `anon` and `authenticated`. Deny by default: even a deploy that stops halfway leaves no new table reachable through the Data API.
 2. **Migrate:** `prisma migrate deploy`.
-3. **Bootstrap** (`prisma/sql/bootstrap.sql`): RLS on for every table in `public`, including Prisma's `_prisma_migrations`; the `app_user` role, its grants and the shop policies.
-4. **Check** (`pnpm db:check-rls`): fails if any table has RLS off, if `anon` or `authenticated` hold any privilege, or if `app_user` can log in or bypass RLS.
+3. **Bootstrap** (`prisma/sql/bootstrap.sql`, one transaction: a failure applies nothing): RLS on for every table in `public`, including Prisma's `_prisma_migrations`, and forced on every shop's table; the `app_user` role, its grants, the shop policies, the guard triggers and their functions.
+4. **Check** (`pnpm db:check-rls`): fails on anything that would let RLS pass by mistake, with one line per problem (the full list is in `docs/tenancy.md`, "The database's safety net").
 
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.
 

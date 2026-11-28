@@ -11,7 +11,7 @@ One shared database. Every row a shop owns carries `shop_id`. Isolation holds in
    - Outside a shop, `withAdvisoryLock(key, fn)` (the pilot form's quota) runs `fn` under a transaction-scoped advisory lock with a closed client: only the models that are not a shop's, no raw SQL and no transactions, on its type and at runtime. Sign-in and onboarding use `identity.ts` (below). R4 brings the closed set of contexts.
 2. **Postgres RLS.** Prisma connects as the table owner, which bypasses RLS; `app_user` does not.
    - `app_user` has no login, no BYPASSRLS and only the grants the app needs.
-   - Each shop-owned table has a policy `shop_id = app.shop_id()`.
+   - Each shop-owned table has a policy `shop_id = app.shop_id()`, and its RLS is forced, so it holds for the table's owner too unless that role bypasses RLS (Supabase's `postgres` does, so the owner connection keeps working).
    - Without a context, `app_user` sees nothing.
 3. **Tests** (`tests/db`, `pnpm db:test`). They run against a local Postgres 17 (Docker, or CI's service), never the Supabase project, and act as shop A against shop B, both through the data layer and through raw SQL as `app_user`.
 
@@ -19,8 +19,16 @@ One shared database. Every row a shop owns carries `shop_id`. Isolation holds in
 
 1. Add a `shopId` column (`shop_id`, indexed) and enable RLS in the migration.
 2. Add the model to `SHOP_COLUMN` in `src/server/db/tenant.ts`.
-3. Add `app_user` grants (only the needed verbs) and a `FOR ALL TO app_user` policy in `prisma/sql/bootstrap.sql`.
-4. Extend `tests/db/isolation.test.ts`.
+3. Add `app_user` grants (only the needed verbs) and a `FOR ALL TO app_user` policy in `prisma/sql/bootstrap.sql` (the bootstrap forces RLS on every table with a `shop_id` by itself).
+4. Add its entry to `SHOP_TABLES` in `tests/db/isolation.test.ts`: the guardian there lists the tables with a `shop_id` from the database and fails until each has one.
+5. Run `pnpm db:test -u` and commit the changed files in `tests/db/rules/`.
+
+## The database's safety net
+
+- `prisma/sql/bootstrap.sql` runs in one transaction (`BEGIN` … `COMMIT`): a statement that fails leaves nothing of the run applied, whether Prisma runs it (the deploy) or anything else (`psql -f`, the SQL editor, which would otherwise apply it statement by statement). `tests/db/bootstrap.test.ts` makes a statement fail on purpose.
+- `pnpm db:check-rls`, the deploy's last step (`tools/db/rls-rules.mjs`, every rule tested in `tests/db/check-rls.test.ts`), fails when `app_user` is missing, can log in, is a superuser, bypasses RLS, can create roles or databases, or owns any table; when a table in `public` has RLS off; when a table with a `shop_id` has RLS not forced or no policy for `app_user`; when `anon` or `authenticated` hold any privilege in `public`; when a guard trigger is missing or disabled, or `app_user` can write the trail; and when a function in `app` (or a `SECURITY DEFINER` one in `public`) does not pin its `search_path`.
+- Every function in `app` runs with `search_path = ''` and names everything with its schema. Five are `SECURITY DEFINER`, each because `app_user` must not hold what it needs: `assert_owner_limit` counts a person's owner memberships across every shop and locks their profile row; `memberships_log`, `invitations_log` and `invitation_emails_log` write `membership_events`, which `app_user` only reads; `shops_guard` writes the trail too (`shop.updated`).
+- `tests/db/rules.test.ts` reads the policies, the grants (schemas, tables, columns, sequences, functions), the triggers and each function's security, `search_path`, volatility and owner from the migrated test database's catalogs and compares them with `tests/db/rules/*.txt`. A change to any of them changes a file, so it shows in the same commit's review; the files hold definitions only, never data.
 
 ## Roles
 
@@ -41,7 +49,7 @@ Enforced in three layers, so a bug in one cannot break them:
 
 1. **Interface** (`/app/ajustes` and its team page `/app/ajustes/equipo`, `/invitacion/[token]`, `/app/perfil`): shows only what the map allows (`can()` decides each section, role option and button). Ajustes is in every role's nav: the shop's details (editable by owners and admins, read-only for the rest), the team card (owners and admins) and the delicate zone (hand-over for owners, leaving for everyone). The old `/app/equipo` redirects there (308). The team page and its actions call `assertCan` again on the server through the module functions; the invitation page runs outside a shop context, so its guard is the signed-in person plus the token (`acceptInvitation` locks the row and re-checks it). Not security on its own: a hidden button protects nothing.
 2. **Server** (`src/server/modules/shops/members.ts`, and `admin.ts` for the shop's details): one function per action (invite, revoke an invitation, change a role, remove a member, leave, hand over, edit the shop). Each runs inside `withShop`, which hands it the acting membership read from the database on this request; the map is checked with that role, never with the browser's, and the change happens in the same transaction. A demoted or removed person is refused on their next request.
-3. **Database** (`prisma/sql/bootstrap.sql`, section 7): `app.memberships_guard` and `app.invitations_guard` run on every write as the caller. When the caller is `app_user` (the app, inside `withShop`) they apply the same `app.manages()` rule as the map; the invariants hold for every caller: a shop keeps an owner, an admin never creates, changes or removes an owner or admin membership, nobody raises their own role, and nobody owns more than `app.max_owned_shops()` shops. The trigger locks the shop row first, so two owners stepping down at once cannot leave the shop without one; the owned-shop count locks the person's profile row. `app.shops_guard` refuses a change to the shop's details from any other role inside the app and records each one (`shop.updated`, with the fields it touched) in the trail. `pnpm db:check-rls` fails if a trigger is missing or disabled.
+3. **Database** (`prisma/sql/bootstrap.sql`, section 7): `app.memberships_guard` and `app.invitations_guard` run on every write as the caller. When the caller is `app_user` (the app, inside `withShop`) they apply the same `app.manages()` rule as the map; the invariants hold for every caller: a shop keeps an owner, an admin never creates, changes or removes an owner or admin membership, nobody raises their own role, and nobody owns more than `app.max_owned_shops()` shops. The trigger locks the shop row first, so two owners stepping down at once cannot leave the shop without one; the owned-shop count locks the person's profile row. `app.shops_guard` refuses a change to the shop's details from any other role inside the app and records each one (`shop.updated`, with the fields it touched) in the trail. `pnpm db:check-rls` fails if a trigger is missing or disabled (see "The database's safety net").
 
 Nothing external runs inside `withShop`: no email, no HTTP call, no wait on anything but the database. Its transaction holds row locks (the shop row, for membership changes) until it commits, and a commit can still fail after an outside effect has happened. Write what the outside call needs, commit, then call out, and record the result in a second, short transaction.
 

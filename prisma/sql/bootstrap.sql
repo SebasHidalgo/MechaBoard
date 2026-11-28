@@ -1,7 +1,11 @@
--- Runs after every migration (pnpm db:migrate / db:deploy); idempotent.
+-- Runs after every migration (pnpm db:migrate / db:deploy); idempotent. One transaction: a statement
+-- that fails leaves nothing of the run applied, whatever runs the file.
+BEGIN;
 
 -- 1. RLS on every table in public, including Prisma's _prisma_migrations.
 -- Without policies, Supabase's anon and authenticated roles can read or write nothing through the public API.
+-- A shop's table (one with shop_id) is also forced: RLS holds for its owner too, unless the owner
+-- bypasses it (Supabase's postgres does; the app's owner connection keeps working).
 DO $$
 DECLARE
   t record;
@@ -13,6 +17,15 @@ BEGIN
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t.relname);
+  END LOOP;
+  FOR t IN
+    SELECT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relforcerowsecurity
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t.relname);
   END LOOP;
 END
 $$;
@@ -37,13 +50,14 @@ END
 $$;
 
 -- 3. The tenant context: transaction-local settings, read through helpers outside the API-exposed schema.
+-- Every function here pins search_path = '' (db:check-rls fails otherwise): nothing can shadow what it uses.
 CREATE SCHEMA IF NOT EXISTS app;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
 CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
-  LANGUAGE sql STABLE
+  LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.shop_id', true), '')::uuid $$;
 CREATE OR REPLACE FUNCTION app.profile_id() RETURNS uuid
-  LANGUAGE sql STABLE
+  LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.profile_id', true), '')::uuid $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user;
@@ -106,7 +120,7 @@ CREATE POLICY invitation_emails_tenant ON public.invitation_emails
 
 -- An address as the trail shows it: first letter, dots, domain. Never the address in full.
 CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE WHEN address IS NULL THEN NULL
                     ELSE regexp_replace(lower(address), '^(.)[^@]*(@.*)$', '\1•••\2') END $$;
 
@@ -117,12 +131,12 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
 -- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
 -- role, the owned-shop limit. Same rules as src/server/db/permissions.ts.
 CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
-  LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 3 $$;
 CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE r WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 ELSE 1 END $$;
 CREATE OR REPLACE FUNCTION app.manages(actor public.role, target public.role) RETURNS boolean
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT actor = 'owner' OR (actor = 'admin' AND target IN ('reception', 'mechanic')) $$;
 -- The acting member's role in the current shop, read now; null outside a member's context.
 CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
@@ -367,3 +381,5 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.max_owned_shops(),
   app.rank(public.role), app.manages(public.role, public.role), app.actor_role(),
   app.assert_owner_limit(uuid), app.mask_email(text) TO app_user;
+
+COMMIT;
