@@ -342,6 +342,10 @@ BEGIN
       USING ERRCODE = 'MB010';
   END IF;
   IF NEW.status = 'sent' THEN
+    -- The invitation's row first, as accepting and resending take it before the shop's (the
+    -- trail's foreign key below holds the shop): never the other order, so they never deadlock.
+    -- The swap below then reads the emails after any newer one's answer committed.
+    PERFORM 1 FROM public.invitations WHERE id = NEW.invitation_id FOR UPDATE;
     -- The trail says "sent" only after the email really went out.
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
     SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)

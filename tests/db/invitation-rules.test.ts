@@ -409,6 +409,53 @@ describe("at the same time", () => {
     }
   });
 
+  // Accepting locks the invitation, then the shop (the membership's guard); the resend's "sent"
+  // answer must take them in that order too, or the two wait on each other.
+  it("a resend's email answers while the person accepts with the old link: both finish", async () => {
+    const s = await shop();
+    const email = address("cruce");
+    const first = await inviteMember(s.asOwner, "mechanic", email);
+    await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
+    const again = await resendInvitation(s.asOwner, first.id);
+    const joiner = await person("Ñ acepta en el cruce", email);
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE", [
+        first.id,
+      ]);
+      const marked = deliverInvitationEmail(
+        s.asOwner,
+        again.emailId,
+        async () => {},
+      );
+      await new Promise((r) => setTimeout(r, 300));
+      await c.query("SELECT set_config('app.profile_id', $1, true)", [joiner]);
+      await c.query(
+        "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1",
+        [first.id, joiner],
+      );
+      await c.query(
+        "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+        [s.id, joiner],
+      );
+      await c.query("COMMIT");
+      await marked;
+    } finally {
+      c.release();
+    }
+    const state = await owner.query(
+      `SELECT i.accepted_by, i.token_hash, e.status FROM invitations i
+       JOIN invitation_emails e ON e.id = $2 WHERE i.id = $1`,
+      [first.id, again.emailId],
+    );
+    expect(state.rows[0]).toEqual({
+      accepted_by: joiner,
+      token_hash: hashToken(first.token),
+      status: "sent",
+    });
+  });
+
   it("a resend, then the person accepts with the link they have: in, and the new email changes nothing", async () => {
     const s = await shop();
     const email = address("tenia");
