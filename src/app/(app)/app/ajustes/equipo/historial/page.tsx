@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { requireShopSession } from "@/server/auth/session";
 import { can } from "@/shared/permissions";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import { HistoryList } from "../history";
+import { PageSize } from "./PageSize";
 
 export const metadata: Metadata = {
   title: "Historial del equipo",
@@ -13,13 +15,15 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-const PAGE = 20;
-// A record's id, opaque here: the module places it in the shop's order, or treats it as no cursor.
-const cursor = (v: string | string[] | undefined) =>
+const HERE = "/app/ajustes/equipo/historial";
+// Rows per page, from the address (?mostrar=); anything else is the first.
+const SIZES = [10, 20, 50] as const;
+const one = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
 
-// The whole trail, 20 at a time, newest first, paged on the server.
-// Owners only: the page refuses the rest, and the module checks again.
+// The whole trail, newest first, in numbered pages (?pagina=, ?mostrar=). The module clamps the
+// page: past the end is the last one, below 1 the first. Owners only: the page refuses the rest,
+// and the module checks again.
 export default async function Page({
   searchParams,
 }: PageProps<"/app/ajustes/equipo/historial">) {
@@ -27,9 +31,13 @@ export default async function Page({
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "readAudit" })) return <Refused />;
   const params = await searchParams;
-  const before = cursor(params.anteriores);
-  const after = before === undefined ? cursor(params.recientes) : undefined;
-  const page = await listMembershipEvents(ctx, { take: PAGE, before, after });
+  const size = SIZES.find((n) => String(n) === one(params.mostrar)) ?? SIZES[0];
+  const page = await listMembershipEvents(ctx, {
+    page: Number.parseInt(one(params.pagina) ?? "1", 10),
+    size,
+  });
+  const href = (n: number) =>
+    `${HERE}?pagina=${n}${size === SIZES[0] ? "" : `&mostrar=${size}`}`;
   return (
     <div className="grid gap-6">
       <header>
@@ -41,33 +49,27 @@ export default async function Page({
         </h1>
         <p className="mt-2 text-ink-muted">
           Cada cambio en el equipo, cada invitación y cada cambio en los datos
-          del taller, del más reciente al más antiguo, de {PAGE} en {PAGE}.
+          del taller, del más reciente al más antiguo.
         </p>
       </header>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        {page.total > 0 && (
+          <p className="numeric" aria-live="polite">
+            Mostrando {page.first}–{page.last} de {page.total}
+          </p>
+        )}
+        <PageSize size={size} sizes={SIZES} action={HERE} />
+      </div>
       <HistoryList events={page.events} />
-      <nav aria-label="Páginas del historial" className="flex flex-wrap gap-2">
-        {page.hasNewer && page.newer && (
-          <Button asChild variant="outline">
-            <Link
-              href={`/app/ajustes/equipo/historial?recientes=${page.newer}`}
-            >
-              Más recientes
-            </Link>
-          </Button>
-        )}
-        {page.hasOlder && page.older && (
-          <Button asChild variant="outline">
-            <Link
-              href={`/app/ajustes/equipo/historial?anteriores=${page.older}`}
-            >
-              Anteriores
-            </Link>
-          </Button>
-        )}
-        <Button asChild variant="ghost" className="ml-auto">
-          <Link href="/app/ajustes/equipo">Volver al equipo</Link>
-        </Button>
-      </nav>
+      <Pagination
+        label="Páginas del historial"
+        page={page.page}
+        pages={page.pages}
+        href={href}
+      />
+      <Button asChild variant="ghost" className="justify-self-start">
+        <Link href="/app/ajustes/equipo">Volver al equipo</Link>
+      </Button>
     </div>
   );
 }

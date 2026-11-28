@@ -650,7 +650,7 @@ test.describe.serial("the team page", () => {
     await expect(history).toContainText("invitó");
     await expect(history.getByRole("listitem")).toHaveCount(3);
     await shot(owner, "historial");
-    // The full view: pages of 20, owners only.
+    // The full view: numbered pages, owners only.
     await owner.getByRole("link", { name: "Ver todo el historial" }).click();
     await expect(owner).toHaveURL(/\/app\/ajustes\/equipo\/historial$/);
     await expect(

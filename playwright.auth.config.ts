@@ -58,10 +58,10 @@ export default defineConfig({
       testIgnore: /team-dialog\.spec/,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
-    // The team page's dialogs on wide screens, on both engines.
+    // The team page's dialogs and the history's pages on wide screens, on both engines.
     ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
       name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
-      testMatch: /team-dialog\.spec/,
+      testMatch: /(team-dialog|history)\.spec/,
       use: {
         ...devices[device],
         viewport: { width: 1440, height: 900 },
