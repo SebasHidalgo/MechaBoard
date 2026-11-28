@@ -155,7 +155,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     await expect(
       asAppUser(A, (c) =>
         c.query(
-          "INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at) VALUES ($1, 'mechanic', $2, $3, now() + interval '7 days')",
+          "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
           [B, `isolation-${Date.now()}`, ownerA],
         ),
       ),
@@ -334,8 +334,8 @@ const SHOP_TABLES: Record<string, ShopTable> = {
   invitations: {
     model: "invitation",
     insertForB: () => ({
-      sql: `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
-            VALUES ($1, 'mechanic', $2, $3, now() + interval '7 days')`,
+      sql: `INSERT INTO invitations (shop_id, role, token_hash, invited_by)
+            VALUES ($1, 'mechanic', $2, $3)`,
       params: [B, randomUUID(), ownerA],
     }),
   },

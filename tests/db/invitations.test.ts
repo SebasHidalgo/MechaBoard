@@ -231,8 +231,8 @@ describe("an invitation link", () => {
       const outcome = await asAppUser(s.asAdmin, (c) =>
         c
           .query(
-            `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
-             VALUES (app.shop_id(), $1, $2, app.profile_id(), now() + interval '7 days')`,
+            `INSERT INTO invitations (shop_id, role, token_hash, invited_by)
+             VALUES (app.shop_id(), $1, $2, app.profile_id())`,
             [role, randomUUID()],
           )
           .catch((e: Error) => e.message),
@@ -243,8 +243,8 @@ describe("an invitation link", () => {
     const forged = await asAppUser(s.asAdmin, (c) =>
       c
         .query(
-          `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
-           VALUES (app.shop_id(), 'mechanic', $1, $2, now() + interval '7 days')`,
+          `INSERT INTO invitations (shop_id, role, token_hash, invited_by)
+           VALUES (app.shop_id(), 'mechanic', $1, $2)`,
           [randomUUID(), s.ownerId],
         )
         .catch((e: Error) => e.message),

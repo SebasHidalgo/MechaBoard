@@ -107,6 +107,11 @@ describe("what app_user no longer holds", () => {
       `INSERT INTO invitation_emails (id, shop_id, invitation_id, token_hash)
        VALUES ('${randomUUID()}', '${A}', '${randomUUID()}', '${randomUUID()}')`,
     ],
+    [
+      "set an invitation's expiry (the database's, 7 days after it is made)",
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}')`,
+    ],
     ["mask an address", "SELECT app.mask_email('ana@example.com')"],
     ["read the owned-shop limit", "SELECT app.max_owned_shops()"],
   ])("cannot %s", async (_, sql) => {
