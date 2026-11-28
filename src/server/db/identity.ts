@@ -122,6 +122,8 @@ function operations(tx: Sql) {
       tx.$executeRaw`SELECT set_config('app.profile_id', ${profileId}, true)`,
     lockProfile: (profileId: string) =>
       tx.$queryRaw`SELECT 1 FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`,
+    lockShop: (shopId: string) =>
+      tx.$queryRaw`SELECT 1 FROM shops WHERE id = ${shopId}::uuid FOR UPDATE`,
     ownedShopCount: (profileId: string) => ownedCount(tx, profileId),
     insertShop: async (shop: { name: string; canton: string; phone: string }) =>
       (

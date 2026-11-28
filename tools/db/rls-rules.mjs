@@ -1,6 +1,4 @@
-// What db:check-rls (the last step of every deploy) requires of the database. Each rule answers with
-// the problems it finds, one line each; an empty list is a pass. tests/db/check-rls.test.ts makes
-// every bad state inside a transaction and checks the rule that catches it.
+// What db:check-rls requires of the database: one line per problem, none is a pass (tests/db/check-rls.test.ts).
 
 const API_ROLES = ["anon", "authenticated"];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
@@ -46,6 +44,14 @@ export async function findProblems(db) {
       [role.oid],
     );
     for (const r of owned.rows) problems.push(`app_user owns ${r.name}.`);
+    const ownedFunctions = await db.query(
+      `SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
+       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE p.proowner = $1 ORDER BY 1`,
+      [role.oid],
+    );
+    for (const f of ownedFunctions.rows)
+      problems.push(`app_user owns function ${f.name}.`);
     // No role to inherit from, and no TRUNCATE or TRIGGER, which skip or rewrite the rules.
     const memberOf = await db.query(
       `SELECT r.rolname AS name FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid

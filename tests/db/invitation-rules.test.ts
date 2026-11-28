@@ -245,6 +245,13 @@ describe("one open invitation per address and shop", () => {
       ).then(() => null, sqlState);
       expect(code).toBe("MB003");
     }
+    // Not even inside a resend's token change.
+    const code = await withShop(
+      s.asOwner,
+      (db) =>
+        db.$executeRaw`UPDATE invitations SET superseded_at = now(), token_hash = ${hashToken(randomUUID())} WHERE id = ${expired}::uuid`,
+    ).then(() => null, sqlState);
+    expect(code).toBe("MB003");
   });
 
   it("through the app, the second is told the address already has one", async () => {
@@ -446,6 +453,21 @@ describe("a resend changes the link only once its email is out", () => {
   });
 });
 
+// Resolves once another backend waits on a lock `holder` holds: the call under test reached its lock.
+async function blockedOn(holder: pg.PoolClient) {
+  const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0]
+    .pid as number;
+  for (const until = Date.now() + 10_000; Date.now() < until;) {
+    const r = await owner.query(
+      "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+      [pid],
+    );
+    if (r.rowCount) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("Nothing waited on the held lock.");
+}
+
 describe("at the same time", () => {
   // The app's locks serialize these two; the index alone answers in "through the app" above.
   it("two invitations to one address: one invitation, and the other is told it exists", async () => {
@@ -468,6 +490,24 @@ describe("at the same time", () => {
       [s.id, email],
     );
     expect(n.rows[0].n).toBe(1);
+  });
+
+  it("two people accept their own links to one shop at once: both are in", async () => {
+    const s = await shop();
+    for (let round = 0; round < 3; round++) {
+      const a = await inviteMember(s.asOwner, "mechanic");
+      const b = await inviteMember(s.asOwner, "reception");
+      const [pa, pb] = [await person("Ñ uno"), await person("Ñ dos")];
+      await Promise.all([
+        acceptInvitation(pa, a.token),
+        acceptInvitation(pb, b.token),
+      ]);
+    }
+    const n = await owner.query(
+      "SELECT count(*)::int AS n FROM memberships WHERE shop_id = $1",
+      [s.id],
+    );
+    expect(n.rows[0].n).toBe(7);
   });
 
   it("two resends: both go out, the original link waits for them, the newest one wins", async () => {
@@ -513,7 +553,7 @@ describe("at the same time", () => {
       await a.query("BEGIN");
       await a.query(sent, [newer.emailId]);
       const late = b.query(sent, [older.emailId]);
-      await new Promise((r) => setTimeout(r, 300));
+      await blockedOn(a);
       await a.query("COMMIT");
       await late;
     } finally {
@@ -526,8 +566,7 @@ describe("at the same time", () => {
     });
   });
 
-  // A new invitation for the address holds the shop, then supersedes the expired one: a resend of
-  // that expired invitation must not hold its row while it waits for the shop.
+  // An expired invitation is no longer open: a resend of it takes no lock on its row.
   it("a resend of an expired invitation never holds its row while a new one waits on it", async () => {
     const s = await shop();
     const expired = (
@@ -545,7 +584,7 @@ describe("at the same time", () => {
         s.id,
       ]);
       const resend = resendInvitation(s.asOwner, expired).catch((e) => e);
-      await new Promise((r) => setTimeout(r, 300));
+      await blockedOn(shopHolder);
       await probe.query("BEGIN");
       const free = await probe
         .query("SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE NOWAIT", [
@@ -585,7 +624,7 @@ describe("at the same time", () => {
         [expired],
       );
       const invite = inviteMember(s.asOwner, "mechanic", email);
-      await new Promise((r) => setTimeout(r, 300));
+      await blockedOn(rowHolder);
       await probe.query("BEGIN");
       const free = await probe
         .query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE NOWAIT", [s.id])
@@ -615,11 +654,12 @@ describe("at the same time", () => {
       await c.query("SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE", [
         first.id,
       ]);
+      await c.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE", [s.id]);
       const resend = resendInvitation(s.asOwner, first.id).then(
         () => "resent",
         (e: unknown) => e,
       );
-      await new Promise((r) => setTimeout(r, 300));
+      await blockedOn(c);
       await c.query("SELECT set_config('app.profile_id', $1, true)", [joiner]);
       await c.query(
         "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1",
@@ -636,8 +676,7 @@ describe("at the same time", () => {
     }
   });
 
-  // Accepting locks the invitation, then the shop (the membership's guard); the resend's "sent"
-  // answer must take them in that order too, or the two wait on each other.
+  // Accepting takes the invitation, then the shop; the resend's "sent" answer takes them in that order too.
   it("a resend's email answers while the person accepts with the old link: both finish", async () => {
     const s = await shop();
     const email = address("cruce");
@@ -651,12 +690,13 @@ describe("at the same time", () => {
       await c.query("SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE", [
         first.id,
       ]);
+      await c.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE", [s.id]);
       const marked = deliverInvitationEmail(
         s.asOwner,
         again.emailId,
         async () => {},
       );
-      await new Promise((r) => setTimeout(r, 300));
+      await blockedOn(c);
       await c.query("SELECT set_config('app.profile_id', $1, true)", [joiner]);
       await c.query(
         "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1",

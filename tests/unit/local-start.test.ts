@@ -40,7 +40,6 @@ describe("fillLocal", () => {
       "GOOGLE_OAUTH_CLIENT_ID",
       "GOOGLE_OAUTH_CLIENT_SECRET",
       "RESEND_SMTP_KEY",
-      "HOSTED_DEPLOY_REF",
     ]);
     expect(r.text.startsWith(text)).toBe(true);
   });

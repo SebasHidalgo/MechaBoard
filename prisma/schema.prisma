@@ -91,10 +91,7 @@ model Membership {
   @@map("memberships")
 }
 
-// A single-use link to join a shop (shared by WhatsApp), valid for 7 days. Only the token's hash is stored.
-// The database holds its rules itself (migration 20261128100000_invitation_rules): a stored address
-// is lower-case and trimmed, it expires after it was created, accepted and revoked each come with who
-// did it and never both, and one address has one open invitation per shop.
+// A single-use link to join a shop, valid for 7 days, stored as its hash; its rules: docs/tenancy.md, "Invitations".
 model Invitation {
   id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   shopId       String            @map("shop_id") @db.Uuid

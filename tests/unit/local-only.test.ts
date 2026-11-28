@@ -11,10 +11,7 @@ import {
   projectRef,
 } from "@/lib/env.mjs";
 
-// Nothing reaches the hosted project by default: every script, test and local server takes the
-// local stack only, and only pnpm db:deploy:hosted (after a typed confirmation) names the hosted
-// database. A hosted-looking URL here ends in .invalid, so a refusal that failed would still reach
-// nothing real.
+// Hosted-looking URLs end in .invalid: a refusal that failed would still reach nothing real.
 const REF = "abcdefghijklmnopqrst";
 const HOSTED_DB = `postgresql://postgres.${REF}:secret@aws-0-us-west-2.pooler.supabase.invalid:5432/postgres`;
 const HOSTED_AUTH = `https://${REF}.supabase.invalid`;

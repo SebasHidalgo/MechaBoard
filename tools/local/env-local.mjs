@@ -1,6 +1,4 @@
-// What pnpm local:start adds to an existing .env.local: the local stack's addresses it lacks. It never
-// changes a line someone wrote; an address that points elsewhere is named for the person to delete.
-// Auth's URL and its key go together: one without the other would pair two projects.
+// The local stack's addresses an existing .env.local lacks, added without changing a line; Auth's URL and key go together.
 import { parseEnv as parseDotenv } from "node:util";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 
@@ -15,7 +13,6 @@ const HOSTED_ONLY = [
   "GOOGLE_OAUTH_CLIENT_ID",
   "GOOGLE_OAUTH_CLIENT_SECRET",
   "RESEND_SMTP_KEY",
-  "HOSTED_DEPLOY_REF",
 ];
 
 /**

@@ -42,9 +42,7 @@ export class InviteEmailError extends Error {
   }
 }
 
-// What a refusal means to the app. Codes left out (MB006, MB007, MB010) guard invariants the app
-// never asks to break: one of them is a bug and stays the database's error. Retired: MB009, which a
-// foreign key now holds.
+// What a refusal means to the app; the codes left out (MB006, MB007, MB010) would be a bug and stay the database's (retired: MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
   MB002: () => new ForbiddenError("self_raise"),

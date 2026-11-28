@@ -87,6 +87,8 @@ It asks for the project ref, then runs `db:deploy`'s four steps against the host
 
 A migration that adds a rule checks the existing rows first. If some break it, the deploy stops there with Prisma's `P3018` and a line such as `invitations: 2 row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized)`; nothing of that migration is applied. Fix those rows, then mark the migration rolled back as the line says, and deploy again (until then every deploy stops with `P3009`). On the hosted database the `prisma migrate resolve` step is not something `pnpm db:deploy:hosted` runs: do it in the Supabase SQL editor with `UPDATE _prisma_migrations SET rolled_back_at = now() WHERE migration_name = '<migration>' AND finished_at IS NULL;`.
 
+Deploy before merging: a branch that changes the migrations or the bootstrap runs `pnpm db:deploy:hosted` from that branch, then merges. Its code expects the new schema (for example, an email invitation reads `superseded_at`), while `main`'s code keeps working on it: every migration is checked against `main`'s code. Previews share the hosted database, so such a branch's preview fails until its deploy has run.
+
 Deploy forward only: once a deploy applied this branch's migrations, never run an older checkout's bootstrap on that database (it would bring back functions that predate its columns).
 
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.

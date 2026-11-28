@@ -196,6 +196,13 @@ describe("db:check-rls", () => {
       /app_user owns schema app/,
       true,
     ],
+    // An owner may drop a guard's function, and its trigger with it (CASCADE).
+    [
+      "app_user owns a function",
+      ["ALTER FUNCTION app.invitations_guard() OWNER TO app_user"],
+      /app_user owns function app\.invitations_guard\(\)/,
+      true,
+    ],
   ] as const)("fails when %s", async (_, statements, problem, superuser) => {
     expect(
       await problemsAs(superuser ? admin : pool, [...statements]),

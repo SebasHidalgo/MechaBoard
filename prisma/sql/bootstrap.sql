@@ -287,6 +287,7 @@ BEGIN
       END IF;
     -- A member may revoke, in their own name, or resend (a fresh token); nothing else.
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
+          OR NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
           OR acting IS NULL OR NOT app.manages(acting, OLD.role)
           OR NOT (
             (NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL

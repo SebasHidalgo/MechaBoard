@@ -27,8 +27,7 @@ const localPg = pgUrl.refine(
   "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)",
 );
 
-// The local stack only (docs/environment.md, "The hosted project"): this machine's address, and for
-// Postgres no ?host= that points elsewhere.
+// This machine's address only, with no ?host= that points elsewhere (docs/environment.md, "The hosted project").
 /** @param {string | undefined} value */
 export function isLocalUrl(value) {
   try {
@@ -43,8 +42,7 @@ export function isLocalUrl(value) {
   }
 }
 
-// The Supabase project a hosted Postgres URL belongs to: the pooler's user (postgres.<ref>) or the
-// direct host (db.<ref>.supabase.co).
+// A hosted Postgres URL's project: the pooler's user (postgres.<ref>) or the direct host (db.<ref>.supabase.co).
 /** @param {string | undefined} value */
 export function projectRef(value) {
   try {

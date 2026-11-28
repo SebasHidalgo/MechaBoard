@@ -1,10 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// The database's rules as the migrated test database holds them, read from its catalogs and
-// compared with the files in tests/db/rules/. A change to a policy, a grant, a trigger or a
-// function's security changes a file, so it shows in the same commit's review. Definitions only:
-// no row of data is ever read. After a deliberate change: pnpm db:test -u, and commit the files.
+// The catalogs' rules against tests/db/rules/, definitions only; after a deliberate change: pnpm db:test -u.
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 let ownerName = "";
 beforeAll(async () => {

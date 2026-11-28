@@ -1,6 +1,4 @@
-// The hosted project's way in, and the only reader of .env.hosted (docs/deploy.md, "The hosted
-// project"). Two commands use it: pnpm db:deploy:hosted and pnpm auth:sync. Each needs a person at a
-// terminal who types the project ref; without one it stops before it reads the file.
+// The only reader of the hosted file, for two commands, once a person at a terminal types the project ref (docs/deploy.md §5).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
