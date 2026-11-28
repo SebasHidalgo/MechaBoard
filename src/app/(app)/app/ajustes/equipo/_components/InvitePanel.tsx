@@ -2,6 +2,8 @@
 
 import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { staleSafe } from "@/lib/stale-action";
+import { staleToast } from "@/lib/use-action";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -22,7 +24,10 @@ export function InvitePanel({
   shopName: string;
   shopId: string;
 }) {
-  const [state, submit, pending] = useActionState(inviteAction, null);
+  const [state, submit, pending] = useActionState(
+    staleSafe(inviteAction),
+    null,
+  );
   const answer = state?.ok ? state.data : undefined;
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
@@ -34,6 +39,7 @@ export function InvitePanel({
   const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   useEffect(() => {
     if (!state) return;
+    if (!state.ok && state.stale) return staleToast();
     if (!state.ok) return void toast.error(state.error);
     if (state.data.link) toast.success("Enlace de invitación creado.");
     if (state.data.sent)

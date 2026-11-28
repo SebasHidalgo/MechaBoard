@@ -14,7 +14,7 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /transferencia internacional/,
     /12 meses/,
     /acceso/,
-    /Versión 1\.1 · 27 de noviembre de 2026/,
+    /Versión 1\.2 · 27 de noviembre de 2026/,
     // Mail to the contact address: kept and answered in Resend, no other service named for it.
     /Si nos escribe a contacto@mechaboard\.com, ese correo llega, se guarda y se responde en Resend/,
   ])

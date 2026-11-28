@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { requestOrigin, sameOrigin } from "@/server/auth/rules";
-import { SHOP_COOKIE, currentUser, shopCookie } from "@/server/auth/session";
+import {
+  SHOP_COOKIE,
+  requestOrigin,
+  nextAfter,
+  sameOrigin,
+} from "@/server/auth/rules";
+import { currentUser, shopCookie } from "@/server/auth/session";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { logStep } from "@/server/log";
 
@@ -33,12 +38,16 @@ export async function POST(request: Request) {
   if (!sameOrigin(h)) return refuse("cross_site", "/elegir-taller");
   const user = await currentUser();
   if (!user) return refuse("signed_out", "/entrar?next=/elegir-taller");
-  const shopId = String((await request.formData()).get("shopId") ?? "");
+  const form = await request.formData();
+  const shopId = String(form.get("shopId") ?? "");
   const mine = await membershipsOf(user.id);
   if (!mine.some((m) => m.shopId === shopId))
     return refuse("not_a_member", "/elegir-taller");
   const options = shopCookie(h);
-  const response = to("/app");
+  // On to where the person was going (the chooser carries it), checked like every next.
+  const response = to(
+    nextAfter(String(form.get("next") ?? ""), "/elegir-taller"),
+  );
   response.cookies.set(SHOP_COOKIE, shopId, options);
   logStep("shop_choice.accepted", {
     shops: mine.length,

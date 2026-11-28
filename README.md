@@ -22,13 +22,13 @@ pnpm local:start   # Docker must be running; the first run downloads images for 
 pnpm dev           # http://localhost:3000
 ```
 
-`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 55321, 55322 and 55324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
+`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 41321, 41322 and 41324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
 
 Links the app builds (invitations, metadata) start at `APP_URL`, or at `http://localhost:3000` when it is empty; on another port, set `APP_URL` in `.env.local`. Production sets it to `https://www.mechaboard.com` (`docs/deploy.md`, "Domain").
 
-Sign in at http://localhost:3000/entrar with any email address; the 6-digit code arrives in Mailpit at http://127.0.0.1:55324. Google sign-in does not work locally (the local stack has no Google client). The seeded sample shops are not tied to any sign-in; signing in leads you to create your own shop.
+Sign in at http://localhost:3000/entrar with any email address; the 6-digit code arrives in Mailpit at http://127.0.0.1:41324. Google sign-in does not work locally (the local stack has no Google client). The seeded sample shops are not tied to any sign-in; signing in leads you to create your own shop.
 
-The Supabase CLI publishes the stack's ports on every network interface, and Docker Desktop has no per-project way to change that: on a shared Wi-Fi, other devices can reach the local database (password `postgres`) and Mailpit (sign-in codes). Use it on a trusted network, or block inbound connections to ports 55321–55324 in the Windows firewall (or set Docker Desktop's default bind address to 127.0.0.1). Only sample data lives there.
+The Supabase CLI publishes the stack's ports on every network interface, and Docker Desktop has no per-project way to change that: on a shared Wi-Fi, other devices can reach the local database (password `postgres`) and Mailpit (sign-in codes). Use it on a trusted network, or block inbound connections to ports 41321–41324 in the Windows firewall (or set Docker Desktop's default bind address to 127.0.0.1). Only sample data lives there.
 
 The stack sends the sign-in code email filled like the hosted one (name, contact address and colours, from `supabase/auth/templates/code.html`); it reads the template when it starts, so after changing it run `pnpm local:stop`, then `pnpm local:start`.
 
@@ -46,6 +46,8 @@ pnpm exec playwright test -c playwright.auth.config.ts tests/auth-e2e/team.spec.
 ```
 
 `AUTH_SHOTS=<folder>` saves a screenshot of each step at 390 px.
+
+To check a page before its scripts load, as a slow phone sees it, use the Vercel preview in Chrome: DevTools → **Network request blocking** (⋮ → More tools) → add the pattern `*://*/_next/static/*.js*`, tick it, and reload. The scripts stay blocked and the page keeps its styles. Patterns starting with `/_next/static/chunks/` do not match on Vercel. The e2e does the same with `**/_next/static/chunks/**/*.js` (`tests/auth-e2e/forms.spec.ts`).
 
 The `/design` visual baselines are Linux-only. After a change to the living guide, regenerate them in Playwright's image (same version as `@playwright/test`); the script copies the repo without `node_modules` and `.env.local`, builds like CI and writes the new baselines into the snapshot folder:
 

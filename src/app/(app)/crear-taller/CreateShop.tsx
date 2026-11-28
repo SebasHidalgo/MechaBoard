@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
@@ -18,11 +20,14 @@ import {
 export function CreateShop({
   eyebrow,
   footer,
+  next,
 }: {
   eyebrow: string;
   footer: React.ReactNode;
+  // Where the person was going before they had a shop.
+  next: string;
 }) {
-  const [state, action, pending] = useActionState(createShop, null);
+  const [state, action, pending] = useActionState(staleSafe(createShop), null);
   const answer = useAnswerKey(state);
   const sent = state?.ok === false ? state.values : undefined;
   const defaults: ShopValues = {
@@ -63,6 +68,7 @@ export function CreateShop({
       lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
     >
       <form action={action} className="grid gap-5" noValidate>
+        <input type="hidden" name="next" value={next} />
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
           <ShopFields
@@ -81,6 +87,7 @@ export function CreateShop({
             {formError}
           </p>
         )}
+        {state?.ok === false && state.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Creando…" : "Crear taller"}
         </Button>

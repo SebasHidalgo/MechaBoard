@@ -1,4 +1,5 @@
 import "server-only";
+import { brand } from "@/lib/brand";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
   InvitationError,
@@ -31,7 +32,7 @@ export function describeError(e: unknown): string | undefined {
     return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
   if (e instanceof RoleChangedError)
     return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
-  if (e instanceof InvitationError) return describeInvitation(e.reason);
+  if (e instanceof InvitationError) return describeInvitation(e.reason).message;
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":
@@ -44,24 +45,58 @@ export function describeError(e: unknown): string | undefined {
   return undefined;
 }
 
-export function describeInvitation(reason: InvitationError["reason"]) {
-  switch (reason) {
-    case "not_found":
-      return "Este enlace no existe. Revise que lo haya copiado completo.";
-    case "replaced":
-      return "Este enlace fue reemplazado por uno más reciente; revise su correo.";
-    case "expired":
-      return "Este enlace venció. Pida uno nuevo en su taller.";
-    case "used":
-      return "Este enlace ya fue usado. Cada enlace sirve una sola vez.";
-    case "revoked":
-      return "Este enlace fue revocado por el taller.";
-    case "already_member":
-      return "Usted ya es parte de este taller.";
-    case "wrong_account":
-      return "Esta invitación es para otra dirección de correo. Entre con la cuenta que recibió el correo.";
-  }
-}
+// Why an invitation link did not let the person in, by its reason code: a heading and a message.
+// Another email's invitation never says which email.
+export type InvitationReason = InvitationError["reason"] | "limit";
+const INVITATION_TEXT: Record<
+  InvitationReason,
+  { title: string; message: string }
+> = {
+  not_found: {
+    title: "Enlace no encontrado",
+    message: "Este enlace no existe. Revise que lo haya copiado completo.",
+  },
+  replaced: {
+    title: "Hay un enlace más reciente",
+    message:
+      "Este enlace fue reemplazado por uno más reciente; revise su correo.",
+  },
+  expired: {
+    title: "Enlace vencido",
+    message: "Este enlace venció. Pida uno nuevo en su taller.",
+  },
+  used: {
+    title: "Enlace ya usado",
+    message: "Este enlace ya fue usado. Cada enlace sirve una sola vez.",
+  },
+  revoked: {
+    title: "Enlace revocado",
+    message: "Este enlace fue revocado por el taller.",
+  },
+  wrong_account: {
+    title: "Invitación para otro correo",
+    message:
+      "Esta invitación es para otra dirección de correo. Entre con la cuenta que recibió el correo.",
+  },
+  already_member: {
+    title: "Ya está adentro",
+    message: "Usted ya es parte de este taller.",
+  },
+  shop_gone: {
+    title: "El taller ya no existe",
+    message: `El taller que le invitó ya no está en ${brand.name}.`,
+  },
+  limit: {
+    title: "Ya tiene el máximo de talleres",
+    message: `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede aceptar como dueño.`,
+  },
+};
+export const describeInvitation = (reason: InvitationReason) =>
+  INVITATION_TEXT[reason];
+
+// What the person reads when nothing explains the failure, with the id its log line carries.
+export const unexpectedMessage = (errorId: string) =>
+  `Algo salió mal. Si vuelve a pasar, escríbanos a ${brand.email} con el código ${errorId}.`;
 
 // A field of the shop's details that did not pass, when creating the shop or editing it.
 export const SHOP_FIELD_ERRORS = {

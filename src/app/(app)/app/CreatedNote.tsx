@@ -1,14 +1,37 @@
 "use client";
 
 import { CircleCheck, X } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-// "Listo": shown once, right after the server created this shop (/app?creado=<id>). The address
-// drops the parameter at once, so a reload or a later visit never shows it again.
-export function CreatedNote({ shopName }: { shopName: string }) {
+// "Listo": shown once, right after the server created this shop (?creado=<id>), on whichever page
+// the person lands. The address drops the parameter at once, so a reload or a later visit never
+// shows it again.
+export function CreatedNote({
+  shopId,
+  shopName,
+}: {
+  shopId: string;
+  shopName: string;
+}) {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  // Read once, where the person landed: taking the parameter off the address must not hide it,
+  // and the next page in the app no longer shows it.
+  const [landing] = useState(() => ({
+    created: params.get("creado") === shopId,
+    pathname,
+  }));
   const [closed, setClosed] = useState(false);
-  useEffect(() => window.history.replaceState(null, "", "/app"), []);
-  if (closed) return null;
+  // Gone for good once the person moves on, even back to the same page.
+  if (!closed && pathname !== landing.pathname) setClosed(true);
+  useEffect(() => {
+    if (!landing.created) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("creado");
+    window.history.replaceState(null, "", url);
+  }, [landing.created]);
+  if (!landing.created || closed || pathname !== landing.pathname) return null;
   return (
     <div
       role="status"

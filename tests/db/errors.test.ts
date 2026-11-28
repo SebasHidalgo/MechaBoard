@@ -301,6 +301,16 @@ describe("database refusals, by code", () => {
     expect(e).toMatchObject({ reason: "already_member" });
   });
 
+  it("a membership whose shop is gone is the invitation's shop_gone", async () => {
+    const s = await shop();
+    const e = await mapped(s, {
+      sql: "INSERT INTO memberships (shop_id, profile_id, role) VALUES (gen_random_uuid(), $1, 'mechanic')",
+      params: [s.people.mechanic],
+    });
+    expect(e).toBeInstanceOf(InvitationError);
+    expect(e).toMatchObject({ reason: "shop_gone" });
+  });
+
   it("any other error passes through unchanged", () => {
     const plain = new Error("last_owner owned_shop_limit");
     expect(mapDbError(plain)).toBe(plain);

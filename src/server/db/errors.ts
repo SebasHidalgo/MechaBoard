@@ -19,6 +19,8 @@ export const INVITATION_PROBLEMS = [
   "revoked",
   "already_member",
   "wrong_account",
+  // The shop went away while the person was accepting (its invitations go with it).
+  "shop_gone",
 ] as const;
 type InvitationProblem = (typeof INVITATION_PROBLEMS)[number];
 export class InvitationError extends Error {
@@ -44,6 +46,11 @@ const UNIQUE: Record<string, () => Error> = {
   // Two links for the same person and shop accepted at once.
   memberships_profile_id_shop_id_key: () =>
     new InvitationError("already_member"),
+};
+// Foreign keys the app relies on.
+const FOREIGN: Record<string, () => Error> = {
+  // The shop was deleted while the person was accepting its invitation.
+  memberships_shop_id_fkey: () => new InvitationError("shop_gone"),
 };
 
 type DriverCause = {
@@ -71,8 +78,16 @@ export function sqlState(e: unknown): string | undefined {
 // Postgres names a check's relation and constraint in its message ("new row for relation "x"
 // violates check constraint "y""), and adapter-pg 7.10.1 keeps nothing else of them. Identifiers
 // only: the row itself is in the detail, which is never read.
-const quoted = (text: string | undefined, after: string) =>
-  text?.match(new RegExp(`${after} "([^"]+)"`))?.[1];
+// Read only for errors whose message names schema objects (class 23, an unknown table), and only
+// a plain identifier: anything else may be a value that was sent.
+const NAMES_OBJECTS = /^(23|42P01$)/;
+const quoted = (cause: DriverCause, after: string) => {
+  if (!NAMES_OBJECTS.test(cause.originalCode ?? "")) return undefined;
+  const name = cause.originalMessage?.match(
+    new RegExp(`${after} "([^"]+)"`),
+  )?.[1];
+  return name && /^[A-Za-z_][\w$]*$/.test(name) ? name : undefined;
+};
 
 /**
  * What the logs keep of a database error: its codes, constraint and table. Never its message or
@@ -88,8 +103,12 @@ export function dbFacts(e: unknown) {
     constraint:
       cause.constraint?.index ??
       cause.constraint?.fields?.join(",") ??
-      quoted(cause.originalMessage, "constraint"),
-    table: cause.table ?? quoted(cause.originalMessage, "relation"),
+      quoted(cause, "constraint"),
+    table:
+      cause.table ??
+      quoted(cause, "relation") ??
+      // A foreign key: "insert or update on table "x" violates …".
+      quoted(cause, "on table"),
   };
 }
 
@@ -99,9 +118,11 @@ export function mapDbError(e: unknown): unknown {
   if (!cause) return e;
   const refusal = REFUSALS[cause.originalCode ?? ""];
   if (refusal) return Object.assign(refusal(), { cause: e });
-  const unique =
+  const known =
     cause.kind === "UniqueConstraintViolation"
       ? UNIQUE[cause.constraint?.index ?? ""]
-      : undefined;
-  return unique ? Object.assign(unique(), { cause: e }) : e;
+      : cause.kind === "ForeignKeyConstraintViolation"
+        ? FOREIGN[cause.constraint?.index ?? ""]
+        : undefined;
+  return known ? Object.assign(known(), { cause: e }) : e;
 }

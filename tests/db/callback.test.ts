@@ -23,10 +23,11 @@ describe("the OAuth callback", () => {
       claims.sub = seed.profiles[0].id;
       const { GET } = await import("@/app/auth/callback/route");
       const url = `http://127.0.0.1:3000/auth/callback?code=sample&next=${encodeURIComponent(next)}`;
-      // Relative: the browser stays on the host it came from.
-      expect((await GET(new NextRequest(url))).headers.get("location")).toBe(
-        "/app",
-      );
+      const answer = await GET(new NextRequest(url));
+      // Relative: the browser stays on the host it came from. 303: followed with a GET even by a
+      // WebKit that would resend a 307 with the sign-in's POST.
+      expect(answer.headers.get("location")).toBe("/app");
+      expect(answer.status).toBe(303);
     },
   );
 });

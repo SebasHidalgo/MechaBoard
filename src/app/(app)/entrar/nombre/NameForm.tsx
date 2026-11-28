@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../../AuthFrame";
@@ -17,7 +19,7 @@ export function NameForm({ next }: { next: string }) {
   // Only the board's tag; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
-  const [state, action, pending] = useActionState(saveName, null);
+  const [state, action, pending] = useActionState(staleSafe(saveName), null);
   const failed = state?.ok === false ? state : null;
   return (
     <AuthFrame
@@ -61,6 +63,7 @@ export function NameForm({ next }: { next: string }) {
           legend="¿Cómo se lee su rol? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
+        {failed?.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           Seguir
         </Button>

@@ -1,11 +1,12 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { appUrl } from "@/lib/app-url";
-import { SHOP_COOKIE } from "@/server/auth/session";
+import { SHOP_COOKIE } from "@/server/auth/rules";
+import { shopCookie } from "@/server/auth/session";
 import { sendInvitationEmail } from "@/server/email/invitation";
 import { logFailure } from "@/server/log";
 import {
@@ -170,8 +171,15 @@ export const leaveAction = shopAction(
   { schema: z.object({}) },
   async (_, { ctx, active }): Promise<never> => {
     await leaveShop(ctx);
-    (await cookies()).delete(SHOP_COOKIE);
     const left = await membershipsOf(ctx.profileId);
+    // Next renders /app with this action's cookies: the one shop left is remembered in them.
+    if (left.length === 1)
+      (await cookies()).set(
+        SHOP_COOKIE,
+        left[0].shopId,
+        shopCookie(await headers()),
+      );
+    else (await cookies()).delete(SHOP_COOKIE);
     const to =
       left.length === 0
         ? "/crear-taller"

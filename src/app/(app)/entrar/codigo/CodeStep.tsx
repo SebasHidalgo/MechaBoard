@@ -10,12 +10,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { StaleReload } from "@/components/ui/stale-reload";
+import { staleSafe } from "@/lib/stale-action";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { AuthFrame } from "../../AuthFrame";
 import { codeStep } from "../../actions";
-
-const RESEND_AFTER = 60;
 
 // True once the page's scripts run; false on the server and while hydrating.
 const noop = () => () => {};
@@ -28,8 +28,19 @@ const useScripts = () =>
 
 // The code step. Its one form posts codeStep itself (the button says what to do), so it works
 // before the page's scripts arrive: the code field is a plain input until they do.
-export function CodeStep({ email, next }: { email: string; next: string }) {
-  const [state, action, pending] = useActionState(codeStep, null);
+export function CodeStep({
+  email,
+  next,
+  resendIn,
+  resendAfter,
+}: {
+  email: string;
+  next: string;
+  // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
+  resendIn: number;
+  resendAfter: number;
+}) {
+  const [state, action, pending] = useActionState(staleSafe(codeStep), null);
   const failed = state?.ok === false ? state : null;
   const error = failed?.fieldErrors?.code;
   // A resend's answer, or why it failed: the first code may still be valid.
@@ -92,7 +103,11 @@ export function CodeStep({ email, next }: { email: string; next: string }) {
           {pending ? "Revisando…" : "Entrar"}
         </Button>
         <div className="grid gap-2 min-[420px]:grid-cols-2">
-          <ResendButton key={code.sends} pending={pending} />
+          <ResendButton
+            key={code.sends}
+            pending={pending}
+            wait={code.sends ? resendAfter : resendIn}
+          />
           <Button
             type="submit"
             name="intent"
@@ -106,14 +121,16 @@ export function CodeStep({ email, next }: { email: string; next: string }) {
             Usar otro correo
           </Button>
         </div>
+        {failed?.stale && <StaleReload />}
       </form>
     </AuthFrame>
   );
 }
 
-// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway.
-function ResendButton({ pending }: { pending: boolean }) {
-  const [left, setLeft] = useState(RESEND_AFTER);
+// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway. The first
+// wait comes from the server, so the button is right before the scripts run.
+function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
+  const [left, setLeft] = useState(wait);
   useEffect(() => {
     if (left <= 0) return;
     const t = setTimeout(() => setLeft((s) => s - 1), 1000);

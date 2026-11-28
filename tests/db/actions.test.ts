@@ -15,6 +15,7 @@ type FakeSession = {
 const fake = vi.hoisted(() => ({
   session: null as FakeSession | null,
   deleted: [] as string[],
+  set: [] as [string, string][],
 }));
 vi.mock("@/server/auth/session", async (original) => {
   const real = await original<typeof import("@/server/auth/session")>();
@@ -32,7 +33,7 @@ vi.mock("next/headers", () => ({
     new Headers({ host: "mechaboard.test", "x-forwarded-proto": "https" }),
   cookies: async () => ({
     get: () => undefined,
-    set: () => {},
+    set: (name: string, value: string) => fake.set.push([name, value]),
     delete: (name: string) => fake.deleted.push(name),
   }),
 }));
@@ -74,6 +75,7 @@ afterAll(async () => {
 beforeEach(() => {
   fake.session = null;
   fake.deleted = [];
+  fake.set = [];
 });
 
 async function person(name: string) {
@@ -189,6 +191,47 @@ describe("server actions, called directly", () => {
       { profile_id: s.ownerId, role: "owner" },
     ]);
     expect(fake.deleted).toEqual(["mechaboard_shop"]);
+  });
+
+  it("leaves the shop with one other left: that one is remembered, and on to /app", async () => {
+    const s = await shop("admin");
+    const other = await createShopWithOwner(s.adminId, {
+      name: "Taller Ñ Otro",
+      canton: "103",
+      phone: "2222-3333",
+    });
+    shops.push(other.id);
+    await expect(
+      team.leaveAction(form({ shopId: s.id })),
+    ).rejects.toMatchObject({
+      digest: expect.stringContaining("/app?aviso="),
+    });
+    // Next renders /app with the action's own cookies: the shop has to be among them.
+    expect(fake.set).toEqual([["mechaboard_shop", other.id]]);
+    expect(fake.deleted).toEqual([]);
+  });
+
+  it("creating the first shop with next set to the step itself lands in /app with the note", async () => {
+    const id = await person("Ñ primer taller");
+    fake.session = {
+      ctx: { profileId: id, shopId: randomUUID(), role: "owner" },
+      person: { name: "Ñ primer taller", roleForm: null },
+      active: { shopId: randomUUID(), shopName: "", role: "owner" },
+      memberships: [],
+    };
+    const thrown = await createShop(
+      form({
+        name: "Taller Ñ Primero",
+        canton: "103",
+        phone: "2222-3333",
+        next: "/crear-taller",
+      }),
+    ).catch((e: { digest?: string }) => e);
+    const created = fake.set.find(([n]) => n === "mechaboard_shop")?.[1];
+    shops.push(created!);
+    expect(String((thrown as { digest?: string }).digest)).toContain(
+      `/app?creado=${created}`,
+    );
   });
 
   it("refuses a page of another shop on every shop action, and changes nothing", async () => {

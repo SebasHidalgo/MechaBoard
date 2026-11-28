@@ -141,6 +141,15 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
+  // Once: away and back through the app's own links, it does not show again.
+  await page.getByRole("link", { name: "Ajustes" }).first().click();
+  await expect(page).toHaveURL(/\/app\/ajustes$/);
+  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(
+    page.getByRole("heading", { name: "Taller Ñ E2E" }),
+  ).toBeVisible();
+  await expect(page.getByText(/quedó creado/)).toHaveCount(0);
 
   // A second shop from the person menu; the header then switches between them.
   const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });

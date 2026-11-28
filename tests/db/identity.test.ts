@@ -132,6 +132,64 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     expect(await destinationAfterSignIn({ id: ownerA }, next)).toBe(to),
   );
 
+  it("with several shops and none chosen: the chooser, carrying next", async () => {
+    const id = randomUUID();
+    await ensureProfile(id, "Ñ prueba varios");
+    const shops = [];
+    for (const name of ["Taller Ñ Varios Uno", "Taller Ñ Varios Dos"]) {
+      const s = await createShopWithOwner(id, {
+        name,
+        canton: "103",
+        phone: "2222-3333",
+      });
+      created.push(s.id);
+      shops.push(s.id);
+    }
+    expect(await destinationAfterSignIn({ id }, "/app/perfil")).toBe(
+      "/elegir-taller?next=%2Fapp%2Fperfil",
+    );
+    expect(
+      await destinationAfterSignIn({ id }, "/app/perfil", "not-a-shop-of-hers"),
+    ).toBe("/elegir-taller?next=%2Fapp%2Fperfil");
+    // A shop already chosen: straight on.
+    expect(await destinationAfterSignIn({ id }, "/app/perfil", shops[1])).toBe(
+      "/app/perfil",
+    );
+  });
+
+  it("with no profile or no shop, the next step carries next", async () => {
+    expect(
+      await destinationAfterSignIn({ id: randomUUID() }, "/app/perfil"),
+    ).toBe("/entrar/nombre?next=%2Fapp%2Fperfil");
+    expect(
+      await destinationAfterSignIn({ id: seed.profiles[4].id }, "/app/perfil"),
+    ).toBe("/crear-taller?next=%2Fapp%2Fperfil");
+  });
+
+  it("a next that is the step itself is not carried: the step once, then /app", async () => {
+    expect(
+      await destinationAfterSignIn(
+        { id: seed.profiles[4].id },
+        "/crear-taller",
+      ),
+    ).toBe("/crear-taller");
+    const id = randomUUID();
+    await ensureProfile(id, "Ñ prueba paso");
+    for (const name of ["Taller Ñ Paso Uno", "Taller Ñ Paso Dos"])
+      created.push(
+        (
+          await createShopWithOwner(id, {
+            name,
+            canton: "103",
+            phone: "2222-3333",
+          })
+        ).id,
+      );
+    expect(await destinationAfterSignIn({ id }, "/elegir-taller")).toBe(
+      "/elegir-taller",
+    );
+  });
+
   it("with no shop: creating one, unless an invitation link brought the person", async () => {
     const noShop = seed.profiles[4].id;
     expect(await destinationAfterSignIn({ id: noShop }, "/app")).toBe(

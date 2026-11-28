@@ -3,6 +3,12 @@ import type { Role } from "@/shared/permissions";
 
 // Pure rules for sign-in: unit-tested, no I/O.
 
+// The active shop, remembered per browser (src/app/auth/taller sets it).
+export const SHOP_COOKIE = "mechaboard_shop";
+// The mark /auth/destino puts on its way back after remembering the only shop: the proxy then
+// knows whether the cookie stuck, and never sends the person round again.
+export const REMEMBERED = "taller";
+
 const FALLBACK = "/app";
 // Never back into the sign-in flow itself.
 const LOOPS = /^\/(entrar|auth)(\/|\?|#|$)/;
@@ -27,6 +33,12 @@ export function safeNext(next: string | null | undefined): string {
   // Dot segments can normalize "/x/..//evil.example" into "//evil.example".
   if (path.startsWith("//")) return FALLBACK;
   return LOOPS.test(path) ? FALLBACK : path;
+}
+
+// Where to go once a step is done: `next`, but never that same step again.
+export function nextAfter(next: string | null | undefined, step: string) {
+  const to = safeNext(next);
+  return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
 }
 
 // This request's own origin as the browser sees it: the proxy's forwarded host and protocol

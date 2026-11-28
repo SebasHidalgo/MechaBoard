@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, publicAction, sessionAction } from "@/server/actions/build";
 import {
-  SHOP_COOKIE,
   currentUser,
   destinationAfterSignIn,
   shopCookie,
@@ -17,7 +16,13 @@ import {
   heldCode,
   holdCode,
 } from "@/server/auth/code-step";
-import { MAX_OWNED_SHOPS, requestOrigin, safeNext } from "@/server/auth/rules";
+import {
+  MAX_OWNED_SHOPS,
+  SHOP_COOKIE,
+  nextAfter,
+  requestOrigin,
+  safeNext,
+} from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logFailure } from "@/server/log";
 import {
@@ -28,6 +33,7 @@ import {
 import {
   ShopLimitError,
   createShopWithOwner,
+  membershipsOf,
   newShopSchema,
 } from "@/server/modules/shops/create";
 import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
@@ -45,15 +51,17 @@ const email = z.preprocess(
   z.email().max(254),
 );
 
-// Asks Auth for a code. Same answer whether or not the email has an account.
+// Asks Auth for a code. Same answer whether or not the email has an account. Answers the time
+// from before Auth was asked: its clock for the code starts on its side.
 async function sendCodeTo(address: string) {
+  const sentAt = Date.now();
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithOtp({
     email: address,
     options: { shouldCreateUser: true },
   });
-  if (!error) return;
-  const refused = codeRefusal(error.code, Date.now());
+  if (!error) return sentAt;
+  const refused = codeRefusal(error.code, sentAt);
   if (refused) throw new Refusal(refused.message, { reason: refused.reason });
   logFailure("auth.otp_failed", {
     detail: error.code ?? String(error.status ?? "unknown"),
@@ -83,10 +91,10 @@ export const requestCode = publicAction(
     },
   },
   async ({ email: address, next }): Promise<never> => {
-    await sendCodeTo(address);
+    const sentAt = await sendCodeTo(address);
     (await cookies()).set(
       CODE_COOKIE,
-      holdCode(address, Date.now()),
+      holdCode(address, sentAt),
       codeCookie(await headers()),
     );
     redirect(withNext("/entrar/codigo", next));
@@ -122,10 +130,10 @@ export const codeStep = publicAction(
     }
     if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
-      await sendCodeTo(held.email);
+      const sentAt = await sendCodeTo(held.email);
       jar.set(
         CODE_COOKIE,
-        holdCode(held.email, Date.now()),
+        holdCode(held.email, sentAt),
         codeCookie(await headers()),
       );
       return { notice: "Le mandamos otro código." };
@@ -155,7 +163,17 @@ export const codeStep = publicAction(
     const user = await currentUser();
     if (!user) throw new Refusal(SENT_ERROR);
     await recordSignIn(user);
-    redirect(await destinationAfterSignIn(user, input.next ?? ""));
+    // Next renders the redirect's target with this action's cookies: the only shop goes in them.
+    const mine = await membershipsOf(user.id);
+    if (mine.length === 1)
+      jar.set(SHOP_COOKIE, mine[0].shopId, shopCookie(await headers()));
+    redirect(
+      await destinationAfterSignIn(
+        user,
+        input.next ?? "",
+        mine.length === 1 ? mine[0].shopId : jar.get(SHOP_COOKIE)?.value,
+      ),
+    );
   },
 );
 
@@ -194,13 +212,19 @@ export const saveName = sessionAction(
   },
   async ({ name, roleForm, next }, user): Promise<never> => {
     await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
-    redirect(await destinationAfterSignIn(user, next ?? ""));
+    redirect(
+      await destinationAfterSignIn(
+        user,
+        next ?? "",
+        (await cookies()).get(SHOP_COOKIE)?.value,
+      ),
+    );
   },
 );
 
 export const createShop = sessionAction(
   {
-    schema: newShopSchema,
+    schema: newShopSchema.extend({ next: z.string().optional() }),
     fields: SHOP_FIELD_ERRORS,
     signIn: () => "/entrar?next=/crear-taller",
     before: async (user) => {
@@ -208,7 +232,7 @@ export const createShop = sessionAction(
         redirect("/entrar/nombre?next=/crear-taller");
     },
   },
-  async (shop, user): Promise<never> => {
+  async ({ next, ...shop }, user): Promise<never> => {
     let created: string;
     try {
       created = (await createShopWithOwner(user.id, shop)).id;
@@ -219,8 +243,11 @@ export const createShop = sessionAction(
       );
     }
     (await cookies()).set(SHOP_COOKIE, created, shopCookie(await headers()));
-    // /app confirms this shop once, only after the server created it.
-    redirect(`/app?creado=${created}`);
+    // Where the person was going, or /app; the shell there confirms this shop once.
+    const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
+    if (/^\/app(\/|$)/.test(to.pathname))
+      to.searchParams.set("creado", created);
+    redirect(`${to.pathname}${to.search}${to.hash}`);
   },
 );
 

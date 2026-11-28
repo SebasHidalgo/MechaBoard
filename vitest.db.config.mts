@@ -6,7 +6,7 @@ import { parseEnv, testSchema } from "./src/lib/env.mjs";
 // refuses any other host.
 const env = parseEnv(testSchema, "tests", [], {
   TEST_DATABASE_URL:
-    "postgresql://postgres_supabase:postgres@127.0.0.1:54329/mechaboard_test",
+    "postgresql://postgres_supabase:postgres@127.0.0.1:41339/mechaboard_test",
   ...process.env,
 });
 const url = env.TEST_DATABASE_URL;

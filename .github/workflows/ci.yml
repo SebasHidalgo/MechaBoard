@@ -15,7 +15,7 @@ env:
   NEXT_PUBLIC_BRAKE_TEST: "1"
   # next.config.ts refuses to build without the app's variables. CI builds use local placeholders
   # (nothing listens there); the real values live only in .env.local and on Vercel.
-  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:41321
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
   DATABASE_URL: postgresql://placeholder@127.0.0.1:1/placeholder
 

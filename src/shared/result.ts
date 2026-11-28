@@ -9,4 +9,6 @@ export type ActionResult<T = null> =
       fieldErrors?: FieldErrors;
       // The form's text fields as they were sent, for the form to show again.
       values?: Record<string, string>;
+      // The page is from an older version (src/lib/stale-action.ts): only a reload helps.
+      stale?: true;
     };

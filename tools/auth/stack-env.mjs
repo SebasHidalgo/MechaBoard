@@ -23,6 +23,6 @@ export function stackEnv() {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     DATABASE_URL: status.DB_URL,
     DIRECT_URL: status.DB_URL,
-    MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:55324",
+    MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:41324",
   };
 }

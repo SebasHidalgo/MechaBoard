@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import {
@@ -15,7 +14,13 @@ import {
   invitationByToken,
 } from "@/server/modules/invitations/accept";
 import { profileOf } from "@/server/modules/people/profile";
-import { describeInvitation } from "@/server/modules/shops/messages";
+import { ERROR_ID } from "@/server/log";
+import {
+  type InvitationReason,
+  describeInvitation,
+  unexpectedMessage,
+} from "@/server/modules/shops/messages";
+import { NameFirst } from "../../Detour";
 import { acceptAction } from "../actions";
 
 export const metadata: Metadata = {
@@ -36,30 +41,36 @@ export default async function Page({
   const user = await currentUser();
   if (!user) redirect(`/entrar?next=${encodeURIComponent(path)}`);
   const me = await profileOf(user.id);
-  if (!me) redirect(`/entrar/nombre?next=${encodeURIComponent(path)}`);
+  if (!me) return <NameFirst next={path} />;
   const name = me.name;
 
-  const { error } = await searchParams;
-  const known = (r: unknown): r is InvitationError["reason"] =>
-    typeof r === "string" &&
-    (INVITATION_PROBLEMS as readonly string[]).includes(r);
-  // A refusal that closes the door hides the form; a passing failure shows next to it.
-  let problem: string | null = known(error)
-    ? describeInvitation(error)
-    : error === "limit"
-      ? `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede aceptar como dueño.`
+  const { error, codigo } = await searchParams;
+  // Why the link did not let the person in, as a reason code; the words come from it.
+  const known = (r: unknown): r is InvitationReason =>
+    r === "limit" ||
+    (typeof r === "string" &&
+      (INVITATION_PROBLEMS as readonly string[]).includes(r));
+  let reason: InvitationReason | null = known(error) ? error : null;
+  // Accepting failed for no reason the rules know: the offer stays, with the code of its log line.
+  const failed =
+    error === "error"
+      ? typeof codigo === "string" && ERROR_ID.test(codigo)
+        ? unexpectedMessage(codigo)
+        : "No pudimos aceptar la invitación. Intente de nuevo."
       : null;
-  const retry = error === "error";
   let offer: { shopName: string; role: string } | null = null;
   try {
     const i = await invitationByToken(token);
-    if (!boundTo(i.email, user.email))
-      problem = describeInvitation("wrong_account");
+    if (!boundTo(i.email, user.email)) reason = "wrong_account";
     offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
   } catch (e) {
     if (!(e instanceof InvitationError)) throw e;
-    problem = describeInvitation(e.reason);
+    // A shop that went while the person accepted took its invitations with it: the link is gone,
+    // and the reason the accept action gave is the one that explains it.
+    reason =
+      reason === "shop_gone" && e.reason === "not_found" ? reason : e.reason;
   }
+  const said = reason ? describeInvitation(reason) : null;
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center px-4 py-10">
@@ -71,7 +82,7 @@ export default async function Page({
         <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
           Invitación · {brand.name}
         </p>
-        {offer && !problem ? (
+        {offer && !said ? (
           <>
             <h1 className="mt-2 font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
               Entrar a {offer.shopName}
@@ -91,12 +102,12 @@ export default async function Page({
                 <dd className="font-bold">{offer.role}</dd>
               </div>
             </dl>
-            {retry && (
+            {failed && (
               <p
                 role="alert"
                 className="mt-4 rounded-control border-2 border-danger bg-surface-raised px-3 py-2 text-app-label font-semibold text-danger"
               >
-                No pudimos aceptar la invitación. Intente de nuevo.
+                {failed}
               </p>
             )}
             <ActionForm action={acceptAction} className="mt-6 grid gap-3">
@@ -112,12 +123,10 @@ export default async function Page({
         ) : (
           <>
             <h1 className="mt-2 font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
-              {problem?.startsWith("Usted ya es parte")
-                ? "Ya está adentro"
-                : "Este enlace no sirve"}
+              {said?.title}
             </h1>
             <p role="alert" className="mt-3 text-ink-muted">
-              {problem}
+              {said?.message}
             </p>
             <Button asChild size="lg" className="mt-6 w-full">
               <Link href="/app">Ir a {brand.name}</Link>

@@ -9,7 +9,6 @@ import { cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
-import { CreatedNote } from "./CreatedNote";
 
 export const metadata: Metadata = {
   title: "Su taller",
@@ -22,15 +21,12 @@ const STATES = Object.keys(
 ) as (keyof typeof ORDER_STATE_META)[];
 
 // Home: the order board, empty and honest about it, next to the shop's own card.
-export default async function Page({ searchParams }: PageProps<"/app">) {
+export default async function Page() {
   await connection();
   const { ctx, person } = await requireShopSession();
-  // Set by createShop's redirect: the note shows only for the shop just created, now active.
-  const created = (await searchParams).creado === ctx.shopId;
   const shop = await shopDetails(ctx);
   return (
     <>
-      {created && <CreatedNote shopName={shop.name} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <section aria-labelledby="board-title">
           <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">

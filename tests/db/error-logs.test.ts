@@ -41,3 +41,21 @@ it("a check violation on a row with a name logs its code, constraint and table, 
   for (const leak of [NAME, "Begoña", "Failing row", "violates"])
     expect(lines[0]).not.toContain(leak);
 });
+
+it("a foreign-key violation keeps its table", async () => {
+  const e = await prisma
+    .$executeRawUnsafe(
+      "INSERT INTO memberships (shop_id, profile_id, role, updated_at) VALUES (gen_random_uuid(), gen_random_uuid(), 'mechanic', now())",
+    )
+    .catch((x: unknown) => x);
+  const lines: string[] = [];
+  vi.spyOn(console, "error").mockImplementation((t: unknown) => {
+    lines.push(String(t));
+  });
+  logUnexpected("action.failed", e, { kind: "shop" });
+  expect(JSON.parse(lines[0])).toMatchObject({
+    sqlState: "23503",
+    table: "memberships",
+    constraint: expect.stringMatching(/^memberships_\w+_fkey$/),
+  });
+});

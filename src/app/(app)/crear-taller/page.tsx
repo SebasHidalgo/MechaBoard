@@ -3,12 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { MAX_OWNED_SHOPS, safeNext } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
+import { NameFirst } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
 
@@ -18,12 +19,25 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: PageProps<"/crear-taller">) {
   await connection();
+  const params = await searchParams;
+  const next = safeNext(typeof params.next === "string" ? params.next : null);
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
   const me = await profileOf(user.id);
-  if (!me) redirect("/entrar/nombre?next=/crear-taller");
+  if (!me)
+    return (
+      <NameFirst
+        next={
+          next === "/app"
+            ? "/crear-taller"
+            : `/crear-taller?next=${encodeURIComponent(next)}`
+        }
+      />
+    );
   const memberships = await membershipsOf(user.id);
   const owned = memberships.filter((m) => m.role === "owner").length;
   if (owned >= MAX_OWNED_SHOPS) {
@@ -35,7 +49,7 @@ export default async function Page() {
     }));
     return (
       <AuthFrame
-        scene={{ step: "elegir", shops }}
+        scene={{ step: "elegir", shops, next }}
         eyebrow="Nuevo taller"
         title="Ya tiene el máximo de talleres"
         lead={
@@ -54,6 +68,7 @@ export default async function Page() {
   const hasShops = memberships.length > 0;
   return (
     <CreateShop
+      next={next}
       eyebrow={owned ? "Nuevo taller" : "Primera vez · su taller"}
       footer={
         hasShops ? (
