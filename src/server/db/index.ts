@@ -10,6 +10,7 @@ export {
 export {
   INVITATION_PROBLEMS,
   InvitationError,
+  InviteEmailError,
   LastOwnerError,
   ShopLimitError,
   sqlState,

@@ -1,11 +1,26 @@
--- Runs after every migration (pnpm db:migrate / db:deploy); idempotent.
+-- Runs after every migration (pnpm db:migrate / db:deploy); idempotent. One transaction: a statement
+-- that fails leaves nothing of the run applied, whatever runs the file.
+BEGIN;
 
 -- 1. RLS on every table in public, including Prisma's _prisma_migrations.
 -- Without policies, Supabase's anon and authenticated roles can read or write nothing through the public API.
+-- A shop's table (one with shop_id) is also forced: RLS holds for its owner too, unless the owner
+-- bypasses it (Supabase's postgres does; the app's owner connection keeps working).
 DO $$
 DECLARE
   t record;
+  blind text;
 BEGIN
+  -- Forced, a shop's table hides its rows from an owner that does not bypass RLS: stop before that.
+  SELECT string_agg(format('%s (owner %s)', c.relname, r.rolname), ', ' ORDER BY c.relname) INTO blind
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped
+  JOIN pg_roles r ON r.oid = c.relowner
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT (r.rolsuper OR r.rolbypassrls);
+  IF blind IS NOT NULL THEN
+    RAISE EXCEPTION 'bootstrap: % would read none of its own rows once RLS is forced: the owner does not bypass RLS. Give that role BYPASSRLS, or the table to one that has it, and run the bootstrap again; nothing was applied.', blind;
+  END IF;
   FOR t IN
     SELECT c.relname
     FROM pg_class c
@@ -13,6 +28,15 @@ BEGIN
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t.relname);
+  END LOOP;
+  FOR t IN
+    SELECT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relforcerowsecurity
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t.relname);
   END LOOP;
 END
 $$;
@@ -37,13 +61,14 @@ END
 $$;
 
 -- 3. The tenant context: transaction-local settings, read through helpers outside the API-exposed schema.
+-- Every function here pins search_path = '' (db:check-rls fails otherwise): nothing can shadow what it uses.
 CREATE SCHEMA IF NOT EXISTS app;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
 CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
-  LANGUAGE sql STABLE
+  LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.shop_id', true), '')::uuid $$;
 CREATE OR REPLACE FUNCTION app.profile_id() RETURNS uuid
-  LANGUAGE sql STABLE
+  LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.profile_id', true), '')::uuid $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user;
@@ -106,7 +131,7 @@ CREATE POLICY invitation_emails_tenant ON public.invitation_emails
 
 -- An address as the trail shows it: first letter, dots, domain. Never the address in full.
 CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE WHEN address IS NULL THEN NULL
                     ELSE regexp_replace(lower(address), '^(.)[^@]*(@.*)$', '\1•••\2') END $$;
 
@@ -117,12 +142,12 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
 -- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
 -- role, the owned-shop limit. Same rules as src/server/db/permissions.ts.
 CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
-  LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 3 $$;
 CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE r WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 ELSE 1 END $$;
 CREATE OR REPLACE FUNCTION app.manages(actor public.role, target public.role) RETURNS boolean
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT actor = 'owner' OR (actor = 'admin' AND target IN ('reception', 'mechanic')) $$;
 -- The acting member's role in the current shop, read now; null outside a member's context.
 CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
@@ -223,6 +248,11 @@ CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
 DECLARE
   acting public.role;
 BEGIN
+  -- Only the database supersedes, and only an invitation that already exists: one born superseded
+  -- would sit outside the one-open-invitation index.
+  IF TG_OP = 'INSERT' AND NEW.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
+  END IF;
   -- The token may change only as a resend: an open email invitation getting a fresh link.
   IF TG_OP = 'UPDATE' AND (
        NEW.shop_id <> OLD.shop_id OR NEW.role <> OLD.role
@@ -235,12 +265,17 @@ BEGIN
        OR (OLD.accepted_at IS NOT NULL
            AND (NEW.accepted_at, NEW.accepted_by) IS DISTINCT FROM (OLD.accepted_at, OLD.accepted_by))
        OR (OLD.revoked_at IS NOT NULL
-           AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))) THEN
+           AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))
+       -- Superseded once, and only an expired invitation nobody used or revoked.
+       OR (NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
+           AND NOT (OLD.superseded_at IS NULL AND OLD.accepted_at IS NULL AND OLD.revoked_at IS NULL
+                    AND NEW.accepted_at IS NULL AND NEW.revoked_at IS NULL AND OLD.expires_at <= now()))) THEN
     RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
+  -- Accepting once the database's clock says it expired. A revoked one, or one with no acceptor, is
+  -- refused before this by the table's checks; a used one by the immutability above.
   IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
-     AND (OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NOT NULL OR OLD.expires_at <= now()
-          OR NEW.accepted_by IS NULL) THEN
+     AND OLD.expires_at <= now() THEN
     RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
   END IF;
   IF current_user = 'app_user' THEN
@@ -252,6 +287,7 @@ BEGIN
       END IF;
     -- A member may revoke, in their own name, or resend (a fresh token); nothing else.
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
+          OR NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
           OR acting IS NULL OR NOT app.manages(acting, OLD.role)
           OR NOT (
             (NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL
@@ -285,17 +321,56 @@ BEGIN
 END
 $$;
 
+-- One open invitation per address and shop: an expired one for the new row's address and shop gives
+-- way to it. As the owner, since no member marks one by hand; a refused insert undoes it.
+CREATE OR REPLACE FUNCTION app.invitations_supersede() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  UPDATE public.invitations SET superseded_at = now()
+  WHERE shop_id = NEW.shop_id AND email = NEW.email
+    AND accepted_at IS NULL AND revoked_at IS NULL AND superseded_at IS NULL
+    AND expires_at <= now();
+  RETURN NEW;
+END
+$$;
+
+-- The newest email sent takes the link (invitation_emails_log), so a member never dates one.
+CREATE OR REPLACE FUNCTION app.invitation_emails_stamp() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user = 'app_user' THEN NEW.sent_at := clock_timestamp(); END IF;
+  RETURN NEW;
+END
+$$;
+
+-- An email row's link becomes the invitation's once sent: only a member who may invite for its role writes one, for an open email invitation.
+CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  inv record;
+  acting public.role;
+BEGIN
+  IF current_user <> 'app_user' THEN RETURN NULL; END IF;
+  SELECT i.role, i.email, i.accepted_at, i.revoked_at INTO inv
+  FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
+  acting := app.actor_role();
+  IF NOT FOUND OR inv.email IS NULL OR inv.accepted_at IS NOT NULL OR inv.revoked_at IS NOT NULL
+     OR acting IS NULL OR NOT app.manages(acting, inv.role) THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
+  -- An email row's invitation is one of its own shop: the foreign key on (shop_id, invitation_id).
   IF TG_OP = 'INSERT' THEN
-    -- Foreign keys skip row security: the invitation must be one of this shop's.
-    IF NOT EXISTS (SELECT 1 FROM public.invitations i
-                   WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id) THEN
-      RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop'
-        USING ERRCODE = 'MB009';
-    END IF;
     IF NEW.status <> 'pending' THEN
       RAISE EXCEPTION 'invitation_email_immutable: an email starts pending'
         USING ERRCODE = 'MB010';
@@ -309,11 +384,21 @@ BEGIN
     RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed'
       USING ERRCODE = 'MB010';
   END IF;
-  -- The trail says "sent" only after the email really went out.
   IF NEW.status = 'sent' THEN
+    -- The invitation's row before the shop's (the trail's key), as every other path takes them.
+    PERFORM 1 FROM public.invitations WHERE id = NEW.invitation_id FOR UPDATE;
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
     SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
     FROM public.invitations i WHERE i.id = NEW.invitation_id;
+    -- The link becomes this email's once it is out; an older email answering late never takes it back.
+    UPDATE public.invitations i SET token_hash = NEW.token_hash
+    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND NEW.token_hash IS NOT NULL
+      AND i.token_hash IS DISTINCT FROM NEW.token_hash
+      AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.invitation_emails e
+        WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent'
+          AND (e.sent_at, e.id) > (NEW.sent_at, NEW.id));
   END IF;
   RETURN NULL;
 END
@@ -326,8 +411,14 @@ CREATE OR REPLACE TRIGGER memberships_log AFTER INSERT OR UPDATE OR DELETE ON pu
   FOR EACH ROW EXECUTE FUNCTION app.memberships_log();
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
+CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations
+  FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
+CREATE OR REPLACE TRIGGER invitation_emails_stamp BEFORE INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_stamp();
+CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 
@@ -367,3 +458,5 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.max_owned_shops(),
   app.rank(public.role), app.manages(public.role, public.role), app.actor_role(),
   app.assert_owner_limit(uuid), app.mask_email(text) TO app_user;
+
+COMMIT;

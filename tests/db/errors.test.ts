@@ -223,12 +223,16 @@ const CASES: Case[] = [
   {
     code: "MB008",
     raised: "invitation_unusable",
+    // Accepting once the database's clock says it expired (revoked-and-accepted is a check now).
     statement: async (s) => {
-      const id = await invitation(s);
-      await owner.query(
-        "UPDATE invitations SET revoked_at = now(), revoked_by = $2 WHERE id = $1",
-        [id, s.people.owner],
-      );
+      const id = (
+        await owner.query(
+          `INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+           VALUES ($1, 'mechanic', $2, $3, now() - interval '8 days', now() - interval '1 day')
+           RETURNING id`,
+          [s.shopId, randomUUID(), s.people.owner],
+        )
+      ).rows[0].id;
       return {
         sql: "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1",
         params: [id, s.people.mechanic],
@@ -236,18 +240,6 @@ const CASES: Case[] = [
     },
     becomes: InvitationError,
     reason: "expired",
-  },
-  {
-    code: "MB009",
-    raised: "invitation_email_shop",
-    statement: async (s) => {
-      const other = await shop();
-      return {
-        sql: "INSERT INTO invitation_emails (shop_id, invitation_id) VALUES ($1, $2)",
-        params: [other.shopId, await invitation(s)],
-      };
-    },
-    becomes: null,
   },
   {
     code: "MB010",

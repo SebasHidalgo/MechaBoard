@@ -14,7 +14,7 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 2. Postgres 17 is required (the local stack and the tests use 17). Check in **SQL Editor**: `SHOW server_version;`.
 3. **Connect** (top bar) → **Connection String** → type **URI**:
    - **Transaction pooler** (port 6543) → `DATABASE_URL`. The app runs through it; `withShop` keeps everything transaction-local, so the pooler is safe.
-   - **Session pooler** (port 5432) → `DIRECT_URL`. Migrations and the RLS check only. The direct connection (`db.<project-ref>.supabase.co`) is IPv6-only; use the session pooler.
+   - **Session pooler** (port 5432) → `DIRECT_URL` in `.env.hosted` (§5), never `.env.local`. Migrations and the RLS check only. The direct connection (`db.<project-ref>.supabase.co`) is IPv6-only; use the session pooler.
    - Replace `[YOUR-PASSWORD]` in both with the database password, percent-encoded if it has reserved characters (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`, `?` → `%3F`, `%` → `%25`); otherwise the URL breaks.
 4. **Project Settings → Data API → Project URL** → `NEXT_PUBLIC_SUPABASE_URL` (`https://<project-ref>.supabase.co`).
 5. **Project Settings → API Keys → Publishable key** → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`). Never use the secret key: the app does not need it.
@@ -24,7 +24,7 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 1. resend.com → sign up (the account's own address receives everything until a domain is verified).
 2. **API Keys → Create API Key**, twice, each with permission **Sending access** and domain **All domains**; each key is shown only once:
    - `mechaboard-app` → `RESEND_API_KEY` (Vercel; the pilot form's email);
-   - `mechaboard-supabase-smtp` → `RESEND_SMTP_KEY` (`.env.local` only; `auth:sync` makes it Supabase Auth's SMTP password).
+   - `mechaboard-supabase-smtp` → `RESEND_SMTP_KEY` (`.env.hosted` only, §5; `auth:sync` makes it Supabase Auth's SMTP password).
 3. `LEAD_NOTIFY_EMAIL` = the Resend account's own address.
 
 Until a domain is verified, mail goes only from `onboarding@resend.dev` and only to the Resend account's own address: pilot requests reach the account owner, but sign-in codes reach nobody else. A verified domain is needed before any email goes to a shop.
@@ -33,7 +33,7 @@ With the domain (§8):
 
 1. **Domains → Add Domain**: `mechaboard.com`, region North Virginia (us-east-1) unless there is a reason to change it.
 2. Publish the records Resend lists at the DNS provider: the SPF TXT and the MX on the bounce subdomain (`send.…`), the DKIM TXT (`resend._domainkey.…`), and a DMARC TXT at `_dmarc.<domain>` (start with `v=DMARC1; p=none;`). Then **Verify**.
-3. Set `APP_EMAIL_FROM` (a bare address on the domain, for example `no-responder@<domain>`) on Vercel and in `.env.local`. Nobody reads it: the sign-in code email says not to reply and gives `contacto@<domain>`, and the app's other emails carry that address as their `Reply-To`. Then redeploy and run `pnpm auth:sync --apply` (§6): the app's emails and the sign-in codes share it. Then `LEAD_NOTIFY_EMAIL` may be any address.
+3. Set `APP_EMAIL_FROM` (a bare address on the domain, for example `no-responder@<domain>`) on Vercel, in `.env.local` and in `.env.hosted`. Nobody reads it: the sign-in code email says not to reply and gives `contacto@<domain>`, and the app's other emails carry that address as their `Reply-To`. Then redeploy and run `pnpm auth:sync --apply` (§6): the app's emails and the sign-in codes share it. Then `LEAD_NOTIFY_EMAIL` may be any address.
 
 ## 3. Google sign-in (Google Cloud)
 
@@ -49,7 +49,7 @@ With the domain (§8):
    - **Application type:** Web application. **Name:** `MechaBoard web`.
    - **Authorized JavaScript origins:** `https://www.mechaboard.com`, `http://localhost:3000`.
    - **Authorized redirect URIs:** `https://<project-ref>.supabase.co/auth/v1/callback`.
-   - **Create**; copy the **Client ID** → `GOOGLE_OAUTH_CLIENT_ID` and the **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`, both into `.env.local` only. The secret is shown in full only now; later, **Add secret** makes a new one.
+   - **Create**; copy the **Client ID** → `GOOGLE_OAUTH_CLIENT_ID` and the **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`, both into `.env.hosted` only (§5). The secret is shown in full only now; later, **Add secret** makes a new one.
 
 Google's account chooser names `<project-ref>.supabase.co` as the destination until Supabase Auth has a custom domain.
 
@@ -60,22 +60,36 @@ Google's account chooser names `<project-ref>.supabase.co` as the destination un
 1. supabase.com/dashboard/account/tokens (account menu → **Access Tokens**) → **Generate new token**.
 2. Scope it to this project only, with exactly two permissions: **Auth Config: read-write** and **Project Settings: read-write** (the PATCH needs both). Nothing else.
 3. Name `mechaboard auth:sync <machine>`; expiry: the shortest that covers the work (e.g. 30 days). Generate a new one when it runs out (`auth:sync` then fails with `GET config/auth: 401`).
-4. Copy it (`sbp_…`) → `SUPABASE_ACCESS_TOKEN` in `.env.local` only. Never on Vercel or CI.
+4. Copy it (`sbp_…`) → `SUPABASE_ACCESS_TOKEN` in `.env.hosted` only (§5). Never in `.env.local`, on Vercel or CI.
 
 ## 5. Database
 
-Migrations run from a developer machine, never from the build. Point `DIRECT_URL` in `.env.local` at the new project's session pooler (§1.3), then:
+### The hosted project
+
+Nothing on a developer machine reaches the hosted project by default. `.env.local` points to the local stack only: `pnpm dev`, a local `next build` or `next start` (unless Vercel itself runs it), every `prisma` command that connects, `db:check-rls`, `db:seed` and every test refuse any other host, including one given on the command line (`src/lib/env.mjs`, tested in `tests/unit/local-only.test.ts`). The hosted project's values live in a second gitignored file, `.env.hosted`, which only two commands read: `pnpm db:deploy:hosted` and `pnpm auth:sync` (§6). Each needs a person at a terminal who types the project ref (in the dashboard's URL, `supabase.com/dashboard/project/<project-ref>`); any other answer, or no terminal, runs nothing. Claude Code is denied both commands and the file, and a hook blocks the usual spellings of them; the hook is a guard against mistakes, not a sandbox (`docs/environment.md`, "The hosted project"). These checks cover the repo's own commands; a separate Prisma config file or a hand-made connection would have to be given the hosted address on purpose.
+
+Set it up once: create `.env.hosted` next to `.env.local` with `DIRECT_URL` (the session pooler, §1.3) and the four `auth:sync` values plus `APP_EMAIL_FROM` (`docs/environment.md`). Nothing hosted stays in `.env.local`: if its `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` or publishable key are another project's, delete those lines and run `pnpm local:start`, which adds the local stack's.
+
+### Deploying
+
+Migrations run from a developer machine, never from the build:
 
 ```sh
-pnpm db:deploy
+pnpm db:deploy:hosted
 ```
 
-It runs four steps:
+It asks for the project ref, then runs `db:deploy`'s four steps against the hosted database (`pnpm db:deploy` alone runs them on the local stack):
 
 1. **Lockdown** (`prisma/sql/lockdown.sql`, idempotent): revokes default and existing privileges in `public` from `anon` and `authenticated`. Deny by default: even a deploy that stops halfway leaves no new table reachable through the Data API.
 2. **Migrate:** `prisma migrate deploy`.
-3. **Bootstrap** (`prisma/sql/bootstrap.sql`): RLS on for every table in `public`, including Prisma's `_prisma_migrations`; the `app_user` role, its grants and the shop policies.
-4. **Check** (`pnpm db:check-rls`): fails if any table has RLS off, if `anon` or `authenticated` hold any privilege, or if `app_user` can log in or bypass RLS.
+3. **Bootstrap** (`prisma/sql/bootstrap.sql`, one transaction: a failure applies nothing): RLS on for every table in `public`, including Prisma's `_prisma_migrations`, and forced on every shop's table; the `app_user` role, its grants, the shop policies, the guard triggers and their functions. If a shop's table belongs to a role without `BYPASSRLS`, it stops first with `bootstrap: <table> (owner <role>) would read none of its own rows once RLS is forced`, and applies nothing.
+4. **Check** (`pnpm db:check-rls`): fails on anything that would let RLS pass by mistake, with one line per problem (the full list is in `docs/tenancy.md`, "The database's safety net").
+
+A migration that adds a rule checks the existing rows first. If some break it, the deploy stops there with Prisma's `P3018` and a line such as `invitations: 2 row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized)`; nothing of that migration is applied. Fix those rows, then mark the migration rolled back as the line says, and deploy again (until then every deploy stops with `P3009`). On the hosted database the `prisma migrate resolve` step is not something `pnpm db:deploy:hosted` runs: do it in the Supabase SQL editor with `UPDATE _prisma_migrations SET rolled_back_at = now() WHERE migration_name = '<migration>' AND finished_at IS NULL;`.
+
+Deploy before merging: a branch that changes the migrations or the bootstrap runs `pnpm db:deploy:hosted` from that branch, then merges. Its code expects the new schema (for example, an email invitation reads `superseded_at`), while `main`'s code keeps working on it: every migration is checked against `main`'s code. Previews share the hosted database, so such a branch's preview fails until its deploy has run.
+
+Deploy forward only: once a deploy applied this branch's migrations, never run an older checkout's bootstrap on that database (it would bring back functions that predate its columns).
 
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.
 
@@ -83,7 +97,7 @@ It runs four steps:
 
 ## 6. Auth settings
 
-The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, never by hand in the dashboard. It reads `NEXT_PUBLIC_SUPABASE_URL`, `APP_EMAIL_FROM` (the SMTP sender) and the four `auth:sync` values from `.env.local`, never prints a secret, and confirms afterwards that every setting took. It covers:
+The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, never by hand in the dashboard. It asks for the project ref, takes the project from `DIRECT_URL` and reads `APP_EMAIL_FROM` (the SMTP sender) and the four `auth:sync` values from `.env.hosted` (§5), never prints a secret, and confirms afterwards that every setting took. It covers:
 
 - the site URL and the redirect allow-list;
 - 6-digit email codes that expire in 10 minutes, at most 30 emails an hour;
@@ -139,13 +153,14 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 ## 9. Checklist
 
 - [ ] Supabase project in West US (Oregon), Postgres 17; database password in a password manager.
-- [ ] Two Resend keys, sending access only: `RESEND_API_KEY` on Vercel, `RESEND_SMTP_KEY` in `.env.local`.
+- [ ] Two Resend keys, sending access only: `RESEND_API_KEY` on Vercel, `RESEND_SMTP_KEY` in `.env.hosted`.
 - [ ] Google client: origins, redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, scopes; test users added or the app published.
-- [ ] Scoped Supabase token (Auth Config and Project Settings, read-write) in `.env.local` only.
-- [ ] `pnpm db:deploy` ends with "RLS is on for all … table(s)"; no seed on production.
+- [ ] Scoped Supabase token (Auth Config and Project Settings, read-write) in `.env.hosted` only.
+- [ ] `.env.local` holds the local stack's addresses only; the hosted ones are in `.env.hosted`.
+- [ ] `pnpm db:deploy:hosted` ends with "db:check-rls: app_user is safe…"; no seed on production.
 - [ ] `pnpm auth:sync --apply` ends with "Applied: …".
 - [ ] Vercel: six variables on Preview and Production, `APP_URL` on Production, none of the forbidden ones; region `pdx1`; Vercel Authentication on All Deployments.
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
-- [ ] `.env.local` was never committed; nothing real in any committed file.
+- [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.

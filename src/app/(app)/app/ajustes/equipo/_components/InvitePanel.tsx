@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/shared/permissions";
 import { inviteAction } from "../actions";
 import { Chevron } from "./Chevron";
 import { selectClass, type Option } from "./styles";
@@ -32,10 +31,14 @@ export function InvitePanel({
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"email" | "link">("email");
-  // Controlled: React resets uncontrolled fields after the action, and the choice must stay.
-  const [role, setRole] = useState<Role | "">(options[0]?.value ?? "");
+  // React empties the form after its action; the role last sent (or refused) comes back as the
+  // select's default, keyed so React remounts it with that default.
+  const kept =
+    (state?.ok ? state.data.role : state?.values?.role) ??
+    options[0]?.value ??
+    "";
   const link = answer?.link;
-  const issued = options.find((o) => o.value === answer?.linkRole)?.label ?? "";
+  const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   useEffect(() => {
     if (!state) return;
@@ -106,11 +109,11 @@ export function InvitePanel({
           Rol de la persona invitada
           <span className="relative block">
             <select
+              key={kept}
               name="role"
-              value={role}
+              defaultValue={kept}
               disabled={pending}
               className={cn(selectClass, "font-normal")}
-              onChange={(e) => setRole(e.target.value as Role)}
             >
               {options.map((o) => (
                 <option key={o.value} value={o.value}>

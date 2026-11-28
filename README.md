@@ -22,7 +22,7 @@ pnpm local:start   # Docker must be running; the first run downloads images for 
 pnpm dev           # http://localhost:3000
 ```
 
-`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 41321, 41322 and 41324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` is never overwritten: rename it first to use the local stack. The stack is shared by every checkout of this repo on the machine.
+`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 41321, 41322 and 41324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` keeps every line it has: the stack's addresses it lacks are added at the end, and an address or `auth:sync` secret for the hosted project is named for you to move to `.env.hosted` (`docs/environment.md`). The stack is shared by every checkout of this repo on the machine.
 
 Links the app builds (invitations, metadata) start at `APP_URL`, or at `http://localhost:3000` when it is empty; on another port, set `APP_URL` in `.env.local`. Production sets it to `https://www.mechaboard.com` (`docs/deploy.md`, "Domain").
 
@@ -32,7 +32,7 @@ The Supabase CLI publishes the stack's ports on every network interface, and Doc
 
 The stack sends the sign-in code email filled like the hosted one (name, contact address and colours, from `supabase/auth/templates/code.html`); it reads the template when it starts, so after changing it run `pnpm local:stop`, then `pnpm local:start`.
 
-`pnpm local:stop` stops the stack and keeps its data.
+`pnpm local:stop` stops the stack and keeps its data; `pnpm local:stop --reset` also deletes it, so the next `pnpm local:start` migrates and seeds a fresh database (for a stack whose test rows a new migration refuses).
 
 ## Testing on a phone
 
@@ -64,19 +64,20 @@ docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-s
 | `pnpm lint`, `pnpm typecheck` | ESLint; TypeScript                                                                                                                                        |
 | `pnpm format`                 | Prettier (CI runs `pnpm format:check`)                                                                                                                    |
 | `pnpm test`                   | Unit tests (Vitest, `tests/unit`)                                                                                                                         |
-| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`)                                                                                      |
+| `pnpm db:test`                | Tenant isolation tests on a local Postgres 17 in Docker (`tests/db`); a container whose database does not answer is recreated                             |
 | `pnpm test <file>`            | One unit test file, e.g. `pnpm test tests/unit/money.test.ts`                                                                                             |
 | `pnpm db:test:file <file>`    | One database test file, on the database the last `pnpm db:test` set up (its container keeps running)                                                      |
 | `pnpm e2e`                    | Playwright (`tests/e2e`); first run: `pnpm exec playwright install chromium webkit`                                                                       |
 | `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1) |
 | `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                              |
 | `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`                                                           |
-| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                                                                                 |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing, or adds the stack's addresses it lacks                                         |
 | `pnpm local:stop`             | Stops the local Supabase stack                                                                                                                            |
-| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                                                 |
-| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)                                                              |
-| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                                                                           |
-| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                                                                            |
+| `pnpm db:migrate`             | New migration against the local stack's `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                               |
+| `pnpm db:deploy`              | Applies migrations to the local stack's `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check); refuses any other host                    |
+| `pnpm db:deploy:hosted`       | The same against the hosted database, from `.env.hosted`, after you type the project ref (`docs/deploy.md` §5)                                            |
+| `pnpm db:seed`                | Sample data into the local stack; refuses any other host                                                                                                  |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings, from `.env.hosted` after you type the project ref; `--apply` writes them                         |
 | `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                        |
 
 Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a working directory with a lowercase drive letter (VS Code's terminal opens in `c:`), Vitest loads its runner under two file URLs (`c:` and `C:`) and every test fails with `Cannot read properties of undefined (reading 'config')`; pnpm starts scripts from `C:`.

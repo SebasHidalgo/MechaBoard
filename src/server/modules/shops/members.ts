@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { withShop, type ShopContext } from "@/server/db";
+import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
 import {
@@ -26,28 +26,21 @@ import {
 export class NotFoundError extends Error {
   name = "NotFoundError";
 }
-// Why an email invitation was not created or sent.
-export class InviteEmailError extends Error {
-  name = "InviteEmailError";
-  constructor(
-    public reason: "already_member" | "pending" | "limit",
-    // Who already has that address in the shop, for "<Nombre> ya es parte del taller".
-    public memberName?: string,
-  ) {
-    super(reason);
-  }
-}
+// Raised by the module, and by the database for two invitations to one address at once.
+export { InviteEmailError };
 
 // Guillermo's default, changeable: invitation emails one shop may send in an hour.
 export const INVITATION_EMAILS_PER_HOUR = 20;
 const hourAgo = () => new Date(Date.now() - 3_600_000);
+// A send outlives no request: an email pending longer reads as failed (Reintentar) and leaves the hourly limit.
+const PENDING_FOR = 5 * 60_000;
+const stuckBefore = () => new Date(Date.now() - PENDING_FOR);
 const newToken = () => randomBytes(32).toString("base64url");
 
 const uuid = z.uuid();
 const role = z.enum(ROLES);
 
-// Email paths take the shop row first, like every membership change: the pending check and the
-// hourly count then see what a concurrent invitation committed.
+// Email paths take the invitation rows they touch, then the shop's, so the pending check and the hourly count see what a concurrent one committed.
 type Db = Parameters<Parameters<typeof withShop>[1]>[0];
 const lockShop = (db: Db, shopId: string) =>
   db.$queryRaw`SELECT 1 FROM shops WHERE id = ${shopId}::uuid FOR UPDATE`;
@@ -64,6 +57,11 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "invite", role: r });
     if (address) {
+      // The rows the insert may supersede, first, as a resend or an acceptance takes them.
+      await db.$queryRaw`SELECT 1 FROM invitations
+        WHERE shop_id = ${ctx.shopId}::uuid AND email = ${address}
+          AND accepted_at IS NULL AND revoked_at IS NULL AND superseded_at IS NULL
+        ORDER BY id FOR UPDATE`;
       await lockShop(db, ctx.shopId);
       // Nothing is created or sent to someone already in the shop.
       const member = await db.membership.findFirst({
@@ -110,21 +108,26 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
 }
 
 async function assertEmailQuota(db: Db) {
-  // A failed send does not count; one still on its way does.
+  // A failed send does not count, nor one stuck in pending; one still on its way does.
   const sent = await db.invitationEmail.count({
-    where: { sentAt: { gt: hourAgo() }, status: { in: ["sent", "pending"] } },
+    where: {
+      sentAt: { gt: hourAgo() },
+      OR: [
+        { status: "sent" },
+        { status: "pending", sentAt: { gte: stuckBefore() } },
+      ],
+    },
   });
   if (sent >= INVITATION_EMAILS_PER_HOUR) throw new InviteEmailError("limit");
 }
 
-// A fresh link for an open email invitation; the old one is replaced. Counts toward the hourly
-// limit; sent after the commit like the first one ("Reintentar" after a failed send is this too).
+// A fresh link on a new email row; the invitation takes it only once that email is sent (invitation_emails_log).
 export function resendInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   const token = newToken();
   return withShop(ctx, async (db, me) => {
-    // Same order as accepting (invitation row, then the shop's): two at once never deadlock.
-    await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid FOR UPDATE`;
+    // Same order as accepting and inviting: the invitation row, then the shop's.
+    await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid AND expires_at > now() FOR UPDATE`;
     await lockShop(db, ctx.shopId);
     const inv = await db.invitation.findUnique({
       where: { id },
@@ -146,10 +149,6 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
       throw new NotFoundError("No such open email invitation in this shop");
     assertCan(me.role, { action: "invite", role: inv.role });
     await assertEmailQuota(db);
-    await db.invitation.update({
-      where: { id },
-      data: { tokenHash: hashToken(token) },
-    });
     const mail = await db.invitationEmail.create({
       data: {
         shopId: ctx.shopId,
@@ -407,7 +406,7 @@ export function listTeam(ctx: ShopContext) {
         emails: {
           orderBy: { sentAt: "desc" },
           take: 1,
-          select: { status: true },
+          select: { status: true, sentAt: true },
         },
       },
     });
@@ -426,8 +425,10 @@ export function listTeam(ctx: ShopContext) {
       })),
       invitations: open.map(({ emails, ...i }) => ({
         ...i,
-        // The last email did not go out: the list offers "Reintentar".
-        emailFailed: emails[0]?.status === "failed",
+        // The last email did not go out, or never answered: the list offers "Reintentar".
+        emailFailed:
+          emails[0]?.status === "failed" ||
+          (emails[0]?.status === "pending" && emails[0].sentAt < stuckBefore()),
         invitedByName: inviters.find((p) => p.id === i.invitedBy)?.name ?? null,
       })),
       owners: members.filter((m) => m.role === "owner").length,

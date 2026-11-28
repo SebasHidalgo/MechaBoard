@@ -67,6 +67,8 @@ export async function acceptInvitation(
       throw new InvitationError("wrong_account");
     if (await tx.isMember(i.shopId, profileId))
       throw new InvitationError("already_member");
+    // The shop before the trail's key share on it, as every invitation path takes them: two acceptances never deadlock.
+    await tx.lockShop(i.shopId);
     await tx.actAs(profileId);
     await tx.markAccepted(i.id, profileId);
     await tx.insertMembership(i.shopId, profileId, i.role);

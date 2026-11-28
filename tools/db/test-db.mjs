@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { parseEnv, testSchema } from "../../src/lib/env.mjs";
+import { answers, ensureAnswering } from "./container.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
@@ -31,8 +32,21 @@ const sh = (cmd, args, env = {}) =>
     },
   });
 const out = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
+const runContainer = () =>
+  sh("docker", [
+    "run",
+    "-d",
+    "--name",
+    CONTAINER,
+    "-p",
+    "127.0.0.1:41339:5432",
+    "-e",
+    "POSTGRES_PASSWORD=postgres",
+    "postgres:17-alpine",
+  ]);
+const withDocker = !process.argv.includes("--no-docker");
 
-if (!process.argv.includes("--no-docker")) {
+if (withDocker) {
   const state = out("docker", [
     "ps",
     "-a",
@@ -71,42 +85,43 @@ if (!process.argv.includes("--no-docker")) {
       `Port 41339 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
     );
   if (state && !loopbackOnly) sh("docker", ["rm", "-f", CONTAINER]);
-  if (!state || !loopbackOnly)
-    sh("docker", [
-      "run",
-      "-d",
-      "--name",
-      CONTAINER,
-      "-p",
-      "127.0.0.1:41339:5432",
-      "-e",
-      "POSTGRES_PASSWORD=postgres",
-      "postgres:17-alpine",
-    ]);
+  if (!state || !loopbackOnly) runContainer();
   else if (state !== "running") sh("docker", ["start", CONTAINER]);
 }
 
+// Docker's word that the container runs is not enough: the database must answer on its port.
+const admin = new URL(ADMIN_URL);
+await ensureAnswering(
+  {
+    answers: () => answers(ADMIN_URL, 30_000),
+    recreate: async () => {
+      sh("docker", ["rm", "-f", CONTAINER]);
+      runContainer();
+    },
+  },
+  { canRecreate: withDocker, where: `${admin.hostname}:${admin.port || 5432}` },
+);
+
 // As superuser: the Supabase roles, then the test database owned by the postgres mirror.
 const dbName = new URL(TEST_URL).pathname.slice(1);
-for (let i = 0; ; i++) {
-  const c = new pg.Client({ connectionString: ADMIN_URL });
-  try {
-    await c.connect();
-    await c.query(readFileSync("tests/db/supabase-roles.sql", "utf8"));
-    const exists = await c.query(
-      "SELECT 1 FROM pg_database WHERE datname = $1",
-      [dbName],
-    );
-    if (!exists.rowCount)
-      await c.query(`CREATE DATABASE "${dbName}" OWNER postgres_supabase`);
-    await c.end();
-    break;
-  } catch (e) {
-    await c.end().catch(() => {});
-    if (i > 60) throw e;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
+const c = new pg.Client({ connectionString: ADMIN_URL });
+await c.connect();
+await c.query(readFileSync("tests/db/supabase-roles.sql", "utf8"));
+const exists = await c.query("SELECT 1 FROM pg_database WHERE datname = $1", [
+  dbName,
+]);
+if (!exists.rowCount)
+  await c.query(`CREATE DATABASE "${dbName}" OWNER postgres_supabase`);
+await c.end();
+
+// Probes a db test commits for a moment (tests/db/check-rls.test.ts, bootstrap.test.ts): a run stopped
+// before its cleanup would otherwise fail this deploy's own check.
+const t = new pg.Client({ connectionString: TEST_URL });
+await t.connect();
+await t.query(
+  "DROP TABLE IF EXISTS public.zz_check_rls_probe, public.zz_bootstrap_probe",
+);
+await t.end();
 
 sh("pnpm", ["db:deploy"]);
 sh("pnpm", ["db:seed"]);

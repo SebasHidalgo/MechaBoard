@@ -44,6 +44,20 @@ async function fill(form: Locator, consent = true) {
 const send = (form: Locator) =>
   form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
 
+// A send that reaches the server, back once its answer is in: a busy dev server can take longer
+// than an assertion's 5 s, and it is the page's reply to that answer that is under test.
+async function sendToServer(form: Locator, submit = () => send(form)) {
+  const answered = form
+    .page()
+    .waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        !!r.request().headers()["next-action"],
+    );
+  await submit();
+  await answered;
+}
+
 test("consent error, then the box, then send again: saved and emailed", async ({
   page,
 }) => {
@@ -61,7 +75,7 @@ test("consent error, then the box, then send again: saved and emailed", async ({
   ).toHaveAttribute("href", "/privacidad");
   await consent.check();
   await expect(form.locator("#err-consentimiento")).toHaveCount(0);
-  await send(form);
+  await sendToServer(form);
   const done = page.locator("#demo [role=status]");
   await expect(done).toHaveText(SUCCESS);
   await expect(done).toBeFocused();
@@ -72,19 +86,22 @@ test("an autofill-speed send is saved", async ({ page }) => {
   const ip = randomIp();
   const form = await openForm(page, ip);
   // Filled and sent in one browser task, as autofill does.
-  await form.evaluate((f: HTMLFormElement) => {
-    const set = (n: string, v: string) => {
-      const el = f.elements.namedItem(n) as HTMLInputElement;
-      el.value = v;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    };
-    set("nombre", "Ñandú Muñoz");
-    set("taller", "Taller Ñ Sample");
-    set("whatsapp", "81234567");
-    set("mecanicos", "11+");
-    (f.elements.namedItem("consentimiento") as HTMLInputElement).checked = true;
-    f.requestSubmit();
-  });
+  await sendToServer(form, () =>
+    form.evaluate((f: HTMLFormElement) => {
+      const set = (n: string, v: string) => {
+        const el = f.elements.namedItem(n) as HTMLInputElement;
+        el.value = v;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      set("nombre", "Ñandú Muñoz");
+      set("taller", "Taller Ñ Sample");
+      set("whatsapp", "81234567");
+      set("mecanicos", "11+");
+      (f.elements.namedItem("consentimiento") as HTMLInputElement).checked =
+        true;
+      f.requestSubmit();
+    }),
+  );
   await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
   expect(events(ip)[0].detail).toBe("11+");
@@ -99,7 +116,7 @@ test("a filled honeypot is dropped and logged, never saved", async ({
   await form
     .locator('input[name="campo_extra"]')
     .evaluate((el: HTMLInputElement) => (el.value = "http://spam.example"));
-  await send(form);
+  await sendToServer(form);
   // Same answer as a person, so the bot learns nothing.
   await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
   await expect
@@ -117,7 +134,7 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
   for (let i = 0; i < 6; i++) {
     const form = await openForm(page, ip);
     await fill(form);
-    await send(form);
+    await sendToServer(form);
     if (i < 5) await expect(page.locator("#demo [role=status]")).toBeVisible();
   }
   const form = page.locator("#demo form");

@@ -162,11 +162,11 @@ describe("an invitation link", () => {
 
   it("expires after 7 days, at the server and in the database", async () => {
     const s = await shop();
-    // expires_at is immutable, so an expired link is created as such.
+    // expires_at is immutable, so an expired link is created as such (and after it was created).
     const token = randomUUID();
     await owner.query(
-      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
-       VALUES ($1, 'mechanic', $2, $3, now() - interval '1 minute')`,
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+       VALUES ($1, 'mechanic', $2, $3, now() - interval '8 days', now() - interval '1 minute')`,
       [s.id, hashToken(token), s.ownerId],
     );
     await expect(invitationByToken(token)).rejects.toMatchObject({
@@ -540,16 +540,18 @@ describe("an invitation by email", () => {
         "mechanic",
         `n${n}+${randomUUID()}@example.com`,
       );
+    await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     // One send left: a resend takes it, and the next invitation is refused.
     const again = await resendInvitation(s.asOwner, first.id);
     expect(again.token).not.toBe(first.token);
+    await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
     await expect(
       inviteMember(s.asOwner, "mechanic", `tarde+${randomUUID()}@example.com`),
     ).rejects.toMatchObject({ reason: "limit" });
     await expect(resendInvitation(s.asOwner, first.id)).rejects.toMatchObject({
       reason: "limit",
     });
-    // The old link was replaced by the resend and says so; the new one works.
+    // Once the resend's email is out, the old link says it was replaced; the new one works.
     await expect(
       acceptInvitation(await person("Ñ viejo"), first.token, first.email),
     ).rejects.toMatchObject({ reason: "replaced" });
@@ -686,7 +688,7 @@ describe("an invitation by email", () => {
     expect(open.rows[0].n).toBe(1);
   });
 
-  it("records a send only against an invitation of the same shop", async () => {
+  it("records a send only against an invitation of the same shop (the foreign key)", async () => {
     const a = await shop();
     const b = await shop();
     const theirs = await inviteMember(
@@ -701,7 +703,10 @@ describe("an invitation by email", () => {
           [a.id, theirs.id],
         ),
       ),
-    ).rejects.toThrow(/invitation_email_shop/);
+    ).rejects.toMatchObject({
+      code: "23503",
+      constraint: "invitation_emails_shop_id_invitation_id_fkey",
+    });
   });
 
   it("leaves the address masked in the trail, for the invitation and each send", async () => {

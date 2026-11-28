@@ -1,0 +1,248 @@
+import { execFileSync } from "node:child_process";
+import pg from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import { findProblems } from "../../tools/db/rls-rules.mjs";
+
+// db:check-rls is the last step of every deploy: it must fail on each state that would let RLS
+// pass by mistake. Each bad state is made inside a transaction that is always rolled back.
+const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// A few states need the test server's superuser (a superuser app_user, an owner losing BYPASSRLS),
+// on the same test database.
+const adminUrl = new URL(
+  process.env.TEST_ADMIN_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+);
+adminUrl.pathname = new URL(process.env.DIRECT_URL!).pathname;
+const admin = new pg.Pool({ connectionString: adminUrl.toString() });
+afterAll(() => Promise.all([pool.end(), admin.end()]));
+
+async function problemsAfter(...statements: string[]) {
+  return problemsAs(pool, statements);
+}
+async function problemsAs(on: pg.Pool, statements: string[]) {
+  const c = await on.connect();
+  try {
+    await c.query("BEGIN");
+    for (const s of statements) await c.query(s);
+    return await findProblems(c);
+  } finally {
+    await c.query("ROLLBACK");
+    c.release();
+  }
+}
+
+const probe = "public.zz_check_rls_probe";
+
+describe("db:check-rls", () => {
+  it("passes on the migrated database", async () => {
+    expect(await problemsAfter()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "app_user is missing",
+      "ALTER ROLE app_user RENAME TO zz_app_user_gone",
+      /app_user is missing/,
+    ],
+    ["app_user can log in", "ALTER ROLE app_user LOGIN", /app_user can log in/],
+    [
+      "app_user bypasses RLS",
+      "ALTER ROLE app_user BYPASSRLS",
+      /app_user bypasses RLS/,
+    ],
+    [
+      "app_user can create roles",
+      "ALTER ROLE app_user CREATEROLE",
+      /app_user can create roles/,
+    ],
+    [
+      "app_user can create databases",
+      "ALTER ROLE app_user CREATEDB",
+      /app_user can create databases/,
+    ],
+  ])("fails when %s", async (_, statement, problem) => {
+    expect(await problemsAfter(statement)).toContainEqual(
+      expect.stringMatching(problem),
+    );
+  });
+
+  it("fails when app_user owns a table", async () => {
+    expect(
+      await problemsAfter(
+        `CREATE TABLE ${probe} (id int)`,
+        "GRANT CREATE ON SCHEMA public TO app_user",
+        `ALTER TABLE ${probe} OWNER TO app_user`,
+      ),
+    ).toContainEqual(
+      expect.stringMatching(/app_user owns .*zz_check_rls_probe/),
+    );
+  });
+
+  describe("a table with a shop_id column", () => {
+    const shopTable = `CREATE TABLE ${probe} (shop_id uuid)`;
+    const enable = `ALTER TABLE ${probe} ENABLE ROW LEVEL SECURITY`;
+    const force = `ALTER TABLE ${probe} FORCE ROW LEVEL SECURITY`;
+    const policy = `CREATE POLICY zz_probe ON ${probe} FOR ALL TO app_user USING (shop_id = (SELECT app.shop_id()))`;
+    const about = (problems: string[]) =>
+      problems.filter((p) => p.includes("zz_check_rls_probe"));
+
+    it("fails with RLS off", async () => {
+      expect(about(await problemsAfter(shopTable))).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/RLS is off/),
+          expect.stringMatching(/not forced/),
+          expect.stringMatching(/no policy for app_user/),
+        ]),
+      );
+    });
+
+    it("fails with RLS on but not forced", async () => {
+      expect(about(await problemsAfter(shopTable, enable, policy))).toEqual([
+        expect.stringMatching(/not forced/),
+      ]);
+    });
+
+    it("fails with no policy for app_user", async () => {
+      expect(about(await problemsAfter(shopTable, enable, force))).toEqual([
+        expect.stringMatching(/no policy for app_user/),
+      ]);
+    });
+
+    it("passes once it is enabled, forced and has its policy", async () => {
+      expect(
+        about(await problemsAfter(shopTable, enable, force, policy)),
+      ).toEqual([]);
+    });
+  });
+
+  it.each([
+    [
+      "app_user is a superuser",
+      ["ALTER ROLE app_user SUPERUSER"],
+      /app_user is a superuser/,
+      true,
+    ],
+    [
+      "anon holds a privilege in public",
+      ["GRANT SELECT ON public.shops TO anon"],
+      /anon holds a privilege on table shops/,
+      false,
+    ],
+    [
+      "a guard trigger is disabled",
+      ["ALTER TABLE public.shops DISABLE TRIGGER shops_guard"],
+      /Trigger shops\.shops_guard is missing or disabled/,
+      false,
+    ],
+    [
+      "app_user can write the trail",
+      ["GRANT INSERT ON public.membership_events TO app_user"],
+      /app_user can write membership_events/,
+      false,
+    ],
+    [
+      "a SECURITY DEFINER function in public does not pin its search_path",
+      [
+        "CREATE FUNCTION public.zz_probe() RETURNS int LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$",
+      ],
+      /public\.zz_probe\(\) does not pin its search_path/,
+      false,
+    ],
+    // With RLS forced, the app's owner connection reads a shop's tables only by bypassing RLS.
+    [
+      "a shop table's owner does not bypass RLS",
+      ["ALTER ROLE postgres_supabase NOBYPASSRLS"],
+      /memberships: its owner postgres_supabase does not bypass RLS/,
+      true,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
+  });
+
+  // Nothing past RLS: no role to inherit, no TRUNCATE or TRIGGER, nothing to replace in schema app.
+  it.each([
+    [
+      "app_user is a member of another role",
+      [
+        "CREATE ROLE zz_check_rls_role NOLOGIN",
+        "GRANT zz_check_rls_role TO app_user",
+      ],
+      /app_user is a member of zz_check_rls_role/,
+      false,
+    ],
+    [
+      "app_user can truncate a table",
+      ["GRANT TRUNCATE ON public.shops TO app_user"],
+      /app_user can truncate or add triggers to shops/,
+      false,
+    ],
+    [
+      "app_user can add triggers to a table",
+      ["GRANT TRIGGER ON public.invitations TO app_user"],
+      /app_user can truncate or add triggers to invitations/,
+      false,
+    ],
+    [
+      "app_user can create in schema app",
+      ["GRANT CREATE ON SCHEMA app TO app_user"],
+      /app_user can create in schema app/,
+      false,
+    ],
+    [
+      "app_user owns schema app",
+      ["ALTER SCHEMA app OWNER TO app_user"],
+      /app_user owns schema app/,
+      true,
+    ],
+    // An owner may drop a guard's function, and its trigger with it (CASCADE).
+    [
+      "app_user owns a function",
+      ["ALTER FUNCTION app.invitations_guard() OWNER TO app_user"],
+      /app_user owns function app\.invitations_guard\(\)/,
+      true,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
+  });
+
+  it("fails when a function in app does not pin its search_path", async () => {
+    expect(
+      await problemsAfter(
+        "CREATE FUNCTION app.zz_probe() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$",
+      ),
+    ).toContainEqual(expect.stringMatching(/app\.zz_probe\(\) .*search_path/));
+  });
+
+  it("the command exits with an error and names the problem", () => {
+    // Committed for the command's own connection, and dropped whatever happens.
+    const c = new pg.Client({ connectionString: process.env.DIRECT_URL });
+    const run = async () => {
+      await c.connect();
+      await c.query(`DROP TABLE IF EXISTS ${probe}`);
+      await c.query(`CREATE TABLE ${probe} (shop_id uuid)`);
+      await c.query(`ALTER TABLE ${probe} ENABLE ROW LEVEL SECURITY`);
+      try {
+        execFileSync("node", ["tools/db/check-rls.mjs"], {
+          env: { ...process.env, DIRECT_URL: process.env.DIRECT_URL },
+          stdio: "pipe",
+          encoding: "utf8",
+        });
+        return { status: 0, stderr: "" };
+      } catch (e) {
+        const err = e as { status: number; stderr: string };
+        return { status: err.status, stderr: err.stderr };
+      } finally {
+        await c.query(`DROP TABLE IF EXISTS ${probe}`);
+        await c.end();
+      }
+    };
+    return run().then((r) => {
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/zz_check_rls_probe.*not forced/);
+    });
+  });
+});

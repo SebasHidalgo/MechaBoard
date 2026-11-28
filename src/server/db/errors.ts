@@ -30,8 +30,19 @@ export class InvitationError extends Error {
   }
 }
 
-// What a refusal means to the app. Codes left out (MB006, MB007, MB009, MB010) guard invariants
-// the app never asks to break: one of them is a bug and stays the database's error.
+// Why an email invitation was not created or sent.
+export class InviteEmailError extends Error {
+  name = "InviteEmailError";
+  constructor(
+    public reason: "already_member" | "pending" | "limit",
+    // Who already has that address in the shop, for "<Nombre> ya es parte del taller".
+    public memberName?: string,
+  ) {
+    super(reason);
+  }
+}
+
+// What a refusal means to the app; the codes left out (MB006, MB007, MB010) would be a bug and stay the database's (retired: MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
   MB002: () => new ForbiddenError("self_raise"),
@@ -46,6 +57,8 @@ const UNIQUE: Record<string, () => Error> = {
   // Two links for the same person and shop accepted at once.
   memberships_profile_id_shop_id_key: () =>
     new InvitationError("already_member"),
+  // Two invitations to one address at once: one open invitation per address and shop.
+  invitations_open_email_key: () => new InviteEmailError("pending"),
 };
 // Foreign keys the app relies on.
 const FOREIGN: Record<string, () => Error> = {

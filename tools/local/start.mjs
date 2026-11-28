@@ -1,9 +1,11 @@
 // Local development without hosted keys: starts the local Supabase stack and migrates it like a deploy
-// (tools/auth/local-stack.mjs), loads the sample seed, and writes .env.local only if there is none.
+// (tools/auth/local-stack.mjs), loads the sample seed, and writes .env.local if there is none, or adds
+// to an existing one the stack's addresses it lacks (env-local.mjs).
 // pnpm local:start
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { stackEnv } from "../auth/stack-env.mjs";
+import { fillLocal } from "./env-local.mjs";
 
 const node = (script, env = {}) =>
   execFileSync(process.execPath, [script], {
@@ -24,9 +26,22 @@ const local = {
   ENABLE_DEV_ROUTES: "1",
 };
 if (existsSync(".env.local")) {
-  console.log(
-    ".env.local already exists and was not changed. To use the local stack, rename it and run pnpm local:start again.",
+  const { text, added, remote, hosted } = fillLocal(
+    readFileSync(".env.local", "utf8"),
+    local,
   );
+  if (added.length) {
+    writeFileSync(".env.local", text);
+    console.log(`Added the local stack's ${added.join(", ")} to .env.local.`);
+  }
+  if (remote.length)
+    console.log(
+      `.env.local still sets ${remote.join(", ")} for another project: delete those lines and run pnpm local:start again. The hosted project's values belong in .env.hosted (docs/environment.md).`,
+    );
+  if (hosted.length)
+    console.log(
+      `.env.local still holds ${hosted.join(", ")}, which only the hosted project uses: move ${hosted.length === 1 ? "it" : "them"} to .env.hosted, or delete ${hosted.length === 1 ? "it" : "them"} (docs/environment.md).`,
+    );
 } else {
   const text = readFileSync(".env.example", "utf8").replace(
     /^([A-Z][A-Z0-9_]+)=[^\r\n]*/gm,
