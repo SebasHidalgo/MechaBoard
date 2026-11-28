@@ -13,7 +13,6 @@ column public.invitations.shop_id: app_user INSERT
 column public.invitations.token_hash: app_user INSERT
 column public.memberships.role: app_user UPDATE
 column public.memberships.updated_at: app_user UPDATE
-column public.profiles.email: app_user SELECT
 column public.profiles.id: app_user SELECT
 column public.profiles.name: app_user SELECT
 column public.profiles.role_form: app_user SELECT

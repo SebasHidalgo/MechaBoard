@@ -17,8 +17,8 @@ export const REQUIRED_TRIGGERS = [
   "shops.shops_guard",
 ];
 
-// A person's contact columns app_user never reads (email joins them with the follow-up migration).
-export const CONTACT_COLUMNS = ["phone"];
+// A person's contact columns, which app_user never reads.
+export const CONTACT_COLUMNS = ["phone", "email"];
 
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {

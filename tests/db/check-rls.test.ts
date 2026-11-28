@@ -217,15 +217,18 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(/app\.zz_probe\(\) .*search_path/));
   });
 
-  it("fails when app_user can read a person's phone (#19)", async () => {
-    expect(
-      await problemsAfter(
-        "GRANT SELECT (phone) ON public.profiles TO app_user",
-      ),
-    ).toContainEqual(
-      expect.stringMatching(/app_user can read profiles\.phone/),
-    );
-  });
+  it.each(["phone", "email"])(
+    "fails when app_user can read a person's %s (#19)",
+    async (column) => {
+      expect(
+        await problemsAfter(
+          `GRANT SELECT (${column}) ON public.profiles TO app_user`,
+        ),
+      ).toContainEqual(
+        `app_user can read profiles.${column}; contacts go through app.member_contacts().`,
+      );
+    },
+  );
 
   it("fails when PUBLIC may run a function of ours", async () => {
     expect(

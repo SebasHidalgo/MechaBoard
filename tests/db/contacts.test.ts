@@ -13,9 +13,9 @@ import {
 import type { Role } from "@/shared/permissions";
 
 // #19: a colleague's phone and email reach only the owners and admins of a shop they share; a person
-// always reaches their own. app_user reads no phone column, and its one way to contacts is
+// always reaches their own. app_user reads no contact column, and its one way to contacts is
 // app.member_contacts(), for the acting member's role as the database knows it. The server sends
-// nobody a colleague's contacts. (app_user's read of profiles.email goes with the follow-up.)
+// nobody a colleague's contacts.
 
 const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const shops: string[] = [];
@@ -91,18 +91,21 @@ const all = () =>
     .sort((a, b) => a.email.localeCompare(b.email));
 
 describe.each(ROLES)("as %s, in the database", (role) => {
-  it("reads no colleague's phone from profiles", async () => {
-    const other = team[role === "owner" ? "mechanic" : "owner"];
-    await expect(
-      withShop(team[role].ctx, (db) =>
-        db.$queryRawUnsafe(
-          `SELECT phone FROM profiles WHERE id = '${other.id}'`,
+  it.each(["phone", "email"])(
+    "reads no colleague's %s from profiles",
+    async (column) => {
+      const other = team[role === "owner" ? "mechanic" : "owner"];
+      await expect(
+        withShop(team[role].ctx, (db) =>
+          db.$queryRawUnsafe(
+            `SELECT ${column} FROM profiles WHERE id = '${other.id}'`,
+          ),
         ),
-      ),
-    ).rejects.toMatchObject({
-      meta: { driverAdapterError: { cause: { originalCode: "42501" } } },
-    });
-  });
+      ).rejects.toMatchObject({
+        meta: { driverAdapterError: { cause: { originalCode: "42501" } } },
+      });
+    },
+  );
 
   it(
     role === "owner" || role === "admin"
@@ -171,28 +174,3 @@ describe.each(["owner", "admin"] as const)(
     });
   },
 );
-
-// The follow-up migration revokes app_user's read of profiles.email; this code must not need it. The
-// revoke is committed for the test (the app's connections are their own) and always put back.
-describe("without app_user's read of profiles.email", () => {
-  it("every path still works: the invitation check, the team, the history", async () => {
-    await owner.query("REVOKE SELECT (email) ON public.profiles FROM app_user");
-    try {
-      await expect(
-        inviteMember(team.admin.ctx, "mechanic", team.reception.email),
-      ).rejects.toEqual(
-        new InviteEmailError("already_member", "Ñ reception contactos"),
-      );
-      const fresh = await inviteMember(
-        team.owner.ctx,
-        "mechanic",
-        `nuevo-${randomUUID()}@example.com`,
-      );
-      expect(fresh.email).toMatch(/^nuevo-/);
-      await listTeam(team.owner.ctx);
-      await listMembershipEvents(team.owner.ctx);
-    } finally {
-      await owner.query("GRANT SELECT (email) ON public.profiles TO app_user");
-    }
-  });
-});
