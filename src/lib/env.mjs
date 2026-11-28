@@ -29,6 +29,75 @@ const localPg = pgUrl.refine((u) => {
   );
 }, "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)");
 
+// The local stack only (docs/environment.md, "The hosted project"): this machine's address, and for
+// Postgres no ?host= that points elsewhere.
+/** @param {string | undefined} value */
+export function isLocalUrl(value) {
+  try {
+    const url = new URL(value ?? "");
+    return (
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      !url.searchParams.has("host") &&
+      !url.searchParams.has("hostaddr")
+    );
+  } catch {
+    return false;
+  }
+}
+
+// The Supabase project a hosted Postgres URL belongs to: the pooler's user (postgres.<ref>) or the
+// direct host (db.<ref>.supabase.co).
+/** @param {string | undefined} value */
+export function projectRef(value) {
+  try {
+    const url = new URL(value ?? "");
+    return (
+      decodeURIComponent(url.username).match(
+        /^postgres\.([a-z0-9]{20})$/,
+      )?.[1] ??
+      url.hostname.match(/^db\.([a-z0-9]{20})\.supabase\.co$/)?.[1] ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+const LOCAL_STACK = ["DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SUPABASE_URL"];
+const HOSTED_HOME =
+  "The hosted project's values live in .env.hosted, which only pnpm db:deploy:hosted and pnpm auth:sync read (docs/environment.md).";
+
+// Throws unless every database and Auth address in `source` is this machine's.
+/**
+ * @param {Record<string, string | undefined>} source
+ * @param {string} who
+ */
+export function assertLocalStack(source, who) {
+  const far = LOCAL_STACK.filter(
+    (k) => blank(source[k]) !== undefined && !isLocalUrl(source[k]),
+  );
+  if (far.length)
+    throw new Error(
+      `${who} uses the local stack only, and ${far.join(", ")} ${far.length === 1 ? "points" : "point"} elsewhere. ${HOSTED_HOME}`,
+    );
+}
+
+// DIRECT_URL for a migration or a check: the local stack, or the hosted database that
+// pnpm db:deploy:hosted names (HOSTED_DEPLOY_REF) after the project ref was typed.
+/**
+ * @param {Record<string, string | undefined>} source
+ * @param {string} who
+ */
+export function assertLocalOrConfirmedHosted(source, who) {
+  const url = blank(source.DIRECT_URL);
+  if (url === undefined || isLocalUrl(url)) return;
+  const ref = projectRef(url);
+  if (ref && source.HOSTED_DEPLOY_REF === ref) return;
+  throw new Error(
+    `${who} uses the local stack only, and DIRECT_URL points elsewhere. The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md).`,
+  );
+}
+
 // Set by the platform (Vercel, GitHub Actions, Node), never by hand.
 const platform = {
   CI: opt(z.string()),
@@ -83,6 +152,10 @@ export const scriptSchema = z.object({
   RESEND_SMTP_KEY: opt(prefixed("re_", "a Resend API key")),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
   BLENDER_BIN: opt(z.string()),
+  // Set only by pnpm db:deploy:hosted, for its own steps, once the project ref was typed.
+  HOSTED_DEPLOY_REF: opt(
+    z.string().regex(/^[a-z0-9]{20}$/, "must be a project ref"),
+  ),
 });
 
 // Test runners (Playwright, Vitest) and the specs they run.

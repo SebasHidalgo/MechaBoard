@@ -8,23 +8,23 @@ BEGIN
   SELECT count(*) INTO n FROM "invitations"
   WHERE "email" <> lower("email") OR "email" ~ '^[[:space:]]|[[:space:]]$' OR "email" = '';
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE email <> lower(btrim(email)), delete them (their fields are fixed), then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE email <> lower(btrim(email)), delete them (their fields are fixed), then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   SELECT count(*) INTO n FROM "invitations" WHERE "expires_at" <= "created_at";
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) expire before they were created (rule invitations_expires_after_created). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE expires_at <= created_at, delete them (their fields are fixed), then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % row(s) expire before they were created (rule invitations_expires_after_created). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE expires_at <= created_at, delete them (their fields are fixed), then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   SELECT count(*) INTO n FROM "invitations" WHERE ("accepted_at" IS NULL) <> ("accepted_by" IS NULL);
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) have accepted_at without accepted_by, or the reverse (rule invitations_accepted_pair). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE (accepted_at IS NULL) <> (accepted_by IS NULL), delete them, then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % row(s) have accepted_at without accepted_by, or the reverse (rule invitations_accepted_pair). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE (accepted_at IS NULL) <> (accepted_by IS NULL), delete them, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   SELECT count(*) INTO n FROM "invitations" WHERE ("revoked_at" IS NULL) <> ("revoked_by" IS NULL);
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) have revoked_at without revoked_by, or the reverse (rule invitations_revoked_pair). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE (revoked_at IS NULL) <> (revoked_by IS NULL), delete them, then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % row(s) have revoked_at without revoked_by, or the reverse (rule invitations_revoked_pair). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE (revoked_at IS NULL) <> (revoked_by IS NULL), delete them, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   SELECT count(*) INTO n FROM "invitations" WHERE "accepted_at" IS NOT NULL AND "revoked_at" IS NOT NULL;
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % row(s) are both accepted and revoked (rule invitations_accepted_or_revoked). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE accepted_at IS NOT NULL AND revoked_at IS NOT NULL, delete them, then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % row(s) are both accepted and revoked (rule invitations_accepted_or_revoked). The app never wrote them: find them with SELECT id, shop_id FROM invitations WHERE accepted_at IS NOT NULL AND revoked_at IS NOT NULL, delete them, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
   -- Two open invitations for one address and shop, both still valid: only a person can choose.
   SELECT count(*) INTO n FROM (
@@ -33,7 +33,7 @@ BEGIN
     GROUP BY "shop_id", "email" HAVING count(*) > 1
   ) d;
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitations: % address(es) have two open invitations in one shop (rule invitations_open_email_key). Revoke the extra ones in Ajustes, Equipo, then run pnpm exec prisma migrate resolve --rolled-back 20261128100000_invitation_rules and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitations: % address(es) have two open invitations in one shop (rule invitations_open_email_key). Revoke the extra ones in Ajustes, Equipo, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
 END
 $$;

@@ -8,7 +8,7 @@ BEGIN
   FROM "invitation_emails" e JOIN "invitations" i ON i."id" = e."invitation_id"
   WHERE i."shop_id" <> e."shop_id";
   IF n > 0 THEN
-    RAISE EXCEPTION 'invitation_emails: % row(s) point to another shop''s invitation (rule invitation_emails_shop_id_invitation_id_fkey). They are only a count of sends: find them with SELECT e.id FROM invitation_emails e JOIN invitations i ON i.id = e.invitation_id WHERE i.shop_id <> e.shop_id, delete them, then run pnpm exec prisma migrate resolve --rolled-back 20261128110000_invitation_email_shop and pnpm db:deploy again.', n;
+    RAISE EXCEPTION 'invitation_emails: % row(s) point to another shop''s invitation (rule invitation_emails_shop_id_invitation_id_fkey). They are only a count of sends: find them with SELECT e.id FROM invitation_emails e JOIN invitations i ON i.id = e.invitation_id WHERE i.shop_id <> e.shop_id, delete them, then mark this migration rolled back and deploy again (docs/deploy.md, section 5).', n;
   END IF;
 END
 $$;

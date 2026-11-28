@@ -23,6 +23,7 @@
     "postinstall": "prisma generate",
     "db:migrate": "pnpm db:lockdown && prisma migrate dev && pnpm db:bootstrap && pnpm db:check-rls",
     "db:deploy": "pnpm db:lockdown && prisma migrate deploy && pnpm db:bootstrap && pnpm db:check-rls",
+    "db:deploy:hosted": "node tools/hosted/deploy.mjs",
     "db:lockdown": "prisma db execute --file prisma/sql/lockdown.sql",
     "db:bootstrap": "prisma db execute --file prisma/sql/bootstrap.sql",
     "db:check-rls": "node --env-file-if-exists=.env.local tools/db/check-rls.mjs",

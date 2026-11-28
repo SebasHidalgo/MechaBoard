@@ -1,36 +1,38 @@
-// Applies supabase/auth/ to the Supabase project through the Management API.
+// Applies supabase/auth/ to the hosted Supabase project through the Management API.
 // pnpm auth:sync            dry run: prints what would change (never a secret)
 // pnpm auth:sync --apply    writes it
-// Calls only GET and PATCH /v1/projects/{ref}/config/auth. Secrets come from .env.local only.
-import { existsSync, readFileSync } from "node:fs";
+// Calls only GET and PATCH /v1/projects/{ref}/config/auth. Its secrets come from .env.hosted, read
+// after a person types the project ref (tools/hosted/hosted.mjs); never from .env.local.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnv as parseDotenv } from "node:util";
 import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
+import { openHosted } from "../hosted/hosted.mjs";
 import { fillTemplate } from "./template.mjs";
 
-// Parsed from the file, not process.env: a variable exported in the shell never replaces it.
-if (!existsSync(".env.local")) {
-  console.error("auth:sync reads .env.local, which does not exist.");
-  process.exit(1);
-}
+const NEEDS = [
+  "SUPABASE_ACCESS_TOKEN",
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "RESEND_SMTP_KEY",
+  "APP_EMAIL_FROM",
+];
+const opened = await openHosted({ needs: NEEDS, what: "pnpm auth:sync" }).catch(
+  (e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  },
+);
 const env = parseEnv(
   scriptSchema,
-  ".env.local for auth:sync",
-  [
-    "NEXT_PUBLIC_SUPABASE_URL",
-    "SUPABASE_ACCESS_TOKEN",
-    "GOOGLE_OAUTH_CLIENT_ID",
-    "GOOGLE_OAUTH_CLIENT_SECRET",
-    "RESEND_SMTP_KEY",
-    "APP_EMAIL_FROM",
-  ],
-  parseDotenv(readFileSync(".env.local", "utf8")),
+  ".env.hosted for auth:sync",
+  NEEDS,
+  opened.env,
 );
+const ref = opened.ref;
 const apply = process.argv.includes("--apply");
 
 const DIR = "supabase/auth";
 const cfg = JSON.parse(readFileSync(join(DIR, "config.json"), "utf8"));
-const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
 const API = `https://api.supabase.com/v1/projects/${ref}/config/auth`;
 const headers = {
   Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`,

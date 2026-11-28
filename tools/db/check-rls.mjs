@@ -1,10 +1,18 @@
 // The last step of every deploy: fails on anything that would let RLS pass by mistake (the rules
 // are in rls-rules.mjs). node --env-file=.env.local tools/db/check-rls.mjs
 import pg from "pg";
-import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
+import {
+  assertLocalOrConfirmedHosted,
+  parseEnv,
+  scriptSchema,
+} from "../../src/lib/env.mjs";
 import { REQUIRED_TRIGGERS, findProblems } from "./rls-rules.mjs";
 
 const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
+assertLocalOrConfirmedHosted(
+  { DIRECT_URL: url, HOSTED_DEPLOY_REF: process.env.HOSTED_DEPLOY_REF },
+  "db:check-rls",
+);
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 console.log(`Checking ${new URL(url).host}`);

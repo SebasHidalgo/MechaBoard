@@ -2,9 +2,15 @@
 // pnpm db:seed (idempotent; runs as the owner connection, outside any tenant context).
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";
+import {
+  assertLocalStack,
+  parseEnv,
+  scriptSchema,
+} from "../../src/lib/env.mjs";
 
 const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
+// Sample data never goes to the hosted project, not even through pnpm db:deploy:hosted.
+assertLocalStack({ DIRECT_URL: url }, "db:seed");
 const seed = JSON.parse(readFileSync("prisma/seed.json", "utf8"));
 const c = new pg.Client({ connectionString: url });
 await c.connect();

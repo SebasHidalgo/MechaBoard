@@ -3,5 +3,47 @@
     "commit": "",
     "pr": "",
     "sessionUrl": false
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env.hosted)",
+      "Read(**/.env.hosted)",
+      "Edit(./.env.hosted)",
+      "Edit(**/.env.hosted)",
+      "Bash(pnpm db:deploy:hosted)",
+      "Bash(pnpm db:deploy:hosted *)",
+      "Bash(pnpm run db:deploy:hosted *)",
+      "Bash(pnpm auth:sync)",
+      "Bash(pnpm auth:sync *)",
+      "Bash(pnpm run auth:sync *)",
+      "Bash(node tools/hosted/deploy.mjs)",
+      "Bash(node tools/hosted/deploy.mjs *)",
+      "Bash(node tools/auth/sync.mjs)",
+      "Bash(node tools/auth/sync.mjs *)",
+      "PowerShell(pnpm db:deploy:hosted)",
+      "PowerShell(pnpm db:deploy:hosted *)",
+      "PowerShell(pnpm run db:deploy:hosted *)",
+      "PowerShell(pnpm auth:sync)",
+      "PowerShell(pnpm auth:sync *)",
+      "PowerShell(pnpm run auth:sync *)",
+      "PowerShell(node tools/hosted/deploy.mjs *)",
+      "PowerShell(node tools/auth/sync.mjs *)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./tools/claude/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node tools/claude/deny-hosted.mjs",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
   }
 }

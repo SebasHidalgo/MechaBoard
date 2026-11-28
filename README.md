@@ -71,12 +71,13 @@ docker run --rm --ipc=host -v "$PWD:/src:ro" -v "$PWD/tests/e2e/visual.spec.ts-s
 | `pnpm auth:e2e`               | Sign-in end to end on the local Supabase stack, a phone as another device that cannot reach localhost (builds into `.next-auth-e2e`, serves on 127.0.0.1) |
 | `pnpm knip`                   | Unused files, exports and dependencies (must report nothing)                                                                                              |
 | `pnpm env:check`              | Every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`                                                           |
-| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing                                                                                 |
+| `pnpm local:start`            | Local Supabase stack, migrated and seeded; writes `.env.local` if missing, or adds the stack's addresses it lacks                                         |
 | `pnpm local:stop`             | Stops the local Supabase stack                                                                                                                            |
-| `pnpm db:migrate`             | New migration against `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                                                 |
-| `pnpm db:deploy`              | Applies migrations to `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check)                                                              |
-| `pnpm db:seed`                | Sample data into `DIRECT_URL`; never production                                                                                                           |
-| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings; `--apply` writes them                                                                            |
+| `pnpm db:migrate`             | New migration against the local stack's `DIRECT_URL` (lockdown, `prisma migrate dev`, bootstrap, RLS check)                                               |
+| `pnpm db:deploy`              | Applies migrations to the local stack's `DIRECT_URL` (lockdown, `prisma migrate deploy`, bootstrap, RLS check); refuses any other host                    |
+| `pnpm db:deploy:hosted`       | The same against the hosted database, from `.env.hosted`, after you type the project ref (`docs/deploy.md` §5)                                            |
+| `pnpm db:seed`                | Sample data into the local stack; refuses any other host                                                                                                  |
+| `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings, from `.env.hosted` after you type the project ref; `--apply` writes them                         |
 | `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                        |
 
 Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a working directory with a lowercase drive letter (VS Code's terminal opens in `c:`), Vitest loads its runner under two file URLs (`c:` and `C:`) and every test fails with `Cannot read properties of undefined (reading 'config')`; pnpm starts scripts from `C:`.
