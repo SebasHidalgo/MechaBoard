@@ -32,7 +32,7 @@ The Supabase CLI publishes the stack's ports on every network interface, and Doc
 
 The stack sends the sign-in code email filled like the hosted one (name, contact address and colours, from `supabase/auth/templates/code.html`); it reads the template when it starts, so after changing it run `pnpm local:stop`, then `pnpm local:start`.
 
-`pnpm local:stop` stops the stack and keeps its data.
+`pnpm local:stop` stops the stack and keeps its data; `pnpm local:stop --reset` also deletes it, so the next `pnpm local:start` migrates and seeds a fresh database (for a stack whose test rows a new migration refuses).
 
 ## Testing on a phone
 

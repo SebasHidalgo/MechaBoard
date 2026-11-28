@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { withShop, type ShopContext } from "@/server/db";
+import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
 import {
@@ -26,21 +26,17 @@ import {
 export class NotFoundError extends Error {
   name = "NotFoundError";
 }
-// Why an email invitation was not created or sent.
-export class InviteEmailError extends Error {
-  name = "InviteEmailError";
-  constructor(
-    public reason: "already_member" | "pending" | "limit",
-    // Who already has that address in the shop, for "<Nombre> ya es parte del taller".
-    public memberName?: string,
-  ) {
-    super(reason);
-  }
-}
+// Raised by the module, and by the database for two invitations to one address at once.
+export { InviteEmailError };
 
 // Guillermo's default, changeable: invitation emails one shop may send in an hour.
 export const INVITATION_EMAILS_PER_HOUR = 20;
 const hourAgo = () => new Date(Date.now() - 3_600_000);
+// A send outlives no request: an email still pending after this long was never sent (the process
+// stopped between the commit and the answer). It reads as failed, offers "Reintentar", and leaves
+// the hourly limit; worked out when the rows are read.
+const PENDING_FOR = 5 * 60_000;
+const stuckBefore = () => new Date(Date.now() - PENDING_FOR);
 const newToken = () => randomBytes(32).toString("base64url");
 
 const uuid = z.uuid();
@@ -110,15 +106,23 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
 }
 
 async function assertEmailQuota(db: Db) {
-  // A failed send does not count; one still on its way does.
+  // A failed send does not count, nor one stuck in pending; one still on its way does.
   const sent = await db.invitationEmail.count({
-    where: { sentAt: { gt: hourAgo() }, status: { in: ["sent", "pending"] } },
+    where: {
+      sentAt: { gt: hourAgo() },
+      OR: [
+        { status: "sent" },
+        { status: "pending", sentAt: { gte: stuckBefore() } },
+      ],
+    },
   });
   if (sent >= INVITATION_EMAILS_PER_HOUR) throw new InviteEmailError("limit");
 }
 
-// A fresh link for an open email invitation; the old one is replaced. Counts toward the hourly
-// limit; sent after the commit like the first one ("Reintentar" after a failed send is this too).
+// A fresh link for an open email invitation, carried by a new email row. The invitation takes the
+// new link only once that email is sent (the invitation_emails_log trigger): until then, and if the
+// send fails, the link the person has keeps working. Counts toward the hourly limit; sent after the
+// commit like the first one ("Reintentar" after a failed send is this too).
 export function resendInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   const token = newToken();
@@ -146,10 +150,6 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
       throw new NotFoundError("No such open email invitation in this shop");
     assertCan(me.role, { action: "invite", role: inv.role });
     await assertEmailQuota(db);
-    await db.invitation.update({
-      where: { id },
-      data: { tokenHash: hashToken(token) },
-    });
     const mail = await db.invitationEmail.create({
       data: {
         shopId: ctx.shopId,
@@ -407,7 +407,7 @@ export function listTeam(ctx: ShopContext) {
         emails: {
           orderBy: { sentAt: "desc" },
           take: 1,
-          select: { status: true },
+          select: { status: true, sentAt: true },
         },
       },
     });
@@ -426,8 +426,10 @@ export function listTeam(ctx: ShopContext) {
       })),
       invitations: open.map(({ emails, ...i }) => ({
         ...i,
-        // The last email did not go out: the list offers "Reintentar".
-        emailFailed: emails[0]?.status === "failed",
+        // The last email did not go out, or never answered: the list offers "Reintentar".
+        emailFailed:
+          emails[0]?.status === "failed" ||
+          (emails[0]?.status === "pending" && emails[0].sentAt < stuckBefore()),
         invitedByName: inviters.find((p) => p.id === i.invitedBy)?.name ?? null,
       })),
       owners: members.filter((m) => m.role === "owner").length,

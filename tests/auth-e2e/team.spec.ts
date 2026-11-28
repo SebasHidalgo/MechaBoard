@@ -512,14 +512,14 @@ test.describe.serial("the team page", () => {
   });
 
   test("expired and revoked links say what happened", async () => {
-    // Expired: created as such, since expires_at is immutable.
+    // Expired: created as such (after it was created), since expires_at is immutable.
     await db.query("DELETE FROM invitations WHERE token_hash = $1", [
       createHash("sha256").update("expirado".padEnd(43, "x")).digest("hex"),
     ]);
     const token = "expirado".padEnd(43, "x");
     await db.query(
-      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
-       VALUES ($1, 'mechanic', $2, $3, now() - interval '1 hour')`,
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+       VALUES ($1, 'mechanic', $2, $3, now() - interval '8 days', now() - interval '1 hour')`,
       [
         shopId,
         createHash("sha256").update(token).digest("hex"),

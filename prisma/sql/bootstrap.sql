@@ -236,6 +236,10 @@ CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
   AS $$
 DECLARE
   acting public.role;
+  -- The database's own step when a new invitation for the address arrives (invitations_supersede).
+  superseding boolean := TG_OP = 'UPDATE' AND NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
+    AND (NEW.accepted_at, NEW.accepted_by, NEW.revoked_at, NEW.revoked_by, NEW.token_hash)
+        IS NOT DISTINCT FROM (OLD.accepted_at, OLD.accepted_by, OLD.revoked_at, OLD.revoked_by, OLD.token_hash);
 BEGIN
   -- The token may change only as a resend: an open email invitation getting a fresh link.
   IF TG_OP = 'UPDATE' AND (
@@ -249,7 +253,11 @@ BEGIN
        OR (OLD.accepted_at IS NOT NULL
            AND (NEW.accepted_at, NEW.accepted_by) IS DISTINCT FROM (OLD.accepted_at, OLD.accepted_by))
        OR (OLD.revoked_at IS NOT NULL
-           AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))) THEN
+           AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))
+       -- Superseded once, and only an expired invitation nobody used or revoked.
+       OR (NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
+           AND NOT (OLD.superseded_at IS NULL AND OLD.accepted_at IS NULL AND OLD.revoked_at IS NULL
+                    AND NEW.accepted_at IS NULL AND NEW.revoked_at IS NULL AND OLD.expires_at <= now()))) THEN
     RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
@@ -257,7 +265,7 @@ BEGIN
           OR NEW.accepted_by IS NULL) THEN
     RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
   END IF;
-  IF current_user = 'app_user' THEN
+  IF current_user = 'app_user' AND NOT superseding THEN
     acting := app.actor_role();
     IF TG_OP = 'INSERT' THEN
       IF acting IS NULL OR NOT app.manages(acting, NEW.role)
@@ -299,17 +307,27 @@ BEGIN
 END
 $$;
 
+-- One open invitation per address and shop (the unique index invitations_open_email_key): an
+-- expired one for the same address, still open on paper, gives way to the new one. Runs as the
+-- caller, so under app_user it reaches only the current shop's rows.
+CREATE OR REPLACE FUNCTION app.invitations_supersede() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  UPDATE public.invitations SET superseded_at = now()
+  WHERE shop_id = NEW.shop_id AND email = NEW.email
+    AND accepted_at IS NULL AND revoked_at IS NULL AND superseded_at IS NULL
+    AND expires_at <= now();
+  RETURN NEW;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION app.invitation_emails_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
+  -- An email row's invitation is one of its own shop: the foreign key on (shop_id, invitation_id).
   IF TG_OP = 'INSERT' THEN
-    -- Foreign keys skip row security: the invitation must be one of this shop's.
-    IF NOT EXISTS (SELECT 1 FROM public.invitations i
-                   WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id) THEN
-      RAISE EXCEPTION 'invitation_email_shop: the invitation belongs to another shop'
-        USING ERRCODE = 'MB009';
-    END IF;
     IF NEW.status <> 'pending' THEN
       RAISE EXCEPTION 'invitation_email_immutable: an email starts pending'
         USING ERRCODE = 'MB010';
@@ -323,11 +341,21 @@ BEGIN
     RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed'
       USING ERRCODE = 'MB010';
   END IF;
-  -- The trail says "sent" only after the email really went out.
   IF NEW.status = 'sent' THEN
+    -- The trail says "sent" only after the email really went out.
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
     SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
     FROM public.invitations i WHERE i.id = NEW.invitation_id;
+    -- The invitation's link becomes this email's once it is out (a resend): until then the link
+    -- the person already has keeps working. An older email answering late never takes it back.
+    UPDATE public.invitations i SET token_hash = NEW.token_hash
+    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND NEW.token_hash IS NOT NULL
+      AND i.token_hash IS DISTINCT FROM NEW.token_hash
+      AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.invitation_emails e
+        WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent'
+          AND (e.sent_at, e.id) > (NEW.sent_at, NEW.id));
   END IF;
   RETURN NULL;
 END
@@ -340,6 +368,8 @@ CREATE OR REPLACE TRIGGER memberships_log AFTER INSERT OR UPDATE OR DELETE ON pu
   FOR EACH ROW EXECUTE FUNCTION app.memberships_log();
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
+CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations
+  FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails

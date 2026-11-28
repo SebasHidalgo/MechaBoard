@@ -77,6 +77,8 @@ It runs four steps:
 3. **Bootstrap** (`prisma/sql/bootstrap.sql`, one transaction: a failure applies nothing): RLS on for every table in `public`, including Prisma's `_prisma_migrations`, and forced on every shop's table; the `app_user` role, its grants, the shop policies, the guard triggers and their functions.
 4. **Check** (`pnpm db:check-rls`): fails on anything that would let RLS pass by mistake, with one line per problem (the full list is in `docs/tenancy.md`, "The database's safety net").
 
+A migration that adds a rule checks the existing rows first. If some break it, the deploy stops there with Prisma's `P3018` and a line such as `invitations: 2 row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized)`; nothing of that migration is applied. Fix those rows, then run the `pnpm exec prisma migrate resolve --rolled-back <migration>` the line names, and `pnpm db:deploy` again (until then every deploy stops with `P3009`).
+
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.
 
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.

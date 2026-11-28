@@ -110,7 +110,7 @@ export const inviteAction = shopAction(
   },
 );
 
-// A fresh link by email for a pending email invitation; the old link stops working.
+// A fresh link by email for a pending email invitation; the old one stops working once the email is out.
 export const resendAction = shopAction(
   { schema: z.object({ invitationId: id }), revalidate: TEAM },
   async ({ invitationId }, { ctx, person, active }) => {
