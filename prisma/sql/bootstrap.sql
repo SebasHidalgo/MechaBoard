@@ -165,6 +165,17 @@ CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT m.role FROM public.memberships m
         WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
+-- A colleague's phone and email reach only the owners and admins of a shop they share; a person
+-- always reaches their own (#19). app_user reads no contact column (section 4): this is its one way,
+-- as the owner, for the current shop and the acting member's role as the database knows it. It takes
+-- no argument, so it answers for nothing but that context.
+CREATE OR REPLACE FUNCTION app.member_contacts()
+  RETURNS TABLE (profile_id uuid, phone text, email text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT p.id, p.phone, p.email
+        FROM public.memberships m JOIN public.profiles p ON p.id = m.profile_id
+        WHERE m.shop_id = app.shop_id()
+          AND (p.id = app.profile_id() OR app.actor_role() IN ('owner', 'admin')) $$;
 -- The owned-shop limit, on every membership made owner. A trigger, as the owner: it counts across
 -- shops and locks the person's profile row first (two promotions at once cannot both pass), and only
 -- for the person its row names; nothing can call it for anyone else.
@@ -464,6 +475,6 @@ CREATE POLICY membership_events_owner ON public.membership_events
 -- the guards it runs (as the caller) use. The SECURITY DEFINER ones call theirs as the owner.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC, app_user;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
-  app.manages(public.role, public.role), app.actor_role() TO app_user;
+  app.manages(public.role, public.role), app.actor_role(), app.member_contacts() TO app_user;
 
 COMMIT;

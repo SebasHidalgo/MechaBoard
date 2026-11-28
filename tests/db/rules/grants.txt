@@ -23,6 +23,7 @@ column public.shops.phone: app_user UPDATE
 column public.shops.updated_at: app_user UPDATE
 function app.actor_role(): app_user EXECUTE
 function app.manages(role,role): app_user EXECUTE
+function app.member_contacts(): app_user EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE

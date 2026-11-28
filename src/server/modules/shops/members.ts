@@ -63,13 +63,12 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
           AND accepted_at IS NULL AND revoked_at IS NULL AND superseded_at IS NULL
         ORDER BY id FOR UPDATE`;
       await lockShop(db, ctx.shopId);
-      // Nothing is created or sent to someone already in the shop.
-      const member = await db.membership.findFirst({
-        where: { profile: { email: address } },
-        select: { profile: { select: { name: true } } },
-      });
-      if (member)
-        throw new InviteEmailError("already_member", member.profile.name);
+      // Nothing is created or sent to someone already in the shop. Their address is a contact, read
+      // through app.member_contacts() as only owners and admins (who invite) may (#19).
+      const [member] = await db.$queryRaw<{ name: string }[]>`
+        SELECT p.name FROM app.member_contacts() c JOIN profiles p ON p.id = c.profile_id
+        WHERE c.email = ${address}`;
+      if (member) throw new InviteEmailError("already_member", member.name);
       const open = await db.invitation.findFirst({
         where: {
           email: address,
@@ -308,7 +307,9 @@ export function handOverShop(
 }
 
 // The audit trail, newest first, in pages: `before` walks to older records, `after` back to newer
-// ones, both on the sequence column. Names only for people still in the shop; the rest are null.
+// ones. A cursor is a record's own id, placed in the shop's order here: the global sequence behind
+// that order never leaves the server, so a cursor says nothing of other shops' activity (#22). One of
+// another shop, or anything else, is no cursor. Names only for people still in the shop.
 export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
 export function listMembershipEvents(
   ctx: ShopContext,
@@ -316,42 +317,66 @@ export function listMembershipEvents(
     take = 20,
     before,
     after,
-  }: { take?: number; before?: number; after?: number } = {},
+  }: { take?: number; before?: string; after?: string } = {},
 ) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readAudit" });
     const size = Math.min(Math.max(1, take), 100);
+    const place = async (cursor: string | undefined) =>
+      uuid.safeParse(cursor).success
+        ? (
+            await db.membershipEvent.findUnique({
+              where: { id: cursor },
+              select: { seq: true },
+            })
+          )?.seq
+        : undefined;
+    const older = await place(before);
+    const newer = older === undefined ? await place(after) : undefined;
+    const select = {
+      id: true,
+      seq: true,
+      actorId: true,
+      subjectId: true,
+      action: true,
+      fromRole: true,
+      toRole: true,
+      detail: true,
+      createdAt: true,
+    } as const;
     // One more than the page says whether there is another page that way.
     const rows =
-      after !== undefined
+      newer !== undefined
         ? (
             await db.membershipEvent.findMany({
-              where: { seq: { gt: after } },
+              where: { seq: { gt: newer } },
               orderBy: { seq: "asc" },
               take: size + 1,
+              select,
             })
           ).reverse()
         : await db.membershipEvent.findMany({
-            where: before !== undefined ? { seq: { lt: before } } : undefined,
+            where: older !== undefined ? { seq: { lt: older } } : undefined,
             orderBy: { seq: "desc" },
             take: size + 1,
+            select,
           });
     const more = rows.length > size;
     const events =
-      after !== undefined ? (more ? rows.slice(1) : rows) : rows.slice(0, size);
+      newer !== undefined ? (more ? rows.slice(1) : rows) : rows.slice(0, size);
     const newest = events[0]?.seq;
     const oldest = events[events.length - 1]?.seq;
     const any = async (seq: { gt: number } | { lt: number }) =>
       (await db.membershipEvent.count({ where: { seq } })) > 0;
     // The extra row answers one direction; the other needs a count, except on the newest page.
     const hasNewer =
-      after !== undefined
+      newer !== undefined
         ? more
-        : before !== undefined && newest !== undefined
+        : older !== undefined && newest !== undefined
           ? await any({ gt: newest })
           : false;
     const hasOlder =
-      after !== undefined
+      newer !== undefined
         ? oldest !== undefined && (await any({ lt: oldest }))
         : more;
     const ids = [
@@ -366,13 +391,24 @@ export function listMembershipEvents(
     const name = (id: string | null) =>
       people.find((p) => p.id === id)?.name ?? null;
     return {
+      // Without seq: the page gets the records, never their place in every shop's sequence.
       events: events.map((e) => ({
-        ...e,
+        id: e.id,
+        actorId: e.actorId,
+        subjectId: e.subjectId,
+        action: e.action,
+        fromRole: e.fromRole,
+        toRole: e.toRole,
+        detail: e.detail,
+        createdAt: e.createdAt,
         actorName: name(e.actorId),
         subjectName: name(e.subjectId),
       })),
       hasOlder,
       hasNewer,
+      // The cursors for the pages either side: this page's oldest and newest records.
+      older: events.at(-1)?.id ?? null,
+      newer: events[0]?.id ?? null,
     };
   });
 }

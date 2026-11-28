@@ -17,6 +17,9 @@ export const REQUIRED_TRIGGERS = [
   "shops.shops_guard",
 ];
 
+// A person's contact columns app_user never reads (email joins them with the follow-up migration).
+const CONTACT_COLUMNS = ["phone"];
+
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {
   const problems = [];
@@ -194,6 +197,21 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const f of loose.rows)
     problems.push(`${f.name} does not pin its search_path.`);
+
+  // A colleague's contacts reach app_user only through app.member_contacts() (#19).
+  if (role) {
+    const contacts = await db.query(
+      `SELECT a.attname AS col FROM pg_attribute a
+       WHERE a.attrelid = 'public.profiles'::regclass AND a.attname = ANY($1)
+         AND has_column_privilege('app_user', a.attrelid, a.attnum, 'SELECT')
+       ORDER BY 1`,
+      [CONTACT_COLUMNS],
+    );
+    for (const c of contacts.rows)
+      problems.push(
+        `app_user can read profiles.${c.col}; contacts go through app.member_contacts().`,
+      );
+  }
 
   // Our functions run only for the roles granted them, never for PUBLIC; and app_user runs no
   // SECURITY DEFINER function that takes arguments (it would act as its owner on whatever is named).

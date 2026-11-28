@@ -97,6 +97,8 @@ Between the migrate step and the bootstrap step (a few seconds), the database ha
 
 Deploy before merging: a branch that changes the migrations or the bootstrap runs `pnpm db:deploy:hosted` from that branch, then merges. Its code expects the new schema (for example, an email invitation reads `superseded_at`), while `main`'s code keeps working on it: every migration is checked against `main`'s code. Previews share the hosted database, so such a branch's preview fails until its deploy has run.
 
+When a change would break `main`'s code (taking away a privilege or a column `main` still reads), it ships in two steps. The branch's own PR carries the code that no longer needs the old access, and the database change that adds what that code needs; deploy it, then merge it, as above. A follow-up PR, on a branch named after it (`<branch>-followup`), takes the old access away. Run it only after the first PR is merged and Vercel's production deployment of `main` shows **Ready**, so no deployed code needs the old access any more: `pnpm db:deploy:hosted` from the follow-up branch, then merge it. Its checks pass against either code, so the order is the only thing to keep.
+
 Deploy forward only: once a deploy applied this branch's migrations, never run an older checkout's bootstrap on that database (it would bring back functions that predate its columns).
 
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.

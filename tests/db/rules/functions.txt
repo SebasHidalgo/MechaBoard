@@ -7,6 +7,7 @@ app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, se
 app.manages(role,role) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.mask_email(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.max_owned_shops() → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.member_contacts() → TABLE(profile_id uuid, phone text, email text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.memberships_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.memberships_owner_limit() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
