@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { command } from "../../tools/pnpm.mjs";
 import {
   assertDatabaseTarget,
   assertLocalStack,
@@ -264,12 +265,11 @@ const run = (
   cwd = process.cwd(),
 ) => {
   try {
-    execFileSync(cmd, args, {
+    execFileSync(...command(cmd, args), {
       cwd,
       env: { ...process.env, ...env },
       stdio: "pipe",
       encoding: "utf8",
-      shell: process.platform === "win32",
       timeout: 60_000,
     });
     return { status: 0, out: "" };

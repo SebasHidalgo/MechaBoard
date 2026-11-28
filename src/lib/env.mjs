@@ -201,6 +201,10 @@ export const scriptSchema = z.object({
   RESEND_SMTP_KEY: opt(prefixed("re_", "a Resend API key")),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
   BLENDER_BIN: opt(z.string()),
+  // In .env.local: the hosted file's path when it lives outside the repo (tools/hosted/hosted.mjs).
+  HOSTED_ENV_FILE: opt(z.string()),
+  // Set by Git for Windows' shell; its window gives a program no terminal to type the ref in.
+  MSYSTEM: opt(z.string()),
   // Set only by pnpm db:deploy:hosted, for its own steps, once the project ref was typed.
   HOSTED_DEPLOY_REF: opt(
     z.string().regex(/^[a-z0-9]{20}$/, "must be a project ref"),

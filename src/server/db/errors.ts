@@ -10,6 +10,11 @@ export class LastOwnerError extends Error {
 export class ShopLimitError extends Error {
   name = "ShopLimitError";
 }
+// A lock or a statement inside withShop passed its timeout (another change held the row): nothing
+// was saved, and trying again a moment later works.
+export class BusyError extends Error {
+  name = "BusyError";
+}
 
 export const INVITATION_PROBLEMS = [
   "not_found",
@@ -51,6 +56,9 @@ const REFUSALS: Record<string, () => Error> = {
   MB005: () => new ForbiddenError("shop_edit_not_allowed"),
   // Accepting checks the link under its row lock first; only the database's clock can disagree.
   MB008: () => new InvitationError("expired"),
+  // lock_timeout and statement_timeout (withShop).
+  "55P03": () => new BusyError("lock_timeout"),
+  "57014": () => new BusyError("statement_timeout"),
 };
 // Unique keys the app relies on.
 const UNIQUE: Record<string, () => Error> = {
@@ -127,6 +135,9 @@ export function dbFacts(e: unknown) {
 
 /** The app's error for a database refusal; anything else unchanged. */
 export function mapDbError(e: unknown): unknown {
+  // Prisma's own limit on an interactive transaction ran out (its waits added up): nothing was saved.
+  if ((e as { code?: unknown })?.code === "P2028")
+    return Object.assign(new BusyError("transaction_timeout"), { cause: e });
   const cause = driverCause(e);
   if (!cause) return e;
   const refusal = REFUSALS[cause.originalCode ?? ""];

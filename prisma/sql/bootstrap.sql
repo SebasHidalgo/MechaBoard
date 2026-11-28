@@ -74,12 +74,20 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
--- 4. Only what the app needs. Shops and profiles are created outside a tenant context (onboarding, F1-B).
+-- 4. Only what the app's code uses inside withShop, column by column where it writes some (tests/db/grants.test.ts).
+-- Revoking a table's privileges revokes its column grants too, so every run starts from nothing.
+-- Shops, profiles and memberships are created outside a tenant context (onboarding, acceptance), and a
+-- person edits their profile there too, as the owner.
 GRANT USAGE ON SCHEMA public TO app_user;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_user;
-GRANT SELECT, UPDATE ON public.shops TO app_user;
-GRANT SELECT, UPDATE ON public.profiles TO app_user;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.memberships TO app_user;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM app_user;
+GRANT SELECT ON public.shops TO app_user;
+GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
+-- Names and how a role reads; never phone. email until the follow-up migration (docs/deploy.md §5):
+-- main's invitation check still reads it here.
+GRANT SELECT (id, name, role_form, email) ON public.profiles TO app_user;
+GRANT SELECT, DELETE ON public.memberships TO app_user;
+GRANT UPDATE (role, updated_at) ON public.memberships TO app_user;
 
 -- 5. Policies: a row is visible and writable only inside its own shop's context.
 -- (select app.shop_id()) is evaluated once per statement, not per row.
@@ -95,7 +103,7 @@ CREATE POLICY memberships_tenant ON public.memberships
   USING (shop_id = (SELECT app.shop_id()))
   WITH CHECK (shop_id = (SELECT app.shop_id()));
 
--- Profiles belong to people, not shops: a shop sees its own members; a person edits only themself.
+-- Profiles belong to people, not shops: a shop sees its own members (their names; section 4).
 DROP POLICY IF EXISTS profiles_shop_members ON public.profiles;
 CREATE POLICY profiles_shop_members ON public.profiles
   FOR SELECT TO app_user
@@ -106,15 +114,18 @@ CREATE POLICY profiles_shop_members ON public.profiles
       WHERE m.profile_id = profiles.id AND m.shop_id = (SELECT app.shop_id())
     )
   );
+-- app_user updates no profile (section 4): the profile page writes as the owner.
 DROP POLICY IF EXISTS profiles_self_update ON public.profiles;
-CREATE POLICY profiles_self_update ON public.profiles
-  FOR UPDATE TO app_user
-  USING (id = (SELECT app.profile_id()))
-  WITH CHECK (id = (SELECT app.profile_id()));
 
 -- 6. Invitations and the audit trail. app_user never writes the trail: only the triggers below do.
-GRANT SELECT, INSERT, UPDATE ON public.invitations TO app_user;
-GRANT SELECT, INSERT ON public.invitation_emails TO app_user;
+-- It creates an invitation and revokes one; the acceptance, a resend's link and the superseding are
+-- written as the owner. An email row starts with its shop, invitation and link; the database dates it.
+GRANT SELECT ON public.invitations TO app_user;
+GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at, expires_at)
+  ON public.invitations TO app_user;
+GRANT UPDATE (revoked_at, revoked_by) ON public.invitations TO app_user;
+GRANT SELECT ON public.invitation_emails TO app_user;
+GRANT INSERT (shop_id, invitation_id, token_hash, status) ON public.invitation_emails TO app_user;
 GRANT UPDATE (status) ON public.invitation_emails TO app_user;
 GRANT SELECT ON public.membership_events TO app_user;
 
@@ -154,17 +165,31 @@ CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT m.role FROM public.memberships m
         WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
--- Counts across shops, so it runs as the owner. Locks the person's profile row first: two
--- promotions at once cannot both pass.
-CREATE OR REPLACE FUNCTION app.assert_owner_limit(person uuid) RETURNS void
+-- A colleague's phone and email reach only the owners and admins of a shop they share; a person
+-- always reaches their own (#19). app_user reads no contact column (section 4): this is its one way,
+-- as the owner, for the current shop and the acting member's role as the database knows it. It takes
+-- no argument, so it answers for nothing but that context.
+CREATE OR REPLACE FUNCTION app.member_contacts()
+  RETURNS TABLE (profile_id uuid, phone text, email text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT p.id, p.phone, p.email
+        FROM public.memberships m JOIN public.profiles p ON p.id = m.profile_id
+        WHERE m.shop_id = app.shop_id()
+          AND (p.id = app.profile_id() OR app.actor_role() IN ('owner', 'admin')) $$;
+-- The owned-shop limit, on every membership made owner. A trigger, as the owner: it counts across
+-- shops and locks the person's profile row first (two promotions at once cannot both pass), and only
+-- for the person its row names; nothing can call it for anyone else.
+CREATE OR REPLACE FUNCTION app.memberships_owner_limit() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  PERFORM 1 FROM public.profiles WHERE id = person FOR UPDATE;
-  IF (SELECT count(*) FROM public.memberships WHERE profile_id = person AND role = 'owner')
+  IF TG_OP = 'UPDATE' AND OLD.role = 'owner' THEN RETURN NULL; END IF;
+  PERFORM 1 FROM public.profiles WHERE id = NEW.profile_id FOR UPDATE;
+  IF (SELECT count(*) FROM public.memberships WHERE profile_id = NEW.profile_id AND role = 'owner')
      > app.max_owned_shops() THEN
     RAISE EXCEPTION 'owned_shop_limit' USING ERRCODE = 'MB004';
   END IF;
+  RETURN NULL;
 END
 $$;
 
@@ -207,9 +232,7 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.memberships WHERE shop_id = shop AND role = 'owner') THEN
     RAISE EXCEPTION 'last_owner' USING ERRCODE = 'MB001';
   END IF;
-  IF TG_OP <> 'DELETE' AND NEW.role = 'owner' AND (TG_OP = 'INSERT' OR OLD.role <> 'owner') THEN
-    PERFORM app.assert_owner_limit(NEW.profile_id);
-  END IF;
+  -- The owned-shop limit: memberships_owner_limit, after this guard and the log.
   RETURN NULL;
 END
 $$;
@@ -285,16 +308,14 @@ BEGIN
          OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
       END IF;
-    -- A member may revoke, in their own name, or resend (a fresh token); nothing else.
+    -- A member only revokes, in their own name (a resend's link is the owner's write, once its
+    -- email is sent: invitation_emails_log).
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
           OR NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
           OR acting IS NULL OR NOT app.manages(acting, OLD.role)
-          OR NOT (
-            (NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL
-             AND NEW.revoked_by IS NOT DISTINCT FROM app.profile_id()
-             AND NEW.token_hash = OLD.token_hash)
-            OR (NEW.token_hash <> OLD.token_hash AND NEW.revoked_at IS NULL)
-          ) THEN
+          OR NOT (NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL
+                  AND NEW.revoked_by IS NOT DISTINCT FROM app.profile_id()
+                  AND NEW.token_hash = OLD.token_hash) THEN
       RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
     END IF;
   END IF;
@@ -335,15 +356,10 @@ BEGIN
 END
 $$;
 
--- The newest email sent takes the link (invitation_emails_log), so a member never dates one.
-CREATE OR REPLACE FUNCTION app.invitation_emails_stamp() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = ''
-  AS $$
-BEGIN
-  IF current_user = 'app_user' THEN NEW.sent_at := clock_timestamp(); END IF;
-  RETURN NEW;
-END
-$$;
+-- The newest email sent takes the link (invitation_emails_log), so a member never dates one: app_user
+-- has no INSERT on sent_at (section 6), which takes its default, the database's clock.
+DROP TRIGGER IF EXISTS invitation_emails_stamp ON public.invitation_emails;
+DROP FUNCTION IF EXISTS app.invitation_emails_stamp();
 
 -- An email row's link becomes the invitation's once sent: only a member who may invite for its role writes one, for an open email invitation.
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
@@ -409,14 +425,16 @@ CREATE OR REPLACE TRIGGER memberships_guard AFTER INSERT OR UPDATE OR DELETE ON 
   FOR EACH ROW EXECUTE FUNCTION app.memberships_guard();
 CREATE OR REPLACE TRIGGER memberships_log AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.memberships_log();
+CREATE OR REPLACE TRIGGER memberships_owner_limit AFTER INSERT OR UPDATE OF role ON public.memberships
+  FOR EACH ROW WHEN (NEW.role = 'owner') EXECUTE FUNCTION app.memberships_owner_limit();
+-- What the trigger above replaced: a function app_user could call for any person.
+DROP FUNCTION IF EXISTS app.assert_owner_limit(uuid);
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
 CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations
   FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
 CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
-CREATE OR REPLACE TRIGGER invitation_emails_stamp BEFORE INSERT ON public.invitation_emails
-  FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_stamp();
 CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
@@ -453,10 +471,10 @@ CREATE POLICY membership_events_owner ON public.membership_events
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) = 'owner');
 
--- Trigger functions run without a privilege check; the helpers app_user calls are granted here.
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.max_owned_shops(),
-  app.rank(public.role), app.manages(public.role, public.role), app.actor_role(),
-  app.assert_owner_limit(uuid), app.mask_email(text) TO app_user;
+-- Trigger functions run without a privilege check; app_user gets only the helpers its policies and
+-- the guards it runs (as the caller) use. The SECURITY DEFINER ones call theirs as the owner.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC, app_user;
+GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
+  app.manages(public.role, public.role), app.actor_role(), app.member_contacts() TO app_user;
 
 COMMIT;

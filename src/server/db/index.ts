@@ -8,6 +8,7 @@ export {
   type ShopContext,
 } from "./tenant";
 export {
+  BusyError,
   INVITATION_PROBLEMS,
   InvitationError,
   InviteEmailError,

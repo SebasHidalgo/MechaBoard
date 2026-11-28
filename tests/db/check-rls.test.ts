@@ -217,6 +217,67 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(/app\.zz_probe\(\) .*search_path/));
   });
 
+  it("fails when app_user can read a person's phone (#19)", async () => {
+    expect(
+      await problemsAfter(
+        "GRANT SELECT (phone) ON public.profiles TO app_user",
+      ),
+    ).toContainEqual(
+      expect.stringMatching(/app_user can read profiles\.phone/),
+    );
+  });
+
+  it("fails when PUBLIC may run a function of ours", async () => {
+    expect(
+      await problemsAfter(
+        "GRANT EXECUTE ON FUNCTION app.rank(public.role) TO PUBLIC",
+      ),
+    ).toContainEqual(expect.stringMatching(/PUBLIC can run app\.rank\(/));
+  });
+
+  // A trigger's function takes nothing and runs only for its own row; a SECURITY DEFINER function
+  // with arguments would run as its owner for whatever the caller names.
+  it("fails when app_user can run a SECURITY DEFINER function that takes arguments", async () => {
+    expect(
+      await problemsAfter(
+        "CREATE FUNCTION app.zz_probe(person uuid) RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$",
+        "GRANT EXECUTE ON FUNCTION app.zz_probe(uuid) TO app_user",
+      ),
+    ).toContainEqual(
+      expect.stringMatching(
+        /app_user can run app\.zz_probe\(person uuid\), a SECURITY DEFINER function that takes arguments/,
+      ),
+    );
+  });
+
+  describe("a foreign key between two shops' tables", () => {
+    const table = (fk: string) =>
+      `CREATE TABLE ${probe} (id uuid PRIMARY KEY, shop_id uuid NOT NULL, invitation_id uuid, ${fk})`;
+    it("fails without shop_id: a row could point to another shop's", async () => {
+      expect(
+        await problemsAfter(
+          table(
+            "FOREIGN KEY (invitation_id) REFERENCES public.invitations (id)",
+          ),
+        ),
+      ).toContainEqual(
+        expect.stringMatching(
+          /zz_check_rls_probe: foreign key .* to invitations does not pair shop_id/,
+        ),
+      );
+    });
+
+    it("passes with shop_id on both sides", async () => {
+      expect(
+        await problemsAfter(
+          table(
+            "FOREIGN KEY (shop_id, invitation_id) REFERENCES public.invitations (shop_id, id)",
+          ),
+        ),
+      ).not.toContainEqual(expect.stringMatching(/foreign key/));
+    });
+  });
+
   it("the command exits with an error and names the problem", () => {
     // Committed for the command's own connection, and dropped whatever happens.
     const c = new pg.Client({ connectionString: process.env.DIRECT_URL });

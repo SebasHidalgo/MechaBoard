@@ -25,7 +25,22 @@ test("the team page's dialogs stay centred from the first frame", async ({
     .getByLabel("Correo de la persona")
     .fill(`c+${stamp}@mechaboard.test`);
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
-  await page.getByRole("button", { name: "Enviar invitación" }).click();
+  const send = page.getByRole("button", { name: "Enviar invitación" });
+  await send.click();
+  // On a wide screen too, the answer comes in at the top and leaves the button clear.
+  const sent = page
+    .getByRole("listitem")
+    .filter({ hasText: `Invitación enviada a c+${stamp}@mechaboard.test.` });
+  await expect(sent).toBeVisible();
+  await sent.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
+  const [t, b] = [(await sent.boundingBox())!, (await send.boundingBox())!];
+  expect(
+    t.y + t.height <= b.y || b.y + b.height <= t.y,
+    `toast ${JSON.stringify(t)}, button ${JSON.stringify(b)}`,
+  ).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("toast-1440.png") });
   const pending = page.getByRole("region", { name: "Invitaciones pendientes" });
 
   for (const name of ["Reenviar", "Revocar"]) {

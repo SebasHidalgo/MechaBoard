@@ -14,12 +14,11 @@ export const metadata: Metadata = {
 export const instant = false;
 
 const PAGE = 20;
-const cursor = (v: string | string[] | undefined) => {
-  const n = Number(typeof v === "string" ? v : NaN);
-  return Number.isInteger(n) && n > 0 ? n : undefined;
-};
+// A record's id, opaque here: the module places it in the shop's order, or treats it as no cursor.
+const cursor = (v: string | string[] | undefined) =>
+  typeof v === "string" ? v : undefined;
 
-// The whole trail, 20 at a time, newest first, paged on the server by the sequence column.
+// The whole trail, 20 at a time, newest first, paged on the server.
 // Owners only: the page refuses the rest, and the module checks again.
 export default async function Page({
   searchParams,
@@ -31,8 +30,6 @@ export default async function Page({
   const before = cursor(params.anteriores);
   const after = before === undefined ? cursor(params.recientes) : undefined;
   const page = await listMembershipEvents(ctx, { take: PAGE, before, after });
-  const oldest = page.events.at(-1)?.seq;
-  const newest = page.events[0]?.seq;
   return (
     <div className="grid gap-6">
       <header>
@@ -49,16 +46,20 @@ export default async function Page({
       </header>
       <HistoryList events={page.events} />
       <nav aria-label="Páginas del historial" className="flex flex-wrap gap-2">
-        {page.hasNewer && newest !== undefined && (
+        {page.hasNewer && page.newer && (
           <Button asChild variant="outline">
-            <Link href={`/app/ajustes/equipo/historial?recientes=${newest}`}>
+            <Link
+              href={`/app/ajustes/equipo/historial?recientes=${page.newer}`}
+            >
               Más recientes
             </Link>
           </Button>
         )}
-        {page.hasOlder && oldest !== undefined && (
+        {page.hasOlder && page.older && (
           <Button asChild variant="outline">
-            <Link href={`/app/ajustes/equipo/historial?anteriores=${oldest}`}>
+            <Link
+              href={`/app/ajustes/equipo/historial?anteriores=${page.older}`}
+            >
               Anteriores
             </Link>
           </Button>

@@ -1,17 +1,25 @@
 # A new environment from zero
 
-Every hosted piece, in order: Supabase, Resend, Google, the Supabase access token, the database, Auth, Vercel, the domain. Each value goes where `docs/environment.md` says; nothing real is ever committed. `<project-ref>` is the Supabase project's id (the subdomain of its URL); production is `https://www.mechaboard.com` (§8); `llave-three.vercel.app`, Vercel's first address for it, redirects to `www`.
+Every hosted piece, in order: Supabase, Resend, Google, the Supabase access token, the database, Auth, Vercel, the domain. Each value goes where `docs/environment.md` says; nothing real is ever committed. `<project-ref>` is the Supabase project's id (the subdomain of its URL); production is `https://www.mechaboard.com` (§8); the project's own Vercel address (`<project>.vercel.app`; this one's is `llave-three.vercel.app`) redirects to `www`.
 
 The site is not public. Every Vercel URL, production included, sits behind Vercel Authentication until Guillermo chooses a paid plan: the Hobby plan does not allow commercial use.
+
+## 0. Before you start
+
+- Accounts: Supabase (an organization), Resend, Google Cloud, and Vercel (Hobby) signed in with GitHub, with access to the repo (it is private: Guillermo adds you on GitHub).
+- A domain at a registrar (this one is at Hostinger, §8).
+- The repo cloned and installed on your machine, as the README's quick start says (`pnpm install`): the hosted commands run from it.
+- On Windows, PowerShell for `pnpm db:deploy:hosted` and `pnpm auth:sync`: Git Bash's window gives them no terminal to type the project ref in.
+- One environment: `supabase/auth/config.json`, `APP_URL`, the Google client and the hosted file all describe production.
 
 ## 1. Supabase project
 
 1. supabase.com/dashboard → **New project**.
-   - **Organization:** yours. **Name:** `mechaboard` (or `mechaboard-<env>`).
+   - **Organization:** yours. **Name:** `mechaboard`.
    - **Database password:** **Generate a password**; keep it in a password manager. It goes into `DATABASE_URL` and `DIRECT_URL`.
    - **Region:** **West US (Oregon)**, AWS `us-west-2` (the Vercel functions run next to it, §7).
    - Security options: the defaults. `pnpm db:deploy` revokes every Data API grant either way (§5).
-2. Postgres 17 is required (the local stack and the tests use 17). Check in **SQL Editor**: `SHOW server_version;`.
+2. Postgres 17 is required (the local stack and the tests use 17). Check in **SQL Editor**: `SHOW server_version;`. If it starts with another major version, deploy nothing until it does: Supabase chooses it when the project is created.
 3. **Connect** (top bar) → **Connection String** → type **URI**:
    - **Transaction pooler** (port 6543) → `DATABASE_URL`. The app runs through it; `withShop` keeps everything transaction-local, so the pooler is safe.
    - **Session pooler** (port 5432) → `DIRECT_URL` in `.env.hosted` (§5), never `.env.local`. Migrations and the RLS check only. The direct connection (`db.<project-ref>.supabase.co`) is IPv6-only; use the session pooler.
@@ -27,7 +35,7 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
    - `mechaboard-supabase-smtp` → `RESEND_SMTP_KEY` (`.env.hosted` only, §5; `auth:sync` makes it Supabase Auth's SMTP password).
 3. `LEAD_NOTIFY_EMAIL` = the Resend account's own address.
 
-Until a domain is verified, mail goes only from `onboarding@resend.dev` and only to the Resend account's own address: pilot requests reach the account owner, but sign-in codes reach nobody else. A verified domain is needed before any email goes to a shop.
+Until a domain is verified, mail goes only from `onboarding@resend.dev` and only to the Resend account's own address: pilot requests reach the account owner, but sign-in codes reach nobody else. A verified domain is needed before any email goes to a shop. Until then `APP_EMAIL_FROM` is `onboarding@resend.dev` in the hosted file (§5), since `pnpm auth:sync` needs a sender, and empty on Vercel.
 
 With the domain (§8):
 
@@ -68,7 +76,7 @@ Google's account chooser names `<project-ref>.supabase.co` as the destination un
 
 Nothing on a developer machine reaches the hosted project by default. `.env.local` points to the local stack only: `pnpm dev`, a local `next build` or `next start` (unless Vercel itself runs it), every `prisma` command that connects, `db:check-rls`, `db:seed` and every test refuse any other host, including one given on the command line (`src/lib/env.mjs`, tested in `tests/unit/local-only.test.ts`). The hosted project's values live in a second gitignored file, `.env.hosted`, which only two commands read: `pnpm db:deploy:hosted` and `pnpm auth:sync` (§6). Each needs a person at a terminal who types the project ref (in the dashboard's URL, `supabase.com/dashboard/project/<project-ref>`); any other answer, or no terminal, runs nothing. Claude Code is denied both commands and the file, and a hook blocks the usual spellings of them; the hook is a guard against mistakes, not a sandbox (`docs/environment.md`, "The hosted project"). These checks cover the repo's own commands; a separate Prisma config file or a hand-made connection would have to be given the hosted address on purpose.
 
-Set it up once: create `.env.hosted` next to `.env.local` with `DIRECT_URL` (the session pooler, §1.3) and the four `auth:sync` values plus `APP_EMAIL_FROM` (`docs/environment.md`). Nothing hosted stays in `.env.local`: if its `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` or publishable key are another project's, delete those lines and run `pnpm local:start`, which adds the local stack's.
+Set it up once: create `.env.hosted` next to `.env.local` with `DIRECT_URL` (the session pooler, §1.3) and the four `auth:sync` values plus `APP_EMAIL_FROM` (`onboarding@resend.dev` until the domain is verified, §2; then the domain's address), as `docs/environment.md` lists them. It can live outside the repo instead (`docs/environment.md`, "Where the file lives"). Nothing hosted stays in `.env.local`: if its `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` or publishable key are another project's, delete those lines and run `pnpm local:start`, which adds the local stack's.
 
 ### Deploying
 
@@ -85,9 +93,19 @@ It asks for the project ref, then runs `db:deploy`'s four steps against the host
 3. **Bootstrap** (`prisma/sql/bootstrap.sql`, one transaction: a failure applies nothing): RLS on for every table in `public`, including Prisma's `_prisma_migrations`, and forced on every shop's table; the `app_user` role, its grants, the shop policies, the guard triggers and their functions. If a shop's table belongs to a role without `BYPASSRLS`, it stops first with `bootstrap: <table> (owner <role>) would read none of its own rows once RLS is forced`, and applies nothing.
 4. **Check** (`pnpm db:check-rls`): fails on anything that would let RLS pass by mistake, with one line per problem (the full list is in `docs/tenancy.md`, "The database's safety net").
 
-A migration that adds a rule checks the existing rows first. If some break it, the deploy stops there with Prisma's `P3018` and a line such as `invitations: 2 row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized)`; nothing of that migration is applied. Fix those rows, then mark the migration rolled back as the line says, and deploy again (until then every deploy stops with `P3009`). On the hosted database the `prisma migrate resolve` step is not something `pnpm db:deploy:hosted` runs: do it in the Supabase SQL editor with `UPDATE _prisma_migrations SET rolled_back_at = now() WHERE migration_name = '<migration>' AND finished_at IS NULL;`.
+A migration that adds a rule checks the existing rows first. If some break it, the deploy stops there with Prisma's `P3018` and a line such as `invitations: 2 row(s) hold an address that is not lower-case and trimmed (rule invitations_email_normalized)`; nothing of that migration is applied, and until it is marked rolled back every deploy stops with `P3009`. Then:
+
+1. Fix those rows as the line says, in the Supabase SQL editor (it names the query that finds them).
+2. `pnpm db:deploy:hosted --rolled-back <migration>`, with the migration's folder name from the error (for example `20261128100000_invitation_rules`): after the same typed ref, it runs only `prisma migrate resolve --rolled-back <migration>` against the hosted database. A name that is not a folder in `prisma/migrations` runs nothing.
+3. `pnpm db:deploy:hosted` again.
+
+Locally the same is `pnpm exec prisma migrate resolve --rolled-back <migration>`.
+
+Between the migrate step and the bootstrap step (a few seconds), the database has a migration's new tables and columns but not yet the bootstrap's new functions, triggers, grants and policies, so a request that needs one fails in that window. For example, after `20261128100000_invitation_rules`, until the bootstrap added `invitations_supersede`, inviting by email an address whose earlier invitation had expired answered "Algo salió mal" (the one-open-invitation index, without the trigger that marks the expired one). Every function and trigger lives only in `bootstrap.sql` (Guillermo's decision): deploy when nobody is inviting or changing the team.
 
 Deploy before merging: a branch that changes the migrations or the bootstrap runs `pnpm db:deploy:hosted` from that branch, then merges. Its code expects the new schema (for example, an email invitation reads `superseded_at`), while `main`'s code keeps working on it: every migration is checked against `main`'s code. Previews share the hosted database, so such a branch's preview fails until its deploy has run.
+
+When a change would break `main`'s code (taking away a privilege or a column `main` still reads), it ships in two steps. The branch's own PR carries the code that no longer needs the old access, and the database change that adds what that code needs; deploy it, then merge it, as above. A follow-up PR, on a branch named after it (`<branch>-followup`), takes the old access away. Run it only after the first PR is merged and Vercel's production deployment of `main` shows **Ready**, so no deployed code needs the old access any more: `pnpm db:deploy:hosted` from the follow-up branch, then merge it. Its checks pass against either code, so the order is the only thing to keep.
 
 Deploy forward only: once a deploy applied this branch's migrations, never run an older checkout's bootstrap on that database (it would bring back functions that predate its columns).
 
@@ -107,13 +125,13 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 1. Edit `supabase/auth/config.json`:
    - `site_url`: the production URL, `https://www.mechaboard.com`.
-   - `redirect_allow_list`: `http://localhost:3000/**`, `http://127.0.0.1:3000/**`, production (`https://www.mechaboard.com/**`, `https://mechaboard.com/**`) and the previews (`https://mechaboard-*-<vercel-team-slug>.vercel.app/**`: a branch's address, `mechaboard-git-<branch>-…`, and each commit's, `mechaboard-<hash>-…`, which a PR's "View deployment" opens; Google sign-in returns to the address it started from). No plain-http LAN address: phones test against the branch's Vercel preview (README, "Testing on a phone").
+   - `redirect_allow_list`: `http://localhost:3000/**`, `http://127.0.0.1:3000/**`, production (`https://www.mechaboard.com/**`, `https://mechaboard.com/**`) and the previews (`https://mechaboard-*-<vercel-team-slug>.vercel.app/**`: a branch's address, `mechaboard-git-<branch>-…`, and each commit's, `mechaboard-<hash>-…`, which a PR's "View deployment" opens; Google sign-in returns to the address it started from). `<vercel-team-slug>` is your Vercel team's, in its dashboard URL (`vercel.com/<team-slug>`), and the pattern matches only a Vercel project named `mechaboard` (§7.1); the committed one is the current team's. On a first setup, run this section before §7 with what you know, and again once §7 gave you the slug. A change to this file is a commit, through a PR, like any other. No plain-http LAN address: phones test against the branch's Vercel preview (README, "Testing on a phone").
 2. `pnpm auth:sync`: dry run; lists each setting that differs (secrets only as "set on apply").
 3. `pnpm auth:sync --apply`: writes them and the two secrets, then checks the answer.
 
 ## 7. Vercel
 
-1. vercel.com → **Add New… → Project → Import Git Repository**: the GitHub repo (grant the Vercel app access to it). **Framework Preset:** Next.js. **Root Directory:** `./`. Build and install commands: the defaults (pnpm comes from `packageManager`).
+1. vercel.com → **Add New… → Project → Import Git Repository**: the GitHub repo (grant the Vercel app access to it). **Project Name:** `mechaboard` (the preview addresses in §6 start with it). **Framework Preset:** Next.js. **Root Directory:** `./`. Build and install commands: the defaults (pnpm comes from `packageManager`). Leave **Environment Variables** empty on this screen: Vercel deploys Production at once, and that first build is meant to fail on the missing variables, so nothing is public before step 4.
 2. **Settings → Environment Variables**, each for **Preview** and **Production** (not Development):
 
    | Variable                               | Value                                                   |
@@ -132,7 +150,8 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
 
 3. **Settings → Functions → Function Region:** next to the database. `us-west-2` (Oregon) → `pdx1`; a project in East US (`us-east-1`) → `iad1`. Hobby allows a single function region.
 4. **Settings → Deployment Protection → Vercel Authentication → All Deployments**, before any production deploy that works. Hobby includes this scope. "Standard Protection" leaves production domains public, so it is not enough. Password Protection is a Pro add-on and is not needed. With **All Deployments**, the custom domain (§8) sits behind the same protection. Then **Deployments → ⋯ → Redeploy**.
-5. The production URL is `https://www.mechaboard.com` (§8). If it changes, update `APP_URL` on Production, `site_url` and the allow-list in `supabase/auth/config.json` and run `pnpm auth:sync --apply` (§6), and the Google origin and authorized domain (§3); then redeploy.
+5. Until §8 is done, check a deployment on its own address (**Deployments** → the deployment → its `mechaboard-<hash>-<team-slug>.vercel.app` URL), which the allow-list in §6 covers: production's `APP_URL`, its invitation links and a Google sign-in started elsewhere point to `www`, which does not answer yet.
+6. The production URL is `https://www.mechaboard.com` (§8). If it changes, update `APP_URL` on Production, `site_url` and the allow-list in `supabase/auth/config.json` and run `pnpm auth:sync --apply` (§6), and the Google origin and authorized domain (§3); then redeploy.
 
 ## 8. Domain
 
@@ -140,7 +159,7 @@ The product lives at `https://www.mechaboard.com`. Where the address is shown as
 
 | Where                                           | What it holds                                                                                                                                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                                                                  |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vercel → **Settings → Domains**                 | `www.mechaboard.com` as the production domain; `mechaboard.com` added too, set to redirect (308) to `www`                                                                                                                                                                                                                                                        | Vercel recommends `www` as the main domain: a `CNAME` lets Vercel move traffic without touching the apex record, and one host keeps sign-in cookies and search on one name                                                                           |
+| Vercel → **Settings → Domains**                 | `www.mechaboard.com` as the production domain; `mechaboard.com` added too, set to redirect (308) to `www`, and the project's own `<project>.vercel.app` set to redirect to `www` too                                                                                                                                                                             | Vercel recommends `www` as the main domain: a `CNAME` lets Vercel move traffic without touching the apex record, and one host keeps sign-in cookies and search on one name                                                                           |
 | Vercel → **Settings → Environment Variables**   | `APP_URL=https://www.mechaboard.com` on **Production** only                                                                                                                                                                                                                                                                                                      | Every absolute link the app makes starts there (`src/lib/app-url.ts`); a Production build without it fails. Previews use their branch URL                                                                                                            |
 | Hostinger (registrar) → **DNS**                 | Vercel's records (the apex `A` and the `www` `CNAME`, with the values Vercel shows); Resend's receiving `MX` on the apex, the only `MX` there; at most one SPF `TXT` on the apex (a second one breaks both); DMARC `TXT` at `_dmarc` (start with `v=DMARC1; p=none;`); Resend's sending records: `MX` and SPF `TXT` on `send`, DKIM `TXT` at `resend._domainkey` | Hostinger serves the domain's DNS; each service below asks for its own records                                                                                                                                                                       |
 | Resend → **Domains**                            | `mechaboard.com`, verified, with receiving on (its `MX` at the apex)                                                                                                                                                                                                                                                                                             | Sends every email: the app's (from `APP_EMAIL_FROM`) and Supabase Auth's codes (SMTP, same address), signed for the domain, so they reach any inbox. Receives the mail for `contacto@`                                                               |

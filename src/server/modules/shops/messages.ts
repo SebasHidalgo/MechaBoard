@@ -2,6 +2,7 @@ import "server-only";
 import { brand } from "@/lib/brand";
 import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
+  BusyError,
   InvitationError,
   LastOwnerError,
   NotMemberError,
@@ -33,6 +34,8 @@ export function describeError(e: unknown): string | undefined {
   if (e instanceof RoleChangedError)
     return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
   if (e instanceof InvitationError) return describeInvitation(e.reason).message;
+  if (e instanceof BusyError)
+    return "El taller está ocupado con otro cambio en este momento. Intente de nuevo en unos segundos.";
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":

@@ -8,14 +8,17 @@ const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 export const REQUIRED_TRIGGERS = [
   "memberships.memberships_guard",
   "memberships.memberships_log",
+  "memberships.memberships_owner_limit",
   "invitations.invitations_guard",
   "invitations.invitations_log",
   "invitations.invitations_supersede",
-  "invitation_emails.invitation_emails_stamp",
   "invitation_emails.invitation_emails_guard",
   "invitation_emails.invitation_emails_log",
   "shops.shops_guard",
 ];
+
+// A person's contact columns app_user never reads (email joins them with the follow-up migration).
+export const CONTACT_COLUMNS = ["phone"];
 
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {
@@ -194,6 +197,68 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const f of loose.rows)
     problems.push(`${f.name} does not pin its search_path.`);
+
+  // A colleague's contacts reach app_user only through app.member_contacts() (#19).
+  if (role) {
+    const contacts = await db.query(
+      `SELECT a.attname AS col FROM pg_attribute a
+       WHERE a.attrelid = 'public.profiles'::regclass AND a.attname = ANY($1)
+         AND has_column_privilege('app_user', a.attrelid, a.attnum, 'SELECT')
+       ORDER BY 1`,
+      [CONTACT_COLUMNS],
+    );
+    for (const c of contacts.rows)
+      problems.push(
+        `app_user can read profiles.${c.col}; contacts go through app.member_contacts().`,
+      );
+  }
+
+  // Our functions run only for the roles granted them, never for PUBLIC; and app_user runs no
+  // SECURITY DEFINER function that takes arguments (it would act as its owner on whatever is named).
+  const runners = await db.query(`
+    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
+      EXISTS (
+        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      ) AS public,
+      p.prosecdef AND p.pronargs > 0
+        AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'app_user')
+        AND has_function_privilege('app_user', p.oid, 'EXECUTE') AS definer_with_args
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname IN ('app', 'public')
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+      )
+    ORDER BY 1`);
+  for (const f of runners.rows) {
+    if (f.public) problems.push(`PUBLIC can run ${f.name}.`);
+    if (f.definer_with_args)
+      problems.push(
+        `app_user can run ${f.name}, a SECURITY DEFINER function that takes arguments.`,
+      );
+  }
+
+  // A row points only to rows of its own shop: a foreign key from one shop's table to another's
+  // pairs shop_id with shop_id. Foreign keys skip row security, so RLS cannot hold this.
+  const pointers = await db.query(`
+    SELECT c.relname AS name, f.relname AS target, k.conname AS fk
+    FROM pg_constraint k
+    JOIN pg_class c ON c.oid = k.conrelid
+    JOIN pg_class f ON f.oid = k.confrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute cs ON cs.attrelid = c.oid AND cs.attname = 'shop_id' AND NOT cs.attisdropped
+    JOIN pg_attribute fs ON fs.attrelid = f.oid AND fs.attname = 'shop_id' AND NOT fs.attisdropped
+    WHERE k.contype = 'f' AND n.nspname = 'public'
+      AND NOT EXISTS (
+        SELECT 1 FROM unnest(k.conkey, k.confkey) AS pair(own, other)
+        WHERE pair.own = cs.attnum AND pair.other = fs.attnum
+      )
+    ORDER BY 1, 3`);
+  for (const p of pointers.rows)
+    problems.push(
+      `${p.name}: foreign key ${p.fk} to ${p.target} does not pair shop_id with its shop_id.`,
+    );
 
   return problems;
 }
