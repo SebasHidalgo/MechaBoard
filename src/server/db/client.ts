@@ -14,8 +14,9 @@ const baseClient = () =>
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
   }));
 
-// The connection could read past RLS (a superuser, BYPASSRLS, or the tables' owner): DATABASE_URL
-// names the wrong role. Nothing runs on it.
+// The connection is not mechaboard_runtime's, or could read past RLS (a superuser, BYPASSRLS, or the
+// tables' owner): DATABASE_URL names the wrong role. Nothing runs on it. The role's own rights are
+// db:check-rls's (no inheritance, no switch but its contexts').
 class UnsafeConnectionError extends Error {
   name = "UnsafeConnectionError";
 }
@@ -28,7 +29,7 @@ async function check(client: PrismaClient) {
       EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
               WHERE n.nspname = 'public' AND c.relowner = r.oid) AS owns
     FROM pg_roles r WHERE r.rolname = current_user`;
-  if (r.bypass || r.owns) {
+  if (r.who !== "mechaboard_runtime" || r.bypass || r.owns) {
     logFailure("db.unsafe_connection", {
       role: r.who,
       bypass: r.bypass,

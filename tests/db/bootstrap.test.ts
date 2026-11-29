@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { findProblems } from "../../tools/db/rls-rules.mjs";
 import { pnpm } from "../../tools/pnpm.mjs";
 
 // prisma/sql/bootstrap.sql runs in one transaction: a statement that fails leaves nothing of the
@@ -101,6 +102,69 @@ describe("bootstrap.sql", () => {
     expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(0);
     expect(await rls()).toBe(true);
     await pool.query(`DROP TABLE IF EXISTS ${probe}`);
+  }, 60_000);
+
+  // Production's database as R4 left it: the owner may still switch to the contexts' roles. This
+  // bootstrap takes that away, every time it runs, and keeps the admin option it grants them with.
+  const ownerSwitches = async () =>
+    (
+      await pool.query(
+        `SELECT r.rolname AS role, pg_has_role(current_user, r.oid, 'SET') AS sets,
+           EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = r.oid
+                   AND m.member = current_user::regrole AND m.admin_option) AS admin
+         FROM pg_roles r WHERE r.rolname IN ('app_user', 'app_self', 'app_pilot') ORDER BY 1`,
+      )
+    ).rows;
+  it("takes the owner's switch to the contexts' roles away, and keeps its admin option", async () => {
+    await pool.query(
+      "GRANT app_user, app_self, app_pilot TO postgres_supabase WITH INHERIT FALSE, SET TRUE",
+    );
+    for (let i = 0; i < 2; i++)
+      expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(
+        0,
+      );
+    expect(await ownerSwitches()).toEqual(
+      ["app_pilot", "app_self", "app_user"].map((role) => ({
+        role,
+        sets: false,
+        admin: true,
+      })),
+    );
+    const c = await pool.connect();
+    try {
+      expect(await findProblems(c)).toEqual([]);
+    } finally {
+      c.release();
+    }
+  }, 120_000);
+
+  it("stops, applying nothing, when the owner's switch comes from a grant it cannot revoke", async () => {
+    const adminUrl = new URL(
+      process.env.TEST_ADMIN_URL ??
+        "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    );
+    adminUrl.pathname = new URL(url).pathname;
+    const admin = new pg.Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    await freshProbe();
+    try {
+      await admin.query("GRANT app_user TO postgres_supabase WITH SET TRUE");
+      const r = run(readFileSync("prisma/sql/bootstrap.sql", "utf8"));
+      expect(r.status).not.toBe(0);
+      expect(r.out).toMatch(/postgres_supabase can still switch to app_user/);
+      expect(await rls()).toBe(false);
+    } finally {
+      await admin.query(
+        "REVOKE SET OPTION FOR app_user FROM postgres_supabase",
+      );
+      await admin.end();
+      await pool.query(`DROP TABLE IF EXISTS ${probe}`);
+    }
+    expect(await ownerSwitches()).toContainEqual({
+      role: "app_user",
+      sets: false,
+      admin: true,
+    });
   }, 60_000);
 
   // Deploy forward only: a bootstrap older than one the database ran stops before anything, even when

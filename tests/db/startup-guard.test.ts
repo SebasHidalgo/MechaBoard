@@ -1,8 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import seed from "../../prisma/seed.json";
 
 // On Vercel (production and previews) the app checks once, before its first query, that its
-// connection cannot bypass RLS and owns no table. On the owner's connection it refuses every
+// connection logs in as mechaboard_runtime and cannot bypass RLS. On any other it refuses every
 // database access, and logs why, once.
 const [A] = seed.shops.map((s) => s.id);
 const [ownerA] = seed.profiles.map((p) => p.id);
@@ -21,13 +22,36 @@ async function app(url: string) {
   return {
     db: await import("@/server/db"),
     self: await import("@/server/db/identity"),
+    pilot: await import("@/server/db/pilot"),
   };
 }
+// A role that is neither the owner nor bypasses RLS, but still not the runtime role.
+const owner = new pg.Pool({ connectionString: ownerUrl });
+const otherUrl = (() => {
+  const u = new URL(ownerUrl);
+  u.username = "zz_guard_probe";
+  u.password = "zz-guard-probe";
+  return u.toString();
+})();
+beforeAll(() =>
+  owner.query(
+    "CREATE ROLE zz_guard_probe LOGIN NOINHERIT NOBYPASSRLS PASSWORD 'zz-guard-probe'",
+  ),
+);
+afterAll(async () => {
+  await g.prisma?.$disconnect();
+  await owner.query("DROP ROLE IF EXISTS zz_guard_probe");
+  await owner.end();
+});
 const unsafeLines = () => {
   const lines: Record<string, unknown>[] = [];
   vi.spyOn(console, "error").mockImplementation((t: unknown) => {
-    const line = JSON.parse(String(t)) as Record<string, unknown>;
-    if (line.event === "db.unsafe_connection") lines.push(line);
+    try {
+      const line = JSON.parse(String(t)) as Record<string, unknown>;
+      if (line.event === "db.unsafe_connection") lines.push(line);
+    } catch {
+      // Not one of the app's log lines.
+    }
   });
   return lines;
 };
@@ -44,13 +68,28 @@ it.each(["production", "preview"])(
   async (where) => {
     process.env.VERCEL_ENV = where;
     const lines = unsafeLines();
-    const { db, self } = await app(ownerUrl);
+    const { db, self, pilot } = await app(ownerUrl);
     await expect(db.withShop(ctx, async () => 1)).rejects.toMatchObject({
       name: "UnsafeConnectionError",
     });
     await expect(self.profileOf(ownerA)).rejects.toMatchObject({
       name: "UnsafeConnectionError",
     });
+    await expect(
+      pilot.savePilotRequest(
+        {
+          name: "Ñ",
+          shop: "Ñ",
+          whatsapp: "8123-4567",
+          mechanics: "1-2",
+          consentAt: new Date(),
+          privacyVersion: "test",
+          ipHash: "guard-probe",
+        },
+        new Date(0),
+        5,
+      ),
+    ).rejects.toMatchObject({ name: "UnsafeConnectionError" });
     expect(lines).toEqual([
       expect.objectContaining({
         level: "error",
@@ -60,6 +99,22 @@ it.each(["production", "preview"])(
     ]);
   },
 );
+
+it("on Vercel, refuses a role that bypasses nothing but is not the runtime role", async () => {
+  process.env.VERCEL_ENV = "production";
+  const lines = unsafeLines();
+  const { db } = await app(otherUrl);
+  await expect(db.withShop(ctx, async () => 1)).rejects.toMatchObject({
+    name: "UnsafeConnectionError",
+  });
+  expect(lines).toEqual([
+    expect.objectContaining({
+      role: "zz_guard_probe",
+      bypass: false,
+      owns: false,
+    }),
+  ]);
+});
 
 it("on Vercel, works on the runtime role's connection", async () => {
   process.env.VERCEL_ENV = "production";

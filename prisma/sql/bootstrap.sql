@@ -89,11 +89,27 @@ ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
 GRANT app_user, app_self, app_pilot TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
 -- The connecting owner switches to none of them: only mechaboard_runtime does (the owner kept that
 -- switch until production logged in as mechaboard_runtime, R4's follow-up). It keeps the admin option
--- CREATE ROLE gave it, to grant them. It may switch to app_onboarding, and inherit it: only to hand it
--- its functions (section 10).
+-- CREATE ROLE gave it, to grant them; a switch it still holds otherwise (a grant from another role)
+-- stops the bootstrap here, applying nothing. It may switch to app_onboarding, and inherit it: only to
+-- hand it its functions (section 10).
 DO $$
+DECLARE
+  r text;
 BEGIN
-  EXECUTE format('REVOKE app_user, app_self, app_pilot FROM %I', current_user);
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot'] LOOP
+    IF EXISTS (
+      SELECT 1 FROM pg_auth_members m
+      WHERE m.roleid = r::regrole AND m.member = current_user::regrole
+        AND m.grantor = current_user::regrole
+    ) THEN
+      EXECUTE format('REVOKE %I FROM %I', r, current_user);
+    END IF;
+    IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+       AND pg_has_role(current_user, r, 'SET') THEN
+      RAISE EXCEPTION 'bootstrap: % can still switch to % (a grant from another role); only mechaboard_runtime may. Revoke it as that role and run the bootstrap again; nothing was applied.',
+        current_user, r;
+    END IF;
+  END LOOP;
   EXECUTE format('GRANT app_onboarding TO %I WITH INHERIT TRUE, SET TRUE', current_user);
 END
 $$;
