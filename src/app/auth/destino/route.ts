@@ -16,8 +16,10 @@ export async function GET(request: NextRequest) {
   const user = await currentUser();
   if (!user) return to(`/entrar?next=${encodeURIComponent(next)}`);
   const remembered = request.cookies.get(SHOP_COOKIE)?.value;
-  const path = await destinationAfterSignIn(user, next, remembered);
-  const mine = await membershipsOf(user.id);
+  const [path, mine] = await Promise.all([
+    destinationAfterSignIn(user, next, remembered),
+    membershipsOf(user.id),
+  ]);
   if (mine.length !== 1 || remembered === mine[0].shopId) return to(path);
   // Only an /app page is checked by the proxy, so only it carries the mark.
   const url = new URL(path, request.nextUrl);
