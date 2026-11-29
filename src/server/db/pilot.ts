@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
-import { baseClient } from "./client";
+import { checkedClient } from "./client";
 import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
@@ -19,8 +19,12 @@ type PilotRow = {
 // Under one transaction-scoped advisory lock per IP hash (it works through Supavisor's transaction
 // mode): concurrent requests from one IP never interleave the count and the insert. False when the
 // quota is full. The same timeouts as withShop's: a lock held past them fails with BusyError.
-export function savePilotRequest(row: PilotRow, since: Date, max: number) {
-  return baseClient()
+export async function savePilotRequest(
+  row: PilotRow,
+  since: Date,
+  max: number,
+) {
+  return (await checkedClient())
     .$transaction(
       async (tx) => {
         // The role last, as withShop: set_config('role') is SET LOCAL ROLE, in the same round trip.

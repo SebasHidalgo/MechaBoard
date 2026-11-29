@@ -20,6 +20,17 @@ describe("main's database tests", () => {
     ).toThrow(/local/);
   });
 
+  // A follow-up's schema is checked against the code deployed before it: its PR's branch.
+  it("check against another branch's code when named, and refuse what is not a branch name", () => {
+    const steps = mainTestSteps(scratchOf(TEST), "/tmp/b", "r4-runtime-role");
+    expect(steps[1].args).toEqual(["fetch", "origin", "r4-runtime-role"]);
+    expect(steps[2].args).toContain("origin/r4-runtime-role");
+    for (const bad of ["--upload-pack=x", "a b", "x;y"])
+      expect(() => mainTestSteps(scratchOf(TEST), "/tmp/b", bad)).toThrow(
+        /Not a branch name/,
+      );
+  });
+
   it("deploy this checkout's schema there, then run main's tests in main's own checkout, there only", () => {
     const scratch = scratchOf(TEST);
     const steps = mainTestSteps(scratch, "/tmp/main");

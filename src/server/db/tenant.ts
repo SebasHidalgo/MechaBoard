@@ -2,7 +2,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { baseClient } from "./client";
+import { checkedClient } from "./client";
 import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 import { ROLES, type Role } from "@/shared/permissions";
@@ -136,8 +136,10 @@ const tenantGuard = Prisma.defineExtension({
 
 // Not cached on globalThis: after a dev reload the guard must read this module's store.
 let tenantClient: ReturnType<typeof makeTenant> | undefined;
-const makeTenant = () => baseClient().$extends(tenantGuard);
-const guarded = () => (tenantClient ??= makeTenant());
+const makeTenant = (client: Awaited<ReturnType<typeof checkedClient>>) =>
+  client.$extends(tenantGuard);
+const guarded = async () =>
+  (tenantClient ??= makeTenant(await checkedClient()));
 
 // The acting member as the database knows them on this request, not as the browser says.
 type ActingMember = { id: string; profileId: string; role: Role };
@@ -152,9 +154,10 @@ export async function withShop<T>(
   { snapshot = false }: { snapshot?: boolean } = {},
 ): Promise<T> {
   const c = contextSchema.parse(ctx);
+  const client = await guarded();
   return store
     .run({ shopId: c.shopId }, () =>
-      guarded().$transaction(
+      client.$transaction(
         async (tx) => {
           if (snapshot) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
           // set_config(…, true) is SET LOCAL: every setting ends with the transaction. The role last:

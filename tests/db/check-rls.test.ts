@@ -66,13 +66,14 @@ describe("db:check-rls", () => {
     );
   });
 
+  // As the superuser: handing a table to app_user takes switching to it, which the owner no longer may.
   it("fails when app_user owns a table", async () => {
     expect(
-      await problemsAfter(
+      await problemsAs(admin, [
         `CREATE TABLE ${probe} (id int)`,
         "GRANT CREATE ON SCHEMA public TO app_user",
         `ALTER TABLE ${probe} OWNER TO app_user`,
-      ),
+      ]),
     ).toContainEqual(
       expect.stringMatching(/app_user owns .*zz_check_rls_probe/),
     );
@@ -332,6 +333,13 @@ describe("db:check-rls", () => {
       "app_onboarding can create in schema app",
       ["GRANT CREATE ON SCHEMA app TO app_onboarding"],
       /app_onboarding can create in schema app/,
+      false,
+    ],
+    // Production logs in as mechaboard_runtime; the owner's switch to the contexts' roles is gone.
+    [
+      "the owner can switch to a context's role",
+      ["GRANT app_user TO postgres_supabase WITH INHERIT FALSE, SET TRUE"],
+      /postgres_supabase can switch to app_user; only mechaboard_runtime may/,
       false,
     ],
     [
