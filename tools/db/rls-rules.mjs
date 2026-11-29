@@ -22,6 +22,15 @@ export const REQUIRED_TRIGGERS = [
 // A person's contact columns, which app_user never reads.
 export const CONTACT_COLUMNS = ["phone", "email"];
 
+// The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
+// Each answers only for the request's own context (app.shop_id, app.profile_id).
+export const DEFINER_FUNCTIONS = {
+  app_user: [
+    "app.member_contacts()",
+    "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
+  ],
+};
+
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {
   const problems = [];
@@ -215,31 +224,43 @@ export async function findProblems(db) {
       );
   }
 
-  // Our functions run only for the roles granted them, never for PUBLIC; and app_user runs no
-  // SECURITY DEFINER function that takes arguments (it would act as its owner on whatever is named).
+  // Our functions run only for the roles granted them, never for PUBLIC.
   const runners = await db.query(`
-    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
-      EXISTS (
-        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
-      ) AS public,
-      p.prosecdef AND p.pronargs > 0
-        AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'app_user')
-        AND has_function_privilege('app_user', p.oid, 'EXECUTE') AS definer_with_args
+    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname IN ('app', 'public')
+      AND EXISTS (
+        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      )
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d
         WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
       )
     ORDER BY 1`);
-  for (const f of runners.rows) {
-    if (f.public) problems.push(`PUBLIC can run ${f.name}.`);
-    if (f.definer_with_args)
+  for (const f of runners.rows) problems.push(`PUBLIC can run ${f.name}.`);
+
+  // A SECURITY DEFINER function runs as its owner: each role the app runs as runs only its own list.
+  // A trigger's function cannot be called; one in a schema the role cannot use cannot either.
+  const definers = await db.query(
+    `SELECT r.rolname AS role,
+       n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+     CROSS JOIN pg_roles r
+     WHERE r.rolname = ANY($1) AND p.prosecdef
+       AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+       AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+       AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+       AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+     ORDER BY 1, 2`,
+    [Object.keys(DEFINER_FUNCTIONS)],
+  );
+  for (const f of definers.rows)
+    if (!DEFINER_FUNCTIONS[f.role].includes(f.name))
       problems.push(
-        `app_user can run ${f.name}, a SECURITY DEFINER function that takes arguments.`,
+        `${f.role} can run ${f.name}, a SECURITY DEFINER function off its list (DEFINER_FUNCTIONS in tools/db/rls-rules.mjs).`,
       );
-  }
 
   // A row points only to rows of its own shop: a foreign key from one shop's table to another's
   // pairs shop_id with shop_id. Foreign keys skip row security, so RLS cannot hold this.

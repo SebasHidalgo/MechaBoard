@@ -133,11 +133,13 @@ GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at)
 GRANT UPDATE (revoked_at, revoked_by) ON public.invitations TO app_user;
 GRANT SELECT ON public.invitation_emails TO app_user;
 GRANT INSERT (shop_id, invitation_id, token_hash, status) ON public.invitation_emails TO app_user;
+-- An email's answer (sent or failed) is its sender's, through app.record_invitation_email. The UPDATE
+-- stays for the code deployed before it (docs/deploy.md §5, two steps); R4's follow-up revokes it.
 GRANT UPDATE (status) ON public.invitation_emails TO app_user;
 GRANT SELECT ON public.membership_events TO app_user;
 
--- An invitation names its invitee's address: only the roles that invite (owners and admins) see
--- one at all; reception and mechanics, as at the server, none.
+-- An invitation names its invitee's address, and its email rows hold the link's hash: only the roles
+-- that invite (owners and admins) see either at all; reception and mechanics, as at the server, none.
 DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
 DROP POLICY IF EXISTS invitations_managers ON public.invitations;
 CREATE POLICY invitations_managers ON public.invitations
@@ -145,10 +147,11 @@ CREATE POLICY invitations_managers ON public.invitations
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'))
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'));
 DROP POLICY IF EXISTS invitation_emails_tenant ON public.invitation_emails;
-CREATE POLICY invitation_emails_tenant ON public.invitation_emails
+DROP POLICY IF EXISTS invitation_emails_managers ON public.invitation_emails;
+CREATE POLICY invitation_emails_managers ON public.invitation_emails
   FOR ALL TO app_user
-  USING (shop_id = (SELECT app.shop_id()))
-  WITH CHECK (shop_id = (SELECT app.shop_id()));
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'));
 
 -- An address as the trail shows it: first letter, dots, domain. Never the address in full.
 CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
@@ -393,7 +396,8 @@ $$;
 
 -- An email row's link becomes the invitation's once sent: only a member who may invite for its role
 -- writes one, for an open email invitation; and only its sender records its answer (a row from before
--- senders were recorded, any member).
+-- senders were recorded, any member). The UPDATE branch serves the code that still updates the row
+-- itself; R4's follow-up removes it with app_user's UPDATE.
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -416,6 +420,32 @@ BEGIN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
   RETURN NULL;
+END
+$$;
+
+-- An email's answer, sent or failed, once: only its sender records it (a row from before senders were
+-- recorded, any member), in the request's own shop, whatever their role is now: app_user reads email
+-- rows only as an owner or admin. As the owner, it reads back only whether it recorded the answer.
+CREATE OR REPLACE FUNCTION app.record_invitation_email(email_id uuid, answer public.invitation_email_status)
+  RETURNS boolean
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  r record;
+BEGIN
+  IF answer IS NULL OR answer = 'pending' THEN
+    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed'
+      USING ERRCODE = 'MB010';
+  END IF;
+  SELECT e.sent_by, e.status INTO r FROM public.invitation_emails e
+  WHERE e.id = email_id AND e.shop_id = app.shop_id() FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF r.sent_by IS NOT NULL AND r.sent_by IS DISTINCT FROM app.profile_id() THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  IF r.status <> 'pending' THEN RETURN false; END IF;
+  UPDATE public.invitation_emails SET status = answer WHERE id = email_id;
+  RETURN true;
 END
 $$;
 
@@ -517,6 +547,7 @@ CREATE POLICY membership_events_owner ON public.membership_events
 -- the guards it runs (as the caller) use. The SECURITY DEFINER ones call theirs as the owner.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC, app_user;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
-  app.manages(public.role, public.role), app.actor_role(), app.member_contacts() TO app_user;
+  app.manages(public.role, public.role), app.actor_role(), app.member_contacts(),
+  app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 
 COMMIT;

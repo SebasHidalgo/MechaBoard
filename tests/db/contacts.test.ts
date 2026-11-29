@@ -201,6 +201,23 @@ describe.each(ROLES)("as %s, a pending invitation's address", (role) => {
     },
   );
 
+  // Its email rows hold the link's hash and whether it went out: the invitation's own readers only.
+  it(
+    manages
+      ? "has its email rows readable in the database"
+      : "has no email row readable in the database",
+    async () => {
+      const rows = await withShop(
+        team[role].ctx,
+        (db) =>
+          db.$queryRaw<
+            { status: string; token_hash: string }[]
+          >`SELECT status::text, token_hash FROM invitation_emails WHERE invitation_id = ${invitationId}::uuid`,
+      );
+      expect(rows.map((r) => r.status)).toEqual(manages ? ["pending"] : []);
+    },
+  );
+
   it(manages ? "is on the team page" : "is refused by the server", async () => {
     const team_ = await listTeam(team[role].ctx).catch((e: Error) => e);
     if (manages) expect(JSON.stringify(team_)).toContain(invitee);

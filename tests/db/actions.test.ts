@@ -234,6 +234,39 @@ describe("server actions, called directly", () => {
     );
   });
 
+  // No shop exists yet: what another change holds is the person's own account (their profile row).
+  it("creating a shop while another change holds the person's account says so, and creates nothing", async () => {
+    const id = await person("Ñ cuenta ocupada");
+    fake.session = {
+      ctx: { profileId: id, shopId: randomUUID(), role: "owner" },
+      person: { name: "Ñ cuenta ocupada", roleForm: null },
+      active: { shopId: randomUUID(), shopName: "", role: "owner" },
+      memberships: [],
+    };
+    const holder = await db.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [id]);
+    try {
+      expect(
+        await createShop(
+          form({ name: "Taller Ñ Ocupado", canton: "103", phone: "2222-3333" }),
+        ),
+      ).toMatchObject({
+        ok: false,
+        error:
+          "Hay otro cambio en curso en su cuenta. Intente de nuevo en unos segundos.",
+      });
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    const owned = await db.query(
+      "SELECT count(*)::int AS n FROM memberships WHERE profile_id = $1",
+      [id],
+    );
+    expect(owned.rows[0].n).toBe(0);
+  });
+
   it("refuses a page of another shop on every shop action, and changes nothing", async () => {
     const s = await shop();
     const invited = await inviteMember(

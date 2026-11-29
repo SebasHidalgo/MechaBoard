@@ -1,5 +1,5 @@
-// pnpm db:deploy:hosted: lockdown, migrate deploy, bootstrap and check-rls against the hosted
-// database, after its project ref is typed (hosted.mjs). With --rolled-back <migration>, only marks
+// pnpm db:deploy:hosted: the migrations' check, lockdown, migrate deploy, bootstrap and check-rls
+// against the hosted database, after its project ref is typed (hosted.mjs). With --rolled-back <migration>, only marks
 // that failed migration rolled back, for the next deploy to run it again.
 import { deployHosted, resolveHosted } from "./hosted.mjs";
 

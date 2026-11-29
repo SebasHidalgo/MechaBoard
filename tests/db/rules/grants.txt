@@ -24,6 +24,7 @@ function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.rank(role): app_user EXECUTE
+function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE
 schema app: app_user USAGE
 schema public: PUBLIC USAGE

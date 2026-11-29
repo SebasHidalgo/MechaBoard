@@ -15,5 +15,6 @@ app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_p
 app.memberships_owner_limit() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.profile_id() → uuid: sql, stable, invoker, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.record_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.shop_id() → uuid: sql, stable, invoker, search_path="", owner <owner>
 app.shops_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

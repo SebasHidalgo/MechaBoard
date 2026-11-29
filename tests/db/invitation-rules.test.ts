@@ -343,17 +343,24 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
       }),
     );
 
+  // A mechanic writes no email row at all (the policy, invitation_emails_managers); an admin, none for
+  // a role they do not manage (the guard).
   it.each([
-    ["a mechanic, for a mechanic's invitation", "mechanic", "mechanic"],
-    ["an admin, for an admin's invitation", "admin", "admin"],
+    [
+      "a mechanic, for a mechanic's invitation",
+      "mechanic",
+      "mechanic",
+      "42501",
+    ],
+    ["an admin, for an admin's invitation", "admin", "admin", "MB003"],
   ] as const)(
     "refuses a row from %s: no link of their own",
-    async (_, actor, invited) => {
+    async (_, actor, invited, code) => {
       const s = await shop();
       const sent = await inviteMember(s.asOwner, invited, address("suyo"));
       await deliverInvitationEmail(s.asOwner, sent.emailId!, async () => {});
       expect(await writeEmail(await member(s.id, actor), sent.id)).toEqual({
-        code: "MB003",
+        code,
         constraint: undefined,
       });
       expect((await invitationByToken(sent.token)).email).toBe(sent.email);
@@ -414,17 +421,51 @@ const pendingSince = (
   );
 
 // Each email row records who sent it (the database writes it); only that sender, or the owner
-// connection (support, a future job), records its answer. Another member cannot.
+// connection (support, a future job), records its answer, through app.record_invitation_email:
+// whatever their role is now, since only owners and admins read email rows. Another member cannot.
 describe("an email's sender", () => {
-  const mark = (ctx: ShopContext, emailId: string, status: "sent" | "failed") =>
-    withShop(
-      ctx,
-      (db) =>
-        db.$executeRaw`UPDATE invitation_emails SET status = ${status}::invitation_email_status WHERE id = ${emailId}::uuid`,
-    ).then(
-      (n) => n,
+  const mark = (
+    ctx: ShopContext,
+    emailId: string,
+    status: "pending" | "sent" | "failed",
+  ) =>
+    withShop(ctx, async (db) => {
+      const r = await db.$queryRaw<{ done: boolean }[]>`
+        SELECT app.record_invitation_email(${emailId}::uuid, ${status}::invitation_email_status) AS done`;
+      return r[0].done;
+    }).then(
+      (done) => done,
       (e) => sqlState(e),
     );
+
+  it("records it once, and only as sent or failed", async () => {
+    const s = await shop();
+    const sent = await inviteMember(s.asOwner, "mechanic", address("una"));
+    expect(await mark(s.asOwner, sent.emailId!, "pending")).toBe("MB010");
+    expect(await mark(s.asOwner, sent.emailId!, "sent")).toBe(true);
+    expect(await mark(s.asOwner, sent.emailId!, "failed")).toBe(false);
+    expect(await mark(s.asOwner, randomUUID(), "sent")).toBe(false);
+  });
+
+  it("records it from a role that no longer reads email rows", async () => {
+    const s = await shop();
+    const admin = await member(s.id, "admin");
+    const sent = await inviteMember(admin, "mechanic", address("bajado"));
+    await owner.query(
+      "UPDATE memberships SET role = 'reception' WHERE shop_id = $1 AND profile_id = $2",
+      [s.id, admin.profileId],
+    );
+    expect(
+      await mark({ ...admin, role: "reception" }, sent.emailId!, "sent"),
+    ).toBe(true);
+  });
+
+  it("records nothing for another shop's email", async () => {
+    const s = await shop();
+    const other = await shop();
+    const sent = await inviteMember(other.asOwner, "mechanic", address("otro"));
+    expect(await mark(s.asOwner, sent.emailId!, "sent")).toBe(false);
+  });
 
   it("is recorded by the database, never named by a member", async () => {
     const s = await shop();
@@ -452,7 +493,7 @@ describe("an email's sender", () => {
     const admin = await member(s.id, "admin");
     const sent = await inviteMember(admin, "mechanic", address("ajeno"));
     expect(await mark(s.asOwner, sent.emailId!, "failed")).toBe("MB003");
-    expect(await mark(admin, sent.emailId!, "sent")).toBe(1);
+    expect(await mark(admin, sent.emailId!, "sent")).toBe(true);
   });
 
   it("the owner connection records an answer too", async () => {

@@ -31,12 +31,16 @@ import {
   recordSignIn,
 } from "@/server/modules/people/profile";
 import {
+  BusyError,
   ShopLimitError,
   createShopWithOwner,
   membershipsOf,
   newShopSchema,
 } from "@/server/modules/shops/create";
-import { SHOP_FIELD_ERRORS } from "@/server/modules/shops/messages";
+import {
+  ACCOUNT_BUSY,
+  SHOP_FIELD_ERRORS,
+} from "@/server/modules/shops/messages";
 
 const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
@@ -237,6 +241,8 @@ export const createShop = sessionAction(
     try {
       created = (await createShopWithOwner(user.id, shop)).id;
     } catch (e) {
+      // Another change holds the person's account (their owned shops are counted under its lock).
+      if (e instanceof BusyError) throw new Refusal(ACCOUNT_BUSY);
       if (!(e instanceof ShopLimitError)) throw e;
       throw new Refusal(
         `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,

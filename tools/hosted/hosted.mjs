@@ -86,6 +86,7 @@ export async function openHosted({
 
 // db:deploy's steps, in its order.
 export const DEPLOY_STEPS = [
+  ["node", ["tools/db/check-migrations.mjs"]],
   ["pnpm", ["db:lockdown"]],
   ["pnpm", ["exec", "prisma", "migrate", "deploy"]],
   ["pnpm", ["db:bootstrap"]],

@@ -8,7 +8,7 @@ import { phoneSchema } from "@/server/modules/people/profile";
 
 export { membershipsOf } from "@/server/db/identity";
 // The app (src/app) reaches the database's errors through the modules.
-export { ShopLimitError } from "@/server/db";
+export { BusyError, ShopLimitError } from "@/server/db";
 
 export const newShopSchema = z.object({
   name: z.string().trim().min(2).max(120),

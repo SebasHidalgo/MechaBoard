@@ -1,0 +1,91 @@
+// pnpm db:test:main: main's database tests against this checkout's schema, on a scratch database of
+// their own (mechaboard_main, same local test server): a change to the database is checked against
+// main's code before it is deployed (docs/deploy.md §5). main's tests apply main's bootstrap (one does,
+// on purpose), so they never run on mechaboard_test, which this checkout's own tests use.
+import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import pg from "pg";
+import { isLocalUrl, parseEnv, testSchema } from "../../src/lib/env.mjs";
+import { command } from "../pnpm.mjs";
+
+const SCRATCH = "mechaboard_main";
+
+/** The scratch database's URL: the test database's, on the same local server, named SCRATCH. */
+export function scratchOf(/** @type {string} */ testUrl) {
+  if (!isLocalUrl(testUrl))
+    throw new Error("main's database tests run on a local server only.");
+  const url = new URL(testUrl);
+  url.pathname = `/${SCRATCH}`;
+  return url.toString();
+}
+
+/**
+ * What runs, in order: this checkout's schema on the scratch database, then main's checkout and its tests.
+ * @param {string} scratch
+ * @param {string} tree where main's checkout goes
+ */
+export function mainTestSteps(scratch, tree) {
+  const there = { TEST_DATABASE_URL: scratch };
+  return [
+    { cmd: "node", args: ["tools/db/test-db.mjs"], env: there },
+    { cmd: "git", args: ["fetch", "origin", "main"] },
+    {
+      cmd: "git",
+      args: ["worktree", "add", "--detach", tree, "origin/main"],
+    },
+    {
+      cmd: "pnpm",
+      args: ["install", "--frozen-lockfile", "--prefer-offline"],
+      cwd: tree,
+    },
+    {
+      cmd: "pnpm",
+      args: ["exec", "vitest", "run", "--config", "vitest.db.config.mts"],
+      cwd: tree,
+      env: there,
+    },
+  ];
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const env = parseEnv(testSchema, "tests", [], {
+    TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    TEST_DATABASE_URL:
+      "postgresql://postgres_supabase:postgres@127.0.0.1:41339/mechaboard_test",
+    ...process.env,
+  });
+  const scratch = scratchOf(env.TEST_DATABASE_URL);
+  const tree = join(tmpdir(), "mechaboard-main-tests");
+  // main's checkout goes, whatever state a stopped run left it in (git may have let go of it already).
+  const clean = () => {
+    try {
+      execFileSync("git", ["worktree", "remove", "--force", tree], {
+        stdio: "pipe",
+      });
+    } catch {
+      // Not a checkout git knows any more.
+    }
+    rmSync(tree, { recursive: true, force: true });
+    execFileSync("git", ["worktree", "prune"]);
+  };
+  // A fresh start: last run's database and checkout go first.
+  const admin = new pg.Client({ connectionString: env.TEST_ADMIN_URL });
+  await admin.connect();
+  await admin
+    .query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`)
+    .finally(() => admin.end());
+  clean();
+  try {
+    for (const s of mainTestSteps(scratch, tree))
+      execFileSync(...command(s.cmd, s.args), {
+        stdio: "inherit",
+        cwd: s.cwd,
+        env: { ...process.env, ...s.env },
+      });
+  } finally {
+    clean();
+  }
+}

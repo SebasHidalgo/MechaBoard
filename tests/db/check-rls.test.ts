@@ -238,20 +238,24 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(/PUBLIC can run app\.rank\(/));
   });
 
-  // A trigger's function takes nothing and runs only for its own row; a SECURITY DEFINER function
-  // with arguments would run as its owner for whatever the caller names.
-  it("fails when app_user can run a SECURITY DEFINER function that takes arguments", async () => {
-    expect(
-      await problemsAfter(
-        "CREATE FUNCTION app.zz_probe(person uuid) RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$",
-        "GRANT EXECUTE ON FUNCTION app.zz_probe(uuid) TO app_user",
-      ),
-    ).toContainEqual(
-      expect.stringMatching(
-        /app_user can run app\.zz_probe\(person uuid\), a SECURITY DEFINER function that takes arguments/,
-      ),
-    );
-  });
+  // A SECURITY DEFINER function runs as its owner: app_user runs only the ones its policies and its
+  // one write use (DEFINER_FUNCTIONS), each answering for the request's own context.
+  it.each([
+    ["one that takes arguments", "person uuid", "uuid"],
+    ["one that takes none", "", ""],
+  ])(
+    "fails when app_user can run a SECURITY DEFINER function off the list: %s",
+    async (_, args, types) => {
+      expect(
+        await problemsAfter(
+          `CREATE FUNCTION app.zz_probe(${args}) RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$`,
+          `GRANT EXECUTE ON FUNCTION app.zz_probe(${types}) TO app_user`,
+        ),
+      ).toContainEqual(
+        `app_user can run app.zz_probe(${args}), a SECURITY DEFINER function off its list (DEFINER_FUNCTIONS in tools/db/rls-rules.mjs).`,
+      );
+    },
+  );
 
   describe("a foreign key between two shops' tables", () => {
     const table = (fk: string) =>

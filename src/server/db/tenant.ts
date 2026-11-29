@@ -209,12 +209,14 @@ const closed = (client: object) =>
 
 // Serialises everything that takes the same key (a transaction-scoped advisory lock, which works
 // through Supavisor's transaction mode), then runs fn on the closed client in that transaction.
+// The same timeouts as withShop's: a lock held past them fails with BusyError.
 export function withAdvisoryLock<T>(
   key: string,
   fn: (db: LockedDb) => Promise<T>,
 ): Promise<T> {
   return system()
     .$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
       await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`;
       return fn(closed(tx));
     })
@@ -227,15 +229,18 @@ type ActingMember = { id: string; profileId: string; role: Role };
 // The only way to shop data: validates the context, checks it against the membership, then runs fn in
 // one transaction as app_user with app.shop_id / app.profile_id set (all local to the transaction).
 // fn gets the membership read here, so permission checks use the role of this very moment.
+// `snapshot`: reads only, all from one snapshot (REPEATABLE READ, READ ONLY), for reads that must agree.
 export async function withShop<T>(
   ctx: ShopContext,
   fn: (db: Prisma.TransactionClient, me: ActingMember) => Promise<T>,
+  { snapshot = false }: { snapshot?: boolean } = {},
 ): Promise<T> {
   const c = contextSchema.parse(ctx);
   return store
     .run({ shopId: c.shopId }, () =>
       guarded().$transaction(
         async (tx) => {
+          if (snapshot) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
           // set_config(…, true) is SET LOCAL: every setting ends with the transaction.
           await tx.$executeRaw`SELECT set_config('app.shop_id', ${c.shopId}, true), set_config('app.profile_id', ${c.profileId}, true), set_config('lock_timeout', ${LOCK_TIMEOUT}, true), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
           await tx.$executeRaw`SET LOCAL ROLE app_user`;
@@ -251,7 +256,11 @@ export async function withShop<T>(
           return fn(tx as Prisma.TransactionClient, m);
         },
         // Pinned, not the connection's default: the guards and the row locks are built for it.
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        {
+          isolationLevel: snapshot
+            ? Prisma.TransactionIsolationLevel.RepeatableRead
+            : Prisma.TransactionIsolationLevel.ReadCommitted,
+        },
       ),
     )
     .catch(rethrowMapped);

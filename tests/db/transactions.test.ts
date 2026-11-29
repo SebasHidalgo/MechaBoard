@@ -59,6 +59,28 @@ describe("withShop's transaction", () => {
     expect(await setting("statement_timeout")).toBe("4s");
   });
 
+  // Reads that must agree (the history's count and page) share one snapshot, and write nothing.
+  it("with snapshot, reads from one REPEATABLE READ snapshot and writes nothing", async () => {
+    const read = await withShop(
+      ctxA,
+      (db) =>
+        db.$queryRaw<{ iso: string; ro: string }[]>`
+          SELECT current_setting('transaction_isolation') AS iso,
+                 current_setting('transaction_read_only') AS ro`,
+      { snapshot: true },
+    );
+    expect(read).toEqual([{ iso: "repeatable read", ro: "on" }]);
+    await expect(
+      withShop(
+        ctxA,
+        (db) => db.shop.update({ where: { id: A }, data: { name: "Ñ" } }),
+        { snapshot: true },
+      ),
+    ).rejects.toMatchObject({
+      meta: { driverAdapterError: { cause: { originalCode: "25006" } } },
+    });
+  });
+
   it("a row lock another connection holds fails fast, with the app's error", async () => {
     const holder = await owner.connect();
     await holder.query("BEGIN");
