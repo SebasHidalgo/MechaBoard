@@ -1,7 +1,10 @@
+app.accept_invitation(text,text) → TABLE(problem text, shop uuid): plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.actor_role() → role: sql, stable, invoker, search_path="", owner <owner>
+app.create_shop(text,text,text) → uuid: plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.invitation_emails_sender() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
+app.invitation_offer(text) → TABLE(problem text, shop uuid, shop_name text, invited_role role, invitee_email text): plpgsql, stable, SECURITY DEFINER, search_path="", owner app_onboarding
 app.invitations_dates() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitations_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitations_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
@@ -13,6 +16,7 @@ app.member_contacts() → TABLE(profile_id uuid, phone text, email text): sql, s
 app.memberships_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.memberships_owner_limit() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.pilot_requests_since(text,timestamp with time zone) → integer: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.profile_id() → uuid: sql, stable, invoker, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.record_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

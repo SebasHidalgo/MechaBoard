@@ -1,18 +1,51 @@
 invitation_emails.invitation_emails_managers: ALL to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))
   check ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))
+invitation_emails.invitation_emails_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
 invitations.invitations_managers: ALL to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))
   check ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))
+invitations.invitations_onboarding_accept: UPDATE to app_onboarding (permissive)
+  using true
+  check (accepted_by = ( SELECT app.profile_id() AS profile_id))
+invitations.invitations_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
 membership_events.membership_events_owner: SELECT to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = 'owner'::role))
+memberships.memberships_onboarding_join: INSERT to app_onboarding (permissive)
+  check (profile_id = ( SELECT app.profile_id() AS profile_id))
+memberships.memberships_onboarding_own: SELECT to app_onboarding (permissive)
+  using (profile_id = ( SELECT app.profile_id() AS profile_id))
+memberships.memberships_own: SELECT to app_self (permissive)
+  using (profile_id = ( SELECT app.profile_id() AS profile_id))
 memberships.memberships_tenant: ALL to app_user (permissive)
   using (shop_id = ( SELECT app.shop_id() AS shop_id))
   check (shop_id = ( SELECT app.shop_id() AS shop_id))
+pilot_requests.pilot_requests_save: INSERT to app_pilot (permissive)
+  check true
+profiles.profiles_own_create: INSERT to app_self (permissive)
+  check (id = ( SELECT app.profile_id() AS profile_id))
+profiles.profiles_own_read: SELECT to app_self (permissive)
+  using (id = ( SELECT app.profile_id() AS profile_id))
+profiles.profiles_own_update: UPDATE to app_self (permissive)
+  using (id = ( SELECT app.profile_id() AS profile_id))
+  check (id = ( SELECT app.profile_id() AS profile_id))
 profiles.profiles_shop_members: SELECT to app_user (permissive)
   using ((id = ( SELECT app.profile_id() AS profile_id)) OR (EXISTS ( SELECT 1
    FROM memberships m
   WHERE ((m.profile_id = profiles.id) AND (m.shop_id = ( SELECT app.shop_id() AS shop_id))))))
+shops.shops_onboarding_create: INSERT to app_onboarding (permissive)
+  check true
+shops.shops_onboarding_lock: UPDATE to app_onboarding (permissive)
+  using true
+  check false
+shops.shops_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
+shops.shops_own: SELECT to app_self (permissive)
+  using (EXISTS ( SELECT 1
+   FROM memberships m
+  WHERE ((m.shop_id = shops.id) AND (m.profile_id = ( SELECT app.profile_id() AS profile_id)))))
 shops.shops_tenant: ALL to app_user (permissive)
   using (id = ( SELECT app.shop_id() AS shop_id))
   check (id = ( SELECT app.shop_id() AS shop_id))

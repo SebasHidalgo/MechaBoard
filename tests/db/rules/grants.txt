@@ -1,33 +1,83 @@
 column public.invitation_emails.invitation_id: app_user INSERT
 column public.invitation_emails.shop_id: app_user INSERT
+column public.invitation_emails.status: app_onboarding SELECT
 column public.invitation_emails.status: app_user INSERT, UPDATE
+column public.invitation_emails.token_hash: app_onboarding SELECT
 column public.invitation_emails.token_hash: app_user INSERT
+column public.invitations.accepted_at: app_onboarding SELECT, UPDATE
+column public.invitations.accepted_by: app_onboarding UPDATE
 column public.invitations.created_at: app_user INSERT
+column public.invitations.email: app_onboarding SELECT
 column public.invitations.email: app_user INSERT
+column public.invitations.expires_at: app_onboarding SELECT
+column public.invitations.id: app_onboarding SELECT
 column public.invitations.invited_by: app_user INSERT
+column public.invitations.revoked_at: app_onboarding SELECT
 column public.invitations.revoked_at: app_user UPDATE
 column public.invitations.revoked_by: app_user UPDATE
+column public.invitations.role: app_onboarding SELECT
 column public.invitations.role: app_user INSERT
+column public.invitations.shop_id: app_onboarding SELECT
 column public.invitations.shop_id: app_user INSERT
+column public.invitations.token_hash: app_onboarding SELECT
 column public.invitations.token_hash: app_user INSERT
+column public.memberships.profile_id: app_onboarding INSERT, SELECT
+column public.memberships.profile_id: app_self SELECT
+column public.memberships.role: app_onboarding INSERT, SELECT
+column public.memberships.role: app_self SELECT
 column public.memberships.role: app_user UPDATE
+column public.memberships.shop_id: app_onboarding INSERT, SELECT
+column public.memberships.shop_id: app_self SELECT
+column public.memberships.updated_at: app_onboarding INSERT
 column public.memberships.updated_at: app_user UPDATE
+column public.pilot_requests.consent_at: app_pilot INSERT
+column public.pilot_requests.ip_hash: app_pilot INSERT
+column public.pilot_requests.mechanics: app_pilot INSERT
+column public.pilot_requests.name: app_pilot INSERT
+column public.pilot_requests.privacy_version: app_pilot INSERT
+column public.pilot_requests.shop: app_pilot INSERT
+column public.pilot_requests.whatsapp: app_pilot INSERT
+column public.profiles.email: app_self INSERT, SELECT, UPDATE
+column public.profiles.id: app_self INSERT, SELECT
 column public.profiles.id: app_user SELECT
+column public.profiles.name: app_self INSERT, SELECT, UPDATE
 column public.profiles.name: app_user SELECT
+column public.profiles.phone: app_self SELECT, UPDATE
+column public.profiles.role_form: app_self INSERT, SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
+column public.profiles.updated_at: app_self UPDATE
+column public.shops.canton: app_onboarding INSERT
 column public.shops.canton: app_user UPDATE
+column public.shops.id: app_onboarding SELECT
+column public.shops.id: app_self SELECT
+column public.shops.name: app_onboarding INSERT, SELECT
+column public.shops.name: app_self SELECT
 column public.shops.name: app_user UPDATE
+column public.shops.phone: app_onboarding INSERT
 column public.shops.phone: app_user UPDATE
+column public.shops.updated_at: app_onboarding INSERT, UPDATE
 column public.shops.updated_at: app_user UPDATE
+function app.accept_invitation(text,text): app_self EXECUTE
 function app.actor_role(): app_user EXECUTE
+function app.create_shop(text,text,text): app_self EXECUTE
+function app.invitation_offer(text): app_self EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
+function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
+function app.profile_id(): app_onboarding EXECUTE
+function app.profile_id(): app_self EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE
+schema app: app_onboarding USAGE
+schema app: app_pilot USAGE
+schema app: app_self USAGE
 schema app: app_user USAGE
 schema public: PUBLIC USAGE
+schema public: app_onboarding USAGE
+schema public: app_pilot USAGE
+schema public: app_self USAGE
 schema public: app_user USAGE
 table public.invitation_emails: app_user SELECT
 table public.invitations: app_user SELECT

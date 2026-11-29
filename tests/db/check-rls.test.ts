@@ -209,6 +209,143 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(problem));
   });
 
+  // The app logs in as mechaboard_runtime: nothing of its own, no way past RLS, and only its
+  // contexts' roles to switch to, never inheriting what they hold.
+  it.each([
+    [
+      "mechaboard_runtime is missing",
+      ["ALTER ROLE mechaboard_runtime RENAME TO zz_runtime_gone"],
+      /mechaboard_runtime is missing/,
+      false,
+    ],
+    [
+      "mechaboard_runtime bypasses RLS",
+      ["ALTER ROLE mechaboard_runtime BYPASSRLS"],
+      /mechaboard_runtime bypasses RLS/,
+      false,
+    ],
+    [
+      "mechaboard_runtime is a superuser",
+      ["ALTER ROLE mechaboard_runtime SUPERUSER"],
+      /mechaboard_runtime is a superuser/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can create roles",
+      ["ALTER ROLE mechaboard_runtime CREATEROLE"],
+      /mechaboard_runtime can create roles/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can create databases",
+      ["ALTER ROLE mechaboard_runtime CREATEDB"],
+      /mechaboard_runtime can create databases/,
+      false,
+    ],
+    [
+      "mechaboard_runtime owns a table",
+      [
+        `CREATE TABLE ${probe} (id int)`,
+        "GRANT CREATE ON SCHEMA public TO mechaboard_runtime",
+        `ALTER TABLE ${probe} OWNER TO mechaboard_runtime`,
+      ],
+      /mechaboard_runtime owns public\.zz_check_rls_probe/,
+      true,
+    ],
+    [
+      "mechaboard_runtime owns a function",
+      ["ALTER FUNCTION app.shop_id() OWNER TO mechaboard_runtime"],
+      /mechaboard_runtime owns function app\.shop_id\(\)/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can switch to a role off its list",
+      ["GRANT anon TO mechaboard_runtime"],
+      /mechaboard_runtime can switch to anon/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can switch, through a context's role, to app_onboarding",
+      ["GRANT app_onboarding TO app_self"],
+      /mechaboard_runtime can switch to app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime inherits what a context's role holds",
+      ["GRANT app_user TO mechaboard_runtime WITH INHERIT TRUE"],
+      /mechaboard_runtime inherits app_user/,
+      false,
+    ],
+    [
+      "mechaboard_runtime holds a privilege of its own",
+      ["GRANT SELECT ON public.shops TO mechaboard_runtime"],
+      /mechaboard_runtime holds a privilege on table shops/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can run a SECURITY DEFINER function itself",
+      ["GRANT EXECUTE ON FUNCTION app.member_contacts() TO mechaboard_runtime"],
+      /mechaboard_runtime can run app\.member_contacts\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+    [
+      "app_self can run a SECURITY DEFINER function off its list",
+      ["GRANT EXECUTE ON FUNCTION app.member_contacts() TO app_self"],
+      /app_self can run app\.member_contacts\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+    [
+      "app_pilot can log in",
+      ["ALTER ROLE app_pilot LOGIN"],
+      /app_pilot can log in/,
+      false,
+    ],
+    [
+      "app_self bypasses RLS",
+      ["ALTER ROLE app_self BYPASSRLS"],
+      /app_self bypasses RLS/,
+      false,
+    ],
+    [
+      "app_onboarding can log in",
+      ["ALTER ROLE app_onboarding LOGIN"],
+      /app_onboarding can log in/,
+      false,
+    ],
+    [
+      "app_onboarding owns a table",
+      [
+        `CREATE TABLE ${probe} (id int)`,
+        "GRANT CREATE ON SCHEMA public TO app_onboarding",
+        `ALTER TABLE ${probe} OWNER TO app_onboarding`,
+      ],
+      /app_onboarding owns public\.zz_check_rls_probe/,
+      true,
+    ],
+    [
+      "app_onboarding owns a function off its list",
+      ["ALTER FUNCTION app.shop_id() OWNER TO app_onboarding"],
+      /app_onboarding owns function app\.shop_id\(\)/,
+      true,
+    ],
+    [
+      "app_onboarding can create in schema app",
+      ["GRANT CREATE ON SCHEMA app TO app_onboarding"],
+      /app_onboarding can create in schema app/,
+      false,
+    ],
+    [
+      "anon can switch to a context's role",
+      ["GRANT app_user TO anon"],
+      /anon can switch to app_user/,
+      false,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
+  });
+
   it("fails when a function in app does not pin its search_path", async () => {
     expect(
       await problemsAfter(
