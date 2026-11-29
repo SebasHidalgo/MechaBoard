@@ -3,15 +3,37 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The proxy decides where a person belongs before any page renders, with a real redirect: it
 // works before the page's scripts load. Pages and actions still check the session themselves.
-const session = vi.hoisted(() => ({ signedIn: false }));
+type CookieWrite = {
+  name: string;
+  value: string;
+  options: { path?: string; maxAge?: number };
+};
+const session = vi.hoisted(() => ({
+  signedIn: false,
+  writes: [] as CookieWrite[],
+  clients: 0,
+}));
 vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({
-    auth: {
-      getClaims: async () => ({
-        data: session.signedIn ? { claims: { sub: "u" } } : null,
-      }),
+  createServerClient: (
+    _url: string,
+    _key: string,
+    opts: {
+      cookies: {
+        setAll: (l: CookieWrite[], h: Record<string, string>) => void;
+      };
     },
-  }),
+  ) => {
+    session.clients++;
+    return {
+      auth: {
+        // A refresh writes the session's cookies through setAll, as @supabase/ssr does.
+        getClaims: async () => {
+          if (session.writes.length) opts.cookies.setAll(session.writes, {});
+          return { data: session.signedIn ? { claims: { sub: "u" } } : null };
+        },
+      },
+    };
+  },
 }));
 const { proxy } = await import("@/proxy");
 
@@ -31,6 +53,8 @@ const where = (r: Response) => {
 
 beforeEach(() => {
   session.signedIn = false;
+  session.writes = [];
+  session.clients = 0;
 });
 
 describe("the proxy", () => {
@@ -178,5 +202,83 @@ describe("another Supabase project's session cookies", () => {
       "sb-127-auth-token-code-verifier",
       "sb-127-auth-token.0",
     ]);
+  });
+});
+
+// A session that shrinks: @supabase/ssr writes the new value and deletes the chunks it no longer
+// needs with Max-Age=0, which Next drops when it copies the proxy's cookies into the page's answer.
+describe("Supabase's own cookie deletions", () => {
+  it("expire in the past instead, so no empty chunk stays behind", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    session.signedIn = true;
+    session.writes = [
+      {
+        name: "sb-127-auth-token",
+        value: "base64-new",
+        options: { path: "/", maxAge: 34_560_000 },
+      },
+      {
+        name: "sb-127-auth-token.1",
+        value: "",
+        options: { path: "/", maxAge: 0 },
+      },
+    ];
+    const r = (await visit(
+      "/app",
+      "GET",
+      "sb-127-auth-token.0=a; sb-127-auth-token.1=b; mechaboard_shop=x",
+    )) as import("next/server").NextResponse;
+    const removed = r.cookies.get("sb-127-auth-token.1");
+    expect(removed).toMatchObject({ value: "", path: "/" });
+    expect(new Date(removed!.expires ?? NaN).getTime()).toBe(0);
+    expect(removed!.maxAge).toBeUndefined();
+    expect(r.cookies.get("sb-127-auth-token")).toMatchObject({
+      value: "base64-new",
+      maxAge: 34_560_000,
+    });
+  });
+});
+
+// The landing page, where the pilot form posts: the cleanup runs there too, and only when such
+// cookies exist; otherwise the proxy does nothing at all, so the page stays as fast as before.
+describe("the landing page", () => {
+  // Only when the request carries a Supabase session cookie: without one Next never calls the proxy.
+  it("is in the proxy's matcher, only with a Supabase cookie", async () => {
+    const { config } = await import("@/proxy");
+    const landing = config.matcher.find(
+      (m) => typeof m === "object" && m.source === "/",
+    ) as { has: { type: string; key: string; value: string }[] };
+    expect(landing.has).toEqual([
+      { type: "header", key: "cookie", value: expect.any(String) },
+    ]);
+    // Next anchors the value as a whole-header regex.
+    const carries = new RegExp(`^${landing.has[0].value}$`);
+    expect(carries.test("a=1; sb-abcdefghijklmnopqrst-auth-token.0=x")).toBe(
+      true,
+    );
+    expect(carries.test("sb-127-auth-token=own")).toBe(true);
+    expect(carries.test("another-app=1; mechaboard_shop=x")).toBe(false);
+    expect(config.matcher).not.toContain("/");
+  });
+
+  it("without another project's cookies: passes through, no Supabase client, no cookie", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    const r = await visit("/", "GET", "sb-127-auth-token=own; another-app=1");
+    expect(session.clients).toBe(0);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    expect(r.headers.get("location")).toBeNull();
+  });
+
+  it("with them: deletes them, and still asks Supabase nothing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    const r = (await visit(
+      "/",
+      "POST",
+      "sb-abcdefghijklmnopqrst-auth-token.0=x; sb-127-auth-token=own",
+    )) as import("next/server").NextResponse;
+    expect(session.clients).toBe(0);
+    const gone = r.cookies.get("sb-abcdefghijklmnopqrst-auth-token.0");
+    expect(new Date(gone!.expires ?? NaN).getTime()).toBe(0);
+    expect(r.cookies.get("sb-127-auth-token")).toBeUndefined();
   });
 });

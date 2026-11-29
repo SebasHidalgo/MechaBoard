@@ -4,10 +4,7 @@ import { z } from "zod";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
-import {
-  INVITATION_DAYS,
-  hashToken,
-} from "@/server/modules/invitations/accept";
+import { hashToken } from "@/server/modules/invitations/accept";
 import { normalizeEmail } from "@/server/modules/people/profile";
 import {
   ForbiddenError,
@@ -88,7 +85,6 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
         email: address,
         tokenHash: hashToken(token),
         invitedBy: me.profileId,
-        expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
       },
       select: { id: true, expiresAt: true },
     });
@@ -125,6 +121,8 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   const token = newToken();
   return withShop(ctx, async (db, me) => {
+    // Only the roles that invite see invitations at all (RLS): the rest are refused before any lock.
+    assertCan(me.role, { action: "invite", role: "mechanic" });
     // Same order as accepting and inviting: the invitation row, then the shop's.
     await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid AND expires_at > now() FOR UPDATE`;
     await lockShop(db, ctx.shopId);
@@ -212,6 +210,8 @@ export async function deliverInvitationEmail(
 export function revokeInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   return withShop(ctx, async (db, me) => {
+    // Only the roles that revoke something see invitations at all (RLS): the rest are refused first.
+    assertCan(me.role, { action: "revokeInvitation", role: "mechanic" });
     const inv = await db.invitation.findUnique({
       where: { id },
       select: { role: true, acceptedAt: true, revokedAt: true },
@@ -306,83 +306,37 @@ export function handOverShop(
   });
 }
 
-// The audit trail, newest first, in pages: `before` walks to older records, `after` back to newer
-// ones. A cursor is a record's own id, placed in the shop's order here: the global sequence behind
-// that order never leaves the server, so a cursor says nothing of other shops' activity (#22). One of
-// another shop, or anything else, is no cursor. Names only for people still in the shop.
+// The audit trail, newest first, in numbered pages: the shop's own records only (RLS and the
+// shopId this layer adds), counted and paged here. The global sequence behind their order never
+// leaves the server (#22). A page past the end is the last one; one below 1 is the first.
 export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
 export function listMembershipEvents(
   ctx: ShopContext,
-  {
-    take = 20,
-    before,
-    after,
-  }: { take?: number; before?: string; after?: string } = {},
+  { page = 1, size = 10 }: { page?: number; size?: number } = {},
 ) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readAudit" });
-    const size = Math.min(Math.max(1, take), 100);
-    const place = async (cursor: string | undefined) =>
-      uuid.safeParse(cursor).success
-        ? (
-            await db.membershipEvent.findUnique({
-              where: { id: cursor },
-              select: { seq: true },
-            })
-          )?.seq
-        : undefined;
-    const older = await place(before);
-    const newer = older === undefined ? await place(after) : undefined;
-    const select = {
-      id: true,
-      seq: true,
-      actorId: true,
-      subjectId: true,
-      action: true,
-      fromRole: true,
-      toRole: true,
-      detail: true,
-      createdAt: true,
-    } as const;
-    // One more than the page says whether there is another page that way.
-    const rows =
-      newer !== undefined
-        ? (
-            await db.membershipEvent.findMany({
-              where: { seq: { gt: newer } },
-              orderBy: { seq: "asc" },
-              take: size + 1,
-              select,
-            })
-          ).reverse()
-        : await db.membershipEvent.findMany({
-            where: older !== undefined ? { seq: { lt: older } } : undefined,
-            orderBy: { seq: "desc" },
-            take: size + 1,
-            select,
-          });
-    const more = rows.length > size;
-    const events =
-      newer !== undefined ? (more ? rows.slice(1) : rows) : rows.slice(0, size);
-    const newest = events[0]?.seq;
-    const oldest = events[events.length - 1]?.seq;
-    const any = async (seq: { gt: number } | { lt: number }) =>
-      (await db.membershipEvent.count({ where: { seq } })) > 0;
-    // The extra row answers one direction; the other needs a count, except on the newest page.
-    const hasNewer =
-      newer !== undefined
-        ? more
-        : older !== undefined && newest !== undefined
-          ? await any({ gt: newest })
-          : false;
-    const hasOlder =
-      newer !== undefined
-        ? oldest !== undefined && (await any({ lt: oldest }))
-        : more;
+    const take = Math.min(Math.max(1, Math.trunc(size) || 10), 100);
+    const total = await db.membershipEvent.count();
+    const pages = Math.max(1, Math.ceil(total / take));
+    const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
+    const rows = await db.membershipEvent.findMany({
+      orderBy: { seq: "desc" },
+      skip: (at - 1) * take,
+      take,
+      select: {
+        id: true,
+        actorId: true,
+        subjectId: true,
+        action: true,
+        fromRole: true,
+        toRole: true,
+        detail: true,
+        createdAt: true,
+      },
+    });
     const ids = [
-      ...new Set(
-        events.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean),
-      ),
+      ...new Set(rows.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean)),
     ] as string[];
     const people = await db.profile.findMany({
       where: { id: { in: ids } },
@@ -390,25 +344,20 @@ export function listMembershipEvents(
     });
     const name = (id: string | null) =>
       people.find((p) => p.id === id)?.name ?? null;
+    const first = rows.length ? (at - 1) * take + 1 : 0;
     return {
-      // Without seq: the page gets the records, never their place in every shop's sequence.
-      events: events.map((e) => ({
-        id: e.id,
-        actorId: e.actorId,
-        subjectId: e.subjectId,
-        action: e.action,
-        fromRole: e.fromRole,
-        toRole: e.toRole,
-        detail: e.detail,
-        createdAt: e.createdAt,
+      events: rows.map((e) => ({
+        ...e,
         actorName: name(e.actorId),
         subjectName: name(e.subjectId),
       })),
-      hasOlder,
-      hasNewer,
-      // The cursors for the pages either side: this page's oldest and newest records.
-      older: events.at(-1)?.id ?? null,
-      newer: events[0]?.id ?? null,
+      page: at,
+      size: take,
+      total,
+      pages,
+      // Which records this page shows, counted from the newest: "Mostrando 11–20 de 134".
+      first,
+      last: rows.length ? first + rows.length - 1 : 0,
     };
   });
 }

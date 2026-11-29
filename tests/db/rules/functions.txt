@@ -1,6 +1,8 @@
 app.actor_role() → role: sql, stable, invoker, search_path="", owner <owner>
 app.invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.invitation_emails_sender() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
+app.invitations_dates() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitations_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitations_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

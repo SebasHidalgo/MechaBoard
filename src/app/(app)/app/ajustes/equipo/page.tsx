@@ -31,7 +31,7 @@ export default async function Page() {
   const team = await listTeam(ctx);
   const me = team.me;
   const events = can(me.role, { action: "readAudit" })
-    ? await listMembershipEvents(ctx, { take: 3 })
+    ? await listMembershipEvents(ctx, { size: 3 })
     : null;
   const inviteOptions = ROLES.filter((r) =>
     can(me.role, { action: "invite", role: r }),
@@ -162,7 +162,7 @@ export default async function Page() {
             Historial
           </h2>
           <HistoryList events={events.events} />
-          {events.hasOlder && (
+          {events.total > events.events.length && (
             <Button asChild variant="outline" className="justify-self-start">
               <Link href="/app/ajustes/equipo/historial">
                 Ver todo el historial

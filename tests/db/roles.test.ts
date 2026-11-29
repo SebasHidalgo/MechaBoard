@@ -290,7 +290,9 @@ describe(`the permission matrix (${combos.length} combinations)`, () => {
           }
         });
         if (can(actor, attempt)) expect(outcome).toBeGreaterThan(0);
-        else expect(String(outcome)).toMatch(refused);
+        // Refused by a trigger or a grant, or by RLS: a row the actor may not see changes nothing
+        // (reception and mechanics see no invitation). Allowed attempts above use the same rows.
+        else if (outcome !== 0) expect(String(outcome)).toMatch(refused);
       },
     );
   });

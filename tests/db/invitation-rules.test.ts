@@ -170,6 +170,38 @@ describe("the invitations table holds its own rules", () => {
   });
 });
 
+// An invitation's dates are the database's: when it was made, and its expiry 7 days later.
+describe("an invitation's dates", () => {
+  it("are the database's, whatever a member's write says", async () => {
+    const s = await shop();
+    const link = hashToken(randomUUID());
+    await withShop(
+      s.asOwner,
+      (db) =>
+        db.$executeRaw`INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+        VALUES (${s.id}::uuid, 'mechanic', ${link}, ${s.ownerId}::uuid, '2000-01-01', '2100-01-01')`,
+    );
+    const r = await owner.query(
+      `SELECT created_at > now() - interval '1 minute' AS fresh,
+              expires_at - created_at = interval '7 days' AS week
+       FROM invitations WHERE token_hash = $1`,
+      [link],
+    );
+    expect(r.rows).toEqual([{ fresh: true, week: true }]);
+  });
+
+  it("expire exactly 7 days after the invitation was made, by the database's clock", async () => {
+    const s = await shop();
+    const made = await inviteMember(s.asOwner, "mechanic", address("fechas"));
+    const r = await owner.query(
+      `SELECT expires_at - created_at = interval '7 days' AS week
+       FROM invitations WHERE id = $1`,
+      [made.id],
+    );
+    expect(r.rows[0].week).toBe(true);
+  });
+});
+
 describe("one open invitation per address and shop", () => {
   it("refuses a second open one for the same address", async () => {
     const s = await shop();
@@ -381,6 +413,59 @@ const pendingSince = (
      VALUES ($1, $2, $3, now() - make_interval(mins => $4))`,
     [shopId, invitationId, hashToken(randomUUID()), minutesAgo],
   );
+
+// Each email row records who sent it (the database writes it); only that sender, or the owner
+// connection (support, a future job), records its answer. Another member cannot.
+describe("an email's sender", () => {
+  const mark = (ctx: ShopContext, emailId: string, status: "sent" | "failed") =>
+    withShop(
+      ctx,
+      (db) =>
+        db.$executeRaw`UPDATE invitation_emails SET status = ${status}::invitation_email_status WHERE id = ${emailId}::uuid`,
+    ).then(
+      (n) => n,
+      (e) => sqlState(e),
+    );
+
+  it("is recorded by the database, never named by a member", async () => {
+    const s = await shop();
+    const admin = await member(s.id, "admin");
+    const sent = await inviteMember(admin, "mechanic", address("remite"));
+    const r = await owner.query(
+      "SELECT sent_by FROM invitation_emails WHERE id = $1",
+      [sent.emailId],
+    );
+    expect(r.rows[0].sent_by).toBe(admin.profileId);
+    const named = await withShop(
+      s.asOwner,
+      (db) =>
+        db.$executeRaw`INSERT INTO invitation_emails (shop_id, invitation_id, token_hash, sent_by)
+        VALUES (${s.id}::uuid, ${sent.id}::uuid, ${hashToken(randomUUID())}, ${s.ownerId}::uuid)`,
+    ).then(
+      () => null,
+      (e) => sqlState(e),
+    );
+    expect(named).toBe("42501");
+  });
+
+  it("alone records its answer: another member is refused", async () => {
+    const s = await shop();
+    const admin = await member(s.id, "admin");
+    const sent = await inviteMember(admin, "mechanic", address("ajeno"));
+    expect(await mark(s.asOwner, sent.emailId!, "failed")).toBe("MB003");
+    expect(await mark(admin, sent.emailId!, "sent")).toBe(1);
+  });
+
+  it("the owner connection records an answer too", async () => {
+    const s = await shop();
+    const sent = await inviteMember(s.asOwner, "mechanic", address("sistema"));
+    const r = await owner.query(
+      "UPDATE invitation_emails SET status = 'failed' WHERE id = $1",
+      [sent.emailId],
+    );
+    expect(r.rowCount).toBe(1);
+  });
+});
 
 describe("an email stuck in pending", () => {
   // An email invitation whose only email is still pending since `minutesAgo`.

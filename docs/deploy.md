@@ -183,3 +183,46 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
 - [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.
+
+## 10. CI and its budget
+
+GitHub Actions minutes are counted: the repo is private, GitHub Pro includes 3,000 Linux minutes a month, and the spending limit is $0, so a month that runs out blocks every job until the next cycle. GitHub bills each job rounded up to the whole minute.
+
+What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.ts`):
+
+- **Once per change.** A pull request's pushes run CI once each (`pull_request`); `main` runs it again after a merge (`push`). A newer push to the same pull request cancels the run it replaces; `main`'s runs always finish, since each compares only against its own push. Before, every push to a branch with a PR ran everything twice.
+- **Only what the change can affect.** `checks` (format, env, lint, typecheck, knip, unit) always runs. It also decides, with `tools/ci/changed.mjs`, whether the pull request as a whole (against `main`), or the merge on `main`, touches anything but docs, Markdown and `.claude/`. If not, `db`, `e2e` and `auth-e2e` are skipped, and a skipped job reports as passed. A move from code into docs counts as code, and without an answer everything runs.
+- **The full e2e set on pull requests** (WebKit, the overlap matrix, the visual baselines); `main`'s run after a merge uses the fast set.
+- **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers (by Playwright's exact version), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
+
+What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: R3-C's own pull requests, #14 and #15 (`checks` 2, `db` 2, `e2e` 13 and 9, `auth-e2e` 9 and 9; the first `e2e` filled the caches under their new keys).
+
+| Change                                 | Before                                      | After                     |
+| -------------------------------------- | ------------------------------------------- | ------------------------- |
+| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | 22 to 26                  |
+| A pull request that changes only docs  | ≈ 45 a push                                 | 2 a push (`checks` alone) |
+| A merge to `main`                      | ≈ 20                                        | ≈ 20 (the fast e2e set)   |
+
+A docs-only push to a pull request that also changes code still runs everything: the checks answer for the whole pull request's head, and a skip would report as passed a head that was never tested. So 3,000 minutes hold about 125 code pushes, or about 110 with a merge every 6 pushes (6 × 24 + 20 = 164 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
+
+When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
+
+1. **Settings → Billing and licensing → Usage**: see what is left this cycle and when it renews.
+2. If the payment method failed, fix it there. If the minutes ran out, either wait for the cycle to renew, or raise the Actions spending limit (**Budgets and alerts**) for the rest of the cycle.
+3. Rerun the refused runs: `gh run rerun <run-id>` (from `gh run list`), or the **Re-run all jobs** button.
+
+Until CI can run, run the full suite locally (README, "Daily commands") before merging. With `main` protected (below), its required checks fail too, so a merge that cannot wait for the cycle needs the ruleset off for a moment: **Settings → Rules → Rulesets → `main`** → **Enforcement status:** Disabled, merge, then back to Active straight away.
+
+### Protecting `main`
+
+GitHub Pro allows it on a private repo. After this section's PR is merged, Guillermo applies it once:
+
+1. GitHub → the repo → **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
+2. **Ruleset name:** `main`. **Enforcement status:** Active. **Bypass list:** empty.
+3. **Target branches → Add target → Include default branch** (`main`).
+4. Tick **Restrict deletions** and **Block force pushes**.
+5. Tick **Require a pull request before merging**. **Required approvals:** 0: Guillermo merges his own PRs.
+6. Tick **Require status checks to pass**, leave **Require branches to be up to date before merging** off, and add the checks by name, from GitHub Actions. Required checks: `checks`, `db`, `e2e`, `auth-e2e`.
+7. **Create.**
+
+Each required check always reports: `checks` runs on every change, and the other three report as passed when a docs-only change skips them. "Up to date before merging" stays off because it would rerun CI on every open pull request after each merge, for minutes and nothing more: CI runs again on `main` after the merge. Vercel's and CodeRabbit's checks are not required: they run outside these minutes and can be skipped or rate-limited without anything being wrong.

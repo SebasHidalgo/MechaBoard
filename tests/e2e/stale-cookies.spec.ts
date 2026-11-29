@@ -29,3 +29,20 @@ test("another Supabase project's session cookies go on the first sign-in page", 
   );
   expect(names).toContain("another-app");
 });
+
+// The landing page, where the pilot form posts, cleans up too.
+test("another Supabase project's session cookies go on the landing page too", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const url = baseURL!;
+  await context.addCookies([
+    { name: "sb-abcdefghijklmnopqrst-auth-token.0", value: "x", url },
+    { name: "another-app", value: "1", url },
+  ]);
+  await page.goto("/");
+  const names = (await context.cookies()).map((c) => c.name);
+  expect(names).not.toContain("sb-abcdefghijklmnopqrst-auth-token.0");
+  expect(names).toContain("another-app");
+});

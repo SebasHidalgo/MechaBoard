@@ -8,6 +8,7 @@ import { logStep, logUnexpected } from "@/server/log";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { shopCookie } from "@/server/auth/session";
 import {
+  BusyError,
   InvitationError,
   acceptInvitation,
 } from "@/server/modules/invitations/accept";
@@ -34,7 +35,9 @@ export const acceptAction = sessionAction(
           ? e.reason
           : e instanceof ShopLimitError
             ? "limit"
-            : "error";
+            : e instanceof BusyError
+              ? "busy"
+              : "error";
       // The page says why; the logs say whether it was expected, and an unexpected failure's
       // code reaches the page, as with every other one.
       if (why !== "error") {

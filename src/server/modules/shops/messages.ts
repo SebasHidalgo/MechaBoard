@@ -16,6 +16,10 @@ import {
   NotFoundError,
 } from "./members";
 
+// A lock or a statement past a transaction's timeout: nothing was saved, and a retry works.
+export const BUSY =
+  "El taller está ocupado con otro cambio en este momento. Intente de nuevo en unos segundos.";
+
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 
@@ -34,8 +38,7 @@ export function describeError(e: unknown): string | undefined {
   if (e instanceof RoleChangedError)
     return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
   if (e instanceof InvitationError) return describeInvitation(e.reason).message;
-  if (e instanceof BusyError)
-    return "El taller está ocupado con otro cambio en este momento. Intente de nuevo en unos segundos.";
+  if (e instanceof BusyError) return BUSY;
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":

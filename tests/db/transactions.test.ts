@@ -24,6 +24,9 @@ process.env.DATABASE_URL = url.toString();
 const { BusyError, ShopLimitError, withShop } = await import("@/server/db");
 const { changeRole } = await import("@/server/modules/shops/members");
 const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { acceptInvitation } =
+  await import("@/server/modules/invitations/accept");
+const { inviteMember } = await import("@/server/modules/shops/members");
 const { ensureProfile } = await import("@/server/modules/people/profile");
 
 const owner = new pg.Pool({
@@ -144,6 +147,54 @@ describe("identityTransaction", () => {
       "DELETE FROM shops WHERE id IN (SELECT shop_id FROM memberships WHERE profile_id = $1)",
       [person],
     );
+    await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
+  });
+
+  // A row another connection holds: the same timeouts as withShop, the same error.
+  const held = async (
+    sql: string,
+    params: unknown[],
+    run: () => Promise<unknown>,
+  ) => {
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query(sql, params);
+    const t0 = Date.now();
+    try {
+      await expect(run()).rejects.toBeInstanceOf(BusyError);
+      expect(Date.now() - t0).toBeLessThan(3_500);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+  };
+
+  it("a new shop waits on a held profile row no longer than the lock timeout", async () => {
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ perfil tomado");
+    await held(
+      "SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE",
+      [person],
+      () =>
+        createShopWithOwner(person, {
+          name: "Taller Ñ Esperando",
+          canton: "103",
+          phone: "2222-8888",
+        }),
+    );
+    await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
+  });
+
+  it("an acceptance waits on a held invitation no longer than the lock timeout", async () => {
+    const invited = await inviteMember(ctxA, "mechanic");
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ invitado esperando");
+    await held(
+      "SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE",
+      [invited.id],
+      () => acceptInvitation(person, invited.token),
+    );
+    await owner.query("DELETE FROM invitations WHERE id = $1", [invited.id]);
     await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
   });
 });

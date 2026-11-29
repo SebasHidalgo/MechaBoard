@@ -100,8 +100,10 @@ model Invitation {
   email        String?
   tokenHash    String            @unique @map("token_hash")
   invitedBy    String            @map("invited_by") @db.Uuid
+  // Both the database's (invitations_dates replaces whatever a member's write says); Prisma still
+  // writes createdAt's now() itself, the expiry is the column's default.
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt    DateTime          @map("expires_at") @db.Timestamptz(6)
+  expiresAt    DateTime          @default(dbgenerated("(CURRENT_TIMESTAMP + '7 days'::interval)")) @map("expires_at") @db.Timestamptz(6)
   acceptedAt   DateTime?         @map("accepted_at") @db.Timestamptz(6)
   acceptedBy   String?           @map("accepted_by") @db.Uuid
   revokedAt    DateTime?         @map("revoked_at") @db.Timestamptz(6)
@@ -139,6 +141,8 @@ model InvitationEmail {
   // The hash of the link this email carries. The invitation takes it once the email is sent.
   tokenHash    String?               @unique @map("token_hash")
   status       InvitationEmailStatus @default(pending)
+  // Who sent it, written by the database (invitation_emails_sender): only they record its answer.
+  sentBy       String?               @map("sent_by") @db.Uuid
   shop         Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
   invitation   Invitation            @relation(fields: [shopId, invitationId], references: [shopId, id], onDelete: Cascade)
 
