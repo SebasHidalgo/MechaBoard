@@ -195,15 +195,15 @@ What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.t
 - **The full e2e set on pull requests** (WebKit, the overlap matrix, the visual baselines); `main`'s run after a merge uses the fast set.
 - **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers (by Playwright's exact version), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
 
-What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: the first pull request that ran it (R3-C's).
+What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: R3-C's own pull requests, #14 and #15 (`checks` 2, `db` 2, `e2e` 13 and 9, `auth-e2e` 9 and 9; the first `e2e` filled the caches under their new keys).
 
-| Change                                 | Before                                      | After |
-| -------------------------------------- | ------------------------------------------- | ----- |
-| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | ≈ 25  |
-| A push that changes only docs          | ≈ 45                                        | ≈ 2   |
-| A merge to `main`                      | ≈ 20                                        | ≈ 20  |
+| Change                                 | Before                                      | After                   |
+| -------------------------------------- | ------------------------------------------- | ----------------------- |
+| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | 22 to 26                |
+| A push that changes only docs          | ≈ 45                                        | 2 (`checks` alone)      |
+| A merge to `main`                      | ≈ 20                                        | ≈ 20 (the fast e2e set) |
 
-So 3,000 minutes hold about 120 code pushes, or about 105 with a merge every 6 pushes (6 × 25 + 20 = 170 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
+So 3,000 minutes hold about 125 code pushes, or about 110 with a merge every 6 pushes (6 × 24 + 20 = 164 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
 
 When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
 
