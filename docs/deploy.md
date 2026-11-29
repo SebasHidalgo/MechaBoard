@@ -191,19 +191,19 @@ GitHub Actions minutes are counted: the repo is private, GitHub Pro includes 3,0
 What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.ts`):
 
 - **Once per change.** A pull request's pushes run CI once each (`pull_request`); `main` runs it again after a merge (`push`). A newer push to the same pull request cancels the run it replaces; `main`'s runs always finish, since each compares only against its own push. Before, every push to a branch with a PR ran everything twice.
-- **Only what the change can affect.** `checks` (format, env, lint, typecheck, knip, unit) always runs. It also decides, with `tools/ci/changed.mjs`, whether the change touches anything but docs, Markdown and `.claude/`. If not, `db`, `e2e` and `auth-e2e` are skipped, and a skipped job reports as passed. A move from code into docs counts as code, and without an answer everything runs.
+- **Only what the change can affect.** `checks` (format, env, lint, typecheck, knip, unit) always runs. It also decides, with `tools/ci/changed.mjs`, whether the pull request as a whole (against `main`), or the merge on `main`, touches anything but docs, Markdown and `.claude/`. If not, `db`, `e2e` and `auth-e2e` are skipped, and a skipped job reports as passed. A move from code into docs counts as code, and without an answer everything runs.
 - **The full e2e set on pull requests** (WebKit, the overlap matrix, the visual baselines); `main`'s run after a merge uses the fast set.
 - **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers (by Playwright's exact version), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
 
 What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: R3-C's own pull requests, #14 and #15 (`checks` 2, `db` 2, `e2e` 13 and 9, `auth-e2e` 9 and 9; the first `e2e` filled the caches under their new keys).
 
-| Change                                 | Before                                      | After                   |
-| -------------------------------------- | ------------------------------------------- | ----------------------- |
-| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | 22 to 26                |
-| A push that changes only docs          | ≈ 45                                        | 2 (`checks` alone)      |
-| A merge to `main`                      | ≈ 20                                        | ≈ 20 (the fast e2e set) |
+| Change                                 | Before                                      | After                     |
+| -------------------------------------- | ------------------------------------------- | ------------------------- |
+| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | 22 to 26                  |
+| A pull request that changes only docs  | ≈ 45 a push                                 | 2 a push (`checks` alone) |
+| A merge to `main`                      | ≈ 20                                        | ≈ 20 (the fast e2e set)   |
 
-So 3,000 minutes hold about 125 code pushes, or about 110 with a merge every 6 pushes (6 × 24 + 20 = 164 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
+A docs-only push to a pull request that also changes code still runs everything: the checks answer for the whole pull request's head, and a skip would report as passed a head that was never tested. So 3,000 minutes hold about 125 code pushes, or about 110 with a merge every 6 pushes (6 × 24 + 20 = 164 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
 
 When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
 
