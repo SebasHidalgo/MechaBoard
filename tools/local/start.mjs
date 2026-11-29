@@ -26,14 +26,17 @@ const local = {
   ENABLE_DEV_ROUTES: "1",
 };
 if (existsSync(".env.local")) {
-  const { text, added, remote, hosted } = fillLocal(
+  const { text, added, moved, remote, hosted } = fillLocal(
     readFileSync(".env.local", "utf8"),
     local,
   );
-  if (added.length) {
-    writeFileSync(".env.local", text);
+  if (added.length || moved.length) writeFileSync(".env.local", text);
+  if (added.length)
     console.log(`Added the local stack's ${added.join(", ")} to .env.local.`);
-  }
+  if (moved.length)
+    console.log(
+      "DATABASE_URL in .env.local now logs the app in as the runtime role, mechaboard_runtime (docs/environment.md).",
+    );
   if (remote.length)
     console.log(
       `.env.local still sets ${remote.join(", ")} for another project: delete those lines and run pnpm local:start again. The hosted project's values belong in .env.hosted (docs/environment.md).`,

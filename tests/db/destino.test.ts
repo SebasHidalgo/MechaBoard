@@ -16,7 +16,7 @@ const taller = await import("@/app/auth/taller/route");
 const { ensureProfile } = await import("@/server/modules/people/profile");
 const { createShopWithOwner } = await import("@/server/modules/shops/create");
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {

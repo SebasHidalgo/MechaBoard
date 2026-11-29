@@ -4,7 +4,7 @@ import { signUp } from "../support/auth";
 
 // The invite form keeps the role chosen: React empties a form after its action, and a select that
 // fell back to its first option would send the next invitation as Dueño.
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 const roleOf = async (email: string) =>

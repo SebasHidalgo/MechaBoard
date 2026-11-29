@@ -13,7 +13,7 @@ const [ownerA, mechanicA, ownerB] = seed.profiles.map((p) => p.id);
 const outsider = seed.profiles[4].id;
 const ctxA = { profileId: ownerA, shopId: A, role: "owner" } as const;
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 afterAll(() => owner.end());
 
 // The SQLSTATE of a refusal: on the app's error it mapped to, or on the database's own (unmapped).

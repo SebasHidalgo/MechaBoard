@@ -192,7 +192,7 @@ export async function findProblems(db) {
     if (!t.policy) problems.push(`${t.name}: no policy for app_user.`);
     if (!t.bypass)
       problems.push(
-        `${t.name}: its owner ${t.owner} does not bypass RLS; with RLS forced, the app's owner connection would read none of its rows.`,
+        `${t.name}: its owner ${t.owner} does not bypass RLS; with RLS forced, the owner's connection (deploys, the tests' setup) would read none of its rows.`,
       );
   }
 

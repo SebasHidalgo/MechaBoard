@@ -16,7 +16,7 @@ import { signIn, signUp } from "../support/auth";
 // change, the shop's details change, people leave.
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 // Screenshots at 390 px for the report, when AUTH_SHOTS names a folder; `wide` adds 1440 px.

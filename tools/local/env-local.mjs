@@ -1,4 +1,6 @@
-// The local stack's addresses an existing .env.local lacks, added without changing a line; Auth's URL and key go together.
+// The local stack's addresses an existing .env.local lacks, added without changing a line someone wrote;
+// Auth's URL and key go together. One line is moved: a DATABASE_URL that still logs the app in as the
+// stack's owner, from before the runtime role, now logs it in as that role.
 import { parseEnv as parseDotenv } from "node:util";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 
@@ -20,6 +22,17 @@ const HOSTED_ONLY = [
  * @param {Record<string, string>} stack the local stack's addresses
  */
 export function fillLocal(text, stack) {
+  const moved = [];
+  if (
+    stack.DATABASE_URL !== stack.DIRECT_URL &&
+    parseDotenv(text).DATABASE_URL === stack.DIRECT_URL
+  ) {
+    text = text.replace(
+      /^DATABASE_URL=.*$/m,
+      `DATABASE_URL=${stack.DATABASE_URL}`,
+    );
+    moved.push("DATABASE_URL");
+  }
   const current = parseDotenv(text);
   const added = [];
   const remote = [];
@@ -36,12 +49,13 @@ export function fillLocal(text, stack) {
           remote.push(k);
   }
   const hosted = HOSTED_ONLY.filter((k) => current[k]);
-  if (!added.length) return { text, added, remote, hosted };
+  if (!added.length) return { text, added, moved, remote, hosted };
   const lines = added.map((k) => `${k}=${stack[k]}`).join("\n");
   const sep = text === "" || text.endsWith("\n") ? "" : "\n";
   return {
     text: `${text}${sep}# The local stack (pnpm local:start)\n${lines}\n`,
     added,
+    moved,
     remote,
     hosted,
   };

@@ -22,7 +22,7 @@ const testEnv = {
   PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
   // These pages read no database and no session: the local stack's addresses (CI's too), so the
   // server never takes a hosted one from .env.local.
-  DATABASE_URL: "postgresql://placeholder@127.0.0.1:1/placeholder",
+  DATABASE_URL: "postgresql://mechaboard_runtime@127.0.0.1:1/placeholder",
   DIRECT_URL: "postgresql://placeholder@127.0.0.1:1/placeholder",
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e-placeholder",

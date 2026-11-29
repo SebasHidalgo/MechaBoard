@@ -16,14 +16,14 @@ The site is not public. Every Vercel URL, production included, sits behind Verce
 
 1. supabase.com/dashboard → **New project**.
    - **Organization:** yours. **Name:** `mechaboard`.
-   - **Database password:** **Generate a password**; keep it in a password manager. It goes into `DATABASE_URL` and `DIRECT_URL`.
+   - **Database password:** **Generate a password**; keep it in a password manager. It is the owner's (`postgres`) and goes into `DIRECT_URL` only (§5); the app logs in as its own role, with a password of its own (§5, "The app's connection").
    - **Region:** **West US (Oregon)**, AWS `us-west-2` (the Vercel functions run next to it, §7).
    - Security options: the defaults. `pnpm db:deploy` revokes every Data API grant either way (§5).
 2. Postgres 17 is required (the local stack and the tests use 17). Check in **SQL Editor**: `SHOW server_version;`. If it starts with another major version, deploy nothing until it does: Supabase chooses it when the project is created.
 3. **Connect** (top bar) → **Connection String** → type **URI**:
-   - **Transaction pooler** (port 6543) → `DATABASE_URL`. The app runs through it; `withShop` keeps everything transaction-local, so the pooler is safe.
+   - **Transaction pooler** (port 6543): the app runs through it, as `mechaboard_runtime`; every context keeps everything transaction-local, so the pooler is safe. Its `DATABASE_URL` comes whole from §5 ("The app's connection"), never from this string, which logs in as the owner.
    - **Session pooler** (port 5432) → `DIRECT_URL` in `.env.hosted` (§5), never `.env.local`. Migrations and the RLS check only. The direct connection (`db.<project-ref>.supabase.co`) is IPv6-only; use the session pooler.
-   - Replace `[YOUR-PASSWORD]` in both with the database password, percent-encoded if it has reserved characters (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`, `?` → `%3F`, `%` → `%25`); otherwise the URL breaks.
+   - Replace `[YOUR-PASSWORD]` with the database password, percent-encoded if it has reserved characters (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`, `?` → `%3F`, `%` → `%25`); otherwise the URL breaks.
 4. **Project Settings → Data API → Project URL** → `NEXT_PUBLIC_SUPABASE_URL` (`https://<project-ref>.supabase.co`).
 5. **Project Settings → API Keys → Publishable key** → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`). Never use the secret key: the app does not need it.
 
@@ -112,6 +112,27 @@ Deploy forward only: once a deploy applied this branch's migrations, never run a
 
 `pnpm db:migrate` is the same with `prisma migrate dev`, for creating a migration. Never run `prisma migrate` on its own, and never `prisma db push`. A future table that needs the Data API or Realtime gets explicit `GRANT`s to `anon`/`authenticated` plus RLS policies, in its migration, on purpose.
 
+### The app's connection
+
+The app never logs in as the owner. Its `DATABASE_URL` logs in as `mechaboard_runtime`, which the bootstrap creates: it holds nothing itself and only switches to its contexts' roles (`docs/tenancy.md`, "Contexts"), so even a bug in a query cannot read past RLS. Its password is set by one command, after the deploy:
+
+```sh
+pnpm db:deploy:hosted --runtime-password
+```
+
+After the same typed ref, it generates a random password, gives it to `mechaboard_runtime` as a SCRAM verifier (made on your machine: the password itself reaches neither the database, nor its logs, nor any command line), and prints the app's `DATABASE_URL` once, in your terminal: the transaction pooler (port 6543), user `mechaboard_runtime.<project-ref>`, the new password. Paste it straight into Vercel (§7, marked **Sensitive**) and nowhere else; it is not shown again. It then logs in through the pooler, as the app will, and says `Checked: the transaction pooler took it`. Supavisor may keep a role's old credentials for a moment: if it says `did not accept it yet`, the password is set and the address it printed is the right one; try the deployment a few minutes later. Running it again makes another password, and Vercel must take the new one.
+
+### Moving production to the runtime role (R4)
+
+Once, for the change that moved the app off the owner's connection. Production and the previews share the database, so each step keeps production working; check it before the next one.
+
+1. **The roles, before merging.** From `r4-runtime-role`, in PowerShell: `pnpm db:deploy:hosted`. It ends with `db:check-rls: app_user is safe…, and so are app_self, app_pilot and app_onboarding; mechaboard_runtime holds nothing…`. Production keeps working: it still logs in as the owner, which may still switch to the contexts' roles, and nothing it uses was taken away. Check: production's sign-in, the shop's page, the team page. If the deploy stops, it applied nothing (the migrations' check comes first; the bootstrap is one transaction): read its line, and tell Claude.
+2. **The password.** `pnpm db:deploy:hosted --runtime-password` (above). Copy the `DATABASE_URL` it prints for the next two steps; keep the current (owner's) production value in your password manager for step 4's way back.
+3. **This branch's previews only.** Vercel → **Settings → Environment Variables** → **Add**: `DATABASE_URL`, environment **Preview**, branch `r4-runtime-role`, the value from step 2, **Sensitive**. Then **Deployments** → the branch's latest → **Redeploy**. Check on that preview: a code sign-in, choosing a shop, the team page and its history, creating a shop with a test account, accepting an invitation in another browser, the pilot form; and **Logs** shows no `action.failed`. Way back: delete that branch's value and redeploy; it uses the shared Preview value again.
+4. **Production.** Edit Production's `DATABASE_URL` to the value from step 2 (the running deployment keeps the old one until the next), then merge the PR: production's new deployment logs in as `mechaboard_runtime`. Check, once it is **Ready**: the same as step 3, on `https://www.mechaboard.com`. Then set the shared Preview `DATABASE_URL` to the same value and delete step 3's branch value. Way back: set Production's `DATABASE_URL` back to the owner's value you kept and redeploy; the merged code also runs on the owner's connection until step 5.
+5. **The follow-up.** Only once step 4 shows Ready and checked: from `r4-runtime-role-followup`, `pnpm db:deploy:hosted` (it takes away what only the owner's connection needed), then merge it. Its code checks at start, on Vercel, that its connection cannot bypass RLS and is not the owner, and refuses the database otherwise (`db.unsafe_connection` in the logs). Check: production after the merge, and no such line in the logs. Way back: if that line shows, `DATABASE_URL` still names the owner: set it to the runtime value and redeploy.
+6. **The owner's password, retired from Vercel.** It was on Vercel until step 4. Supabase → **Project Settings → Database → Reset database password**, then update `DIRECT_URL` in `.env.hosted` with the new one. The app is not affected: it logs in with its own password.
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -139,7 +160,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | -------------------------------------- | ------------------------------------------------------- |
    | `NEXT_PUBLIC_SUPABASE_URL`             | §1.4                                                    |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | §1.5                                                    |
-   | `DATABASE_URL`                         | §1.3, transaction pooler (mark **Sensitive**)           |
+   | `DATABASE_URL`                         | §5, "The app's connection" (mark **Sensitive**)         |
    | `RESEND_API_KEY`                       | §2, `mechaboard-app` (mark **Sensitive**)               |
    | `LEAD_NOTIFY_EMAIL`                    | §2.3                                                    |
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
@@ -178,6 +199,7 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] Scoped Supabase token (Auth Config and Project Settings, read-write) in `.env.hosted` only.
 - [ ] `.env.local` holds the local stack's addresses only; the hosted ones are in `.env.hosted`.
 - [ ] `pnpm db:deploy:hosted` ends with "db:check-rls: app_user is safe…"; no seed on production.
+- [ ] `pnpm db:deploy:hosted --runtime-password` said `Checked: the transaction pooler took it`; Vercel's `DATABASE_URL` is the one it printed (user `mechaboard_runtime.<project-ref>`), never the owner's.
 - [ ] `pnpm auth:sync --apply` ends with "Applied: …".
 - [ ] Vercel: six variables on Preview and Production, `APP_URL` on Production, none of the forbidden ones; region `pdx1`; Vercel Authentication on All Deployments.
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.

@@ -1,9 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { isCantonCode } from "@/lib/costa-rica";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
-import { ShopLimitError } from "@/server/db";
-import { identityTransaction } from "@/server/db/identity";
+import { createShopAs } from "@/server/db/identity";
 import { phoneSchema } from "@/server/modules/people/profile";
 
 export { membershipsOf } from "@/server/db/identity";
@@ -17,20 +15,11 @@ export const newShopSchema = z.object({
   phone: phoneSchema,
 });
 
-// The shop and its owner membership in one transaction: a shop never exists without its owner.
-// The profile row is locked first, so two creations at once cannot both pass the limit.
+// The shop and its owner membership in one statement (app.create_shop): a shop never exists without
+// its owner. The owned-shop limit is the database's, under the person's profile lock (ShopLimitError).
 export async function createShopWithOwner(
   profileId: string,
   input: z.input<typeof newShopSchema>,
 ) {
-  const shop = newShopSchema.parse(input);
-  return identityTransaction(async (tx) => {
-    await tx.actAs(profileId);
-    await tx.lockProfile(profileId);
-    if ((await tx.ownedShopCount(profileId)) >= MAX_OWNED_SHOPS)
-      throw new ShopLimitError();
-    const created = await tx.insertShop(shop);
-    await tx.insertMembership(created.id, profileId, "owner");
-    return created;
-  });
+  return createShopAs(profileId, newShopSchema.parse(input));
 }

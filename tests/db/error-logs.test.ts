@@ -6,7 +6,7 @@ import { logUnexpected } from "@/server/log";
 // A database error in the logs: its SQLSTATE, constraint and table, never its message or detail.
 // Postgres puts the failing row in the detail, names included, and no scrubber knows a name.
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL }),
 });
 afterAll(() => prisma.$disconnect());
 afterEach(() => vi.restoreAllMocks());

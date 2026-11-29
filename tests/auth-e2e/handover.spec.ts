@@ -4,7 +4,7 @@ import { signUp } from "../support/auth";
 
 // "Traspasar el taller" follows the members list: when the person it had chosen is gone from a
 // fresh list, it moves to someone still there instead of offering an empty name.
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 test("the handover follows the members list when it changes", async ({

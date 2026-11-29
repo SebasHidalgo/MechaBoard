@@ -8,7 +8,7 @@ import { saveWithinQuota } from "@/server/modules/pilot/deps";
 describe("pilot quota on Postgres", () => {
   // A fake hash no real IP can produce; its rows are deleted afterwards.
   const ipHash = `test-${randomUUID()}`;
-  const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
   const saved = async () =>
     (
       await db.query(

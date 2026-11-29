@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fillLocal } from "../../tools/local/env-local.mjs";
 
-// pnpm local:start on an existing .env.local adds the local stack's addresses it lacks, and never
-// changes a line someone wrote; a remote address left in it is named, for the person to delete.
+// pnpm local:start on an existing .env.local adds the local stack's addresses it lacks, and changes no
+// line someone wrote but one: a DATABASE_URL that still logs the app in as the local stack's owner
+// now logs it in as the runtime role. A remote address left in it is named, for the person to delete.
 const stack = {
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local",
-  DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:41322/postgres",
+  DATABASE_URL:
+    "postgresql://mechaboard_runtime:mechaboard-runtime-local@127.0.0.1:41322/postgres",
   DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:41322/postgres",
 };
 
@@ -26,9 +28,28 @@ describe("fillLocal", () => {
     expect(fillLocal(text, stack)).toEqual({
       text,
       added: [],
+      moved: [],
       remote: [],
       hosted: [],
     });
+  });
+
+  it("moves a DATABASE_URL that logs the app in as the local stack's owner to the runtime role", () => {
+    const auth = `NEXT_PUBLIC_SUPABASE_URL=${stack.NEXT_PUBLIC_SUPABASE_URL}
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+`;
+    const r = fillLocal(
+      `${auth}DATABASE_URL=${stack.DIRECT_URL}
+DIRECT_URL=${stack.DIRECT_URL}
+`,
+      stack,
+    );
+    expect(r).toMatchObject({ moved: ["DATABASE_URL"], added: [] });
+    expect(r.text).toBe(
+      `${auth}DATABASE_URL=${stack.DATABASE_URL}
+DIRECT_URL=${stack.DIRECT_URL}
+`,
+    );
   });
 
   it("names the hosted project's secrets left in it, which belong in .env.hosted", () => {

@@ -64,7 +64,7 @@ const { createShopWithOwner } = await import("@/server/modules/shops/create");
 const { inviteMember } = await import("@/server/modules/shops/members");
 const { STALE_PAGE } = await import("@/server/actions/build");
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {

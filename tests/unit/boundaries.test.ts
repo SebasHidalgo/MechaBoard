@@ -17,7 +17,7 @@ async function problems(filePath: string, code: string) {
 
 // Loading ESLint and its plugins takes seconds.
 describe("code boundaries", { timeout: 60_000 }, () => {
-  it("only tenant.ts and identity.ts reach the owner client", async () => {
+  it("only tenant.ts, identity.ts and pilot.ts reach the database client", async () => {
     const use =
       'import { baseClient } from "@/server/db/client";\nvoid baseClient;\n';
     expect(await problems("src/server/modules/shops/x.ts", use)).toHaveLength(
@@ -26,10 +26,11 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     expect(await problems("src/app/x/page.tsx", use)).toHaveLength(1);
     expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
     expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
+    expect(await problems("src/server/db/pilot.ts", use)).toEqual([]);
   });
 
-  it("withShop and withAdvisoryLock are for src/server/modules only", async () => {
-    for (const name of ["withShop", "withAdvisoryLock"]) {
+  it("withShop and savePilotRequest are for src/server/modules only", async () => {
+    for (const name of ["withShop", "savePilotRequest"]) {
       const use = `import { ${name} } from "@/server/db";\nvoid ${name};\n`;
       expect(await problems("src/server/auth/x.ts", use)).toHaveLength(1);
       expect(await problems("src/server/actions/x.ts", use)).toHaveLength(1);

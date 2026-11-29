@@ -5,7 +5,7 @@ BEGIN;
 -- 1. RLS on every table in public, including Prisma's _prisma_migrations.
 -- Without policies, Supabase's anon and authenticated roles can read or write nothing through the public API.
 -- A shop's table (one with shop_id) is also forced: RLS holds for its owner too, unless the owner
--- bypasses it (Supabase's postgres does; the app's owner connection keeps working).
+-- bypasses it (Supabase's postgres does: the deploy tools and the tests' setup keep working).
 DO $$
 DECLARE
   t record;
@@ -223,7 +223,7 @@ END
 $$;
 
 -- Runs as the caller: under app_user it sees the shop through RLS, and current_user tells it a
--- member is acting (the owner connection, used by onboarding and acceptance, gets only the invariants).
+-- member is acting (app_onboarding, creating a shop or accepting, and the owner get only the invariants).
 CREATE OR REPLACE FUNCTION app.memberships_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -292,7 +292,7 @@ END
 $$;
 
 -- Invitations: a member may create one for a role they manage, in their own name, and revoke one
--- for a role they manage; nothing else changes. Accepting (the owner connection) happens once,
+-- for a role they manage; nothing else changes. Accepting (app.accept_invitation) happens once,
 -- while the invitation is open.
 CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -632,6 +632,17 @@ GRANT SELECT (shop_id, profile_id, role), INSERT (shop_id, profile_id, role, upd
 GRANT SELECT (id, shop_id, role, email, token_hash, expires_at, accepted_at, revoked_at),
   UPDATE (accepted_at, accepted_by) ON public.invitations TO app_onboarding;
 GRANT SELECT (token_hash, status) ON public.invitation_emails TO app_onboarding;
+-- The caller's profile row, to lock it (FOR UPDATE needs an UPDATE grant): never to change it.
+GRANT SELECT (id), UPDATE (updated_at) ON public.profiles TO app_onboarding;
+DROP POLICY IF EXISTS profiles_onboarding_own ON public.profiles;
+CREATE POLICY profiles_onboarding_own ON public.profiles
+  FOR SELECT TO app_onboarding
+  USING (id = (SELECT app.profile_id()));
+DROP POLICY IF EXISTS profiles_onboarding_lock ON public.profiles;
+CREATE POLICY profiles_onboarding_lock ON public.profiles
+  FOR UPDATE TO app_onboarding
+  USING (id = (SELECT app.profile_id()))
+  WITH CHECK (false);
 DROP POLICY IF EXISTS shops_onboarding_read ON public.shops;
 CREATE POLICY shops_onboarding_read ON public.shops
   FOR SELECT TO app_onboarding
@@ -668,7 +679,9 @@ CREATE POLICY invitation_emails_onboarding_read ON public.invitation_emails
   FOR SELECT TO app_onboarding
   USING (true);
 
--- A new shop, with the caller as its owner; the owned-shop limit is memberships_owner_limit's.
+-- A new shop, with the caller as its owner; the owned-shop limit is memberships_owner_limit's. The
+-- caller's profile row is locked first: the membership's foreign key shares it and the limit's trigger
+-- then locks it, so two of the person's joins at once would otherwise deadlock.
 CREATE OR REPLACE FUNCTION app.create_shop(shop_name text, shop_canton text, shop_phone text)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
@@ -687,6 +700,7 @@ BEGIN
      OR shop_phone IS NULL OR shop_phone !~ '^[2-8][0-9]{3}-[0-9]{4}$' THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
   END IF;
+  PERFORM 1 FROM public.profiles p WHERE p.id = me FOR UPDATE;
   INSERT INTO public.shops (name, canton, phone, updated_at)
   VALUES (shop_name, shop_canton, shop_phone, now())
   RETURNING id INTO made;
@@ -736,7 +750,8 @@ END
 $$;
 
 -- The caller joins the link's shop with its role, once: the invitation's row is locked first (a link
--- used twice at once is used once), then the shop's, the order every invitation path follows. An email
+-- used twice at once is used once), then the shop's, the order every invitation path follows, then
+-- the caller's profile (as in create_shop: no deadlock between two of their joins). An email
 -- invitation only for an account signed in with its address. The trigger holds the owned-shop limit
 -- and writes the trail. Its problems as invitation_offer's, plus wrong_account and already_member.
 CREATE OR REPLACE FUNCTION app.accept_invitation(link_hash text, account_email text)
@@ -776,6 +791,7 @@ BEGIN
     problem := 'already_member';
   ELSE
     PERFORM 1 FROM public.shops s WHERE s.id = i.shop_id FOR UPDATE;
+    PERFORM 1 FROM public.profiles p WHERE p.id = me FOR UPDATE;
     UPDATE public.invitations SET accepted_at = now(), accepted_by = me WHERE id = i.id;
     INSERT INTO public.memberships (shop_id, profile_id, role, updated_at)
     VALUES (i.shop_id, me, i.role, now());

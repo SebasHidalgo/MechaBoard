@@ -20,9 +20,9 @@ import { ForbiddenError, type Role } from "@/shared/permissions";
 // Every refusal the triggers raise has its own SQLSTATE (class MB, docs/tenancy.md), and
 // mapDbError turns it into the app's error from what Prisma 7 with the pg adapter hands back.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL }),
 });
 const shops: string[] = [];
 const profiles: string[] = [];

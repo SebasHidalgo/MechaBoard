@@ -38,6 +38,7 @@ column public.pilot_requests.privacy_version: app_pilot INSERT
 column public.pilot_requests.shop: app_pilot INSERT
 column public.pilot_requests.whatsapp: app_pilot INSERT
 column public.profiles.email: app_self INSERT, SELECT, UPDATE
+column public.profiles.id: app_onboarding SELECT
 column public.profiles.id: app_self INSERT, SELECT
 column public.profiles.id: app_user SELECT
 column public.profiles.name: app_self INSERT, SELECT, UPDATE
@@ -45,6 +46,7 @@ column public.profiles.name: app_user SELECT
 column public.profiles.phone: app_self SELECT, UPDATE
 column public.profiles.role_form: app_self INSERT, SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
+column public.profiles.updated_at: app_onboarding UPDATE
 column public.profiles.updated_at: app_self UPDATE
 column public.shops.canton: app_onboarding INSERT
 column public.shops.canton: app_user UPDATE

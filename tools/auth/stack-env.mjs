@@ -1,4 +1,5 @@
 // Endpoints of the local Supabase stack (supabase status), for local:start and the auth e2e. Local defaults only.
+import { localRuntimeUrl } from "../db/runtime-role.mjs";
 import { pnpm } from "../pnpm.mjs";
 
 export const SUPABASE_CLI = ["dlx", "supabase@3.4.0"];
@@ -20,7 +21,8 @@ export function stackEnv() {
   return {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
-    DATABASE_URL: status.DB_URL,
+    // The app logs in as the runtime role; migrations, the seed and the tests' setup as the owner.
+    DATABASE_URL: status.DB_URL && localRuntimeUrl(status.DB_URL),
     DIRECT_URL: status.DB_URL,
     MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:41324",
   };

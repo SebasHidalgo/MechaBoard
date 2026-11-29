@@ -19,7 +19,7 @@ import { ForbiddenError, type Role } from "@/shared/permissions";
 // app.member_contacts(), for the acting member's role as the database knows it. The server sends
 // nobody a colleague's contacts.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {

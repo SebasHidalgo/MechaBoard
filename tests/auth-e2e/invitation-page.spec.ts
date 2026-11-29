@@ -83,7 +83,7 @@ test("a shop deleted while the person accepted: the page says the shop is gone",
     await page.getByLabel("Enlace de invitación").inputValue(),
   ).pathname;
   // The shop goes, and its invitations with it.
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
   await db.connect();
   await db.query("DELETE FROM shops WHERE name = 'Taller Ñ Borrado'");
   await db.end();

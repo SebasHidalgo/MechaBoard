@@ -24,6 +24,11 @@ memberships.memberships_tenant: ALL to app_user (permissive)
   check (shop_id = ( SELECT app.shop_id() AS shop_id))
 pilot_requests.pilot_requests_save: INSERT to app_pilot (permissive)
   check true
+profiles.profiles_onboarding_lock: UPDATE to app_onboarding (permissive)
+  using (id = ( SELECT app.profile_id() AS profile_id))
+  check false
+profiles.profiles_onboarding_own: SELECT to app_onboarding (permissive)
+  using (id = ( SELECT app.profile_id() AS profile_id))
 profiles.profiles_own_create: INSERT to app_self (permissive)
   check (id = ( SELECT app.profile_id() AS profile_id))
 profiles.profiles_own_read: SELECT to app_self (permissive)

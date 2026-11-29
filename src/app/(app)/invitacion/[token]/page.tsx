@@ -64,7 +64,7 @@ export default async function Page({
         : null;
   let offer: { shopName: string; role: string } | null = null;
   try {
-    const i = await invitationByToken(token);
+    const i = await invitationByToken(user.id, token);
     if (!boundTo(i.email, user.email)) reason = "wrong_account";
     offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
   } catch (e) {
