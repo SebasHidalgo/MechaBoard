@@ -27,7 +27,7 @@ const testEnv = {
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e-placeholder",
 };
-// CI pushes run the fast set; locally, PRs and manual runs get everything.
+// CI: main's runs after a merge get the fast set; pull requests, manual runs and local runs, everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
 const HEAVY = /(story-overlap|visual)\.spec/;
 

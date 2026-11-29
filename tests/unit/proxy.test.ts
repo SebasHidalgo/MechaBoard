@@ -242,9 +242,23 @@ describe("Supabase's own cookie deletions", () => {
 // The landing page, where the pilot form posts: the cleanup runs there too, and only when such
 // cookies exist; otherwise the proxy does nothing at all, so the page stays as fast as before.
 describe("the landing page", () => {
-  it("is in the proxy's matcher", async () => {
+  // Only when the request carries a Supabase session cookie: without one Next never calls the proxy.
+  it("is in the proxy's matcher, only with a Supabase cookie", async () => {
     const { config } = await import("@/proxy");
-    expect(config.matcher).toContain("/");
+    const landing = config.matcher.find(
+      (m) => typeof m === "object" && m.source === "/",
+    ) as { has: { type: string; key: string; value: string }[] };
+    expect(landing.has).toEqual([
+      { type: "header", key: "cookie", value: expect.any(String) },
+    ]);
+    // Next anchors the value as a whole-header regex.
+    const carries = new RegExp(`^${landing.has[0].value}$`);
+    expect(carries.test("a=1; sb-abcdefghijklmnopqrst-auth-token.0=x")).toBe(
+      true,
+    );
+    expect(carries.test("sb-127-auth-token=own")).toBe(true);
+    expect(carries.test("another-app=1; mechaboard_shop=x")).toBe(false);
+    expect(config.matcher).not.toContain("/");
   });
 
   it("without another project's cookies: passes through, no Supabase client, no cookie", async () => {

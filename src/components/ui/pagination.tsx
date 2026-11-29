@@ -8,7 +8,7 @@ type Pages = { page: number; pages: number; href: (page: number) => string };
 
 // Numbered pages as plain links (they work before the page's scripts): the current one marked,
 // previous and next arrows, an ellipsis for the pages left out. Phones get the current page alone
-// between the first and the last, so the row stays on one line of 44 px targets.
+// between the first and the last, 2 px apart: one line of 44 px targets down to a 344 px screen.
 export function Pagination({ label, ...at }: Pages & { label: string }) {
   if (at.pages <= 1) return null;
   return (
@@ -16,12 +16,12 @@ export function Pagination({ label, ...at }: Pages & { label: string }) {
       <Row
         {...at}
         items={pageItems(at.pages, at.page, 0)}
-        className="flex sm:hidden"
+        className="flex gap-0.5 sm:hidden"
       />
       <Row
         {...at}
         items={pageItems(at.pages, at.page, 1)}
-        className="hidden sm:flex"
+        className="hidden gap-1 sm:flex"
       />
     </nav>
   );
@@ -33,7 +33,7 @@ function Row({
   ...at
 }: Pages & { items: PageItem[]; className: string }) {
   return (
-    <ul className={cn("items-center gap-1", className)}>
+    <ul className={cn("items-center", className)}>
       <li>
         <Arrow {...at} to={at.page - 1} name="Página anterior">
           <ChevronLeftIcon strokeWidth={2.5} aria-hidden="true" />
@@ -77,7 +77,8 @@ function Row({
   );
 }
 
-// An arrow past either end is shown, greyed and inert, so the row never shifts.
+// An arrow past either end is shown, greyed and inert (hidden from screen readers, not clickable to
+// the eye), so the row never shifts.
 function Arrow({
   to,
   name,
@@ -88,9 +89,14 @@ function Arrow({
   const arrow = buttonVariants({ variant: "ghost", size: "icon" });
   if (to < 1 || to > pages)
     return (
-      <span aria-disabled="true" className={cn(arrow, "text-ink-muted")}>
+      <span
+        aria-hidden="true"
+        className={cn(
+          arrow,
+          "cursor-default text-ink-muted hover:no-underline active:translate-y-0",
+        )}
+      >
         {children}
-        <span className="sr-only">{name}</span>
       </span>
     );
   return (

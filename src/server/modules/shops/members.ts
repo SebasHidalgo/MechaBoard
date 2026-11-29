@@ -121,6 +121,8 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   const token = newToken();
   return withShop(ctx, async (db, me) => {
+    // Only the roles that invite see invitations at all (RLS): the rest are refused before any lock.
+    assertCan(me.role, { action: "invite", role: "mechanic" });
     // Same order as accepting and inviting: the invitation row, then the shop's.
     await db.$queryRaw`SELECT 1 FROM invitations WHERE id = ${id}::uuid AND expires_at > now() FOR UPDATE`;
     await lockShop(db, ctx.shopId);
@@ -208,7 +210,7 @@ export async function deliverInvitationEmail(
 export function revokeInvitation(ctx: ShopContext, invitationId: string) {
   const id = uuid.parse(invitationId);
   return withShop(ctx, async (db, me) => {
-    // Only the roles that revoke something see invitations at all (RLS): the rest are refused here.
+    // Only the roles that revoke something see invitations at all (RLS): the rest are refused first.
     assertCan(me.role, { action: "revokeInvitation", role: "mechanic" });
     const inv = await db.invitation.findUnique({
       where: { id },

@@ -38,8 +38,8 @@ const lasting = (options: CookieOptions): CookieOptions =>
     ? { ...options, maxAge: undefined, expires: new Date(0) }
     : options;
 
-// The landing page: only another project's cookies to delete, when there are any. Nothing else
-// runs, so the page is as fast as without the proxy.
+// The landing page, reached only with a Supabase session cookie (the matcher): only another
+// project's cookies to delete, when there are any. Without one, Next never calls the proxy there.
 function landing(request: NextRequest) {
   const response = NextResponse.next();
   for (const name of foreignSessions(request))
@@ -141,7 +141,11 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
+    // The landing page only with a Supabase session cookie: otherwise Next never calls the proxy there.
+    {
+      source: "/",
+      has: [{ type: "header", key: "cookie", value: ".*sb-.+-auth-token.*" }],
+    },
     "/dev",
     "/dev/:path*",
     "/design",
