@@ -27,6 +27,14 @@ export const REQUIRED_TRIGGERS = [
 // A person's contact columns, which app_user never reads.
 export const CONTACT_COLUMNS = ["phone", "email"];
 
+// The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
+const ONBOARDING = [
+  "app.accept_invitation(link_hash text, account_email text)",
+  "app.create_shop(shop_name text, shop_canton text, shop_phone text)",
+  "app.invitation_offer(link_hash text)",
+];
+const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
+
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
 // Each answers only for the request's own context (app.shop_id, app.profile_id).
 export const DEFINER_FUNCTIONS = {
@@ -36,18 +44,12 @@ export const DEFINER_FUNCTIONS = {
     "app.member_contacts()",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
   ],
-  app_self: [
-    "app.accept_invitation(link_hash text, account_email text)",
-    "app.create_shop(shop_name text, shop_canton text, shop_phone text)",
-    "app.invitation_offer(link_hash text)",
-  ],
+  app_self: ONBOARDING,
+  app_onboarding: ONBOARDING,
   app_pilot: [
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
 };
-
-// The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
-const OWNED_FUNCTIONS = { app_onboarding: DEFINER_FUNCTIONS.app_self };
 
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {
@@ -85,6 +87,8 @@ export async function findProblems(db) {
        WHERE c.relowner = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
        UNION ALL
        SELECT 'schema ' || nspname FROM pg_namespace WHERE nspowner = $1
+       UNION ALL
+       SELECT 'database ' || datname FROM pg_database WHERE datdba = $1
        ORDER BY 1`,
       [role.oid],
     );
@@ -139,6 +143,39 @@ export async function findProblems(db) {
     for (const s of RUNTIME_SWITCHES)
       if (!reach.rows.some((r) => r.name === s && r.sets))
         problems.push(`${RUNTIME_ROLE} cannot switch to ${s}.`);
+    // Nor grants any role: with an admin option it could hand its contexts' roles to others.
+    const admins = await db.query(
+      `SELECT r.rolname AS name FROM pg_auth_members m
+       JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+       WHERE u.rolname = $1 AND m.admin_option ORDER BY 1`,
+      [RUNTIME_ROLE],
+    );
+    for (const r of admins.rows)
+      problems.push(`${RUNTIME_ROLE} can grant ${r.name}.`);
+  }
+  // app_onboarding: only the owner switches to it (to hand it its functions), and its functions run as
+  // it, never as the owner, who would act past RLS for whoever calls them.
+  const onboarders = await db.query(
+    `SELECT r.rolname AS name FROM pg_roles r, pg_roles o
+     WHERE o.rolname = 'app_onboarding' AND r.oid <> o.oid AND r.rolname <> current_user
+       AND NOT r.rolsuper AND pg_has_role(r.oid, o.oid, 'SET')
+     ORDER BY 1`,
+  );
+  for (const r of onboarders.rows)
+    problems.push(
+      `${r.name} can switch to app_onboarding; only the owner may, to hand it its functions.`,
+    );
+  const onboarding = await db.query(
+    `SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
+       pg_get_userbyid(p.proowner) AS owner
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'app'`,
+  );
+  for (const f of OWNED_FUNCTIONS.app_onboarding) {
+    const found = onboarding.rows.find((r) => r.name === f);
+    if (!found) problems.push(`${f} is missing: run the bootstrap.`);
+    else if (found.owner !== "app_onboarding")
+      problems.push(`${f} runs as ${found.owner}, not app_onboarding.`);
   }
   const apiReach = await db.query(
     `SELECT a.rolname AS api, r.rolname AS name

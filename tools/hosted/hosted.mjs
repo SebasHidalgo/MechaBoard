@@ -168,7 +168,7 @@ export async function runtimePasswordHosted({
   connect = pgClient,
   print = (line) => console.log(line),
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
-  tries = 6,
+  tries = 3,
   ...options
 } = {}) {
   const { env, ref } = await openHosted({
@@ -202,7 +202,9 @@ export async function runtimePasswordHosted({
   print(
     `${RUNTIME_ROLE} has a new password. The app's DATABASE_URL, shown only now: put it on Vercel, marked Sensitive (docs/deploy.md §5).\n\n${url}\n`,
   );
+  // Few tries, far apart: Supabase bans an address after repeated failed logins, DIRECT_URL's too.
   for (let n = 1; ; n++) {
+    await pause(15_000);
     const c = connect(url);
     try {
       await c.connect();
@@ -215,9 +217,8 @@ export async function runtimePasswordHosted({
     } catch (e) {
       if (n >= tries)
         throw new Error(
-          `The password is set, and the DATABASE_URL above is the right one, but the transaction pooler did not accept it yet (${(e instanceof Error && "code" in e && e.code) || "no answer"}); Supavisor keeps credentials for a moment. Try the preview in a few minutes. Running this again makes another password.`,
+          `The password is set, and the DATABASE_URL above is the right one, but the transaction pooler did not accept it yet (${(e instanceof Error && "code" in e && e.code) || "no answer"}); Supavisor keeps credentials for a moment. Try the preview in a few minutes, and do not run this again meanwhile: it makes another password, and repeated failed logins can get this machine's address banned (Supabase → Database → Network bans, where it can be lifted).`,
         );
-      await pause(5_000);
     } finally {
       await c.end().catch(() => {});
     }

@@ -77,7 +77,8 @@ export async function setLocalRuntimePassword(db, url) {
 
 /**
  * The app's DATABASE_URL on Supabase's transaction pooler (port 6543), from the hosted DIRECT_URL on its
- * session pooler (same host, port 5432): the user is <role>.<project-ref>. Null for any other host.
+ * session pooler (same host and database, port 5432): the user is <role>.<project-ref>. Null for any
+ * other host.
  * @param {string} directUrl
  * @param {string} ref
  * @param {string} password
@@ -85,5 +86,5 @@ export async function setLocalRuntimePassword(db, url) {
 export function pooledRuntimeUrl(directUrl, ref, password) {
   const direct = new URL(directUrl);
   if (!direct.hostname.endsWith(".pooler.supabase.com")) return null;
-  return `postgresql://${RUNTIME_ROLE}.${ref}:${password}@${direct.hostname}:6543/postgres`;
+  return `postgresql://${RUNTIME_ROLE}.${ref}:${password}@${direct.hostname}:6543${direct.pathname}`;
 }

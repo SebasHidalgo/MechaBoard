@@ -340,6 +340,47 @@ describe("db:check-rls", () => {
       /anon can switch to app_user/,
       false,
     ],
+    // Run as the owner, it would act past RLS for whoever calls it.
+    [
+      "an onboarding function runs as the owner, not app_onboarding",
+      [
+        "ALTER FUNCTION app.create_shop(text, text, text) OWNER TO postgres_supabase",
+      ],
+      /app\.create_shop\(.*\) runs as postgres_supabase, not app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can grant a context's role",
+      ["GRANT app_user TO mechaboard_runtime WITH ADMIN OPTION"],
+      /mechaboard_runtime can grant app_user/,
+      false,
+    ],
+    [
+      "a role but the owner can switch to app_onboarding",
+      [
+        "CREATE ROLE zz_check_rls_role NOLOGIN",
+        "GRANT app_onboarding TO zz_check_rls_role",
+      ],
+      /zz_check_rls_role can switch to app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime owns the database",
+      ["ALTER DATABASE mechaboard_test OWNER TO mechaboard_runtime"],
+      /mechaboard_runtime owns database mechaboard_test/,
+      true,
+    ],
+    [
+      "a role can run a SECURITY DEFINER function in another schema it can use",
+      [
+        "CREATE SCHEMA zz_probe_schema",
+        "CREATE FUNCTION zz_probe_schema.zz_fn() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$",
+        "GRANT USAGE ON SCHEMA zz_probe_schema TO app_user",
+        "GRANT EXECUTE ON FUNCTION zz_probe_schema.zz_fn() TO app_user",
+      ],
+      /app_user can run zz_probe_schema\.zz_fn\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
   ] as const)("fails when %s", async (_, statements, problem, superuser) => {
     expect(
       await problemsAs(superuser ? admin : pool, [...statements]),

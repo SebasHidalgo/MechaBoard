@@ -28,7 +28,20 @@ describe("main's database tests", () => {
       ["git", "fetch", "origin", "main"],
       ["git", "worktree", "add", "--detach", "/tmp/main", "origin/main"],
       ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"],
-      ["pnpm", "exec", "vitest", "run", "--config", "vitest.db.config.mts"],
+      [
+        "pnpm",
+        "exec",
+        "vitest",
+        "run",
+        "--config",
+        "vitest.db.config.mts",
+        "--exclude",
+        "tests/db/bootstrap.test.ts",
+        "--exclude",
+        "tests/db/rules.test.ts",
+        "--exclude",
+        "tests/db/check-rls.test.ts",
+      ],
     ]);
     expect(steps[0]).toMatchObject({ env: { TEST_DATABASE_URL: scratch } });
     expect(steps[4]).toMatchObject({

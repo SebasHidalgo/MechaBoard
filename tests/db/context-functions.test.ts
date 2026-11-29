@@ -103,7 +103,7 @@ describe("app.create_shop", () => {
   });
 
   it.each([
-    ["a name too short", "Ñ", "103", "2222-3333"],
+    ["a name of blanks only", "   ", "103", "2222-3333"],
     ["a name too long", "Ñ".repeat(121), "103", "2222-3333"],
     ["no name", null, "103", "2222-3333"],
     ["a canton that is not a code", "Taller Ñ", "San José", "2222-3333"],
@@ -117,6 +117,13 @@ describe("app.create_shop", () => {
       [me],
     );
     expect(owned.rowCount).toBe(0);
+  });
+
+  // newShopSchema counts UTF-16 units: one emoji is two, a name the app accepts.
+  it("never refuses a name the app accepts: one emoji", async () => {
+    const rows = (await createShop(await person(), "🔧")) as { id: string }[];
+    shops.push(rows[0].id);
+    expect(rows[0].id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("refuses a context with no person", async () => {

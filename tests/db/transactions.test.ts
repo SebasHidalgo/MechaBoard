@@ -234,6 +234,71 @@ describe("withSelf", () => {
     expect((await Promise.all(both)).sort()).toEqual(["joined", "limit"]);
   });
 
+  // A new shop and an owner invitation's acceptance at once, for a person with one owned shop left:
+  // both lock the person's profile row before writing, so one waits, and one is refused.
+  it("a new shop and an owner invitation accepted at once, with one left: one is refused", async () => {
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ crea y acepta");
+    for (const n of [1, 2])
+      shops.push(
+        (
+          await createShopWithOwner(person, {
+            name: `Taller Ñ Mío ${n}`,
+            canton: "103",
+            phone: "2222-7777",
+          })
+        ).id,
+      );
+    const host = randomUUID();
+    await ensureProfile(host, "Ñ anfitriona mixta");
+    const theirs = await createShopWithOwner(host, {
+      name: "Taller Ñ Suyo",
+      canton: "103",
+      phone: "2222-6666",
+    });
+    shops.push(theirs.id);
+    const { token } = await inviteMember(
+      { profileId: host, shopId: theirs.id, role: "owner" },
+      "owner",
+    );
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [
+      person,
+    ]);
+    const outcome = (p: Promise<unknown>) =>
+      p.then(
+        (made) => {
+          if (made && typeof made === "object" && "id" in made)
+            shops.push((made as { id: string }).id);
+          return "done";
+        },
+        (e: unknown) => (e instanceof ShopLimitError ? "limit" : e),
+      );
+    const both = [
+      outcome(
+        createShopWithOwner(person, {
+          name: "Taller Ñ Tercero",
+          canton: "103",
+          phone: "2222-7777",
+        }),
+      ),
+      outcome(acceptInvitation(person, token)),
+    ];
+    for (let i = 0; ; i++) {
+      const waiting = await owner.query(
+        `SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+         WHERE NOT l.granted AND a.usename = 'mechaboard_runtime'`,
+      );
+      if (waiting.rows[0].n >= 2) break;
+      if (i > 100) throw new Error("the two never waited");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await holder.query("ROLLBACK");
+    holder.release();
+    expect((await Promise.all(both)).sort()).toEqual(["done", "limit"]);
+  });
+
   // A row another connection holds: the same timeouts as withShop, the same error.
   const held = async (
     sql: string,

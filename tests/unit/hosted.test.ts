@@ -11,7 +11,10 @@ import {
   resolveHosted,
   runtimePasswordHosted,
 } from "../../tools/hosted/hosted.mjs";
-import { scramVerifier } from "../../tools/db/runtime-role.mjs";
+import {
+  pooledRuntimeUrl,
+  scramVerifier,
+} from "../../tools/db/runtime-role.mjs";
 
 // The hosted project's values live in .env.hosted, read by one module only, and only after a person
 // typed the project ref at a terminal. These tests use a file of their own, with a .invalid host.
@@ -210,13 +213,14 @@ describe("pnpm db:deploy:hosted --runtime-password", () => {
   };
   const run = (path: string, db: ReturnType<typeof fake>, typed = REF) => {
     const lines: string[] = [];
+    const pauses: number[] = [];
     const done = runtimePasswordHosted({
       ...at(path, typed),
       connect: db.connect as never,
       print: (l: string) => lines.push(l),
-      pause: async () => {},
+      pause: async (ms: number) => void pauses.push(ms),
     });
-    return { lines, done };
+    return { lines, pauses, done };
   };
 
   it("changes nothing when the ref is wrong", async () => {
@@ -259,13 +263,28 @@ describe("pnpm db:deploy:hosted --runtime-password", () => {
     expect(text).toMatch(/pooler took it/);
   });
 
-  it("says so when the pooler does not take it yet, after its tries", async () => {
+  // Supabase bans an address after repeated failed logins (DIRECT_URL's too): few tries, far apart,
+  // the first only once the pooler had time to see the new password.
+  it("says so when the pooler does not take it yet, after a few tries far apart", async () => {
     let tries = 0;
     const db = fake({ logsIn: () => (tries++, false) });
-    const { lines, done } = run(POOLED, db);
-    await expect(done).rejects.toThrow(/did not accept it yet/);
-    expect(tries).toBe(6);
+    const { lines, pauses, done } = run(POOLED, db);
+    await expect(done).rejects.toThrow(/did not accept it yet.*Network bans/s);
+    expect(tries).toBe(3);
+    expect(pauses).toEqual([15_000, 15_000, 15_000]);
     expect(lines.join("\n")).toMatch(/postgresql:\/\/mechaboard_runtime\./);
+  });
+
+  it("names the database DIRECT_URL names", () => {
+    expect(
+      pooledRuntimeUrl(
+        `postgresql://postgres.${REF}:x@aws-0-us-west-2.pooler.supabase.com:5432/otra`,
+        REF,
+        "pw",
+      ),
+    ).toBe(
+      `postgresql://mechaboard_runtime.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:6543/otra`,
+    );
   });
 
   it("off Supabase's session pooler, gives the user and the password for the dashboard's address", async () => {

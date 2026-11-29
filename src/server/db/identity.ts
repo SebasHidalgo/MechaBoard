@@ -17,7 +17,10 @@ type Tx = Pick<ReturnType<typeof baseClient>, "$queryRaw" | "$executeRaw">;
 const profileId = z.uuid();
 
 // As withShop's: READ COMMITTED, and the same lock and statement timeouts (limits.ts).
-function withSelf<T>(person: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function withSelf<T>(
+  person: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
   const id = profileId.parse(person);
   return baseClient()
     .$transaction(

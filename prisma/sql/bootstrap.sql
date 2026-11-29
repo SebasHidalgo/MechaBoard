@@ -2,6 +2,25 @@
 -- that fails leaves nothing of the run applied, whatever runs the file.
 BEGIN;
 
+-- 0. Deploy forward only: this file's version (each is in bootstrap-versions.txt). Where a newer
+-- bootstrap ran, this one stops before anything is applied: an older checkout would undo it.
+SELECT set_config('app.bootstrap_version', '20261129120000', true);
+CREATE SCHEMA IF NOT EXISTS app;
+CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
+  version text PRIMARY KEY,
+  ran_at timestamptz NOT NULL DEFAULT now()
+);
+DO $$
+DECLARE
+  newest text := (SELECT max(version) FROM app.bootstrap_runs);
+BEGIN
+  IF newest > current_setting('app.bootstrap_version') THEN
+    RAISE EXCEPTION 'bootstrap: this database ran bootstrap %, and this file is %: an older checkout. Deploy from main, or from a branch made from it after that one; nothing was applied.',
+      newest, current_setting('app.bootstrap_version');
+  END IF;
+END
+$$;
+
 -- 1. RLS on every table in public, including Prisma's _prisma_migrations.
 -- Without policies, Supabase's anon and authenticated roles can read or write nothing through the public API.
 -- A shop's table (one with shop_id) is also forced: RLS holds for its owner too, unless the owner
@@ -45,7 +64,8 @@ $$;
 -- nothing itself: it only switches (SET LOCAL ROLE, never inheriting) to its context's role: app_user
 -- in a shop (withShop), app_self for a person before any shop (withSelf), app_pilot for the pilot
 -- form. app_onboarding owns the functions that create a shop and accept an invitation: nobody logs in
--- as it or switches to it. None logs in but mechaboard_runtime, and none bypasses RLS.
+-- as it, and only the owner switches to it, to hand it those functions. None logs in but
+-- mechaboard_runtime, and none bypasses RLS.
 -- CREATE ROLE defaults to NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE; Supabase's postgres may not
 -- name those attributes in ALTER ROLE, so db:check-rls verifies them instead.
 DO $$
@@ -618,7 +638,8 @@ END
 $$;
 
 -- 10. A person joining a shop: creating one, and an invitation's offer and its acceptance. Each is one
--- SECURITY DEFINER function owned by app_onboarding (no login, and nobody switches to it), the only way
+-- SECURITY DEFINER function owned by app_onboarding (no login; only the owner switches to it, to hand
+-- it these), the only way
 -- to do its job: it pins its search_path, validates every input and reads the caller from
 -- app.profile_id. Only app_self runs them. app_onboarding holds what their bodies, and the guards they
 -- fire as the caller, use: it reads invitations by their link's hash, locks rows, and adds only the
@@ -694,8 +715,9 @@ BEGIN
     RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
   END IF;
   shop_name := btrim(shop_name, E' \t\r\n');
-  -- As newShopSchema: 2 to 120 characters, an official canton code, a Costa Rican phone (0000-0000).
-  IF shop_name IS NULL OR char_length(shop_name) NOT BETWEEN 2 AND 120
+  -- No looser than newShopSchema (2 to 120 UTF-16 units: one emoji passes it), a canton's code, a
+  -- Costa Rican phone (0000-0000): never refusing what the app accepts.
+  IF shop_name IS NULL OR char_length(shop_name) NOT BETWEEN 1 AND 120
      OR shop_canton IS NULL OR shop_canton !~ '^[1-7][0-9]{2}$'
      OR shop_phone IS NULL OR shop_phone !~ '^[2-8][0-9]{3}-[0-9]{4}$' THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
@@ -822,5 +844,8 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz) TO app_pil
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;
+
+INSERT INTO app.bootstrap_runs (version) VALUES (current_setting('app.bootstrap_version'))
+  ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

@@ -29,6 +29,7 @@ describe("fillLocal", () => {
       text,
       added: [],
       moved: [],
+      notRuntime: [],
       remote: [],
       hosted: [],
     });
@@ -50,6 +51,23 @@ DIRECT_URL=${stack.DIRECT_URL}
 DIRECT_URL=${stack.DIRECT_URL}
 `,
     );
+  });
+
+  it("moves it however the owner's address is written (localhost, its parameters)", () => {
+    const r = fillLocal(
+      "DATABASE_URL=postgresql://postgres:postgres@localhost:41322/postgres?connect_timeout=5\n",
+      stack,
+    );
+    expect(r.moved).toEqual(["DATABASE_URL"]);
+    expect(r.text).toContain(`DATABASE_URL=${stack.DATABASE_URL}\n`);
+  });
+
+  it("names a local DATABASE_URL that logs in as another role, and leaves it alone", () => {
+    const text =
+      "DATABASE_URL=postgresql://someone:pw@127.0.0.1:41322/postgres\n";
+    const r = fillLocal(text, stack);
+    expect(r).toMatchObject({ moved: [], notRuntime: ["DATABASE_URL"] });
+    expect(r.text.startsWith(text)).toBe(true);
   });
 
   it("names the hosted project's secrets left in it, which belong in .env.hosted", () => {

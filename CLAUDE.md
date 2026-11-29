@@ -40,7 +40,7 @@
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
 - The hosted project is reached only through `pnpm db:deploy:hosted` and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §5).
 - CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (touch story, form, in-page links), the overlap matrix and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. Minutes are counted: about 24 a code push; the budget is in `docs/deploy.md` §10.
-- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it on every pull request push (about 9 min); run it locally when auth changes. Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
+- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it on every pull request push and on `main` after a merge (about 9 min); run it locally when auth changes. Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
 - Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
 
 ## Skills
