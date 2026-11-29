@@ -126,7 +126,9 @@ DROP POLICY IF EXISTS profiles_self_update ON public.profiles;
 -- It creates an invitation and revokes one; the acceptance, a resend's link and the superseding are
 -- written as the owner. An email row starts with its shop, invitation and link; the database dates it.
 GRANT SELECT ON public.invitations TO app_user;
-GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at, expires_at)
+-- No expiry: the column's default and invitations_dates set it. created_at stays only because Prisma
+-- writes its own now() there; invitations_dates replaces it.
+GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at)
   ON public.invitations TO app_user;
 GRANT UPDATE (revoked_at, revoked_by) ON public.invitations TO app_user;
 GRANT SELECT ON public.invitation_emails TO app_user;

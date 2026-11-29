@@ -178,8 +178,8 @@ describe("an invitation's dates", () => {
     await withShop(
       s.asOwner,
       (db) =>
-        db.$executeRaw`INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
-        VALUES (${s.id}::uuid, 'mechanic', ${link}, ${s.ownerId}::uuid, '2000-01-01', '2100-01-01')`,
+        db.$executeRaw`INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at)
+        VALUES (${s.id}::uuid, 'mechanic', ${link}, ${s.ownerId}::uuid, '2000-01-01')`,
     );
     const r = await owner.query(
       `SELECT created_at > now() - interval '1 minute' AS fresh,
@@ -300,7 +300,6 @@ describe("one open invitation per address and shop", () => {
             email,
             tokenHash: hashToken(randomUUID()),
             invitedBy: s.ownerId,
-            expiresAt: new Date(Date.now() + 86_400_000),
           },
         }),
       );

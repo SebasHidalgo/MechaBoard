@@ -4,7 +4,6 @@ column public.invitation_emails.status: app_user INSERT, UPDATE
 column public.invitation_emails.token_hash: app_user INSERT
 column public.invitations.created_at: app_user INSERT
 column public.invitations.email: app_user INSERT
-column public.invitations.expires_at: app_user INSERT
 column public.invitations.invited_by: app_user INSERT
 column public.invitations.revoked_at: app_user UPDATE
 column public.invitations.revoked_by: app_user UPDATE
