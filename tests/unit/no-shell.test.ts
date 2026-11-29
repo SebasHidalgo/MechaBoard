@@ -48,11 +48,11 @@ describe("child processes", () => {
 
   it("without it (pnpm exec, plain node), the entry it finds on Windows", () => {
     expect(
-      pnpmCommand(["db:deploy"], {}, "win32", () => "C:\p\pnpm.cjs"),
-    ).toEqual([process.execPath, ["C:\p\pnpm.cjs", "db:deploy"]]);
+      pnpmCommand(["db:deploy"], {}, "win32", () => "C:\\p\\pnpm.cjs"),
+    ).toEqual([process.execPath, ["C:\\p\\pnpm.cjs", "db:deploy"]]);
     expect(
-      pnpmCommand(["db:deploy"], {}, "win32", () => "C:\p\pnpm.exe"),
-    ).toEqual(["C:\p\pnpm.exe", ["db:deploy"]]);
+      pnpmCommand(["db:deploy"], {}, "win32", () => "C:\\p\\pnpm.exe"),
+    ).toEqual(["C:\\p\\pnpm.exe", ["db:deploy"]]);
   });
 
   it("on Windows with none, says to go through pnpm", () => {

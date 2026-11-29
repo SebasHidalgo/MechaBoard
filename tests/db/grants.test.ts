@@ -71,8 +71,8 @@ describe("what app_user no longer holds", () => {
     ],
     [
       "write an invitation already revoked",
-      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at, revoked_at, revoked_by)
-       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}', now(), '${ownerA}')`,
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, revoked_at, revoked_by)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', now(), '${ownerA}')`,
     ],
     [
       "date an invitation email",
@@ -89,18 +89,18 @@ describe("what app_user no longer holds", () => {
     ],
     [
       "write an invitation already accepted",
-      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at, accepted_at, accepted_by)
-       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}', now(), '${ownerA}')`,
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, accepted_at, accepted_by)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', now(), '${ownerA}')`,
     ],
     [
       "write an invitation already superseded",
-      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at, superseded_at)
-       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}', now())`,
+      `INSERT INTO invitations (shop_id, role, token_hash, invited_by, superseded_at)
+       VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', now())`,
     ],
     [
       "choose an invitation's id",
-      `INSERT INTO invitations (id, shop_id, role, token_hash, invited_by, expires_at)
-       VALUES ('${randomUUID()}', '${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}')`,
+      `INSERT INTO invitations (id, shop_id, role, token_hash, invited_by)
+       VALUES ('${randomUUID()}', '${A}', 'mechanic', '${randomUUID()}', '${ownerA}')`,
     ],
     [
       "choose an invitation email's id",

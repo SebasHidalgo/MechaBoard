@@ -9,6 +9,7 @@ import {
   inviteMember,
   listMembershipEvents,
   listTeam,
+  resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
 import { ForbiddenError, type Role } from "@/shared/permissions";
@@ -207,9 +208,12 @@ describe.each(ROLES)("as %s, a pending invitation's address", (role) => {
   });
 
   if (!manages)
-    it("cannot revoke it either: the same refusal as before", async () => {
+    it("cannot revoke or resend it either: the same refusal as before", async () => {
       await expect(
         revokeInvitation(team[role].ctx, invitationId),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(
+        resendInvitation(team[role].ctx, invitationId),
       ).rejects.toBeInstanceOf(ForbiddenError);
     });
 });

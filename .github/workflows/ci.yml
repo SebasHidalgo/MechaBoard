@@ -8,10 +8,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to a pull request cancels the run it replaces.
+# A newer push to a pull request cancels the run it replaces. Main's runs all finish: each compares
+# only against its own push, so a cancelled one would leave a merge unchecked.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Compiles in the inert e2e hook; CI builds are never deployed.
@@ -23,7 +24,7 @@ env:
 
 jobs:
   # Always runs, docs included (the unit tests and env:check read them). It also says whether the
-  # change can affect the jobs below; a job skipped for docs still reports, as passed.
+  # change can affect the jobs below: they skip only on an explicit "false", and still report, as passed.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,7 +50,7 @@ jobs:
   # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
   db:
     needs: checks
-    if: needs.checks.outputs.code == 'true'
+    if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -80,7 +81,7 @@ jobs:
 
   e2e:
     needs: checks
-    if: needs.checks.outputs.code == 'true'
+    if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -121,7 +122,7 @@ jobs:
   # on 127.0.0.1 only: mobile Chromium as another device (mechaboard.lan; localhost unreachable) and mobile WebKit.
   auth-e2e:
     needs: checks
-    if: needs.checks.outputs.code == 'true'
+    if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

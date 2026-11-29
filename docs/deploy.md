@@ -190,20 +190,20 @@ GitHub Actions minutes are counted: the repo is private, GitHub Pro includes 3,0
 
 What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.ts`):
 
-- **Once per change.** A pull request's pushes run CI once each (`pull_request`); `main` runs it again after a merge (`push`). A newer push to the same pull request cancels the run it replaces. Before, every push to a branch with a PR ran everything twice.
-- **Only what the change can affect.** `checks` (format, env, lint, typecheck, knip, unit) always runs. It also decides, with `tools/ci/changed.mjs`, whether the change touches anything but docs, Markdown and `.claude/`. If not, `db`, `e2e` and `auth-e2e` are skipped, and a skipped job reports as passed.
+- **Once per change.** A pull request's pushes run CI once each (`pull_request`); `main` runs it again after a merge (`push`). A newer push to the same pull request cancels the run it replaces; `main`'s runs always finish, since each compares only against its own push. Before, every push to a branch with a PR ran everything twice.
+- **Only what the change can affect.** `checks` (format, env, lint, typecheck, knip, unit) always runs. It also decides, with `tools/ci/changed.mjs`, whether the change touches anything but docs, Markdown and `.claude/`. If not, `db`, `e2e` and `auth-e2e` are skipped, and a skipped job reports as passed. A move from code into docs counts as code, and without an answer everything runs.
 - **The full e2e set on pull requests** (WebKit, the overlap matrix, the visual baselines); `main`'s run after a merge uses the fast set.
 - **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers (by Playwright's exact version), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
 
-What it costs, measured on the runs themselves (minutes billed):
+What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: the first pull request that ran it (R3-C's).
 
-| Change                                 | Before                         | After |
-| -------------------------------------- | ------------------------------ | ----- |
-| A push to a branch with a pull request | ≈ 45 (a push run and a PR run) | ≈ 25  |
-| A push that changes only docs          | ≈ 45                           | ≈ 2   |
-| A merge to `main`                      | ≈ 20                           | ≈ 20  |
+| Change                                 | Before                                      | After |
+| -------------------------------------- | ------------------------------------------- | ----- |
+| A push to a branch with a pull request | ≈ 45 (a push run, ≈ 20, and a PR run, ≈ 25) | ≈ 25  |
+| A push that changes only docs          | ≈ 45                                        | ≈ 2   |
+| A merge to `main`                      | ≈ 20                                        | ≈ 20  |
 
-So 3,000 minutes hold about 100 code pushes, or 85 with a merge every 6 pushes. Push when a piece of work is done and tested locally, not after every fix.
+So 3,000 minutes hold about 120 code pushes, or about 105 with a merge every 6 pushes (6 × 25 + 20 = 170 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
 
 When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
 
@@ -211,7 +211,7 @@ When GitHub refuses jobs ("recent account payments have failed or your spending 
 2. If the payment method failed, fix it there. If the minutes ran out, either wait for the cycle to renew, or raise the Actions spending limit (**Budgets and alerts**) for the rest of the cycle.
 3. Rerun the refused runs: `gh run rerun <run-id>` (from `gh run list`), or the **Re-run all jobs** button.
 
-Until CI can run, run the full suite locally (README, "Daily commands") before merging.
+Until CI can run, run the full suite locally (README, "Daily commands") before merging. With `main` protected (below), its required checks fail too, so a merge that cannot wait for the cycle needs the ruleset off for a moment: **Settings → Rules → Rulesets → `main`** → **Enforcement status:** Disabled, merge, then back to Active straight away.
 
 ### Protecting `main`
 

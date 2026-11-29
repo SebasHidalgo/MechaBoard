@@ -45,7 +45,12 @@ async function oneLineOfTargets(page: Page) {
     .evaluateAll((items) =>
       items.map((li) => {
         const r = (li.firstElementChild ?? li).getBoundingClientRect();
-        return { top: Math.round(r.top), width: r.width, height: r.height };
+        return {
+          top: Math.round(r.top),
+          width: r.width,
+          height: r.height,
+          right: r.right,
+        };
       }),
     );
   expect(boxes.length).toBeGreaterThan(2);
@@ -54,6 +59,13 @@ async function oneLineOfTargets(page: Page) {
     expect(b.width).toBeGreaterThanOrEqual(44);
     expect(b.height).toBeGreaterThanOrEqual(44);
   }
+  // Against the width the phone has (a mobile browser widens its layout to fit what overflows):
+  // inside the page's 16 px gutter from 360 px up, and on screen below that.
+  const width = page.viewportSize()!.width;
+  const edge = Math.max(...boxes.map((b) => b.right));
+  expect(edge, `row ends at ${edge} on ${width} px`).toBeLessThanOrEqual(
+    width >= 360 ? width - 16 : width,
+  );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -117,6 +129,11 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await page.screenshot({
     path: test.info().outputPath("historial-375-pagina-7.png"),
   });
+  // Narrower phones too: a 360 px Android and a folded Galaxy Z Fold (344 px).
+  for (const width of [360, 344]) {
+    await page.setViewportSize({ width, height: 740 });
+    await oneLineOfTargets(page);
+  }
 
   // Without the page's scripts: the numbers are links, the size a GET form with its button.
   await page.route(scripts, (r) => r.abort());
@@ -128,4 +145,23 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await page.getByRole("button", { name: "Mostrar" }).click();
   await expect(page).toHaveURL(/\?mostrar=20$/);
   await showing(page, "Mostrando 1–20 de 134");
+});
+
+// With the keyboard, an arrow on the closed select changes the size on Chromium for Windows and
+// Linux: it applies at once, and the focus stays on the select for the next choice.
+test("choosing the size with the keyboard keeps the focus", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "WebKit opens the list instead");
+  test.setTimeout(120_000);
+  await ownerWithHistory(page);
+  await page.goto(HERE);
+  const select = page.getByLabel("Registros por página");
+  await select.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/\?mostrar=20$/);
+  await showing(page, "Mostrando 1–20 de 134");
+  await expect(select).toBeFocused();
+  await expect(select).toHaveValue("20");
 });

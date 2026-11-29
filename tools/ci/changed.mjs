@@ -25,9 +25,14 @@ function changedSince(base) {
         stdio: "ignore",
       });
     }
-    return execFileSync("git", ["diff", "--name-only", base, "HEAD"], {
-      encoding: "utf8",
-    })
+    // Without rename detection: a file moved from code into docs counts at its old path too.
+    return execFileSync(
+      "git",
+      ["diff", "--name-only", "--no-renames", base, "HEAD"],
+      {
+        encoding: "utf8",
+      },
+    )
       .split("\n")
       .filter(Boolean);
   } catch {
