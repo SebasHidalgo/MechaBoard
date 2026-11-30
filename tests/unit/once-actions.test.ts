@@ -123,7 +123,7 @@ describe("which actions carry a one-time token", () => {
     expect(carried).toEqual({
       requestPilot: "pilot",
       requestCode: "code",
-      codeStep: "code.resend",
+      codeStep: "code.step",
       continueWithGoogle: null,
       saveName: "name",
       createShop: "shop",

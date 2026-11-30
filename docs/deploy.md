@@ -131,6 +131,20 @@ Every connection to the hosted project is encrypted, and verifies the server: it
 - **The root** (`src/lib/supabase-ca.mjs`): Supabase's public "Supabase Root 2021 CA", the one the dashboard's **Project Settings → Database → SSL Configuration → Download certificate** gives (`prod-ca-2021.crt`, the same file for every project), and its re-issue of September 2025, which newer projects' certificates chain to; Supabase's own CLI trusts the same two. They are public certificates, with no key; the test pins their fingerprints. If Supabase ever moves to another root, connections fail with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` (the app) or `P1011` (Prisma): add the new root from the dashboard to that file, through a pull request.
 - **This machine** (`localhost`, `127.0.0.1`): no TLS. The local stack and the test database listen on this machine only, so nothing travels over a network, and neither has a certificate anything could verify.
 
+#### When Supabase rotates its root
+
+`tests/unit/db-tls.test.ts` fails 90 days before either committed root expires (the 2021 one ends on 26 April 2031): that is the reminder to fetch Supabase's next one. A rotation before then shows as:
+
+- **The app:** every page that reads the database fails; Vercel → **Logs** shows `action.failed` lines caused by `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `CERT_HAS_EXPIRED`, and no new `db.tls` line. Sentry's alerts on a new issue or a burst of `action.failed` (§11) are usually the first sign.
+- **The deploy:** `pnpm db:deploy:hosted` stops at its first step with the same codes, or Prisma's `P1011`, before anything is applied.
+
+To update:
+
+1. Supabase → **Project Settings → Database → SSL Configuration → Download certificate**.
+2. Add the new PEM to `SUPABASE_CA` in `src/lib/supabase-ca.mjs`, beside the current ones (deployments still on the old root keep working), and its fingerprint to `tests/unit/db-tls.test.ts` (`openssl x509 -in <file> -noout -fingerprint -sha256`).
+3. Through a pull request: its preview's **Logs** show a `db.tls` line with the new issuer. Merge, check production's the same way, and that `pnpm db:deploy:hosted` connects.
+4. Drop an old root only once Supabase no longer serves it.
+
 ### Moving production to the runtime role (R4)
 
 Once, for the change that moved the app off the owner's connection. Production and the previews share the database, so each step keeps production working; check it before the next one.

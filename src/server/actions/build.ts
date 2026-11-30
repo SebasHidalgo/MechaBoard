@@ -39,8 +39,17 @@ type Spec<S extends z.ZodType, T = unknown> = {
   // The words for each field that does not pass; a hidden one gets the generic refusal.
   fields?: Partial<Record<string, string>>;
   revalidate?: [path: string, type?: "layout" | "page"][];
-  // Its one-time token's name (docs/forms.md), or a name only some inputs take.
-  once?: string | { name: string; when: (input: z.output<S>) => boolean };
+  // Its one-time token's name (docs/forms.md), the inputs that take it, and its own answer to a repeat.
+  once?:
+    | string
+    | {
+        name: string;
+        when?: (input: z.output<S>) => boolean;
+        replay?: (
+          input: z.output<S>,
+          stored: () => Promise<NoInfer<T>>,
+        ) => Promise<NoInfer<T>>;
+      };
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
   after?: (data: NoInfer<T>, input: z.output<S>) => string;
@@ -66,10 +75,15 @@ const sentValues = (form: FormData) =>
         e[0] !== FORM_TOKEN,
     ),
   );
-const onceName = <S extends z.ZodType>(
-  spec: Spec<S, never>["once"],
-  input: z.output<S>,
-) => (typeof spec === "string" ? spec : spec?.when(input) ? spec.name : null);
+const onceName = <I>(
+  spec: string | { name: string; when?: (input: I) => boolean } | undefined,
+  input: I,
+) =>
+  typeof spec === "string"
+    ? spec
+    : spec && (spec.when?.(input) ?? true)
+      ? spec.name
+      : null;
 // The page's scripts post an action with this header; a form posted before them has none.
 const withScripts = async () => (await headers()).has("next-action");
 
@@ -117,13 +131,16 @@ function run<S extends z.ZodType, T>(
         };
       }
       const name = onceName(spec.once, parsed.data);
+      const ownReplay =
+        typeof spec.once === "object" ? spec.once.replay : undefined;
       const data = name
-        ? await once(
+        ? await once<T>(
             {
               form: name,
               token: form.get(FORM_TOKEN),
               fields: values,
               store: await (spec.onceStore?.() ?? formStore),
+              replay: ownReplay && ((stored) => ownReplay(parsed.data, stored)),
             },
             () => fn(parsed.data),
           )

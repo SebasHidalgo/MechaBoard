@@ -29,11 +29,21 @@ describe("Supabase's roots", () => {
     expect(SUPABASE_CA).not.toMatch(/PRIVATE KEY/);
   });
 
-  it("are still valid", () => {
-    for (const p of certs(SUPABASE_CA))
-      expect(
-        new Date(new X509Certificate(p).validTo).getTime(),
-      ).toBeGreaterThan(Date.now());
+  // Supabase rotates its root before then; the runbook is docs/deploy.md §5, "When Supabase rotates its root".
+  const DAY = 86_400_000;
+  const ends = (pem: string) =>
+    new Date(new X509Certificate(pem).validTo).getTime();
+  const ending = (pem: string, now: number) =>
+    certs(pem).filter((p) => ends(p) - now < 90 * DAY);
+
+  it("the reminder catches a root 89 days from its end, not 91", () => {
+    const [root] = certs(SUPABASE_CA);
+    expect(ending(root, ends(root) - 89 * DAY)).toHaveLength(1);
+    expect(ending(root, ends(root) - 91 * DAY)).toEqual([]);
+  });
+
+  it("have more than 90 days left each", () => {
+    expect(ending(SUPABASE_CA, Date.now())).toEqual([]);
   });
 });
 

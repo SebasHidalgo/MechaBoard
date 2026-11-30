@@ -30,6 +30,7 @@ const useScripts = () =>
 export function CodeStep({
   formToken,
   resent,
+  used,
   email,
   next,
   resendIn,
@@ -38,6 +39,8 @@ export function CodeStep({
   formToken: string;
   // Another code went out before the page's scripts arrived.
   resent: boolean;
+  // A second tap repeated a code the first had already used.
+  used: boolean;
   email: string;
   next: string;
   // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
@@ -52,9 +55,11 @@ export function CodeStep({
     ? state.data.notice
     : failed && !failed.fieldErrors
       ? failed.error
-      : !state && resent
-        ? "Le mandamos otro código."
-        : undefined;
+      : !state && used
+        ? "Ese código ya se usó. Pida uno nuevo para entrar."
+        : !state && resent
+          ? "Le mandamos otro código."
+          : undefined;
   const verify = useRef<HTMLButtonElement>(null);
   // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });

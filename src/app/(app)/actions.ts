@@ -122,7 +122,17 @@ export const codeStep = publicAction(
       z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
     fields: { code: "El código tiene 6 dígitos." },
-    once: { name: "code.resend", when: (input) => input.intent === "resend" },
+    once: {
+      name: "code.step",
+      when: (input) => input.intent !== "back",
+      // The same code again, its first answer lost on the way: signed in, it goes on; if not, say so.
+      replay: async (input, stored: () => Promise<CodeAnswer>) =>
+        input.intent === "verify" && !(await currentUser())
+          ? redirect(
+              withNext("/entrar/codigo", input.next, { codigo: "usado" }),
+            )
+          : stored(),
+    },
     after: (_: CodeAnswer, input) =>
       withNext("/entrar/codigo", input.next, { reenviado: "1" }),
   },

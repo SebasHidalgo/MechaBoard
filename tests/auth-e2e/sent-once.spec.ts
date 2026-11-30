@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
-import { codes, signUp } from "../support/auth";
+import { codes, latestCode, signUp } from "../support/auth";
 
 // Nothing is created or sent twice, not even by a double tap the screen cannot stop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -49,13 +49,36 @@ const doubleTap = (form: Locator) =>
   });
 
 // The first POST's answer is late, so the person taps again; WebKit sends it, Chromium drops it.
-async function slowSecondTap(page: Page, button: string) {
+async function slowSecondTap(
+  page: Page,
+  button: string,
+  { lost = false }: { lost?: boolean } = {},
+) {
   let posted = 0;
   await page.route(
     (url) => !url.pathname.startsWith("/_next/"),
     async (route) => {
       if (route.request().method() !== "POST" || posted++)
         return route.continue();
+      // Lost: the server answers, but none of it, cookies included, reaches the browser.
+      if (lost) {
+        const r = route.request();
+        const headers = await r.allHeaders();
+        delete headers.host;
+        delete headers["content-length"];
+        // WebKit's request lists no cookies: the browser's own, as it would send them.
+        const cookie = (await page.context().cookies(r.url()))
+          .map((c) => `${c.name}=${c.value}`)
+          .join("; ");
+        await fetch(r.url(), {
+          method: "POST",
+          headers: { ...headers, cookie },
+          body: new Uint8Array(r.postDataBuffer() ?? []),
+          redirect: "manual",
+        });
+        await new Promise((done) => setTimeout(done, 3000));
+        return route.abort().catch(() => {});
+      }
       const answer = await route.fetch({ maxRedirects: 0 });
       await new Promise((r) => setTimeout(r, 3000));
       await route.fulfill({ response: answer }).catch(() => {});
@@ -251,4 +274,55 @@ test("with the scripts, each 'Otro código' is a new send: the form takes a new 
       b.form!.requestSubmit(b);
     });
   await expect.poll(async () => (await codes(email)).length).toBe(3);
+});
+
+// The code step before the scripts: the plain field, and a second tap on "Entrar" while the first is slow.
+async function codeStepWithoutScripts(page: Page, email: string) {
+  await page.route(scripts, (r) => r.abort());
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await page.getByLabel("Código").fill(await latestCode(email));
+}
+const signedIn = async (page: Page) =>
+  // The session itself, maybe in chunks; not the sign-in's own code-verifier cookie.
+  (await page.context().cookies()).some((c) =>
+    /^sb-[^-]+-auth-token(\.\d+)?$/.test(c.name),
+  );
+
+test("before the scripts, a second tap on 'Entrar' after the code was used says so, and offers a new one", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "Chromium never sends the second tap");
+  test.setTimeout(90_000);
+  await codeStepWithoutScripts(
+    page,
+    `entrar-dos+${Date.now()}@mechaboard.test`,
+  );
+  const posted = await slowSecondTap(page, "Entrar", { lost: true });
+  await expect(
+    page.getByText("Ese código ya se usó. Pida uno nuevo para entrar."),
+  ).toBeVisible();
+  expect(posted()).toBe(2);
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+  await expect(page.getByRole("button", { name: /Otro código/ })).toBeVisible();
+  expect(await signedIn(page)).toBe(false);
+});
+
+test("before the scripts, a second tap on 'Entrar' after the first signed in lands where the person belongs", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "Chromium never sends the second tap");
+  test.setTimeout(90_000);
+  await codeStepWithoutScripts(
+    page,
+    `entrar-dentro+${Date.now()}@mechaboard.test`,
+  );
+  const posted = await slowSecondTap(page, "Entrar");
+  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  expect(posted()).toBe(2);
+  expect(await signedIn(page)).toBe(true);
 });

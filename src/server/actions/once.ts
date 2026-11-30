@@ -101,7 +101,7 @@ function open(token: string, key: string, sealed: Buffer): Answer {
   return JSON.parse(text.toString("utf8")) as Answer;
 }
 
-async function replay<T>(answer: Answer): Promise<T> {
+async function answerAgain<T>(answer: Answer): Promise<T> {
   const jar = await cookies();
   for (const c of answer.cookies) jar.set(c.name, c.value, c.options);
   if (answer.kind === "data") return answer.data as T;
@@ -120,12 +120,15 @@ export async function once<T>(
     fields,
     store,
     waitMs = 6000,
+    replay,
   }: {
     form: string;
     token: unknown;
     fields: Record<string, string>;
     store: OnceStore;
     waitMs?: number;
+    // Answers a repeat instead of the first's answer, which `stored` still gives.
+    replay?: (stored: () => Promise<T>) => Promise<T>;
   },
   run: () => Promise<T>,
 ): Promise<T> {
@@ -139,7 +142,8 @@ export async function once<T>(
     const claim = await store.claim(key);
     if (claim.state === "answered") {
       logStep("form.replayed", { form });
-      return replay<T>(open(token, key, claim.sealed));
+      const stored = () => answerAgain<T>(open(token, key, claim.sealed));
+      return replay ? replay(stored) : stored();
     }
     if (claim.state === "new") break;
     if (Date.now() >= until) {
