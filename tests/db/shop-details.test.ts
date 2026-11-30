@@ -9,7 +9,7 @@ import { updateShop } from "@/server/modules/shops/admin";
 
 // The shop's details in Ajustes: owners and admins edit them, every change is in the history.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {

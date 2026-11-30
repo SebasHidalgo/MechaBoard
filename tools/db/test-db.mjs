@@ -9,6 +9,7 @@ import pg from "pg";
 import { parseEnv, testSchema } from "../../src/lib/env.mjs";
 import { command } from "../pnpm.mjs";
 import { answers, ensureAnswering } from "./container.mjs";
+import { setLocalRuntimePassword } from "./runtime-role.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
@@ -124,5 +125,9 @@ await t.query(
 await t.end();
 
 sh("pnpm", ["db:deploy"]);
+// The app's code logs in as the runtime role, with its fixed local password.
+const owner = new pg.Client({ connectionString: TEST_URL });
+await owner.connect();
+await setLocalRuntimePassword(owner, TEST_URL).finally(() => owner.end());
 sh("pnpm", ["db:seed"]);
 console.log(`Test database ready: ${TEST_URL.replace(/:[^:@/]*@/, ":***@")}`);

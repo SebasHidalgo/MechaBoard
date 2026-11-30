@@ -9,7 +9,12 @@ import {
   hostedFile,
   openHosted,
   resolveHosted,
+  runtimePasswordHosted,
 } from "../../tools/hosted/hosted.mjs";
+import {
+  pooledRuntimeUrl,
+  scramVerifier,
+} from "../../tools/db/runtime-role.mjs";
 
 // The hosted project's values live in .env.hosted, read by one module only, and only after a person
 // typed the project ref at a terminal. These tests use a file of their own, with a .invalid host.
@@ -133,7 +138,7 @@ describe("pnpm db:deploy:hosted", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("runs db:deploy's four steps against the project it named", async () => {
+  it("runs db:deploy's five steps against the project it named", async () => {
     const run = vi.fn();
     await deployHosted({ ...at(HOSTED), run });
     expect(run.mock.calls.map((c) => [c[0], c[1]])).toEqual(DEPLOY_STEPS);
@@ -179,6 +184,125 @@ describe("pnpm db:deploy:hosted --rolled-back <migration>", () => {
   });
 });
 
+// A new password for the runtime role: set as its SCRAM verifier, never the password itself, and the
+// app's DATABASE_URL shown once, in the terminal. A fake database: nothing leaves this machine.
+describe("pnpm db:deploy:hosted --runtime-password", () => {
+  const POOLED = file(
+    "pooled",
+    `DIRECT_URL=postgresql://postgres.${REF}:secret@aws-0-us-west-2.pooler.supabase.com:5432/postgres\n`,
+  );
+  const fake = ({ role = true, logsIn = (): boolean => true } = {}) => {
+    const ran: { url: string; sql: string }[] = [];
+    const connect = (url: string) => ({
+      connect: async () => {
+        if (url.includes("mechaboard_runtime") && !logsIn())
+          throw Object.assign(new Error("password authentication failed"), {
+            code: "28P01",
+          });
+      },
+      query: async (sql: string) => {
+        ran.push({ url, sql });
+        if (/pg_roles/.test(sql)) return { rowCount: role ? 1 : 0, rows: [] };
+        if (/current_user/.test(sql))
+          return { rowCount: 1, rows: [{ who: "mechaboard_runtime" }] };
+        return { rowCount: 0, rows: [] };
+      },
+      end: async () => {},
+    });
+    return { ran, connect };
+  };
+  const run = (path: string, db: ReturnType<typeof fake>, typed = REF) => {
+    const lines: string[] = [];
+    const pauses: number[] = [];
+    const done = runtimePasswordHosted({
+      ...at(path, typed),
+      connect: db.connect as never,
+      print: (l: string) => lines.push(l),
+      pause: async (ms: number) => void pauses.push(ms),
+    });
+    return { lines, pauses, done };
+  };
+
+  it("changes nothing when the ref is wrong", async () => {
+    const db = fake();
+    await expect(run(POOLED, db, "nope").done).rejects.toThrow(
+      /Nothing was run/,
+    );
+    expect(db.ran).toEqual([]);
+  });
+
+  it("sets the password's SCRAM verifier, as the owner, and shows the app's DATABASE_URL once", async () => {
+    const db = fake();
+    const { lines, done } = run(POOLED, db);
+    await done;
+    const text = lines.join("\n");
+    const url = text.match(/postgresql:\/\/\S+/)![0];
+    const u = new URL(url);
+    expect(u.username).toBe(`mechaboard_runtime.${REF}`);
+    expect([u.hostname, u.port, u.pathname]).toEqual([
+      "aws-0-us-west-2.pooler.supabase.com",
+      "6543",
+      "/postgres",
+    ]);
+    const password = u.password;
+    expect(text.split(password)).toHaveLength(2);
+    const alter = db.ran.find((r) => /ALTER ROLE/.test(r.sql))!;
+    expect(new URL(alter.url).username).toBe(`postgres.${REF}`);
+    expect(alter.sql).not.toContain(password);
+    const [, iterations, salt, stored] = alter.sql.match(
+      /SCRAM-SHA-256\$(\d+):([^$]+)\$([^:]+):/,
+    )!;
+    expect(
+      scramVerifier(password, Buffer.from(salt, "base64"), Number(iterations)),
+    ).toContain(`$${stored}:`);
+    // Then it logs in with it, through the transaction pooler, as the app will.
+    expect(db.ran).toContainEqual({
+      url,
+      sql: "SELECT current_user AS who",
+    });
+    expect(text).toMatch(/pooler took it/);
+  });
+
+  // Supabase bans an address after repeated failed logins (DIRECT_URL's too): few tries, far apart,
+  // the first only once the pooler had time to see the new password.
+  it("says so when the pooler does not take it yet, after a few tries far apart", async () => {
+    let tries = 0;
+    const db = fake({ logsIn: () => (tries++, false) });
+    const { lines, pauses, done } = run(POOLED, db);
+    await expect(done).rejects.toThrow(/did not accept it yet.*Network bans/s);
+    expect(tries).toBe(3);
+    expect(pauses).toEqual([15_000, 15_000, 15_000]);
+    expect(lines.join("\n")).toMatch(/postgresql:\/\/mechaboard_runtime\./);
+  });
+
+  it("names the database DIRECT_URL names", () => {
+    expect(
+      pooledRuntimeUrl(
+        `postgresql://postgres.${REF}:x@aws-0-us-west-2.pooler.supabase.com:5432/otra`,
+        REF,
+        "pw",
+      ),
+    ).toBe(
+      `postgresql://mechaboard_runtime.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:6543/otra`,
+    );
+  });
+
+  it("off Supabase's session pooler, gives the user and the password for the dashboard's address", async () => {
+    const db = fake();
+    const { lines, done } = run(HOSTED, db);
+    await done;
+    const text = lines.join("\n");
+    expect(text).toContain(`mechaboard_runtime.${REF}`);
+    expect(text).not.toMatch(/postgresql:\/\//);
+  });
+
+  it("refuses a database without the runtime role, changing nothing", async () => {
+    const db = fake({ role: false });
+    await expect(run(POOLED, db).done).rejects.toThrow(/does not exist yet/);
+    expect(db.ran.some((r) => /ALTER ROLE/.test(r.sql))).toBe(false);
+  });
+});
+
 // The two commands, run as they are: without a terminal they refuse before reading the file.
 const spawn = (script: string, args: string[] = []) => {
   try {
@@ -205,8 +329,13 @@ describe("the hosted commands without a terminal", () => {
 });
 
 describe("pnpm db:deploy:hosted's arguments", () => {
-  it.each([["--rolledback", "x"], ["--apply"], ["--rolled-back"]])(
-    "anything but --rolled-back <migration> runs nothing: %s",
+  it.each([
+    ["--rolledback", "x"],
+    ["--apply"],
+    ["--rolled-back"],
+    ["--runtime-password", "x"],
+  ])(
+    "anything but --rolled-back <migration> or --runtime-password runs nothing: %s",
     (...args) => {
       const r = spawn("tools/hosted/deploy.mjs", args);
       expect(r.status).toBe(1);

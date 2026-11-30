@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 
-// withShop's transaction, and identityTransaction's: the isolation level pinned, whatever the
+// withShop's transaction, and withSelf's: the isolation level pinned, whatever the
 // connection's default, and a lock or a statement that would hang the request fails fast with the
 // app's own error instead.
 
@@ -59,6 +59,28 @@ describe("withShop's transaction", () => {
     expect(await setting("statement_timeout")).toBe("4s");
   });
 
+  // Reads that must agree (the history's count and page) share one snapshot, and write nothing.
+  it("with snapshot, reads from one REPEATABLE READ snapshot and writes nothing", async () => {
+    const read = await withShop(
+      ctxA,
+      (db) =>
+        db.$queryRaw<{ iso: string; ro: string }[]>`
+          SELECT current_setting('transaction_isolation') AS iso,
+                 current_setting('transaction_read_only') AS ro`,
+      { snapshot: true },
+    );
+    expect(read).toEqual([{ iso: "repeatable read", ro: "on" }]);
+    await expect(
+      withShop(
+        ctxA,
+        (db) => db.shop.update({ where: { id: A }, data: { name: "Ñ" } }),
+        { snapshot: true },
+      ),
+    ).rejects.toMatchObject({
+      meta: { driverAdapterError: { cause: { originalCode: "25006" } } },
+    });
+  });
+
   it("a row lock another connection holds fails fast, with the app's error", async () => {
     const holder = await owner.connect();
     await holder.query("BEGIN");
@@ -100,14 +122,15 @@ describe("withShop's transaction", () => {
   }, 15_000);
 });
 
-// Acceptance and a new shop run outside a shop context, on identityTransaction, with the same rules.
-describe("identityTransaction", () => {
+// Acceptance and a new shop run outside a shop context, in withSelf (the database's functions), with
+// the same rules.
+describe("withSelf", () => {
   const shops: string[] = [];
   afterAll(async () => {
     await owner.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
   });
 
-  // Both requests wait on the person's profile row, then count their owned shops.
+  // Both requests wait on the person's profile row (the owned-shop trigger locks it), then count.
   it("two new shops at once for a person with one left: one is refused", async () => {
     const person = randomUUID();
     await ensureProfile(person, "Ñ dos a la vez");
@@ -126,10 +149,12 @@ describe("identityTransaction", () => {
     const both = [shop(3), shop(4)].map((p) =>
       p.catch((e: unknown) => (e instanceof ShopLimitError ? "limit" : e)),
     );
-    // Both are waiting on the profile row, each with its transaction begun.
+    // Both are waiting on the profile row, each with its transaction begun. The app's sessions are
+    // the runtime role's, whose statements the owner does not see: their locks it does.
     for (let i = 0; ; i++) {
       const waiting = await owner.query(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FROM profiles%FOR UPDATE%' AND pid <> pg_backend_pid()",
+        `SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+         WHERE NOT l.granted AND a.usename = 'mechaboard_runtime'`,
       );
       if (waiting.rows[0].n >= 2) break;
       if (i > 100) throw new Error("the two creations never waited");
@@ -148,6 +173,130 @@ describe("identityTransaction", () => {
       [person],
     );
     await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
+  });
+
+  // Two owner invitations of two shops, accepted at once by a person with one owned shop left: both
+  // wait on the person's profile row, and one is refused (never a deadlock between the two).
+  it("two owner invitations accepted at once by a person with one left: one is refused", async () => {
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ dos invitaciones");
+    for (const n of [1, 2])
+      shops.push(
+        (
+          await createShopWithOwner(person, {
+            name: `Taller Ñ Propio ${n}`,
+            canton: "103",
+            phone: "2222-7777",
+          })
+        ).id,
+      );
+    const tokens: string[] = [];
+    for (const n of [1, 2]) {
+      const host = randomUUID();
+      await ensureProfile(host, `Ñ anfitriona ${n}`);
+      const s = await createShopWithOwner(host, {
+        name: `Taller Ñ Anfitrión ${n}`,
+        canton: "103",
+        phone: "2222-6666",
+      });
+      shops.push(s.id);
+      tokens.push(
+        (
+          await inviteMember(
+            { profileId: host, shopId: s.id, role: "owner" },
+            "owner",
+          )
+        ).token,
+      );
+    }
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [
+      person,
+    ]);
+    const both = tokens.map((t) =>
+      acceptInvitation(person, t).then(
+        () => "joined",
+        (e: unknown) => (e instanceof ShopLimitError ? "limit" : e),
+      ),
+    );
+    for (let i = 0; ; i++) {
+      const waiting = await owner.query(
+        `SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+         WHERE NOT l.granted AND a.usename = 'mechaboard_runtime'`,
+      );
+      if (waiting.rows[0].n >= 2) break;
+      if (i > 100) throw new Error("the two acceptances never waited");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await holder.query("ROLLBACK");
+    holder.release();
+    expect((await Promise.all(both)).sort()).toEqual(["joined", "limit"]);
+  });
+
+  // A new shop and an owner invitation's acceptance at once, for a person with one owned shop left:
+  // both lock the person's profile row before writing, so one waits, and one is refused.
+  it("a new shop and an owner invitation accepted at once, with one left: one is refused", async () => {
+    const person = randomUUID();
+    await ensureProfile(person, "Ñ crea y acepta");
+    for (const n of [1, 2])
+      shops.push(
+        (
+          await createShopWithOwner(person, {
+            name: `Taller Ñ Mío ${n}`,
+            canton: "103",
+            phone: "2222-7777",
+          })
+        ).id,
+      );
+    const host = randomUUID();
+    await ensureProfile(host, "Ñ anfitriona mixta");
+    const theirs = await createShopWithOwner(host, {
+      name: "Taller Ñ Suyo",
+      canton: "103",
+      phone: "2222-6666",
+    });
+    shops.push(theirs.id);
+    const { token } = await inviteMember(
+      { profileId: host, shopId: theirs.id, role: "owner" },
+      "owner",
+    );
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [
+      person,
+    ]);
+    const outcome = (p: Promise<unknown>) =>
+      p.then(
+        (made) => {
+          if (made && typeof made === "object" && "id" in made)
+            shops.push((made as { id: string }).id);
+          return "done";
+        },
+        (e: unknown) => (e instanceof ShopLimitError ? "limit" : e),
+      );
+    const both = [
+      outcome(
+        createShopWithOwner(person, {
+          name: "Taller Ñ Tercero",
+          canton: "103",
+          phone: "2222-7777",
+        }),
+      ),
+      outcome(acceptInvitation(person, token)),
+    ];
+    for (let i = 0; ; i++) {
+      const waiting = await owner.query(
+        `SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+         WHERE NOT l.granted AND a.usename = 'mechaboard_runtime'`,
+      );
+      if (waiting.rows[0].n >= 2) break;
+      if (i > 100) throw new Error("the two never waited");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await holder.query("ROLLBACK");
+    holder.release();
+    expect((await Promise.all(both)).sort()).toEqual(["done", "limit"]);
   });
 
   // A row another connection holds: the same timeouts as withShop, the same error.

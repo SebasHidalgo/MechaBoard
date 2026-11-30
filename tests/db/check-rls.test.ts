@@ -209,6 +209,184 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(problem));
   });
 
+  // The app logs in as mechaboard_runtime: nothing of its own, no way past RLS, and only its
+  // contexts' roles to switch to, never inheriting what they hold.
+  it.each([
+    [
+      "mechaboard_runtime is missing",
+      ["ALTER ROLE mechaboard_runtime RENAME TO zz_runtime_gone"],
+      /mechaboard_runtime is missing/,
+      false,
+    ],
+    [
+      "mechaboard_runtime bypasses RLS",
+      ["ALTER ROLE mechaboard_runtime BYPASSRLS"],
+      /mechaboard_runtime bypasses RLS/,
+      false,
+    ],
+    [
+      "mechaboard_runtime is a superuser",
+      ["ALTER ROLE mechaboard_runtime SUPERUSER"],
+      /mechaboard_runtime is a superuser/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can create roles",
+      ["ALTER ROLE mechaboard_runtime CREATEROLE"],
+      /mechaboard_runtime can create roles/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can create databases",
+      ["ALTER ROLE mechaboard_runtime CREATEDB"],
+      /mechaboard_runtime can create databases/,
+      false,
+    ],
+    [
+      "mechaboard_runtime owns a table",
+      [
+        `CREATE TABLE ${probe} (id int)`,
+        "GRANT CREATE ON SCHEMA public TO mechaboard_runtime",
+        `ALTER TABLE ${probe} OWNER TO mechaboard_runtime`,
+      ],
+      /mechaboard_runtime owns public\.zz_check_rls_probe/,
+      true,
+    ],
+    [
+      "mechaboard_runtime owns a function",
+      ["ALTER FUNCTION app.shop_id() OWNER TO mechaboard_runtime"],
+      /mechaboard_runtime owns function app\.shop_id\(\)/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can switch to a role off its list",
+      ["GRANT anon TO mechaboard_runtime"],
+      /mechaboard_runtime can switch to anon/,
+      true,
+    ],
+    [
+      "mechaboard_runtime can switch, through a context's role, to app_onboarding",
+      ["GRANT app_onboarding TO app_self"],
+      /mechaboard_runtime can switch to app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime inherits what a context's role holds",
+      ["GRANT app_user TO mechaboard_runtime WITH INHERIT TRUE"],
+      /mechaboard_runtime inherits app_user/,
+      false,
+    ],
+    [
+      "mechaboard_runtime holds a privilege of its own",
+      ["GRANT SELECT ON public.shops TO mechaboard_runtime"],
+      /mechaboard_runtime holds a privilege on table shops/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can run a SECURITY DEFINER function itself",
+      ["GRANT EXECUTE ON FUNCTION app.member_contacts() TO mechaboard_runtime"],
+      /mechaboard_runtime can run app\.member_contacts\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+    [
+      "app_self can run a SECURITY DEFINER function off its list",
+      ["GRANT EXECUTE ON FUNCTION app.member_contacts() TO app_self"],
+      /app_self can run app\.member_contacts\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+    [
+      "app_pilot can log in",
+      ["ALTER ROLE app_pilot LOGIN"],
+      /app_pilot can log in/,
+      false,
+    ],
+    [
+      "app_self bypasses RLS",
+      ["ALTER ROLE app_self BYPASSRLS"],
+      /app_self bypasses RLS/,
+      false,
+    ],
+    [
+      "app_onboarding can log in",
+      ["ALTER ROLE app_onboarding LOGIN"],
+      /app_onboarding can log in/,
+      false,
+    ],
+    [
+      "app_onboarding owns a table",
+      [
+        `CREATE TABLE ${probe} (id int)`,
+        "GRANT CREATE ON SCHEMA public TO app_onboarding",
+        `ALTER TABLE ${probe} OWNER TO app_onboarding`,
+      ],
+      /app_onboarding owns public\.zz_check_rls_probe/,
+      true,
+    ],
+    [
+      "app_onboarding owns a function off its list",
+      ["ALTER FUNCTION app.shop_id() OWNER TO app_onboarding"],
+      /app_onboarding owns function app\.shop_id\(\)/,
+      true,
+    ],
+    [
+      "app_onboarding can create in schema app",
+      ["GRANT CREATE ON SCHEMA app TO app_onboarding"],
+      /app_onboarding can create in schema app/,
+      false,
+    ],
+    [
+      "anon can switch to a context's role",
+      ["GRANT app_user TO anon"],
+      /anon can switch to app_user/,
+      false,
+    ],
+    // Run as the owner, it would act past RLS for whoever calls it.
+    [
+      "an onboarding function runs as the owner, not app_onboarding",
+      [
+        "ALTER FUNCTION app.create_shop(text, text, text) OWNER TO postgres_supabase",
+      ],
+      /app\.create_shop\(.*\) runs as postgres_supabase, not app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime can grant a context's role",
+      ["GRANT app_user TO mechaboard_runtime WITH ADMIN OPTION"],
+      /mechaboard_runtime can grant app_user/,
+      false,
+    ],
+    [
+      "a role but the owner can switch to app_onboarding",
+      [
+        "CREATE ROLE zz_check_rls_role NOLOGIN",
+        "GRANT app_onboarding TO zz_check_rls_role",
+      ],
+      /zz_check_rls_role can switch to app_onboarding/,
+      false,
+    ],
+    [
+      "mechaboard_runtime owns the database",
+      ["ALTER DATABASE mechaboard_test OWNER TO mechaboard_runtime"],
+      /mechaboard_runtime owns database mechaboard_test/,
+      true,
+    ],
+    [
+      "a role can run a SECURITY DEFINER function in another schema it can use",
+      [
+        "CREATE SCHEMA zz_probe_schema",
+        "CREATE FUNCTION zz_probe_schema.zz_fn() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$",
+        "GRANT USAGE ON SCHEMA zz_probe_schema TO app_user",
+        "GRANT EXECUTE ON FUNCTION zz_probe_schema.zz_fn() TO app_user",
+      ],
+      /app_user can run zz_probe_schema\.zz_fn\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+  ] as const)("fails when %s", async (_, statements, problem, superuser) => {
+    expect(
+      await problemsAs(superuser ? admin : pool, [...statements]),
+    ).toContainEqual(expect.stringMatching(problem));
+  });
+
   it("fails when a function in app does not pin its search_path", async () => {
     expect(
       await problemsAfter(
@@ -238,20 +416,24 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(/PUBLIC can run app\.rank\(/));
   });
 
-  // A trigger's function takes nothing and runs only for its own row; a SECURITY DEFINER function
-  // with arguments would run as its owner for whatever the caller names.
-  it("fails when app_user can run a SECURITY DEFINER function that takes arguments", async () => {
-    expect(
-      await problemsAfter(
-        "CREATE FUNCTION app.zz_probe(person uuid) RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$",
-        "GRANT EXECUTE ON FUNCTION app.zz_probe(uuid) TO app_user",
-      ),
-    ).toContainEqual(
-      expect.stringMatching(
-        /app_user can run app\.zz_probe\(person uuid\), a SECURITY DEFINER function that takes arguments/,
-      ),
-    );
-  });
+  // A SECURITY DEFINER function runs as its owner: app_user runs only the ones its policies and its
+  // one write use (DEFINER_FUNCTIONS), each answering for the request's own context.
+  it.each([
+    ["one that takes arguments", "person uuid", "uuid"],
+    ["one that takes none", "", ""],
+  ])(
+    "fails when app_user can run a SECURITY DEFINER function off the list: %s",
+    async (_, args, types) => {
+      expect(
+        await problemsAfter(
+          `CREATE FUNCTION app.zz_probe(${args}) RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ SELECT 1 $$`,
+          `GRANT EXECUTE ON FUNCTION app.zz_probe(${types}) TO app_user`,
+        ),
+      ).toContainEqual(
+        `app_user can run app.zz_probe(${args}), a SECURITY DEFINER function off its list (DEFINER_FUNCTIONS in tools/db/rls-rules.mjs).`,
+      );
+    },
+  );
 
   describe("a foreign key between two shops' tables", () => {
     const table = (fk: string) =>

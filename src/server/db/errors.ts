@@ -10,8 +10,8 @@ export class LastOwnerError extends Error {
 export class ShopLimitError extends Error {
   name = "ShopLimitError";
 }
-// A lock or a statement inside withShop passed its timeout (another change held the row): nothing
-// was saved, and trying again a moment later works.
+// A lock or a statement inside a context (withShop, withSelf, savePilotRequest) passed its timeout
+// (another change held the row): nothing was saved, and trying again a moment later works.
 export class BusyError extends Error {
   name = "BusyError";
 }
@@ -56,7 +56,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB005: () => new ForbiddenError("shop_edit_not_allowed"),
   // Accepting checks the link under its row lock first; only the database's clock can disagree.
   MB008: () => new InvitationError("expired"),
-  // lock_timeout and statement_timeout (withShop).
+  // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),
 };

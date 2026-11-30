@@ -1,4 +1,7 @@
-// The local stack's addresses an existing .env.local lacks, added without changing a line; Auth's URL and key go together.
+// The local stack's addresses an existing .env.local lacks, added without changing a line someone wrote;
+// Auth's URL and key go together. One line is moved: a DATABASE_URL that still logs the app in as the
+// stack's owner (however it is written), from before the runtime role, now logs it in as that role.
+// Any other local DATABASE_URL that is not the runtime role's is named, for the person to change.
 import { parseEnv as parseDotenv } from "node:util";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 
@@ -15,12 +18,39 @@ const HOSTED_ONLY = [
   "RESEND_SMTP_KEY",
 ];
 
+// A local address's user and port, or null.
+const login = (/** @type {string | undefined} */ value) => {
+  if (!isLocalUrl(value)) return null;
+  const u = new URL(/** @type {string} */ (value));
+  return { user: decodeURIComponent(u.username), port: u.port || "5432" };
+};
+
 /**
  * @param {string} text the current .env.local
  * @param {Record<string, string>} stack the local stack's addresses
  */
 export function fillLocal(text, stack) {
+  const moved = [];
+  const owner = login(stack.DIRECT_URL);
+  const runtime = login(stack.DATABASE_URL);
+  const was = login(parseDotenv(text).DATABASE_URL);
+  if (
+    owner &&
+    runtime &&
+    runtime.user !== owner.user &&
+    was?.user === owner.user &&
+    was.port === owner.port
+  ) {
+    text = text.replace(
+      /^DATABASE_URL=.*$/m,
+      `DATABASE_URL=${stack.DATABASE_URL}`,
+    );
+    moved.push("DATABASE_URL");
+  }
   const current = parseDotenv(text);
+  const now = login(current.DATABASE_URL);
+  const notRuntime =
+    runtime && now && now.user !== runtime.user ? ["DATABASE_URL"] : [];
   const added = [];
   const remote = [];
   for (const group of GROUPS) {
@@ -36,12 +66,14 @@ export function fillLocal(text, stack) {
           remote.push(k);
   }
   const hosted = HOSTED_ONLY.filter((k) => current[k]);
-  if (!added.length) return { text, added, remote, hosted };
+  if (!added.length) return { text, added, moved, notRuntime, remote, hosted };
   const lines = added.map((k) => `${k}=${stack[k]}`).join("\n");
   const sep = text === "" || text.endsWith("\n") ? "" : "\n";
   return {
     text: `${text}${sep}# The local stack (pnpm local:start)\n${lines}\n`,
     added,
+    moved,
+    notRuntime,
     remote,
     hosted,
   };

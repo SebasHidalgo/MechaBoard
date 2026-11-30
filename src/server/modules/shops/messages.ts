@@ -19,6 +19,9 @@ import {
 // A lock or a statement past a transaction's timeout: nothing was saved, and a retry works.
 export const BUSY =
   "El taller está ocupado con otro cambio en este momento. Intente de nuevo en unos segundos.";
+// The same, before there is a shop (creating one): what another change holds is the person's account.
+export const ACCOUNT_BUSY =
+  "Hay otro cambio en curso en su cuenta. Intente de nuevo en unos segundos.";
 
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";

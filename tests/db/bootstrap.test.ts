@@ -103,6 +103,34 @@ describe("bootstrap.sql", () => {
     await pool.query(`DROP TABLE IF EXISTS ${probe}`);
   }, 60_000);
 
+  // Deploy forward only: a bootstrap older than one the database ran stops before anything, even when
+  // the change it would undo was only the bootstrap's (no migration for the migrations' check to see).
+  it("records its version, and stops where a newer bootstrap ran", async () => {
+    const version = readFileSync("prisma/sql/bootstrap.sql", "utf8").match(
+      /set_config\('app\.bootstrap_version', '(\d{14})', true\)/,
+    )![1];
+    const ran = await pool.query(
+      "SELECT version FROM app.bootstrap_runs WHERE version = $1",
+      [version],
+    );
+    expect(ran.rowCount).toBe(1);
+    await freshProbe();
+    await pool.query(
+      "INSERT INTO app.bootstrap_runs (version) VALUES ('29991231000000')",
+    );
+    try {
+      const r = run(readFileSync("prisma/sql/bootstrap.sql", "utf8"));
+      expect(r.status).not.toBe(0);
+      expect(r.out).toMatch(/29991231000000.*older checkout/);
+      expect(await rls()).toBe(false);
+    } finally {
+      await pool.query(
+        "DELETE FROM app.bootstrap_runs WHERE version = '29991231000000'",
+      );
+      await pool.query(`DROP TABLE IF EXISTS ${probe}`);
+    }
+  }, 60_000);
+
   // Forced, a shop's table hides its rows from an owner that does not bypass RLS.
   it("stops before forcing RLS when a shop table's owner does not bypass it", async () => {
     const adminUrl = new URL(

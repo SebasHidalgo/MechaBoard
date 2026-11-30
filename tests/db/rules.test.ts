@@ -89,6 +89,30 @@ describe("the database's rules", () => {
     await expect(text).toMatchFileSnapshot("rules/grants.txt");
   });
 
+  // The app's roles: their attributes, and who may switch to them (SET), inherit them or grant them.
+  it("roles: attributes and memberships", async () => {
+    const OURS =
+      "('mechaboard_runtime', 'app_user', 'app_self', 'app_pilot', 'app_onboarding')";
+    const text = await lines(
+      `SELECT r.rolname AS name,
+         concat_ws(' ', CASE WHEN r.rolcanlogin THEN 'login' ELSE 'nologin' END,
+           CASE WHEN r.rolinherit THEN 'inherit' ELSE 'noinherit' END,
+           CASE WHEN r.rolsuper THEN 'superuser' END, CASE WHEN r.rolbypassrls THEN 'bypassrls' END,
+           CASE WHEN r.rolcreaterole THEN 'createrole' END, CASE WHEN r.rolcreatedb THEN 'createdb' END,
+           CASE WHEN r.rolreplication THEN 'replication' END) AS attributes,
+         coalesce((
+           SELECT string_agg(u.rolname || ' (' || concat_ws(', ',
+               CASE WHEN m.set_option THEN 'set' END, CASE WHEN m.inherit_option THEN 'inherit' END,
+               CASE WHEN m.admin_option THEN 'admin' END) || ')', '; ' ORDER BY u.rolname, m.set_option)
+           FROM pg_auth_members m JOIN pg_roles u ON u.oid = m.member WHERE m.roleid = r.oid
+         ), 'none') AS members
+       FROM pg_roles r WHERE r.rolname IN ${OURS} ORDER BY 1`,
+      (r) =>
+        `${r.name}: ${r.attributes}; members: ${String(r.members).replaceAll(ownerName, "<owner>")}`,
+    );
+    await expect(text).toMatchFileSnapshot("rules/roles.txt");
+  });
+
   it("triggers", async () => {
     const text = await lines(
       `SELECT pg_get_triggerdef(t.oid) AS def, t.tgenabled AS enabled

@@ -28,7 +28,7 @@ import {
 
 // Invitation links and the audit trail, against the local test database.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -43,6 +43,11 @@ async function person(name: string, email?: string) {
   await ensureProfile(id, name, null, email ?? null);
   return id;
 }
+
+// The link's offer as a signed-in person sees it: any person, since the link is what grants it.
+let viewer: string | undefined;
+const offerOf = async (token: string) =>
+  invitationByToken((viewer ??= await person("Ñ ve el enlace")), token);
 
 // A shop with its owner and an admin; contexts for both.
 async function shop() {
@@ -120,18 +125,14 @@ describe("an invitation link", () => {
       [s.id],
     );
     expect(rows[0].token_hash).not.toContain(token);
-    expect(await invitationByToken(token)).toEqual({
+    expect(await offerOf(token)).toEqual({
       shopId: s.id,
       shopName: "Taller Ñ Invitaciones",
       role: "mechanic",
       email: null,
     });
     const joiner = await person("Ñ mecánico nuevo");
-    expect(await acceptInvitation(joiner, token)).toEqual({
-      shopId: s.id,
-      shopName: "Taller Ñ Invitaciones",
-      role: "mechanic",
-    });
+    expect(await acceptInvitation(joiner, token)).toEqual({ shopId: s.id });
     expect(await membership(s.id, joiner)).toBe("mechanic");
   });
 
@@ -146,7 +147,7 @@ describe("an invitation link", () => {
       name: "InvitationError",
       reason: "used",
     });
-    await expect(invitationByToken(token)).rejects.toThrow(InvitationError);
+    await expect(offerOf(token)).rejects.toThrow(InvitationError);
 
     const { token: t2 } = await inviteMember(s.asOwner, "reception");
     const [a, b] = [await person("Ñ carrera a"), await person("Ñ carrera b")];
@@ -169,7 +170,7 @@ describe("an invitation link", () => {
        VALUES ($1, 'mechanic', $2, $3, now() - interval '8 days', now() - interval '1 minute')`,
       [s.id, hashToken(token), s.ownerId],
     );
-    await expect(invitationByToken(token)).rejects.toMatchObject({
+    await expect(offerOf(token)).rejects.toMatchObject({
       reason: "expired",
     });
     await expect(
@@ -555,7 +556,7 @@ describe("an invitation by email", () => {
     await expect(
       acceptInvitation(await person("Ñ viejo"), first.token, first.email),
     ).rejects.toMatchObject({ reason: "replaced" });
-    await expect(invitationByToken(first.token)).rejects.toMatchObject({
+    await expect(offerOf(first.token)).rejects.toMatchObject({
       reason: "replaced",
     });
     const newcomer = await person("Ñ nuevo");

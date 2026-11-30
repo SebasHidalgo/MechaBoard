@@ -22,7 +22,7 @@ import {
 // The invitation rules the database holds by itself, and the invitation paths that run at the same
 // time as each other, against the local test database.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -37,6 +37,11 @@ async function person(name: string, email?: string) {
   await ensureProfile(id, name, null, email ?? null);
   return id;
 }
+
+// The link's offer as a signed-in person sees it: any person, since the link is what grants it.
+let viewer: string | undefined;
+const offerOf = async (token: string) =>
+  invitationByToken((viewer ??= await person("Ñ ve el enlace")), token);
 
 async function shop() {
   const ownerId = await person("Ñ dueña reglas");
@@ -240,7 +245,7 @@ describe("one open invitation per address and shop", () => {
     });
     const fresh = await inviteMember(s.asOwner, "mechanic", email);
     expect(fresh.email).toBe(email);
-    await expect(invitationByToken(old)).rejects.toMatchObject({
+    await expect(offerOf(old)).rejects.toMatchObject({
       reason: "expired",
     });
     const rows = await owner.query(
@@ -343,20 +348,27 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
       }),
     );
 
+  // A mechanic writes no email row at all (the policy, invitation_emails_managers); an admin, none for
+  // a role they do not manage (the guard).
   it.each([
-    ["a mechanic, for a mechanic's invitation", "mechanic", "mechanic"],
-    ["an admin, for an admin's invitation", "admin", "admin"],
+    [
+      "a mechanic, for a mechanic's invitation",
+      "mechanic",
+      "mechanic",
+      "42501",
+    ],
+    ["an admin, for an admin's invitation", "admin", "admin", "MB003"],
   ] as const)(
     "refuses a row from %s: no link of their own",
-    async (_, actor, invited) => {
+    async (_, actor, invited, code) => {
       const s = await shop();
       const sent = await inviteMember(s.asOwner, invited, address("suyo"));
       await deliverInvitationEmail(s.asOwner, sent.emailId!, async () => {});
       expect(await writeEmail(await member(s.id, actor), sent.id)).toEqual({
-        code: "MB003",
+        code,
         constraint: undefined,
       });
-      expect((await invitationByToken(sent.token)).email).toBe(sent.email);
+      expect((await offerOf(sent.token)).email).toBe(sent.email);
     },
   );
 
@@ -414,17 +426,51 @@ const pendingSince = (
   );
 
 // Each email row records who sent it (the database writes it); only that sender, or the owner
-// connection (support, a future job), records its answer. Another member cannot.
+// connection (support, a future job), records its answer, through app.record_invitation_email:
+// whatever their role is now, since only owners and admins read email rows. Another member cannot.
 describe("an email's sender", () => {
-  const mark = (ctx: ShopContext, emailId: string, status: "sent" | "failed") =>
-    withShop(
-      ctx,
-      (db) =>
-        db.$executeRaw`UPDATE invitation_emails SET status = ${status}::invitation_email_status WHERE id = ${emailId}::uuid`,
-    ).then(
-      (n) => n,
+  const mark = (
+    ctx: ShopContext,
+    emailId: string,
+    status: "pending" | "sent" | "failed",
+  ) =>
+    withShop(ctx, async (db) => {
+      const r = await db.$queryRaw<{ done: boolean }[]>`
+        SELECT app.record_invitation_email(${emailId}::uuid, ${status}::invitation_email_status) AS done`;
+      return r[0].done;
+    }).then(
+      (done) => done,
       (e) => sqlState(e),
     );
+
+  it("records it once, and only as sent or failed", async () => {
+    const s = await shop();
+    const sent = await inviteMember(s.asOwner, "mechanic", address("una"));
+    expect(await mark(s.asOwner, sent.emailId!, "pending")).toBe("MB010");
+    expect(await mark(s.asOwner, sent.emailId!, "sent")).toBe(true);
+    expect(await mark(s.asOwner, sent.emailId!, "failed")).toBe(false);
+    expect(await mark(s.asOwner, randomUUID(), "sent")).toBe(false);
+  });
+
+  it("records it from a role that no longer reads email rows", async () => {
+    const s = await shop();
+    const admin = await member(s.id, "admin");
+    const sent = await inviteMember(admin, "mechanic", address("bajado"));
+    await owner.query(
+      "UPDATE memberships SET role = 'reception' WHERE shop_id = $1 AND profile_id = $2",
+      [s.id, admin.profileId],
+    );
+    expect(
+      await mark({ ...admin, role: "reception" }, sent.emailId!, "sent"),
+    ).toBe(true);
+  });
+
+  it("records nothing for another shop's email", async () => {
+    const s = await shop();
+    const other = await shop();
+    const sent = await inviteMember(other.asOwner, "mechanic", address("otro"));
+    expect(await mark(s.asOwner, sent.emailId!, "sent")).toBe(false);
+  });
 
   it("is recorded by the database, never named by a member", async () => {
     const s = await shop();
@@ -452,7 +498,7 @@ describe("an email's sender", () => {
     const admin = await member(s.id, "admin");
     const sent = await inviteMember(admin, "mechanic", address("ajeno"));
     expect(await mark(s.asOwner, sent.emailId!, "failed")).toBe("MB003");
-    expect(await mark(admin, sent.emailId!, "sent")).toBe(1);
+    expect(await mark(admin, sent.emailId!, "sent")).toBe(true);
   });
 
   it("the owner connection records an answer too", async () => {
@@ -508,14 +554,14 @@ describe("a resend changes the link only once its email is out", () => {
     const first = await inviteMember(s.asOwner, "mechanic", email);
     await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     const again = await resendInvitation(s.asOwner, first.id);
-    expect((await invitationByToken(first.token)).email).toBe(email);
+    expect((await offerOf(first.token)).email).toBe(email);
     // No email carried it yet: not a link anyone was sent.
-    await expect(invitationByToken(again.token)).rejects.toMatchObject({
+    await expect(offerOf(again.token)).rejects.toMatchObject({
       reason: "not_found",
     });
     await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
-    expect((await invitationByToken(again.token)).email).toBe(email);
-    await expect(invitationByToken(first.token)).rejects.toMatchObject({
+    expect((await offerOf(again.token)).email).toBe(email);
+    await expect(offerOf(first.token)).rejects.toMatchObject({
       reason: "replaced",
     });
   });
@@ -531,9 +577,9 @@ describe("a resend changes the link only once its email is out", () => {
         Promise.reject(new Error("Resend refused")),
       ),
     ).rejects.toThrow("Resend refused");
-    expect((await invitationByToken(first.token)).email).toBe(email);
+    expect((await offerOf(first.token)).email).toBe(email);
     // No email carried it yet: not a link anyone was sent.
-    await expect(invitationByToken(again.token)).rejects.toMatchObject({
+    await expect(offerOf(again.token)).rejects.toMatchObject({
       reason: "not_found",
     });
     const joiner = await person("Ñ con el enlace viejo", email);
@@ -608,7 +654,7 @@ describe("at the same time", () => {
       resendInvitation(s.asOwner, first.id),
     ]);
     // Nothing is out yet: the original link still works.
-    expect((await invitationByToken(first.token)).email).toBe(email);
+    expect((await offerOf(first.token)).email).toBe(email);
     const order = await owner.query(
       "SELECT id FROM invitation_emails WHERE id = ANY($1) ORDER BY sent_at",
       [[one.emailId, two.emailId]],
@@ -619,9 +665,9 @@ describe("at the same time", () => {
     // The newer email's answer comes back first; the older one's cannot take the link back.
     await deliverInvitationEmail(s.asOwner, newer.emailId, async () => {});
     await deliverInvitationEmail(s.asOwner, older.emailId, async () => {});
-    expect((await invitationByToken(newer.token)).email).toBe(email);
+    expect((await offerOf(newer.token)).email).toBe(email);
     for (const old of [first.token, older.token])
-      await expect(invitationByToken(old)).rejects.toMatchObject({
+      await expect(offerOf(old)).rejects.toMatchObject({
         reason: "replaced",
       });
   });
@@ -648,8 +694,8 @@ describe("at the same time", () => {
       a.release();
       b.release();
     }
-    expect((await invitationByToken(newer.token)).email).toBe(email);
-    await expect(invitationByToken(older.token)).rejects.toMatchObject({
+    expect((await offerOf(newer.token)).email).toBe(email);
+    await expect(offerOf(older.token)).rejects.toMatchObject({
       reason: "replaced",
     });
   });

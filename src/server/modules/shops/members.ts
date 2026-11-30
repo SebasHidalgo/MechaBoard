@@ -185,11 +185,11 @@ export async function deliverInvitationEmail(
           status,
           reason: "left",
         });
-      await withShop({ ...ctx, role: now.role }, (db) =>
-        db.invitationEmail.updateMany({
-          where: { id, status: "pending" },
-          data: { status },
-        }),
+      // Its sender's, through the database: a role that no longer reads email rows still records it.
+      await withShop(
+        { ...ctx, role: now.role },
+        (db) =>
+          db.$queryRaw`SELECT app.record_invitation_email(${id}::uuid, ${status}::invitation_email_status)`,
       );
     } catch (e) {
       logFailure("invitation_email.unrecorded", {
@@ -314,52 +314,59 @@ export function listMembershipEvents(
   ctx: ShopContext,
   { page = 1, size = 10 }: { page?: number; size?: number } = {},
 ) {
-  return withShop(ctx, async (db, me) => {
-    assertCan(me.role, { action: "readAudit" });
-    const take = Math.min(Math.max(1, Math.trunc(size) || 10), 100);
-    const total = await db.membershipEvent.count();
-    const pages = Math.max(1, Math.ceil(total / take));
-    const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
-    const rows = await db.membershipEvent.findMany({
-      orderBy: { seq: "desc" },
-      skip: (at - 1) * take,
-      take,
-      select: {
-        id: true,
-        actorId: true,
-        subjectId: true,
-        action: true,
-        fromRole: true,
-        toRole: true,
-        detail: true,
-        createdAt: true,
-      },
-    });
-    const ids = [
-      ...new Set(rows.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean)),
-    ] as string[];
-    const people = await db.profile.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, name: true },
-    });
-    const name = (id: string | null) =>
-      people.find((p) => p.id === id)?.name ?? null;
-    const first = rows.length ? (at - 1) * take + 1 : 0;
-    return {
-      events: rows.map((e) => ({
-        ...e,
-        actorName: name(e.actorId),
-        subjectName: name(e.subjectId),
-      })),
-      page: at,
-      size: take,
-      total,
-      pages,
-      // Which records this page shows, counted from the newest: "Mostrando 11–20 de 134".
-      first,
-      last: rows.length ? first + rows.length - 1 : 0,
-    };
-  });
+  return withShop(
+    ctx,
+    async (db, me) => {
+      assertCan(me.role, { action: "readAudit" });
+      const take = Math.min(Math.max(1, Math.trunc(size) || 10), 100);
+      const total = await db.membershipEvent.count();
+      const pages = Math.max(1, Math.ceil(total / take));
+      const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
+      const rows = await db.membershipEvent.findMany({
+        orderBy: { seq: "desc" },
+        skip: (at - 1) * take,
+        take,
+        select: {
+          id: true,
+          actorId: true,
+          subjectId: true,
+          action: true,
+          fromRole: true,
+          toRole: true,
+          detail: true,
+          createdAt: true,
+        },
+      });
+      const ids = [
+        ...new Set(
+          rows.flatMap((e) => [e.actorId, e.subjectId]).filter(Boolean),
+        ),
+      ] as string[];
+      const people = await db.profile.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true },
+      });
+      const name = (id: string | null) =>
+        people.find((p) => p.id === id)?.name ?? null;
+      const first = rows.length ? (at - 1) * take + 1 : 0;
+      return {
+        events: rows.map((e) => ({
+          ...e,
+          actorName: name(e.actorId),
+          subjectName: name(e.subjectId),
+        })),
+        page: at,
+        size: take,
+        total,
+        pages,
+        // Which records this page shows, counted from the newest: "Mostrando 11–20 de 134".
+        first,
+        last: rows.length ? first + rows.length - 1 : 0,
+      };
+    },
+    // The count and the page from one snapshot: a change landing between them never splits them.
+    { snapshot: true },
+  );
 }
 
 // Everything the team page shows: members with their names, open invitations with who invited.

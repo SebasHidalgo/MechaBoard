@@ -20,7 +20,7 @@ env:
   # next.config.ts refuses to build without the app's variables: local placeholders, where nothing listens.
   NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:41321
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
-  DATABASE_URL: postgresql://placeholder@127.0.0.1:1/placeholder
+  DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
 jobs:
   # Always runs, docs included (the unit tests and env:check read them). It also says whether the

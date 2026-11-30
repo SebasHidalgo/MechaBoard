@@ -1,46 +1,19 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { InvitationError } from "@/server/db";
-import {
-  identityTransaction,
-  invitationByHash,
-  linkReplaced,
-  type InvitationRow,
-} from "@/server/db/identity";
+import { acceptInvitationAs, invitationOffer } from "@/server/db/identity";
 import { normalizeEmail } from "@/server/modules/people/profile";
 
-// Invitations are accepted by people who are not members yet, so outside any shop context; they
-// expire 7 days after they are made, by the database's clock (bootstrap.sql, invitations_dates).
+// Invitations are accepted by people who are not members yet, so outside any shop context; whether a
+// link is usable (open, not replaced, not expired by the database's clock) the database decides, in
+// app.invitation_offer and app.accept_invitation (bootstrap.sql, section 10).
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
 export { BusyError, INVITATION_PROBLEMS, InvitationError } from "@/server/db";
 
-async function usable(
-  i: InvitationRow | null,
-  replaced: () => Promise<boolean>,
-) {
-  if (!i)
-    throw new InvitationError((await replaced()) ? "replaced" : "not_found");
-  if (i.revokedAt) throw new InvitationError("revoked");
-  if (i.acceptedAt) throw new InvitationError("used");
-  if (i.expiresAt.getTime() <= Date.now()) throw new InvitationError("expired");
-  return i;
-}
-
 // What the link offers, before the person decides: the shop and the role, nothing about who invited.
-export async function invitationByToken(token: string) {
-  const hash = hashToken(token);
-  const i = await usable(await invitationByHash(hash), () =>
-    linkReplaced(hash),
-  );
-  return {
-    shopId: i.shopId,
-    shopName: i.shopName,
-    role: i.role,
-    email: i.email,
-  };
-}
+export const invitationByToken = (profileId: string, token: string) =>
+  invitationOffer(profileId, hashToken(token));
 
 // An email invitation belongs to its address: only an account signed in with it may accept.
 export function boundTo(
@@ -51,29 +24,15 @@ export function boundTo(
   return !!accountEmail && normalizeEmail(accountEmail) === invitationEmail;
 }
 
-// The membership in one transaction with the invitation's use. The invitation row is locked, so a
-// link used twice at once is used once; the trigger holds the owned-shop limit and writes the trail.
-export async function acceptInvitation(
+// The membership in one transaction with the invitation's use (app.accept_invitation): a link used
+// twice at once is used once; the trigger holds the owned-shop limit and writes the trail.
+export const acceptInvitation = (
   profileId: string,
   token: string,
   accountEmail: string | null = null,
-) {
-  const hash = hashToken(token);
-  return identityTransaction(async (tx) => {
-    const i = await usable(await tx.invitationForUpdate(hash), () =>
-      tx.linkReplaced(hash),
-    );
-    if (!boundTo(i.email, accountEmail))
-      throw new InvitationError("wrong_account");
-    if (await tx.isMember(i.shopId, profileId))
-      throw new InvitationError("already_member");
-    // The shop before the trail's key share on it, as every invitation path takes them: two acceptances never deadlock.
-    await tx.lockShop(i.shopId);
-    await tx.actAs(profileId);
-    await tx.markAccepted(i.id, profileId);
-    await tx.insertMembership(i.shopId, profileId, i.role);
-    // Two links for the same person and shop accepted at once: the unique key decides
-    // (InvitationError "already_member", from mapDbError).
-    return { shopId: i.shopId, shopName: i.shopName, role: i.role };
-  });
-}
+) =>
+  acceptInvitationAs(
+    profileId,
+    hashToken(token),
+    accountEmail ? normalizeEmail(accountEmail) : null,
+  );

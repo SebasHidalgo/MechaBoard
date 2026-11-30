@@ -219,7 +219,7 @@ async function toNameStep(page: Page, email: string) {
   await expect(page).toHaveURL(/\/entrar\/nombre/);
 }
 async function savedProfile(email: string) {
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
   await db.connect();
   const { rows } = await db.query(
     "SELECT p.name, p.role_form::text FROM profiles p JOIN auth.users u ON u.id = p.id WHERE u.email = $1",

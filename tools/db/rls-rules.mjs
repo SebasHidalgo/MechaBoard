@@ -1,6 +1,11 @@
 // What db:check-rls requires of the database: one line per problem, none is a pass (tests/db/check-rls.test.ts).
+import { RUNTIME_ROLE } from "./runtime-role.mjs";
 
 const API_ROLES = ["anon", "authenticated"];
+// The roles the app runs as (one per context) and the one that owns the onboarding functions.
+const APP_ROLES = ["app_user", "app_self", "app_pilot", "app_onboarding"];
+// The contexts' roles the role the app logs in as may switch to.
+const RUNTIME_SWITCHES = ["app_pilot", "app_self", "app_user"];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
 // The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql),
@@ -22,33 +27,72 @@ export const REQUIRED_TRIGGERS = [
 // A person's contact columns, which app_user never reads.
 export const CONTACT_COLUMNS = ["phone", "email"];
 
+// The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
+const ONBOARDING = [
+  "app.accept_invitation(link_hash text, account_email text)",
+  "app.create_shop(shop_name text, shop_canton text, shop_phone text)",
+  "app.invitation_offer(link_hash text)",
+];
+const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
+
+// The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
+// Each answers only for the request's own context (app.shop_id, app.profile_id).
+export const DEFINER_FUNCTIONS = {
+  // Nothing itself: it runs these only as one of its contexts' roles.
+  mechaboard_runtime: [],
+  app_user: [
+    "app.member_contacts()",
+    "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
+  ],
+  app_self: ONBOARDING,
+  app_onboarding: ONBOARDING,
+  app_pilot: [
+    "app.pilot_requests_since(hash text, since timestamp with time zone)",
+  ],
+};
+
 /** @param {import("pg").ClientBase} db */
 export async function findProblems(db) {
   const problems = [];
 
-  // app_user is what RLS relies on: present, no login, no superuser, no BYPASSRLS, no role or
-  // database creation, and owner of nothing (an owner skips RLS unless it is forced).
-  const role = (
+  // The roles RLS relies on (bootstrap.sql, section 2): present; none a superuser, bypassing RLS,
+  // creating roles or databases or replicating; none logs in but the runtime role. They own nothing
+  // (an owner skips RLS unless it is forced) but app_onboarding's functions, belong to no other role
+  // but the runtime role's switches, and none can truncate a table or add a trigger to one.
+  const roles = (
     await db.query(
-      `SELECT oid, rolsuper, rolbypassrls, rolcanlogin, rolcreaterole, rolcreatedb
-       FROM pg_roles WHERE rolname = 'app_user'`,
+      `SELECT rolname AS name, oid, rolsuper, rolbypassrls, rolcanlogin, rolcreaterole, rolcreatedb,
+         rolreplication
+       FROM pg_roles WHERE rolname = ANY($1)`,
+      [[...APP_ROLES, RUNTIME_ROLE]],
     )
-  ).rows[0];
-  if (!role) problems.push("app_user is missing: run the bootstrap.");
-  else {
-    if (role.rolcanlogin) problems.push("app_user can log in.");
-    if (role.rolsuper) problems.push("app_user is a superuser.");
-    if (role.rolbypassrls) problems.push("app_user bypasses RLS.");
-    if (role.rolcreaterole) problems.push("app_user can create roles.");
-    if (role.rolcreatedb) problems.push("app_user can create databases.");
+  ).rows;
+  const present = new Map(roles.map((r) => [r.name, r]));
+  for (const name of [...APP_ROLES, RUNTIME_ROLE]) {
+    const role = present.get(name);
+    if (!role) {
+      problems.push(`${name} is missing: run the bootstrap.`);
+      continue;
+    }
+    if (role.rolcanlogin && name !== RUNTIME_ROLE)
+      problems.push(`${name} can log in.`);
+    if (role.rolsuper) problems.push(`${name} is a superuser.`);
+    if (role.rolbypassrls) problems.push(`${name} bypasses RLS.`);
+    if (role.rolcreaterole) problems.push(`${name} can create roles.`);
+    if (role.rolcreatedb) problems.push(`${name} can create databases.`);
+    if (role.rolreplication) problems.push(`${name} can replicate.`);
     const owned = await db.query(
       `SELECT n.nspname || '.' || c.relname AS name
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE c.relowner = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+       UNION ALL
+       SELECT 'schema ' || nspname FROM pg_namespace WHERE nspowner = $1
+       UNION ALL
+       SELECT 'database ' || datname FROM pg_database WHERE datdba = $1
        ORDER BY 1`,
       [role.oid],
     );
-    for (const r of owned.rows) problems.push(`app_user owns ${r.name}.`);
+    for (const r of owned.rows) problems.push(`${name} owns ${r.name}.`);
     const ownedFunctions = await db.query(
       `SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -56,15 +100,17 @@ export async function findProblems(db) {
       [role.oid],
     );
     for (const f of ownedFunctions.rows)
-      problems.push(`app_user owns function ${f.name}.`);
-    // No role to inherit from, and no TRUNCATE or TRIGGER, which skip or rewrite the rules.
-    const memberOf = await db.query(
-      `SELECT r.rolname AS name FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
-       WHERE m.member = $1 ORDER BY 1`,
-      [role.oid],
-    );
-    for (const r of memberOf.rows)
-      problems.push(`app_user is a member of ${r.name}.`);
+      if (!(OWNED_FUNCTIONS[name] ?? []).includes(f.name))
+        problems.push(`${name} owns function ${f.name}.`);
+    if (name !== RUNTIME_ROLE) {
+      const memberOf = await db.query(
+        `SELECT r.rolname AS name FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+         WHERE m.member = $1 ORDER BY 1`,
+        [role.oid],
+      );
+      for (const r of memberOf.rows)
+        problems.push(`${name} is a member of ${r.name}.`);
+    }
     const rewrite = await db.query(
       `SELECT c.relname AS name
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -74,8 +120,72 @@ export async function findProblems(db) {
       [role.oid],
     );
     for (const r of rewrite.rows)
-      problems.push(`app_user can truncate or add triggers to ${r.name}.`);
+      problems.push(`${name} can truncate or add triggers to ${r.name}.`);
   }
+
+  // mechaboard_runtime switches (SET ROLE, through any chain of grants) only to its contexts' roles,
+  // and inherits none: what it can do, it does as one of them. The Data API's roles switch to none.
+  if (present.has(RUNTIME_ROLE)) {
+    const reach = await db.query(
+      `SELECT r.rolname AS name, pg_has_role($1::name, r.oid, 'SET') AS sets,
+         pg_has_role($1::name, r.oid, 'USAGE') AS inherits
+       FROM pg_roles r WHERE r.rolname <> $1 ORDER BY 1`,
+      [RUNTIME_ROLE],
+    );
+    for (const r of reach.rows) {
+      if (r.sets && !RUNTIME_SWITCHES.includes(r.name))
+        problems.push(
+          `${RUNTIME_ROLE} can switch to ${r.name}; only to ${RUNTIME_SWITCHES.join(", ")}.`,
+        );
+      if (r.inherits)
+        problems.push(`${RUNTIME_ROLE} inherits ${r.name}'s privileges.`);
+    }
+    for (const s of RUNTIME_SWITCHES)
+      if (!reach.rows.some((r) => r.name === s && r.sets))
+        problems.push(`${RUNTIME_ROLE} cannot switch to ${s}.`);
+    // Nor grants any role: with an admin option it could hand its contexts' roles to others.
+    const admins = await db.query(
+      `SELECT r.rolname AS name FROM pg_auth_members m
+       JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+       WHERE u.rolname = $1 AND m.admin_option ORDER BY 1`,
+      [RUNTIME_ROLE],
+    );
+    for (const r of admins.rows)
+      problems.push(`${RUNTIME_ROLE} can grant ${r.name}.`);
+  }
+  // app_onboarding: only the owner switches to it (to hand it its functions), and its functions run as
+  // it, never as the owner, who would act past RLS for whoever calls them.
+  const onboarders = await db.query(
+    `SELECT r.rolname AS name FROM pg_roles r, pg_roles o
+     WHERE o.rolname = 'app_onboarding' AND r.oid <> o.oid AND r.rolname <> current_user
+       AND NOT r.rolsuper AND pg_has_role(r.oid, o.oid, 'SET')
+     ORDER BY 1`,
+  );
+  for (const r of onboarders.rows)
+    problems.push(
+      `${r.name} can switch to app_onboarding; only the owner may, to hand it its functions.`,
+    );
+  const onboarding = await db.query(
+    `SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
+       pg_get_userbyid(p.proowner) AS owner
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'app'`,
+  );
+  for (const f of OWNED_FUNCTIONS.app_onboarding) {
+    const found = onboarding.rows.find((r) => r.name === f);
+    if (!found) problems.push(`${f} is missing: run the bootstrap.`);
+    else if (found.owner !== "app_onboarding")
+      problems.push(`${f} runs as ${found.owner}, not app_onboarding.`);
+  }
+  const apiReach = await db.query(
+    `SELECT a.rolname AS api, r.rolname AS name
+     FROM pg_roles a CROSS JOIN pg_roles r
+     WHERE a.rolname = ANY($1) AND r.rolname = ANY($2) AND pg_has_role(a.oid, r.oid, 'SET')
+     ORDER BY 1, 2`,
+    [API_ROLES, [...APP_ROLES, RUNTIME_ROLE]],
+  );
+  for (const r of apiReach.rows)
+    problems.push(`${r.api} can switch to ${r.name}.`);
 
   // Nobody the app or the Data API runs as can replace what is in schema app (app.shop_id() and the guards).
   const appSchema = await db.query(
@@ -84,7 +194,7 @@ export async function findProblems(db) {
      FROM pg_namespace n CROSS JOIN pg_roles r
      WHERE n.nspname = 'app' AND r.rolname = ANY($1)
      ORDER BY 1`,
-    [["app_user", ...API_ROLES]],
+    [[...APP_ROLES, RUNTIME_ROLE, ...API_ROLES]],
   );
   for (const s of appSchema.rows)
     if (s.owns) problems.push(`${s.role} owns schema app.`);
@@ -119,11 +229,12 @@ export async function findProblems(db) {
     if (!t.policy) problems.push(`${t.name}: no policy for app_user.`);
     if (!t.bypass)
       problems.push(
-        `${t.name}: its owner ${t.owner} does not bypass RLS; with RLS forced, the app's owner connection would read none of its rows.`,
+        `${t.name}: its owner ${t.owner} does not bypass RLS; with RLS forced, the owner's connection (deploys, the tests' setup) would read none of its rows.`,
       );
   }
 
-  // Supabase's Data API roles hold no privilege in public: direct, through PUBLIC or inherited.
+  // Supabase's Data API roles, and the runtime role, hold no privilege in public: direct, through PUBLIC or
+  // inherited. (The runtime role holds what it may, only as one of its contexts' roles.)
   // MAINTAIN exists from PostgreSQL 17; older servers reject the name.
   const version = (
     await db.query("SELECT current_setting('server_version_num')::int AS v")
@@ -156,7 +267,10 @@ export async function findProblems(db) {
     WHERE n.nspname = 'public' AND r.rolname = ANY($1)
       AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
     ORDER BY 1, 2`,
-    [API_ROLES, version >= 170000 ? `${TABLE_PRIVS},MAINTAIN` : TABLE_PRIVS],
+    [
+      [...API_ROLES, RUNTIME_ROLE],
+      version >= 170000 ? `${TABLE_PRIVS},MAINTAIN` : TABLE_PRIVS,
+    ],
   );
   for (const l of leaks.rows)
     problems.push(`${l.role} holds a privilege on ${l.object}.`);
@@ -173,15 +287,17 @@ export async function findProblems(db) {
   for (const t of REQUIRED_TRIGGERS)
     if (!triggers.includes(t))
       problems.push(`Trigger ${t} is missing or disabled.`);
-  if (role) {
-    const trail = await db.query(
-      "SELECT has_table_privilege('app_user', 'public.membership_events', 'INSERT,UPDATE,DELETE,TRUNCATE') AS w",
+  const trail = await db.query(
+    `SELECT r.rolname AS name FROM pg_roles r
+     WHERE r.rolname = ANY($1)
+       AND has_table_privilege(r.oid, 'public.membership_events', 'INSERT,UPDATE,DELETE,TRUNCATE')
+     ORDER BY 1`,
+    [[...APP_ROLES, RUNTIME_ROLE]],
+  );
+  for (const r of trail.rows)
+    problems.push(
+      `${r.name} can write membership_events; only the triggers may.`,
     );
-    if (trail.rows[0].w)
-      problems.push(
-        "app_user can write membership_events; only the triggers may.",
-      );
-  }
 
   // Functions in app, and any SECURITY DEFINER one in public, pin their search_path: nothing can
   // shadow the objects they use. An extension's own functions are its maintainers'.
@@ -201,7 +317,7 @@ export async function findProblems(db) {
     problems.push(`${f.name} does not pin its search_path.`);
 
   // A colleague's contacts reach app_user only through app.member_contacts() (#19).
-  if (role) {
+  if (present.has("app_user")) {
     const contacts = await db.query(
       `SELECT a.attname AS col FROM pg_attribute a
        WHERE a.attrelid = 'public.profiles'::regclass AND a.attname = ANY($1)
@@ -215,31 +331,44 @@ export async function findProblems(db) {
       );
   }
 
-  // Our functions run only for the roles granted them, never for PUBLIC; and app_user runs no
-  // SECURITY DEFINER function that takes arguments (it would act as its owner on whatever is named).
+  // Our functions run only for the roles granted them, never for PUBLIC.
   const runners = await db.query(`
-    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
-      EXISTS (
-        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
-      ) AS public,
-      p.prosecdef AND p.pronargs > 0
-        AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'app_user')
-        AND has_function_privilege('app_user', p.oid, 'EXECUTE') AS definer_with_args
+    SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname IN ('app', 'public')
+      AND EXISTS (
+        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      )
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d
         WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
       )
     ORDER BY 1`);
-  for (const f of runners.rows) {
-    if (f.public) problems.push(`PUBLIC can run ${f.name}.`);
-    if (f.definer_with_args)
+  for (const f of runners.rows) problems.push(`PUBLIC can run ${f.name}.`);
+
+  // A SECURITY DEFINER function runs as its owner: each role the app runs as runs only its own list.
+  // A trigger's function cannot be called; one in a schema the role cannot use cannot either.
+  const definers = await db.query(
+    `SELECT r.rolname AS role,
+       n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+     CROSS JOIN pg_roles r
+     WHERE r.rolname = ANY($1) AND p.prosecdef
+       AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+       AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+       -- In our schemas, EXECUTE alone counts (USAGE may come later); elsewhere, only what it can reach.
+       AND (n.nspname IN ('app', 'public') OR has_schema_privilege(r.oid, n.oid, 'USAGE'))
+       AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+     ORDER BY 1, 2`,
+    [Object.keys(DEFINER_FUNCTIONS)],
+  );
+  for (const f of definers.rows)
+    if (!DEFINER_FUNCTIONS[f.role].includes(f.name))
       problems.push(
-        `app_user can run ${f.name}, a SECURITY DEFINER function that takes arguments.`,
+        `${f.role} can run ${f.name}, a SECURITY DEFINER function off its list (DEFINER_FUNCTIONS in tools/db/rls-rules.mjs).`,
       );
-  }
 
   // A row points only to rows of its own shop: a foreign key from one shop's table to another's
   // pairs shop_id with shop_id. Foreign keys skip row security, so RLS cannot hold this.

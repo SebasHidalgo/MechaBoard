@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  NotMemberError,
-  RoleChangedError,
-  withAdvisoryLock,
-  withShop,
-} from "@/server/db";
-import { TenantError } from "@/server/db/tenant";
+import { NotMemberError, RoleChangedError, withShop } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
@@ -23,7 +17,7 @@ const memberB = seed.memberships[3].id;
 const ctxA = { profileId: ownerA, shopId: A, role: "owner" } as const;
 
 // The owner connection: only to look at the real state behind the test's back.
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 afterAll(() => owner.end());
 const roleOf = async (membershipId: string) =>
   (
@@ -179,43 +173,6 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
 });
 
 describe("getting a context", () => {
-  it("under the advisory lock, the client reaches no shop data and runs no raw SQL", async () => {
-    const RAW = [
-      "$queryRaw",
-      "$executeRaw",
-      "$queryRawUnsafe",
-      "$executeRawUnsafe",
-      "$transaction",
-    ];
-    const name = await withAdvisoryLock(`isolation-${ownerA}`, async (db) => {
-      const tx = db as unknown as Record<string, unknown>;
-      for (const key of RAW) expect(() => tx[key]).toThrow(TenantError);
-      const nested = [
-        () =>
-          db.profile.findMany({
-            include: { memberships: { include: { shop: true } } },
-          }),
-        () =>
-          db.profile.findMany({
-            where: { memberships: { some: { shopId: B } } },
-          }),
-        () =>
-          db.profile.update({
-            where: { id: outsider },
-            data: { memberships: { create: { shopId: B, role: "owner" } } },
-          }),
-        // _count: true expands to every list relation, memberships included.
-        () => db.profile.findMany({ include: { _count: true } }),
-        // Deleting a profile cascades into its memberships in every shop.
-        () => db.profile.delete({ where: { id: ownerA } }),
-      ];
-      for (const q of nested) await expect(q()).rejects.toThrow(TenantError);
-      // Plain profile reads stay possible.
-      return (await db.profile.findUnique({ where: { id: ownerA } }))?.name;
-    });
-    expect(name).toBe(seed.profiles[0].name);
-  });
-
   it("a profile with no membership cannot get a context", async () => {
     let ran = false;
     await expect(

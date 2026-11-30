@@ -27,7 +27,10 @@ export default async function Page({
   const next = safeNext(typeof params.next === "string" ? params.next : null);
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/crear-taller");
-  const me = await profileOf(user.id);
+  const [me, memberships] = await Promise.all([
+    profileOf(user.id),
+    membershipsOf(user.id),
+  ]);
   if (!me)
     return (
       <NameFirst
@@ -38,7 +41,6 @@ export default async function Page({
         }
       />
     );
-  const memberships = await membershipsOf(user.id);
   const owned = memberships.filter((m) => m.role === "owner").length;
   if (owned >= MAX_OWNED_SHOPS) {
     // The board shows the shops the person already has (their keys open them), not an empty sign.

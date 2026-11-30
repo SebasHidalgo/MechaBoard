@@ -11,7 +11,7 @@ import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 
 // Sign-in and onboarding run before any shop context: these narrow functions are all they get.
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 afterAll(() => owner.end());
 const created: string[] = [];
 afterAll(async () => {

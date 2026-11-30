@@ -8,7 +8,7 @@ import { signUp } from "../support/auth";
 
 const HERE = "/app/ajustes/equipo/historial";
 const scripts = "**/_next/static/chunks/**/*.js";
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 // An owner whose shop has 134 records: its creation and 133 changes to its details.

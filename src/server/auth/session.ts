@@ -45,10 +45,12 @@ export async function currentUser(): Promise<SessionUser | null> {
 
 // After any sign-in: the name step if there is no profile yet, then the next path, or the first
 // shop's creation when the person has none. An invitation link wins over that: it is their shop.
+// `memberships`: the read the caller started already, so it is not made twice.
 export async function destinationAfterSignIn(
   user: SessionUser,
   next?: string,
   remembered?: string,
+  memberships: Promise<MembershipSummary[]> = membershipsOf(user.id),
 ) {
   const target = safeNext(next);
   // A step with where to go after it; /app, or the step itself, goes unsaid.
@@ -58,13 +60,16 @@ export async function destinationAfterSignIn(
       ? path
       : `${path}?next=${encodeURIComponent(after)}`;
   };
-  if (!(await profileExists(user.id)))
-    return `/entrar/nombre?next=${encodeURIComponent(target)}`;
+  // Neither read waits for the other.
+  const [exists, mine] = await Promise.all([
+    profileExists(user.id),
+    memberships,
+  ]);
+  if (!exists) return `/entrar/nombre?next=${encodeURIComponent(target)}`;
   if (target.startsWith("/invitacion/")) return target;
-  const memberships = await membershipsOf(user.id);
-  if (!memberships.length) return step("/crear-taller");
+  if (!mine.length) return step("/crear-taller");
   // Several shops and none chosen yet: the chooser first, then where the person was going.
-  if (!chooseActiveShop(memberships, remembered)) return step("/elegir-taller");
+  if (!chooseActiveShop(mine, remembered)) return step("/elegir-taller");
   return target;
 }
 
@@ -98,10 +103,14 @@ export const shopSession = cache(
     };
     const user = await currentUser();
     if (!user) return missing("signed_out", "/entrar?next=/app");
-    const profile = await profileOf(user.id);
+    // The person's profile and memberships, at once: neither waits for the other.
+    const [profile, memberships, jar] = await Promise.all([
+      profileOf(user.id),
+      membershipsOf(user.id),
+      cookies(),
+    ]);
     if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
-    const memberships = await membershipsOf(user.id);
-    const remembered = (await cookies()).get(SHOP_COOKIE)?.value;
+    const remembered = jar.get(SHOP_COOKIE)?.value;
     const active = chooseActiveShop(memberships, remembered);
     if (!active)
       return memberships.length

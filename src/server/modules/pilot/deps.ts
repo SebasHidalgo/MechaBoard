@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
-import { withAdvisoryLock } from "@/server/db";
+import { savePilotRequest } from "@/server/db";
 import { envelope, fakeBoundary } from "@/server/email/boundary";
 import { logFailure, logStep } from "@/server/log";
 import type { PilotDeps, PilotRecord } from "./submit";
@@ -46,28 +46,22 @@ const fake = (ipHash: string): PilotDeps => ({
 });
 
 // Under one lock per IP hash: concurrent requests from the same IP never interleave the count and
-// the insert.
+// the insert (savePilotRequest, as app_pilot).
 /** @internal */
-export function saveWithinQuota(r: PilotRecord, since: Date, max: number) {
-  return withAdvisoryLock(r.ipHash, async (tx) => {
-    const n = await tx.pilotRequest.count({
-      where: { ipHash: r.ipHash, createdAt: { gte: since } },
-    });
-    if (n >= max) return false;
-    await tx.pilotRequest.create({
-      data: {
-        name: r.nombre,
-        shop: r.taller,
-        whatsapp: r.whatsapp,
-        mechanics: r.mecanicos,
-        consentAt: r.consentAt,
-        privacyVersion: r.privacyVersion,
-        ipHash: r.ipHash,
-      },
-    });
-    return true;
-  });
-}
+export const saveWithinQuota = (r: PilotRecord, since: Date, max: number) =>
+  savePilotRequest(
+    {
+      name: r.nombre,
+      shop: r.taller,
+      whatsapp: r.whatsapp,
+      mechanics: r.mecanicos,
+      consentAt: r.consentAt,
+      privacyVersion: r.privacyVersion,
+      ipHash: r.ipHash,
+    },
+    since,
+    max,
+  );
 
 function real(): PilotDeps {
   return {

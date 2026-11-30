@@ -8,13 +8,13 @@ import nextTs from "eslint-config-next/typescript";
 // lists every restriction its files get.
 const MESSAGE = {
   ownerClient:
-    "Only src/server/db/tenant.ts and identity.ts use the owner client.",
+    "Only src/server/db/tenant.ts, identity.ts and pilot.ts use the database client.",
   dataEntry: "Shop data is reached only from src/server/modules.",
   modules: "Pages, actions and routes read data through src/server/modules.",
   noServer: "Code both sides use never imports from @/server.",
   client: 'A "use client" file never imports from src/server, not even a type.',
 };
-const ENTRY_NAMES = ["withShop", "withAdvisoryLock"];
+const ENTRY_NAMES = ["withShop", "savePilotRequest"];
 const OWNER_CLIENT = {
   regex: "^@/server/db/client$",
   message: MESSAGE.ownerClient,
@@ -66,7 +66,11 @@ const boundaries = {
       if (viaPattern && source === `@/${target.slice("src/".length)}`) return;
       if (
         target === "src/server/db/client" &&
-        !["src/server/db/tenant", "src/server/db/identity"].includes(file)
+        ![
+          "src/server/db/tenant",
+          "src/server/db/identity",
+          "src/server/db/pilot",
+        ].includes(file)
       )
         return report("ownerClient");
       if (
@@ -119,7 +123,7 @@ const eslintConfig = defineConfig([
     plugins: { mechaboard: { rules: { boundaries } } },
     rules: { "mechaboard/boundaries": "error" },
   },
-  // Everything in src not covered below: the owner client and the data layer are off limits.
+  // Everything in src not covered below: the database client and the data layer are off limits.
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: restrict(OWNER_CLIENT, ...DATA_LAYER),
@@ -146,7 +150,11 @@ const eslintConfig = defineConfig([
     rules: restrict(OWNER_CLIENT),
   },
   {
-    files: ["src/server/db/tenant.ts", "src/server/db/identity.ts"],
+    files: [
+      "src/server/db/tenant.ts",
+      "src/server/db/identity.ts",
+      "src/server/db/pilot.ts",
+    ],
     rules: { "@typescript-eslint/no-restricted-imports": "off" },
   },
   // Override default ignores of eslint-config-next.

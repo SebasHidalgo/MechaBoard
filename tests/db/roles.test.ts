@@ -27,7 +27,7 @@ import {
 // The role rules, enforced twice: by the server functions (called as a forged request would call
 // them) and by the database alone (raw SQL as app_user). Both must agree with the permission map.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {

@@ -19,7 +19,7 @@ import { ForbiddenError, type Role } from "@/shared/permissions";
 // app.member_contacts(), for the acting member's role as the database knows it. The server sends
 // nobody a colleague's contacts.
 
-const owner = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -198,6 +198,23 @@ describe.each(ROLES)("as %s, a pending invitation's address", (role) => {
           >`SELECT email FROM invitations WHERE id = ${invitationId}::uuid`,
       );
       expect(rows.map((r) => r.email)).toEqual(manages ? [invitee] : []);
+    },
+  );
+
+  // Its email rows hold the link's hash and whether it went out: the invitation's own readers only.
+  it(
+    manages
+      ? "has its email rows readable in the database"
+      : "has no email row readable in the database",
+    async () => {
+      const rows = await withShop(
+        team[role].ctx,
+        (db) =>
+          db.$queryRaw<
+            { status: string; token_hash: string }[]
+          >`SELECT status::text, token_hash FROM invitation_emails WHERE invitation_id = ${invitationId}::uuid`,
+      );
+      expect(rows.map((r) => r.status)).toEqual(manages ? ["pending"] : []);
     },
   );
 

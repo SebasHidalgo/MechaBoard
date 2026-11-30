@@ -6,7 +6,7 @@ import { signUp } from "../support/auth";
 // 390×844: it sits whole on screen, above the bottom bar, its buttons are what a tap reaches, and
 // everything behind it is inert. Then a mechanic leaves from Ajustes.
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 const userId = async (email: string) =>

@@ -41,6 +41,11 @@ export default async function Page({
   const path = `/invitacion/${encodeURIComponent(token)}`;
   const user = await currentUser();
   if (!user) redirect(`/entrar?next=${encodeURIComponent(path)}`);
+  // The link's offer starts with the profile's read: neither waits for the other.
+  const offered = invitationByToken(user.id, token).then(
+    (i) => ({ i }),
+    (e: unknown) => ({ e }),
+  );
   const me = await profileOf(user.id);
   if (!me) return <NameFirst next={path} />;
   const name = me.name;
@@ -63,11 +68,13 @@ export default async function Page({
         ? BUSY
         : null;
   let offer: { shopName: string; role: string } | null = null;
-  try {
-    const i = await invitationByToken(token);
+  const found = await offered;
+  if ("i" in found) {
+    const { i } = found;
     if (!boundTo(i.email, user.email)) reason = "wrong_account";
     offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
-  } catch (e) {
+  } else {
+    const { e } = found;
     if (!(e instanceof InvitationError)) throw e;
     // A shop that went while the person accepted took its invitations with it: the link is gone,
     // and the reason the accept action gave is the one that explains it.

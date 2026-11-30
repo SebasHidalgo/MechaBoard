@@ -3,10 +3,10 @@ import "server-only";
 export {
   NotMemberError,
   RoleChangedError,
-  withAdvisoryLock,
   withShop,
   type ShopContext,
 } from "./tenant";
+export { savePilotRequest } from "./pilot";
 export {
   BusyError,
   INVITATION_PROBLEMS,

@@ -5,7 +5,7 @@ import pg from "pg";
 // localhost): one tap on a shop opens it. A cross-site POST still cannot choose for them.
 // Sample data only.
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 async function latestCode(to: string): Promise<string> {
