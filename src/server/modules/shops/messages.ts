@@ -26,8 +26,7 @@ export const ACCOUNT_BUSY =
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 
-// What the person reads when the server or the database refuses a change; nothing for an error
-// no rule explains, which the action builder logs as a failure with an id.
+// What the person reads for a refusal; nothing for an error no rule explains (logged with an id).
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
     return "Usted es el único dueño del taller. Nombre a otro dueño antes de salir o de cambiar su rol.";
@@ -54,8 +53,7 @@ export function describeError(e: unknown): string | undefined {
   return undefined;
 }
 
-// Why an invitation link did not let the person in, by its reason code: a heading and a message.
-// Another email's invitation never says which email.
+// Why an invitation link did not let the person in; another email's never says which email.
 export type InvitationReason = InvitationError["reason"] | "limit";
 const INVITATION_TEXT: Record<
   InvitationReason,

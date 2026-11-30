@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import { pgSettings, prismaUrl } from "@/lib/db-tls.mjs";
 import { SUPABASE_CA } from "@/lib/supabase-ca.mjs";
 
-// Every database but this machine's own is reached over TLS that verifies Supabase's certificate
-// chain and the host name (docs/deploy.md §5, "Encrypted connections").
+// Every host but this machine gets verified TLS (docs/deploy.md §5, "Encrypted connections").
 const POOLER =
   "postgresql://mechaboard_runtime.abcdefghijklmnopqrst:pw@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
 const SESSION =
@@ -59,8 +58,7 @@ describe("the database connection's settings", () => {
     expect(s.ssl).toMatchObject({ ca: SUPABASE_CA, rejectUnauthorized: true });
   });
 
-  // node-postgres lets an address's TLS words replace the settings: sslmode=disable would send in
-  // the clear, no-verify would trust any certificate.
+  // node-postgres lets TLS words in the address override the settings, so none may ask for less.
   it.each([
     "sslmode=disable",
     "sslmode=allow",

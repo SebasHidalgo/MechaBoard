@@ -89,8 +89,7 @@ test("a link clicked at its destination never pulls a later scroll back", async 
   await stays(900);
 });
 
-// Content that arrives after the scripts start (a streamed section on a slow server, a late image)
-// makes the page taller; the smooth scroll must still reach every target, never its first height.
+// Late content (a streamed section, a slow image) grows the page; the scroll must follow it.
 test("a page that grows after it loads still lands its links", async ({
   page,
 }) => {

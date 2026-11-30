@@ -1,8 +1,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The proxy decides where a person belongs before any page renders, with a real redirect: it
-// works before the page's scripts load. Pages and actions still check the session themselves.
+// Real redirects work before the page's scripts load; pages and actions still check the session.
 type CookieWrite = {
   name: string;
   value: string;
@@ -112,8 +111,7 @@ describe("the proxy", () => {
     ).toBeNull();
   });
 
-  // WebKit can resend a 307 with the method that started the chain (a sign-in POST), so a redirect
-  // that answers a GET says 303: every browser follows it with a GET.
+  // WebKit can resend a 307 with the chain's first method (a sign-in POST); a 303 is always a GET.
   it("answers every GET it redirects with 303", async () => {
     session.signedIn = true;
     expect((await visit("/app/perfil")).status).toBe(303);
@@ -153,8 +151,7 @@ describe("the proxy", () => {
   });
 });
 
-// Cookies are per host, not per port: a host that once signed in to another Supabase project keeps
-// that session's chunks, and with a server action's headers they can pass Node's 16 KB limit (431).
+// Another Supabase project's leftovers on this host can pass Node's 16 KB limit (README, 431).
 describe("another Supabase project's session cookies", () => {
   const foreign = [
     "sb-abcdefghijklmnopqrst-auth-token.0",
@@ -205,8 +202,7 @@ describe("another Supabase project's session cookies", () => {
   });
 });
 
-// A session that shrinks: @supabase/ssr writes the new value and deletes the chunks it no longer
-// needs with Max-Age=0, which Next drops when it copies the proxy's cookies into the page's answer.
+// @supabase/ssr deletes chunks with Max-Age=0, which Next drops when copying the proxy's cookies.
 describe("Supabase's own cookie deletions", () => {
   it("expire in the past instead, so no empty chunk stays behind", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
@@ -239,8 +235,7 @@ describe("Supabase's own cookie deletions", () => {
   });
 });
 
-// The landing page, where the pilot form posts: the cleanup runs there too, and only when such
-// cookies exist; otherwise the proxy does nothing at all, so the page stays as fast as before.
+// Where the pilot form posts: cleaned up too, and otherwise left as fast as before.
 describe("the landing page", () => {
   // Only when the request carries a Supabase session cookie: without one Next never calls the proxy.
   it("is in the proxy's matcher, only with a Supabase cookie", async () => {

@@ -1,5 +1,4 @@
-// Sample data only (Ñ names, fixed ids): two shops with members, and a profile with no shop.
-// pnpm db:seed (idempotent; runs as the owner connection, outside any tenant context).
+// pnpm db:seed: idempotent sample data, as the owner, outside any tenant context.
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import {

@@ -1,5 +1,4 @@
-// The last step of every deploy: fails on anything that would let RLS pass by mistake (the rules
-// are in rls-rules.mjs). pnpm db:check-rls
+// The deploy's last step: fails on anything that would let RLS pass by mistake.
 import pg from "pg";
 import { pgSettings } from "../../src/lib/db-tls.mjs";
 import {

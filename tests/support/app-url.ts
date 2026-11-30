@@ -1,5 +1,4 @@
-// The e2e server builds every link from this APP_URL. Each spec opens a link's path on its own
-// device, which reaches the server under another name (mechaboard.lan, 127.0.0.1).
+// The e2e server builds every link on this; a spec opens only the path, under its own host name.
 export const APP_URL = "https://www.mechaboard.test";
 
 export function pathOf(link: string) {

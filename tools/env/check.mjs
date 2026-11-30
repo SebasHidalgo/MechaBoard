@@ -1,6 +1,4 @@
-// Every variable the code reads is in src/lib/env.mjs, .env.example and docs/environment.md, and every name
-// there is read. Read = process.env.X, process.env["X"], env.X, quoted keys in parseEnv(…, [keys]) or in a
-// `const keys = [...]` array, in src (minus src/generated and src/lib/env.mjs), tools, tests and root configs.
+// The code's variables match src/lib/env.mjs, .env.example and docs/environment.md, both ways.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { appSchema, scriptSchema, testSchema } from "../../src/lib/env.mjs";

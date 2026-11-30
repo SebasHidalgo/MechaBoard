@@ -2,9 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
-// The full history in numbered pages: 10 rows by default, 20 or 50 on request, both in the address
-// (?pagina=, ?mostrar=). Moving between pages, the size, a page past the end, and the same without
-// the page's scripts. On a phone the numbers stay on one line of 44 px targets.
+// 10 rows by default, 20 or 50 on request; page and size live in ?pagina= and ?mostrar=.
 
 const HERE = "/app/ajustes/equipo/historial";
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -59,8 +57,7 @@ async function oneLineOfTargets(page: Page) {
     expect(b.width).toBeGreaterThanOrEqual(44);
     expect(b.height).toBeGreaterThanOrEqual(44);
   }
-  // Against the width the phone has (a mobile browser widens its layout to fit what overflows):
-  // inside the page's 16 px gutter from 360 px up, and on screen below that.
+  // Against the viewport: a mobile browser widens its layout to fit whatever overflows.
   const width = page.viewportSize()!.width;
   const edge = Math.max(...boxes.map((b) => b.right));
   expect(edge, `row ends at ${edge} on ${width} px`).toBeLessThanOrEqual(
@@ -147,8 +144,7 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await showing(page, "Mostrando 1–20 de 134");
 });
 
-// With the keyboard, an arrow on the closed select changes the size on Chromium for Windows and
-// Linux: it applies at once, and the focus stays on the select for the next choice.
+// On Chromium for Windows and Linux, an arrow on the closed select changes the size at once.
 test("choosing the size with the keyboard keeps the focus", async ({
   page,
   browserName,

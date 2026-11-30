@@ -1,9 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
-// A person with two shops, on a phone that reaches the app by a name of its own (never
-// localhost): one tap on a shop opens it. A cross-site POST still cannot choose for them.
-// Sample data only.
+// The phone reaches the app by a host name of its own, never localhost. Sample data only.
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
@@ -90,8 +88,7 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   await signUp(page, email);
   const [uno, dos] = await twoShops(email);
 
-  // A slow network, played by stopping this one submission in the page: after one real tap at
-  // the key's middle, "Entrando…", the other key disabled, and the tapped button has not moved.
+  // A slow network: the page blocks this one submission; then one real tap at the key's middle.
   await page.goto("/elegir-taller");
   const key = page.getByRole("button", { name: /Taller Ñ Dos/ });
   await expect(key).toBeVisible();

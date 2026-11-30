@@ -23,8 +23,7 @@ const day = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeZone: "America/Costa_Rica",
 });
-// The people of the shop, for owners and admins. Opening the URL with another role gets a refusal,
-// not the page; every action re-checks the permission on the server besides.
+// For owners and admins; every action re-checks the permission on the server too.
 export default async function Page() {
   await connection();
   const { ctx, active } = await requireShopSession();

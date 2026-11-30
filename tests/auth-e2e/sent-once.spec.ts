@@ -5,8 +5,7 @@ import pg from "pg";
 import { pathOf } from "../support/app-url";
 import { codes, signUp } from "../support/auth";
 
-// Nothing is created or sent twice: a reload before the scripts, a second tap the browser sends
-// while the first is slow, or a double tap the screen cannot stop (two submits in one task).
+// Nothing is created or sent twice, not even by a double tap the screen cannot stop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -49,8 +48,7 @@ const doubleTap = (form: Locator) =>
     f.requestSubmit();
   });
 
-// Before the scripts, on a slow connection: the first tap's POST reaches the server but its answer
-// is late, so the person taps again. WebKit sends that second POST; Chromium drops it.
+// The first POST's answer is late, so the person taps again; WebKit sends it, Chromium drops it.
 async function slowSecondTap(page: Page, button: string) {
   let posted = 0;
   await page.route(

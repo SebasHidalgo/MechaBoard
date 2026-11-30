@@ -8,8 +8,7 @@ import {
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-// Toasts read as shop tickets: ink border, square corners, icon carries the state. At the top at
-// every width, so none covers a primary action (docs/design-system.md).
+// At the top at every width, so no toast covers a primary action (docs/design-system.md).
 function Toaster(props: ToasterProps) {
   return (
     <Sonner

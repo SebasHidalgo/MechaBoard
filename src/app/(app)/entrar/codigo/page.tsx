@@ -19,8 +19,7 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// The code step, its own page: a reload keeps it. The address comes from the code step's cookie;
-// without it the email step opens.
+// Its own page, so a reload keeps it; the address comes from the code step's cookie.
 export default async function Page({
   searchParams,
 }: PageProps<"/entrar/codigo">) {

@@ -4,8 +4,7 @@ import { checkedClient } from "./client";
 import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
-// One-time form tokens' store (docs/forms.md), as app_form: each call is one short transaction that
-// reaches the one row whose key it names (bootstrap.sql, section 11).
+// One-time tokens' store, as app_form: per call, one short transaction on one row (docs/forms.md).
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
 async function withFormKey<T>(key: string, fn: (tx: Tx) => Promise<T>) {

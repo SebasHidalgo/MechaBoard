@@ -15,10 +15,7 @@ import type { ActionResult, FieldErrors } from "@/shared/result";
 import { FORM_TOKEN, once, type OnceStore } from "./once";
 import { Refusal } from "./refusal";
 
-// The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
-// "use server" file comes from one of them. Each validates its form with a Zod schema, answers an
-// ActionResult and never throws, except Next's own redirect and notFound. A failure carries the
-// text fields as sent (`values`), for an uncontrolled form to show again (docs/tenancy.md).
+// The only three ways to build a server action (docs/tenancy.md, "Code boundaries").
 
 type Kind = "public" | "session" | "shop";
 // Every built action carries its kind under this global symbol; the guardian reads it.
@@ -49,8 +46,7 @@ type Spec<S extends z.ZodType, T = unknown> = {
   after?: (data: NoInfer<T>, input: z.output<S>) => string;
 };
 
-// Called directly (form), as a form's action whose answer React ignores, or through
-// useActionState (previous answer, form), which infers from the last signature.
+// A direct call, a form's action, or useActionState's (previous, form): it infers from the last.
 type Action<T> = {
   (form: FormData): Promise<ActionResult<T>>;
   (form: FormData): Promise<void>;
@@ -180,8 +176,7 @@ export function publicAction<S extends z.ZodType, T>(
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 
-// Signed in, no shop. Signed out, it goes to sign-in (`signIn`, from the form, says where to come
-// back to). `before` runs ahead of validation: a step the person is missing comes first.
+// Signed in, no shop. `before` runs ahead of validation: a step the person is missing comes first.
 export function sessionAction<S extends z.ZodType, T>(
   spec: Spec<S, T> & {
     signIn?: (form: FormData) => string;
@@ -199,8 +194,7 @@ export function sessionAction<S extends z.ZodType, T>(
 
 type ShopSession = Awaited<ReturnType<typeof requireShopSession>>;
 
-// Inside the active shop. The form carries the shop its page shows; a page left open while another
-// tab switched shops is refused before anything happens.
+// Inside the active shop; a page left open while another tab switched shops is refused first.
 export function shopAction<S extends z.ZodType, T>(
   spec: Spec<S, T>,
   fn: (input: z.output<S>, session: ShopSession) => Promise<T>,

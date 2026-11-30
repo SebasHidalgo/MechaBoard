@@ -1,6 +1,4 @@
-// Whether a change can affect what CI's heavy jobs test (the database, the app, sign-in): anything but
-// docs, Markdown and Claude Code's own files. `checks` always runs; it reads the docs it tests.
-// node tools/ci/changed.mjs <base-sha>   → prints code=true|false for $GITHUB_OUTPUT.
+// Prints code=true|false: whether a change touches more than docs (docs/deploy.md §10).
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 

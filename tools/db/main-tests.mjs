@@ -1,8 +1,4 @@
-// pnpm db:test:main [branch]: main's database tests (or that branch's) against this checkout's schema,
-// on a scratch database of their own (mechaboard_main, same local test server): a change to the
-// database is checked against the code it must keep working before it is deployed (docs/deploy.md §5).
-// Those tests apply their own bootstrap (one does, on purpose), so they never run on mechaboard_test,
-// which this checkout's own tests use.
+// pnpm db:test:main [branch]: main's db tests against this checkout's schema (docs/deploy.md §5).
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,12 +26,7 @@ export function scratchOf(/** @type {string} */ testUrl) {
   return url.toString();
 }
 
-/**
- * What runs, in order: this checkout's schema on the scratch database, then a checkout of `branch`
- * (main, or the branch whose code a follow-up's schema must keep working) and its tests.
- * @param {string} scratch
- * @param {string} tree where that checkout goes
- */
+/** @param {string} scratch @param {string} tree where that checkout goes */
 export function mainTestSteps(scratch, tree, branch = "main") {
   if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-"))
     throw new Error(`Not a branch name: ${branch}`);

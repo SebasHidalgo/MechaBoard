@@ -24,8 +24,7 @@ export type PilotRecord = Omit<PilotInput, "consentimiento"> & {
 
 export type PilotDeps = {
   now: () => number;
-  // Counts this IP hash's requests since `since` and saves only below `max`, atomically per IP hash.
-  // Returns false when the quota is full.
+  // Saves only below `max` requests from this IP hash since `since`, atomically; false when full.
   saveWithinQuota: (
     record: PilotRecord,
     since: Date,

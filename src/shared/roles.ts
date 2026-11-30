@@ -1,7 +1,6 @@
 import { ROLES, can, type Role } from "./permissions";
 
-// What each role can do, in words, read off the permission map so the text can never drift from
-// the rules. Used to say what a role change gains and loses.
+// Role abilities in words, read off the permission map so the text never drifts from the rules.
 const PLURAL: Record<Role, string> = {
   owner: "dueños",
   admin: "administradores",
@@ -31,8 +30,7 @@ export function describeRoleChange(from: Role, to: Role) {
   };
 }
 
-// How a role reads is each person's own choice (their profile); until they choose, the masculine
-// form. Never inferred from the name. Guillermo's decision.
+// Each person's choice; masculine until they choose, never guessed from a name. Guillermo's call.
 export type RoleForm = "masculine" | "feminine";
 const LABELS: Record<Role, [string, string]> = {
   owner: ["Dueño", "Dueña"],

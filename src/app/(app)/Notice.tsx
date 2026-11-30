@@ -4,8 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
-// A one-line notice carried across a redirect in the address (?aviso=…): shown once as a toast,
-// then taken off the address so a reload or the back button never repeats it.
+// ?aviso=… shown once as a toast, then dropped from the address so a reload never repeats it.
 export function Notice() {
   const params = useSearchParams();
   const text = params.get("aviso");

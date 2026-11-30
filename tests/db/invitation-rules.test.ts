@@ -19,9 +19,6 @@ import {
   resendInvitation,
 } from "@/server/modules/shops/members";
 
-// The invitation rules the database holds by itself, and the invitation paths that run at the same
-// time as each other, against the local test database.
-
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
 const profiles: string[] = [];
@@ -68,8 +65,7 @@ async function member(shopId: string, role: "admin" | "mechanic") {
   return { profileId: id, shopId, role } as ShopContext;
 }
 
-// The SQLSTATE behind a refusal that came back through withShop: on the app's error it mapped to, or
-// on the database's own error when nothing maps it (a missing privilege).
+// A refusal's SQLSTATE: on the app's mapped error, or on the database's own (a missing privilege).
 type DriverError = {
   meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
 };
@@ -334,8 +330,7 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
     });
   });
 
-  // An email row's link becomes the invitation's once it is sent: only a member who may invite for
-  // that role writes one, and only for an open email invitation.
+  // A sent email's link becomes the invitation's, so only who may invite for that role writes one.
   const writeEmail = (ctx: ShopContext, invitationId: string) =>
     refusal(
       withShop(
@@ -348,8 +343,7 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
       }),
     );
 
-  // A mechanic writes no email row at all (the policy, invitation_emails_managers); an admin, none for
-  // a role they do not manage (the guard).
+  // A mechanic is stopped by the policy (invitation_emails_managers); an admin, by the guard.
   it.each([
     [
       "a mechanic, for a mechanic's invitation",
@@ -425,9 +419,7 @@ const pendingSince = (
     [shopId, invitationId, hashToken(randomUUID()), minutesAgo],
   );
 
-// Each email row records who sent it (the database writes it); only that sender, or the owner
-// connection (support, a future job), records its answer, through app.record_invitation_email:
-// whatever their role is now, since only owners and admins read email rows. Another member cannot.
+// Only the sender (whatever their role now) or the owner connection records its answer.
 describe("an email's sender", () => {
   const mark = (
     ctx: ShopContext,

@@ -11,6 +11,5 @@ export const ERROR_COPY = {
   reload: "Recargar la página",
 } as const;
 
-// The digest of the error /dev/error-global throws: error.tsx passes it on, so the e2e reaches
-// the global screen the way a failing root layout would.
+// /dev/error-global's digest: error.tsx passes it on, so the e2e reaches the global screen.
 export const ESCALATE_DIGEST = "mechaboard-global-error";

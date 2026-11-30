@@ -1,8 +1,7 @@
 import "server-only";
 import { ForbiddenError } from "@/shared/permissions";
 
-// The only place a database error is read. The triggers' refusals carry their own SQLSTATE
-// (class MB, docs/tenancy.md); tests/unit/error-text.test.ts keeps every other file off `.message`.
+// The only place a database error is read (docs/tenancy.md, "Refusal codes").
 
 export class LastOwnerError extends Error {
   name = "LastOwnerError";
@@ -10,8 +9,7 @@ export class LastOwnerError extends Error {
 export class ShopLimitError extends Error {
   name = "ShopLimitError";
 }
-// A lock or a statement inside a context (withShop, withSelf, savePilotRequest) passed its timeout
-// (another change held the row): nothing was saved, and trying again a moment later works.
+// A context's lock or statement timed out: nothing was saved, and trying again later works.
 export class BusyError extends Error {
   name = "BusyError";
 }
@@ -96,11 +94,7 @@ export function sqlState(e: unknown): string | undefined {
   return driverCause(e)?.originalCode;
 }
 
-// Postgres names a check's relation and constraint in its message ("new row for relation "x"
-// violates check constraint "y""), and adapter-pg 7.10.1 keeps nothing else of them. Identifiers
-// only: the row itself is in the detail, which is never read.
-// Read only for errors whose message names schema objects (class 23, an unknown table), and only
-// a plain identifier: anything else may be a value that was sent.
+// adapter-pg keeps these names only in the message; only a plain identifier, never a value sent.
 const NAMES_OBJECTS = /^(23|42P01$)/;
 const quoted = (cause: DriverCause, after: string) => {
   if (!NAMES_OBJECTS.test(cause.originalCode ?? "")) return undefined;
@@ -110,10 +104,7 @@ const quoted = (cause: DriverCause, after: string) => {
   return name && /^[A-Za-z_][\w$]*$/.test(name) ? name : undefined;
 };
 
-/**
- * What the logs keep of a database error: its codes, constraint and table. Never its message or
- * detail, which hold the failing row's values, names included.
- */
+/** For the logs: never a database error's message or detail, which hold the failing row's values. */
 export function dbFacts(e: unknown) {
   const cause = driverCause(e);
   if (!cause) return undefined;

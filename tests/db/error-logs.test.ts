@@ -3,8 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { logUnexpected } from "@/server/log";
 
-// A database error in the logs: its SQLSTATE, constraint and table, never its message or detail.
-// Postgres puts the failing row in the detail, names included, and no scrubber knows a name.
+// Never the message or detail: Postgres puts the failing row there, and no scrubber knows a name.
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL }),
 });

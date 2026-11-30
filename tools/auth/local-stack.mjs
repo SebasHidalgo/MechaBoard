@@ -1,5 +1,4 @@
-// Local Supabase stack for pnpm local:start and the auth e2e (Docker): Postgres, Auth, the gateway, Mailpit.
-// node tools/auth/local-stack.mjs   → starts it if needed and migrates its database like a deploy.
+// Starts the local Supabase stack (Docker) if needed and migrates its database like a deploy.
 import pg from "pg";
 import { setLocalRuntimePassword } from "../db/runtime-role.mjs";
 import { pnpm } from "../pnpm.mjs";

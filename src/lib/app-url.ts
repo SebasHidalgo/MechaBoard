@@ -1,6 +1,4 @@
-// The app's own address, where every absolute link it makes starts (invitations, metadata):
-// APP_URL when set (Production: https://www.mechaboard.com), the branch's address on a Vercel
-// preview, else this machine. Never the request's Host header, which the sender controls.
+// Never the request's Host header, which the sender controls.
 export function appUrl(
   env: Record<string, string | undefined> = process.env,
 ): string {

@@ -21,8 +21,7 @@ export const instant = false;
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-// The shop's settings, for every role: each section shows by permission, and every action
-// checks it again on the server. The person's own settings are in "Mi perfil".
+// Every role gets this page; each section shows by permission. Own settings: "Mi perfil".
 export default async function Page() {
   await connection();
   const { ctx } = await requireShopSession();

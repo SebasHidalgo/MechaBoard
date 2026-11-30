@@ -31,8 +31,7 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// The link an owner shared: signed out, it comes back here after sign-in; then the shop and the
-// role, and one button. Every way a link can fail is said in plain words.
+// The link an owner shared; every way it can fail is said in plain words.
 export default async function Page({
   params,
   searchParams,
@@ -58,8 +57,7 @@ export default async function Page({
     (typeof r === "string" &&
       (INVITATION_PROBLEMS as readonly string[]).includes(r));
   let reason: InvitationReason | null = known(error) ? error : null;
-  // Accepting failed for no reason the rules know: the offer stays, with the code of its log line.
-  // The shop was busy with another change: the offer stays too, and a retry works.
+  // An unexpected failure (with its log line's code) or a busy shop keeps the offer; a retry works.
   const failed =
     error === "error"
       ? typeof codigo === "string" && ERROR_ID.test(codigo)
@@ -77,8 +75,7 @@ export default async function Page({
   } else {
     const { e } = found;
     if (!(e instanceof InvitationError)) throw e;
-    // A shop that went while the person accepted took its invitations with it: the link is gone,
-    // and the reason the accept action gave is the one that explains it.
+    // A shop gone mid-accept took its invitations: the accept action's reason explains it better.
     reason =
       reason === "shop_gone" && e.reason === "not_found" ? reason : e.reason;
   }

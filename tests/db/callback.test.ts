@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import seed from "../../prisma/seed.json";
 
-// The Google callback route itself, with only Supabase's exchange stubbed: a person with a profile
-// and a shop lands on this site, whatever `next` says.
+// Only Supabase's exchange is stubbed: a person with a profile and a shop lands on this site.
 const claims = vi.hoisted(() => ({ sub: "" }));
 vi.mock("@/server/auth/supabase", () => ({
   supabaseServer: async () => ({
@@ -24,8 +23,7 @@ describe("the OAuth callback", () => {
       const { GET } = await import("@/app/auth/callback/route");
       const url = `http://127.0.0.1:3000/auth/callback?code=sample&next=${encodeURIComponent(next)}`;
       const answer = await GET(new NextRequest(url));
-      // Relative: the browser stays on the host it came from. 303: followed with a GET even by a
-      // WebKit that would resend a 307 with the sign-in's POST.
+      // Relative keeps the browser's host; 303, since WebKit would resend a 307 with the sign-in's POST.
       expect(answer.headers.get("location")).toBe("/app");
       expect(answer.status).toBe(303);
     },

@@ -1,14 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { codes, latestCode, signUp } from "../support/auth";
 
-// Every form on a slow phone whose scripts never arrive: it still posts its action and saves, and
-// the address never carries a field. A refusal keeps what was typed, with the reason beside its
-// field, once the scripts run (Next renders a refusal's answer into the page's data, not its HTML).
+// A refusal shows once the scripts run: Next puts its answer in the page's data, not its HTML.
 const scripts = "**/_next/static/chunks/**/*.js";
 const fieldInAddress = /[?&](name|phone|province|canton|roleForm)=/;
 
-// Without scripts a click only starts the POST; a reload before its page lands would cancel it,
-// or hit the page being swapped out.
+// Without scripts a click only starts the POST: a reload before its page lands would cancel it.
 async function saved(page: Page, submit: () => Promise<void>) {
   const landed = page.waitForEvent(
     "framenavigated",
@@ -103,8 +100,7 @@ test("signing in with a code works before the scripts: the email, the code page,
   await expect(page).toHaveURL(/\/entrar$/);
   expect(await held()).toBeUndefined();
 
-  // Again, and this time the code, typed and sent before any script runs. Locally Auth takes
-  // one request per address a second.
+  // Again, sending the code too; locally Auth takes one request per address a second.
   await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await page.getByLabel("Correo").fill(email);
@@ -150,8 +146,7 @@ test("'Otro código' works before the scripts once a minute has passed since the
   ]);
   await page.reload();
   await expect(resend).toBeEnabled();
-  // The server sends another code; Auth's own limit still guards it: locally one code per address
-  // a second, and without scripts this tap can come sooner (Auth then answers too_many_codes).
+  // Locally Auth allows one code per address a second; sooner, it answers too_many_codes.
   await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await resend.click();

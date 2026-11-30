@@ -5,8 +5,7 @@ import { brand } from "@/lib/brand";
 import { color } from "@/lib/tokens";
 import { FILLED, fillTemplate } from "../../tools/auth/template.mjs";
 
-// The code email Supabase Auth sends: the same filled template on the hosted project (auth:sync)
-// and on the local stack (Mailpit), never a raw %placeholder%.
+// One filled template for the hosted project (auth:sync) and the local stack (Mailpit).
 const ROOT = join(__dirname, "../..");
 const raw = readFileSync(
   join(ROOT, "supabase/auth/templates/code.html"),

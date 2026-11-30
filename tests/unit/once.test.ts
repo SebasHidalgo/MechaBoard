@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// One-time form tokens (docs/forms.md): a second submission with the same token and fields does
-// nothing new and answers as the first did. The store keeps a key and a sealed answer, never the
-// token, and nothing it keeps reads without the token.
+// One-time form tokens (docs/forms.md).
 const jar = vi.hoisted(() => ({ set: [] as [string, string][] }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({

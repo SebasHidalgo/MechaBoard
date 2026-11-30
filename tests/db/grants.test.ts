@@ -4,9 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { withShop } from "@/server/db";
 import seed from "../../prisma/seed.json";
 
-// app_user holds only what the code uses (prisma/sql/bootstrap.sql, section 4; the full suite proves
-// the code needs nothing more). Each statement below is one a member's connection could make before;
-// the database now refuses it on its own, before any trigger runs.
+// What app_user holds: prisma/sql/bootstrap.sql, section 4. Each refusal comes before any trigger.
 
 const [A, B] = seed.shops.map((s) => s.id);
 const [ownerA, mechanicA, ownerB] = seed.profiles.map((p) => p.id);
@@ -25,8 +23,7 @@ const sqlState = (e: unknown) => {
   return (err.cause ?? err).meta?.driverAdapterError?.cause?.originalCode;
 };
 
-// As the shop's owner, inside withShop: app_user with the shop's context. Always rolled back, so a
-// statement that runs (on an older bootstrap) changes nothing for the next test.
+// Rolled back, so a statement an older bootstrap still allows leaves nothing for the next test.
 const ROLLBACK = new Error("rolled back on purpose");
 const asOwnerA = (sql: string) =>
   withShop(ctxA, async (db) => {

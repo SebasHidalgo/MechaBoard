@@ -12,9 +12,7 @@ import { SignOutButton } from "../../SignOutButton";
 import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
 
-// First sign-in with an email code: the board's blank name tag fills in as the person types.
-// The form posts the action itself, so it works before the page's scripts arrive; its fields are
-// uncontrolled, and a refusal fills them again with what was sent.
+// First sign-in: the board's blank name tag fills in as the person types.
 export function NameForm({
   formToken,
   next,

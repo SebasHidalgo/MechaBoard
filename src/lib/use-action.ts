@@ -19,8 +19,7 @@ export function staleToast() {
   });
 }
 
-// Runs a server action and gives its feedback: the design system's toast from the answer, on
-// success (`success`, when given) or on error (unless the caller shows the error itself).
+// Runs a server action outside a form and toasts its answer (docs/design-system.md).
 export function useAction<T>(
   action: () => Promise<ActionResult<T>>,
   {
@@ -36,8 +35,7 @@ export function useAction<T>(
       try {
         answer = await action();
       } catch (e) {
-        // Next's navigation (a redirect) goes on; a page from an older version says so and stays;
-        // a request that got no answer is a refusal.
+        // Next's redirect goes on; a request that got no answer is a refusal.
         unstable_rethrow(e);
         if (isStaleAction(e)) {
           staleToast();

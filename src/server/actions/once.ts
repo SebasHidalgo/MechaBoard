@@ -17,8 +17,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { logFailure, logStep } from "@/server/log";
 import { Refusal } from "./refusal";
 
-// One-time form tokens (docs/forms.md): the same token and fields twice run once, and the second
-// gets the first's answer, sealed with a key only the token gives.
+// One-time form tokens: the same token and fields run once (docs/forms.md, "One-time tokens").
 
 export const FORM_TOKEN = "formToken";
 export const newFormToken = () => randomBytes(32).toString("base64url");
@@ -109,10 +108,7 @@ async function replay<T>(answer: Answer): Promise<T> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Runs `run` once per token and fields. A redirect, a value or a refusal that saved something is
- * the answer; any other failure gives the token back. Without a valid token it just runs.
- */
+/** Runs `run` once per token and fields; what counts as the answer is in docs/forms.md. */
 export async function once<T>(
   {
     form,

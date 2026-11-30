@@ -6,8 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
 import { pnpm } from "../../tools/pnpm.mjs";
 
-// prisma/sql/bootstrap.sql runs in one transaction: a statement that fails leaves nothing of the
-// run applied. The run is the deploy's own (prisma db execute), on the local test database only.
+// bootstrap.sql runs as the deploy runs it (prisma db execute), on the local test database only.
 const url = process.env.DIRECT_URL!;
 const pool = new pg.Pool({ connectionString: url });
 const probe = "public.zz_bootstrap_probe";
@@ -59,8 +58,7 @@ const freshProbe = async () => {
   await pool.query(`CREATE TABLE ${probe} (id int)`);
 };
 
-// The file one statement at a time, as psql -f or the SQL editor send it, stopping at the first error:
-// only the file's own BEGIN … COMMIT keeps that atomic.
+// As psql -f or the SQL editor run it; only the file's own BEGIN … COMMIT keeps that atomic.
 async function oneByOne(sql: string) {
   const statements: string[] = [];
   let current: string[] = [];
@@ -104,8 +102,7 @@ describe("bootstrap.sql", () => {
     await pool.query(`DROP TABLE IF EXISTS ${probe}`);
   }, 60_000);
 
-  // Production's database as R4 left it: the owner may still switch to the contexts' roles. This
-  // bootstrap takes that away, every time it runs, and keeps the admin option it grants them with.
+  // Production's database as R4 left it: the owner may still switch to the contexts' roles.
   const ownerSwitches = async () =>
     (
       await pool.query(
@@ -167,8 +164,7 @@ describe("bootstrap.sql", () => {
     });
   }, 60_000);
 
-  // Deploy forward only: a bootstrap older than one the database ran stops before anything, even when
-  // the change it would undo was only the bootstrap's (no migration for the migrations' check to see).
+  // Forward only, even when the change it would undo was the bootstrap's alone (no migration to see).
   it("records its version, and stops where a newer bootstrap ran", async () => {
     const version = readFileSync("prisma/sql/bootstrap.sql", "utf8").match(
       /set_config\('app\.bootstrap_version', '(\d{14})', true\)/,

@@ -52,8 +52,6 @@ const fake = (ipHash: string): PilotDeps => ({
   },
 });
 
-// Under one lock per IP hash: concurrent requests from the same IP never interleave the count and
-// the insert (savePilotRequest, as app_pilot).
 /** @internal */
 export const saveWithinQuota = (r: PilotRecord, since: Date, max: number) =>
   savePilotRequest(

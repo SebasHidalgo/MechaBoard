@@ -10,10 +10,7 @@ import { ShellNav, type NavItem } from "./ShellNav";
 // Reads the session per request.
 export const instant = false;
 
-// The shell around every screen of the app: header with the shop and the person, sections nav.
-// Every role has Ajustes; inside, each section is shown by permission and checked on the server.
-// Without a shop context the shell says where to go, with a link: the page's own redirect would
-// stream and need the scripts. The proxy and /auth/destino send most people on before this.
+// No shop context: a link, not a redirect (docs/tenancy.md, "Outside a shop context").
 const DETOURS: Record<
   Exclude<ShopSessionMissing["reason"], "no_profile">,
   { eyebrow: string; title: string; lead: string; cta: string }

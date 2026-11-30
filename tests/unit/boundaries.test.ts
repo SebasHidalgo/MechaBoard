@@ -1,8 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
-// The code's boundaries are lint rules (eslint.config.mjs); each one must catch its violation.
-// Loaded by Node, not by Vite, on first use.
+// Boundaries are lint rules (eslint.config.mjs); ESLint loads through Node, not Vite, on first use.
 let eslint: import("eslint").ESLint | undefined;
 async function problems(filePath: string, code: string) {
   const { ESLint } = createRequire(import.meta.url)(

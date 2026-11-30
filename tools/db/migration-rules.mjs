@@ -1,14 +1,8 @@
-// What db:check-migrations requires: each migration the database applied is still its file, unchanged
-// (tests/db/check-migrations.test.ts).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * One line per applied migration that is missing from `dir` or differs from its file there.
- * @param {Pick<import("pg").ClientBase, "query">} db
- * @param {string} [dir]
- */
+/** One line per applied migration missing from `dir` or differing from its file there. @param {Pick<import("pg").ClientBase, "query">} db @param {string} [dir] */
 export async function migrationProblems(db, dir = "prisma/migrations") {
   const table = await db.query(
     "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present",

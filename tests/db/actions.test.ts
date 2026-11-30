@@ -3,8 +3,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/shared/permissions";
 
-// The server actions called directly, as a forged request would, with a fake session and the
-// local test database. The email is the e2e fake (an address starting "no-llega" fails).
+// The email is the e2e fake: an address starting "no-llega" fails.
 
 type FakeSession = {
   ctx: { profileId: string; shopId: string; role: Role };

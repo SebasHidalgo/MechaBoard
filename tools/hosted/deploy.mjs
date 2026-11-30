@@ -1,7 +1,4 @@
-// pnpm db:deploy:hosted: the migrations' check, lockdown, migrate deploy, bootstrap and check-rls
-// against the hosted database, after its project ref is typed (hosted.mjs). With --rolled-back
-// <migration>, only marks that failed migration rolled back, for the next deploy to run it again. With
-// --runtime-password, only gives the app's role a new random password and shows its DATABASE_URL once.
+// pnpm db:deploy:hosted [--rolled-back <migration> | --runtime-password] (docs/deploy.md §5).
 import {
   deployHosted,
   resolveHosted,

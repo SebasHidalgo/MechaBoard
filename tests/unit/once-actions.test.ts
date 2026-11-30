@@ -3,9 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-// The action builder's side of a form that never sends twice (docs/forms.md): a success posted
-// before the page's scripts ends in a redirect to a plain page, and a form that creates or sends
-// something carries a one-time token.
+// The action builder's side of a form that never sends twice (docs/forms.md).
 const req = vi.hoisted(() => ({ scripts: true }));
 vi.mock("next/headers", () => ({
   headers: async () =>

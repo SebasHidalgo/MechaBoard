@@ -4,8 +4,7 @@ import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
 import "./globals.css";
 
-// Metric-matched fallbacks keep CLS near zero; system stacks live in the tokens.
-// Display: the wdth axis drives the kinetic type and the plate lettering.
+// Display: wdth drives the kinetic type and plate lettering; fallback stacks live in the tokens.
 const anybody = Anybody({
   subsets: ["latin"],
   axes: ["wdth"],

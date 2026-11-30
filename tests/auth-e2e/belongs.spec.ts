@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { codes, latestCode, signUp } from "../support/auth";
 
-// Where a person belongs, before the page's scripts load (a slow phone): every step answers with
-// a real redirect, and each person ends on the deep page they first opened.
+// Before the scripts load (a slow phone), every step answers with a real redirect.
 const scripts = "**/_next/static/chunks/**/*.js";
 const deep = "/app/perfil";
 const deepNext = /\?next=%2Fapp%2Fperfil$/;
@@ -149,8 +148,7 @@ test.describe("where a person belongs, before the scripts", () => {
     await signUp(page, email, "No Pega Ñandú");
     await createShop(page, "Taller Ñ No Pega");
     await expect(page).toHaveURL(/\/app/);
-    // The redirects followed one by one, as a browser that keeps no cookie from them would: only
-    // the session goes with each request, never the shop cookie /auth/destino sets.
+    // Follow the redirects by hand with only the session, never the shop cookie /auth/destino sets.
     const session = (await context.cookies())
       .filter((c) => c.name.startsWith("sb-"))
       .map((c) => `${c.name}=${c.value}`)
@@ -220,8 +218,7 @@ test.describe("where a person belongs, before the scripts", () => {
     await createShop(page, "Taller Ñ Vuelve");
     await expect(page).toHaveURL(/\/app/);
     await context.close();
-    // Another browser: no shop cookie. The code step's action redirects, and Next renders the
-    // target on the server with the action's own cookies, so the shop must be in them.
+    // A fresh browser: Next renders the action's redirect with its cookies, so they need the shop.
     const fresh = await browser.newContext(test.info().project.use);
     const other = await fresh.newPage();
     const before = (await codes(email)).length;

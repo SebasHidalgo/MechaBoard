@@ -464,8 +464,7 @@ describe("an invitation by email", () => {
   });
 
   describe("to someone already in the shop, sends nothing and creates nothing", () => {
-    // The member, then an email invitation to their address in another case: refused by name,
-    // with no invitation row and no send.
+    // The member, then an email invitation to their address in another letter case.
     async function refused(memberId: string, address: string) {
       const s = await shop();
       await owner.query(

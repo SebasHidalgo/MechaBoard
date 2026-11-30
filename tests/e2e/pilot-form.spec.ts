@@ -2,8 +2,7 @@ import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// The server runs with PILOT_FAKE=1: the database and Resend are replaced at the server boundary,
-// and every save, email and drop is written to PILOT_FAKE_LOG (see playwright.config.ts).
+// PILOT_FAKE=1 (playwright.config.ts) writes saves, emails and drops to PILOT_FAKE_LOG instead.
 
 const SUCCESS =
   "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
@@ -44,8 +43,7 @@ async function fill(form: Locator, consent = true) {
 const send = (form: Locator) =>
   form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
 
-// A send that reaches the server, back once its answer is in: a busy dev server can take longer
-// than an assertion's 5 s, and it is the page's reply to that answer that is under test.
+// Waits for the server's answer: a busy dev server can take longer than an assertion's 5 s.
 async function sendToServer(form: Locator, submit = () => send(form)) {
   const answered = form
     .page()

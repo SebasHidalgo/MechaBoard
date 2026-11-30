@@ -1,3 +1,4 @@
+column public.cantons.code: app_onboarding SELECT
 column public.form_submissions.answer: app_form SELECT, UPDATE
 column public.form_submissions.expires_at: app_form SELECT
 column public.form_submissions.key: app_form INSERT, SELECT

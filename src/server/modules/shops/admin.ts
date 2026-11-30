@@ -4,8 +4,7 @@ import { withShop, type ShopContext } from "@/server/db";
 import { assertCan } from "@/shared/permissions";
 import { newShopSchema } from "./create";
 
-// Shop settings. The permission map is checked with the role withShop read on this request;
-// every query is scoped to the shop. Members are in ./members.ts.
+// Shop settings (members: ./members.ts); permissions use the role withShop read on this request.
 
 // The shop's own card: every member reads it.
 export function shopDetails(ctx: ShopContext) {
@@ -17,8 +16,7 @@ export function shopDetails(ctx: ShopContext) {
   );
 }
 
-// Name, canton and phone, with the same rules as creating the shop. The database checks the role
-// again and records what changed in the history.
+// The database checks the role again and records what changed in the history.
 export async function updateShop(
   ctx: ShopContext,
   input: z.input<typeof newShopSchema>,

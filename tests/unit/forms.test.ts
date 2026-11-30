@@ -3,8 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// The forms' guardian: every <form> posts its action itself (`action`), so it works before the
-// page's scripts arrive and never sends its fields in the address (a form without one is a GET).
+// `action` lets a form post before the scripts load; without it, it GETs its fields in the URL.
 const SRC = join(__dirname, "../../src");
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -42,8 +41,7 @@ function formsWithoutAction(file: string, text = readFileSync(file, "utf8")) {
   return found;
 }
 
-// Every useActionState gets its action through staleSafe (src/lib/stale-action.ts): a page from an
-// older version then says so in the form, never on the error screen.
+// Through staleSafe, a page from an older version says so in its form, never on the error screen.
 function actionsWithoutStaleSafe(
   file: string,
   text = readFileSync(file, "utf8"),

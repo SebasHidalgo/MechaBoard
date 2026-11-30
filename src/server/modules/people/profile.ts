@@ -44,9 +44,7 @@ export async function ensureProfile(
   });
 }
 
-// Every sign-in, with the code or with Google. Google gives the name, so its first sign-in creates
-// the profile; the code's first one leaves that to the name step. Either way the stored address
-// follows the account's verified one: an email invitation finds its members by it.
+// Every sign-in; the stored address follows the verified one: email invitations find members by it.
 export async function recordSignIn(user: {
   id: string;
   email?: string;

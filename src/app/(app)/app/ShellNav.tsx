@@ -5,8 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-// The app's sections, decided by the layout from the person's role. Icons by name: a server
-// component cannot hand over a component.
+// Icons by name: a server component cannot hand over a component.
 export type NavItem = {
   href: string;
   label: string;
@@ -17,8 +16,7 @@ const ICONS: Record<NavItem["icon"], LucideIcon> = {
   settings: Settings,
 };
 
-// Wide screens: a rail on the left. Phones: a bar at the thumb, once there are two sections to
-// move between (a single tab is not navigation).
+// A rail on wide screens; on phones a bar at the thumb, only with two sections or more.
 export function ShellNav({ items }: { items: NavItem[] }) {
   const path = usePathname();
   const nav = items.map((item) => ({

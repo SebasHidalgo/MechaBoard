@@ -17,8 +17,7 @@ import { ensureProfile } from "@/server/modules/people/profile";
 import { createShopWithOwner } from "@/server/modules/shops/create";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 
-// Every refusal the triggers raise has its own SQLSTATE (class MB, docs/tenancy.md), and
-// mapDbError turns it into the app's error from what Prisma 7 with the pg adapter hands back.
+// Each trigger refusal has its own SQLSTATE (class MB, docs/tenancy.md).
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const prisma = new PrismaClient({
@@ -90,8 +89,7 @@ async function invitation(s: Shop, by: Role = "owner") {
 
 type Statement = { sql: string; params: unknown[]; as?: Role };
 
-// Runs one statement in a transaction that is always rolled back: as app_user in a member's
-// context when `as` names a role, else on the owner connection. Answers the SQLSTATE and text.
+// One statement, always rolled back: as app_user when `as` names a role, else as the owner.
 async function raised(s: Shop, st: Statement) {
   const c = await (st.as ? member : owner).connect();
   try {

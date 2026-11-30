@@ -1,15 +1,13 @@
 name: CI
 
-# Once per change: a pull request's runs, then main's after a merge. The minutes are counted
-# (docs/deploy.md, "CI and its budget").
+# Once per change, within a counted minutes budget (docs/deploy.md, "CI and its budget").
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to a pull request cancels the run it replaces. Main's runs all finish: each compares
-# only against its own push, so a cancelled one would leave a merge unchecked.
+# Main's runs never cancel: each checks only its own push, so a cancelled one leaves a merge unchecked.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -23,8 +21,7 @@ env:
   DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
 jobs:
-  # Always runs, docs included (the unit tests and env:check read them). It also says whether the
-  # change can affect the jobs below: they skip only on an explicit "false", and still report, as passed.
+  # Always runs (its tests read the docs); tells the jobs below whether the change touches code.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -63,8 +60,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
-      # The superuser only creates roles and the database; setup and tests run as a mirror of
-      # Supabase's non-superuser postgres role, so superuser-only SQL fails here, not on Supabase.
+      # Tests run as a mirror of Supabase's non-superuser postgres: superuser-only SQL fails here first.
       TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
       TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/mechaboard_test
     steps:
@@ -118,8 +114,7 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # Email-code sign-in against a local Supabase stack (Mailpit catches the code), on a production build
-  # on 127.0.0.1 only: mobile Chromium as another device (mechaboard.lan; localhost unreachable) and mobile WebKit.
+  # Email-code sign-in on a production build against a local Supabase stack (Mailpit catches the code).
   auth-e2e:
     needs: checks
     if: needs.checks.outputs.code != 'false'

@@ -11,9 +11,7 @@ import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
 import { continueWithGoogle, requestCode } from "../actions";
 
-// The email step. The form posts requestCode itself, so it works before the page's scripts
-// arrive; the code then opens on its own page (/entrar/codigo). A refusal brings back what was
-// typed (`values`).
+// The email step; the code then opens on its own page (/entrar/codigo).
 export function SignIn({
   formToken,
   next,

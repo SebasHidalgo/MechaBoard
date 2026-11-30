@@ -2,9 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The local stack's and the test database's ports stay below Windows' dynamic range
-// (49152–65535): after a Docker restart, WinNAT reserves blocks of it and the stack can no
-// longer bind there (netsh interface ipv4 show excludedportrange protocol=tcp).
+// After a Docker restart, WinNAT reserves blocks of Windows' dynamic range (49152–65535).
 const ROOT = join(__dirname, "../..");
 const DYNAMIC = 49152;
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");

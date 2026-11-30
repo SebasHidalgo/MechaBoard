@@ -1,14 +1,7 @@
-// The test database is used only once it answers: Docker can call a container running with no
-// port published or no Postgres behind it (a start that failed halfway).
+// Docker may call a container running with no port or no Postgres behind it: wait until it answers.
 import pg from "pg";
 
-// True once SELECT 1 runs within `ms`; the server's own error (a wrong password) stops the run, and only no answer or 57P03 means wait.
-/**
- * @param {string} url
- * @param {number} ms
- * @param {new (config: { connectionString: string, connectionTimeoutMillis: number }) =>
- *   { connect(): Promise<unknown>, query(sql: string): Promise<unknown>, end(): Promise<unknown> }} [Client]
- */
+/** True once SELECT 1 runs; only no answer or 57P03 (starting up) waits. @param {string} url @param {number} ms @param {new (config: { connectionString: string, connectionTimeoutMillis: number }) => { connect(): Promise<unknown>, query(sql: string): Promise<unknown>, end(): Promise<unknown> }} [Client] */
 export async function answers(url, ms, Client = pg.Client) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -30,10 +23,7 @@ export async function answers(url, ms, Client = pg.Client) {
   return false;
 }
 
-/**
- * @param {{ answers: () => Promise<boolean>, recreate: () => Promise<void> }} deps
- * @param {{ canRecreate: boolean, where: string }} options
- */
+/** @param {{ answers: () => Promise<boolean>, recreate: () => Promise<void> }} deps @param {{ canRecreate: boolean, where: string }} options */
 export async function ensureAnswering(deps, { canRecreate, where }) {
   if (await deps.answers()) return;
   if (!canRecreate)

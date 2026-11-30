@@ -3,9 +3,7 @@ import { createHash } from "node:crypto";
 import { acceptInvitationAs, invitationOffer } from "@/server/db/identity";
 import { normalizeEmail } from "@/server/modules/people/profile";
 
-// Invitations are accepted by people who are not members yet, so outside any shop context; whether a
-// link is usable (open, not replaced, not expired by the database's clock) the database decides, in
-// app.invitation_offer and app.accept_invitation (bootstrap.sql, section 10).
+// Outside any shop context: the database decides if a link is usable (bootstrap.sql, section 10).
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
@@ -24,8 +22,7 @@ export function boundTo(
   return !!accountEmail && normalizeEmail(accountEmail) === invitationEmail;
 }
 
-// The membership in one transaction with the invitation's use (app.accept_invitation): a link used
-// twice at once is used once; the trigger holds the owned-shop limit and writes the trail.
+// One transaction with the invitation's use (app.accept_invitation): a link used twice is used once.
 export const acceptInvitation = (
   profileId: string,
   token: string,

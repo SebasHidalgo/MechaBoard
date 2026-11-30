@@ -14,8 +14,7 @@ const APP_ROLES = [
 const RUNTIME_SWITCHES = ["app_form", "app_pilot", "app_self", "app_user"];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
-// The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql),
-// each on its own table, enabled for ordinary writes ('O') or always ('A').
+// The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql).
 export const REQUIRED_TRIGGERS = [
   "memberships.memberships_guard",
   "memberships.memberships_log",
@@ -43,7 +42,6 @@ const ONBOARDING = [
 const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
 
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
-// Each answers only for the request's own context (app.shop_id, app.profile_id).
 export const DEFINER_FUNCTIONS = {
   // Nothing itself: it runs these only as one of its contexts' roles.
   mechaboard_runtime: [],
@@ -63,10 +61,7 @@ export const DEFINER_FUNCTIONS = {
 export async function findProblems(db) {
   const problems = [];
 
-  // The roles RLS relies on (bootstrap.sql, section 2): present; none a superuser, bypassing RLS,
-  // creating roles or databases or replicating; none logs in but the runtime role. They own nothing
-  // (an owner skips RLS unless it is forced) but app_onboarding's functions, belong to no other role
-  // but the runtime role's switches, and none can truncate a table or add a trigger to one.
+  // The roles RLS relies on (bootstrap.sql, section 2); every rule is listed in docs/tenancy.md.
   const roles = (
     await db.query(
       `SELECT rolname AS name, oid, rolsuper, rolbypassrls, rolcanlogin, rolcreaterole, rolcreatedb,
@@ -131,8 +126,7 @@ export async function findProblems(db) {
       problems.push(`${name} can truncate or add triggers to ${r.name}.`);
   }
 
-  // mechaboard_runtime switches (SET ROLE, through any chain of grants) only to its contexts' roles,
-  // and inherits none: what it can do, it does as one of them. The Data API's roles switch to none.
+  // mechaboard_runtime only switches to its contexts' roles (through any chain), and inherits none.
   if (present.has(RUNTIME_ROLE)) {
     const reach = await db.query(
       `SELECT r.rolname AS name, pg_has_role($1::name, r.oid, 'SET') AS sets,
@@ -161,8 +155,7 @@ export async function findProblems(db) {
     for (const r of admins.rows)
       problems.push(`${RUNTIME_ROLE} can grant ${r.name}.`);
   }
-  // app_onboarding: only the owner switches to it (to hand it its functions), and its functions run as
-  // it, never as the owner, who would act past RLS for whoever calls them.
+  // Only the owner switches to app_onboarding; its functions run as it, not the owner, who skips RLS.
   const onboarders = await db.query(
     `SELECT r.rolname AS name FROM pg_roles r, pg_roles o
      WHERE o.rolname = 'app_onboarding' AND r.oid <> o.oid AND r.rolname <> current_user
@@ -229,8 +222,7 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const r of tables.rows) problems.push(`${r.name}: RLS is off.`);
 
-  // A shop's table (a shop_id column) is also forced, and app_user has a policy on it. Forced, it is
-  // read outside withShop (sign-in, onboarding) only because its owner bypasses RLS.
+  // A table with shop_id is also forced, with an app_user policy and an owner that bypasses RLS.
   const shopTables = await db.query(`
     SELECT c.relname AS name, c.relforcerowsecurity AS forced,
       pg_get_userbyid(c.relowner) AS owner,
@@ -254,9 +246,7 @@ export async function findProblems(db) {
       );
   }
 
-  // Supabase's Data API roles, and the runtime role, hold no privilege in public: direct, through PUBLIC or
-  // inherited. (The runtime role holds what it may, only as one of its contexts' roles.)
-  // MAINTAIN exists from PostgreSQL 17; older servers reject the name.
+  // The Data API's roles and the runtime role hold nothing in public; PG < 17 rejects MAINTAIN.
   const version = (
     await db.query("SELECT current_setting('server_version_num')::int AS v")
   ).rows[0].v;
@@ -320,8 +310,7 @@ export async function findProblems(db) {
       `${r.name} can write membership_events; only the triggers may.`,
     );
 
-  // Functions in app, and any SECURITY DEFINER one in public, pin their search_path: nothing can
-  // shadow the objects they use. An extension's own functions are its maintainers'.
+  // Functions in app, and SECURITY DEFINER ones in public, pin search_path; extensions' own aside.
   const loose = await db.query(`
     SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -368,8 +357,7 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const f of runners.rows) problems.push(`PUBLIC can run ${f.name}.`);
 
-  // A SECURITY DEFINER function runs as its owner: each role the app runs as runs only its own list.
-  // A trigger's function cannot be called; one in a schema the role cannot use cannot either.
+  // Each role the app runs as may run only the SECURITY DEFINER functions on its list.
   const definers = await db.query(
     `SELECT r.rolname AS role,
        n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
@@ -391,8 +379,7 @@ export async function findProblems(db) {
         `${f.role} can run ${f.name}, a SECURITY DEFINER function off its list (DEFINER_FUNCTIONS in tools/db/rls-rules.mjs).`,
       );
 
-  // A row points only to rows of its own shop: a foreign key from one shop's table to another's
-  // pairs shop_id with shop_id. Foreign keys skip row security, so RLS cannot hold this.
+  // A foreign key between shops' tables pairs shop_id with shop_id: foreign keys skip RLS.
   const pointers = await db.query(`
     SELECT c.relname AS name, f.relname AS target, k.conname AS fk
     FROM pg_constraint k

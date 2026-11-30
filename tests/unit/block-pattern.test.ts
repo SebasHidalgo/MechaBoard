@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The README's pattern for checking a page without its scripts (Chrome's request blocking reads URL
-// patterns): it blocks the scripts on a local build with a port and on Vercel, never the styles.
+// The README's pattern for Chrome's request blocking, to check a page without its scripts.
 const pattern = readFileSync("README.md", "utf8").match(
   /add the pattern `([^`]+)`/,
 )![1];

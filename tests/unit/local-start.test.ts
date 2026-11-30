@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fillLocal } from "../../tools/local/env-local.mjs";
 
-// pnpm local:start on an existing .env.local adds the local stack's addresses it lacks, and changes no
-// line someone wrote but one: a DATABASE_URL that still logs the app in as the local stack's owner
-// now logs it in as the runtime role. A remote address left in it is named, for the person to delete.
+// What pnpm local:start does to an existing .env.local.
 const stack = {
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local",

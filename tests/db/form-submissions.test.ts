@@ -4,8 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { formStore } from "@/server/db";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
 
-// One-time form tokens' store (docs/forms.md): app_form reaches one row, the one whose key its
-// context names, and nothing else; rows expire after a day and leave on the next claim.
+// The one-time form tokens' store: docs/forms.md.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const runtime = new pg.Pool({
   connectionString: localRuntimeUrl(process.env.DIRECT_URL!),

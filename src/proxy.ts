@@ -9,9 +9,7 @@ import { logStep } from "@/server/log";
 const PROTECTED =
   /^\/(app|crear-taller|elegir-taller|invitacion|entrar\/nombre)(\/|$)/;
 
-// Supabase names its session cookies after its project (sb-<ref>-auth-token, its chunks and PKCE
-// verifiers). Cookies are per host, not per port: one of another project (this host once used it)
-// only adds weight, and with a server action's headers it passes Node's 16 KB limit (431).
+// Another project's session cookies on this host can pass Node's 16 KB header limit (README, 431).
 const SESSION_COOKIE = /^sb-(.+?)-auth-token(?:$|[.-])/;
 function foreignSessions(request: NextRequest) {
   let own: string;
@@ -29,8 +27,7 @@ function foreignSessions(request: NextRequest) {
     });
 }
 
-// Deletes a cookie with an expiry in the past, never Max-Age=0: Next copies the proxy's cookies into
-// the page's answer and drops a Max-Age of 0, which would leave the cookie behind, empty.
+// Expired, never Max-Age=0, which Next drops when it copies the proxy's cookies into the page.
 const EXPIRED = { path: "/", expires: new Date(0) } as const;
 type CookieOptions = Parameters<NextResponse["cookies"]["set"]>[2];
 const lasting = (options: CookieOptions): CookieOptions =>
@@ -38,8 +35,7 @@ const lasting = (options: CookieOptions): CookieOptions =>
     ? { ...options, maxAge: undefined, expires: new Date(0) }
     : options;
 
-// The landing page, reached only with a Supabase session cookie (the matcher): only another
-// project's cookies to delete, when there are any. Without one, Next never calls the proxy there.
+// The matcher calls the proxy on / only with a Supabase cookie: just delete other projects' ones.
 function landing(request: NextRequest) {
   const response = NextResponse.next();
   for (const name of foreignSessions(request))
@@ -50,8 +46,7 @@ function landing(request: NextRequest) {
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   if (path === "/") return landing(request);
-  // A form or action POST reached this server (before the session check), path only.
-  // Route shape only: an invitation path carries its token.
+  // Logged before the session check, by route shape: an invitation path carries its token.
   if (request.method === "POST")
     logStep("request.post", {
       path: path.replace(/^\/invitacion\/.+$/, "/invitacion/:token"),
@@ -100,16 +95,14 @@ export async function proxy(request: NextRequest) {
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return redirect;
   };
-  // Signed in, on a sign-in page or on an /app page with no shop chosen: /auth/destino decides
-  // with the database (the name step, a first shop, the chooser) and goes on to next.
+  // /auth/destino decides with the database (the name step, a first shop, the chooser), then next.
   const onward = (next: string) =>
     send("/auth/destino", new URLSearchParams({ next }).toString());
   if (data?.claims && request.method === "GET") {
     if (path === "/entrar" || path === "/entrar/codigo")
       return onward(safeNext(request.nextUrl.searchParams.get("next")));
     if (/^\/app(\/|$)/.test(path)) {
-      // Back from /auth/destino, which remembered the only shop (REMEMBERED): with the cookie, the
-      // page without the mark; without it the cookie did not stick, so the chooser, never a loop.
+      // REMEMBERED: back from /auth/destino; without the cookie it did not stick: chooser, not a loop.
       const query = new URLSearchParams(request.nextUrl.search);
       const marked = query.has(REMEMBERED);
       query.delete(REMEMBERED);
@@ -127,8 +120,7 @@ export async function proxy(request: NextRequest) {
     !request.cookies.has(CODE_COOKIE)
   )
     return send("/entrar", request.nextUrl.search);
-  // Built on this request's own URL, Next sends it as a relative Location: the browser stays on
-  // whatever host it used.
+  // Next sends a URL built on this request's as a relative Location: the browser keeps its host.
   if (!data?.claims && PROTECTED.test(path))
     return send(
       "/entrar",

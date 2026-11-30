@@ -11,8 +11,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { touchesCode } from "../../tools/ci/changed.mjs";
 
-// CI fits the monthly minutes (docs/deploy.md, "CI and its budget"): each check runs once per change,
-// and a change to docs only runs the fast checks while every check still reports a status.
+// CI fits the monthly minutes (docs/deploy.md, "CI and its budget").
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const job = (name: string) => {
   const start = ci.indexOf(`\n  ${name}:\n`);

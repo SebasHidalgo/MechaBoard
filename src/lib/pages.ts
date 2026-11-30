@@ -1,5 +1,4 @@
-// Numbered pages for a list split in pages: the first, the last, and the current one with `siblings`
-// on each side; "…" for a run of pages left out, or the page itself when only one is.
+// First, last, current ± `siblings`; "…" for a run left out, or the page itself when only one is.
 export type PageItem = number | "…";
 
 export function pageItems(

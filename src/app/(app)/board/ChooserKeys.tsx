@@ -6,9 +6,7 @@ import { KeySvg, Peg } from "./parts";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
-// Each key is a submit button in a plain HTML form: the POST works without JavaScript and never
-// waits on an animation. The button is a static box over the whole key and tag; everything that
-// swings inside it ignores the pointer, so a tap always lands on the button.
+// A static submit button over the whole key; what swings inside ignores the pointer, so taps land.
 export function ChooserKeys({ shops, next }: { shops: Shop[]; next: string }) {
   const [chosen, setChosen] = useState<string | null>(null);
   // Back from /app through the browser's cache: the keys are usable again.

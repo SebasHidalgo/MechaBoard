@@ -1,0 +1,48 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { longComments } from "../support/comments";
+
+// Comments are a single short line, only where the code can't say it; applied migrations stay as they ran.
+const SCOPE = ["src", "tools", "tests", ".github", "prisma/sql/bootstrap.sql"];
+const files = execFileSync("git", ["ls-files", "-z", ...SCOPE], {
+  encoding: "utf8",
+})
+  .split("\0")
+  .filter(Boolean)
+  // tools/claude/ is Claude's own guard, which Claude may not edit (.claude/settings.json).
+  .filter(
+    (f) => !f.startsWith("src/generated/") && !f.startsWith("tools/claude/"),
+  );
+
+describe("the comment guardian", () => {
+  it.each([
+    ["a.ts", "// one\n// two\nconst a = 1;\n", ["1-2"]],
+    ["a.ts", "/* one\n   two */\nconst a = 1;\n", ["1-2"]],
+    [
+      "a.mjs",
+      "/**\n * @param {string} a\n */\nexport const f = (a) => a;\n",
+      ["1-3"],
+    ],
+    ["a.tsx", "const x = <p>https://a.b // not a comment</p>;\n// one\n", []],
+    ["a.ts", "const a = 1; // about a\n// about b\nconst b = 2;\n", []],
+    ["a.ts", 'const u = "http://x"; // one\nconst v = 2;\n', []],
+    ["a.mjs", "#!/usr/bin/env node\n// one\nrun();\n", []],
+    ["a.sql", "-- one\n-- two\nSELECT 1;\n", ["1-2"]],
+    ["a.sql", "SELECT '--', 1; -- one\nSELECT 2;\n", []],
+    ["a.yml", "# one\n# two\non: push\n", ["1-2"]],
+    ["a.yml", 'name: "#1" # one\non: push\n', []],
+    ["a.css", "/* one\n   two */\na {}\n", ["1-2"]],
+  ])("in %s, %j has %j", (name, text, long) => {
+    expect(longComments(name, text)).toEqual(long);
+  });
+});
+
+describe("comments", () => {
+  it("are one line each, everywhere the rule covers", () => {
+    const long = files.flatMap((f) =>
+      longComments(f, readFileSync(f, "utf8")).map((at) => `${f}:${at}`),
+    );
+    expect(long).toEqual([]);
+  });
+});

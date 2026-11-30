@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 
-// Email code → name → create the shop → /app, then sign out and back in, against the local stack.
-// The code comes from Mailpit, the stack's mail catcher. Sample data only.
+// Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
 
 const mailpit = process.env.MAILPIT_URL!;
 const shots = process.env.AUTH_SHOTS;
@@ -46,8 +45,7 @@ async function fillShop(page: Page, name: string, phone: string) {
   await page.getByLabel(/Teléfono del taller/).fill(phone);
 }
 
-// One code request per sign-in: Auth refuses a second request for the same address within
-// its frequency window (1 s locally, 60 s hosted).
+// One code request per sign-in: Auth refuses another within 1 s locally (60 s hosted).
 async function signInWithCode(
   page: Page,
   email: string,
@@ -80,13 +78,9 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 }) => {
   test.setTimeout(120_000);
   const email = `nandu+${Date.now()}@mechaboard.test`;
-  // No console errors and no hydration mismatch along the whole flow. Screenshots are excluded:
-  // Playwright hides the caret with an inline style, which React reports as a mismatch.
+  // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
-  // WebKit reports a prefetch on this same site that a navigation cancels, as a console error
-  // and as an uncaught rejection, in more than one wording. Only this exact host and port, then
-  // a slash, is ignored: a prefetch to any other origin still counts.
-  // WebKit's uncaught-rejection wording drops the scheme; when there is one, it must match too.
+  // WebKit logs a same-site prefetch that a navigation cancels; only this exact origin is ignored.
   const cancelledHere = (text: string) => {
     const url = text.match(/(\S+) due to access control/)?.[1];
     if (!url?.includes("_rsc=")) return false;
@@ -209,8 +203,7 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
 });
 
-// A slow phone: the name step arrives before its scripts. What was typed and chosen meanwhile is
-// what gets sent, whether the tap on "Seguir" comes before the scripts or after them.
+// A slow phone: the name step arrives before its scripts.
 async function toNameStep(page: Page, email: string) {
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
@@ -254,8 +247,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   test.setTimeout(60_000);
   const email = `tarde+${Date.now()}@mechaboard.test`;
   await toNameStep(page, email);
-  // A name the server refuses stays in the field, with the reason beside it; while the answer
-  // is on its way, the field cannot change.
+  // A refused name stays with its reason; while the answer is on its way, the field is locked.
   let reply = () => {};
   const saving = new Promise<void>((r) => (reply = r));
   await page.route("**/entrar/nombre**", async (route) => {
@@ -273,8 +265,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   ).toBeVisible();
   await expect(page.getByLabel("Nombre y apellido")).toHaveValue(" Ñ");
   await page.unroute("**/entrar/nombre**");
-  // The scripts are held while the person types and chooses; React takes the page over; then
-  // the tap comes.
+  // Scripts held while the person types and chooses; React takes over; then the tap comes.
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));
   await page.route(chunks, async (r) => {

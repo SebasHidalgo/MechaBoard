@@ -7,8 +7,7 @@ import { cn } from "@/lib/utils";
 import { ChooserKeys } from "./ChooserKeys";
 import { KeySvg, Peg } from "./parts";
 
-// The shop's key board ("tablero de llaves"): every car's key hangs on a numbered hook with its
-// tag. One scene for the whole sign-in journey; what hangs on it tells where the person is.
+// What hangs on the board tells where the person is in sign-in (docs/design-system.md).
 export type Scene =
   | { step: "entrar" }
   | { step: "codigo"; digits: string }

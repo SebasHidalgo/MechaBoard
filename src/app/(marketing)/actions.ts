@@ -17,8 +17,7 @@ const LIMITED =
 const FAILED =
   "No pudimos enviar su solicitud. Intente de nuevo en unos minutos; sus datos siguen en el formulario.";
 
-// The pilot form. Its fields are checked by submitPilot, after the honeypot: a bot gets the same
-// answer as a person.
+// submitPilot checks the fields after the honeypot, so a bot gets the same answer as a person.
 export const requestPilot = publicAction(
   {
     schema: z.record(z.string(), z.string()),

@@ -1,7 +1,4 @@
-// The local stack's addresses an existing .env.local lacks, added without changing a line someone wrote;
-// Auth's URL and key go together. One line is moved: a DATABASE_URL that still logs the app in as the
-// stack's owner (however it is written), from before the runtime role, now logs it in as that role.
-// Any other local DATABASE_URL that is not the runtime role's is named, for the person to change.
+// Adds the stack's addresses .env.local lacks; rewrites only a DATABASE_URL that logs in as the owner.
 import { parseEnv as parseDotenv } from "node:util";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 
@@ -25,10 +22,7 @@ const login = (/** @type {string | undefined} */ value) => {
   return { user: decodeURIComponent(u.username), port: u.port || "5432" };
 };
 
-/**
- * @param {string} text the current .env.local
- * @param {Record<string, string>} stack the local stack's addresses
- */
+/** @param {string} text the current .env.local @param {Record<string, string>} stack the local stack's addresses */
 export function fillLocal(text, stack) {
   const moved = [];
   const owner = login(stack.DIRECT_URL);

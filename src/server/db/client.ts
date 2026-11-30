@@ -5,11 +5,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { pgSettings } from "@/lib/db-tls.mjs";
 import { logFailure, logStep } from "@/server/log";
 
-// The app's one connection, as mechaboard_runtime (DATABASE_URL), which holds nothing itself: every
-// query runs in a context that switches to its role (withShop, withSelf, savePilotRequest;
-// docs/tenancy.md, "Contexts"). One client per process (dev hot reload keeps it on globalThis). Only
-// tenant.ts, identity.ts, pilot.ts and forms.ts use it (eslint.config.mjs); nothing in src builds another
-// (tests/unit/connections.test.ts).
+// The app's one connection, as mechaboard_runtime, one per process (docs/tenancy.md, "Contexts").
 const g = globalThis as unknown as { prisma?: PrismaClient };
 // The first verified TLS connection, once per process: how a deployment shows it is encrypted.
 let told = false;
@@ -25,9 +21,7 @@ const baseClient = () =>
     ),
   }));
 
-// The connection is not mechaboard_runtime's, or could read past RLS (a superuser, BYPASSRLS, or the
-// tables' owner): DATABASE_URL names the wrong role. Nothing runs on it. The role's own rights are
-// db:check-rls's (no inheritance, no switch but its contexts').
+// DATABASE_URL names the wrong role; mechaboard_runtime's own rights are db:check-rls's to check.
 class UnsafeConnectionError extends Error {
   name = "UnsafeConnectionError";
 }
@@ -52,9 +46,7 @@ async function check(client: PrismaClient) {
   }
 }
 
-// The client, checked once per process on Vercel (production and previews) before its first query:
-// on a connection that could read past RLS, every access is refused, and the logs say why once.
-// A check that could not run (the database did not answer) is tried again on the next access.
+// Checked once per process on Vercel (docs/tenancy.md, "Contexts"); an unanswered check runs again.
 let checked: Promise<void> | undefined;
 export async function checkedClient() {
   const client = baseClient();

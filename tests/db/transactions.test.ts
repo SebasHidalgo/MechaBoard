@@ -3,17 +3,12 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 
-// withShop's transaction, and withSelf's: the isolation level pinned, whatever the
-// connection's default, and a lock or a statement that would hang the request fails fast with the
-// app's own error instead.
-
 const [A] = seed.shops.map((s) => s.id);
 const [ownerA] = seed.profiles.map((p) => p.id);
 const mechanicMembership = seed.memberships[1].id;
 const ctxA = { profileId: ownerA, shopId: A, role: "owner" } as const;
 
-// This file's app connections default to REPEATABLE READ: only each transaction's own setting gives
-// READ COMMITTED. (REPEATABLE READ, not SERIALIZABLE: it breaks the rules silently, docs/tenancy.md.)
+// This file's connections default to REPEATABLE READ, the level that breaks the rules silently.
 const url = new URL(process.env.DATABASE_URL!);
 url.searchParams.set(
   "options",
@@ -122,8 +117,7 @@ describe("withShop's transaction", () => {
   }, 15_000);
 });
 
-// Acceptance and a new shop run outside a shop context, in withSelf (the database's functions), with
-// the same rules.
+// Acceptance and a new shop run in withSelf, outside a shop context, with the same rules.
 describe("withSelf", () => {
   const shops: string[] = [];
   afterAll(async () => {
@@ -149,8 +143,7 @@ describe("withSelf", () => {
     const both = [shop(3), shop(4)].map((p) =>
       p.catch((e: unknown) => (e instanceof ShopLimitError ? "limit" : e)),
     );
-    // Both are waiting on the profile row, each with its transaction begun. The app's sessions are
-    // the runtime role's, whose statements the owner does not see: their locks it does.
+    // The owner cannot see the runtime role's statements, but it sees their locks.
     for (let i = 0; ; i++) {
       const waiting = await owner.query(
         `SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
@@ -175,8 +168,7 @@ describe("withSelf", () => {
     await owner.query("DELETE FROM profiles WHERE id = $1", [person]);
   });
 
-  // Two owner invitations of two shops, accepted at once by a person with one owned shop left: both
-  // wait on the person's profile row, and one is refused (never a deadlock between the two).
+  // Both wait on the person's profile row: one is refused, never a deadlock.
   it("two owner invitations accepted at once by a person with one left: one is refused", async () => {
     const person = randomUUID();
     await ensureProfile(person, "Ñ dos invitaciones");
@@ -234,8 +226,7 @@ describe("withSelf", () => {
     expect((await Promise.all(both)).sort()).toEqual(["joined", "limit"]);
   });
 
-  // A new shop and an owner invitation's acceptance at once, for a person with one owned shop left:
-  // both lock the person's profile row before writing, so one waits, and one is refused.
+  // Both lock the person's profile row before writing, so one waits and one is refused.
   it("a new shop and an owner invitation accepted at once, with one left: one is refused", async () => {
     const person = randomUUID();
     await ensureProfile(person, "Ñ crea y acepta");

@@ -9,8 +9,7 @@ import {
   resendWait,
 } from "@/server/auth/code-step";
 
-// The code step: the address waits in a cookie as long as the code lives, and each way a code
-// fails is told apart by Auth's error code, never its text.
+// Each way a code fails is told apart by Auth's error code, never its text.
 describe("the code step", () => {
   it("the cookie lives exactly as long as Auth's code", () => {
     expect(CODE_SECONDS).toBe(auth.email.otp_expiry_seconds);

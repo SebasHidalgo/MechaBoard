@@ -1,8 +1,4 @@
-// Local test database: Postgres 17 in Docker (or CI's service), set up exactly like a real deploy:
-// Supabase roles → lockdown → migrate deploy → bootstrap → RLS/grants check → sample seed.
-// node tools/db/test-db.mjs [--no-docker]   (never touches the Supabase project)
-// The superuser only creates roles and the database; everything else runs as postgres_supabase,
-// which mirrors Supabase's non-superuser postgres role, so a step that needs superuser fails here too.
+// The test database, deployed like the hosted one as a mirror of Supabase's non-superuser postgres.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -56,8 +52,7 @@ if (withDocker) {
     "--format",
     "{{.State}}",
   ]);
-  // Published on loopback only: other machines on the network never reach the test database.
-  // The configured bindings (not `docker port`) are read, so a stopped container is checked too.
+  // Loopback only; the configured bindings are read, so a stopped container is checked too.
   const bindings = state
     ? (JSON.parse(
         out("docker", [
@@ -115,8 +110,7 @@ if (!exists.rowCount)
   await c.query(`CREATE DATABASE "${dbName}" OWNER postgres_supabase`);
 await c.end();
 
-// Probes a db test commits for a moment (tests/db/check-rls.test.ts, bootstrap.test.ts): a run stopped
-// before its cleanup would otherwise fail this deploy's own check.
+// A db test stopped before its cleanup leaves these probes, which would fail this deploy's check.
 const t = new pg.Client({ connectionString: TEST_URL });
 await t.connect();
 await t.query(

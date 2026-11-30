@@ -17,8 +17,7 @@ const when = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// The trail in plain Spanish: the team, the invitations and the shop's details. People who left the shop have no visible name any more; a change
-// made outside the app (onboarding, support) has no actor and reads as the product's.
+// A person who left has no name any more; no actor at all is a change made outside the app.
 function describeEvent(e: Event) {
   const gone = "alguien que ya no está";
   const actor = e.actorName ?? (e.actorId ? gone : brand.name);

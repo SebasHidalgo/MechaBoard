@@ -40,6 +40,7 @@ enum Role {
 model Shop {
   id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
+  // An official canton's code (cantons).
   canton      String
   phone       String
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -48,8 +49,30 @@ model Shop {
   invitations Invitation[]
   events      MembershipEvent[]
   emails      InvitationEmail[]
+  place       Canton            @relation(fields: [canton], references: [code])
 
+  @@index([canton])
   @@map("shops")
+}
+
+// Costa Rica's provinces and official cantons: the same list as src/lib/costa-rica.ts.
+model Province {
+  code    String   @id
+  name    String
+  cantons Canton[]
+
+  @@map("provinces")
+}
+
+model Canton {
+  code     String   @id
+  province String
+  name     String
+  region   Province @relation(fields: [province], references: [code])
+  shops    Shop[]
+
+  @@index([province])
+  @@map("cantons")
 }
 
 // How a person's role reads (Dueño or Dueña): their own choice, never inferred from the name.

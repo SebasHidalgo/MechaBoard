@@ -4,9 +4,7 @@ import { CircleCheck, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-// "Listo": shown once, right after the server created this shop (?creado=<id>), on whichever page
-// the person lands. The address drops the parameter at once, so a reload or a later visit never
-// shows it again.
+// "Listo", once, on whichever page the person lands right after creating this shop (?creado=<id>).
 export function CreatedNote({
   shopId,
   shopName,
@@ -16,8 +14,7 @@ export function CreatedNote({
 }) {
   const params = useSearchParams();
   const pathname = usePathname();
-  // Read once, where the person landed: taking the parameter off the address must not hide it,
-  // and the next page in the app no longer shows it.
+  // Read once on landing: dropping ?creado from the address must not hide the note.
   const [landing] = useState(() => ({
     created: params.get("creado") === shopId,
     pathname,

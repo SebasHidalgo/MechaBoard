@@ -1,10 +1,8 @@
-// Which role can do what: the one map the interface mirrors and the server checks before every
-// action (docs/tenancy.md, "Roles"). The database holds the same rules in app.manages().
+// The map the UI mirrors and the server checks; also app.manages() (docs/tenancy.md, "Roles").
 export const ROLES = ["owner", "admin", "reception", "mechanic"] as const;
 export type Role = (typeof ROLES)[number];
 
-// Whom each role manages: a member's current role and their new role must both be in the list.
-/** @internal */
+/** Whom each role manages: a member's current and new role must both be in the list. @internal */
 export const MANAGES: Record<Role, readonly Role[]> = {
   owner: ROLES,
   admin: ["reception", "mechanic"],

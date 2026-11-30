@@ -1,8 +1,4 @@
-// Applies supabase/auth/ to the hosted Supabase project through the Management API.
-// pnpm auth:sync            dry run: prints what would change (never a secret)
-// pnpm auth:sync --apply    writes it
-// Calls only GET and PATCH /v1/projects/{ref}/config/auth. Its secrets come from .env.hosted, read
-// after a person types the project ref (tools/hosted/hosted.mjs); never from .env.local.
+// pnpm auth:sync [--apply]: dry run, or writes supabase/auth/ to the hosted project (docs/deploy.md §6).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv, scriptSchema } from "../../src/lib/env.mjs";

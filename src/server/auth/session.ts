@@ -16,9 +16,7 @@ import {
 import { logStep } from "@/server/log";
 import { supabaseServer } from "./supabase";
 
-// The active shop is remembered in this cookie, but always checked against the memberships.
-// Secure follows the request's real protocol: the dev server and the auth e2e run over plain http
-// on the PC and would otherwise drop the cookie. Phones only ever reach the app over https.
+// Secure follows the real protocol: the dev server and the auth e2e run over http and would drop it.
 export const shopCookie = (headers: Headers) =>
   ({
     httpOnly: true,
@@ -43,9 +41,7 @@ export async function currentUser(): Promise<SessionUser | null> {
   return { id: c.sub, email: c.email as string | undefined, name };
 }
 
-// After any sign-in: the name step if there is no profile yet, then the next path, or the first
-// shop's creation when the person has none. An invitation link wins over that: it is their shop.
-// `memberships`: the read the caller started already, so it is not made twice.
+// Where a person goes after any sign-in; `memberships` is a read the caller already started.
 export async function destinationAfterSignIn(
   user: SessionUser,
   next?: string,
@@ -86,9 +82,7 @@ export type ShopSessionMissing = {
   to: string;
 };
 
-// Every page under /app gets its context here (once per request), and reaches shop data only
-// through withShop(ctx). The shell reads the rest: who is signed in and their other shops.
-// Without a context it says why: the shell shows a notice (a page's redirect needs the scripts).
+// Each /app page's context, once per request; without one it says why (a redirect needs scripts).
 export const shopSession = cache(
   async (): Promise<
     { ok: true; session: ShopSession } | ({ ok: false } & ShopSessionMissing)
@@ -140,8 +134,7 @@ export const shopSession = cache(
   },
 );
 
-// For actions and pages inside the shell: a redirect when there is no context (an action's is a
-// real one; inside the shell the layout has already shown its notice instead).
+// Redirects without a context; inside the shell, the layout has already shown its notice instead.
 export async function requireShopSession(): Promise<ShopSession> {
   const s = await shopSession();
   if (!s.ok) redirect(s.to);

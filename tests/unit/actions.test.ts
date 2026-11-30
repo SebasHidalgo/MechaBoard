@@ -4,8 +4,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// The guardian: every runtime export of a "use server" file is made by one of the three builders
-// (src/server/actions), so every action validates, never throws and answers an ActionResult.
+// Builders (src/server/actions) make every action validate, never throw and answer an ActionResult.
 const SRC = join(__dirname, "../../src");
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

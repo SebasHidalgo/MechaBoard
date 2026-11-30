@@ -18,8 +18,7 @@ import {
   scramVerifier,
 } from "../../tools/db/runtime-role.mjs";
 
-// The hosted project's values live in .env.hosted, read by one module only, and only after a person
-// typed the project ref at a terminal. These tests use a file of their own, with a .invalid host.
+// These tests use a hosted file of their own, with a .invalid host.
 const REF = "abcdefghijklmnopqrst";
 const dir = mkdtempSync(join(tmpdir(), "mechaboard-hosted-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -186,8 +185,7 @@ describe("pnpm db:deploy:hosted --rolled-back <migration>", () => {
   });
 });
 
-// A new password for the runtime role: set as its SCRAM verifier, never the password itself, and the
-// app's DATABASE_URL shown once, in the terminal. A fake database: nothing leaves this machine.
+// A fake database: nothing leaves this machine.
 describe("pnpm db:deploy:hosted --runtime-password", () => {
   const POOLED = file(
     "pooled",
@@ -265,8 +263,7 @@ describe("pnpm db:deploy:hosted --runtime-password", () => {
     expect(text).toMatch(/pooler took it/);
   });
 
-  // Supabase bans an address after repeated failed logins (DIRECT_URL's too): few tries, far apart,
-  // the first only once the pooler had time to see the new password.
+  // Supabase bans an address after repeated failed logins (DIRECT_URL's too): few tries, far apart.
   it("says so when the pooler does not take it yet, after a few tries far apart", async () => {
     let tries = 0;
     const db = fake({ logsIn: () => (tries++, false) });

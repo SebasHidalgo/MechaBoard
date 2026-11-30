@@ -7,9 +7,7 @@ import {
   setRuntimePassword,
 } from "../../tools/db/runtime-role.mjs";
 
-// The runtime role's password reaches the database only as its SCRAM verifier, made on this side
-// (the hosted one too: the hosted deploy's --runtime-password). A login with the password works;
-// the verifier itself is no password.
+// The SCRAM verifier is made on this side (the hosted deploy's --runtime-password too).
 const url = process.env.DIRECT_URL!;
 const owner = new pg.Client({ connectionString: url });
 afterAll(async () => {

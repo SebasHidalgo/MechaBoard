@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectCentred, sampleCentres } from "../support/dialog";
 
-// The confirmation dialog on wide screens: centred from its first painted frame to its last,
-// and closed by Escape. Lives on /design (ConfirmDemo), so it needs the dev routes.
+// Lives on /design (ConfirmDemo), so it needs the dev routes.
 
 const openDemo = async (page: Page, name: string) => {
   await page.goto("/design#confirmaciones");

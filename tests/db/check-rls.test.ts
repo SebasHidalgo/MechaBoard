@@ -3,11 +3,9 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
 
-// db:check-rls is the last step of every deploy: it must fail on each state that would let RLS
-// pass by mistake. Each bad state is made inside a transaction that is always rolled back.
+// db:check-rls ends every deploy; each bad state is made in a transaction that is rolled back.
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
-// A few states need the test server's superuser (a superuser app_user, an owner losing BYPASSRLS),
-// on the same test database.
+// A few states need the test server's superuser: a superuser app_user, an owner losing BYPASSRLS.
 const adminUrl = new URL(
   process.env.TEST_ADMIN_URL ??
     "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
@@ -210,8 +208,7 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(problem));
   });
 
-  // The app logs in as mechaboard_runtime: nothing of its own, no way past RLS, and only its
-  // contexts' roles to switch to, never inheriting what they hold.
+  // The app logs in as mechaboard_runtime (its rules: docs/tenancy.md).
   it.each([
     [
       "mechaboard_runtime is missing",
@@ -424,8 +421,7 @@ describe("db:check-rls", () => {
     ).toContainEqual(expect.stringMatching(/PUBLIC can run app\.rank\(/));
   });
 
-  // A SECURITY DEFINER function runs as its owner: app_user runs only the ones its policies and its
-  // one write use (DEFINER_FUNCTIONS), each answering for the request's own context.
+  // A SECURITY DEFINER function runs as its owner, so app_user runs only those on its list.
   it.each([
     ["one that takes arguments", "person uuid", "uuid"],
     ["one that takes none", "", ""],

@@ -1,10 +1,8 @@
--- Runs after every migration (pnpm db:migrate / db:deploy); idempotent. One transaction: a statement
--- that fails leaves nothing of the run applied, whatever runs the file.
+-- Runs after every migration, idempotent, as one transaction (docs/tenancy.md, "The database's safety net").
 BEGIN;
 
--- 0. Deploy forward only: this file's version (each is in bootstrap-versions.txt). Where a newer
--- bootstrap ran, this one stops before anything is applied: an older checkout would undo it.
-SELECT set_config('app.bootstrap_version', '20261130090000', true);
+-- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
+SELECT set_config('app.bootstrap_version', '20261130100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -21,10 +19,7 @@ BEGIN
 END
 $$;
 
--- 1. RLS on every table in public, including Prisma's _prisma_migrations.
--- Without policies, Supabase's anon and authenticated roles can read or write nothing through the public API.
--- A shop's table (one with shop_id) is also forced: RLS holds for its owner too, unless the owner
--- bypasses it (Supabase's postgres does: the deploy tools and the tests' setup keep working).
+-- 1. RLS on every table in public, and forced on each shop's table (one with shop_id) for its owner too.
 DO $$
 DECLARE
   t record;
@@ -60,14 +55,7 @@ BEGIN
 END
 $$;
 
--- 2. The roles (docs/tenancy.md, "Contexts"). The app logs in as mechaboard_runtime, which holds
--- nothing itself: it only switches (SET LOCAL ROLE, never inheriting) to its context's role: app_user
--- in a shop (withShop), app_self for a person before any shop (withSelf), app_pilot for the pilot
--- form. app_onboarding owns the functions that create a shop and accept an invitation: nobody logs in
--- as it, and only the owner switches to it, to hand it those functions. None logs in but
--- mechaboard_runtime, and none bypasses RLS.
--- CREATE ROLE defaults to NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE; Supabase's postgres may not
--- name those attributes in ALTER ROLE, so db:check-rls verifies them instead.
+-- 2. The roles (docs/tenancy.md, "Contexts"); db:check-rls checks what Supabase's ALTER ROLE may not set.
 DO $$
 DECLARE
   r text;
@@ -78,8 +66,7 @@ BEGIN
     END IF;
     EXECUTE format('ALTER ROLE %I NOLOGIN NOINHERIT', r);
   END LOOP;
-  -- No password here: the local stack and the test database set a fixed local one
-  -- (tools/db/runtime-role.mjs); the hosted deploy's --runtime-password a random one (docs/deploy.md §5).
+  -- Its password is set elsewhere: fixed locally, random on the hosted project (docs/deploy.md §5).
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mechaboard_runtime') THEN
     CREATE ROLE mechaboard_runtime LOGIN NOINHERIT;
   END IF;
@@ -87,11 +74,7 @@ END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
 GRANT app_user, app_self, app_pilot, app_form TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
--- The connecting owner switches to none of them: only mechaboard_runtime does (the owner kept that
--- switch until production logged in as mechaboard_runtime, R4's follow-up). It keeps the admin option
--- CREATE ROLE gave it, to grant them; a switch it still holds otherwise (a grant from another role)
--- stops the bootstrap here, applying nothing. It may switch to app_onboarding, and inherit it: only to
--- hand it its functions (section 10).
+-- Only mechaboard_runtime switches to a context's role; the owner keeps its admin option, and app_onboarding.
 DO $$
 DECLARE
   r text;
@@ -114,8 +97,7 @@ BEGIN
 END
 $$;
 
--- 3. The tenant context: transaction-local settings, read through helpers outside the API-exposed schema.
--- Every function here pins search_path = '' (db:check-rls fails otherwise): nothing can shadow what it uses.
+-- 3. The tenant context, through helpers in schema app; each pins search_path = '' (db:check-rls).
 CREATE SCHEMA IF NOT EXISTS app;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
 CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
@@ -124,8 +106,7 @@ CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
 CREATE OR REPLACE FUNCTION app.profile_id() RETURNS uuid
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.profile_id', true), '')::uuid $$;
--- The acting member's role in the current shop, read now; null outside a member's context. Here, before
--- the policies that ask for it.
+-- The acting member's role in the current shop, read now; null outside a member's context.
 CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT m.role FROM public.memberships m
@@ -134,11 +115,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_onboarding;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
--- 4. Only what the app's code uses inside withShop, column by column where it writes some (tests/db/grants.test.ts).
--- Revoking a table's privileges revokes its column grants too, so every run starts from nothing, for
--- every role: mechaboard_runtime holds none at all. Shops and memberships are created outside a
--- tenant context (app.create_shop, app.accept_invitation), and a person edits their profile there too
--- (app_self).
+-- 4. Every run starts from nothing; then only what withShop's code uses, by column (tests/db/grants.test.ts).
 GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_form, app_onboarding;
 REVOKE ALL ON ALL TABLES IN SCHEMA public
   FROM app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
@@ -151,8 +128,7 @@ GRANT SELECT (id, name, role_form) ON public.profiles TO app_user;
 GRANT SELECT, DELETE ON public.memberships TO app_user;
 GRANT UPDATE (role, updated_at) ON public.memberships TO app_user;
 
--- 5. Policies: a row is visible and writable only inside its own shop's context.
--- (select app.shop_id()) is evaluated once per statement, not per row.
+-- 5. Policies: a row is reached only in its own shop's context; (SELECT app.shop_id()) runs once a statement.
 DROP POLICY IF EXISTS shops_tenant ON public.shops;
 CREATE POLICY shops_tenant ON public.shops
   FOR ALL TO app_user
@@ -179,12 +155,9 @@ CREATE POLICY profiles_shop_members ON public.profiles
 -- app_user updates no profile (section 4): the profile page writes as the owner.
 DROP POLICY IF EXISTS profiles_self_update ON public.profiles;
 
--- 6. Invitations and the audit trail. app_user never writes the trail: only the triggers below do.
--- It creates an invitation and revokes one; the acceptance, a resend's link and the superseding are
--- written as the owner. An email row starts with its shop, invitation and link; the database dates it.
+-- 6. Invitations and the trail: members create and revoke; the triggers write the rest (docs/tenancy.md).
 GRANT SELECT ON public.invitations TO app_user;
--- No expiry: the column's default and invitations_dates set it. created_at stays only because Prisma
--- writes its own now() there; invitations_dates replaces it.
+-- No expiry, and created_at only because Prisma writes it: invitations_dates sets both.
 GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at)
   ON public.invitations TO app_user;
 GRANT UPDATE (revoked_at, revoked_by) ON public.invitations TO app_user;
@@ -193,8 +166,7 @@ GRANT INSERT (shop_id, invitation_id, token_hash, status) ON public.invitation_e
 -- An email's answer (sent or failed) is its sender's, through app.record_invitation_email: no UPDATE.
 GRANT SELECT ON public.membership_events TO app_user;
 
--- An invitation names its invitee's address, and its email rows hold the link's hash: only the roles
--- that invite (owners and admins) see either at all; reception and mechanics, as at the server, none.
+-- Only the roles that invite (owners and admins) see invitations and their email rows at all.
 DROP POLICY IF EXISTS invitations_tenant ON public.invitations;
 DROP POLICY IF EXISTS invitations_managers ON public.invitations;
 CREATE POLICY invitations_managers ON public.invitations
@@ -214,12 +186,9 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
   AS $$ SELECT CASE WHEN address IS NULL THEN NULL
                     ELSE regexp_replace(lower(address), '^(.)[^@]*(@.*)$', '\1•••\2') END $$;
 
--- Every refusal raised below has its own SQLSTATE in class MB (docs/tenancy.md, "Refusal codes");
--- the app reads the code, never the text, which stays as it was.
+-- Each refusal below has its own SQLSTATE in class MB, which the app reads (docs/tenancy.md, "Refusal codes").
 
--- 7. The membership rules the database holds on its own (docs/tenancy.md, "Roles"), whatever the
--- server does: a shop keeps an owner, admins never touch owners or admins, nobody raises their own
--- role, the owned-shop limit. Same rules as src/server/db/permissions.ts.
+-- 7. The membership rules the database holds on its own, whatever the server does (docs/tenancy.md, "Roles").
 CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 3 $$;
 CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
@@ -228,10 +197,7 @@ CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
 CREATE OR REPLACE FUNCTION app.manages(actor public.role, target public.role) RETURNS boolean
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT actor = 'owner' OR (actor = 'admin' AND target IN ('reception', 'mechanic')) $$;
--- A colleague's phone and email reach only the owners and admins of a shop they share; a person
--- always reaches their own (#19). app_user reads no contact column (section 4): this is its one way,
--- as the owner, for the current shop and the acting member's role as the database knows it. It takes
--- no argument, so it answers for nothing but that context.
+-- app_user's one way to contacts: this shop's, by the actor's role (docs/tenancy.md, "Contact data").
 CREATE OR REPLACE FUNCTION app.member_contacts()
   RETURNS TABLE (profile_id uuid, phone text, email text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
@@ -239,9 +205,7 @@ CREATE OR REPLACE FUNCTION app.member_contacts()
         FROM public.memberships m JOIN public.profiles p ON p.id = m.profile_id
         WHERE m.shop_id = app.shop_id()
           AND (p.id = app.profile_id() OR app.actor_role() IN ('owner', 'admin')) $$;
--- The owned-shop limit, on every membership made owner. A trigger, as the owner: it counts across
--- shops and locks the person's profile row first (two promotions at once cannot both pass), and only
--- for the person its row names; nothing can call it for anyone else.
+-- The owned-shop limit, under the person's profile lock, for the person its row names only.
 CREATE OR REPLACE FUNCTION app.memberships_owner_limit() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -256,8 +220,7 @@ BEGIN
 END
 $$;
 
--- Runs as the caller: under app_user it sees the shop through RLS, and current_user tells it a
--- member is acting (app_onboarding, creating a shop or accepting, and the owner get only the invariants).
+-- As the caller: under app_user it applies the role rules; any other caller gets the invariants only.
 CREATE OR REPLACE FUNCTION app.memberships_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -325,17 +288,14 @@ BEGIN
 END
 $$;
 
--- Invitations: a member may create one for a role they manage, in their own name, and revoke one
--- for a role they manage; nothing else changes. Accepting (app.accept_invitation) happens once,
--- while the invitation is open.
+-- A member creates or revokes an invitation for a role they manage, in their own name; nothing else.
 CREATE OR REPLACE FUNCTION app.invitations_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
 DECLARE
   acting public.role;
 BEGIN
-  -- Only the database supersedes, and only an invitation that already exists: one born superseded
-  -- would sit outside the one-open-invitation index.
+  -- Only the database supersedes, and only an invitation that already exists.
   IF TG_OP = 'INSERT' AND NEW.superseded_at IS NOT NULL THEN
     RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
@@ -358,8 +318,7 @@ BEGIN
                     AND NEW.accepted_at IS NULL AND NEW.revoked_at IS NULL AND OLD.expires_at <= now()))) THEN
     RAISE EXCEPTION 'invitation_immutable' USING ERRCODE = 'MB007';
   END IF;
-  -- Accepting once the database's clock says it expired. A revoked one, or one with no acceptor, is
-  -- refused before this by the table's checks; a used one by the immutability above.
+  -- Accepting once the database's clock says it expired (revoked and used ones are refused before).
   IF TG_OP = 'UPDATE' AND NEW.accepted_at IS NOT NULL AND OLD.accepted_at IS NULL
      AND OLD.expires_at <= now() THEN
     RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
@@ -371,8 +330,7 @@ BEGIN
          OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
       END IF;
-    -- A member only revokes, in their own name (a resend's link is the owner's write, once its
-    -- email is sent: invitation_emails_log).
+    -- A member only revokes, in their own name.
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
           OR NEW.superseded_at IS DISTINCT FROM OLD.superseded_at
           OR acting IS NULL OR NOT app.manages(acting, OLD.role)
@@ -405,8 +363,7 @@ BEGIN
 END
 $$;
 
--- An invitation's dates are the database's: when it was made, and its expiry 7 days later, whatever
--- a member's write says. (The owner connection's own writes keep theirs: tests and support.)
+-- An invitation's dates are the database's for every member's write; the owner's own writes keep theirs.
 CREATE OR REPLACE FUNCTION app.invitations_dates() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -419,8 +376,7 @@ BEGIN
 END
 $$;
 
--- One open invitation per address and shop: an expired one for the new row's address and shop gives
--- way to it. As the owner, since no member marks one by hand; a refused insert undoes it.
+-- One open invitation per address and shop: an expired one gives way to the new row.
 CREATE OR REPLACE FUNCTION app.invitations_supersede() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -433,13 +389,11 @@ BEGIN
 END
 $$;
 
--- The newest email sent takes the link (invitation_emails_log), so a member never dates one: app_user
--- has no INSERT on sent_at (section 6), which takes its default, the database's clock.
+-- A member never dates an email row: sent_at keeps its default, the database's clock.
 DROP TRIGGER IF EXISTS invitation_emails_stamp ON public.invitation_emails;
 DROP FUNCTION IF EXISTS app.invitation_emails_stamp();
 
--- Who sent an email row: the member writing it, never a name the write gives (app_user holds no INSERT
--- on sent_by either). The owner connection's own writes keep theirs.
+-- An email row's sender is the member writing it; the owner's own writes keep theirs.
 CREATE OR REPLACE FUNCTION app.invitation_emails_sender() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -449,8 +403,7 @@ BEGIN
 END
 $$;
 
--- An email row's link becomes the invitation's once sent: only a member who may invite for its role
--- writes one, for an open email invitation. Its answer is app.record_invitation_email's.
+-- Only a member who may invite for its role writes an email row, for an open email invitation.
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -470,9 +423,7 @@ BEGIN
 END
 $$;
 
--- An email's answer, sent or failed, once: only its sender records it (a row from before senders were
--- recorded, any member), in the request's own shop, whatever their role is now: app_user reads email
--- rows only as an owner or admin. As the owner, it reads back only whether it recorded the answer.
+-- An email's answer, once, by its sender only, whatever their role is now (docs/tenancy.md, "Invitations").
 CREATE OR REPLACE FUNCTION app.record_invitation_email(email_id uuid, answer public.invitation_email_status)
   RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -559,8 +510,7 @@ CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitat
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
 
--- The shop's details: only owners and admins edit them inside the app, and every change is in the
--- trail with the fields it touched (name, canton, phone).
+-- Only owners and admins edit the shop's details in the app; each change goes in the trail.
 CREATE OR REPLACE FUNCTION app.shops_guard() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -590,8 +540,7 @@ CREATE POLICY membership_events_owner ON public.membership_events
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) = 'owner');
 
--- 8. A person before any shop (withSelf, as app_self): their own profile, their own memberships and the
--- shops those name, keyed on app.profile_id; nobody else's, and nothing without a person.
+-- 8. A person before any shop (as app_self): their own profile, memberships and those shops' names.
 GRANT SELECT (id, name, phone, role_form, email) ON public.profiles TO app_self;
 GRANT INSERT (id, name, role_form, email) ON public.profiles TO app_self;
 GRANT UPDATE (name, phone, role_form, email, updated_at) ON public.profiles TO app_self;
@@ -622,8 +571,7 @@ CREATE POLICY shops_own ON public.shops
     WHERE m.shop_id = shops.id AND m.profile_id = (SELECT app.profile_id())
   ));
 
--- 9. The pilot form (as app_pilot): it saves a request, which the database dates (no INSERT on
--- created_at, so none is backdated out of the quota), and asks how many one IP hash sent; it reads none.
+-- 9. The pilot form (as app_pilot): it saves a request the database dates, and reads none.
 GRANT INSERT (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash)
   ON public.pilot_requests TO app_pilot;
 DROP POLICY IF EXISTS pilot_requests_save ON public.pilot_requests;
@@ -643,22 +591,16 @@ BEGIN
 END
 $$;
 
--- 10. A person joining a shop: creating one, and an invitation's offer and its acceptance. Each is one
--- SECURITY DEFINER function owned by app_onboarding (no login; only the owner switches to it, to hand
--- it these), the only way
--- to do its job: it pins its search_path, validates every input and reads the caller from
--- app.profile_id. Only app_self runs them. app_onboarding holds what their bodies, and the guards they
--- fire as the caller, use: it reads invitations by their link's hash, locks rows, and adds only the
--- caller to a shop. MB011: no person in the context; MB012: an input the app's own checks refuse first.
+-- 10. Joining a shop: one function per job, owned by app_onboarding, run by app_self (docs/tenancy.md).
 GRANT SELECT (id, name), INSERT (name, canton, phone, updated_at), UPDATE (updated_at)
   ON public.shops TO app_onboarding;
--- The role too: memberships_guard's last-owner check names it, and a cached generic plan checks every
--- column its statement names, even in a branch an insert never takes.
+-- The role too: a cached generic plan checks every column the guard's statements name.
 GRANT SELECT (shop_id, profile_id, role), INSERT (shop_id, profile_id, role, updated_at)
   ON public.memberships TO app_onboarding;
 GRANT SELECT (id, shop_id, role, email, token_hash, expires_at, accepted_at, revoked_at),
   UPDATE (accepted_at, accepted_by) ON public.invitations TO app_onboarding;
 GRANT SELECT (token_hash, status) ON public.invitation_emails TO app_onboarding;
+GRANT SELECT (code) ON public.cantons TO app_onboarding;
 -- The caller's profile row, to lock it (FOR UPDATE needs an UPDATE grant): never to change it.
 GRANT SELECT (id), UPDATE (updated_at) ON public.profiles TO app_onboarding;
 DROP POLICY IF EXISTS profiles_onboarding_own ON public.profiles;
@@ -670,6 +612,10 @@ CREATE POLICY profiles_onboarding_lock ON public.profiles
   FOR UPDATE TO app_onboarding
   USING (id = (SELECT app.profile_id()))
   WITH CHECK (false);
+DROP POLICY IF EXISTS cantons_onboarding_read ON public.cantons;
+CREATE POLICY cantons_onboarding_read ON public.cantons
+  FOR SELECT TO app_onboarding
+  USING (true);
 DROP POLICY IF EXISTS shops_onboarding_read ON public.shops;
 CREATE POLICY shops_onboarding_read ON public.shops
   FOR SELECT TO app_onboarding
@@ -706,9 +652,7 @@ CREATE POLICY invitation_emails_onboarding_read ON public.invitation_emails
   FOR SELECT TO app_onboarding
   USING (true);
 
--- A new shop, with the caller as its owner; the owned-shop limit is memberships_owner_limit's. The
--- caller's profile row is locked first: the membership's foreign key shares it and the limit's trigger
--- then locks it, so two of the person's joins at once would otherwise deadlock.
+-- A new shop with the caller as owner; their profile is locked first, so two of their joins never deadlock.
 CREATE OR REPLACE FUNCTION app.create_shop(shop_name text, shop_canton text, shop_phone text)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
@@ -721,10 +665,9 @@ BEGIN
     RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
   END IF;
   shop_name := btrim(shop_name, E' \t\r\n');
-  -- No looser than newShopSchema (2 to 120 UTF-16 units: one emoji passes it), a canton's code, a
-  -- Costa Rican phone (0000-0000): never refusing what the app accepts.
+  -- As newShopSchema, never stricter (one emoji is 2 of its units): a name, an official canton, a phone.
   IF shop_name IS NULL OR char_length(shop_name) NOT BETWEEN 1 AND 120
-     OR shop_canton IS NULL OR shop_canton !~ '^[1-7][0-9]{2}$'
+     OR shop_canton IS NULL OR NOT EXISTS (SELECT 1 FROM public.cantons c WHERE c.code = shop_canton)
      OR shop_phone IS NULL OR shop_phone !~ '^[2-8][0-9]{3}-[0-9]{4}$' THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
   END IF;
@@ -738,9 +681,7 @@ BEGIN
 END
 $$;
 
--- What a link offers before the person decides (the shop, the role, the address it is bound to), or
--- why it offers nothing: not_found, replaced (a resend's sent email carried a newer one), revoked,
--- used or expired, by the database's clock.
+-- What a link offers (shop, role, bound address), or why not: not_found, replaced, revoked, used, expired.
 CREATE OR REPLACE FUNCTION app.invitation_offer(link_hash text)
   RETURNS TABLE (problem text, shop uuid, shop_name text, invited_role public.role, invitee_email text)
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
@@ -777,11 +718,7 @@ BEGIN
 END
 $$;
 
--- The caller joins the link's shop with its role, once: the invitation's row is locked first (a link
--- used twice at once is used once), then the shop's, the order every invitation path follows, then
--- the caller's profile (as in create_shop: no deadlock between two of their joins). An email
--- invitation only for an account signed in with its address. The trigger holds the owned-shop limit
--- and writes the trail. Its problems as invitation_offer's, plus wrong_account and already_member.
+-- Joins the link's shop once: invitation, shop, then profile locked, the order every invitation path takes.
 CREATE OR REPLACE FUNCTION app.accept_invitation(link_hash text, account_email text)
   RETURNS TABLE (problem text, shop uuid)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
@@ -859,9 +796,7 @@ ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
 ALTER FUNCTION app.accept_invitation(text, text) OWNER TO app_onboarding;
 REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
--- Trigger functions run without a privilege check; each role gets only the helpers its policies and
--- the guards it runs (as the caller) use, and its own jobs. The SECURITY DEFINER ones call theirs as
--- their owner. mechaboard_runtime runs none of them itself.
+-- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
   FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),

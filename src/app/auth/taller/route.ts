@@ -9,10 +9,7 @@ import { currentUser, shopCookie } from "@/server/auth/session";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { logStep } from "@/server/log";
 
-// Choosing the active shop: a plain POST that sets the cookie and answers 303, so the request for
-// /app already carries it (a server action's redirect rendered /app without it). Only the person's
-// own shops, only from a form on this site. Relative Location, and the origin compared with this
-// request's own as forwarded by a proxy: request.url can name another host (localhost in dev).
+// A route, not an action: an action's redirect rendered /app without the cookie this sets.
 export async function POST(request: Request) {
   const h = request.headers;
   const own = requestOrigin(h);

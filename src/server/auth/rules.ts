@@ -5,8 +5,7 @@ import type { Role } from "@/shared/permissions";
 
 // The active shop, remembered per browser (src/app/auth/taller sets it).
 export const SHOP_COOKIE = "mechaboard_shop";
-// The mark /auth/destino puts on its way back after remembering the only shop: the proxy then
-// knows whether the cookie stuck, and never sends the person round again.
+// /auth/destino's mark after remembering the only shop: the proxy sees if the cookie stuck, no loop.
 export const REMEMBERED = "taller";
 
 const FALLBACK = "/app";
@@ -41,8 +40,7 @@ export function nextAfter(next: string | null | undefined, step: string) {
   return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
 }
 
-// This request's own origin as the browser sees it: the proxy's forwarded host and protocol
-// (Vercel) when present, else the Host header. Never a fixed URL.
+// The request's origin as the browser sees it (Vercel's forwarded headers first); never a fixed URL.
 export function requestOrigin(headers: Headers): URL | null {
   const first = (name: string) => headers.get(name)?.split(",")[0].trim();
   const host = first("x-forwarded-host") || first("host");

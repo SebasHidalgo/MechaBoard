@@ -313,8 +313,7 @@
   letter-spacing: 0.03em;
 }
 
-/* The key board (sign-in screens): pegboard texture, a lamp's light, keys that sway on their hooks,
-   a tag that flips, digits stamped. Reduced motion (above) leaves every piece at rest. */
+/* The key board (sign-in screens); reduced motion (above) leaves every piece at rest. */
 @layer components {
   .pegboard {
     /* Ink focus rings on the light board, even inside the ink wall (.surface-inverse). */
@@ -341,8 +340,7 @@
     animation: key-sway 1.9s var(--ease-standard) both;
     animation-delay: calc(var(--i, 0) * 130ms);
   }
-  /* Only a real pointer swings a key: iOS applies :hover on a tap, and a tap that starts an
-     animation under the finger can lose its click. Touch gets an instant colour change instead. */
+  /* Not on touch: iOS hovers on a tap, and an animation under the finger can lose the click. */
   @media (hover: hover) and (pointer: fine) {
     .key-hang:hover .key-nudge {
       animation: key-nudge 0.9s var(--ease-standard);

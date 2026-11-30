@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// A page's session reads that do not depend on each other run at once: the person's profile and
-// their memberships (each its own withSelf transaction), never one after the other. Each read below
-// waits until the test lets it finish, so both have started only if neither waited for the other.
+// Each read waits for the test's release, so both start only if neither waits for the other.
 const started: string[] = [];
 let release = () => {};
 let gate = Promise.resolve();

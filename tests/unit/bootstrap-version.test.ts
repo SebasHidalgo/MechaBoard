@@ -2,9 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-// Every change to bootstrap.sql gives it a newer version, which the database records and an older
-// bootstrap is refused by (deploy forward only, docs/deploy.md §5). bootstrap-versions.txt lists each
-// version with its file's SHA-256, oldest first.
+// A database refuses an older bootstrap (docs/deploy.md, "Deploy forward only").
 it("bootstrap.sql's version is the newest listed, with this very file's hash", () => {
   const file = readFileSync("prisma/sql/bootstrap.sql");
   const version = file

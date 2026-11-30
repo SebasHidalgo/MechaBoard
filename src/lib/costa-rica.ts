@@ -1,5 +1,4 @@
-// Costa Rica's 7 provinces and 84 cantons with their official codes (province digit + canton
-// number, as in the INEC/Registro Civil division). Shops store the canton code.
+// Official INEC/Registro Civil codes: province digit + canton number. Shops store the canton code.
 
 export const PROVINCES = [
   { code: "1", name: "San José" },

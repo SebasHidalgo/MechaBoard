@@ -33,8 +33,7 @@ export function InvitePanel({
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"email" | "link">("email");
-  // React empties the form after its action; the role last sent (or refused) comes back as the
-  // select's default, keyed so React remounts it with that default.
+  // The form resets after its action; keyed, the select remounts with the last role sent as default.
   const kept =
     (state?.ok ? state.data.role : state?.values?.role) ??
     options[0]?.value ??

@@ -19,11 +19,7 @@ function hostedAddress(/** @type {string} */ url) {
   return u;
 }
 
-/**
- * node-postgres settings: none on this machine; verify-full against Supabase's roots for any other host.
- * @param {string} url
- * @param {{ onVerified?: (host: string, cert: import("node:tls").PeerCertificate) => void }} [options]
- */
+/** @param {string} url @param {{ onVerified?: (host: string, cert: import("node:tls").PeerCertificate) => void }} [options] */
 export function pgSettings(url, { onVerified } = {}) {
   if (isLocalUrl(url)) return { connectionString: url };
   /** @type {import("node:tls").ConnectionOptions} */

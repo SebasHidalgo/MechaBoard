@@ -56,8 +56,7 @@ const email = z.preprocess(
   z.email().max(254),
 );
 
-// Asks Auth for a code. Same answer whether or not the email has an account. Answers the time
-// from before Auth was asked: its clock for the code starts on its side.
+// Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
 async function sendCodeTo(address: string) {
   const sentAt = Date.now();
   const supabase = await supabaseServer();
@@ -86,8 +85,7 @@ const withNext = (
   return query.size ? `${path}?${query}` : path;
 };
 
-// The email step, posted directly (it works before the page's scripts arrive): the code goes
-// out, the address waits in the code step's cookie, and the code page opens.
+// The email step, posted as a plain form too (it works before the page's scripts arrive).
 export const requestCode = publicAction(
   {
     schema: z.object({ email, next: z.string().optional() }),
@@ -107,8 +105,7 @@ export const requestCode = publicAction(
   },
 );
 
-// The code step: the code, another code, or another email. The address comes from the cookie;
-// without it (the code's time is over) the email step opens again.
+// Without the code cookie (the code's time is over), the email step opens again.
 type CodeAnswer = { notice?: string };
 export const codeStep = publicAction(
   {

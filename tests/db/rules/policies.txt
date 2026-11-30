@@ -1,3 +1,5 @@
+cantons.cantons_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
 form_submissions.form_submissions_own: ALL to app_form (permissive)
   using (key = ( SELECT app.form_key() AS form_key))
   check (key = ( SELECT app.form_key() AS form_key))

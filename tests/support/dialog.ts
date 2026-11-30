@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-// Centre offsets of the open dialog's box, one sample per animation frame, from the frame it first
-// paints until 700 ms later, well past the enter animation. Start it before the click that opens it.
+// Centre offsets per frame for 700 ms from first paint (past the animation); call before the click.
 export function sampleCentres(page: Page) {
   return page.evaluate(
     () =>
@@ -28,8 +27,7 @@ export function sampleCentres(page: Page) {
   );
 }
 
-// Within 2 px of the viewport's centre on every sampled frame. A busy CI WebKit paints few
-// frames; the first one is the frame that matters.
+// A busy CI WebKit paints few frames, so two are enough; the first is the one that matters.
 export function expectCentred(centres: { dx: number; dy: number }[]) {
   expect(centres.length).toBeGreaterThan(1);
   for (const c of centres) {

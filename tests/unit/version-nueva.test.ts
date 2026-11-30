@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// A page from an older version tells the server it met an action the server no longer knows:
-// an expected event of a deploy, logged at the info level, never as a failure. Only a page of
-// this site may say so: anyone else could fill the logs.
+// Only this site's pages may report a stale action: anyone else could fill the logs.
 afterEach(() => vi.restoreAllMocks());
 
 const { POST } = await import("@/app/version-nueva/route");

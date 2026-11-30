@@ -18,8 +18,7 @@ describe("describeError", () => {
     );
   });
 
-  // A lock or a statement past withShop's timeout, or Prisma's own limit on the transaction: nothing
-  // was saved, and a retry works.
+  // withShop's lock and statement timeouts, and Prisma's own: nothing was saved, so a retry works.
   it("tells a person the shop was busy, for every timeout, and to try again", () => {
     for (const error of [
       { meta: { driverAdapterError: { cause: { originalCode: "55P03" } } } },

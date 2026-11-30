@@ -17,12 +17,7 @@ import { command } from "../pnpm.mjs";
 
 export const HOSTED_FILE = ".env.hosted";
 
-/**
- * The hosted file: .env.hosted at the repo's root, or the one HOSTED_ENV_FILE in .env.local names,
- * outside the repo (one inside could be committed). Always named .env.hosted: the guards (Claude
- * Code's deny rules, its hook) know it by that name.
- * @param {Record<string, string | undefined>} [env] .env.local
- */
+/** Outside the repo (one inside could be committed), always named .env.hosted for the guards. @param {Record<string, string | undefined>} [env] .env.local */
 export function hostedFile(env = envFile(".env.local"), root = process.cwd()) {
   const own = join(root, HOSTED_FILE);
   const named = env.HOSTED_ENV_FILE?.trim();
@@ -50,11 +45,7 @@ async function askLine(question) {
   }
 }
 
-/**
- * The hosted project's variables and its ref, once a person typed the ref.
- * @param {{ needs: string[], what: string, file?: string, isTTY?: boolean,
- *   ask?: (question: string) => Promise<string>, gitBash?: boolean }} options
- */
+/** The hosted variables and ref, once a person typed the ref. @param {{ needs: string[], what: string, file?: string, isTTY?: boolean, ask?: (question: string) => Promise<string>, gitBash?: boolean }} options */
 export async function openHosted({
   needs,
   what,
@@ -107,11 +98,7 @@ const runStep = (cmd, args, env) =>
     env: { ...process.env, ...env },
   });
 
-/**
- * pnpm db:deploy:hosted: db:deploy's steps against the hosted database. Each step accepts that one
- * database because HOSTED_DEPLOY_REF names it (assertDatabaseTarget in src/lib/env.mjs).
- * @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options]
- */
+/** Each step accepts the hosted database only because HOSTED_DEPLOY_REF names it (src/lib/env.mjs). @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options] */
 export async function deployHosted({ run = runStep, ...options } = {}) {
   const { env, ref } = await openHosted({
     needs: ["DIRECT_URL"],
@@ -122,12 +109,7 @@ export async function deployHosted({ run = runStep, ...options } = {}) {
     run(cmd, args, { DIRECT_URL: env.DIRECT_URL, HOSTED_DEPLOY_REF: ref });
 }
 
-/**
- * pnpm db:deploy:hosted --rolled-back <migration>: after a migration's check stopped a deploy (P3018),
- * marks that one migration rolled back on the hosted database, so the next deploy runs it again.
- * @param {string} migration
- * @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options]
- */
+/** Marks a migration a deploy stopped on (P3018) rolled back, so the next deploy runs it again. @param {string} migration @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options] */
 export async function resolveHosted(
   migration,
   { run = runStep, ...options } = {},
@@ -155,16 +137,7 @@ export async function resolveHosted(
 export const hostedClient = (/** @type {string} */ url) =>
   new pg.Client({ ...pgSettings(url), connectionTimeoutMillis: 10_000 });
 
-/**
- * pnpm db:deploy:hosted --runtime-password: after the same typed ref, a new random password for
- * mechaboard_runtime on the hosted database, set as its SCRAM verifier (made here: the password
- * reaches neither the database, nor its logs, nor a command line), and the app's DATABASE_URL shown
- * once, in this terminal. Then a login through the transaction pooler, as the app's, with a few
- * tries: Supavisor may keep the old credentials for a moment.
- * @param {Partial<Parameters<typeof openHosted>[0]> & {
- *   connect?: (url: string) => Pick<import("pg").Client, "connect" | "query" | "end">,
- *   print?: (line: string) => void, pause?: (ms: number) => Promise<unknown>, tries?: number }} [options]
- */
+/** A new password for the app's role, as a verifier made here; its DATABASE_URL shown once (docs/deploy.md §5). @param {Partial<Parameters<typeof openHosted>[0]> & { connect?: (url: string) => Pick<import("pg").Client, "connect" | "query" | "end">, print?: (line: string) => void, pause?: (ms: number) => Promise<unknown>, tries?: number }} [options] */
 export async function runtimePasswordHosted({
   connect = hostedClient,
   print = (line) => console.log(line),

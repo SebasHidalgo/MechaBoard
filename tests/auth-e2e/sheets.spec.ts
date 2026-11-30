@@ -2,9 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
-// Every confirmation sheet in the app on phones, at 375×667 (the smallest iPhone still in use) and
-// 390×844: it sits whole on screen, above the bottom bar, its buttons are what a tap reaches, and
-// everything behind it is inert. Then a mechanic leaves from Ajustes.
+// 375×667 is the smallest iPhone still in use.
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
@@ -113,8 +111,7 @@ for (const viewport of [
       .selectOption("mechanic");
     const send = owner.getByRole("button", { name: "Enviar invitación" });
     await send.click();
-    // No toast covers a primary action: the answer and the button it came from never meet, so
-    // the next invitation goes out at once.
+    // The answer never covers the button it came from, so the next invitation goes out at once.
     const sent = owner
       .getByRole("listitem")
       .filter({ hasText: `Invitación enviada a h+${stamp}@mechaboard.test.` });

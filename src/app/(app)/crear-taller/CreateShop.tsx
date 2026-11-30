@@ -15,8 +15,7 @@ import {
   type ShopValues,
 } from "./ShopFields";
 
-// The board's sign is painted live from what is typed; `footer` is the way back or out. The form
-// posts the action itself (docs/tenancy.md), and a refusal fills the fields again.
+// `footer` is the way back or out; the form posts the action itself (docs/tenancy.md).
 export function CreateShop({
   formToken,
   eyebrow,

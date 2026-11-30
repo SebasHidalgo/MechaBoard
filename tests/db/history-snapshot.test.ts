@@ -4,9 +4,7 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 
-// The history's count and its page come from one read: a change that lands between the count and
-// the rows never makes them disagree ("Mostrando 11–12 de 11"). The app's client is this file's,
-// so a change can be committed right after the count, on another connection.
+// The app's client is this file's, so a change can be committed right after the count.
 let between: (() => Promise<unknown>) | undefined;
 (globalThis as { prisma?: unknown }).prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),

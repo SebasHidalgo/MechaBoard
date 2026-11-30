@@ -2,8 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AuthFrame } from "./AuthFrame";
 
-// Where a person belongs, said on the page with a link instead of a redirect from inside the
-// streamed page (that one needs the scripts, and a slow phone has none yet).
+// A link, not a redirect: one from inside a streamed page needs scripts a slow phone lacks yet.
 export function Detour({
   eyebrow,
   title,

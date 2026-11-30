@@ -12,8 +12,6 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { migrationProblems } from "../../tools/db/migration-rules.mjs";
 
-// Every deploy starts by checking that each migration the database applied is still its file in the
-// repo, unchanged; on any difference it stops, naming the migration, before anything is applied.
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const dir = mkdtempSync(join(tmpdir(), "mechaboard-migrations-"));
 afterAll(async () => {
