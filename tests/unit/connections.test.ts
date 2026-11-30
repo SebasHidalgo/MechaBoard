@@ -44,11 +44,13 @@ describe("the app's connections", () => {
     expect(bad).toEqual([]);
   });
 
-  it("the database client connects with DATABASE_URL, and nothing else", () => {
+  it("the database client connects with DATABASE_URL, and nothing else, over verified TLS", () => {
     const text = readFileSync(CLIENT, "utf8");
-    expect(text.match(/connectionString:\s*[^\s,}]+/g)).toEqual([
-      "connectionString: process.env.DATABASE_URL",
+    // pgSettings (src/lib/db-tls.mjs) adds TLS for any host but this machine's.
+    expect(text.match(/pgSettings\([^,)]*/g)).toEqual([
+      'pgSettings(process.env.DATABASE_URL ?? ""',
     ]);
+    expect(text).not.toMatch(/connectionString|\bssl:/);
   });
 
   it.each([

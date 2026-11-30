@@ -86,5 +86,5 @@ export async function setLocalRuntimePassword(db, url) {
 export function pooledRuntimeUrl(directUrl, ref, password) {
   const direct = new URL(directUrl);
   if (!direct.hostname.endsWith(".pooler.supabase.com")) return null;
-  return `postgresql://${RUNTIME_ROLE}.${ref}:${password}@${direct.hostname}:6543${direct.pathname}`;
+  return `postgresql://${RUNTIME_ROLE}.${ref}:${password}@${direct.hostname}:6543${direct.pathname}?sslmode=verify-full`;
 }

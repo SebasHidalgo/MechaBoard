@@ -1,4 +1,5 @@
 import { defineConfig } from "prisma/config";
+import { prismaUrl } from "./src/lib/db-tls.mjs";
 import { assertDatabaseTarget, envFile } from "./src/lib/env.mjs";
 
 // Prisma 7 reads no .env file by itself: .env.local fills in what this process was not given.
@@ -22,6 +23,6 @@ if (command && !OFFLINE.has(command))
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: { path: "prisma/migrations" },
-  // Migrations use the session connection; the app uses the pooled DATABASE_URL.
-  datasource: { url: process.env.DIRECT_URL ?? "" },
+  // Migrations use the session connection, over verified TLS off this machine; the app uses DATABASE_URL.
+  datasource: { url: prismaUrl(process.env.DIRECT_URL) ?? "" },
 });

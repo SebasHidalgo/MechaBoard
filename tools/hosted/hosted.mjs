@@ -5,6 +5,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseEnv as parseDotenv } from "node:util";
 import pg from "pg";
+import { pgSettings } from "../../src/lib/db-tls.mjs";
 import { envFile, isLocalUrl, projectRef } from "../../src/lib/env.mjs";
 import {
   RUNTIME_ROLE,
@@ -150,9 +151,9 @@ export async function resolveHosted(
   );
 }
 
-/** @param {string} url */
-const pgClient = (url) =>
-  new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000 });
+/** A connection to the hosted database, over TLS that verifies Supabase's roots and the host name. */
+export const hostedClient = (/** @type {string} */ url) =>
+  new pg.Client({ ...pgSettings(url), connectionTimeoutMillis: 10_000 });
 
 /**
  * pnpm db:deploy:hosted --runtime-password: after the same typed ref, a new random password for
@@ -165,7 +166,7 @@ const pgClient = (url) =>
  *   print?: (line: string) => void, pause?: (ms: number) => Promise<unknown>, tries?: number }} [options]
  */
 export async function runtimePasswordHosted({
-  connect = pgClient,
+  connect = hostedClient,
   print = (line) => console.log(line),
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
   tries = 3,
@@ -212,7 +213,7 @@ export async function runtimePasswordHosted({
       if (who !== RUNTIME_ROLE)
         throw new Error(`logged in as ${who}, not ${RUNTIME_ROLE}`);
       return print(
-        `Checked: the transaction pooler took it, logged in as ${RUNTIME_ROLE}.`,
+        `Checked: the transaction pooler took it, logged in as ${RUNTIME_ROLE}, over TLS that verified Supabase's certificate and the host name.`,
       );
     } catch (e) {
       if (n >= tries)

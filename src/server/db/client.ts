@@ -1,7 +1,9 @@
 import "server-only";
+import type { PeerCertificate } from "node:tls";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
-import { logFailure } from "@/server/log";
+import { pgSettings } from "@/lib/db-tls.mjs";
+import { logFailure, logStep } from "@/server/log";
 
 // The app's one connection, as mechaboard_runtime (DATABASE_URL), which holds nothing itself: every
 // query runs in a context that switches to its role (withShop, withSelf, savePilotRequest;
@@ -9,9 +11,18 @@ import { logFailure } from "@/server/log";
 // tenant.ts, identity.ts, pilot.ts and forms.ts use it (eslint.config.mjs); nothing in src builds another
 // (tests/unit/connections.test.ts).
 const g = globalThis as unknown as { prisma?: PrismaClient };
+// The first verified TLS connection, once per process: how a deployment shows it is encrypted.
+let told = false;
+const onVerified = (host: string, cert: PeerCertificate) => {
+  if (told) return;
+  told = true;
+  logStep("db.tls", { host, issuer: String(cert.issuer?.CN ?? "") });
+};
 const baseClient = () =>
   (g.prisma ??= new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: new PrismaPg(
+      pgSettings(process.env.DATABASE_URL ?? "", { onVerified }),
+    ),
   }));
 
 // The connection is not mechaboard_runtime's, or could read past RLS (a superuser, BYPASSRLS, or the

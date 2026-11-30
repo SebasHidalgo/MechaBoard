@@ -9,6 +9,7 @@ import {
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
+import { pgSettings } from "../../src/lib/db-tls.mjs";
 import { migrationProblems } from "./migration-rules.mjs";
 
 const local = envFile(".env.local");
@@ -28,7 +29,7 @@ const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"], {
   ...local,
   ...process.env,
 }).DIRECT_URL;
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client(pgSettings(url));
 await client.connect();
 const problems = await migrationProblems(client, args[0]).finally(() =>
   client.end(),

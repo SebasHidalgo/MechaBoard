@@ -1,6 +1,7 @@
 // The last step of every deploy: fails on anything that would let RLS pass by mistake (the rules
 // are in rls-rules.mjs). pnpm db:check-rls
 import pg from "pg";
+import { pgSettings } from "../../src/lib/db-tls.mjs";
 import {
   assertDatabaseTarget,
   envFile,
@@ -29,9 +30,12 @@ const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"], {
   ...local,
   ...process.env,
 }).DIRECT_URL;
-const client = new pg.Client({ connectionString: url });
+const settings = pgSettings(url);
+const client = new pg.Client(settings);
 await client.connect();
-console.log(`Checking ${new URL(url).host}`);
+console.log(
+  `Checking ${new URL(url).host}${settings.ssl ? " over TLS that verified Supabase's certificate and the host name" : ""}`,
+);
 const problems = await findProblems(client).finally(() => client.end());
 for (const p of problems) console.error(p);
 if (problems.length) {

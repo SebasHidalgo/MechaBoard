@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { SUPABASE_CA } from "../../src/lib/supabase-ca.mjs";
 import {
   DEPLOY_STEPS,
   deployHosted,
+  hostedClient,
   hostedFile,
   openHosted,
   resolveHosted,
@@ -283,8 +285,16 @@ describe("pnpm db:deploy:hosted --runtime-password", () => {
         "pw",
       ),
     ).toBe(
-      `postgresql://mechaboard_runtime.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:6543/otra`,
+      `postgresql://mechaboard_runtime.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:6543/otra?sslmode=verify-full`,
     );
+  });
+
+  // The owner's connection and the pooler's check, as the app's: verified TLS (docs/deploy.md §5).
+  it("connects over TLS that verifies Supabase's roots and the host name", () => {
+    const c = hostedClient(
+      `postgresql://postgres.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:5432/postgres`,
+    ) as unknown as { ssl: { ca: string; rejectUnauthorized: boolean } };
+    expect(c.ssl).toMatchObject({ ca: SUPABASE_CA, rejectUnauthorized: true });
   });
 
   it("off Supabase's session pooler, gives the user and the password for the dashboard's address", async () => {

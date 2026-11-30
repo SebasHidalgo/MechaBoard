@@ -1,0 +1,121 @@
+import { X509Certificate } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { pgSettings, prismaUrl } from "@/lib/db-tls.mjs";
+import { SUPABASE_CA } from "@/lib/supabase-ca.mjs";
+
+// Every database but this machine's own is reached over TLS that verifies Supabase's certificate
+// chain and the host name (docs/deploy.md §5, "Encrypted connections").
+const POOLER =
+  "postgresql://mechaboard_runtime.abcdefghijklmnopqrst:pw@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
+const SESSION =
+  "postgresql://postgres.abcdefghijklmnopqrst:pw@aws-0-us-west-2.pooler.supabase.com:5432/postgres";
+const certs = (pem: string) =>
+  pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g)!;
+
+describe("Supabase's roots", () => {
+  it("are the two public ones, the 2021 root and its 2025 re-issue, and nothing private", () => {
+    const roots = certs(SUPABASE_CA).map((p) => new X509Certificate(p));
+    expect(roots.map((c) => c.fingerprint256)).toEqual([
+      "80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA",
+      "5F:9B:77:95:1A:7A:A1:30:3F:9B:58:EE:A9:BF:A8:9E:35:8C:FD:C1:5F:97:86:FF:10:D4:93:0A:72:2C:9A:E2",
+    ]);
+    for (const c of roots) {
+      expect(c.subject).toContain("CN=Supabase Root 2021 CA");
+      expect(c.ca).toBe(true);
+      expect(c.checkIssued(c)).toBe(true);
+    }
+    expect(SUPABASE_CA).not.toMatch(/PRIVATE KEY/);
+  });
+
+  it("are still valid", () => {
+    for (const p of certs(SUPABASE_CA))
+      expect(
+        new Date(new X509Certificate(p).validTo).getTime(),
+      ).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("the database connection's settings", () => {
+  it.each([
+    "postgresql://mechaboard_runtime:pw@127.0.0.1:41322/postgres",
+    "postgresql://postgres:pw@localhost:41339/mechaboard_test",
+    "postgresql://postgres:pw@[::1]:5432/postgres",
+  ])("add no TLS on this machine: %s", (url) => {
+    expect(pgSettings(url)).toEqual({ connectionString: url });
+  });
+
+  it("add TLS for any other host, verifying Supabase's roots and the host name", () => {
+    const s = pgSettings(POOLER);
+    expect(s.connectionString).toBe(POOLER);
+    expect(s.ssl).toMatchObject({ ca: SUPABASE_CA, rejectUnauthorized: true });
+    // Node's default check of the host name; no override that would skip it.
+    expect(s.ssl).not.toHaveProperty("checkServerIdentity");
+  });
+
+  it("take sslmode=verify-full, and leave it out of the address the driver reads", () => {
+    const s = pgSettings(`${POOLER}?sslmode=verify-full`);
+    expect(s.connectionString).toBe(POOLER);
+    expect(s.ssl).toMatchObject({ ca: SUPABASE_CA, rejectUnauthorized: true });
+  });
+
+  // node-postgres lets an address's TLS words replace the settings: sslmode=disable would send in
+  // the clear, no-verify would trust any certificate.
+  it.each([
+    "sslmode=disable",
+    "sslmode=allow",
+    "sslmode=prefer",
+    "sslmode=require",
+    "sslmode=verify-ca",
+    "sslmode=no-verify",
+    "ssl=false",
+    "sslrootcert=system",
+    "uselibpqcompat=true",
+    "sslaccept=accept_invalid_certs",
+  ])("refuse a hosted address that asks for less: %s", (param) => {
+    expect(() => pgSettings(`${POOLER}?${param}`)).toThrow(
+      /aws-0-us-west-2\.pooler\.supabase\.com.*verifies/,
+    );
+  });
+
+  it("report each verified connection to whoever asks", () => {
+    const seen: string[] = [];
+    const s = pgSettings(POOLER, { onVerified: (host) => seen.push(host) });
+    const check = (
+      s.ssl as {
+        checkServerIdentity: (host: string, cert: object) => Error | undefined;
+      }
+    ).checkServerIdentity;
+    const cert = {
+      subject: { CN: "*.pooler.supabase.com" },
+      subjectaltname: "DNS:*.pooler.supabase.com",
+    };
+    expect(check("aws-0-us-west-2.pooler.supabase.com", cert)).toBeUndefined();
+    expect(check("db.evil.example", cert)).toBeInstanceOf(Error);
+    expect(seen).toEqual(["aws-0-us-west-2.pooler.supabase.com"]);
+  });
+});
+
+describe("Prisma's address for its migrations", () => {
+  it("is unchanged on this machine", () => {
+    const url = "postgresql://postgres:pw@127.0.0.1:41322/postgres";
+    expect(prismaUrl(url)).toBe(url);
+    expect(prismaUrl(undefined)).toBeUndefined();
+  });
+
+  it("verifies Supabase's roots and the host name for any other host", () => {
+    const u = new URL(prismaUrl(SESSION)!);
+    expect(u.searchParams.get("sslmode")).toBe("require");
+    expect(u.searchParams.get("sslaccept")).toBe("strict");
+    expect(readFileSync(u.searchParams.get("sslcert")!, "utf8")).toBe(
+      SUPABASE_CA,
+    );
+    expect(`${u.protocol}//${u.host}${u.pathname}`).toBe(
+      "postgresql://aws-0-us-west-2.pooler.supabase.com:5432/postgres",
+    );
+  });
+
+  it("refuses a hosted address that asks for less", () => {
+    expect(() => prismaUrl(`${SESSION}?sslmode=disable`)).toThrow(/verifies/);
+  });
+});

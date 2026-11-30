@@ -26,6 +26,40 @@ const localPg = pgUrl.refine(
   isLocalUrl,
   "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)",
 );
+const verifiedPg = pgUrl.refine(
+  (v) => !weakerTls(v),
+  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §5)",
+);
+
+// An address's own TLS words, which node-postgres lets replace a connection's TLS settings.
+export const TLS_PARAMS = [
+  "sslmode",
+  "ssl",
+  "sslrootcert",
+  "sslcert",
+  "sslkey",
+  "sslpassword",
+  "sslaccept",
+  "sslidentity",
+  "sslnegotiation",
+  "uselibpqcompat",
+];
+
+/** What a hosted address asks for instead of verified TLS ("sslmode=disable"), or null. */
+export function weakerTls(/** @type {string | undefined} */ value) {
+  if (isLocalUrl(value)) return null;
+  try {
+    const u = new URL(value ?? "");
+    const asked = TLS_PARAMS.filter((p) => u.searchParams.has(p)).map(
+      (p) => `${p}=${u.searchParams.get(p)}`,
+    );
+    return asked.some((p) => p !== "sslmode=verify-full")
+      ? asked.join("&")
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 // This machine's address only, with no ?host= that points elsewhere (docs/environment.md, "The hosted project").
 /** @param {string | undefined} value */
@@ -169,7 +203,7 @@ export const appSchema = z.object({
         "must be a Supabase publishable key (sb_publishable_…)",
       ),
   ),
-  DATABASE_URL: req(pgUrl),
+  DATABASE_URL: req(verifiedPg),
   RESEND_API_KEY: opt(prefixed("re_", "a Resend API key")),
   LEAD_NOTIFY_EMAIL: opt(z.email({ error: "must be an email address" })),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
