@@ -3,7 +3,7 @@ import { z } from "zod";
 // Shared by the form (instant errors) and the Server Action (the rule that counts).
 
 // Stored with each request; bump the version whenever /privacidad changes.
-export const PRIVACY = { version: "1.2", date: "27 de noviembre de 2026" };
+export const PRIVACY = { version: "1.3", date: "30 de noviembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 export const SUCCESS =
   "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";

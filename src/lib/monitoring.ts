@@ -3,6 +3,9 @@ import { scrub } from "./scrub";
 
 // Sentry, errors only, for the server and the browser alike (docs/deploy.md §11).
 
+/** Where the browser sends its error reports: the app's own relay, src/app/senal/errores. */
+export const SENTRY_TUNNEL = "/senal/errores";
+
 /** Sentry's environment: production or preview on Vercel, with a DSN; anywhere else it stays off. */
 export function sentryEnvironment(
   dsn: string | undefined,

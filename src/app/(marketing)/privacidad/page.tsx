@@ -22,7 +22,8 @@ export default function Privacidad() {
           </Link>
           <h1 className="h2 mt-10">Aviso de privacidad</h1>
           <p className="sub">
-            Qué datos recoge el formulario «Quiero ser taller piloto», para qué
+            Qué datos recoge el formulario «Quiero ser taller piloto» y qué
+            registran el sitio y la aplicación cuando usted los usa, para qué
             los usamos y cómo puede consultarlos, corregirlos o eliminarlos,
             según la Ley 8968 de Protección de la Persona frente al Tratamiento
             de sus Datos Personales.
@@ -90,10 +91,50 @@ export default function Privacidad() {
             , ese correo llega, se guarda y se responde en Resend.
           </p>
 
+          <h2>Errores y uso del sitio</h2>
+          <p>
+            Además, el sitio y la aplicación envían datos técnicos a dos
+            servicios, ambos con servidores en Estados Unidos:
+          </p>
+          <ul>
+            <li>
+              <strong>Sentry</strong>, cuando algo falla: un informe del error
+              para poder corregirlo, con lo que falló, la página (sin lo que va
+              después del «?») y el código de error que usted ve en pantalla. Si
+              usted había entrado, solo el número interno de su perfil y el de
+              su taller. Antes de salir, el informe se limpia de correos,
+              teléfonos, códigos y enlaces. Lo guarda 30 días.
+            </li>
+            <li>
+              <strong>PostHog</strong>, solo en el sitio publicado: qué páginas
+              se visitan, y cuándo alguien entra, crea un taller, envía o acepta
+              una invitación, o envía este formulario (sin ningún dato del
+              formulario), para saber qué partes de {brand.name} se usan y
+              mejorarlas. Recibe el tipo de navegador y de equipo, el idioma, la
+              zona horaria y el tamaño de pantalla; si usted entró, solo el
+              número interno de su perfil y el de su taller. No graba su
+              pantalla. Los guarda un año.
+            </li>
+          </ul>
+          <p>
+            Su navegador les envía esos datos a través de nuestro propio
+            servidor, que solo pasa el informe o la visita. Nunca su nombre,
+            correo, teléfono, lo que escribe, sus cookies ni su dirección IP
+            llegan a ninguno de los dos. Si su navegador pide no ser rastreado
+            (Do Not Track o Global Privacy Control), PostHog no recibe nada.
+          </p>
+
           <h2>Cuánto tiempo</h2>
           <p>
-            Guardamos su solicitud por 12 meses y después la eliminamos, salvo
-            que su taller pase a ser cliente de {brand.name}.
+            Guardamos su solicitud por 12 meses, contados desde la fecha y hora
+            en que aceptó este aviso, y después la eliminamos, salvo que su
+            taller pase a ser cliente de {brand.name}.
+          </p>
+          <p>
+            La eliminación es automática: una vez al día, Vercel Cron (el
+            programador de tareas de Vercel, que ya aloja el sitio) llama a un
+            proceso que borra las solicitudes que cumplieron ese plazo. Ese
+            proceso solo puede ver y borrar esas solicitudes, nada más.
           </p>
 
           <h2>Cookies</h2>
@@ -119,6 +160,9 @@ export default function Privacidad() {
               minutos y se borra al entrar o al usar otro correo.
             </li>
           </ul>
+          <p>
+            Sentry y PostHog no usan cookies ni guardan nada en su navegador.
+          </p>
 
           <h2>Sus derechos</h2>
           <p>
