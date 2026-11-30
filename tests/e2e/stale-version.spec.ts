@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// A deploy while the page is open: the server no longer knows the page's action and answers as
-// Next does (404, x-nextjs-action-not-found). The form says so in its own alert, with "Recargar";
-// the page never turns into the error screen, and the server hears about it.
+// A deploy while the page is open: the server no longer knows the page's action (docs/tenancy.md).
 const STALE =
   "Hay una versión nueva de MechaBoard. Recargue la página para seguir.";
 

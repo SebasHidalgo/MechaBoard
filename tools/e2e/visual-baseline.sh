@@ -1,6 +1,5 @@
 #!/bin/bash
-# Inside mcr.microsoft.com/playwright (see README): copies the repo without node_modules or .env.local,
-# builds with CI's placeholders and writes the /design baselines to /out.
+# Inside mcr.microsoft.com/playwright (see README): writes the /design baselines to /out.
 set -e
 mkdir -p /work && cd /src && tar --exclude=node_modules --exclude=.next --exclude=.next-auth-e2e --exclude=test-results --exclude=.git --exclude=docs.local --exclude=.env.local -cf - . | (cd /work && tar xf -)
 cd /work

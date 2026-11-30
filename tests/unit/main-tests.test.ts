@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mainTestSteps, scratchOf } from "../../tools/db/main-tests.mjs";
 
-// main's database tests apply main's bootstrap (bootstrap.test.ts does, on purpose): they run on a
-// scratch database of their own, which this checkout's schema was deployed to, never on the test
-// database this checkout's own tests use.
+// main's tests apply main's bootstrap, so never on this checkout's test database (docs/deploy.md).
 const TEST =
   "postgresql://postgres_supabase:pw@127.0.0.1:41339/mechaboard_test";
 
@@ -52,6 +50,8 @@ describe("main's database tests", () => {
         "tests/db/rules.test.ts",
         "--exclude",
         "tests/db/check-rls.test.ts",
+        "--exclude",
+        "tests/db/check-migrations.test.ts",
       ],
     ]);
     expect(steps[0]).toMatchObject({ env: { TEST_DATABASE_URL: scratch } });

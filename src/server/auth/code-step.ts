@@ -2,15 +2,12 @@ import "server-only";
 import { z } from "zod";
 import { requestOrigin } from "./rules";
 
-// The code step of the email sign-in (/entrar/codigo). The address waits in an httpOnly cookie,
-// never in the URL, for as long as Auth's code lives; with it, when the code went out.
+// The address waiting for its code, never in the URL (docs/tenancy.md, "Outside a shop context").
 export const CODE_COOKIE = "mechaboard_code";
-// supabase/auth/config.json, otp_expiry_seconds (tests/unit/code-step.test.ts keeps them equal).
 /** @internal */
-export const CODE_SECONDS = 600;
+export const CODE_SECONDS = 600; // otp_expiry_seconds in supabase/auth/config.json (a test keeps them equal)
 
-// "Otro código" waits this long after each send (Auth refuses earlier requests anyway). The server
-// counts it from the cookie, so the button is right before the page's scripts run.
+// "Otro código" waits this long after each send, counted on the server so it holds before scripts.
 export const RESEND_AFTER = 60;
 export const resendWait = (sentAt: number, now = Date.now()) =>
   Math.max(0, Math.ceil((sentAt + RESEND_AFTER * 1000 - now) / 1000));
@@ -42,8 +39,7 @@ export function heldCode(value: string | undefined): Held | null {
   }
 }
 
-// Why a code was refused, from Auth's error code. Auth answers a wrong code and an expired one
-// with the same `otp_expired`; the time the code went out tells them apart.
+// Auth answers a wrong code and an expired one alike (otp_expired); the send time tells them apart.
 type CodeRefusal = { reason: string; message: string };
 export function codeRefusal(
   code: string | undefined,

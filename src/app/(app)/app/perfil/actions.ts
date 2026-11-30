@@ -4,8 +4,7 @@ import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
 import { phoneSchema, updateProfile } from "@/server/modules/people/profile";
 
-// The person's own profile. The phone keeps the shop's rule: 8 digits, or none. The name and the
-// role label show in the shell of every page.
+// The layout is revalidated because the name and role label show in every page's shell.
 export const saveProfileAction = sessionAction(
   {
     schema: z.object({
@@ -26,6 +25,7 @@ export const saveProfileAction = sessionAction(
     },
     signIn: () => "/entrar?next=/app/perfil",
     revalidate: [["/app", "layout"]],
+    after: () => "/app/perfil?guardado=1",
   },
   async (input, user) => {
     await updateProfile(user.id, input);

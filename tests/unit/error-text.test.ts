@@ -3,10 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// The guardian: errors are told apart by their class or their code (mapDbError in
-// src/server/db/errors.ts), never by their text. Outside that file, `.message` may be shown,
-// logged or passed on, but never tested, compared, branched on or kept in a variable for later.
-// Nor is anything decided by matching what the person reads (copy): a reason code decides.
+// Outside errors.ts, `.message` is only shown, logged or passed on (docs/tenancy.md).
 const ROOT = join(__dirname, "../..");
 const SRC = join(ROOT, "src");
 const MAPPER = "server/db/errors.ts";
@@ -124,8 +121,7 @@ function decisionsOnText(source: string, file = "file.tsx") {
   );
   const lines: number[] = [];
   const visit = (n: ts.Node) => {
-    // `const { message } = e`: the text kept under any name, so out of sight from here on.
-    // The property read, quoted or not; the binding's own name only when no property is named.
+    // `const { message: x } = e` hides the text under any name, so the destructuring itself counts.
     const read = !ts.isBindingElement(n)
       ? ""
       : n.propertyName

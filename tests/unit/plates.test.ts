@@ -3,11 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { board, order } from "@/lib/sample";
 
-// Every plate on screen is fictitious: it carries Ñ (never issued by the Registro Nacional) and
-// lives in the sample-data module. A plate-shaped string anywhere else in src/ without Ñ fails.
+// Plates on screen are fictitious: Ñ is never issued by the Registro Nacional.
 const SAMPLE = join("src", "lib", "sample.ts");
-// Order numbers (OT-0142) and the database's refusal codes (MB001, docs/tenancy.md) share the
-// shape and are not plates.
+// Order numbers (OT-0142) and refusal codes (MB001, docs/tenancy.md) share the shape; not plates.
 const PLATE =
   /(?<![A-Za-zÑñ0-9])(?!OT-|MB\d{3}(?![0-9 -]))((?:[A-ZÑ]{2,3}|MOT)[ -]?\d{3,6})(?![0-9])/g;
 

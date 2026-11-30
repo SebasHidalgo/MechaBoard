@@ -1,5 +1,4 @@
-// Stops the local Supabase stack; its data stays in Docker volumes for the next pnpm local:start.
-// pnpm local:stop --reset also deletes that data: the next start migrates and seeds a fresh database.
+// pnpm local:stop: data stays in Docker volumes; --reset deletes it, so the next start is fresh.
 import { SUPABASE_CLI } from "../auth/stack-env.mjs";
 import { pnpm } from "../pnpm.mjs";
 

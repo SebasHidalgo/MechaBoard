@@ -21,9 +21,7 @@ const SIZES = [10, 20, 50] as const;
 const one = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
 
-// The whole trail, newest first, in numbered pages (?pagina=, ?mostrar=). The module clamps the
-// page: past the end is the last one, below 1 the first. Owners only: the page refuses the rest,
-// and the module checks again.
+// The module clamps ?pagina= to the pages there are, and checks the role again.
 export default async function Page({
   searchParams,
 }: PageProps<"/app/ajustes/equipo/historial">) {

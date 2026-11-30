@@ -25,8 +25,7 @@ import { membershipsOf } from "@/server/modules/shops/create";
 import { ROLES, type Role } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 
-// Every action takes its context from the session and lets the module re-check the permission
-// with the role the database holds now; the browser's idea of the role counts for nothing.
+// The module re-checks each permission with the role the database holds now, never the browser's.
 
 const role = z.enum(ROLES);
 const id = z.uuid();
@@ -46,9 +45,7 @@ function emailFailed(e: unknown, message: string) {
   return new Refusal(message, { changed: true, reason: "email_failed" });
 }
 
-// What an invitation answers: the role it was for (the form keeps it for the next one), the link
-// (shown once), the address an email went to, or a warning that nothing was needed ("Toño ya es
-// parte del taller.").
+// role: kept for the next invitation; link: shown once; warning: nothing was needed.
 type Invited = {
   role: Role;
   link?: string;
@@ -77,6 +74,8 @@ export const inviteAction = shopAction(
       email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
     },
     revalidate: TEAM,
+    once: "invite",
+    after: () => "/app/ajustes/equipo",
   },
   async (input, { ctx, person, active }): Promise<Invited> => {
     const base = appUrl();
@@ -112,7 +111,11 @@ export const inviteAction = shopAction(
 
 // A fresh link by email for a pending email invitation; the old one stops working once the email is out.
 export const resendAction = shopAction(
-  { schema: z.object({ invitationId: id }), revalidate: TEAM },
+  {
+    schema: z.object({ invitationId: id }),
+    revalidate: TEAM,
+    once: "resend",
+  },
   async ({ invitationId }, { ctx, person, active }) => {
     const base = appUrl();
     const fresh = await resendInvitation(ctx, invitationId);
@@ -166,8 +169,7 @@ export const handOverAction = shopAction(
   },
 );
 
-// Out of this shop: the remembered shop is forgotten, and the next page (another shop, the
-// chooser or shop creation) opens with "Salió de <taller>".
+// The next page (another shop, the chooser or shop creation) opens with "Salió de <taller>".
 export const leaveAction = shopAction(
   { schema: z.object({}) },
   async (_, { ctx, active }): Promise<never> => {

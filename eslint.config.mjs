@@ -8,7 +8,7 @@ import nextTs from "eslint-config-next/typescript";
 // lists every restriction its files get.
 const MESSAGE = {
   ownerClient:
-    "Only src/server/db/tenant.ts, identity.ts and pilot.ts use the database client.",
+    "Only src/server/db/tenant.ts, identity.ts, pilot.ts and forms.ts use the database client.",
   dataEntry: "Shop data is reached only from src/server/modules.",
   modules: "Pages, actions and routes read data through src/server/modules.",
   noServer: "Code both sides use never imports from @/server.",
@@ -70,6 +70,7 @@ const boundaries = {
           "src/server/db/tenant",
           "src/server/db/identity",
           "src/server/db/pilot",
+          "src/server/db/forms",
         ].includes(file)
       )
         return report("ownerClient");
@@ -154,6 +155,7 @@ const eslintConfig = defineConfig([
       "src/server/db/tenant.ts",
       "src/server/db/identity.ts",
       "src/server/db/pilot.ts",
+      "src/server/db/forms.ts",
     ],
     rules: { "@typescript-eslint/no-restricted-imports": "off" },
   },

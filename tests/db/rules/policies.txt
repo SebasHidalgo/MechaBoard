@@ -1,3 +1,8 @@
+cantons.cantons_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
+form_submissions.form_submissions_own: ALL to app_form (permissive)
+  using (key = ( SELECT app.form_key() AS form_key))
+  check (key = ( SELECT app.form_key() AS form_key))
 invitation_emails.invitation_emails_managers: ALL to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))
   check ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role])))

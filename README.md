@@ -98,5 +98,6 @@ Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a wor
 - [docs/environment.md](docs/environment.md): every environment variable, where it lives and how to get it.
 - [docs/deploy.md](docs/deploy.md): a new environment from zero (Supabase, Resend, Google, Vercel).
 - [docs/tenancy.md](docs/tenancy.md): how shop data stays isolated, and every context the app runs in.
+- [docs/forms.md](docs/forms.md): why no form sends the same thing twice: a redirect after posting, and one-time tokens.
 - [docs/realtime.md](docs/realtime.md): how live board updates could reach only a shop's members (a design for F3).
 - [docs/design-system.md](docs/design-system.md): tokens and UI rules.

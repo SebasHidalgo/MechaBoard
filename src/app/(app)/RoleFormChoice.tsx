@@ -2,9 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-// The one question about how a role reads: two radios drawn as big chips, one tap each, none
-// chosen until the person chooses. Used by the name step and the profile. Uncontrolled: a tap
-// before the page's scripts arrive is what gets sent, and CSS (has-checked) draws the choice.
+// Uncontrolled: a tap before the scripts arrive is what gets sent; CSS (has-checked) draws it.
 export function RoleFormChoice({
   options,
   defaultValue = "",

@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, publicAction, sessionAction } from "@/server/actions/build";
+import { keepCookie } from "@/server/actions/once";
 import {
   currentUser,
   destinationAfterSignIn,
@@ -55,8 +56,7 @@ const email = z.preprocess(
   z.email().max(254),
 );
 
-// Asks Auth for a code. Same answer whether or not the email has an account. Answers the time
-// from before Auth was asked: its clock for the code starts on its side.
+// Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
 async function sendCodeTo(address: string) {
   const sentAt = Date.now();
   const supabase = await supabaseServer();
@@ -85,18 +85,18 @@ const withNext = (
   return query.size ? `${path}?${query}` : path;
 };
 
-// The email step, posted directly (it works before the page's scripts arrive): the code goes
-// out, the address waits in the code step's cookie, and the code page opens.
+// The email step, posted as a plain form too (it works before the page's scripts arrive).
 export const requestCode = publicAction(
   {
     schema: z.object({ email, next: z.string().optional() }),
     fields: {
       email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
     },
+    once: "code",
   },
   async ({ email: address, next }): Promise<never> => {
     const sentAt = await sendCodeTo(address);
-    (await cookies()).set(
+    await keepCookie(
       CODE_COOKIE,
       holdCode(address, sentAt),
       codeCookie(await headers()),
@@ -105,8 +105,7 @@ export const requestCode = publicAction(
   },
 );
 
-// The code step: the code, another code, or another email. The address comes from the cookie;
-// without it (the code's time is over) the email step opens again.
+// Without the code cookie (the code's time is over), the email step opens again.
 type CodeAnswer = { notice?: string };
 export const codeStep = publicAction(
   {
@@ -123,6 +122,9 @@ export const codeStep = publicAction(
       z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
     fields: { code: "El código tiene 6 dígitos." },
+    once: { name: "code.resend", when: (input) => input.intent === "resend" },
+    after: (_: CodeAnswer, input) =>
+      withNext("/entrar/codigo", input.next, { reenviado: "1" }),
   },
   async (input): Promise<CodeAnswer> => {
     const jar = await cookies();
@@ -135,7 +137,7 @@ export const codeStep = publicAction(
     if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
       const sentAt = await sendCodeTo(held.email);
-      jar.set(
+      await keepCookie(
         CODE_COOKIE,
         holdCode(held.email, sentAt),
         codeCookie(await headers()),
@@ -213,6 +215,7 @@ export const saveName = sessionAction(
     }),
     fields: { name: "Escriba su nombre, por lo menos 2 letras." },
     signIn: () => "/entrar",
+    once: "name",
   },
   async ({ name, roleForm, next }, user): Promise<never> => {
     await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
@@ -230,6 +233,7 @@ export const createShop = sessionAction(
   {
     schema: newShopSchema.extend({ next: z.string().optional() }),
     fields: SHOP_FIELD_ERRORS,
+    once: "shop",
     signIn: () => "/entrar?next=/crear-taller",
     before: async (user) => {
       if (!(await profileOf(user.id)))
@@ -248,7 +252,7 @@ export const createShop = sessionAction(
         `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,
       );
     }
-    (await cookies()).set(SHOP_COOKIE, created, shopCookie(await headers()));
+    await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
     // Where the person was going, or /app; the shell there confirms this shop once.
     const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
     if (/^\/app(\/|$)/.test(to.pathname))

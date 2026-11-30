@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { safeNext } from "@/server/auth/rules";
+import { newFormToken } from "@/server/actions/once";
 import { NameForm } from "./NameForm";
 
 export const metadata: Metadata = {
@@ -16,5 +17,5 @@ export default async function Page({
   await connection();
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
-  return <NameForm next={next} />;
+  return <NameForm formToken={newFormToken()} next={next} />;
 }

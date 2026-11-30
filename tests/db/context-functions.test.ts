@@ -3,10 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
 
-// The jobs that once ran as the owner, each now one SECURITY DEFINER function, the only way to do
-// it: creating a shop, an invitation's offer and accepting it (owned by app_onboarding, which nobody
-// logs in as), and the pilot form's quota. Each reads the caller from app.profile_id, validates every
-// input, and runs only for the role of its context: refused to everyone else.
+// The jobs that once ran as the owner, each now a SECURITY DEFINER function (docs/tenancy.md).
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const runtime = new pg.Pool({
@@ -32,8 +29,7 @@ async function person(email: string | null = null) {
   return id;
 }
 
-// One committed transaction on the runtime connection as `role`, for `profile`: the rows, or the
-// refusal's SQLSTATE (and then nothing stays).
+// One committed transaction on the runtime connection: the rows, or the refusal's SQLSTATE.
 async function call(
   role: string,
   profile: string | null,

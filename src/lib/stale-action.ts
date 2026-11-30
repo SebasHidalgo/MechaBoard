@@ -2,8 +2,7 @@ import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { brand } from "@/lib/brand";
 import type { ActionResult } from "@/shared/result";
 
-// A new version was deployed while the page was open: the server no longer knows the page's
-// action (Next's UnrecognizedActionError). The person reloads; nothing else can help.
+// The server no longer knows the page's action after a deploy (Next's UnrecognizedActionError).
 export const STALE_VERSION = `Hay una versión nueva de ${brand.name}. Recargue la página para seguir.`;
 
 export const isStaleAction = (e: unknown) =>

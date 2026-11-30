@@ -6,9 +6,7 @@ import { buttonVariants } from "./button";
 
 type Pages = { page: number; pages: number; href: (page: number) => string };
 
-// Numbered pages as plain links (they work before the page's scripts): the current one marked,
-// previous and next arrows, an ellipsis for the pages left out. Phones get the current page alone
-// between the first and the last, 2 px apart: one line of 44 px targets down to a 344 px screen.
+// Phones: first, current, last, 2 px apart: one line of 44 px targets down to a 344 px screen.
 export function Pagination({ label, ...at }: Pages & { label: string }) {
   if (at.pages <= 1) return null;
   return (
@@ -77,8 +75,7 @@ function Row({
   );
 }
 
-// An arrow past either end is shown, greyed and inert (hidden from screen readers, not clickable to
-// the eye), so the row never shifts.
+// Shown past either end too, greyed and inert, so the row never shifts.
 function Arrow({
   to,
   name,

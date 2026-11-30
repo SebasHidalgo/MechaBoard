@@ -21,8 +21,7 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-// The names a file gives a cookie it sets: a constant or a literal. Supabase's own cookies pass
-// through the proxy under a variable, and are named on the page as sb-…-auth-token.
+// Supabase's cookies are set in the proxy under a variable; the page names them sb-…-auth-token.
 function cookiesSet(text: string) {
   return [
     ...text.matchAll(

@@ -11,14 +11,14 @@ import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
 import { continueWithGoogle, requestCode } from "../actions";
 
-// The email step. The form posts requestCode itself, so it works before the page's scripts
-// arrive; the code then opens on its own page (/entrar/codigo). A refusal brings back what was
-// typed (`values`).
+// The email step; the code then opens on its own page (/entrar/codigo).
 export function SignIn({
+  formToken,
   next,
   googleFailed,
   codeExpired,
 }: {
+  formToken: string;
   next: string;
   googleFailed: boolean;
   codeExpired: boolean;
@@ -49,6 +49,7 @@ export function SignIn({
         </p>
       )}
       <form action={action} className="grid gap-4" noValidate>
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
           <Label htmlFor="email">Correo</Label>

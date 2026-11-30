@@ -1,8 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
-// The code's boundaries are lint rules (eslint.config.mjs); each one must catch its violation.
-// Loaded by Node, not by Vite, on first use.
+// Boundaries are lint rules (eslint.config.mjs); ESLint loads through Node, not Vite, on first use.
 let eslint: import("eslint").ESLint | undefined;
 async function problems(filePath: string, code: string) {
   const { ESLint } = createRequire(import.meta.url)(
@@ -17,7 +16,7 @@ async function problems(filePath: string, code: string) {
 
 // Loading ESLint and its plugins takes seconds.
 describe("code boundaries", { timeout: 60_000 }, () => {
-  it("only tenant.ts, identity.ts and pilot.ts reach the database client", async () => {
+  it("only tenant.ts, identity.ts, pilot.ts and forms.ts reach the database client", async () => {
     const use =
       'import { checkedClient } from "@/server/db/client";\nvoid checkedClient;\n';
     expect(await problems("src/server/modules/shops/x.ts", use)).toHaveLength(
@@ -27,6 +26,8 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
     expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
     expect(await problems("src/server/db/pilot.ts", use)).toEqual([]);
+    expect(await problems("src/server/db/forms.ts", use)).toEqual([]);
+    expect(await problems("src/server/actions/once.ts", use)).toHaveLength(1);
   });
 
   it("withShop and savePilotRequest are for src/server/modules only", async () => {

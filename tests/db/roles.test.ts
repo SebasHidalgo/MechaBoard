@@ -24,8 +24,7 @@ import {
   revokeInvitation,
 } from "@/server/modules/shops/members";
 
-// The role rules, enforced twice: by the server functions (called as a forged request would call
-// them) and by the database alone (raw SQL as app_user). Both must agree with the permission map.
+// Both layers must match the permission map; the server's are called as a forged request would.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 // As a member, on the app's own connection: the runtime role, which switches to app_user.
@@ -293,8 +292,7 @@ describe(`the permission matrix (${combos.length} combinations)`, () => {
           }
         });
         if (can(actor, attempt)) expect(outcome).toBeGreaterThan(0);
-        // Refused by a trigger or a grant, or by RLS: a row the actor may not see changes nothing
-        // (reception and mechanics see no invitation). Allowed attempts above use the same rows.
+        // 0 rows is RLS hiding the row (reception and mechanics see no invitation); else a refusal.
         else if (outcome !== 0) expect(String(outcome)).toMatch(refused);
       },
     );

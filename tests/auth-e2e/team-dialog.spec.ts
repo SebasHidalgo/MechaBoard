@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signUp } from "../support/auth";
 import { expectCentred, sampleCentres } from "../support/dialog";
 
-// The team page's confirmations on a wide screen: centred from the first painted frame, on
-// Chromium and WebKit. The pending list gives two of them: "Reenviar" and "Revocar".
+// On a wide screen; the pending list gives two: "Reenviar" and "Revocar".
 
 test("the team page's dialogs stay centred from the first frame", async ({
   page,

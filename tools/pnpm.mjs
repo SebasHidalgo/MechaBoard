@@ -1,7 +1,4 @@
-// pnpm without a shell (an argument list through one is DEP0190). Every `pnpm <script>` names pnpm's
-// own entry point in npm_execpath. Run straight with node, on Windows (where pnpm is a .cmd that Node
-// starts only through a shell), the entry is found instead: Corepack's next to node.exe, else beside
-// the pnpm.cmd on the PATH (npm's global install), or a standalone pnpm.exe.
+// pnpm without a shell (DEP0190); on Windows without npm_execpath, its entry point is found.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,10 +26,7 @@ const whereAll = (/** @type {string} */ name) => {
   }
 };
 
-/**
- * pnpm's entry point on Windows without npm_execpath, or null.
- * @param {(name: string) => string[]} [where]
- */
+/** pnpm's entry point on Windows without npm_execpath, or null. @param {(name: string) => string[]} [where] */
 export function windowsEntry(where = whereAll, corepack = COREPACK) {
   if (existsSync(corepack)) return corepack;
   for (const found of where("pnpm")) {
@@ -46,13 +40,7 @@ export function windowsEntry(where = whereAll, corepack = COREPACK) {
   return null;
 }
 
-/**
- * @param {string[]} args
- * @param {Record<string, string | undefined>} [env]
- * @param {string} [platform]
- * @param {() => string | null} [locate]
- * @returns {[string, string[]]}
- */
+/** @param {string[]} args @param {Record<string, string | undefined>} [env] @param {string} [platform] @param {() => string | null} [locate] @returns {[string, string[]]} */
 export function pnpmCommand(
   args,
   env = process.env,
@@ -72,18 +60,12 @@ export function pnpmCommand(
   );
 }
 
-/**
- * @param {string[]} args
- * @param {import("node:child_process").ExecFileSyncOptions} [options]
- */
+/** @param {string[]} args @param {import("node:child_process").ExecFileSyncOptions} [options] */
 export const pnpm = (args, options) =>
   execFileSync(...pnpmCommand(args), options);
 
-/** pnpm through pnpmCommand, anything else as it is. */
-export const command = (
-  /** @type {string} */ cmd,
-  /** @type {string[]} */ args,
-) =>
+/** pnpm through pnpmCommand, anything else as it is. @param {string} cmd @param {string[]} args */
+export const command = (cmd, args) =>
   cmd === "pnpm"
     ? pnpmCommand(args)
     : /** @type {[string, string[]]} */ ([cmd, args]);

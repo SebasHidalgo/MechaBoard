@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pageItems } from "@/lib/pages";
 
-// Numbered pages with an ellipsis for the pages left out: the first, the last, and the current one
-// with `siblings` on each side. A gap of one page shows that page instead of an ellipsis.
+// First, last, current ± siblings; a gap of one page shows that page, not an ellipsis.
 describe("pageItems", () => {
   it.each([
     [1, 1, 1, [1]],

@@ -2,8 +2,7 @@ import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { answers, ensureAnswering } from "../../tools/db/container.mjs";
 
-// The test database's container is used only once the database answers on its port: a container
-// Docker calls running can still have no port or no Postgres behind it (a failed start).
+// A container Docker calls running can still lack a port or Postgres behind it (a failed start).
 function fakeDocker(answersAfter: number) {
   const calls: string[] = [];
   let recreated = 0;
@@ -58,8 +57,7 @@ describe("ensureAnswering", () => {
   });
 });
 
-// The probe: a server that answers with an error is up, so its error stops the run as it is (a wrong
-// password must not cost the container); only "starting up" and no answer at all mean wait.
+// Only "starting up" or no answer means wait: a wrong password must not cost the container.
 const client = (fail: () => unknown) =>
   class {
     async connect() {

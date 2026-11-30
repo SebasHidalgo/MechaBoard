@@ -15,8 +15,7 @@ export const explodeParts = explode.parts as unknown as Record<
   ExplodePart
 >;
 
-// Offset from rest (model units) and local Euler rotation (radians, XYZ).
-// `via` bends the segment that arrives at this key into a curve.
+// pos: offset from rest (model units); rot: local Euler XYZ, radians; via curves the way in.
 export type PartKey = { p: number; pos?: Vec3; rot?: Vec3; via?: Vec3 };
 
 type PartTrack = {

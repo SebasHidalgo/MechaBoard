@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { MAX_OWNED_SHOPS, safeNext } from "@/server/auth/rules";
+import { newFormToken } from "@/server/actions/once";
 import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
@@ -70,6 +71,7 @@ export default async function Page({
   const hasShops = memberships.length > 0;
   return (
     <CreateShop
+      formToken={newFormToken()}
       next={next}
       eyebrow={owned ? "Nuevo taller" : "Primera vez · su taller"}
       footer={

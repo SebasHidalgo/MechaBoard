@@ -15,8 +15,7 @@ export const newShopSchema = z.object({
   phone: phoneSchema,
 });
 
-// The shop and its owner membership in one statement (app.create_shop): a shop never exists without
-// its owner. The owned-shop limit is the database's, under the person's profile lock (ShopLimitError).
+// The shop and its owner in one statement (app.create_shop); the owned-shop limit is the database's.
 export async function createShopWithOwner(
   profileId: string,
   input: z.input<typeof newShopSchema>,

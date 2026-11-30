@@ -8,8 +8,7 @@ import { recordSignIn } from "@/server/modules/people/profile";
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
-  // Relative Location: NextRequest renames 127.0.0.1 to localhost, where the cookies don't exist.
-  // 303: a GET for every browser, even a WebKit that would resend a 307 with the sign-in's POST.
+  // Relative (NextRequest renames 127.0.0.1 to localhost, without the cookies); 303: docs/tenancy.md.
   const to = (path: string) =>
     new NextResponse(null, { status: 303, headers: { Location: path } });
   const fail = to("/entrar?error=google");

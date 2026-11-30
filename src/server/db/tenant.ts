@@ -7,13 +7,11 @@ import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 import { ROLES, type Role } from "@/shared/permissions";
 
-// Isolation, twice over: every shop-scoped query runs as app_user under RLS with the shop's id in
-// app.shop_id, and this layer also injects shopId into every query and refuses one without a context.
+// Isolation twice over: RLS as app_user, and shopId injected into every query (docs/tenancy.md).
 
-// The guard refused a query the code should never make: a bug, not the person's access.
 /** @internal */
 export class TenantError extends Error {
-  name = "TenantError";
+  name = "TenantError"; // A query the code should never make: a bug, not the person's access.
 }
 // The person's access changed since the page was loaded: removed from the shop, or another role.
 export class NotMemberError extends Error {
@@ -144,10 +142,7 @@ const guarded = async () =>
 // The acting member as the database knows them on this request, not as the browser says.
 type ActingMember = { id: string; profileId: string; role: Role };
 
-// The only way to shop data: validates the context, checks it against the membership, then runs fn in
-// one transaction as app_user with app.shop_id / app.profile_id set (all local to the transaction).
-// fn gets the membership read here, so permission checks use the role of this very moment.
-// `snapshot`: reads only, all from one snapshot (REPEATABLE READ, READ ONLY), for reads that must agree.
+// The only way to shop data (docs/tenancy.md); fn checks permissions with the role read right here.
 export async function withShop<T>(
   ctx: ShopContext,
   fn: (db: Prisma.TransactionClient, me: ActingMember) => Promise<T>,
@@ -160,8 +155,7 @@ export async function withShop<T>(
       client.$transaction(
         async (tx) => {
           if (snapshot) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-          // set_config(…, true) is SET LOCAL: every setting ends with the transaction. The role last:
-          // set_config('role') is SET LOCAL ROLE, with its check, in the same round trip.
+          // All SET LOCAL; the role last: set_config('role') is SET LOCAL ROLE, with its check.
           await tx.$executeRaw`SELECT set_config('app.shop_id', ${c.shopId}, true), set_config('app.profile_id', ${c.profileId}, true), set_config('lock_timeout', ${LOCK_TIMEOUT}, true), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true), set_config('role', 'app_user', true)`;
           const m = await tx.membership.findFirst({
             where: { profileId: c.profileId },

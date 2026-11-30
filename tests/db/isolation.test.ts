@@ -7,9 +7,6 @@ import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
 
-// Acting as shop A against the local test database: shop B's rows must stay out of reach,
-// through the data layer and through raw SQL under RLS alone.
-
 const [A, B] = seed.shops.map((s) => s.id);
 const [ownerA, mechanicA, ownerB] = seed.profiles.map((p) => p.id);
 const outsider = seed.profiles[4].id;
@@ -245,9 +242,7 @@ describe("permissions on the server", () => {
   });
 });
 
-// Every shop's table, the same checks, through raw SQL as app_user under shop A's context and
-// through the data layer: shop B's rows stay out of reach. The guardian reads the tables from the
-// database, so a new table with a shop_id fails here until it has its entry.
+// Tables come from the database: a new table with a shop_id fails here until it has its entry.
 const shopB = {
   invitation: randomUUID(),
   email: randomUUID(),
@@ -315,8 +310,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
   },
 };
 
-// A statement's row count, or "refused" for an error with the given SQLSTATE (42501: RLS or no
-// grant), inside a savepoint so the transaction goes on.
+// Row count, or "refused" on 42501 (RLS or no grant); the savepoint lets the transaction go on.
 async function attempt(c: pg.PoolClient, sql: string, params: unknown[]) {
   await c.query("SAVEPOINT attempt");
   try {
@@ -406,9 +400,7 @@ describe("every shop's table", () => {
   });
 });
 
-// A row points only to rows of its own shop. Foreign keys skip row security, so each one from a
-// shop's table to another's pairs shop_id (db:check-rls fails otherwise); each has its case here,
-// pointing across shops, which the database refuses on its own, even from the owner connection.
+// Foreign keys skip row security, so each pairs shop_id: refused here even on the owner connection.
 const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "invitation_emails → invitations": () => ({
     sql: "INSERT INTO invitation_emails (shop_id, invitation_id, token_hash) VALUES ($1, $2, $3)",

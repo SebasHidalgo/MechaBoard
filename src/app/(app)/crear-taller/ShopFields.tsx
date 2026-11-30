@@ -12,17 +12,14 @@ import { cn } from "@/lib/utils";
 export type ShopField = "name" | "province" | "canton" | "phone";
 export type ShopValues = Record<ShopField, string>;
 
-// The fields' key: every answer mounts them again from what it sent back, so React's form reset
-// returns each one (the selects too) to it, even when the same values come back.
+// A key that changes with every answer, so the fields (selects too) remount with what it sent back.
 export function useAnswerKey(state: unknown) {
   const [seen, setSeen] = useState({ state, n: 0 });
   if (seen.state !== state) setSeen({ state, n: seen.n + 1 });
   return seen.n;
 }
 
-// The shop's name, place and phone, for creating a shop and for Ajustes. Uncontrolled, so the
-// browser posts them before the page's scripts arrive; until then the canton list holds every
-// canton under its province, and afterwards it follows the province chosen.
+// Uncontrolled; before the scripts run the canton list holds every canton, grouped by province.
 export function ShopFields({
   defaults,
   error,
@@ -34,8 +31,7 @@ export function ShopFields({
 }) {
   const live = useHydrated();
   const [province, setProvince] = useState(defaults.province);
-  // Bumped only when the person picks a province: the canton list starts over. A province
-  // picked before the scripts ran is adopted without it, so the canton picked with it stays.
+  // Not bumped by adopting a province picked before the scripts ran, so its canton stays.
   const [picks, setPicks] = useState(0);
   const choose = (v: string) => {
     setProvince(v);
@@ -101,8 +97,7 @@ export function ShopFields({
             <option value="" disabled>
               Cantón
             </option>
-            {/* Grouped before and after the scripts run: the chosen canton's option stays the same
-                element, so the browser keeps it selected when the other provinces leave. */}
+            {/* Always grouped: the chosen canton's option stays the same element, so it stays selected. */}
             {groups.map((p) => (
               <optgroup key={p.code} label={p.name}>
                 {CANTONS.filter((c) => c.province === p.code).map((c) => (

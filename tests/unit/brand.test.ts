@@ -15,9 +15,7 @@ describe("brand", () => {
   });
 });
 
-// The old name is gone from every file in the repo, in any letter case. What stays: "llave" as the
-// Spanish word for a thing (a car's key, the key board), and addresses outside the repo that
-// cannot change. This file names it to keep it out, so it is the one file not read.
+// No file keeps the old name in any case, but for the Spanish word and fixed outside addresses.
 const ROOT = join(__dirname, "../..");
 const SELF = "tests/unit/brand.test.ts";
 const ALLOWED: { text: RegExp; in?: string }[] = [
@@ -54,8 +52,7 @@ function tracked() {
     );
 }
 
-// A path deleted but not yet staged is still listed: nothing left to read. Any other failure
-// (a file it may not read) still stops the test.
+// git ls-files still lists a path deleted but not yet staged.
 function readTracked(path: string) {
   try {
     return readFileSync(path, "utf8");

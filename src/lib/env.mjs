@@ -1,6 +1,4 @@
-// Environment variables, one schema per context: the app, the scripts, the tests.
-// docs/environment.md describes each one; `pnpm env:check` keeps this file, .env.example and that page
-// in step with the code.
+// One schema per context (app, scripts, tests); docs/environment.md describes each variable.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv as parseDotenv } from "node:util";
@@ -26,9 +24,42 @@ const localPg = pgUrl.refine(
   isLocalUrl,
   "must point to a local Postgres (localhost or 127.0.0.1, no ?host=)",
 );
+const verifiedPg = pgUrl.refine(
+  (v) => !weakerTls(v),
+  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §5)",
+);
 
-// This machine's address only, with no ?host= that points elsewhere (docs/environment.md, "The hosted project").
-/** @param {string | undefined} value */
+// An address's own TLS words, which node-postgres lets replace a connection's TLS settings.
+export const TLS_PARAMS = [
+  "sslmode",
+  "ssl",
+  "sslrootcert",
+  "sslcert",
+  "sslkey",
+  "sslpassword",
+  "sslaccept",
+  "sslidentity",
+  "sslnegotiation",
+  "uselibpqcompat",
+];
+
+/** What a hosted address asks for instead of verified TLS ("sslmode=disable"), or null. */
+export function weakerTls(/** @type {string | undefined} */ value) {
+  if (isLocalUrl(value)) return null;
+  try {
+    const u = new URL(value ?? "");
+    const asked = TLS_PARAMS.filter((p) => u.searchParams.has(p)).map(
+      (p) => `${p}=${u.searchParams.get(p)}`,
+    );
+    return asked.some((p) => p !== "sslmode=verify-full")
+      ? asked.join("&")
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** This machine, no ?host= elsewhere (docs/environment.md). @param {string | undefined} value */
 export function isLocalUrl(value) {
   try {
     const url = new URL(value ?? "");
@@ -42,8 +73,7 @@ export function isLocalUrl(value) {
   }
 }
 
-// A hosted Postgres URL's project: the pooler's user (postgres.<ref>) or the direct host (db.<ref>.supabase.co).
-/** @param {string | undefined} value */
+/** A hosted Postgres URL's project ref. @param {string | undefined} value */
 export function projectRef(value) {
   try {
     const url = new URL(value ?? "");
@@ -63,11 +93,7 @@ const LOCAL_STACK = ["DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SUPABASE_URL"];
 const HOSTED_HOME =
   "The hosted project's values live in .env.hosted, which only pnpm db:deploy:hosted and pnpm auth:sync read (docs/environment.md).";
 
-// Throws unless every database and Auth address in `source` is this machine's.
-/**
- * @param {Record<string, string | undefined>} source
- * @param {string} who
- */
+/** @param {Record<string, string | undefined>} source @param {string} who */
 export function assertLocalStack(source, who) {
   const far = LOCAL_STACK.filter(
     (k) => blank(source[k]) !== undefined && !isLocalUrl(source[k]),
@@ -81,12 +107,7 @@ export function assertLocalStack(source, who) {
 const VIA_DEPLOY =
   "The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md).";
 
-// The local stack, or the hosted database pnpm db:deploy:hosted puts in its steps' environment, never in .env.local or argv.
-/**
- * @param {{ processEnv: Record<string, string | undefined>,
- *   fileEnv: Record<string, string | undefined>, argv: string[] }} where
- * @param {string} who
- */
+/** @param {{ processEnv: Record<string, string | undefined>, fileEnv: Record<string, string | undefined>, argv: string[] }} where @param {string} who */
 export function assertDatabaseTarget({ processEnv, fileEnv, argv }, who) {
   if (blank(fileEnv.HOSTED_DEPLOY_REF) !== undefined)
     throw new Error(
@@ -125,18 +146,13 @@ const NEXT_ENV_FILES = [
   ".env.production.local",
 ];
 
-// The variables a local env file sets, or none when it is missing.
 /** @param {string} name */
 export function envFile(name) {
   const path = join(process.cwd(), name);
   return existsSync(path) ? parseDotenv(readFileSync(path, "utf8")) : {};
 }
 
-// Vercel's own VERCEL_ENV, never one that vercel env pull wrote into a local env file.
-/**
- * @param {Record<string, string | undefined>} [env]
- * @param {Record<string, string | undefined>[]} [files]
- */
+/** Not a VERCEL_ENV that vercel env pull wrote locally. @param {Record<string, string | undefined>} [env] @param {Record<string, string | undefined>[]} [files] */
 export function onVercel(
   env = process.env,
   files = NEXT_ENV_FILES.map(envFile),
@@ -169,7 +185,7 @@ export const appSchema = z.object({
         "must be a Supabase publishable key (sb_publishable_…)",
       ),
   ),
-  DATABASE_URL: req(pgUrl),
+  DATABASE_URL: req(verifiedPg),
   RESEND_API_KEY: opt(prefixed("re_", "a Resend API key")),
   LEAD_NOTIFY_EMAIL: opt(z.email({ error: "must be an email address" })),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
@@ -226,7 +242,6 @@ export const testSchema = z.object({
   DATABASE_URL: opt(pgUrl),
 });
 
-// The app's variables, with the rules that depend on where it runs.
 /** @param {Record<string, string | undefined>} [source] */
 export function appEnv(source = process.env) {
   const extra = [];
@@ -250,16 +265,7 @@ export function appEnv(source = process.env) {
   );
 }
 
-// Parses `source` and requires `keys`; throws one message that lists every problem.
-/**
- * @template {z.ZodType} S
- * @param {S} schema
- * @param {string} context
- * @param {string[]} [keys]
- * @param {Record<string, string | undefined>} [source]
- * @param {string[]} [extra]
- * @returns {z.infer<S>}
- */
+/** One message for every problem. @template {z.ZodType} S @param {S} schema @param {string} context @param {string[]} [keys] @param {Record<string, string | undefined>} [source] @param {string[]} [extra] @returns {z.infer<S>} */
 export function parseEnv(
   schema,
   context,

@@ -8,10 +8,7 @@ import { checkedClient } from "./client";
 import { INVITATION_PROBLEMS, InvitationError, mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
-// A person before any shop (sign-in, onboarding, an invitation): withSelf, one transaction as
-// app_self with app.profile_id set, whose policies show only the person's own profile, memberships
-// and shops. Joining a shop (creating one, an invitation's offer and acceptance) is one database
-// function each (bootstrap.sql, section 10). No rules here; the modules and the database decide.
+// A person before any shop, as app_self; no rules here (docs/tenancy.md, "Outside a shop context").
 
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 const profileId = z.uuid();

@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
-// The invitation page says what happened from a reason code: its heading and message come from
-// the code, never from matching words. An unexpected failure keeps the offer and gives its code.
+// Text comes from the reason code, never matched words; an unexpected failure keeps the offer.
 test("the invitation page speaks by reason code", async ({ page }) => {
   test.setTimeout(120_000);
   await signUp(page, `razones+${Date.now()}@mechaboard.test`, "Razones Ñandú");

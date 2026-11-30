@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signUp } from "../support/auth";
 
-// A deploy while the team page is open: a confirmation whose action the server no longer knows
-// says so in a toast that stays until acted on, with "Recargar". Never the error screen.
+// A deploy while the page is open: the server no longer knows the action. Never the error screen.
 const STALE =
   "Hay una versión nueva de MechaBoard. Recargue la página para seguir.";
 

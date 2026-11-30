@@ -22,8 +22,7 @@ export async function latestCode(to: string, seen = 0): Promise<string> {
   throw new Error("No code email arrived in Mailpit");
 }
 
-// The sixth digit sends the code; "Entrar" only when it did not (scripts late). Once the code is
-// on its way the button is gone, so a click then would wait for nothing.
+// The sixth digit sends the code; "Entrar" only if not (late scripts): once sent, it is gone.
 async function sendCode(page: Page, next: RegExp) {
   const sent = await page.waitForURL(next, { timeout: 3000 }).then(
     () => true,

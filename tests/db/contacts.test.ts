@@ -14,10 +14,7 @@ import {
 } from "@/server/modules/shops/members";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 
-// #19: a colleague's phone and email reach only the owners and admins of a shop they share; a person
-// always reaches their own. app_user reads no contact column, and its one way to contacts is
-// app.member_contacts(), for the acting member's role as the database knows it. The server sends
-// nobody a colleague's contacts.
+// #19: who reads a colleague's phone and email: docs/tenancy.md, "Contact data".
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];
@@ -177,8 +174,7 @@ describe.each(["owner", "admin"] as const)(
   },
 );
 
-// A pending invitation's address is the invitee's: only the roles that invite (owners and admins)
-// read it, at the server and in the database; reception and mechanics see no invitation at all.
+// Only owners and admins read it, at the server and in the database; the others see no invitation.
 describe.each(ROLES)("as %s, a pending invitation's address", (role) => {
   const invitee = `invitada-${randomUUID()}@example.com`;
   let invitationId: string;

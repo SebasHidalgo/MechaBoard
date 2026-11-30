@@ -10,6 +10,7 @@ import {
 } from "@/server/auth/code-step";
 import { safeNext } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
+import { newFormToken } from "@/server/actions/once";
 import { CodeStep } from "./CodeStep";
 
 export const metadata: Metadata = {
@@ -18,8 +19,7 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// The code step, its own page: a reload keeps it. The address comes from the code step's cookie;
-// without it the email step opens.
+// Its own page, so a reload keeps it; the address comes from the code step's cookie.
 export default async function Page({
   searchParams,
 }: PageProps<"/entrar/codigo">) {
@@ -35,6 +35,8 @@ export default async function Page({
     );
   return (
     <CodeStep
+      formToken={newFormToken()}
+      resent={params.reenviado === "1"}
       email={held.email}
       next={next}
       resendIn={resendWait(held.sentAt)}

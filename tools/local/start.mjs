@@ -1,7 +1,4 @@
-// Local development without hosted keys: starts the local Supabase stack and migrates it like a deploy
-// (tools/auth/local-stack.mjs), loads the sample seed, and writes .env.local if there is none, or adds
-// to an existing one the stack's addresses it lacks (env-local.mjs).
-// pnpm local:start
+// pnpm local:start: the local stack, migrated and seeded, with its addresses in .env.local.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { stackEnv } from "../auth/stack-env.mjs";

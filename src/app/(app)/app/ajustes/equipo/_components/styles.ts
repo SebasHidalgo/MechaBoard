@@ -2,8 +2,7 @@ import { fieldClass } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/shared/permissions";
 
-// What the team page's pieces share. Each action re-checks the permission on the server; what
-// is shown only mirrors the map.
+// What the team page's pieces share; what they show only mirrors the map, and the server checks.
 
 export type Option = { value: Role; label: string };
 

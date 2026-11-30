@@ -2,8 +2,7 @@ import { UnrecognizedActionError } from "next/dist/client/components/unrecognize
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STALE_VERSION, staleSafe } from "@/lib/stale-action";
 
-// A new version was deployed while the page was open: the action the page knows is gone. The
-// answer becomes an ordinary refusal the form shows itself, and the server hears about it once.
+// A deploy while the page was open: the action the page knows is gone (docs/tenancy.md).
 const beacon = vi.fn(() => true);
 beforeEach(() => {
   beacon.mockClear();

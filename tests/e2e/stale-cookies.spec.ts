@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Cookies are per host, not per port: a session another Supabase project left on this host (the dev
-// server once used the hosted project) goes on the first page through the proxy, so a server
-// action's headers never pass Node's 16 KB limit (431). Host-only, as Supabase writes them.
+// Leftover cookies can pass Node's 16 KB header limit (README, 431); host-only, like Supabase's.
 test("another Supabase project's session cookies go on the first sign-in page", async ({
   page,
   context,

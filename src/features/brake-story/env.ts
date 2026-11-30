@@ -11,10 +11,7 @@ export function testMode() {
   return testBuild && typeof window !== "undefined" && !!window.__brakeTest;
 }
 
-// Software WebGL or a major performance caveat gets the stills. The verdict is kept per device
-// (mechaboard.gl in localStorage); a first visit probes after the first paint, never in front of it.
-// Without storage it probes on every visit. The probe runs when live 3D first becomes possible (a narrow
-// window widening, or reduced motion turned off), before the story can load it; phones are never probed.
+// Software WebGL or a major performance caveat: the stills; the verdict stays in localStorage.
 const GL_KEY = "mechaboard.gl";
 // Live 3D only for a mouse on a wide screen; phones and tablets get the touch story. Mirrors @custom-variant live3d.
 export const LIVE_3D =

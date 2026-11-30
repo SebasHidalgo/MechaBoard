@@ -11,8 +11,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { pnpmCommand, windowsEntry } from "../../tools/pnpm.mjs";
 
-// Node warns (DEP0190) when an argument list goes through a shell. No tool or test does that: pnpm
-// runs through its own entry point, which every `pnpm <script>` names in npm_execpath.
+// Node warns (DEP0190) on arguments through a shell; pnpm runs via its entry point (npm_execpath).
 const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter((f) => /\.(m?js|m?ts)$/.test(f) && !f.startsWith("src/generated/"));
@@ -66,8 +65,7 @@ describe("child processes", () => {
   });
 });
 
-// Run straight with node (node tools/auth/local-stack.mjs), pnpm is found without Corepack too:
-// its own script next to the pnpm.cmd that `where` finds (npm's global install), or pnpm.exe.
+// For a tool run with plain node (node tools/auth/local-stack.mjs), outside pnpm.
 describe("finding pnpm on Windows", () => {
   const dir = mkdtempSync(join(tmpdir(), "mechaboard-pnpm-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));

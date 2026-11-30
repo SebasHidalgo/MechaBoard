@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// A page that breaks while rendering shows the error screen in Spanish, with the error's code
-// (the one in the server's log line) and two ways out. /dev/error exists only with dev routes.
+// The code is the one in the server's log line; /dev/error exists only with the dev routes.
 test("a page that breaks shows the error screen with its code and two ways out", async ({
   page,
 }) => {
@@ -24,9 +23,7 @@ test("a page that breaks shows the error screen with its code and two ways out",
   await loaded;
 });
 
-// When the root layout itself fails, global-error stands alone: its own <html> and <body>, no
-// provider or font of the layout's, the same words and code. /dev/error-global (dev routes only)
-// sends its error past error.tsx to reach it.
+// /dev/error-global (dev routes only) sends its error past error.tsx to global-error.
 test("when everything fails, the global error screen stands alone with its code", async ({
   page,
 }) => {
@@ -38,8 +35,7 @@ test("when everything fails, the global error screen stands alone with its code"
   // Its own document: Costa Rican Spanish, without the root layout's font classes.
   await expect(page.locator("html")).toHaveAttribute("lang", "es-CR");
   expect(await page.locator("html").getAttribute("class")).toBeNull();
-  // "Intentar de nuevo" asks the server again. Under `next dev` its error overlay covers the
-  // page; the clicks go to the buttons themselves.
+  // Under `next dev` the error overlay covers the page, so the clicks go to the buttons directly.
   const asked = page.waitForRequest(
     (r) =>
       new URL(r.url()).pathname === "/dev/error-global" && r.method() === "GET",

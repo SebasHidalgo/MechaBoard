@@ -2,9 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { dbFacts } from "@/server/db/errors";
 
-// One JSON line per step, for the server terminal (pnpm start) and Vercel's logs. Each level goes
-// out through its own console method, which is how Vercel files it: info, warning or error.
-// Never personal data: no emails, phones, names, tokens, codes or raw IPs; ids only.
+// One JSON line per step; never personal data (emails, phones, names, tokens, codes, raw IPs).
 type Detail = Record<string, string | number | boolean | undefined>;
 type Level = "info" | "warn" | "error";
 
@@ -21,8 +19,7 @@ export function logFailure(event: string, detail: Detail = {}) {
   emit("error", event, detail);
 }
 
-// Error text can carry what a person typed or what the database held: it is scrubbed before it
-// is written. Ids (UUIDs) stay; they are how a line is traced.
+// Error text may carry what a person typed or the database held, so it is scrubbed; UUIDs stay.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONAL: [RegExp, string | ((m: string) => string)][] = [
   [/[^\s@<>()[\]"'`,;:=]+@[^\s@<>()[\]"'`,;:=]+\.[a-z]{2,}/gi, "<email>"],
@@ -56,8 +53,7 @@ const frames = (stack: string | undefined) =>
     .slice(0, 12)
     .join("\n");
 
-// An error as the logs keep it: what it is, where it came from, and why, without personal data.
-// A database error keeps only its codes, constraint and table, and its stack's frames.
+// An error as the logs keep it, without personal data; a database error only by its facts.
 function describeFailure(e: unknown, depth = 0): unknown {
   if (depth > 3) return "…";
   if (!(e instanceof Error)) return scrub(asText(e));

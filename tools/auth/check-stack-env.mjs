@@ -1,5 +1,4 @@
-// Runs before the auth e2e dev server, with its env: every value must come from the local stack,
-// so nothing falls through to the hosted values in .env.local.
+// Runs before the auth e2e server: each value must come from the running local stack.
 const keys = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",

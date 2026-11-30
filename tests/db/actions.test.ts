@@ -3,8 +3,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/shared/permissions";
 
-// The server actions called directly, as a forged request would, with a fake session and the
-// local test database. The email is the e2e fake (an address starting "no-llega" fails).
+// The email is the e2e fake: an address starting "no-llega" fails.
 
 type FakeSession = {
   ctx: { profileId: string; shopId: string; role: Role };
@@ -30,7 +29,12 @@ vi.mock("@/server/auth/session", async (original) => {
 });
 vi.mock("next/headers", () => ({
   headers: async () =>
-    new Headers({ host: "mechaboard.test", "x-forwarded-proto": "https" }),
+    // The page's scripts post with Next-Action; a form posted without them is redirected.
+    new Headers({
+      host: "mechaboard.test",
+      "x-forwarded-proto": "https",
+      "next-action": "test",
+    }),
   cookies: async () => ({
     get: () => undefined,
     set: (name: string, value: string) => fake.set.push([name, value]),

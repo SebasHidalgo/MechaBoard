@@ -12,8 +12,9 @@ export const metadata: Metadata = {
 export const instant = false;
 
 // The person's own data: name, phone and how their role reads, in their own words.
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
   await connection();
+  const { guardado } = await searchParams;
   const { ctx } = await requireShopSession();
   const me = await profileOf(ctx.profileId);
   return (
@@ -27,6 +28,7 @@ export default async function Page() {
         </h1>
       </header>
       <ProfileForm
+        saved={guardado === "1"}
         initial={{
           name: me?.name ?? "",
           phone: me?.phone ?? "",

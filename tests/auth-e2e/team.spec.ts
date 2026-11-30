@@ -12,8 +12,6 @@ import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { signIn, signUp } from "../support/auth";
 
-// Ajustes and its team page: an owner invites by link and by email, a second person accepts, roles
-// change, the shop's details change, people leave.
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -105,8 +103,6 @@ test.describe.serial("the team page", () => {
       )
     ).rows[0].id;
 
-    // The shell's "Ajustes" holds, for an owner: the details to edit, the team, and both
-    // delicate actions.
     await owner.getByRole("link", { name: "Ajustes" }).first().click();
     await expect(owner).toHaveURL(/\/app\/ajustes$/);
     expect(await sections(owner)).toEqual([
@@ -336,8 +332,7 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
     await shot(owner, "toast-exito");
-    // A refused action gives the design system's error toast. The mode is chosen first: a
-    // re-render would put the controlled hidden field back.
+    // The mode is chosen first: a re-render would put the controlled hidden field back.
     await owner.getByRole("radio", { name: "Por enlace" }).click();
     await owner.evaluate(() => {
       const field = document.querySelector<HTMLInputElement>(
@@ -387,8 +382,7 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await expect(there).toHaveCount(0);
     await second.close();
-    // Changing their role on the first page, unreloaded, is refused: the sheet stays open and
-    // says why, and Cancel still closes it.
+    // On the first page, unreloaded, the change is refused: the sheet stays open and says why.
     await select.selectOption("mechanic");
     const sheet = owner.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
@@ -405,8 +399,7 @@ test.describe.serial("the team page", () => {
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
-    // On their next request, the removed person is out of the shop: the page says so, with the
-    // way on (a notice, not a redirect from inside the streamed page).
+    // The removed person's next request gets a notice, not a redirect from inside the streamed page.
     await otherPage.goto("/app");
     await expect(
       otherPage.getByRole("heading", { name: "Ya no tiene un taller" }),
@@ -558,8 +551,7 @@ test.describe.serial("the team page", () => {
       "No pudimos guardar el cambio. Intente de nuevo.",
     );
     await owner.unroute("**/app/ajustes/equipo");
-    // The action's answer is held: the sheet says "Un momento…", and neither Cancel, Esc nor
-    // the backdrop closes it until the answer comes.
+    // While the answer is held, neither Cancel, Esc nor the backdrop closes the sheet.
     let answer = () => {};
     const held = new Promise<void>((r) => (answer = r));
     await owner.route("**/app/ajustes/equipo", async (route) => {

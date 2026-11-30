@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { brand } from "@/lib/brand";
 
-// What a built action writes to the logs: an expected refusal at info, anything else at error
-// with an id the person can quote. Never personal data.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/server/auth/session", () => ({
   currentUser: async () => null,

@@ -5,9 +5,7 @@ import { brand } from "@/lib/brand";
 import { color } from "@/lib/tokens";
 import { envelope, fakeBoundary } from "./boundary";
 
-// The invitation email: Spanish, "usted", the look of the sign-in code email. Sent with the app's
-// Resend key from APP_EMAIL_FROM, the one sender of every email the app sends. Under PILOT_FAKE
-// (e2e) nothing leaves the machine: the send is written to PILOT_FAKE_LOG instead.
+// The invitation email, in the look of the sign-in code email.
 
 type InvitationMail = {
   to: string;

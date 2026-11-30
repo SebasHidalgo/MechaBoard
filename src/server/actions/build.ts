@@ -1,9 +1,10 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
-import { sqlState } from "@/server/db";
+import { formStore, sqlState } from "@/server/db";
 import { logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
@@ -11,31 +12,18 @@ import {
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
+import { FORM_TOKEN, once, type OnceStore } from "./once";
+import { Refusal } from "./refusal";
 
-// The three ways to build a server action; tests/unit/actions.test.ts checks that every export of a
-// "use server" file comes from one of them. Each validates its form with a Zod schema, answers an
-// ActionResult and never throws, except Next's own redirect and notFound. A failure carries the
-// text fields as sent (`values`), for an uncontrolled form to show again (docs/tenancy.md).
+// The only three ways to build a server action (docs/tenancy.md, "Code boundaries").
 
 type Kind = "public" | "session" | "shop";
 // Every built action carries its kind under this global symbol; the guardian reads it.
 const BUILT = Symbol.for("mechaboard.action");
+// And the name of its one-time token, when it creates or sends something.
+const ONCE = Symbol.for("mechaboard.once");
 
-// A refusal in the action's own words. `changed`: something was saved anyway, so the pages
-// still revalidate (an invitation whose email did not go out). `reason`: its code in the logs.
-export class Refusal extends Error {
-  name = "Refusal";
-  constructor(
-    message: string,
-    public options: {
-      fieldErrors?: FieldErrors;
-      changed?: boolean;
-      reason?: string;
-    } = {},
-  ) {
-    super(message);
-  }
-}
+export { Refusal };
 
 // A refusal's code in the logs: its class, and the case it names; the database's code if any.
 const reasonOf = (e: Error) => {
@@ -46,15 +34,19 @@ const reasonOf = (e: Error) => {
 /** @internal */
 export const STALE_PAGE = "Esta página es de otro taller. Vuelva a cargarla.";
 
-type Spec<S extends z.ZodType> = {
+type Spec<S extends z.ZodType, T = unknown> = {
   schema: S;
   // The words for each field that does not pass; a hidden one gets the generic refusal.
   fields?: Partial<Record<string, string>>;
   revalidate?: [path: string, type?: "layout" | "page"][];
+  // Its one-time token's name (docs/forms.md), or a name only some inputs take.
+  once?: string | { name: string; when: (input: z.output<S>) => boolean };
+  onceStore?: () => Promise<OnceStore>;
+  // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
+  after?: (data: NoInfer<T>, input: z.output<S>) => string;
 };
 
-// Called directly (form), as a form's action whose answer React ignores, or through
-// useActionState (previous answer, form), which infers from the last signature.
+// A direct call, a form's action, or useActionState's (previous, form): it infers from the last.
 type Action<T> = {
   (form: FormData): Promise<ActionResult<T>>;
   (form: FormData): Promise<void>;
@@ -64,18 +56,26 @@ type Action<T> = {
 const formOf = (args: unknown[]) =>
   (args[1] ?? args[0]) as FormData | undefined;
 
-// The text fields a person sent, without React's own ($ACTION_…).
+// The text fields a person sent, without React's own ($ACTION_…) or the form's token.
 const sentValues = (form: FormData) =>
   Object.fromEntries(
     [...form].filter(
       (e): e is [string, string] =>
-        typeof e[1] === "string" && !e[0].startsWith("$ACTION_"),
+        typeof e[1] === "string" &&
+        !e[0].startsWith("$ACTION_") &&
+        e[0] !== FORM_TOKEN,
     ),
   );
+const onceName = <S extends z.ZodType>(
+  spec: Spec<S, never>["once"],
+  input: z.output<S>,
+) => (typeof spec === "string" ? spec : spec?.when(input) ? spec.name : null);
+// The page's scripts post an action with this header; a form posted before them has none.
+const withScripts = async () => (await headers()).has("next-action");
 
 function run<S extends z.ZodType, T>(
   kind: Kind,
-  spec: Spec<S>,
+  spec: Spec<S, T>,
   body: (form: FormData) => Promise<(input: z.output<S>) => Promise<T>>,
 ): Action<T> {
   const revalidate = () => {
@@ -116,8 +116,21 @@ function run<S extends z.ZodType, T>(
           values,
         };
       }
-      const data = await fn(parsed.data);
+      const name = onceName(spec.once, parsed.data);
+      const data = name
+        ? await once(
+            {
+              form: name,
+              token: form.get(FORM_TOKEN),
+              fields: values,
+              store: await (spec.onceStore?.() ?? formStore),
+            },
+            () => fn(parsed.data),
+          )
+        : await fn(parsed.data);
       revalidate();
+      if (spec.after && !(await withScripts()))
+        redirect(spec.after(data, parsed.data));
       return { ok: true, data };
     } catch (e) {
       unstable_rethrow(e);
@@ -147,12 +160,15 @@ function run<S extends z.ZodType, T>(
       return { ok: false, error: unexpectedMessage(errorId), values };
     }
   };
+  Object.defineProperty(action, ONCE, {
+    value: typeof spec.once === "string" ? spec.once : spec.once?.name,
+  });
   return Object.defineProperty(action, BUILT, { value: kind }) as Action<T>;
 }
 
 // No session: sign-in, the pilot form.
 export function publicAction<S extends z.ZodType, T>(
-  spec: Spec<S>,
+  spec: Spec<S, T>,
   fn: (input: z.output<S>) => Promise<T>,
 ): Action<T> {
   return run("public", spec, async () => fn);
@@ -160,10 +176,9 @@ export function publicAction<S extends z.ZodType, T>(
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 
-// Signed in, no shop. Signed out, it goes to sign-in (`signIn`, from the form, says where to come
-// back to). `before` runs ahead of validation: a step the person is missing comes first.
+// Signed in, no shop. `before` runs ahead of validation: a step the person is missing comes first.
 export function sessionAction<S extends z.ZodType, T>(
-  spec: Spec<S> & {
+  spec: Spec<S, T> & {
     signIn?: (form: FormData) => string;
     before?: (user: SessionUser) => Promise<void>;
   },
@@ -179,10 +194,9 @@ export function sessionAction<S extends z.ZodType, T>(
 
 type ShopSession = Awaited<ReturnType<typeof requireShopSession>>;
 
-// Inside the active shop. The form carries the shop its page shows; a page left open while another
-// tab switched shops is refused before anything happens.
+// Inside the active shop; a page left open while another tab switched shops is refused first.
 export function shopAction<S extends z.ZodType, T>(
-  spec: Spec<S>,
+  spec: Spec<S, T>,
   fn: (input: z.output<S>, session: ShopSession) => Promise<T>,
 ): Action<T> {
   return run("shop", spec, async (form) => {

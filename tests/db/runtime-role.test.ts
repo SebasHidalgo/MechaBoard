@@ -4,10 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
 
-// The running app logs in as mechaboard_runtime: it holds nothing itself, and may only switch to the
-// role of one of its contexts (app_user in a shop, app_self for a person, app_pilot for the pilot
-// form). A runtime connection that tries to reach another shop, another person or a pilot request
-// gets nothing: no rows, or a refusal.
+// The app's login role, which may only switch to its contexts' roles (docs/tenancy.md).
 
 const [A, B] = seed.shops.map((s) => s.id);
 const [ownerA, mechanicA] = seed.profiles.map((p) => p.id);
@@ -65,7 +62,7 @@ describe("the runtime role", () => {
     );
   });
 
-  it.each(["app_user", "app_self", "app_pilot"])(
+  it.each(["app_user", "app_self", "app_pilot", "app_form"])(
     "may switch to %s, a context's role",
     async (role) => {
       expect(

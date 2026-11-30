@@ -29,6 +29,18 @@ describe("app environment", () => {
     expect(appEnv(base).DATABASE_URL).toBe(base.DATABASE_URL);
   });
 
+  it("refuses a hosted DATABASE_URL that asks for less than verified TLS", () => {
+    const hosted =
+      "postgresql://u:p@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
+    expect(() =>
+      appEnv({ ...base, DATABASE_URL: `${hosted}?sslmode=disable` }),
+    ).toThrow(/DATABASE_URL: .*verifies/);
+    expect(
+      appEnv({ ...base, DATABASE_URL: `${hosted}?sslmode=verify-full` })
+        .DATABASE_URL,
+    ).toBe(`${hosted}?sslmode=verify-full`);
+  });
+
   it("needs the pilot form's email and salt on Vercel", () => {
     expect(() => appEnv({ ...base, VERCEL_ENV: "preview" })).toThrow(
       /RESEND_API_KEY: missing\n {2}LEAD_NOTIFY_EMAIL: missing\n {2}IP_HASH_SALT: missing/,

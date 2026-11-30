@@ -1,10 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signUp } from "../support/auth";
 
-// When a session's cookie shrinks (a refresh that needs fewer chunks), @supabase/ssr deletes the
-// chunks it no longer needs with Max-Age=0. Next drops a Max-Age of 0 when it copies the proxy's
-// cookies into the page's answer, so the proxy deletes with an expiry in the past instead: no empty
-// chunk stays behind, and the person stays signed in.
+// Next drops Max-Age=0 copying the proxy's cookies, so the proxy deletes chunks with a past expiry.
 test("a refreshed session leaves no empty chunk behind", async ({ page }) => {
   test.setTimeout(90_000);
   await signUp(

@@ -2,10 +2,17 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
-import { savePilotRequest } from "@/server/db";
+import { memoryStore, type OnceStore } from "@/server/actions/once";
+import { formStore, savePilotRequest } from "@/server/db";
 import { envelope, fakeBoundary } from "@/server/email/boundary";
 import { logFailure, logStep } from "@/server/log";
 import type { PilotDeps, PilotRecord } from "./submit";
+
+// Vercel sets x-forwarded-for itself; the raw IP is hashed and never kept.
+export const clientIp = (h: Headers) =>
+  h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+  h.get("x-real-ip") ||
+  "unknown";
 
 export function hashIp(ip: string) {
   // e2e uses a known salt so tests can find their own requests in the fake log.
@@ -45,8 +52,6 @@ const fake = (ipHash: string): PilotDeps => ({
   },
 });
 
-// Under one lock per IP hash: concurrent requests from the same IP never interleave the count and
-// the insert (savePilotRequest, as app_pilot).
 /** @internal */
 export const saveWithinQuota = (r: PilotRecord, since: Date, max: number) =>
   savePilotRequest(
@@ -91,3 +96,20 @@ function real(): PilotDeps {
 
 export const pilotDeps = (ipHash: string): PilotDeps =>
   fakeBoundary() ? fake(ipHash) : real();
+
+// The form's one-time tokens: the database's, or under the fakes a memory that logs each replay.
+const fakeForms = memoryStore(
+  ((globalThis as { pilotForms?: Map<string, Buffer | null> }).pilotForms ??=
+    new Map()),
+);
+export const pilotFormStore = (ip: string): OnceStore =>
+  fakeBoundary()
+    ? {
+        ...fakeForms,
+        claim: async (key) => {
+          const claim = await fakeForms.claim(key);
+          if (claim.state === "answered") record("form.replayed", hashIp(ip));
+          return claim;
+        },
+      }
+    : formStore;

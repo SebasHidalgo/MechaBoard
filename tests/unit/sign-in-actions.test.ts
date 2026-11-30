@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { heldCode } from "@/server/auth/code-step";
 
-// The code step's cookie keeps the time from before Auth was asked: Auth starts the code's
-// clock on its side, so a later time could call a correct, expired code wrong.
+// Auth's code clock starts on its side; a later time would call a correct, expired code wrong.
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "127.0.0.1:3000" }),

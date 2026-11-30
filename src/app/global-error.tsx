@@ -3,10 +3,7 @@
 import { ERROR_COPY } from "@/lib/error-copy";
 import { color } from "@/lib/tokens";
 
-// When the root layout itself fails: its own document, with no provider, font or stylesheet of the
-// layout's (any of them may be what failed), so plain styles from the token mirror and the
-// system's fonts. The same words as error.tsx, and the error's code (Next's digest, the one in
-// the server's log line).
+// Nothing from the root layout (any of it may be what failed): token-mirror styles, system fonts.
 export default function GlobalError({
   error,
   retry,

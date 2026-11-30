@@ -26,14 +26,18 @@ const useScripts = () =>
     () => false,
   );
 
-// The code step. Its one form posts codeStep itself (the button says what to do), so it works
-// before the page's scripts arrive: the code field is a plain input until they do.
+// One form; each button's intent says what to do, so it posts before the scripts arrive.
 export function CodeStep({
+  formToken,
+  resent,
   email,
   next,
   resendIn,
   resendAfter,
 }: {
+  formToken: string;
+  // Another code went out before the page's scripts arrived.
+  resent: boolean;
   email: string;
   next: string;
   // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
@@ -48,10 +52,11 @@ export function CodeStep({
     ? state.data.notice
     : failed && !failed.fieldErrors
       ? failed.error
-      : undefined;
+      : !state && resent
+        ? "Le mandamos otro código."
+        : undefined;
   const verify = useRef<HTMLButtonElement>(null);
-  // What the board stamps. React empties the form after each answer, so the board starts over
-  // too; `sends` restarts the resend countdown.
+  // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
   if (code.for !== state)
     setCode({
@@ -79,6 +84,7 @@ export function CodeStep({
       }
     >
       <form action={action} className="grid gap-4" noValidate>
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <CodeField
           digits={code.digits}
@@ -127,8 +133,7 @@ export function CodeStep({
   );
 }
 
-// "Otro código" waits a minute after each send: Auth refuses earlier requests anyway. The first
-// wait comes from the server, so the button is right before the scripts run.
+// A minute after each send (Auth refuses sooner); the first wait comes from the server.
 function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
   const [left, setLeft] = useState(wait);
   useEffect(() => {
@@ -163,9 +168,7 @@ function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
 
 const clean = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 
-// One real input, uncontrolled, so what is typed before the scripts stays. Until they run it is a
-// plain field; then it sits invisible over six plate-style boxes, and autofill, paste and screen
-// readers still see a normal field.
+// One real uncontrolled input; once the scripts run it sits invisible over six plate-style boxes.
 function CodeField({
   digits,
   error,
@@ -179,8 +182,7 @@ function CodeField({
 }) {
   const scripts = useScripts();
   const [focused, setFocused] = useState(false);
-  // Digits typed while the scripts were on their way reach the boxes once they run; sending them
-  // stays the person's tap.
+  // Digits typed before the scripts ran reach the boxes; sending them stays the person's tap.
   const adopt = useCallback(
     (input: HTMLInputElement | null) => {
       if (input?.value) onAdopt(clean(input.value));

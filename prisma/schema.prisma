@@ -40,6 +40,7 @@ enum Role {
 model Shop {
   id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
+  // An official canton's code (cantons).
   canton      String
   phone       String
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -48,8 +49,30 @@ model Shop {
   invitations Invitation[]
   events      MembershipEvent[]
   emails      InvitationEmail[]
+  place       Canton            @relation(fields: [canton], references: [code])
 
+  @@index([canton])
   @@map("shops")
+}
+
+// Costa Rica's provinces and official cantons: the same list as src/lib/costa-rica.ts.
+model Province {
+  code    String   @id
+  name    String
+  cantons Canton[]
+
+  @@map("provinces")
+}
+
+model Canton {
+  code     String   @id
+  province String
+  name     String
+  region   Province @relation(fields: [province], references: [code])
+  shops    Shop[]
+
+  @@index([province])
+  @@map("cantons")
 }
 
 // How a person's role reads (Dueño or Dueña): their own choice, never inferred from the name.
@@ -170,4 +193,15 @@ model MembershipEvent {
 
   @@index([shopId, seq])
   @@map("membership_events")
+}
+
+// A one-time form token's submission (docs/forms.md): its key and sealed answer, never the token.
+model FormSubmission {
+  key       String   @id
+  answer    Bytes?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @default(dbgenerated("(now() + '00:10:00'::interval)")) @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("form_submissions")
 }

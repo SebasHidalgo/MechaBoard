@@ -13,9 +13,7 @@ export async function goToProgress(page, p) {
     },
     [LIVE, p],
   );
-  // The progress the story must show is the one of the scroll position the browser really applied
-  // (pixel-rounded), not the requested p: a fixed tolerance would accept the previous frame when two
-  // requested values are close. --story-p has 4 decimals, so it matches within half a step.
+  // Match the applied scroll's progress, not p: a looser check would pass the previous frame.
   await page.waitForFunction(
     ([sel]) => {
       const el = document.querySelector(sel);

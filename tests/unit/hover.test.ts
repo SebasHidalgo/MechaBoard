@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // iOS applies :hover on a tap; a hover that changes or moves things can swallow the tap's click.
-// Every :hover in our CSS must sit inside @media (hover: hover) and (pointer: fine).
 
 const cssFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

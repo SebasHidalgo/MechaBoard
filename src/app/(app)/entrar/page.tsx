@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { safeNext } from "@/server/auth/rules";
+import { newFormToken } from "@/server/actions/once";
 import { SignIn } from "./SignIn";
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default async function Page({ searchParams }: PageProps<"/entrar">) {
   if (user) redirect(await destinationAfterSignIn(user, next));
   return (
     <SignIn
+      formToken={newFormToken()}
       next={next}
       googleFailed={params.error === "google"}
       codeExpired={params.codigo === "vencido"}

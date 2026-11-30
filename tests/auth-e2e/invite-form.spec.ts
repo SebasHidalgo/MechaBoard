@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
-// The invite form keeps the role chosen: React empties a form after its action, and a select that
-// fell back to its first option would send the next invitation as Dueño.
+// React resets a form after its action; a select back on its first option would invite as Dueño.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 

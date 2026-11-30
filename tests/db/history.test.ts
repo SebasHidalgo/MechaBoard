@@ -10,8 +10,7 @@ import {
   listMembershipEvents,
 } from "@/server/modules/shops/members";
 
-// The history in numbered pages, newest first: the shop's own records, counted and paged through RLS;
-// the global sequence behind their order never leaves the server (#22).
+// Counted and paged through RLS; the global sequence behind the order stays on the server (#22).
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const shops: string[] = [];

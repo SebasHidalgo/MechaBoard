@@ -4,8 +4,7 @@ import { checkedClient } from "./client";
 import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
-// The pilot form's request, as app_pilot (bootstrap.sql, section 9): it may save a request and ask how
-// many one IP hash sent (app.pilot_requests_since), and reads none.
+// The pilot form's request, as app_pilot (bootstrap.sql, section 9): saves and counts, reads none.
 type PilotRow = {
   name: string;
   shop: string;
@@ -16,9 +15,7 @@ type PilotRow = {
   ipHash: string;
 };
 
-// Under one transaction-scoped advisory lock per IP hash (it works through Supavisor's transaction
-// mode): concurrent requests from one IP never interleave the count and the insert. False when the
-// quota is full. The same timeouts as withShop's: a lock held past them fails with BusyError.
+// A per-IP-hash advisory lock: one IP's requests never interleave count and insert. False when full.
 export async function savePilotRequest(
   row: PilotRow,
   since: Date,

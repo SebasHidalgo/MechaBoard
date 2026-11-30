@@ -1,7 +1,6 @@
 import { KeyBoard, type Scene } from "./board/KeyBoard";
 
-// Sign-in and first-run screens: the shop's key board on top (phones) or on the left half, and
-// the form on a key tag. The board changes with each step (board/KeyBoard.tsx).
+// Sign-in and first-run screens: the key board (board/KeyBoard.tsx) and the form on a tag.
 export function AuthFrame({
   scene,
   eyebrow,

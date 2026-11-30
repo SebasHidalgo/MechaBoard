@@ -10,6 +10,7 @@ import { leaving } from "./styles";
 
 // One pending invitation with its "Revocar", confirmed first.
 export function InvitationRow({
+  formToken,
   shopId,
   invitationId,
   roleLabel,
@@ -18,6 +19,7 @@ export function InvitationRow({
   emailFailed = false,
   canRevoke,
 }: {
+  formToken: string;
   shopId: string;
   invitationId: string;
   roleLabel: string;
@@ -88,7 +90,9 @@ export function InvitationRow({
           }
           description="Le llega un correo nuevo con un enlace nuevo; el anterior deja de servir."
           confirmLabel={emailFailed ? "Sí, reintentar" : "Sí, reenviar"}
-          onConfirm={() => resendAction(fields({ shopId, invitationId }))}
+          onConfirm={() =>
+            resendAction(fields({ shopId, invitationId, formToken }))
+          }
           success={`Invitación reenviada a ${email}.`}
         />
       )}

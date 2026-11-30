@@ -2,9 +2,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import seed from "../../prisma/seed.json";
 
-// On Vercel (production and previews) the app checks once, before its first query, that its
-// connection logs in as mechaboard_runtime and cannot bypass RLS. On any other it refuses every
-// database access, and logs why, once.
+// On Vercel the app checks its connection's role once; a wrong one gets no database access at all.
 const [A] = seed.shops.map((s) => s.id);
 const [ownerA] = seed.profiles.map((p) => p.id);
 const ctx = { profileId: ownerA, shopId: A, role: "owner" } as const;
@@ -127,8 +125,6 @@ it("on Vercel, works on the runtime role's connection", async () => {
   expect(lines).toEqual([]);
 });
 
-// Off Vercel (locally, in tests) nothing is checked; the owner's connection is refused all the same,
-// by the database: it may no longer switch to a member's role.
 it("off Vercel, checks nothing, and the database refuses the owner a member's role by itself", async () => {
   const lines = unsafeLines();
   const { db } = await app(ownerUrl);

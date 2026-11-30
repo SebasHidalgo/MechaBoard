@@ -14,9 +14,7 @@ import {
 } from "../../crear-taller/ShopFields";
 import { updateShopAction } from "./actions";
 
-// The shop's name, place and phone, edited in place by owners and admins. The same fields, rules
-// and messages as creating the shop; saving says so in a toast, a refusal next to its field or
-// in an error toast. The form posts the action itself (docs/tenancy.md).
+// Edited in place by owners and admins; the form posts the action itself (docs/tenancy.md).
 export function ShopDetails({
   shopId,
   initial,

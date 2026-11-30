@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
+import { newFormToken } from "@/server/actions/once";
 import { ROLES, can } from "@/shared/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
 import { BackToSettings } from "../BackToSettings";
@@ -22,8 +23,7 @@ const day = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeZone: "America/Costa_Rica",
 });
-// The people of the shop, for owners and admins. Opening the URL with another role gets a refusal,
-// not the page; every action re-checks the permission on the server besides.
+// For owners and admins; every action re-checks the permission on the server too.
 export default async function Page() {
   await connection();
   const { ctx, active } = await requireShopSession();
@@ -116,6 +116,7 @@ export default async function Page() {
             copia, y quien lo abra entra con el rol que elija.
           </p>
           <InvitePanel
+            formToken={newFormToken()}
             options={inviteOptions}
             shopName={active.shopName}
             shopId={ctx.shopId}
@@ -137,6 +138,7 @@ export default async function Page() {
             {team.invitations.map((i) => (
               <InvitationRow
                 key={i.id}
+                formToken={newFormToken()}
                 shopId={ctx.shopId}
                 invitationId={i.id}
                 roleLabel={roleLabel(i.role)}

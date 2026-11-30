@@ -13,12 +13,7 @@ import {
   type Role,
 } from "@/shared/permissions";
 
-// The members of a shop: one function per action. Each runs inside withShop, which reads the
-// acting member's role from the database on this request, checks the permission map with that
-// role, and does the change in the same transaction. The database's triggers hold the invariants
-// (a shop keeps an owner, admins never touch owners or admins, nobody raises their own role, the
-// owned-shop limit) even if this code is wrong; withShop hands their refusals back as the app's
-// errors (mapDbError in src/server/db/errors.ts).
+// The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
 export class NotFoundError extends Error {
   name = "NotFoundError";
@@ -42,10 +37,7 @@ type Db = Parameters<Parameters<typeof withShop>[1]>[0];
 const lockShop = (db: Db, shopId: string) =>
   db.$queryRaw`SELECT 1 FROM shops WHERE id = ${shopId}::uuid FOR UPDATE`;
 
-// A single-use link, valid for 7 days. The token is returned once and only its hash is stored.
-// With an address, the invitation is bound to it, counts toward the shop's hourly email limit,
-// and is refused for someone already in the shop or already invited. Its email row starts
-// pending; the caller sends it after the commit, through deliverInvitationEmail.
+// Only the token's hash is stored; the email goes after the commit, via deliverInvitationEmail.
 export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
   const r = role.parse(newRole);
   const address =
@@ -60,8 +52,7 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
           AND accepted_at IS NULL AND revoked_at IS NULL AND superseded_at IS NULL
         ORDER BY id FOR UPDATE`;
       await lockShop(db, ctx.shopId);
-      // Nothing is created or sent to someone already in the shop. Their address is a contact, read
-      // through app.member_contacts() as only owners and admins (who invite) may (#19).
+      // An address is a contact: through app.member_contacts(), as only owners and admins may (#19).
       const [member] = await db.$queryRaw<{ name: string }[]>`
         SELECT p.name FROM app.member_contacts() c JOIN profiles p ON p.id = c.profile_id
         WHERE c.email = ${address}`;
@@ -165,16 +156,14 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
   });
 }
 
-// Sends an invitation email outside any transaction (nothing external runs inside withShop),
-// then records the answer: sent, which the trail notes, or failed, which the list offers to retry.
+// Sends outside any transaction (nothing external runs inside withShop), then records the answer.
 export async function deliverInvitationEmail(
   ctx: ShopContext,
   emailId: string,
   send: () => Promise<unknown>,
 ) {
   const id = uuid.parse(emailId);
-  // The sender's role may change while the email is on its way: the answer is recorded with the
-  // role they hold when it comes back, and never replaces the send's own outcome.
+  // Recorded with the sender's role on return; a failure to record never changes the send's outcome.
   const mark = async (status: "sent" | "failed") => {
     try {
       const now = (await membershipsOf(ctx.profileId)).find(
@@ -306,9 +295,7 @@ export function handOverShop(
   });
 }
 
-// The audit trail, newest first, in numbered pages: the shop's own records only (RLS and the
-// shopId this layer adds), counted and paged here. The global sequence behind their order never
-// leaves the server (#22). A page past the end is the last one; one below 1 is the first.
+// The audit trail, newest first, in pages; its global sequence (seq) never leaves the server (#22).
 export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
 export function listMembershipEvents(
   ctx: ShopContext,

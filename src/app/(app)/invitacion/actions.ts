@@ -1,9 +1,10 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
+import { keepCookie } from "@/server/actions/once";
 import { logStep, logUnexpected } from "@/server/log";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { shopCookie } from "@/server/auth/session";
@@ -16,13 +17,13 @@ import { ShopLimitError } from "@/server/modules/shops/create";
 
 const pathOf = (token: string) => `/invitacion/${encodeURIComponent(token)}`;
 
-// Accepting: the membership is created in one transaction with the link's use, the new shop
-// becomes the active one, and the person lands in it. A refusal goes back to the page with why.
+// The membership and the link's use commit in one transaction; a refusal goes back to the page.
 export const acceptAction = sessionAction(
   {
     schema: z.object({ token: z.string() }),
     signIn: (form) =>
       `/entrar?next=${encodeURIComponent(pathOf(String(form.get("token") ?? "")))}`,
+    once: "accept",
   },
   async ({ token }, user): Promise<never> => {
     let shopId: string;
@@ -38,8 +39,7 @@ export const acceptAction = sessionAction(
             : e instanceof BusyError
               ? "busy"
               : "error";
-      // The page says why; the logs say whether it was expected, and an unexpected failure's
-      // code reaches the page, as with every other one.
+      // Expected refusals log as such; an unexpected failure's code reaches the page, as everywhere.
       if (why !== "error") {
         logStep("action.rejected", { kind: "session", reason: why });
         redirect(`${pathOf(token)}?error=${why}`);
@@ -47,7 +47,7 @@ export const acceptAction = sessionAction(
       const id = logUnexpected("action.failed", e, { kind: "session" });
       redirect(`${pathOf(token)}?error=error&codigo=${id}`);
     }
-    (await cookies()).set(SHOP_COOKIE, shopId, shopCookie(await headers()));
+    await keepCookie(SHOP_COOKIE, shopId, shopCookie(await headers()));
     redirect("/app");
   },
 );

@@ -3,9 +3,7 @@ import { NextRequest } from "next/server";
 import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// /auth/destino decides with the database where a signed-in person belongs, and answers with a
-// redirect a browser follows with a GET (303). With the only shop it remembers it, and marks the
-// way back so the proxy can tell whether the cookie stuck.
+// The mark on the way back lets the proxy tell whether the shop cookie stuck.
 const fake = vi.hoisted(() => ({ user: null as { id: string } | null }));
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),

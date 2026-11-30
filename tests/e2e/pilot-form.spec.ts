@@ -2,8 +2,7 @@ import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// The server runs with PILOT_FAKE=1: the database and Resend are replaced at the server boundary,
-// and every save, email and drop is written to PILOT_FAKE_LOG (see playwright.config.ts).
+// PILOT_FAKE=1 (playwright.config.ts) writes saves, emails and drops to PILOT_FAKE_LOG instead.
 
 const SUCCESS =
   "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
@@ -44,8 +43,7 @@ async function fill(form: Locator, consent = true) {
 const send = (form: Locator) =>
   form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
 
-// A send that reaches the server, back once its answer is in: a busy dev server can take longer
-// than an assertion's 5 s, and it is the page's reply to that answer that is under test.
+// Waits for the server's answer: a busy dev server can take longer than an assertion's 5 s.
 async function sendToServer(form: Locator, submit = () => send(form)) {
   const answered = form
     .page()
@@ -148,6 +146,60 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
   await expect
     .poll(() => events(ip).filter((e) => e.event === "pilot.dropped"))
     .toEqual([expect.objectContaining({ detail: "rate_limit" })]);
+});
+
+const scripts = "**/_next/static/chunks/**/*.js";
+
+test("before the scripts, a sent request lands on a plain page: a reload sends nothing again", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  await page.route(scripts, (r) => r.abort());
+  const form = await openForm(page, ip);
+  await fill(form);
+  const posted = page.waitForResponse((r) => r.request().method() === "POST");
+  await send(form);
+  expect((await posted).status()).toBe(303);
+  await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  const reloaded = page.waitForRequest((r) => r.isNavigationRequest());
+  await page.reload();
+  expect((await reloaded).method()).toBe("GET");
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+});
+
+test("the form's fields are in the page's first HTML, once: only its token streams in after", async ({
+  request,
+}) => {
+  const html = await (await request.get("/")).text();
+  expect(html.match(/name="nombre"/g)).toHaveLength(1);
+  expect(html.match(/name="formToken"/g)).toHaveLength(1);
+  // React streams a Suspense boundary's content in a hidden segment that replaces its fallback.
+  const streamed = html.search(/<div hidden id="S:/);
+  if (streamed >= 0)
+    expect(html.indexOf('name="nombre"')).toBeLessThan(streamed);
+});
+
+test("a double tap sends one request: the second answers as the first did", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  const form = await openForm(page, ip);
+  await fill(form);
+  let answers = 0;
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && r.request().headers()["next-action"])
+      answers++;
+  });
+  // Both taps land before React draws the button disabled: the screen cannot stop the second.
+  await form.evaluate((f: HTMLFormElement) => {
+    f.requestSubmit();
+    f.requestSubmit();
+  });
+  await expect.poll(() => answers, { timeout: 15_000 }).toBe(2);
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect.poll(names(ip)).toEqual(["saved", "emailed", "form.replayed"]);
 });
 
 test("rejects a name made of spaces, then clears the error", async ({

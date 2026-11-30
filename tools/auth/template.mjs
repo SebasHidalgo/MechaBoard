@@ -1,6 +1,4 @@
-// The code email Supabase Auth sends, filled from the repo: the name and contact address from
-// src/lib/brand.ts, the colours from the design tokens. auth:sync uploads it to the hosted project;
-// local-stack writes it to FILLED, which the local stack reads (supabase/config.jsonc).
+// Fills the code email from brand.ts and the tokens; supabase/config.jsonc reads FILLED.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 

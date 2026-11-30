@@ -4,8 +4,7 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 
-// Something broke while rendering: say so in plain words, with the error's code (Next's digest,
-// the same one the server's log line carries), and two ways out. Never the error itself.
+// Shows Next's digest (the code in the server's log line), never the error itself.
 export default function ErrorPage({
   error,
   retry,

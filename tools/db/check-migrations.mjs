@@ -1,7 +1,4 @@
-// The first step of every deploy (pnpm db:deploy, and the hosted deploy): each migration the
-// database already applied must still be its file in prisma/migrations, unchanged. On any difference
-// it stops, naming the migration, before anything is applied (docs/deploy.md §5).
-// pnpm db:check-migrations [migrations folder]
+// The deploy's first step (docs/deploy.md §5). pnpm db:check-migrations [migrations folder]
 import pg from "pg";
 import {
   assertDatabaseTarget,
@@ -9,6 +6,7 @@ import {
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
+import { pgSettings } from "../../src/lib/db-tls.mjs";
 import { migrationProblems } from "./migration-rules.mjs";
 
 const local = envFile(".env.local");
@@ -28,7 +26,7 @@ const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"], {
   ...local,
   ...process.env,
 }).DIRECT_URL;
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client(pgSettings(url));
 await client.connect();
 const problems = await migrationProblems(client, args[0]).finally(() =>
   client.end(),

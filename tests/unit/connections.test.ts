@@ -2,12 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The running app logs in only as mechaboard_runtime (DATABASE_URL); the owner's connection
-// (DIRECT_URL) belongs to the deploy tools and the tests' setup. Nothing under src/ builds another
-// connection: one client, src/server/db/client.ts, on DATABASE_URL alone.
+// The app logs in only as mechaboard_runtime (DATABASE_URL); DIRECT_URL is for tools and tests.
 const CLIENT = "src/server/db/client.ts";
-// env.mjs validates the scripts' variables, DIRECT_URL among them, for tools/ and prisma.config.ts;
-// it connects to nothing.
+// env.mjs validates DIRECT_URL for tools/ and prisma.config.ts, but connects to nothing.
 const ENV = "src/lib/env.mjs";
 
 const RULES: [RegExp, string][] = [
@@ -44,11 +41,13 @@ describe("the app's connections", () => {
     expect(bad).toEqual([]);
   });
 
-  it("the database client connects with DATABASE_URL, and nothing else", () => {
+  it("the database client connects with DATABASE_URL, and nothing else, over verified TLS", () => {
     const text = readFileSync(CLIENT, "utf8");
-    expect(text.match(/connectionString:\s*[^\s,}]+/g)).toEqual([
-      "connectionString: process.env.DATABASE_URL",
+    // pgSettings (src/lib/db-tls.mjs) adds TLS for any host but this machine's.
+    expect(text.match(/pgSettings\([^,)]*/g)).toEqual([
+      'pgSettings(process.env.DATABASE_URL ?? ""',
     ]);
+    expect(text).not.toMatch(/connectionString|\bssl:/);
   });
 
   it.each([

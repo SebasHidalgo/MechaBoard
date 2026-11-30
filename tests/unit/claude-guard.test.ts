@@ -3,9 +3,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
-// Claude Code never reaches the hosted project: .claude/settings.json denies the hosted commands
-// and .env.hosted, and its PreToolUse hook blocks any shell command that names them, however
-// spelled (a deny rule only matches how a command starts).
+// Deny rules match only a command's start; the hook catches the hosted names anywhere in it.
 const hook = (command: string, tool = "Bash") =>
   spawnSync("node", ["tools/claude/deny-hosted.mjs"], {
     input: JSON.stringify({ tool_name: tool, tool_input: { command } }),

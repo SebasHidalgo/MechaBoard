@@ -6,8 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
 import { pnpm } from "../../tools/pnpm.mjs";
 
-// prisma/sql/bootstrap.sql runs in one transaction: a statement that fails leaves nothing of the
-// run applied. The run is the deploy's own (prisma db execute), on the local test database only.
+// bootstrap.sql runs as the deploy runs it (prisma db execute), on the local test database only.
 const url = process.env.DIRECT_URL!;
 const pool = new pg.Pool({ connectionString: url });
 const probe = "public.zz_bootstrap_probe";
@@ -59,8 +58,7 @@ const freshProbe = async () => {
   await pool.query(`CREATE TABLE ${probe} (id int)`);
 };
 
-// The file one statement at a time, as psql -f or the SQL editor send it, stopping at the first error:
-// only the file's own BEGIN … COMMIT keeps that atomic.
+// As psql -f or the SQL editor run it; only the file's own BEGIN … COMMIT keeps that atomic.
 async function oneByOne(sql: string) {
   const statements: string[] = [];
   let current: string[] = [];
@@ -104,27 +102,26 @@ describe("bootstrap.sql", () => {
     await pool.query(`DROP TABLE IF EXISTS ${probe}`);
   }, 60_000);
 
-  // Production's database as R4 left it: the owner may still switch to the contexts' roles. This
-  // bootstrap takes that away, every time it runs, and keeps the admin option it grants them with.
+  // Production's database as R4 left it: the owner may still switch to the contexts' roles.
   const ownerSwitches = async () =>
     (
       await pool.query(
         `SELECT r.rolname AS role, pg_has_role(current_user, r.oid, 'SET') AS sets,
            EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = r.oid
                    AND m.member = current_user::regrole AND m.admin_option) AS admin
-         FROM pg_roles r WHERE r.rolname IN ('app_user', 'app_self', 'app_pilot') ORDER BY 1`,
+         FROM pg_roles r WHERE r.rolname IN ('app_user', 'app_self', 'app_pilot', 'app_form') ORDER BY 1`,
       )
     ).rows;
   it("takes the owner's switch to the contexts' roles away, and keeps its admin option", async () => {
     await pool.query(
-      "GRANT app_user, app_self, app_pilot TO postgres_supabase WITH INHERIT FALSE, SET TRUE",
+      "GRANT app_user, app_self, app_pilot, app_form TO postgres_supabase WITH INHERIT FALSE, SET TRUE",
     );
     for (let i = 0; i < 2; i++)
       expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(
         0,
       );
     expect(await ownerSwitches()).toEqual(
-      ["app_pilot", "app_self", "app_user"].map((role) => ({
+      ["app_form", "app_pilot", "app_self", "app_user"].map((role) => ({
         role,
         sets: false,
         admin: true,
@@ -167,8 +164,7 @@ describe("bootstrap.sql", () => {
     });
   }, 60_000);
 
-  // Deploy forward only: a bootstrap older than one the database ran stops before anything, even when
-  // the change it would undo was only the bootstrap's (no migration for the migrations' check to see).
+  // Forward only, even when the change it would undo was the bootstrap's alone (no migration to see).
   it("records its version, and stops where a newer bootstrap ran", async () => {
     const version = readFileSync("prisma/sql/bootstrap.sql", "utf8").match(
       /set_config\('app\.bootstrap_version', '(\d{14})', true\)/,
