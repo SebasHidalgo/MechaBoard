@@ -14,23 +14,18 @@ export function sentryEnvironment(
   return dsn && (env === "production" || env === "preview") ? env : null;
 }
 
-// The codes Node gives a certificate that does not verify (docs/deploy.md §5, "When Supabase rotates its root").
-const TLS_CODES = new Set([
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "CERT_HAS_EXPIRED",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-]);
+// How Prisma's pg adapter reports any TLS failure (docs/deploy.md §5, "When Supabase rotates its root").
+type Reported = {
+  meta?: { driverAdapterError?: { cause?: { kind?: unknown } } };
+  cause?: unknown;
+};
 
 /** Tags for a failure worth its own alert: the database's TLS failing anywhere in its causes. */
 export function failureTags(e: unknown): Record<string, string> {
   for (let c = e, depth = 0; c && depth < 6; depth++) {
-    const code = (c as { code?: unknown }).code;
-    if (typeof code === "string" && TLS_CODES.has(code))
-      return { failure: "db.tls" };
-    c = (c as { cause?: unknown }).cause;
+    const kind = (c as Reported).meta?.driverAdapterError?.cause?.kind;
+    if (kind === "TlsConnectionError") return { failure: "db.tls" };
+    c = (c as Reported).cause;
   }
   return {};
 }
@@ -46,6 +41,9 @@ const deepScrub = (value: unknown, depth = 0): unknown => {
     Object.entries(value).map(([k, v]) => [k, deepScrub(v, depth + 1)]),
   );
 };
+
+// A page's address, as a frame's file too (an inline script): without its query or fragment.
+const address = (url: string) => scrub(url.split(/[?#]/)[0]);
 
 /** What an event may carry: no request data but its path, the person as an id, every text scrubbed. */
 function scrubEvent(event: ErrorEvent): ErrorEvent | null {
@@ -65,6 +63,20 @@ function scrubEvent(event: ErrorEvent): ErrorEvent | null {
       values: out.exception.values.map((v) => ({
         ...v,
         ...(v.value !== undefined && { value: scrub(v.value) }),
+        ...(v.stacktrace?.frames && {
+          stacktrace: {
+            ...v.stacktrace,
+            frames: v.stacktrace.frames.map((f) => ({
+              ...f,
+              ...(f.filename !== undefined && {
+                filename: address(f.filename),
+              }),
+              ...(f.abs_path !== undefined && {
+                abs_path: address(f.abs_path),
+              }),
+            })),
+          },
+        }),
       })),
     };
   if (out.extra) out.extra = deepScrub(out.extra) as ErrorEvent["extra"];
@@ -82,7 +94,7 @@ function scrubEvent(event: ErrorEvent): ErrorEvent | null {
         KEPT_TAGS.has(k) || typeof v !== "string" ? v : scrub(v),
       ]),
     );
-  if (request?.url) out.request = { url: scrub(request.url.split("?")[0]) };
+  if (request?.url) out.request = { url: address(request.url) };
   if (user?.id !== undefined) out.user = { id: String(user.id) };
   return out;
 }

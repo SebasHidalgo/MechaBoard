@@ -112,6 +112,8 @@ export function dbFacts(e: unknown) {
   return {
     sqlState: cause.originalCode,
     ...(typeof code === "string" && { prismaCode: code }),
+    // The adapter's name for what failed, e.g. TlsConnectionError: never a value.
+    ...(typeof cause.kind === "string" && { kind: cause.kind }),
     constraint:
       cause.constraint?.index ??
       cause.constraint?.fields?.join(",") ??

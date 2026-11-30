@@ -51,6 +51,36 @@ describe("what the browser sends to PostHog", () => {
     expect(out.properties).not.toHaveProperty("$ip");
   });
 
+  it("says only which site a visitor came from, never the page: a profile's address names its owner", () => {
+    const out = sent({
+      ...pageview(),
+      properties: {
+        ...pageview().properties,
+        $referrer: "https://www.facebook.com/ana.quesada.75/",
+        $session_entry_referrer: "https://l.facebook.com/l.php?u=x",
+      },
+      $set_once: {
+        $initial_referrer: "https://www.facebook.com/ana.quesada.75/",
+        $initial_referring_domain: "www.facebook.com",
+      },
+    })!;
+    expect(JSON.stringify(out)).not.toContain("ana.quesada");
+    expect(out.properties.$referrer).toBe("https://www.facebook.com");
+    expect(out.properties.$session_entry_referrer).toBe(
+      "https://l.facebook.com",
+    );
+    expect(out.$set_once).toEqual({
+      $initial_referrer: "https://www.facebook.com",
+      $initial_referring_domain: "www.facebook.com",
+    });
+    expect(
+      sent({
+        ...pageview(),
+        properties: { ...pageview().properties, $referrer: "$direct" },
+      })!.properties.$referrer,
+    ).toBe("$direct");
+  });
+
   it("keeps what PostHog needs to take the event: its key and the visitor's id", () => {
     const out = sent(pageview())!;
     expect(out.properties.token).toBe(KEY);

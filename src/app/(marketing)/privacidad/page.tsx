@@ -111,9 +111,10 @@ export default function Privacidad() {
               una invitación, o envía este formulario (sin ningún dato del
               formulario), para saber qué partes de {brand.name} se usan y
               mejorarlas. Recibe el tipo de navegador y de equipo, el idioma, la
-              zona horaria y el tamaño de pantalla; si usted entró, solo el
-              número interno de su perfil y el de su taller. No graba su
-              pantalla. Los guarda un año.
+              zona horaria, el tamaño de pantalla y el sitio desde el que llegó
+              (solo el sitio, no la página); si usted entró, solo el número
+              interno de su perfil y el de su taller. No graba su pantalla. Los
+              guarda un año.
             </li>
           </ul>
           <p>

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { PrismaPg } from "@prisma/adapter-pg";
 import * as Sentry from "@sentry/nextjs";
+import { PrismaClient } from "@/generated/prisma/client";
+import { pgSettings } from "@/lib/db-tls.mjs";
 
 // The server's Sentry with its transport mocked: one thrown error, one event, its tags, nothing personal.
 const sent: string[] = [];
@@ -28,6 +33,7 @@ const { shopAction } = await import("@/server/actions/build");
 const { z } = await import("zod");
 const { logFailure, logUnexpected } = await import("@/server/log");
 const { onRequestError } = await import("@/instrumentation");
+const { BusyError } = await import("@/server/db");
 
 const DSN = "https://public@o1.ingest.us.sentry.io/1";
 const events = () =>
@@ -152,20 +158,45 @@ describe("Sentry on the server", () => {
     expect(event.tags).toMatchObject({ event: "db.unsafe_connection" });
   });
 
-  it("a certificate that does not verify is tagged as the database's TLS failing", async () => {
+  it("a hosted database's TLS failing, as the app's own client reports it, is tagged db.tls", async () => {
     startSentry(
       { NEXT_PUBLIC_SENTRY_DSN: DSN, VERCEL_ENV: "production" },
       transport,
     );
-    const tls = Object.assign(
-      new Error("unable to verify the first certificate"),
+    // A server that answers the TLS request with "no": pg's own TLS error, through Prisma's adapter.
+    const server = createServer((s) => s.once("data", () => s.end("N")));
+    await new Promise<void>((done) => server.listen(0, "127.0.0.2", done));
+    const { port } = server.address() as AddressInfo;
+    const prisma = new PrismaClient({
+      adapter: new PrismaPg(
+        pgSettings(`postgresql://u:p@127.0.0.2:${port}/postgres`),
+      ),
+    });
+    // A fresh failure each time: Sentry never sends the same error object twice.
+    const failure = () => prisma.$queryRaw`SELECT 1`.catch((e: unknown) => e);
+    logUnexpected("action.failed", await failure());
+    logUnexpected(
+      "action.failed",
+      new BusyError("x", { cause: await failure() }),
+    );
+    const rendering = await failure();
+    await new Promise((done) => server.close(done));
+    await onRequestError(
+      rendering,
+      { path: "/app", method: "GET", headers: {} },
       {
-        code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        routerKind: "App Router",
+        routePath: "/app",
+        routeType: "render",
+        renderSource: "react-server-components",
+        revalidateReason: undefined,
       },
     );
-    logUnexpected("action.failed", new Error("query failed", { cause: tls }));
     await Sentry.flush(2000);
-    expect(events()[0].tags).toMatchObject({ failure: "db.tls" });
+    expect(
+      events().map((e) => (e.tags as Record<string, string>).failure),
+    ).toEqual(["db.tls", "db.tls", "db.tls"]);
+    expect(sent.join("\n")).toContain("TlsConnectionError");
   });
 
   it("a database error goes by its facts, never its message, which holds the row's values", async () => {

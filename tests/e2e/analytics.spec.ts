@@ -69,10 +69,24 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
   expect(all).not.toContain("correo=");
   for (const e of events) expect(e.properties.$geoip_disable).toBe(true);
   // The SDK's own requests go out with keepalive, whose answers Playwright does not report: one more by hand.
-  const relayed = await page.evaluate(() =>
-    fetch("/senal/e/", { method: "POST", body: "{}" }).then((r) => r.status),
+  const raw = sent[0].postDataBuffer() ?? Buffer.alloc(0);
+  const ours = String(
+    (JSON.parse(gunzipSync(raw).toString("utf8")) as { api_key: string })
+      .api_key,
   );
-  expect(relayed).toBe(200);
+  const answers = await page.evaluate(
+    (key) =>
+      Promise.all(
+        [key, "phc_someone-else"].map((k) =>
+          fetch("/senal/e/", {
+            method: "POST",
+            body: JSON.stringify({ api_key: k, batch: [] }),
+          }).then((r) => r.status),
+        ),
+      ),
+    ours,
+  );
+  expect(answers).toEqual([200, 403]);
 
   expect(await context.cookies()).toEqual([]);
   const stored = await page.evaluate(() => [

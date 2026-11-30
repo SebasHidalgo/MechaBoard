@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
 import { formStore, sqlState } from "@/server/db";
-import { logStep, logUnexpected } from "@/server/log";
+import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
@@ -86,9 +86,6 @@ const onceName = <I>(
       : null;
 // The page's scripts post an action with this header; a form posted before them has none.
 const withScripts = async () => (await headers()).has("next-action");
-
-// Who was acting, by id only, for a failure's report (Sentry keeps no more).
-type Who = { profileId?: string; shopId?: string };
 
 function run<S extends z.ZodType, T>(
   kind: Kind,

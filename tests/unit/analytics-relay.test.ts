@@ -1,10 +1,16 @@
+import { gzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The relay on the app's domain: PostHog gets the event, never the person's cookies or address.
 const { POST } = await import("@/app/senal/[...path]/route");
 
-const BODY = new Uint8Array([0x1f, 0x8b, 1, 2, 3]);
+// As posthog-js sends a batch: gzip of its project key and events.
+const batch = (key = "phc_testkey", extra = "") =>
+  new Uint8Array(
+    gzipSync(JSON.stringify({ api_key: key, batch: [], pad: extra })),
+  );
+const BODY = batch();
 const upstream = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
   async () =>
     new Response('{"status":1}', {
@@ -13,13 +19,17 @@ const upstream = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
 );
 const saved = { ...process.env };
 
-const relay = (path: string[], search = "?ip=0&compression=gzip-js") =>
+const relay = (
+  path: string[],
+  body: BodyInit = BODY,
+  search = "?ip=0&compression=gzip-js",
+) =>
   POST(
     new NextRequest(
       `https://www.mechaboard.com/senal/${path.join("/")}${search}`,
       {
         method: "POST",
-        body: BODY,
+        body,
         headers: {
           "content-type": "text/plain",
           cookie: "sb-abc-auth-token=secreto; _vercel_jwt=sesion",
@@ -44,6 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   process.env = { ...saved };
 });
 
@@ -56,6 +67,38 @@ describe("the PostHog relay", () => {
     expect(url).toBe("https://us.i.posthog.com/e/?ip=0&compression=gzip-js");
     expect([...new Headers(init.headers).keys()]).toEqual(["content-type"]);
     expect(new Uint8Array(init.body as ArrayBuffer)).toEqual(BODY);
+  });
+
+  it("takes a batch sent without compression too", async () => {
+    const plain = JSON.stringify({ api_key: "phc_testkey", batch: [] });
+    expect((await relay(["e"], plain)).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["for another PostHog project", batch("phc_someone-else"), 403],
+    ["that is not a batch", "not json", 400],
+    ["that is not gzip", new Uint8Array([0x1f, 0x8b, 1, 2, 3]), 400],
+    [
+      "too large",
+      JSON.stringify({ api_key: "phc_testkey", pad: "x".repeat(1_100_000) }),
+      413,
+    ],
+  ])("refuses a body %s", async (_, body, status) => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    expect((await relay(["e"], body)).status).toBe(status);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("refuses a small body that unpacks into a large one", async () => {
+    const bomb = new Uint8Array(
+      gzipSync(
+        JSON.stringify({ api_key: "phc_testkey", pad: "x".repeat(20_000_000) }),
+      ),
+    );
+    expect(bomb.byteLength).toBeLessThan(1_000_000);
+    expect((await relay(["e"], bomb)).status).toBe(413);
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   it.each([

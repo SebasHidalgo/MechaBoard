@@ -59,6 +59,20 @@ describe("the retention job's route", () => {
     expect(job).not.toHaveBeenCalled();
   });
 
+  it("on production without CRON_SECRET, each call is a failure, so Sentry tells that nothing is deleted", async () => {
+    delete process.env.CRON_SECRET;
+    process.env.VERCEL_ENV = "production";
+    const failures: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      failures.push(String(line));
+    });
+    expect((await call()).status).toBe(401);
+    expect(failures.map((l) => JSON.parse(l).event)).toEqual([
+      "job.unconfigured",
+    ]);
+    expect(job).not.toHaveBeenCalled();
+  });
+
   it("is scheduled once a day, the most Vercel's Hobby plan runs", () => {
     const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
       crons: { path: string; schedule: string }[];

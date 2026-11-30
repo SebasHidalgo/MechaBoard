@@ -126,9 +126,11 @@ export const codeStep = publicAction(
     once: {
       name: "code.step",
       when: (input) => input.intent !== "back",
-      // The same code again, its first answer lost on the way: signed in, it goes on; if not, say so.
+      // The same code again, its first answer lost: signed in, it goes on; still holding the code, it was used.
       replay: async (input, stored: () => Promise<CodeAnswer>) =>
-        input.intent === "verify" && !(await currentUser())
+        input.intent === "verify" &&
+        heldCode((await cookies()).get(CODE_COOKIE)?.value) &&
+        !(await currentUser())
           ? redirect(
               withNext("/entrar/codigo", input.next, { codigo: "usado" }),
             )

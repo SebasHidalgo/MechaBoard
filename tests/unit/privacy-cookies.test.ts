@@ -70,6 +70,10 @@ describe("/privacidad", () => {
     ["where both are", /con servidores en Estados Unidos/],
     ["no personal data", /Nunca su nombre, correo, teléfono/],
     [
+      "the referring site, not its page",
+      /el sitio desde el que llegó \(solo el sitio, no la página\)/,
+    ],
+    [
       "no cookies",
       /Sentry y PostHog no usan cookies ni guardan nada en su navegador/,
     ],

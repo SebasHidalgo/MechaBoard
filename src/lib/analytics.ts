@@ -33,6 +33,15 @@ export function trackingRefused(browser: {
 // PostHog reads these as they are: the project's public key, the visitor's id, the browser's name.
 const KEPT = new Set(["token", "distinct_id", "$raw_user_agent"]);
 const ADDRESS = /^(https?:\/\/|\/)/;
+// Where a visitor came from, as its site only: a page on another site can name its owner.
+const REFERRER = /referrer$/;
+const site = (value: string) => {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return scrub(value);
+  }
+};
 
 const clean = (value: unknown, depth = 0): unknown => {
   if (typeof value === "string")
@@ -42,7 +51,11 @@ const clean = (value: unknown, depth = 0): unknown => {
   return Object.fromEntries(
     Object.entries(value).map(([k, v]) => [
       k,
-      KEPT.has(k) ? v : clean(v, depth + 1),
+      KEPT.has(k)
+        ? v
+        : REFERRER.test(k) && typeof v === "string"
+          ? site(v)
+          : clean(v, depth + 1),
     ]),
   );
 };

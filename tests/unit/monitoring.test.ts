@@ -85,6 +85,42 @@ describe("Sentry's environment", () => {
   });
 });
 
+describe("addresses in an event", () => {
+  it("lose their query and fragment, in the request and in every stack frame", () => {
+    const page = `https://www.mechaboard.com/entrar?correo=ana.perez@example.com#t=${TOKEN}`;
+    const sent = scrubEvent({
+      type: undefined,
+      request: { url: page },
+      exception: {
+        values: [
+          {
+            type: "Error",
+            value: "boom",
+            stacktrace: {
+              frames: [
+                { filename: page, abs_path: page, function: "inline" },
+                { filename: "app:///_next/static/chunks/a.js", lineno: 1 },
+              ],
+            },
+          },
+        ],
+      },
+    })!;
+    const text = JSON.stringify(sent);
+    for (const gone of ["correo", "ana.perez", "#t=", TOKEN])
+      expect(text).not.toContain(gone);
+    expect(sent.request).toEqual({ url: "https://www.mechaboard.com/entrar" });
+    expect(sent.exception!.values![0].stacktrace!.frames).toEqual([
+      {
+        filename: "https://www.mechaboard.com/entrar",
+        abs_path: "https://www.mechaboard.com/entrar",
+        function: "inline",
+      },
+      { filename: "app:///_next/static/chunks/a.js", lineno: 1 },
+    ]);
+  });
+});
+
 describe("Sentry sends errors only", () => {
   const named = (...names: string[]) => names.map((name) => ({ name }));
   it("drops the browser's and the server's sessions, and its own counts of dropped events", () => {

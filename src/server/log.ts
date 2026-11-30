@@ -79,7 +79,7 @@ const newErrorId = () =>
   ).join("");
 
 // Who was acting, by id only: Sentry keeps the person as their profile id and the shop as a tag.
-type Who = { profileId?: string; shopId?: string };
+export type Who = { profileId?: string; shopId?: string };
 
 /** Logs an unexpected failure at the error level; returns the id the person can quote. */
 export function logUnexpected(

@@ -15,8 +15,8 @@ afterAll(async () => {
   await runtime.end();
 });
 
-// A fixed clock: the job is told what day it is, and every row is dated from it.
-const NOW = new Date("2026-11-30T15:00:00Z");
+// A fixed clock, behind the database's: its policy lets every row below go, so the job's own 12 months decide.
+const NOW = new Date("2026-10-01T15:00:00Z");
 const shifted = (months: number, days: number) => {
   const d = new Date(NOW);
   d.setUTCMonth(d.getUTCMonth() + months);
