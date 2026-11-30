@@ -7,7 +7,9 @@ const PLATFORM = new Set([
   "CI",
   "NODE_ENV",
   "VERCEL_ENV",
+  "NEXT_PUBLIC_VERCEL_ENV",
   "VERCEL_BRANCH_URL",
+  "NEXT_RUNTIME",
   "MSYSTEM",
 ]);
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;

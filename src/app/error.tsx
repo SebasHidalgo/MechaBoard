@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
@@ -18,6 +19,8 @@ export default function ErrorPage({
     console.error(
       JSON.stringify({ event: "page.error", digest: error.digest ?? null }),
     );
+    // One with a digest was the server's, and the server reported it: only the browser's own here.
+    if (!error.digest) Sentry.captureException(error);
   }, [error]);
   return (
     <main className="surface-app flex min-h-svh flex-col items-center justify-center px-4 py-10">

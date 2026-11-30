@@ -167,8 +167,16 @@ export function onVercel(
 const platform = {
   CI: opt(z.string()),
   VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
+  NEXT_PUBLIC_VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
   VERCEL_BRANCH_URL: opt(z.string()),
+  NEXT_RUNTIME: opt(z.enum(["nodejs", "edge"])),
 };
+const slug = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]*$/,
+    "must be a Sentry slug (lowercase, digits, - or _)",
+  );
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
 const VERCEL_ONLY = ["RESEND_API_KEY", "LEAD_NOTIFY_EMAIL", "IP_HASH_SALT"];
@@ -196,6 +204,17 @@ export const appSchema = z.object({
   PILOT_FAKE: opt(flag),
   PILOT_FAKE_LOG: opt(z.string()),
   NEXT_DIST_DIR: opt(z.string()),
+  NEXT_PUBLIC_SENTRY_DSN: opt(
+    z
+      .string()
+      .regex(
+        /^https?:\/\/[^@\s/]+@[^\s/]+\/\d+$/,
+        "must be a Sentry DSN (https://<key>@<host>/<project id>)",
+      ),
+  ),
+  SENTRY_AUTH_TOKEN: opt(prefixed("sntrys_", "a Sentry organization token")),
+  SENTRY_ORG: opt(slug),
+  SENTRY_PROJECT: opt(slug),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.

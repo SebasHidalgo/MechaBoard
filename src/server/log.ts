@@ -1,5 +1,8 @@
 import "server-only";
 import { randomInt } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
+import { failureTags } from "@/lib/monitoring";
+import { scrub } from "@/lib/scrub";
 import { dbFacts } from "@/server/db/errors";
 
 // One JSON line per step; never personal data (emails, phones, names, tokens, codes, raw IPs).
@@ -17,24 +20,11 @@ export function logStep(event: string, detail: Detail = {}) {
 // Something that should have worked and did not.
 export function logFailure(event: string, detail: Detail = {}) {
   emit("error", event, detail);
-}
-
-// Error text may carry what a person typed or the database held, so it is scrubbed; UUIDs stay.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PERSONAL: [RegExp, string | ((m: string) => string)][] = [
-  [/[^\s@<>()[\]"'`,;:=]+@[^\s@<>()[\]"'`,;:=]+\.[a-z]{2,}/gi, "<email>"],
-  [/(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])/g, "<ip>"],
-  [/(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\w:])/gi, "<ip>"],
-  [/(?<![\w-])(?:\+?506[ -]?)?\d{4}[ -]?\d{4}(?![\w-])/g, "<phone>"],
-  [/(?<![\w.:/-])\d{6}(?![\w.:/-])/g, "<code>"],
-  [/[\w-]{32,}/g, (m) => (UUID.test(m) ? m : "<token>")],
-];
-function scrub(text: string) {
-  return PERSONAL.reduce<string>(
-    (t, [pattern, to]) =>
-      t.replace(pattern, typeof to === "string" ? () => to : to),
-    text,
-  );
+  Sentry.captureMessage(event, {
+    level: "error",
+    tags: { event },
+    extra: detail,
+  });
 }
 
 // Any thrown value as text; a circular object or a bigint must not break the error handler.
@@ -88,14 +78,32 @@ const newErrorId = () =>
     () => ID_LETTERS[randomInt(ID_LETTERS.length)],
   ).join("");
 
+// Who was acting, by id only: Sentry keeps the person as their profile id and the shop as a tag.
+type Who = { profileId?: string; shopId?: string };
+
 /** Logs an unexpected failure at the error level; returns the id the person can quote. */
-export function logUnexpected(event: string, e: unknown, detail: Detail = {}) {
+export function logUnexpected(
+  event: string,
+  e: unknown,
+  detail: Detail = {},
+  who: Who = {},
+) {
   const errorId = newErrorId();
   const described = describeFailure(e);
   emit("error", event, {
     ...detail,
     errorId,
     ...(typeof described === "object" ? described : { message: described }),
+  });
+  Sentry.captureException(e, {
+    tags: {
+      error_id: errorId,
+      event,
+      ...failureTags(e),
+      ...(who.shopId && { shop: who.shopId }),
+    },
+    ...(who.profileId && { user: { id: who.profileId } }),
+    extra: detail,
   });
   return errorId;
 }

@@ -4,6 +4,7 @@ import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour, NameFirst } from "../Detour";
 import { CreatedNote } from "./CreatedNote";
+import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
 
@@ -57,6 +58,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   ];
   return (
     <div className="flex min-h-svh flex-col">
+      <Identity profileId={s.ctx.profileId} shopId={s.ctx.shopId} />
       <ShellHeader
         active={shop(s.active)}
         shops={s.memberships.map(shop)}

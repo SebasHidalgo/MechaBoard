@@ -135,7 +135,7 @@ Every connection to the hosted project is encrypted, and verifies the server: it
 
 `tests/unit/db-tls.test.ts` fails 90 days before either committed root expires (the 2021 one ends on 26 April 2031): that is the reminder to fetch Supabase's next one. A rotation before then shows as:
 
-- **The app:** every page that reads the database fails; Vercel → **Logs** shows `action.failed` lines caused by `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `CERT_HAS_EXPIRED`, and no new `db.tls` line. Sentry's alerts on a new issue or a burst of `action.failed` (§11) are usually the first sign.
+- **The app:** every page that reads the database fails; Vercel → **Logs** shows `action.failed` lines caused by `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `CERT_HAS_EXPIRED`, and no new `db.tls` line. Sentry's email for the tag `failure` = `db.tls` (§11) is usually the first sign: every error whose cause is a certificate that does not verify carries it.
 - **The deploy:** `pnpm db:deploy:hosted` stops at its first step with the same codes, or Prisma's `P1011`, before anything is applied.
 
 To update:
@@ -200,7 +200,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
    | `APP_URL`                              | **Production only:** `https://www.mechaboard.com` (§8)  |
 
-   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
+   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), and Sentry's four (§11). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
    A build without the six (and, on Production, without `APP_URL`) fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
@@ -240,6 +240,7 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
+- [ ] Sentry (§11): US organization, IP storage off and the geo rule in place, the four variables on Production and Preview (the token **Sensitive**), the four alerts, and the console test error arrived by email.
 - [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.
 
 ## 10. CI and its budget
@@ -284,3 +285,38 @@ GitHub Pro allows it on a private repo. After this section's PR is merged, Guill
 7. **Create.**
 
 Each required check always reports: `checks` runs on every change, and the other three report as passed when a docs-only change skips them. "Up to date before merging" stays off because it would rerun CI on every open pull request after each merge, for minutes and nothing more: CI runs again on `main` after the merge. Vercel's and CodeRabbit's checks are not required: they run outside these minutes and can be skipped or rate-limited without anything being wrong.
+
+## 11. Sentry (errors)
+
+What it receives: errors only, from the server (pages, server actions, the proxy) and the browser. Each one carries the 6-character id the person sees (tag `error_id`) or Next's digest (`digest`), the log's event name (`event`, e.g. `action.failed`), the person's profile id as the user and the shop's id as the tag `shop`. Never a request body, cookie, header, query string or IP, and every text goes through the logs' scrubber first (emails, phones, codes, tokens, IPs: `src/lib/scrub.ts`, `src/lib/monitoring.ts`). No session replay, no tracing, no profiling. It runs only on Vercel's production and preview deployments (the event's `environment` tells them apart), and only with `NEXT_PUBLIC_SENTRY_DSN`: off locally, in CI, and on any deployment without it.
+
+1. **Account.** sentry.io → sign up. In **Create a New Organization**, **Data Storage Location: United States of America (US)**; it cannot be changed later (another region means a new organization). The plan is Developer (free).
+2. **Project.** **Projects → Create Project**, platform **Next.js**, name `mechaboard`. Skip its setup wizard: the code is in the repo.
+3. **Privacy, before the first event.** **Organization Settings → Security & Privacy**: turn on the setting that prevents storing IP addresses, and keep data scrubbing on with its defaults. Then, under **Advanced Data Scrubbing**, add the rule `[Remove] [Anything] from [$user.geo.**]`: Sentry derives a location from the sender's address even when it stores no IP. The app already tells Sentry not to infer the IP; these two settings are the second lock.
+4. **The DSN.** **Project Settings → Client Keys (DSN)**: copy it.
+5. **The token.** **Settings → Organization Tokens → Create New Token** (name `vercel-sourcemaps`). It only uploads source maps and creates releases; copy it once.
+6. **Vercel → Settings → Environment Variables**, each on **Production** and **Preview**:
+
+   | Variable                 | Value                        |
+   | ------------------------ | ---------------------------- |
+   | `NEXT_PUBLIC_SENTRY_DSN` | step 4                       |
+   | `SENTRY_AUTH_TOKEN`      | step 5, marked **Sensitive** |
+   | `SENTRY_ORG`             | the organization's slug      |
+   | `SENTRY_PROJECT`         | `mechaboard`                 |
+
+   **Automatically expose System Environment Variables** stays on: the browser learns its environment from `NEXT_PUBLIC_VERCEL_ENV`. None of the four goes in `.env.local` or CI. Then **Redeploy**. Each build uploads its source maps (the build log says so) and deletes the browser's from the output, so `https://<deployment>/_next/static/chunks/<file>.js.map` answers 404 while Sentry's stack traces show `src/…` lines. Without the token the build uploads nothing and still serves no map.
+
+7. **Free plan (Developer), as of 30 November 2026:** one user, 5,000 errors a month, a 30-day lookback, alerts by email only (Slack and the like need a paid plan). Past the month's errors Sentry drops new ones until it renews; **Stats** shows the usage.
+8. **How to check it.** On a preview, open the browser's console and run `setTimeout(() => { throw new Error("Prueba de Sentry") })`. Within a minute, **Issues** shows it with `environment` `preview`, the user only as an id (signed in) and no IP, and step 9's first email arrives. Production works the same way; run it there once too.
+9. **Alerts.** **Monitors → Alerts → Create Alert**, each with **Source** "Alert on all issues in selected projects" (`mechaboard`), **Environment** all, and **Then** "Notify on preferred channel" → **Member** → yourself (your **User Settings → Notifications** keep email on for issue alerts):
+
+   | Name                      | When                                     | If                                                                                | Throttling |
+   | ------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- | ---------- |
+   | `Nuevo error`             | "A new issue is created"                 | (nothing)                                                                         | none       |
+   | `Conexión insegura`       | "An event or issue activity is captured" | "The event's tag matches a value": `event` equals `db.unsafe_connection`          | 1 hour     |
+   | `TLS de la base`          | "An event or issue activity is captured" | "The event's tag matches a value": `failure` equals `db.tls`                      | 1 hour     |
+   | `Ráfaga de action.failed` | "An event or issue activity is captured" | `event` equals `action.failed`, and "Number of events" more than 5 "in 5 minutes" | 1 hour     |
+
+   `db.unsafe_connection` means production logs in as a role that could bypass RLS, and refuses the database (§5, R4 step 5); `db.tls`, that a certificate stopped verifying ("When Supabase rotates its root", §5). The burst counts events of one issue: several different failures each make a new issue, which the first alert already emails. Check: step 8's error sends `Nuevo error`.
+
+To turn it off, delete `NEXT_PUBLIC_SENTRY_DSN` on Vercel and redeploy: nothing is sent. Without `SENTRY_AUTH_TOKEN` builds stop uploading source maps.
