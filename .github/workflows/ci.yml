@@ -15,6 +15,9 @@ concurrency:
 env:
   # Compiles in the inert e2e hook; CI builds are never deployed.
   NEXT_PUBLIC_BRAKE_TEST: "1"
+  # PostHog runs in the e2e build, and its relay answers locally: nothing leaves CI.
+  NEXT_PUBLIC_ANALYTICS_TEST: "1"
+  NEXT_PUBLIC_POSTHOG_KEY: phc_ci-placeholder
   # next.config.ts refuses to build without the app's variables: local placeholders, where nothing listens.
   NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:41321
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder

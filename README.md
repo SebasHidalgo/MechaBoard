@@ -1,7 +1,7 @@
 # MechaBoard
 
 Software for small and mid-size auto repair shops in Costa Rica: a public landing with a pilot sign-up form, and the shop app under `/app`.
-Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, errors to Sentry.
+Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, errors to Sentry, usage to PostHog.
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, error
 
 ## Quick start (local services only)
 
-No hosted account or key is needed. Sentry stays off without its variables, and off locally even with them (`docs/environment.md`).
+No hosted account or key is needed. Sentry and PostHog stay off without their variables, and off locally even with them (`docs/environment.md`).
 
 ```bash
 git clone <repo-url> mechaboard
@@ -96,7 +96,7 @@ Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a wor
 ## Docs
 
 - [docs/environment.md](docs/environment.md): every environment variable, where it lives and how to get it.
-- [docs/deploy.md](docs/deploy.md): a new environment from zero (Supabase, Resend, Google, Vercel, Sentry and its alerts).
+- [docs/deploy.md](docs/deploy.md): a new environment from zero (Supabase, Resend, Google, Vercel, Sentry and its alerts, PostHog).
 - [docs/tenancy.md](docs/tenancy.md): how shop data stays isolated, and every context the app runs in.
 - [docs/forms.md](docs/forms.md): why no form sends the same thing twice: a redirect after posting, and one-time tokens.
 - [docs/realtime.md](docs/realtime.md): how live board updates could reach only a shop's members (a design for F3).

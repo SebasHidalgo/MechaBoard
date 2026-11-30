@@ -215,6 +215,8 @@ export const appSchema = z.object({
   SENTRY_AUTH_TOKEN: opt(prefixed("sntrys_", "a Sentry organization token")),
   SENTRY_ORG: opt(slug),
   SENTRY_PROJECT: opt(slug),
+  NEXT_PUBLIC_POSTHOG_KEY: opt(prefixed("phc_", "a PostHog project API key")),
+  NEXT_PUBLIC_ANALYTICS_TEST: opt(flag),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.
@@ -264,13 +266,9 @@ export const testSchema = z.object({
 /** @param {Record<string, string | undefined>} [source] */
 export function appEnv(source = process.env) {
   const extra = [];
-  if (
-    source.NEXT_PUBLIC_BRAKE_TEST === "1" &&
-    source.VERCEL_ENV === "production"
-  )
-    extra.push(
-      "  NEXT_PUBLIC_BRAKE_TEST: not allowed when VERCEL_ENV=production",
-    );
+  for (const test of ["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])
+    if (source[test] === "1" && source.VERCEL_ENV === "production")
+      extra.push(`  ${test}: not allowed when VERCEL_ENV=production`);
   return parseEnv(
     appSchema,
     "app",

@@ -200,7 +200,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
    | `APP_URL`                              | **Production only:** `https://www.mechaboard.com` (§8)  |
 
-   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), and Sentry's four (§11). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
+   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), Sentry's four (§11), and PostHog's key on Production only (§12). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
    A build without the six (and, on Production, without `APP_URL`) fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
@@ -241,6 +241,7 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
 - [ ] Sentry (§11): US organization, IP storage off and the geo rule in place, the four variables on Production and Preview (the token **Sensitive**), the four alerts, and the console test error arrived by email.
+- [ ] PostHog (§12): US region, client IP discarded, `NEXT_PUBLIC_POSTHOG_KEY` on Production only, and two page views seen in **Activity** with no cookie or storage in the browser.
 - [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.
 
 ## 10. CI and its budget
@@ -320,3 +321,23 @@ What it receives: errors only, from the server (pages, server actions, the proxy
    `db.unsafe_connection` means production logs in as a role that could bypass RLS, and refuses the database (§5, R4 step 5); `db.tls`, that a certificate stopped verifying ("When Supabase rotates its root", §5). The burst counts events of one issue: several different failures each make a new issue, which the first alert already emails. Check: step 8's error sends `Nuevo error`.
 
 To turn it off, delete `NEXT_PUBLIC_SENTRY_DSN` on Vercel and redeploy: nothing is sent. Without `SENTRY_AUTH_TOKEN` builds stop uploading source maps.
+
+## 12. PostHog (how the app is used)
+
+What it receives, in production only:
+
+- **From the browser, page views:** the page's address without its query or anything after `#`, with tokens, codes, emails, phones and IP addresses scrubbed (`src/lib/analytics.ts`); the browser's name, language, time zone and screen size; inside the app, the person's profile id and the shop's id as a group.
+- **From the server, five events:** `sign_in_completed` (`method`: `code` or `google`), `shop_created`, `invitation_sent` (`via`: `email` or `link`), `invitation_accepted`, and `pilot_form_sent`, which belongs to no person. Each carries the profile id and the shop's id, nothing else (`src/server/analytics.ts`).
+- **Never:** an email, a name or a phone; a cookie or anything in the browser's storage (PostHog keeps its ids in the page's memory, so a reload starts a new visitor); session recordings, surveys, heatmaps, clicks or typing, feature flags, or any script loaded from PostHog.
+- **Do Not Track and Global Privacy Control:** a browser that sends either is not counted, in the browser or on the server.
+- **Through the app's domain:** the browser posts to `/senal/e/`, which `src/app/senal/[...path]/route.ts` relays to PostHog with only the event's bytes and type: PostHog sees Vercel's address, never the person's IP or cookies. Ad blockers aimed at PostHog's own domain do not stop it, and no CSP needs another host.
+
+1. **Account.** posthog.com → sign up, and choose the **US** region there: the region is chosen once, at sign-up.
+2. **Project.** The first project, named `MechaBoard` (the free plan has one).
+3. **Privacy, before the first event.** **Settings → Project → General → IP data capture configuration → Discard client IP data** on. The relay already sends no visitor's address and every event asks for no location (`$geoip_disable`); this is the second lock.
+4. **The key.** **Settings → Project → General → Project API key** (`phc_…`). It is public by design: it can only send events.
+5. **Vercel → Settings → Environment Variables:** `NEXT_PUBLIC_POSTHOG_KEY`, environment **Production** only (previews never send), not Sensitive. Then **Redeploy** production: the key is built into the browser's code.
+6. **Free plan, as of 30 November 2026:** 1 million events a month, one project, one year of history. Group analytics is a paid add-on: events still carry the shop, but breaking them down by shop in PostHog needs it, and billing starts only when it is turned on in **Billing**. **Billing** also shows the month's usage.
+7. **How to check it.** In a normal window (no Do Not Track or Global Privacy Control; Brave sends the latter), open production and visit two pages. Within a minute, PostHog → **Activity** shows two `$pageview` events whose `$current_url` has no query. In the browser, DevTools → **Application** shows no PostHog cookie and nothing under **Local storage** or **Session storage** but the app's own `mechaboard.` key; **Network** shows `/senal/e/` answered with a 308, then `/senal/e` with a 200. Sign in: **Activity** shows `sign_in_completed`, and the person is only an id, with no email.
+
+To turn it off, delete `NEXT_PUBLIC_POSTHOG_KEY` on Vercel and redeploy production: the browser downloads none of PostHog and the server sends nothing.

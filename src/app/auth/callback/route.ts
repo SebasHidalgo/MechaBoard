@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { track } from "@/server/analytics";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
@@ -19,6 +20,11 @@ export async function GET(request: NextRequest) {
   const user = await currentUser();
   if (!user) return fail;
   await recordSignIn(user);
+  await track(
+    "sign_in_completed",
+    { profileId: user.id },
+    { method: "google" },
+  );
   const path = await destinationAfterSignIn(
     user,
     url.searchParams.get("next") ?? undefined,

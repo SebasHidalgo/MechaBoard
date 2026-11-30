@@ -18,6 +18,9 @@ process.env.PILOT_FAKE_LOG ??= join(
 );
 const testEnv = {
   NEXT_PUBLIC_BRAKE_TEST: "1",
+  // PostHog runs as in production, its relay answering locally (src/app/senal).
+  NEXT_PUBLIC_ANALYTICS_TEST: "1",
+  NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e-placeholder",
   PILOT_FAKE: "1",
   PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
   // These pages read no database and no session: the local stack's addresses (CI's too), so the
