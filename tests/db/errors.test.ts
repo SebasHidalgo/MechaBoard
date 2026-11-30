@@ -24,6 +24,12 @@ const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL }),
 });
+// As a member, on the app's own connection: the runtime role, which switches to app_user.
+const member = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const app = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
+afterAll(() => Promise.all([member.end(), app.$disconnect()]));
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -87,7 +93,7 @@ type Statement = { sql: string; params: unknown[]; as?: Role };
 // Runs one statement in a transaction that is always rolled back: as app_user in a member's
 // context when `as` names a role, else on the owner connection. Answers the SQLSTATE and text.
 async function raised(s: Shop, st: Statement) {
-  const c = await owner.connect();
+  const c = await (st.as ? member : owner).connect();
   try {
     await c.query("BEGIN");
     if (st.as) {
@@ -115,7 +121,7 @@ async function raised(s: Shop, st: Statement) {
 // The same statement through Prisma, as the app's code meets it; the error it throws, mapped.
 async function mapped(s: Shop, st: Statement) {
   const rollback = new Error("rollback");
-  const caught = await prisma
+  const caught = await (st.as ? app : prisma)
     .$transaction(async (tx) => {
       if (st.as) {
         await tx.$executeRaw`SELECT set_config('app.shop_id', ${s.shopId}, true), set_config('app.profile_id', ${s.people[st.as]}, true)`;

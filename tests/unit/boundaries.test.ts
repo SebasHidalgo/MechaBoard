@@ -19,7 +19,7 @@ async function problems(filePath: string, code: string) {
 describe("code boundaries", { timeout: 60_000 }, () => {
   it("only tenant.ts, identity.ts and pilot.ts reach the database client", async () => {
     const use =
-      'import { baseClient } from "@/server/db/client";\nvoid baseClient;\n';
+      'import { checkedClient } from "@/server/db/client";\nvoid checkedClient;\n';
     expect(await problems("src/server/modules/shops/x.ts", use)).toHaveLength(
       1,
     );
@@ -88,7 +88,8 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     expect(await problems("src/app/(app)/app/page.tsx", shop)).toHaveLength(1);
     expect(await problems("src/server/auth/x/y.ts", shop)).toHaveLength(1);
     expect(await problems("src/server/modules/x/y.ts", shop)).toEqual([]);
-    const client = 'import { baseClient } from "./client";\nvoid baseClient;\n';
+    const client =
+      'import { checkedClient } from "./client";\nvoid checkedClient;\n';
     expect(await problems("src/server/db/index.ts", client)).toHaveLength(1);
     expect(await problems("src/server/db/tenant.ts", client)).toEqual([]);
     const shared = 'import { logStep } from "../server/log";\nvoid logStep;\n';
@@ -107,7 +108,7 @@ describe("code boundaries", { timeout: 60_000 }, () => {
 
   it("holds for an alias spelled another way", async () => {
     const use =
-      'import { baseClient } from "@/server/db/./client";\nvoid baseClient;\n';
+      'import { checkedClient } from "@/server/db/./client";\nvoid checkedClient;\n';
     expect(await problems("src/server/modules/x.ts", use)).toHaveLength(1);
     expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
     expect(await problems("src/server/db/identity.ts", use)).toEqual([]);

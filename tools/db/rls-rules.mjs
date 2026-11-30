@@ -177,6 +177,19 @@ export async function findProblems(db) {
     else if (found.owner !== "app_onboarding")
       problems.push(`${f} runs as ${found.owner}, not app_onboarding.`);
   }
+  // Nobody else switches to the contexts' roles, the owner included (superusers skip every check).
+  const switchers = await db.query(
+    `SELECT r.rolname AS who, c.rolname AS target
+     FROM pg_roles r CROSS JOIN pg_roles c
+     WHERE c.rolname = ANY($1) AND r.oid <> c.oid AND r.rolname <> ALL($2)
+       AND NOT r.rolsuper AND pg_has_role(r.oid, c.oid, 'SET')
+     ORDER BY 1, 2`,
+    [RUNTIME_SWITCHES, [RUNTIME_ROLE, ...API_ROLES]],
+  );
+  for (const s of switchers.rows)
+    problems.push(
+      `${s.who} can switch to ${s.target}; only ${RUNTIME_ROLE} may.`,
+    );
   const apiReach = await db.query(
     `SELECT a.rolname AS api, r.rolname AS name
      FROM pg_roles a CROSS JOIN pg_roles r

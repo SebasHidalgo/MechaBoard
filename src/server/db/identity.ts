@@ -3,8 +3,8 @@ import { z } from "zod";
 import type { MembershipSummary } from "@/server/auth/rules";
 import type { Role } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
-import { Prisma } from "@/generated/prisma/client";
-import { baseClient } from "./client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import { checkedClient } from "./client";
 import { INVITATION_PROBLEMS, InvitationError, mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
@@ -13,7 +13,7 @@ import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 // and shops. Joining a shop (creating one, an invitation's offer and acceptance) is one database
 // function each (bootstrap.sql, section 10). No rules here; the modules and the database decide.
 
-type Tx = Pick<ReturnType<typeof baseClient>, "$queryRaw" | "$executeRaw">;
+type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 const profileId = z.uuid();
 
 // As withShop's: READ COMMITTED, and the same lock and statement timeouts (limits.ts).
@@ -22,7 +22,7 @@ async function withSelf<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   const id = profileId.parse(person);
-  return baseClient()
+  return (await checkedClient())
     .$transaction(
       async (tx) => {
         // The role last, as withShop: set_config('role') is SET LOCAL ROLE, in the same round trip.

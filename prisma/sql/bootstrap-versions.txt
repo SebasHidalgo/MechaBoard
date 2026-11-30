@@ -1,3 +1,4 @@
 # Each bootstrap.sql version, oldest first, with its file's SHA-256 (tests/unit/bootstrap-version.test.ts).
 # A change to bootstrap.sql gives it a newer version (its set_config line) and adds a line here.
 20261129120000 4f9c4fbd0ad81a53a353c4131ecc48270298235657075b48feacd3b060e5a21f
+20261129180000 85e12200ee9f1c43ce644a612317f20ecbafbf5391432a918a191736bb0f9bf1

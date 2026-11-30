@@ -1,7 +1,7 @@
 column public.invitation_emails.invitation_id: app_user INSERT
 column public.invitation_emails.shop_id: app_user INSERT
 column public.invitation_emails.status: app_onboarding SELECT
-column public.invitation_emails.status: app_user INSERT, UPDATE
+column public.invitation_emails.status: app_user INSERT
 column public.invitation_emails.token_hash: app_onboarding SELECT
 column public.invitation_emails.token_hash: app_user INSERT
 column public.invitations.accepted_at: app_onboarding SELECT, UPDATE

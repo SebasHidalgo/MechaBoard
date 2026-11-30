@@ -29,6 +29,9 @@ import {
 // Invitation links and the audit trail, against the local test database.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// As a member, on the app's own connection: the runtime role, which switches to app_user.
+const member = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+afterAll(() => member.end());
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -96,7 +99,7 @@ async function asAppUser<T>(
   ctx: ShopContext,
   fn: (c: pg.PoolClient) => Promise<T>,
 ) {
-  const c = await owner.connect();
+  const c = await member.connect();
   try {
     await c.query("BEGIN");
     await c.query(

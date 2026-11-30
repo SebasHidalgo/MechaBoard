@@ -10,6 +10,9 @@ import { updateShop } from "@/server/modules/shops/admin";
 // The shop's details in Ajustes: owners and admins edit them, every change is in the history.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// As a member, on the app's own connection: the runtime role, which switches to app_user.
+const member = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+afterAll(() => member.end());
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -98,7 +101,7 @@ describe("the shop's details", () => {
       await expect(updateShop(ctx, details)).rejects.toBeInstanceOf(
         ForbiddenError,
       );
-      const c = await owner.connect();
+      const c = await member.connect();
       try {
         await c.query("BEGIN");
         await c.query(

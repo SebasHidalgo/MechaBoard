@@ -1,6 +1,7 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+import { logFailure } from "@/server/log";
 
 // The app's one connection, as mechaboard_runtime (DATABASE_URL), which holds nothing itself: every
 // query runs in a context that switches to its role (withShop, withSelf, savePilotRequest;
@@ -8,9 +9,50 @@ import { PrismaClient } from "@/generated/prisma/client";
 // tenant.ts, identity.ts and pilot.ts use it (eslint.config.mjs); nothing in src builds another
 // (tests/unit/connections.test.ts).
 const g = globalThis as unknown as { prisma?: PrismaClient };
-export function baseClient() {
-  g.prisma ??= new PrismaClient({
+const baseClient = () =>
+  (g.prisma ??= new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  }));
+
+// The connection is not mechaboard_runtime's, or could read past RLS (a superuser, BYPASSRLS, or the
+// tables' owner): DATABASE_URL names the wrong role. Nothing runs on it. The role's own rights are
+// db:check-rls's (no inheritance, no switch but its contexts').
+class UnsafeConnectionError extends Error {
+  name = "UnsafeConnectionError";
+}
+
+async function check(client: PrismaClient) {
+  const [r] = await client.$queryRaw<
+    { who: string; bypass: boolean; owns: boolean }[]
+  >`
+    SELECT r.rolname AS who, r.rolsuper OR r.rolbypassrls AS bypass,
+      EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relowner = r.oid) AS owns
+    FROM pg_roles r WHERE r.rolname = current_user`;
+  if (r.who !== "mechaboard_runtime" || r.bypass || r.owns) {
+    logFailure("db.unsafe_connection", {
+      role: r.who,
+      bypass: r.bypass,
+      owns: r.owns,
+    });
+    throw new UnsafeConnectionError(
+      "DATABASE_URL can read past RLS: it must log in as mechaboard_runtime",
+    );
+  }
+}
+
+// The client, checked once per process on Vercel (production and previews) before its first query:
+// on a connection that could read past RLS, every access is refused, and the logs say why once.
+// A check that could not run (the database did not answer) is tried again on the next access.
+let checked: Promise<void> | undefined;
+export async function checkedClient() {
+  const client = baseClient();
+  const env = process.env.VERCEL_ENV;
+  if (env !== "production" && env !== "preview") return client;
+  checked ??= check(client).catch((e: unknown) => {
+    if (!(e instanceof UnsafeConnectionError)) checked = undefined;
+    throw e;
   });
-  return g.prisma;
+  await checked;
+  return client;
 }

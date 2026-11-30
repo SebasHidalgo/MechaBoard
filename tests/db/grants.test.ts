@@ -112,6 +112,10 @@ describe("what app_user no longer holds", () => {
       `INSERT INTO invitations (shop_id, role, token_hash, invited_by, expires_at)
        VALUES ('${A}', 'mechanic', '${randomUUID()}', '${ownerA}', '${week}')`,
     ],
+    [
+      "record an email's answer by hand (its sender does, through app.record_invitation_email)",
+      `UPDATE invitation_emails SET status = 'sent' WHERE shop_id = '${A}'`,
+    ],
     ["mask an address", "SELECT app.mask_email('ana@example.com')"],
     ["read the owned-shop limit", "SELECT app.max_owned_shops()"],
   ])("cannot %s", async (_, sql) => {

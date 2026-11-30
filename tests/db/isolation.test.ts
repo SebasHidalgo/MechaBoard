@@ -18,6 +18,9 @@ const ctxA = { profileId: ownerA, shopId: A, role: "owner" } as const;
 
 // The owner connection: only to look at the real state behind the test's back.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// As a member, on the app's own connection: the runtime role, which switches to app_user.
+const member = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+afterAll(() => member.end());
 afterAll(() => owner.end());
 const roleOf = async (membershipId: string) =>
   (
@@ -101,7 +104,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     shopId: string | null,
     fn: (c: pg.PoolClient) => Promise<T>,
   ) {
-    const c = await owner.connect();
+    const c = await member.connect();
     try {
       await c.query("BEGIN");
       if (shopId)
@@ -353,7 +356,7 @@ describe("every shop's table", () => {
     });
 
     it("as app_user with shop A's context: B's rows cannot be read, changed, removed or added", async () => {
-      const c = await owner.connect();
+      const c = await member.connect();
       try {
         await c.query("BEGIN");
         await c.query(

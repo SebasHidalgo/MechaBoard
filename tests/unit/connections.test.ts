@@ -46,10 +46,9 @@ describe("the app's connections", () => {
 
   it("the database client connects with DATABASE_URL, and nothing else", () => {
     const text = readFileSync(CLIENT, "utf8");
-    expect(text.match(/process\.env\.[A-Z_]+/g)).toEqual([
-      "process.env.DATABASE_URL",
+    expect(text.match(/connectionString:\s*[^\s,}]+/g)).toEqual([
+      "connectionString: process.env.DATABASE_URL",
     ]);
-    expect(text).not.toMatch(/connectionString:\s*["'`]/);
   });
 
   it.each([

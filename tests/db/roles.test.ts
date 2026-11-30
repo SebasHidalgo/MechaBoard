@@ -28,6 +28,9 @@ import {
 // them) and by the database alone (raw SQL as app_user). Both must agree with the permission map.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// As a member, on the app's own connection: the runtime role, which switches to app_user.
+const member = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+afterAll(() => member.end());
 const shops: string[] = [];
 const profiles: string[] = [];
 afterAll(async () => {
@@ -118,7 +121,7 @@ async function asMember<T>(
   role: Role,
   fn: (c: pg.PoolClient) => Promise<T>,
 ) {
-  const c = await owner.connect();
+  const c = await member.connect();
   try {
     await c.query("BEGIN");
     await c.query(

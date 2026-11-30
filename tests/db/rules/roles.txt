@@ -1,5 +1,5 @@
 app_onboarding: nologin noinherit; members: <owner> (admin); <owner> (set, inherit)
-app_pilot: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin); <owner> (set)
-app_self: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin); <owner> (set)
-app_user: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin); <owner> (set)
+app_pilot: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)
+app_self: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)
+app_user: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)
 mechaboard_runtime: login noinherit; members: <owner> (admin)

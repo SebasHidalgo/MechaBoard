@@ -4,7 +4,7 @@ BEGIN;
 
 -- 0. Deploy forward only: this file's version (each is in bootstrap-versions.txt). Where a newer
 -- bootstrap ran, this one stops before anything is applied: an older checkout would undo it.
-SELECT set_config('app.bootstrap_version', '20261129120000', true);
+SELECT set_config('app.bootstrap_version', '20261129180000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -87,13 +87,29 @@ END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
 GRANT app_user, app_self, app_pilot TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
--- The connecting owner may switch to them too, never inheriting: the code deployed before R4 runs
--- withShop on the owner's connection, and so would R4's code on a DATABASE_URL still naming the owner.
--- R4's follow-up revokes it, once production logs in as mechaboard_runtime.
--- It may also switch to app_onboarding, and inherit it: only to hand it its functions (section 10).
+-- The connecting owner switches to none of them: only mechaboard_runtime does (the owner kept that
+-- switch until production logged in as mechaboard_runtime, R4's follow-up). It keeps the admin option
+-- CREATE ROLE gave it, to grant them; a switch it still holds otherwise (a grant from another role)
+-- stops the bootstrap here, applying nothing. It may switch to app_onboarding, and inherit it: only to
+-- hand it its functions (section 10).
 DO $$
+DECLARE
+  r text;
 BEGIN
-  EXECUTE format('GRANT app_user, app_self, app_pilot TO %I WITH INHERIT FALSE, SET TRUE', current_user);
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot'] LOOP
+    IF EXISTS (
+      SELECT 1 FROM pg_auth_members m
+      WHERE m.roleid = r::regrole AND m.member = current_user::regrole
+        AND m.grantor = current_user::regrole
+    ) THEN
+      EXECUTE format('REVOKE %I FROM %I', r, current_user);
+    END IF;
+    IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+       AND pg_has_role(current_user, r, 'SET') THEN
+      RAISE EXCEPTION 'bootstrap: % can still switch to % (a grant from another role); only mechaboard_runtime may. Revoke it as that role and run the bootstrap again; nothing was applied.',
+        current_user, r;
+    END IF;
+  END LOOP;
   EXECUTE format('GRANT app_onboarding TO %I WITH INHERIT TRUE, SET TRUE', current_user);
 END
 $$;
@@ -174,9 +190,7 @@ GRANT INSERT (shop_id, role, email, token_hash, invited_by, created_at)
 GRANT UPDATE (revoked_at, revoked_by) ON public.invitations TO app_user;
 GRANT SELECT ON public.invitation_emails TO app_user;
 GRANT INSERT (shop_id, invitation_id, token_hash, status) ON public.invitation_emails TO app_user;
--- An email's answer (sent or failed) is its sender's, through app.record_invitation_email. The UPDATE
--- stays for the code deployed before it (docs/deploy.md §5, two steps); R4's follow-up revokes it.
-GRANT UPDATE (status) ON public.invitation_emails TO app_user;
+-- An email's answer (sent or failed) is its sender's, through app.record_invitation_email: no UPDATE.
 GRANT SELECT ON public.membership_events TO app_user;
 
 -- An invitation names its invitee's address, and its email rows hold the link's hash: only the roles
@@ -436,9 +450,7 @@ END
 $$;
 
 -- An email row's link becomes the invitation's once sent: only a member who may invite for its role
--- writes one, for an open email invitation; and only its sender records its answer (a row from before
--- senders were recorded, any member). The UPDATE branch serves the code that still updates the row
--- itself; R4's follow-up removes it with app_user's UPDATE.
+-- writes one, for an open email invitation. Its answer is app.record_invitation_email's.
 CREATE OR REPLACE FUNCTION app.invitation_emails_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -447,12 +459,6 @@ DECLARE
   acting public.role;
 BEGIN
   IF current_user <> 'app_user' THEN RETURN NULL; END IF;
-  IF TG_OP = 'UPDATE' THEN
-    IF OLD.sent_by IS NOT NULL AND OLD.sent_by IS DISTINCT FROM app.profile_id() THEN
-      RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
-    END IF;
-    RETURN NULL;
-  END IF;
   SELECT i.role, i.email, i.accepted_at, i.revoked_at INTO inv
   FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
   acting := app.actor_role();
@@ -548,7 +554,7 @@ CREATE OR REPLACE TRIGGER invitations_log AFTER INSERT OR UPDATE ON public.invit
   FOR EACH ROW EXECUTE FUNCTION app.invitations_log();
 CREATE OR REPLACE TRIGGER invitation_emails_sender BEFORE INSERT ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_sender();
-CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT OR UPDATE ON public.invitation_emails
+CREATE OR REPLACE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard();
 CREATE OR REPLACE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails
   FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log();
