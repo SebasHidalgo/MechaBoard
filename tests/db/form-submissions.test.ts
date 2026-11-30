@@ -26,7 +26,8 @@ const row = async (key: string) =>
       "SELECT answer, expires_at - created_at AS lives FROM form_submissions WHERE key = $1",
       [key],
     )
-  ).rows[0] as { answer: Buffer | null; lives: { days?: number } } | undefined;
+  ).rows[0] as
+    { answer: Buffer | null; lives: { minutes?: number } } | undefined;
 
 // One transaction as app_form with `key` in its context, rolled back: its rows or its SQLSTATE.
 async function asForm(
@@ -57,7 +58,8 @@ describe("the form store", () => {
     const sealed = randomBytes(40);
     await formStore.answer(key, sealed);
     expect(await formStore.claim(key)).toEqual({ state: "answered", sealed });
-    expect((await row(key))?.lives).toEqual({ days: 1 });
+    // As long as a sign-in code: a page restored later sends anew.
+    expect((await row(key))?.lives).toEqual({ minutes: 10 });
   });
 
   it("an answer is written once", async () => {
@@ -103,6 +105,30 @@ describe("the form store", () => {
     expect(await formStore.claim(expired)).toEqual({ state: "new" });
     expect(await row(other)).toBeUndefined();
     expect((await row(expired))?.answer).toBeNull();
+  });
+
+  it("sweeps a bounded number of expired rows per claim, so a backlog never stalls one", async () => {
+    const backlog = Array.from({ length: 1000 }, newKey);
+    await owner.query(
+      "INSERT INTO form_submissions (key, expires_at) SELECT unnest($1::text[]), now() - interval '1 minute'",
+      [backlog],
+    );
+    const left = async () =>
+      (
+        await owner.query(
+          "SELECT count(*)::int AS n FROM form_submissions WHERE key = ANY($1)",
+          [backlog],
+        )
+      ).rows[0].n as number;
+    // The insert above swept its own first 100, as the owner.
+    expect(await left()).toBe(900);
+    expect(await formStore.claim(newKey())).toEqual({ state: "new" });
+    expect(await left()).toBe(800);
+    // Claims at once sweep different rows: none waits on another.
+    await Promise.all(
+      Array.from({ length: 8 }, () => formStore.claim(newKey())),
+    );
+    expect(await left()).toBe(0);
   });
 });
 

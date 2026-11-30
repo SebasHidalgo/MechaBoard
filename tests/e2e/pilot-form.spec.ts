@@ -169,6 +169,18 @@ test("before the scripts, a sent request lands on a plain page: a reload sends n
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
 });
 
+test("the form's fields are in the page's first HTML, once: only its token streams in after", async ({
+  request,
+}) => {
+  const html = await (await request.get("/")).text();
+  expect(html.match(/name="nombre"/g)).toHaveLength(1);
+  expect(html.match(/name="formToken"/g)).toHaveLength(1);
+  // React streams a Suspense boundary's content in a hidden segment that replaces its fallback.
+  const streamed = html.search(/<div hidden id="S:/);
+  if (streamed >= 0)
+    expect(html.indexOf('name="nombre"')).toBeLessThan(streamed);
+});
+
 test("a double tap sends one request: the second answers as the first did", async ({
   page,
 }) => {

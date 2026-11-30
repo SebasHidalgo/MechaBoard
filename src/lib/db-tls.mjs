@@ -1,6 +1,12 @@
 // TLS for every database but this machine's own: Supabase's roots and the host name (docs/deploy.md §5).
 import { createHash } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkServerIdentity } from "node:tls";
@@ -43,13 +49,20 @@ export function prismaUrl(/** @type {string | undefined} */ url) {
   return u.toString();
 }
 
-// The engine reads its root from a file: the bundle, written once per content.
+// The engine reads its root from a file: reused only while it holds exactly the bundle.
 function caFile() {
   const hash = createHash("sha256").update(SUPABASE_CA).digest("hex");
   const file = join(
     tmpdir(),
     `mechaboard-supabase-ca-${hash.slice(0, 12)}.pem`,
   );
-  if (!existsSync(file)) writeFileSync(file, SUPABASE_CA);
-  return file;
+  if (!existsSync(file)) {
+    const part = join(mkdtempSync(join(tmpdir(), "mechaboard-ca-")), "ca.pem");
+    writeFileSync(part, SUPABASE_CA);
+    renameSync(part, file);
+  }
+  if (readFileSync(file, "utf8") === SUPABASE_CA) return file;
+  const own = join(mkdtempSync(join(tmpdir(), "mechaboard-ca-")), "ca.pem");
+  writeFileSync(own, SUPABASE_CA, { flag: "wx" });
+  return own;
 }

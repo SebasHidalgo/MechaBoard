@@ -37,9 +37,13 @@ export type OnceStore = {
 };
 
 type CookieJar = Awaited<ReturnType<typeof cookies>>;
-type CookieOptions = Parameters<CookieJar["set"]>[2];
+// No Date in a kept cookie: an answer is sealed as JSON, so maxAge, never expires.
+type CookieOptions = Omit<
+  NonNullable<Parameters<CookieJar["set"]>[2]>,
+  "expires"
+>;
 type Kept = { name: string; value: string; options?: CookieOptions };
-type Answer =
+type Answer = { cookies: Kept[] } & (
   | { kind: "data"; data: unknown }
   | { kind: "refusal"; message: string; options: Refusal["options"] }
   | {
@@ -47,8 +51,8 @@ type Answer =
       url: string;
       type: ReturnType<typeof getRedirectTypeFromError>;
       status: number;
-      cookies: Kept[];
-    };
+    }
+);
 
 const scope = new AsyncLocalStorage<Kept[]>();
 
@@ -98,11 +102,11 @@ function open(token: string, key: string, sealed: Buffer): Answer {
 }
 
 async function replay<T>(answer: Answer): Promise<T> {
+  const jar = await cookies();
+  for (const c of answer.cookies) jar.set(c.name, c.value, c.options);
   if (answer.kind === "data") return answer.data as T;
   if (answer.kind === "refusal")
     throw new Refusal(answer.message, answer.options);
-  const jar = await cookies();
-  for (const c of answer.cookies) jar.set(c.name, c.value, c.options);
   throw getRedirectError(answer.url, answer.type, answer.status);
 }
 
@@ -158,7 +162,7 @@ export async function once<T>(
   const kept: Kept[] = [];
   try {
     const data = await scope.run(kept, run);
-    await answer({ kind: "data", data });
+    await answer({ kind: "data", data, cookies: kept });
     return data;
   } catch (e) {
     if (isRedirectError(e))
@@ -170,7 +174,12 @@ export async function once<T>(
         cookies: kept,
       });
     else if (e instanceof Refusal && e.options.changed)
-      await answer({ kind: "refusal", message: e.message, options: e.options });
+      await answer({
+        kind: "refusal",
+        message: e.message,
+        options: e.options,
+        cookies: kept,
+      });
     else await store.release(key).catch(() => {});
     throw e;
   }

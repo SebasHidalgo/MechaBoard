@@ -141,3 +141,54 @@ describe("which actions carry a one-time token", () => {
     });
   }, 60_000);
 });
+
+// A file that calls a one-time action sends the token its page rendered: without it the guard is off.
+const ONCE_ACTIONS = [
+  "requestPilot",
+  "requestCode",
+  "codeStep",
+  "saveName",
+  "createShop",
+  "acceptAction",
+  "inviteAction",
+  "resendAction",
+];
+const callers = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => join(dir, f));
+const named = (action: string) => new RegExp(String.raw`\b${action}\b`);
+const untokened = (files: Record<string, string>) =>
+  Object.entries(files)
+    .filter(
+      ([, text]) =>
+        ONCE_ACTIONS.some((a) => named(a).test(text)) &&
+        !text.includes("formToken"),
+    )
+    .map(([f]) => f);
+
+describe("every form of a one-time action", () => {
+  it("the guardian catches a caller that sends no token", () => {
+    expect(
+      untokened({
+        "a.tsx": "useActionState(staleSafe(createShop), null)",
+        "b.tsx": 'createShop; <input name="formToken" />',
+      }),
+    ).toEqual(["a.tsx"]);
+  });
+
+  it("sends the token its page rendered", () => {
+    const src = join(__dirname, "../../src");
+    const files = Object.fromEntries(
+      [...callers(join(src, "app")), ...callers(join(src, "features"))].map(
+        (f) => [f, readFileSync(f, "utf8")],
+      ),
+    );
+    expect(untokened(files)).toEqual([]);
+    for (const action of ONCE_ACTIONS)
+      expect(
+        Object.values(files).some((t) => named(action).test(t)),
+        action,
+      ).toBe(true);
+  });
+});

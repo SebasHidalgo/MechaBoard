@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
+import { HONEYPOT } from "@/lib/pilot";
 import { publicAction, Refusal } from "@/server/actions/build";
 import { logFailure } from "@/server/log";
 import {
@@ -21,7 +22,8 @@ const FAILED =
 export const requestPilot = publicAction(
   {
     schema: z.record(z.string(), z.string()),
-    once: "pilot",
+    // A bot (the honeypot) saves and sends nothing: no token row to keep for it.
+    once: { name: "pilot", when: (form) => !form[HONEYPOT] },
     onceStore: async () => pilotFormStore(clientIp(await headers())),
     after: () => "/?enviado=1#demo",
   },

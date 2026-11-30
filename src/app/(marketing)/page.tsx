@@ -9,7 +9,7 @@ import { Pricing } from "@/features/landing/Pricing";
 import { Product } from "@/features/landing/Product";
 import { Story } from "@/features/landing/Story";
 import { brand } from "@/lib/brand";
-import { PilotForm } from "./PilotForm";
+import { PilotSent, PilotToken } from "./PilotForm";
 
 const description =
   "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y recordatorios para que el cliente vuelva.";
@@ -34,11 +34,20 @@ export default function Page({ searchParams }: PageProps<"/">) {
       <Product />
       <CostaRica />
       <Pricing />
-      {/* Static, so links land on it; only the form, with its token, comes per request. */}
+      {/* Static, so links land on it and typing is never replaced; the token streams in. */}
       <div id="demo">
-        <Suspense fallback={<Demo />}>
-          <PilotForm searchParams={searchParams} />
-        </Suspense>
+        <Demo
+          formToken={
+            <Suspense fallback={null}>
+              <PilotToken />
+            </Suspense>
+          }
+          sentBefore={
+            <Suspense fallback={null}>
+              <PilotSent searchParams={searchParams} />
+            </Suspense>
+          }
+        />
       </div>
       <Footer />
       <MobileCta />

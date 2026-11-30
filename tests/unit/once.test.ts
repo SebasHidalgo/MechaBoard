@@ -129,6 +129,24 @@ describe("a one-time form token", () => {
     expect(e.options).toEqual({ changed: true, reason: "email_failed" });
   });
 
+  it("a value is the answer with the cookies it set too", async () => {
+    const store = memoryStore();
+    const token = newFormToken();
+    const run = counted(async () => {
+      await keepCookie("mechaboard_code", "nuevo", { path: "/entrar" });
+      return { notice: "Le mandamos otro código." };
+    });
+    await once({ form: "code.resend", token, fields, store }, run);
+    jar.set = [];
+    const second = await once(
+      { form: "code.resend", token, fields, store },
+      run,
+    );
+    expect(run.runs).toBe(1);
+    expect(second).toEqual({ notice: "Le mandamos otro código." });
+    expect(jar.set).toEqual([["mechaboard_code", "nuevo"]]);
+  });
+
   it("a redirect is the answer, with the cookies it set on its way", async () => {
     const store = memoryStore();
     const token = newFormToken();

@@ -1,5 +1,7 @@
-import { X509Certificate } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { X509Certificate, createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { pgSettings, prismaUrl } from "@/lib/db-tls.mjs";
 import { SUPABASE_CA } from "@/lib/supabase-ca.mjs";
@@ -110,6 +112,18 @@ describe("Prisma's address for its migrations", () => {
     );
     expect(`${u.protocol}//${u.host}${u.pathname}`).toBe(
       "postgresql://aws-0-us-west-2.pooler.supabase.com:5432/postgres",
+    );
+  });
+
+  it("never trusts a root file someone else left in its place", () => {
+    const hash = createHash("sha256").update(SUPABASE_CA).digest("hex");
+    writeFileSync(
+      join(tmpdir(), `mechaboard-supabase-ca-${hash.slice(0, 12)}.pem`),
+      "-----BEGIN CERTIFICATE-----\nnot Supabase\n-----END CERTIFICATE-----\n",
+    );
+    const u = new URL(prismaUrl(SESSION)!);
+    expect(readFileSync(u.searchParams.get("sslcert")!, "utf8")).toBe(
+      SUPABASE_CA,
     );
   });
 

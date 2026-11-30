@@ -1796,6 +1796,9 @@
       gap: 2rem;
       margin-top: 2.5rem;
     }
+    .sent-before ~ .form {
+      display: none;
+    }
     .form,
     .done {
       padding: 1.5rem;

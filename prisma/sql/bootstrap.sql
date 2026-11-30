@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261130100000', true);
+SELECT set_config('app.bootstrap_version', '20261130110000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -19,7 +19,7 @@ BEGIN
 END
 $$;
 
--- 1. RLS on every table in public, and forced on each shop's table (one with shop_id) for its owner too.
+-- 1. RLS on every table in public, forced on each shop's table for its owner too, unless it bypasses RLS.
 DO $$
 DECLARE
   t record;
@@ -777,12 +777,14 @@ CREATE POLICY form_submissions_own ON public.form_submissions
   FOR ALL TO app_form
   USING (key = (SELECT app.form_key()))
   WITH CHECK (key = (SELECT app.form_key()));
--- Expired rows leave with every claim, as the owner: app_form reaches no row but its own.
+-- Up to 100 expired rows leave with each claim, as the owner: a backlog never stalls a claim.
 CREATE OR REPLACE FUNCTION app.form_submissions_sweep() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  DELETE FROM public.form_submissions WHERE expires_at <= now();
+  DELETE FROM public.form_submissions WHERE key IN (
+    SELECT f.key FROM public.form_submissions f WHERE f.expires_at <= now()
+    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED);
   RETURN NULL;
 END
 $$;
