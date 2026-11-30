@@ -11,6 +11,7 @@ app.invitations_dates() → trigger: plpgsql, volatile, invoker, search_path="",
 app.invitations_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitations_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.job_kind() → text: sql, stable, invoker, search_path="", owner <owner>
 app.manages(role,role) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.mask_email(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.max_owned_shops() → integer: sql, immutable, invoker, search_path="", owner <owner>

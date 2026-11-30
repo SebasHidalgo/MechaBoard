@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261130110000', true);
+SELECT set_config('app.bootstrap_version', '20261130120000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -60,7 +60,7 @@ DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_onboarding'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_onboarding'] LOOP
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r);
     END IF;
@@ -73,13 +73,13 @@ BEGIN
 END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
-GRANT app_user, app_self, app_pilot, app_form TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
+GRANT app_user, app_self, app_pilot, app_form, app_job TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
 -- Only mechaboard_runtime switches to a context's role; the owner keeps its admin option, and app_onboarding.
 DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job'] LOOP
     IF EXISTS (
       SELECT 1 FROM pg_auth_members m
       WHERE m.roleid = r::regrole AND m.member = current_user::regrole
@@ -112,15 +112,15 @@ CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   AS $$ SELECT m.role FROM public.memberships m
         WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
-GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_onboarding;
+GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_job, app_onboarding;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
 -- 4. Every run starts from nothing; then only what withShop's code uses, by column (tests/db/grants.test.ts).
-GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_form, app_onboarding;
+GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_form, app_job, app_onboarding;
 REVOKE ALL ON ALL TABLES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
 GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
@@ -791,6 +791,23 @@ $$;
 CREATE OR REPLACE TRIGGER form_submissions_sweep AFTER INSERT ON public.form_submissions
   FOR EACH STATEMENT EXECUTE FUNCTION app.form_submissions_sweep();
 
+-- 12. Background jobs (as app_job, docs/tenancy.md): each names its kind, and reaches only that kind's rows.
+CREATE OR REPLACE FUNCTION app.job_kind() RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT nullif(current_setting('app.job_kind', true), '') $$;
+-- The pilot requests' retention (/privacidad): 12 months past consent, unless the shop became a client.
+GRANT SELECT (id, consent_at, client_since), DELETE ON public.pilot_requests TO app_job;
+DROP POLICY IF EXISTS pilot_requests_expired_read ON public.pilot_requests;
+CREATE POLICY pilot_requests_expired_read ON public.pilot_requests
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'pilot_retention'
+         AND consent_at < now() - interval '12 months' AND client_since IS NULL);
+DROP POLICY IF EXISTS pilot_requests_expired_delete ON public.pilot_requests;
+CREATE POLICY pilot_requests_expired_delete ON public.pilot_requests
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'pilot_retention'
+         AND consent_at < now() - interval '12 months' AND client_since IS NULL);
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.create_shop(text, text, text) OWNER TO app_onboarding;
@@ -800,7 +817,7 @@ REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
 -- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
-  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
+  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
   app.manages(public.role, public.role), app.actor_role(), app.member_contacts(),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
@@ -808,6 +825,7 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_self;
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz) TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
+GRANT EXECUTE ON FUNCTION app.job_kind() TO app_job;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;

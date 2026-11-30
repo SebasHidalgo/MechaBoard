@@ -92,7 +92,7 @@ describe("the database's rules", () => {
   // The app's roles: their attributes, and who may switch to them (SET), inherit them or grant them.
   it("roles: attributes and memberships", async () => {
     const OURS =
-      "('mechaboard_runtime', 'app_user', 'app_self', 'app_pilot', 'app_form', 'app_onboarding')";
+      "('mechaboard_runtime', 'app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_onboarding')";
     const text = await lines(
       `SELECT r.rolname AS name,
          concat_ws(' ', CASE WHEN r.rolcanlogin THEN 'login' ELSE 'nologin' END,

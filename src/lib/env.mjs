@@ -217,6 +217,7 @@ export const appSchema = z.object({
   SENTRY_PROJECT: opt(slug),
   NEXT_PUBLIC_POSTHOG_KEY: opt(prefixed("phc_", "a PostHog project API key")),
   NEXT_PUBLIC_ANALYTICS_TEST: opt(flag),
+  CRON_SECRET: opt(z.string().min(32, "must be at least 32 characters")),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.

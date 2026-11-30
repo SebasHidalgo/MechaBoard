@@ -200,7 +200,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
    | `APP_URL`                              | **Production only:** `https://www.mechaboard.com` (§8)  |
 
-   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), Sentry's four (§11), and PostHog's key on Production only (§12). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
+   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), Sentry's four (§11), PostHog's key and `CRON_SECRET` on Production only (§12, §13). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
    A build without the six (and, on Production, without `APP_URL`) fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
@@ -242,6 +242,7 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
 - [ ] Sentry (§11): US organization, IP storage off and the geo rule in place, the four variables on Production and Preview (the token **Sensitive**), the four alerts, and the console test error arrived by email.
 - [ ] PostHog (§12): US region, client IP discarded, `NEXT_PUBLIC_POSTHOG_KEY` on Production only, and two page views seen in **Activity** with no cookie or storage in the browser.
+- [ ] The daily job (§13): `CRON_SECRET` on Production, **Sensitive**; **Schedules → Cron Jobs** lists `/cron/retencion`, and its logs show `job.pilot_retention` the day after.
 - [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.
 
 ## 10. CI and its budget
@@ -341,3 +342,24 @@ What it receives, in production only:
 7. **How to check it.** In a normal window (no Do Not Track or Global Privacy Control; Brave sends the latter), open production and visit two pages. Within a minute, PostHog → **Activity** shows two `$pageview` events whose `$current_url` has no query. In the browser, DevTools → **Application** shows no PostHog cookie and nothing under **Local storage** or **Session storage** but the app's own `mechaboard.` key; **Network** shows `/senal/e/` answered with a 308, then `/senal/e` with a 200. Sign in: **Activity** shows `sign_in_completed`, and the person is only an id, with no email.
 
 To turn it off, delete `NEXT_PUBLIC_POSTHOG_KEY` on Vercel and redeploy production: the browser downloads none of PostHog and the server sends nothing.
+
+## 13. The daily job (the pilot requests' 12 months)
+
+What it does: once a day it deletes every pilot request 12 months after its sender accepted the privacy notice, unless the shop became a client, as `/privacidad` promises (`docs/tenancy.md`, "Pilot requests' retention"). Vercel Cron calls `/cron/retencion` on production at `0 9 * * *` (`vercel.json`: 09:00 UTC, 3:00 in Costa Rica), signed with `CRON_SECRET`; the route refuses any other call. The job logs only how many requests it deleted.
+
+Why Vercel Cron and not Inngest: Inngest calls the app from its own servers, and behind Vercel Authentication on **All Deployments** (§7, step 4) on Hobby it gets through only with Vercel's Protection Bypass for Automation secret. That secret opens every page of every deployment to whoever holds it, so a third party would hold a key to the whole app. Vercel Cron is Vercel calling its own production deployment, with no key to hand out.
+
+1. **The secret.** `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`, then Vercel → **Settings → Environment Variables** → `CRON_SECRET`, environment **Production** only (crons call production only), marked **Sensitive**. Then **Redeploy** production: a deployment keeps the value it was built with.
+2. **Free plan (Hobby), as of 30 November 2026:** a cron runs at most once a day, somewhere within its hour (09:00 to 09:59 UTC here), only on production, and a failed run is not retried. The next day's run catches up: it deletes everything past its time, not one day's share.
+3. **How to check it.** Vercel → **Schedules → Cron Jobs** lists `/cron/retencion`. The day after the redeploy, its **View Logs** shows a `job.pilot_retention` line with `deleted` (0 until the first requests turn 12 months). A `job.refused` line means the deployment has no `CRON_SECRET`: set it and redeploy. Vercel's docs do not say whether a cron call passes Vercel Authentication on **All Deployments**: if the logs show no call reaching the route at all, tell Claude; the way out is a daily GitHub Actions run that calls the route with the bypass secret kept as a repository secret (about 30 CI minutes a month, §10). Anyone else's call is refused: `curl -i https://www.mechaboard.com/cron/retencion` answers with Vercel's login or, past it, a 401.
+4. **When a pilot shop becomes a client.** Supabase → **SQL Editor**: find its request with `select id, shop, consent_at from pilot_requests where shop ilike '%<part of the name>%';`, then `update pilot_requests set client_since = now() where id = '<id>';`. The job keeps it from then on; `client_since = null` gives it back to the job.
+
+To turn it off, delete `CRON_SECRET` and redeploy: the route refuses every call and nothing is deleted, which breaks `/privacidad`'s promise, so only for a moment.
+
+### F1-G's database changes
+
+One migration and one bootstrap version, both additive: production's current code works with them, so they run before the merge.
+
+1. **From `f1g-monitoring`, before merging.** In PowerShell, `pnpm db:deploy:hosted`. It applies `20261130120000_pilot_retention`, which first counts the pilot requests whose consent date is in the future (the job could never reach them) and stops, naming how many, before changing anything; then it adds the empty column `client_since`. The bootstrap then adds the role `app_job`, which may only see and delete pilot requests 12 months past their consent and not a client's. The last line is `db:check-rls: … and so are app_self, app_pilot, app_form, app_job and app_onboarding; …`. Production keeps working: nothing it uses changed. If it stops, nothing was applied: send Claude the line.
+2. **Merge**, then set `CRON_SECRET` (above), Sentry's variables (§11) and PostHog's key (§12), and redeploy production.
+3. **Check:** a code sign-in and the pilot form on production, and step 3 above the next day.

@@ -7,6 +7,7 @@ export {
   type ShopContext,
 } from "./tenant";
 export { savePilotRequest } from "./pilot";
+export { withJob } from "./job";
 export {
   BusyError,
   INVITATION_PROBLEMS,

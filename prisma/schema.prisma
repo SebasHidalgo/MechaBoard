@@ -10,15 +10,17 @@ datasource db {
 
 // "Quiero ser taller piloto" requests. Raw IPs are never stored, only a salted hash for the rate limit.
 model PilotRequest {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   name           String
   shop           String
   whatsapp       String
   mechanics      String
-  consentAt      DateTime @map("consent_at") @db.Timestamptz(6)
-  privacyVersion String   @map("privacy_version")
-  ipHash         String   @map("ip_hash")
+  consentAt      DateTime  @map("consent_at") @db.Timestamptz(6)
+  privacyVersion String    @map("privacy_version")
+  ipHash         String    @map("ip_hash")
+  // Set by hand when the shop becomes a client: the retention job keeps the request (docs/tenancy.md).
+  clientSince    DateTime? @map("client_since") @db.Timestamptz(6)
 
   @@index([ipHash, createdAt])
   @@map("pilot_requests")
