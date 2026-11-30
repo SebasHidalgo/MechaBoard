@@ -77,6 +77,8 @@ export const inviteAction = shopAction(
       email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
     },
     revalidate: TEAM,
+    once: "invite",
+    after: () => "/app/ajustes/equipo",
   },
   async (input, { ctx, person, active }): Promise<Invited> => {
     const base = appUrl();
@@ -112,7 +114,11 @@ export const inviteAction = shopAction(
 
 // A fresh link by email for a pending email invitation; the old one stops working once the email is out.
 export const resendAction = shopAction(
-  { schema: z.object({ invitationId: id }), revalidate: TEAM },
+  {
+    schema: z.object({ invitationId: id }),
+    revalidate: TEAM,
+    once: "resend",
+  },
   async ({ invitationId }, { ctx, person, active }) => {
     const base = appUrl();
     const fresh = await resendInvitation(ctx, invitationId);

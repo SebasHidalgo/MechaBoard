@@ -17,7 +17,7 @@ async function problems(filePath: string, code: string) {
 
 // Loading ESLint and its plugins takes seconds.
 describe("code boundaries", { timeout: 60_000 }, () => {
-  it("only tenant.ts, identity.ts and pilot.ts reach the database client", async () => {
+  it("only tenant.ts, identity.ts, pilot.ts and forms.ts reach the database client", async () => {
     const use =
       'import { checkedClient } from "@/server/db/client";\nvoid checkedClient;\n';
     expect(await problems("src/server/modules/shops/x.ts", use)).toHaveLength(
@@ -27,6 +27,8 @@ describe("code boundaries", { timeout: 60_000 }, () => {
     expect(await problems("src/server/db/tenant.ts", use)).toEqual([]);
     expect(await problems("src/server/db/identity.ts", use)).toEqual([]);
     expect(await problems("src/server/db/pilot.ts", use)).toEqual([]);
+    expect(await problems("src/server/db/forms.ts", use)).toEqual([]);
+    expect(await problems("src/server/actions/once.ts", use)).toHaveLength(1);
   });
 
   it("withShop and savePilotRequest are for src/server/modules only", async () => {

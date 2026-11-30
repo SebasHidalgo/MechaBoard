@@ -1,3 +1,4 @@
+app_form: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)
 app_onboarding: nologin noinherit; members: <owner> (admin); <owner> (set, inherit)
 app_pilot: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)
 app_self: nologin noinherit; members: mechaboard_runtime (set); <owner> (admin)

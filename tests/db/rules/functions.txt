@@ -1,6 +1,8 @@
 app.accept_invitation(text,text) → TABLE(problem text, shop uuid): plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.actor_role() → role: sql, stable, invoker, search_path="", owner <owner>
 app.create_shop(text,text,text) → uuid: plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
+app.form_key() → text: sql, stable, invoker, search_path="", owner <owner>
+app.form_submissions_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.invitation_emails_sender() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>

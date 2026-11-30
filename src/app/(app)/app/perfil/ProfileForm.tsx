@@ -11,10 +11,13 @@ import { RoleFormChoice } from "../../RoleFormChoice";
 import { saveProfileAction } from "./actions";
 
 export function ProfileForm({
+  saved,
   initial,
   options,
   roleLabel,
 }: {
+  // Saved before the page's scripts arrived.
+  saved: boolean;
   initial: { name: string; phone: string; roleForm: string };
   options: [string, string] | null;
   roleLabel: string;
@@ -99,7 +102,7 @@ export function ProfileForm({
         <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Guardando…" : "Guardar"}
         </Button>
-        {state?.ok && !pending && (
+        {(state?.ok || (!state && saved)) && !pending && (
           <p role="status" className="flex items-center gap-2 font-semibold">
             <CircleCheck
               aria-hidden="true"

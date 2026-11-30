@@ -15,6 +15,7 @@ import {
 } from "@/server/modules/invitations/accept";
 import { profileOf } from "@/server/modules/people/profile";
 import { ERROR_ID } from "@/server/log";
+import { newFormToken } from "@/server/actions/once";
 import {
   BUSY,
   type InvitationReason,
@@ -122,6 +123,7 @@ export default async function Page({
               </p>
             )}
             <ActionForm action={acceptAction} className="mt-6 grid gap-3">
+              <input type="hidden" name="formToken" value={newFormToken()} />
               <input type="hidden" name="token" value={token} />
               <Button type="submit" size="lg" className="w-full">
                 Aceptar

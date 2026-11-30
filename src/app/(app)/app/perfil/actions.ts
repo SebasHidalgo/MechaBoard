@@ -26,6 +26,7 @@ export const saveProfileAction = sessionAction(
     },
     signIn: () => "/entrar?next=/app/perfil",
     revalidate: [["/app", "layout"]],
+    after: () => "/app/perfil?guardado=1",
   },
   async (input, user) => {
     await updateProfile(user.id, input);

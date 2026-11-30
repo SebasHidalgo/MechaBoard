@@ -1,9 +1,10 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
+import { keepCookie } from "@/server/actions/once";
 import { logStep, logUnexpected } from "@/server/log";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { shopCookie } from "@/server/auth/session";
@@ -23,6 +24,7 @@ export const acceptAction = sessionAction(
     schema: z.object({ token: z.string() }),
     signIn: (form) =>
       `/entrar?next=${encodeURIComponent(pathOf(String(form.get("token") ?? "")))}`,
+    once: "accept",
   },
   async ({ token }, user): Promise<never> => {
     let shopId: string;
@@ -47,7 +49,7 @@ export const acceptAction = sessionAction(
       const id = logUnexpected("action.failed", e, { kind: "session" });
       redirect(`${pathOf(token)}?error=error&codigo=${id}`);
     }
-    (await cookies()).set(SHOP_COOKIE, shopId, shopCookie(await headers()));
+    await keepCookie(SHOP_COOKIE, shopId, shopCookie(await headers()));
     redirect("/app");
   },
 );

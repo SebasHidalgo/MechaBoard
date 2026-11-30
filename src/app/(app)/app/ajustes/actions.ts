@@ -12,6 +12,7 @@ export const updateShopAction = shopAction(
     schema: newShopSchema,
     fields: SHOP_FIELD_ERRORS,
     revalidate: [["/app", "layout"]],
+    after: () => "/app/ajustes",
   },
   async (input, { ctx }) => {
     await updateShop(ctx, input);

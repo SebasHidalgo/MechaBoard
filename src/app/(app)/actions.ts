@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, publicAction, sessionAction } from "@/server/actions/build";
+import { keepCookie } from "@/server/actions/once";
 import {
   currentUser,
   destinationAfterSignIn,
@@ -93,10 +94,11 @@ export const requestCode = publicAction(
     fields: {
       email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
     },
+    once: "code",
   },
   async ({ email: address, next }): Promise<never> => {
     const sentAt = await sendCodeTo(address);
-    (await cookies()).set(
+    await keepCookie(
       CODE_COOKIE,
       holdCode(address, sentAt),
       codeCookie(await headers()),
@@ -123,6 +125,9 @@ export const codeStep = publicAction(
       z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
     fields: { code: "El código tiene 6 dígitos." },
+    once: { name: "code.resend", when: (input) => input.intent === "resend" },
+    after: (_: CodeAnswer, input) =>
+      withNext("/entrar/codigo", input.next, { reenviado: "1" }),
   },
   async (input): Promise<CodeAnswer> => {
     const jar = await cookies();
@@ -135,7 +140,7 @@ export const codeStep = publicAction(
     if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
       const sentAt = await sendCodeTo(held.email);
-      jar.set(
+      await keepCookie(
         CODE_COOKIE,
         holdCode(held.email, sentAt),
         codeCookie(await headers()),
@@ -213,6 +218,7 @@ export const saveName = sessionAction(
     }),
     fields: { name: "Escriba su nombre, por lo menos 2 letras." },
     signIn: () => "/entrar",
+    once: "name",
   },
   async ({ name, roleForm, next }, user): Promise<never> => {
     await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
@@ -230,6 +236,7 @@ export const createShop = sessionAction(
   {
     schema: newShopSchema.extend({ next: z.string().optional() }),
     fields: SHOP_FIELD_ERRORS,
+    once: "shop",
     signIn: () => "/entrar?next=/crear-taller",
     before: async (user) => {
       if (!(await profileOf(user.id)))
@@ -248,7 +255,7 @@ export const createShop = sessionAction(
         `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,
       );
     }
-    (await cookies()).set(SHOP_COOKIE, created, shopCookie(await headers()));
+    await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
     // Where the person was going, or /app; the shell there confirms this shop once.
     const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
     if (/^\/app(\/|$)/.test(to.pathname))

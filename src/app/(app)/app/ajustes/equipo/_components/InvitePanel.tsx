@@ -15,10 +15,12 @@ import { selectClass, type Option } from "./styles";
 
 // Inviting by email or by a link shown once; the form posts the action itself.
 export function InvitePanel({
+  formToken,
   options,
   shopName,
   shopId,
 }: {
+  formToken: string;
   options: Option[];
   shopName: string;
   shopId: string;
@@ -84,6 +86,7 @@ export function InvitePanel({
         className="flex flex-wrap items-end gap-2"
         onSubmit={() => setCopied(false)}
       >
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="shopId" value={shopId} />
         <input type="hidden" name="mode" value={mode} />
         {mode === "email" && (

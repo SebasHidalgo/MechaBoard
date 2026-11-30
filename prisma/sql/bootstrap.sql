@@ -4,7 +4,7 @@ BEGIN;
 
 -- 0. Deploy forward only: this file's version (each is in bootstrap-versions.txt). Where a newer
 -- bootstrap ran, this one stops before anything is applied: an older checkout would undo it.
-SELECT set_config('app.bootstrap_version', '20261129180000', true);
+SELECT set_config('app.bootstrap_version', '20261130090000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -72,7 +72,7 @@ DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_onboarding'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_onboarding'] LOOP
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r);
     END IF;
@@ -86,7 +86,7 @@ BEGIN
 END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
-GRANT app_user, app_self, app_pilot TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
+GRANT app_user, app_self, app_pilot, app_form TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
 -- The connecting owner switches to none of them: only mechaboard_runtime does (the owner kept that
 -- switch until production logged in as mechaboard_runtime, R4's follow-up). It keeps the admin option
 -- CREATE ROLE gave it, to grant them; a switch it still holds otherwise (a grant from another role)
@@ -96,7 +96,7 @@ DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form'] LOOP
     IF EXISTS (
       SELECT 1 FROM pg_auth_members m
       WHERE m.roleid = r::regrole AND m.member = current_user::regrole
@@ -131,7 +131,7 @@ CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   AS $$ SELECT m.role FROM public.memberships m
         WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
-GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_onboarding;
+GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_onboarding;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
 -- 4. Only what the app's code uses inside withShop, column by column where it writes some (tests/db/grants.test.ts).
@@ -139,11 +139,11 @@ GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 -- every role: mechaboard_runtime holds none at all. Shops and memberships are created outside a
 -- tenant context (app.create_shop, app.accept_invitation), and a person edits their profile there too
 -- (app_self).
-GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_onboarding;
+GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_form, app_onboarding;
 REVOKE ALL ON ALL TABLES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
 GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
@@ -829,6 +829,29 @@ BEGIN
 END
 $$;
 
+-- 11. One-time form tokens (as app_form, docs/forms.md): the one row whose key app.form_key names.
+CREATE OR REPLACE FUNCTION app.form_key() RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT nullif(current_setting('app.form_key', true), '') $$;
+GRANT SELECT (key, answer, expires_at), INSERT (key), UPDATE (answer), DELETE
+  ON public.form_submissions TO app_form;
+DROP POLICY IF EXISTS form_submissions_own ON public.form_submissions;
+CREATE POLICY form_submissions_own ON public.form_submissions
+  FOR ALL TO app_form
+  USING (key = (SELECT app.form_key()))
+  WITH CHECK (key = (SELECT app.form_key()));
+-- Expired rows leave with every claim, as the owner: app_form reaches no row but its own.
+CREATE OR REPLACE FUNCTION app.form_submissions_sweep() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  DELETE FROM public.form_submissions WHERE expires_at <= now();
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER form_submissions_sweep AFTER INSERT ON public.form_submissions
+  FOR EACH STATEMENT EXECUTE FUNCTION app.form_submissions_sweep();
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.create_shop(text, text, text) OWNER TO app_onboarding;
@@ -840,13 +863,14 @@ REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 -- the guards it runs (as the caller) use, and its own jobs. The SECURITY DEFINER ones call theirs as
 -- their owner. mechaboard_runtime runs none of them itself.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
-  FROM PUBLIC, app_user, app_self, app_pilot, app_onboarding, mechaboard_runtime;
+  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_onboarding, mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
   app.manages(public.role, public.role), app.actor_role(), app.member_contacts(),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_self;
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz) TO app_pilot;
+GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;

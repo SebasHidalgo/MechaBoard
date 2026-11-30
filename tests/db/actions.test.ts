@@ -30,7 +30,12 @@ vi.mock("@/server/auth/session", async (original) => {
 });
 vi.mock("next/headers", () => ({
   headers: async () =>
-    new Headers({ host: "mechaboard.test", "x-forwarded-proto": "https" }),
+    // The page's scripts post with Next-Action; a form posted without them is redirected.
+    new Headers({
+      host: "mechaboard.test",
+      "x-forwarded-proto": "https",
+      "next-action": "test",
+    }),
   cookies: async () => ({
     get: () => undefined,
     set: (name: string, value: string) => fake.set.push([name, value]),

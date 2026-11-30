@@ -52,6 +52,8 @@ describe("main's database tests", () => {
         "tests/db/rules.test.ts",
         "--exclude",
         "tests/db/check-rls.test.ts",
+        "--exclude",
+        "tests/db/check-migrations.test.ts",
       ],
     ]);
     expect(steps[0]).toMatchObject({ env: { TEST_DATABASE_URL: scratch } });

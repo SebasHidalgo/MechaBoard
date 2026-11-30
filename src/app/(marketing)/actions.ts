@@ -4,7 +4,12 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { publicAction, Refusal } from "@/server/actions/build";
 import { logFailure } from "@/server/log";
-import { hashIp, pilotDeps } from "@/server/modules/pilot/deps";
+import {
+  clientIp,
+  hashIp,
+  pilotDeps,
+  pilotFormStore,
+} from "@/server/modules/pilot/deps";
 import { submitPilot } from "@/server/modules/pilot/submit";
 
 const LIMITED =
@@ -15,14 +20,14 @@ const FAILED =
 // The pilot form. Its fields are checked by submitPilot, after the honeypot: a bot gets the same
 // answer as a person.
 export const requestPilot = publicAction(
-  { schema: z.record(z.string(), z.string()) },
+  {
+    schema: z.record(z.string(), z.string()),
+    once: "pilot",
+    onceStore: async () => pilotFormStore(clientIp(await headers())),
+    after: () => "/?enviado=1#demo",
+  },
   async (form) => {
-    const h = await headers();
-    // Vercel sets x-forwarded-for itself; the raw IP is hashed here and never kept.
-    const ip =
-      h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      h.get("x-real-ip") ||
-      "unknown";
+    const ip = clientIp(await headers());
     let ipHash: string;
     try {
       ipHash = hashIp(ip);

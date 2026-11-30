@@ -15,7 +15,13 @@ import { brand } from "@/lib/brand";
 // First sign-in with an email code: the board's blank name tag fills in as the person types.
 // The form posts the action itself, so it works before the page's scripts arrive; its fields are
 // uncontrolled, and a refusal fills them again with what was sent.
-export function NameForm({ next }: { next: string }) {
+export function NameForm({
+  formToken,
+  next,
+}: {
+  formToken: string;
+  next: string;
+}) {
   // Only the board's tag; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
@@ -29,6 +35,7 @@ export function NameForm({ next }: { next: string }) {
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
       <form action={action} className="grid gap-4">
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>

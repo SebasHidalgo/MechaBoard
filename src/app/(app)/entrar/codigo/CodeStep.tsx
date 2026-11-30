@@ -29,11 +29,16 @@ const useScripts = () =>
 // The code step. Its one form posts codeStep itself (the button says what to do), so it works
 // before the page's scripts arrive: the code field is a plain input until they do.
 export function CodeStep({
+  formToken,
+  resent,
   email,
   next,
   resendIn,
   resendAfter,
 }: {
+  formToken: string;
+  // Another code went out before the page's scripts arrived.
+  resent: boolean;
   email: string;
   next: string;
   // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
@@ -48,7 +53,9 @@ export function CodeStep({
     ? state.data.notice
     : failed && !failed.fieldErrors
       ? failed.error
-      : undefined;
+      : !state && resent
+        ? "Le mandamos otro código."
+        : undefined;
   const verify = useRef<HTMLButtonElement>(null);
   // What the board stamps. React empties the form after each answer, so the board starts over
   // too; `sends` restarts the resend countdown.
@@ -79,6 +86,7 @@ export function CodeStep({
       }
     >
       <form action={action} className="grid gap-4" noValidate>
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <CodeField
           digits={code.digits}

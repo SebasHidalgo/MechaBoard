@@ -1,4 +1,5 @@
 _prisma_migrations: rls on, not forced
+form_submissions: rls on, not forced
 invitation_emails: rls on, forced
 invitations: rls on, forced
 membership_events: rls on, forced

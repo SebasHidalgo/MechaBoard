@@ -18,10 +18,12 @@ import {
 // The board's sign is painted live from what is typed; `footer` is the way back or out. The form
 // posts the action itself (docs/tenancy.md), and a refusal fills the fields again.
 export function CreateShop({
+  formToken,
   eyebrow,
   footer,
   next,
 }: {
+  formToken: string;
   eyebrow: string;
   footer: React.ReactNode;
   // Where the person was going before they had a shop.
@@ -68,6 +70,7 @@ export function CreateShop({
       lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
     >
       <form action={action} className="grid gap-5" noValidate>
+        <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">

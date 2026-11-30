@@ -171,3 +171,14 @@ model MembershipEvent {
   @@index([shopId, seq])
   @@map("membership_events")
 }
+
+// A one-time form token's submission (docs/forms.md): its key and sealed answer, never the token.
+model FormSubmission {
+  key       String   @id
+  answer    Bytes?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @default(dbgenerated("(now() + '1 day'::interval)")) @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("form_submissions")
+}

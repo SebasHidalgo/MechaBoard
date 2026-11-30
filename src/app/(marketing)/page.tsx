@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { CostaRica } from "@/features/landing/CostaRica";
 import { Demo } from "@/features/landing/Demo";
 import { Footer } from "@/features/landing/Footer";
@@ -8,6 +9,7 @@ import { Pricing } from "@/features/landing/Pricing";
 import { Product } from "@/features/landing/Product";
 import { Story } from "@/features/landing/Story";
 import { brand } from "@/lib/brand";
+import { PilotForm } from "./PilotForm";
 
 const description =
   "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y recordatorios para que el cliente vuelva.";
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/">) {
   return (
     <main>
       <Hero />
@@ -32,7 +34,12 @@ export default function Page() {
       <Product />
       <CostaRica />
       <Pricing />
-      <Demo />
+      {/* Static, so links land on it; only the form, with its token, comes per request. */}
+      <div id="demo">
+        <Suspense fallback={<Demo />}>
+          <PilotForm searchParams={searchParams} />
+        </Suspense>
+      </div>
       <Footer />
       <MobileCta />
     </main>

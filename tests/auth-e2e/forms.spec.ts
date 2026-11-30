@@ -155,10 +155,16 @@ test("'Otro código' works before the scripts once a minute has passed since the
   await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await resend.click();
-  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  // A plain page that says so: a reload is a GET, and sends no other code.
+  await expect(page).toHaveURL(/\/entrar\/codigo\?reenviado=1$/);
+  await expect(page.getByText("Le mandamos otro código.")).toBeVisible();
   await expect
     .poll(async () => (await codes(email)).length, { timeout: 15_000 })
-    .toBeGreaterThan(before);
+    .toBe(before + 1);
+  await page.waitForTimeout(1100);
+  await page.reload();
+  await page.waitForTimeout(2000);
+  expect((await codes(email)).length).toBe(before + 1);
 });
 
 test("before the scripts, a signed-out person on a deep page signs in and lands back on it", async ({

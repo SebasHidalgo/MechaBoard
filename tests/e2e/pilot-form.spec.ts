@@ -150,6 +150,48 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
     .toEqual([expect.objectContaining({ detail: "rate_limit" })]);
 });
 
+const scripts = "**/_next/static/chunks/**/*.js";
+
+test("before the scripts, a sent request lands on a plain page: a reload sends nothing again", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  await page.route(scripts, (r) => r.abort());
+  const form = await openForm(page, ip);
+  await fill(form);
+  const posted = page.waitForResponse((r) => r.request().method() === "POST");
+  await send(form);
+  expect((await posted).status()).toBe(303);
+  await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  const reloaded = page.waitForRequest((r) => r.isNavigationRequest());
+  await page.reload();
+  expect((await reloaded).method()).toBe("GET");
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+});
+
+test("a double tap sends one request: the second answers as the first did", async ({
+  page,
+}) => {
+  const ip = randomIp();
+  const form = await openForm(page, ip);
+  await fill(form);
+  let answers = 0;
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && r.request().headers()["next-action"])
+      answers++;
+  });
+  // Both taps land before React draws the button disabled: the screen cannot stop the second.
+  await form.evaluate((f: HTMLFormElement) => {
+    f.requestSubmit();
+    f.requestSubmit();
+  });
+  await expect.poll(() => answers, { timeout: 15_000 }).toBe(2);
+  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expect.poll(names(ip)).toEqual(["saved", "emailed", "form.replayed"]);
+});
+
 test("rejects a name made of spaces, then clears the error", async ({
   page,
 }) => {

@@ -3,9 +3,15 @@ import { RUNTIME_ROLE } from "./runtime-role.mjs";
 
 const API_ROLES = ["anon", "authenticated"];
 // The roles the app runs as (one per context) and the one that owns the onboarding functions.
-const APP_ROLES = ["app_user", "app_self", "app_pilot", "app_onboarding"];
+const APP_ROLES = [
+  "app_user",
+  "app_self",
+  "app_pilot",
+  "app_form",
+  "app_onboarding",
+];
 // The contexts' roles the role the app logs in as may switch to.
-const RUNTIME_SWITCHES = ["app_pilot", "app_self", "app_user"];
+const RUNTIME_SWITCHES = ["app_form", "app_pilot", "app_self", "app_user"];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
 // The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql),
@@ -22,6 +28,7 @@ export const REQUIRED_TRIGGERS = [
   "invitation_emails.invitation_emails_guard",
   "invitation_emails.invitation_emails_log",
   "shops.shops_guard",
+  "form_submissions.form_submissions_sweep",
 ];
 
 // A person's contact columns, which app_user never reads.
@@ -49,6 +56,7 @@ export const DEFINER_FUNCTIONS = {
   app_pilot: [
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
+  app_form: [],
 };
 
 /** @param {import("pg").ClientBase} db */

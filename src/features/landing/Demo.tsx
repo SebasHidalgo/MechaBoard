@@ -38,7 +38,14 @@ function Err({
   );
 }
 
-export function Demo() {
+// `formToken`: its one-time token (docs/forms.md); `sent`: a send made before the scripts landed here.
+export function Demo({
+  formToken,
+  sent: sentBefore = false,
+}: {
+  formToken?: string;
+  sent?: boolean;
+}) {
   const [state, action, pending] = useActionState<
     ActionResult | null,
     FormData
@@ -49,7 +56,7 @@ export function Demo() {
       ? { "aria-invalid": true, "aria-describedby": `err-${name}` }
       : {};
   const panel = useRef<HTMLDivElement>(null);
-  const sent = state?.ok === true;
+  const sent = state?.ok === true || (state === null && sentBefore);
 
   // The server has the last word on each field.
   const [seen, setSeen] = useState(state);
@@ -71,7 +78,7 @@ export function Demo() {
     state?.ok === false && !state.fieldErrors ? state.error : undefined;
 
   return (
-    <section ref={ref} id="demo" className="demo" aria-labelledby="demo-title">
+    <section ref={ref} className="demo" aria-labelledby="demo-title">
       <div className="wrap">
         <h2 id="demo-title" className="answer">
           Ya está.
@@ -127,6 +134,9 @@ export function Demo() {
                   ?.focus();
               }}
             >
+              {formToken && (
+                <input type="hidden" name="formToken" value={formToken} />
+              )}
               <div className="hp" aria-hidden="true">
                 <label>
                   Deje este campo vacío

@@ -10,6 +10,7 @@ import {
 } from "@/server/auth/code-step";
 import { safeNext } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
+import { newFormToken } from "@/server/actions/once";
 import { CodeStep } from "./CodeStep";
 
 export const metadata: Metadata = {
@@ -35,6 +36,8 @@ export default async function Page({
     );
   return (
     <CodeStep
+      formToken={newFormToken()}
+      resent={params.reenviado === "1"}
       email={held.email}
       next={next}
       resendIn={resendWait(held.sentAt)}
