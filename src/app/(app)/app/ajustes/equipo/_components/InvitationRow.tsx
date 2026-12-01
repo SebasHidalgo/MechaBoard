@@ -35,7 +35,7 @@ export function InvitationRow({
     <li
       data-leaving={gone || undefined}
       className={cn(
-        "grid grid-rows-[1fr] rounded-control border-2 border-border-strong bg-surface-raised p-3",
+        "grid grid-rows-[1fr] p-3",
         leaving,
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
@@ -69,10 +69,10 @@ export function InvitationRow({
             )}
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-              className="border-danger text-danger hover:bg-surface-raised"
+              className="px-2 text-danger"
             >
               Revocar
             </Button>
@@ -103,6 +103,7 @@ export function InvitationRow({
         description="El enlace deja de servir de inmediato. Si hace falta, puede crear otro."
         confirmLabel="Sí, revocar"
         destructive
+        eyebrow="El enlace deja de servir"
         onConfirm={() => revokeAction(fields({ shopId, invitationId }))}
         success="Invitación revocada."
         onSuccess={() => setGone(true)}

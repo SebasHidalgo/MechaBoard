@@ -18,7 +18,8 @@ export function HandOver({
   stayOptions,
 }: {
   shopId: string;
-  members: { membershipId: string; name: string }[];
+  // `owner`: "dueño" or "dueña", as that person writes it.
+  members: { membershipId: string; name: string; owner: string }[];
   stayOptions: Option[];
 }) {
   const [picked, setPicked] = useState(members[0]?.membershipId ?? "");
@@ -28,7 +29,8 @@ export function HandOver({
     : (members[0]?.membershipId ?? "");
   const [stayAs, setStayAs] = useState<Role>(stayOptions[0]?.value ?? "admin");
   const [asking, setAsking] = useState(false);
-  const who = members.find((m) => m.membershipId === target)?.name ?? "";
+  const chosen = members.find((m) => m.membershipId === target);
+  const who = chosen?.name ?? "";
   const stayLabel = stayOptions.find((o) => o.value === stayAs)?.label ?? "";
   if (members.length === 0)
     return (
@@ -79,7 +81,7 @@ export function HandOver({
         type="button"
         variant="outline"
         onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-        className="justify-self-start border-danger text-danger hover:bg-surface-raised"
+        className="w-full border-danger text-danger hover:bg-surface-raised sm:w-auto sm:justify-self-start"
       >
         Traspasar el taller
       </Button>
@@ -87,9 +89,10 @@ export function HandOver({
         open={asking}
         onOpenChange={setAsking}
         title={`¿Traspasar el taller a ${who}?`}
-        description={`${who} pasa a ser dueño del taller y usted queda como ${stayLabel}. Solo ${who} podrá devolverle el taller.`}
+        description={`${who} pasa a ser ${chosen?.owner ?? "dueño"} del taller y usted queda como ${stayLabel.toLowerCase()}. Solo ${who} podrá devolverle el taller.`}
         confirmLabel="Sí, traspasar"
         destructive
+        eyebrow="Cambia quién manda"
         onConfirm={() =>
           handOverAction(fields({ shopId, membershipId: target, stayAs }))
         }

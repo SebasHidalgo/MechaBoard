@@ -87,8 +87,8 @@ export function ProfileForm({
           <RoleFormChoice
             options={options}
             defaultValue={v.roleForm}
-            legend="¿Cómo se lee su rol?"
-            hint="Así aparece su rol en el taller. Nadie lo decide por usted."
+            legend="¿Cómo escribimos su puesto?"
+            hint="Así aparece en el taller. Lo elige usted."
           />
         ) : (
           <div className="grid gap-1">
@@ -104,7 +104,12 @@ export function ProfileForm({
         {options && <FieldError id="role-error" text={errors.roleForm} />}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={pending}>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending}
+          className="w-full sm:w-auto"
+        >
           {pending ? "Guardando…" : "Guardar"}
         </Button>
       </div>

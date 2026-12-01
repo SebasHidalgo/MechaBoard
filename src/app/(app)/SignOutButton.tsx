@@ -7,7 +7,7 @@ export function SignOutButton() {
   return (
     <ActionForm action={signOut} className="mt-3">
       <Button type="submit" variant="ghost" size="sm" className="w-full">
-        ¿No es usted? Salir
+        ¿No es usted? Cerrar sesión
       </Button>
     </ActionForm>
   );

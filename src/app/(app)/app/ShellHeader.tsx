@@ -181,7 +181,7 @@ function PersonMenu({
                   strokeWidth={2.5}
                   className="size-5"
                 />
-                Salir
+                Cerrar sesión
               </button>
             </ActionForm>
           </div>

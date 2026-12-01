@@ -32,7 +32,6 @@ export function NameForm({
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
-      eyebrow="Primera vez · su nombre"
       title="¿Cómo se llama?"
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
@@ -67,10 +66,10 @@ export function NameForm({
           )}
         </div>
         <RoleFormChoice
-          options={["Dueño, Mecánico", "Dueña, Mecánica"]}
+          options={["Dueño · Mecánico", "Dueña · Mecánica"]}
           defaultValue={failed?.values?.roleForm}
           disabled={pending}
-          legend="¿Cómo se lee su rol? (opcional)"
+          legend="¿Cómo escribimos su puesto? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
         {roleError && (

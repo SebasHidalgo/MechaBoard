@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
-import { color } from "@/lib/tokens";
+import { color, radius } from "@/lib/tokens";
 
 const SRC = join(__dirname, "../../src");
 const TOKENS_CSS = "app/globals.css";
@@ -69,6 +69,14 @@ describe("TS mirror matches tokens.css", () => {
       expect(
         token(`--color-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`),
       ).toBe(v);
+    });
+  }
+});
+
+describe("TS radius mirror matches tokens.css", () => {
+  for (const [k, v] of Object.entries(radius)) {
+    it(k, () => {
+      expect(css).toContain(`--radius-${k}: ${v};`);
     });
   }
 });

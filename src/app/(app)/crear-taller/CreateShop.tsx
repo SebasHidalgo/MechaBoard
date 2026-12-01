@@ -20,12 +20,10 @@ import {
 // `footer` is the way back or out; the form posts the action itself (docs/tenancy.md).
 export function CreateShop({
   formToken,
-  eyebrow,
   footer,
   next,
 }: {
   formToken: string;
-  eyebrow: string;
   footer: React.ReactNode;
   // Where the person was going before they had a shop.
   next: string;
@@ -65,9 +63,8 @@ export function CreateShop({
         name: sign.name,
         where: sign.canton ? cantonLabel(sign.canton) : "",
       }}
-      eyebrow={eyebrow}
       title={`Su taller en ${brand.name}`}
-      lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
+      lead={<p>Tres datos y listo. El taller queda a su nombre.</p>}
     >
       {refused && <AnswerToast {...refused} id="crear" stamp={state} />}
       <form action={action} className="grid gap-5" noValidate>

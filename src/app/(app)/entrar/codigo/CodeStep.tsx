@@ -90,7 +90,6 @@ export function CodeStep({
   return (
     <AuthFrame
       scene={{ step: "codigo", digits: code.digits }}
-      eyebrow="Entrar · código"
       title="Revise su correo"
       lead={
         <p id="code-lead">

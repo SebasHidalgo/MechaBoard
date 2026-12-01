@@ -25,7 +25,7 @@ const plural = (n: number, one: string, many: string) =>
 // Every role gets this page; each section shows by permission. Own settings: "Mi perfil".
 export default async function Page() {
   await connection();
-  const { ctx } = await requireShopSession();
+  const { ctx, person } = await requireShopSession();
   const role = ctx.role;
   const [shop, team] = await Promise.all([
     shopDetails(ctx),
@@ -38,15 +38,19 @@ export default async function Page() {
   return (
     <div className="mx-auto grid max-w-2xl gap-8">
       <header>
-        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-          {shop.name}
-        </p>
-        <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
+        <h1 className="font-display text-app-hero font-black font-stretch-88%">
           Ajustes
         </h1>
         <p className="mt-2 text-ink-muted">
           Los datos del taller, quién trabaja en él y lo que no tiene vuelta
-          atrás. Lo suyo, en Mi perfil.
+          atrás. Sus datos personales están en{" "}
+          <Link
+            href="/app/perfil"
+            className="inline-flex min-h-tap items-center font-semibold text-ink underline underline-offset-4"
+          >
+            Mi perfil
+          </Link>
+          .
         </p>
       </header>
 
@@ -155,6 +159,7 @@ export default async function Page() {
                 members={others.map((m) => ({
                   membershipId: m.id,
                   name: m.name,
+                  owner: roleLabel("owner", m.roleForm).toLowerCase(),
                 }))}
                 stayOptions={ROLES.filter((r) =>
                   can(role, {
@@ -162,7 +167,10 @@ export default async function Page() {
                     target: "mechanic",
                     stayAs: r,
                   }),
-                ).map((r) => ({ value: r, label: roleLabel(r) }))}
+                ).map((r) => ({
+                  value: r,
+                  label: roleLabel(r, person.roleForm),
+                }))}
               />
             </div>
           )}

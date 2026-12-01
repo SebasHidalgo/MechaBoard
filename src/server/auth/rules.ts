@@ -40,6 +40,12 @@ export function nextAfter(next: string | null | undefined, step: string) {
   return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
 }
 
+// After signing out: sign-in again, back to `next` only when it is a safe path of its own.
+export function signInAgain(next: string | null | undefined) {
+  const to = safeNext(next);
+  return to === FALLBACK ? "/entrar" : `/entrar?next=${encodeURIComponent(to)}`;
+}
+
 // The request's origin as the browser sees it (Vercel's forwarded headers first); never a fixed URL.
 export function requestOrigin(headers: Headers): URL | null {
   const first = (name: string) => headers.get(name)?.split(",")[0].trim();

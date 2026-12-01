@@ -188,3 +188,35 @@ test("the chooser works with JavaScript off", async ({
   await expect(p.getByText("Taller Ñ Uno").first()).toBeVisible();
   await plain.close();
 });
+
+test("on a phone, every shop is a whole-name button in the tag, on screen and within the thumb's reach", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const email = `nandu+${Date.now()}tres@mechaboard.test`;
+  await signUp(page, email);
+  await twoShops(email);
+  const long = "Frenos y Clutch Hermanos Quesada de La Unión";
+  await db.query(
+    `WITH s AS (INSERT INTO shops (name, canton, phone, updated_at)
+       VALUES ($1, '103', '2222-3333', now()) RETURNING id)
+     INSERT INTO memberships (shop_id, profile_id, role, updated_at)
+     SELECT s.id, u.id, 'mechanic', now() FROM s, auth.users u WHERE u.email = $2`,
+    [long, email],
+  );
+  await page.goto("/elegir-taller");
+  const { width, height } = page.viewportSize()!;
+  for (const name of ["Taller Ñ Uno", "Taller Ñ Dos", long]) {
+    const shop = page.getByRole("button", { name: new RegExp(name) });
+    await expect(shop).toBeVisible();
+    await expect(shop).toContainText(name);
+    const box = (await shop.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${name} ends off screen`).toBeLessThanOrEqual(
+      width,
+    );
+    // Below the band at the top, where the thumb reaches.
+    expect(box.y).toBeGreaterThan(height / 4);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+});

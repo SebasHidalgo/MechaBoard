@@ -21,6 +21,7 @@ import {
   MAX_OWNED_SHOPS,
   SHOP_COOKIE,
   nextAfter,
+  signInAgain,
   requestOrigin,
   safeNext,
 } from "@/server/auth/rules";
@@ -287,13 +288,13 @@ export const createShop = sessionAction(
 );
 
 export const signOut = sessionAction(
-  { schema: z.object({}) },
-  async (): Promise<never> => {
+  { schema: z.object({ next: z.string().optional() }) },
+  async ({ next }): Promise<never> => {
     const supabase = await supabaseServer();
     // If the global sign-out fails (network, 5xx), the local one still clears this browser's session.
     const { error } = await supabase.auth.signOut();
     if (error) await supabase.auth.signOut({ scope: "local" });
     (await cookies()).delete(SHOP_COOKIE);
-    redirect("/entrar");
+    redirect(signInAgain(next));
   },
 );

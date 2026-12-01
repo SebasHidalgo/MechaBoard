@@ -30,7 +30,7 @@ export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 // What the person reads for a refusal; nothing for an error no rule explains (logged with an id).
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
-    return "Usted es el único dueño del taller. Nombre a otro dueño antes de salir o de cambiar su rol.";
+    return "Usted es la única persona dueña del taller. Antes de salir o de cambiar su rol, haga dueña a otra persona.";
   if (e instanceof ShopLimitError)
     return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";

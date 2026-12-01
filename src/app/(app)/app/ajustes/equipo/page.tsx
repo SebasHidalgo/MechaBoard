@@ -7,7 +7,7 @@ import { requireShopSession } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
 import { ROLES, can } from "@/shared/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
-import { BackToSettings } from "../BackToSettings";
+import { BackLink } from "@/components/ui/back-link";
 import { HistoryList } from "./history";
 import { InvitationRow } from "./_components/InvitationRow";
 import { InvitePanel } from "./_components/InvitePanel";
@@ -34,18 +34,17 @@ export default async function Page() {
   const events = can(me.role, { action: "readAudit" })
     ? await listMembershipEvents(ctx, { size: 3 })
     : null;
-  const inviteOptions = ROLES.filter((r) =>
-    can(me.role, { action: "invite", role: r }),
-  ).map((r) => ({ value: r, label: roleLabel(r) }));
+  // From the least power to the most: a hurried invite starts at Mecánico, never at Dueño.
+  const inviteOptions = [...ROLES]
+    .reverse()
+    .filter((r) => can(me.role, { action: "invite", role: r }))
+    .map((r) => ({ value: r, label: roleLabel(r) }));
 
   return (
-    <div className="grid gap-8">
+    <div className="mx-auto grid w-full max-w-3xl gap-8">
       <header>
-        <BackToSettings />
-        <p className="mt-4 text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-          {active.shopName}
-        </p>
-        <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
+        <BackLink href="/app/ajustes">Ajustes</BackLink>
+        <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
           Equipo
         </h1>
         <p className="mt-2 text-ink-muted">
@@ -61,7 +60,10 @@ export default async function Page() {
         >
           Personas
         </h2>
-        <ul aria-labelledby="members-title" className="grid gap-2">
+        <ul
+          aria-labelledby="members-title"
+          className="divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised"
+        >
           {team.members.map((m) => {
             const self = m.profileId === me.profileId;
             // A sole owner cannot step down (the shop would lose its owner): no select at all.
@@ -77,7 +79,7 @@ export default async function Page() {
                       to: r,
                       self,
                     }),
-                ).map((r) => ({ value: r, label: roleLabel(r) }));
+                ).map((r) => ({ value: r, label: roleLabel(r, m.roleForm) }));
             const canRemove = can(me.role, {
               action: "removeMember",
               target: m.role,
@@ -112,9 +114,9 @@ export default async function Page() {
             Invitar a alguien
           </h2>
           <p className="text-app-label text-ink-muted">
-            Por correo, la invitación llega a esa persona y solo esa cuenta
-            puede aceptarla. Por enlace, usted lo comparte por WhatsApp o lo
-            copia, y quien lo abra entra con el rol que elija.
+            Por correo, solo esa persona puede aceptar. Por enlace, usted lo
+            manda por WhatsApp y la primera persona que lo abra entra con el rol
+            que usted eligió.
           </p>
           <InvitePanel
             formToken={newFormToken()}
@@ -135,7 +137,7 @@ export default async function Page() {
         {team.invitations.length === 0 ? (
           <Notice>No hay invitaciones esperando respuesta.</Notice>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised">
             {team.invitations.map((i) => (
               <InvitationRow
                 key={i.id}
@@ -164,7 +166,7 @@ export default async function Page() {
           >
             Historial
           </h2>
-          <HistoryList events={events.events} />
+          <HistoryList events={events.events} Day="h3" />
           {events.total > events.events.length && (
             <Button asChild variant="outline" className="justify-self-start">
               <Link href="/app/ajustes/equipo/historial">
@@ -182,9 +184,6 @@ export default async function Page() {
 function Refused() {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-      <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-        Sin acceso
-      </p>
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
         Esta sección es del dueño y de la administración
       </h1>

@@ -12,8 +12,14 @@ const FIELDS: Record<string, string> = {
 };
 const list = new Intl.ListFormat("es", { type: "conjunction" });
 
-const when = new Intl.DateTimeFormat("es-CR", {
-  dateStyle: "medium",
+const dayOf = new Intl.DateTimeFormat("es-CR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "America/Costa_Rica",
+});
+const hourOf = new Intl.DateTimeFormat("es-CR", {
   timeStyle: "short",
   timeZone: "America/Costa_Rica",
 });
@@ -58,19 +64,36 @@ function describeEvent(e: Event) {
   }
 }
 
-export function HistoryList({ events }: { events: Event[] }) {
+// Grouped by day, each line with its hour; `Day` is the heading level under the page's own.
+export function HistoryList({
+  events,
+  Day,
+}: {
+  events: Event[];
+  Day: "h2" | "h3";
+}) {
   if (events.length === 0)
     return <Notice>Todavía no hay nada que contar.</Notice>;
+  const days = Map.groupBy(events, (e) => dayOf.format(e.createdAt));
   return (
-    <ol className="grid gap-1 border-l-4 border-border-strong pl-4">
-      {events.map((e) => (
-        <li key={e.id} className="py-1.5">
-          <p>{describeEvent(e)}</p>
-          <p className="numeric text-app-meta text-ink-muted">
-            {when.format(e.createdAt)}
-          </p>
-        </li>
+    <div className="grid gap-5">
+      {[...days].map(([day, list]) => (
+        <section key={day} className="grid gap-2">
+          <Day className="text-app-label font-bold text-ink-muted first-letter:uppercase">
+            {day}
+          </Day>
+          <ol className="grid divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised">
+            {list.map((e) => (
+              <li key={e.id} className="flex items-baseline gap-3 px-4 py-3">
+                <span className="w-16 shrink-0 numeric text-app-meta font-semibold text-ink-muted">
+                  {hourOf.format(e.createdAt)}
+                </span>
+                <span className="min-w-0">{describeEvent(e)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
       ))}
-    </ol>
+    </div>
   );
 }

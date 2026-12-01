@@ -14,22 +14,19 @@ export const instant = false;
 // No shop context: a link, not a redirect (docs/tenancy.md, "Outside a shop context").
 const DETOURS: Record<
   Exclude<ShopSessionMissing["reason"], "no_profile">,
-  { eyebrow: string; title: string; lead: string; cta: string }
+  { title: string; lead: string; cta: string }
 > = {
   signed_out: {
-    eyebrow: "Entrar",
     title: "Su sesión terminó",
     lead: "Entre de nuevo para seguir.",
     cta: "Entrar",
   },
   no_shop_chosen: {
-    eyebrow: "Sus talleres",
     title: "Elija su taller",
     lead: "El taller que tenía abierto ya no está en su cuenta. Elija con cuál sigue.",
     cta: "Elegir taller",
   },
   no_shops: {
-    eyebrow: "Su taller",
     title: "Ya no tiene un taller",
     lead: "Ya no forma parte del taller que tenía abierto. Puede crear uno nuevo.",
     cta: "Crear su taller",

@@ -37,7 +37,7 @@ const TEAM: [string, "layout"][] = [["/app/ajustes", "layout"]];
 const SEND_FAILED =
   "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.";
 const RESEND_FAILED =
-  "El correo no salió. Puede reintentar desde la lista de invitaciones.";
+  "El correo no salió. Intente de nuevo, o mejor comparta un enlace por WhatsApp.";
 
 // The invitation stays and the list offers a retry; the send's own failure is logged as one.
 function emailFailed(e: unknown, message: string) {

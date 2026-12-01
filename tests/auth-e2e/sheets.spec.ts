@@ -150,6 +150,23 @@ for (const viewport of [
       .getByRole("listitem")
       .filter({ hasText: "no-llega" });
     await expect(failed).toContainText("No se pudo enviar");
+    // Retrying fails again: the answer says what to do now, not where to go to retry.
+    await failed.getByRole("button", { name: "Reintentar" }).click();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, reintentar" })
+      .click();
+    await expect(
+      toast(
+        owner,
+        "alert",
+        "El correo no salió. Intente de nuevo, o mejor comparta un enlace por WhatsApp.",
+      ),
+    ).toBeVisible();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancelar" })
+      .click();
     await expect(
       failed.getByRole("button", { name: "Reintentar" }),
     ).toBeVisible();
@@ -168,7 +185,7 @@ for (const viewport of [
     );
     await checkSheet(
       owner,
-      () => row.getByRole("button", { name: "Quitar del taller" }).click(),
+      () => row.getByRole("button", { name: /^Quitar/ }).click(),
       "Cancelar",
     );
     await checkSheet(

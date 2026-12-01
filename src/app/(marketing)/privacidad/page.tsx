@@ -20,7 +20,15 @@ export default function Privacidad() {
           <Link href="/" className="wordmark">
             {brand.name}
           </Link>
-          <h1 className="h2 mt-10">Aviso de privacidad</h1>
+          <p>
+            <Link
+              href="/"
+              className="mt-3 inline-flex min-h-tap items-center font-semibold underline underline-offset-4"
+            >
+              ← Volver al inicio
+            </Link>
+          </p>
+          <h1 className="h2 mt-6">Aviso de privacidad</h1>
           <p className="sub">
             Qué datos recoge el formulario «Quiero ser taller piloto» y qué
             registran el sitio y la aplicación cuando usted los usa, para qué

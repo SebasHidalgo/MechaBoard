@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chooseActiveShop,
   safeNext,
+  signInAgain,
   requestOrigin,
   sameOrigin,
 } from "@/server/auth/rules";
@@ -50,6 +51,24 @@ const m = (shopId: string, role = "owner" as const) => ({
   shopId,
   shopName: `Taller ${shopId}`,
   role,
+});
+
+describe("signInAgain: signing out keeps only a safe way back", () => {
+  it("returns to the same invitation after signing in", () =>
+    expect(signInAgain("/invitacion/abc123")).toBe(
+      "/entrar?next=%2Finvitacion%2Fabc123",
+    ));
+  it.each([undefined, "", "/app"])("%j: plain sign-in", (input) =>
+    expect(signInAgain(input)).toBe("/entrar"),
+  );
+  it.each([
+    "//evil.example",
+    "https://evil.example/x",
+    "/\\evil.example",
+    "/entrar?next=/x",
+  ])("%j is never carried", (input) =>
+    expect(signInAgain(input)).toBe("/entrar"),
+  );
 });
 
 describe("chooseActiveShop", () => {

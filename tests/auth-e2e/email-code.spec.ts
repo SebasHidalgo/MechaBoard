@@ -178,7 +178,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
   await shot(page, "7-menu");
-  await page.getByRole("button", { name: "Salir" }).click();
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
@@ -234,7 +234,7 @@ test("the name step sends a tap that comes before the page's scripts", async ({
   await page.route(chunks, (r) => r.abort());
   await page.reload();
   await page.getByLabel("Nombre y apellido").fill("Lenta Ñandú");
-  await page.getByText("Dueña, Mecánica").click();
+  await page.getByText("Dueña · Mecánica").click();
   await page.getByRole("button", { name: "Seguir" }).click();
   await expect(page).toHaveURL(/\/crear-taller$/);
   expect(await savedProfile(email)).toEqual([
@@ -275,7 +275,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   });
   await page.reload({ waitUntil: "commit" });
   await page.getByLabel("Nombre y apellido").fill("Tarde Ñandú");
-  await page.getByText("Dueña, Mecánica").click();
+  await page.getByText("Dueña · Mecánica").click();
   release();
   await page.waitForFunction(() =>
     Object.keys(document.getElementById("name") ?? {}).some((k) =>

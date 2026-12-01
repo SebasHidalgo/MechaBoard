@@ -54,7 +54,6 @@ export default async function Page({
     return (
       <AuthFrame
         scene={{ step: "elegir", shops, next }}
-        eyebrow="Nuevo taller"
         title="Ya tiene el máximo de talleres"
       >
         <Notice className="mb-5">
@@ -72,7 +71,6 @@ export default async function Page({
     <CreateShop
       formToken={newFormToken()}
       next={next}
-      eyebrow={owned ? "Nuevo taller" : "Primera vez · su taller"}
       footer={
         hasShops ? (
           <Button asChild variant="ghost" size="sm" className="mt-3 w-full">

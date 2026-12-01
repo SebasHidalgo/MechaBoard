@@ -36,8 +36,10 @@ export function InvitePanel({
   // The form resets after its action; keyed, the select remounts with the last role sent as default.
   const kept =
     (state?.ok ? state.data.role : state?.values?.role) ??
-    options[0]?.value ??
+    (options.find((o) => o.value === "mechanic") ?? options[0])?.value ??
     "";
+  const [picked, setPicked] = useState(kept);
+  const owner = picked === "owner";
   const link = answer?.link;
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
@@ -58,30 +60,27 @@ export function InvitePanel({
         <AnswerToast variant="success" text={done} id="invitar" stamp={state} />
       )}
       {refused && <AnswerToast {...refused} id="invitar" stamp={state} />}
-      <div
-        role="radiogroup"
-        aria-label="Cómo invitar"
-        className="grid grid-cols-2 gap-2"
-      >
+      {/* Real radios: the arrow keys move between them, and the whole box is the target. */}
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="sr-only">Cómo invitar</legend>
         {modes.map((m) => (
-          <button
+          <label
             key={m.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === m.value}
-            onClick={() => setMode(m.value)}
-            className={cn(
-              "flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong px-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
-              mode === m.value
-                ? "bg-accent text-accent-ink"
-                : "bg-surface-raised",
-            )}
+            className="relative flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong bg-surface-raised px-3 font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-accent has-checked:text-accent-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
           >
+            <input
+              type="radio"
+              name="invite-mode"
+              value={m.value}
+              checked={mode === m.value}
+              onChange={() => setMode(m.value)}
+              className="absolute inset-0 cursor-pointer appearance-none opacity-0"
+            />
             <m.Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
             {m.label}
-          </button>
+          </label>
         ))}
-      </div>
+      </fieldset>
       <form
         action={submit}
         className="flex flex-wrap items-end gap-2"
@@ -126,7 +125,9 @@ export function InvitePanel({
               key={kept}
               name="role"
               defaultValue={kept}
+              onChange={(e) => setPicked(e.target.value)}
               disabled={pending}
+              aria-describedby={owner ? "invite-owner-warning" : undefined}
               className={cn(selectClass, "font-normal")}
             >
               {options.map((o) => (
@@ -142,7 +143,7 @@ export function InvitePanel({
           type="submit"
           disabled={pending}
           aria-busy={pending || undefined}
-          className="min-h-tap"
+          className="min-h-tap w-full sm:w-auto"
         >
           {mode === "email" ? (
             <Mail aria-hidden="true" strokeWidth={2.5} />
@@ -157,6 +158,15 @@ export function InvitePanel({
               ? "Creando…"
               : "Crear enlace"}
         </Button>
+        {owner && (
+          <p
+            id="invite-owner-warning"
+            className="basis-full text-app-label font-semibold text-danger"
+          >
+            Un dueño puede hacer todo lo que usted hace, incluso traspasar el
+            taller.
+          </p>
+        )}
       </form>
       {link && mode === "link" && (
         <div

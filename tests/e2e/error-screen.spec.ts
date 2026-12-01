@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { brand } from "../../src/lib/brand";
 
 // The code is the one in the server's log line; /dev/error exists only with the dev routes.
 test("a page that breaks shows the error screen with its code and two ways out", async ({
@@ -15,12 +16,17 @@ test("a page that breaks shows the error screen with its code and two ways out",
   );
   await page.getByRole("button", { name: "Intentar de nuevo" }).click();
   await asked;
-  const reload = page.getByRole("button", { name: "Recargar la página" });
-  await expect(reload).toBeVisible();
-  // A full reload: a fresh document, not the same one re-rendered.
-  const loaded = page.waitForEvent("load");
-  await reload.click();
-  await loaded;
+  // D18: the brand on top, and the second way out is the start, not a second retry.
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: brand.name }),
+  ).toHaveAttribute("href", "/");
+  await expect(
+    page.getByRole("link", { name: "Ir al inicio" }),
+  ).toHaveAttribute("href", "/");
+  await expect(
+    page.getByRole("button", { name: "Recargar la página" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/Algo falló/)).toHaveCount(0);
 });
 
 // /dev/error-global (dev routes only) sends its error past error.tsx to global-error.
@@ -44,9 +50,17 @@ test("when everything fails, the global error screen stands alone with its code"
     .getByRole("button", { name: "Intentar de nuevo" })
     .dispatchEvent("click");
   await asked;
-  const loaded = page.waitForEvent("load");
-  await page
-    .getByRole("button", { name: "Recargar la página" })
-    .dispatchEvent("click");
-  await loaded;
+  await expect(
+    page.getByRole("link", { name: "Ir al inicio" }),
+  ).toHaveAttribute("href", "/");
+  // D18: the system's letters and corners, not the device's.
+  const title = page.getByRole("heading", { level: 1 });
+  expect(await title.evaluate((h) => getComputedStyle(h).fontFamily)).toMatch(
+    /Anybody/,
+  );
+  expect(
+    await page
+      .locator("main")
+      .evaluate((m) => getComputedStyle(m).borderTopLeftRadius),
+  ).toBe("8px");
 });

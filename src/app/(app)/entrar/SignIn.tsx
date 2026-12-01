@@ -36,7 +36,6 @@ export function SignIn({
   return (
     <AuthFrame
       scene={{ step: "entrar" }}
-      eyebrow="Entrar"
       title="Entre a su taller"
       lead={
         <p>

@@ -40,12 +40,12 @@ export function MemberRow({
     <li
       data-leaving={gone || undefined}
       className={cn(
-        "grid grid-rows-[1fr] rounded-panel border-3 border-border-strong bg-surface-raised p-4",
+        "grid grid-rows-[1fr] p-4",
         leaving,
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
-      <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+      <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
           <p className="truncate font-display text-app-title font-black font-stretch-88%">
             {name}
@@ -55,11 +55,13 @@ export function MemberRow({
               </span>
             )}
           </p>
-          <p className="mt-1 text-app-label font-semibold text-ink-muted">
-            {roleLabel}
-          </p>
+          {options.length === 0 && (
+            <p className="mt-1 text-app-label font-semibold text-ink-muted">
+              {roleLabel}
+            </p>
+          )}
         </div>
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {options.length > 0 && (
             <span className="relative block">
               <select
@@ -81,12 +83,13 @@ export function MemberRow({
           {canRemove && (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              aria-label={`Quitar a ${name} del taller`}
               onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-              className="border-danger text-danger hover:bg-surface-raised"
+              className="px-2 text-danger"
             >
-              Quitar del taller
+              Quitar
             </Button>
           )}
         </div>
@@ -100,6 +103,9 @@ export function MemberRow({
         description={`${name} pasa de ${roleLabel} a ${chosenLabel}.`}
         confirmLabel="Sí, cambiar"
         destructive={!!diff && diff.losses.length > 0}
+        eyebrow={
+          diff && diff.losses.length > 0 ? "Pierde permisos" : "Cambio de rol"
+        }
         onConfirm={() =>
           changeRoleAction(
             fields({ shopId, membershipId, role: chosen ?? role }),
@@ -133,6 +139,7 @@ export function MemberRow({
         description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
         confirmLabel="Sí, quitar"
         destructive
+        eyebrow="Sale del taller"
         onConfirm={() => removeMemberAction(fields({ shopId, membershipId }))}
         success={`${name} ya no está en el taller.`}
         onSuccess={() => setGone(true)}

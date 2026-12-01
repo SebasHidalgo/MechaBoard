@@ -105,6 +105,7 @@ function ConfirmDemo() {
         description="Deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
         confirmLabel="Sí, quitar"
         destructive
+        eyebrow="Sale del taller"
         onConfirm={async () => ({ ok: true, data: null })}
         success="Íñigo Peña ya no está en el taller."
       />
@@ -114,7 +115,7 @@ function ConfirmDemo() {
         title="¿Salir de este taller?"
         confirmLabel="Sí, salir"
         destructive
-        blocked="Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
+        blocked="Usted es la única persona dueña del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona."
       />
     </div>
   );

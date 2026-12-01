@@ -1,34 +1,64 @@
 "use client";
 
+import { ChevronRight, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { KeySvg, Peg } from "./parts";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
-// A static submit button over the whole key; what swings inside ignores the pointer, so taps land.
-export function ChooserKeys({ shops, next }: { shops: Shop[]; next: string }) {
+// One shop at a time: once chosen, the others wait; back through the browser's cache, all are usable again.
+function useChosen() {
   const [chosen, setChosen] = useState<string | null>(null);
-  // Back from /app through the browser's cache: the keys are usable again.
   useEffect(() => {
     const reset = (e: PageTransitionEvent) => e.persisted && setChosen(null);
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
   }, []);
+  return [chosen, setChosen] as const;
+}
 
+function ChooseForm({
+  shop,
+  next,
+  onChoose,
+  className,
+  children,
+}: {
+  shop: Shop;
+  next: string;
+  onChoose: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <form
+      action="/auth/taller"
+      method="post"
+      className={className}
+      onSubmit={onChoose}
+    >
+      <input type="hidden" name="shopId" value={shop.shopId} />
+      <input type="hidden" name="next" value={next} />
+      {children}
+    </form>
+  );
+}
+
+// A static submit button over the whole key; what swings inside ignores the pointer, so taps land.
+export function ChooserKeys({ shops, next }: { shops: Shop[]; next: string }) {
+  const [chosen, setChosen] = useChosen();
   return shops.map((s, i) => {
     const entering = chosen === s.shopId;
     return (
       <li key={s.shopId} className="flex shrink-0 flex-col items-center">
         <Peg n={i + 1} />
-        <form
-          action="/auth/taller"
-          method="post"
+        <ChooseForm
+          shop={s}
+          next={next}
+          onChoose={() => setChosen(s.shopId)}
           className="w-full"
-          onSubmit={() => setChosen(s.shopId)}
         >
-          <input type="hidden" name="shopId" value={s.shopId} />
-          <input type="hidden" name="next" value={next} />
           <button
             type="submit"
             disabled={chosen !== null && !entering}
@@ -47,7 +77,7 @@ export function ChooserKeys({ shops, next }: { shops: Shop[]; next: string }) {
                     entering && "bg-accent",
                   )}
                 >
-                  <span className="line-clamp-2 font-display text-app-title leading-tight font-black font-stretch-88%">
+                  <span className="font-display text-app-title leading-tight font-black [overflow-wrap:anywhere] font-stretch-88%">
                     <span className="sr-only">Entrar a </span>
                     {s.shopName}
                   </span>
@@ -58,8 +88,59 @@ export function ChooserKeys({ shops, next }: { shops: Shop[]; next: string }) {
               </span>
             </span>
           </button>
-        </form>
+        </ChooseForm>
       </li>
     );
   });
+}
+
+// Phones: the shops as whole-name buttons on the tag, where the thumb reaches.
+export function ChooserList({ shops, next }: { shops: Shop[]; next: string }) {
+  const [chosen, setChosen] = useChosen();
+  return (
+    <ul className="mb-2 grid gap-2 lg:hidden">
+      {shops.map((s) => {
+        const entering = chosen === s.shopId;
+        return (
+          <li key={s.shopId}>
+            <ChooseForm
+              shop={s}
+              next={next}
+              onChoose={() => setChosen(s.shopId)}
+            >
+              <button
+                type="submit"
+                disabled={chosen !== null && !entering}
+                aria-busy={entering || undefined}
+                className={cn(
+                  "flex min-h-tap-lg w-full cursor-pointer touch-manipulation items-center gap-3 rounded-control border-3 border-border-strong bg-surface-raised px-3 py-2.5 text-left text-ink [-webkit-tap-highlight-color:transparent] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-accent disabled:cursor-default disabled:opacity-50",
+                  entering && "bg-accent",
+                )}
+              >
+                <KeyRound
+                  aria-hidden="true"
+                  strokeWidth={2.5}
+                  className="size-6 shrink-0"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-app-title leading-tight font-black [overflow-wrap:anywhere] font-stretch-88%">
+                    <span className="sr-only">Entrar a </span>
+                    {s.shopName}
+                  </span>
+                  <span className="block text-app-label font-semibold text-ink-muted">
+                    {entering ? "Entrando…" : s.roleLabel}
+                  </span>
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  strokeWidth={2.5}
+                  className="size-5 shrink-0"
+                />
+              </button>
+            </ChooseForm>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }

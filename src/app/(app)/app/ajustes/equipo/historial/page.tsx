@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { requireShopSession } from "@/server/auth/session";
@@ -38,12 +39,10 @@ export default async function Page({
   const href = (n: number) =>
     `${HERE}?pagina=${n}${size === SIZES[0] ? "" : `&mostrar=${size}`}`;
   return (
-    <div className="grid gap-6">
+    <div className="mx-auto grid w-full max-w-3xl gap-6">
       <header>
-        <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-          Equipo
-        </p>
-        <h1 className="mt-1 font-display text-app-hero font-black font-stretch-88%">
+        <BackLink href="/app/ajustes/equipo">Equipo</BackLink>
+        <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
           Historial
         </h1>
         <p className="mt-2 text-ink-muted">
@@ -51,7 +50,7 @@ export default async function Page({
           del taller, del más reciente al más antiguo.
         </p>
       </header>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-y-2 border-border-subtle py-3">
         {page.total > 0 && (
           <p className="numeric" aria-live="polite">
             Mostrando {page.first}–{page.last} de {page.total}
@@ -59,16 +58,13 @@ export default async function Page({
         )}
         <PageSize size={size} sizes={SIZES} action={HERE} />
       </div>
-      <HistoryList events={page.events} />
+      <HistoryList events={page.events} Day="h2" />
       <Pagination
         label="Páginas del historial"
         page={page.page}
         pages={page.pages}
         href={href}
       />
-      <Button asChild variant="ghost" className="justify-self-start">
-        <Link href="/app/ajustes/equipo">Volver al equipo</Link>
-      </Button>
     </div>
   );
 }
@@ -76,9 +72,6 @@ export default async function Page({
 function Refused() {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-      <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-        Sin acceso
-      </p>
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
         El historial es del dueño
       </h1>

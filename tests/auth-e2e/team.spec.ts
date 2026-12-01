@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
+import { emailedLink as sentLink } from "../support/fake-mail";
 import { toast } from "../support/toasts";
 import { signIn, signUp } from "../support/auth";
 
@@ -35,19 +36,8 @@ async function shot(page: Page, name: string, wide = false) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
-// The last invitation email the server "sent" to an address (faked into PILOT_FAKE_LOG).
-function emailedLink(to: string) {
-  const lines = readFileSync(process.env.PILOT_FAKE_LOG!, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as { event: string; to?: string; link?: string });
-  const hit = [...lines]
-    .reverse()
-    .find((l) => l.event === "invitation_emailed" && l.to === to);
-  if (!hit?.link)
-    throw new Error(`No invitation email to ${to} in the fake log`);
-  return pathOf(hit.link);
-}
+// The last invitation email's link, as a path (tests/support/fake-mail.ts).
+const emailedLink = (to: string) => pathOf(sentLink(to));
 
 // The headings of the sections Ajustes shows this person, in order.
 const sections = (p: Page) =>
@@ -142,14 +132,14 @@ test.describe.serial("the team page", () => {
     await expect(me).toContainText("Dueño");
     await expect(me.getByRole("button", { name: /Quitar/ })).toHaveCount(0);
 
-    // Invite by link: an owner may offer every role.
+    // Invite by link: an owner may offer every role, from the least power to the most.
     await owner.getByRole("radio", { name: "Por enlace" }).click();
     const role = owner.getByLabel("Rol de la persona invitada");
     await expect(role.locator("option")).toHaveText([
-      "Dueño",
-      "Administrador",
-      "Recepción",
       "Mecánico",
+      "Recepción",
+      "Administrador",
+      "Dueño",
     ]);
     await role.selectOption("mechanic");
     await owner.getByRole("button", { name: "Crear enlace" }).click();
@@ -240,9 +230,9 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Entrar a Taller Ñ Equipo" }),
     ).toBeVisible();
-    await expect(
-      otherPage.getByRole("definition").filter({ hasText: "Mecánico" }),
-    ).toBeVisible();
+    await expect(otherPage.getByRole("main")).toContainText(
+      "Le invitaron con el rol de Mecánico.",
+    );
     await shot(otherPage, "invitacion");
     await otherPage.getByRole("button", { name: "Aceptar" }).click();
     await expect(otherPage).toHaveURL(/\/app$/);
@@ -368,8 +358,8 @@ test.describe.serial("the team page", () => {
     await expect(otherPage.getByRole("radio")).toHaveCount(0);
     await shot(otherPage, "perfil-recepcion", true);
     // Removing asks in the destructive dialog; cancelling changes nothing.
-    await row.getByRole("button", { name: "Quitar del taller" }).click();
-    await expect(owner.getByRole("dialog")).toContainText("Esto no se deshace");
+    await row.getByRole("button", { name: /^Quitar/ }).click();
+    await expect(owner.getByRole("dialog")).toContainText("Sale del taller");
     await shot(owner, "dialogo-quitar");
     await owner
       .getByRole("dialog")
@@ -383,7 +373,7 @@ test.describe.serial("the team page", () => {
     const there = members(second)
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
-    await there.getByRole("button", { name: "Quitar del taller" }).click();
+    await there.getByRole("button", { name: /^Quitar/ }).click();
     await second
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, quitar" })
@@ -435,7 +425,7 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await expect(
       otherPage.getByLabel("Rol de la persona invitada").locator("option"),
-    ).toHaveText(["Recepción", "Mecánico"]);
+    ).toHaveText(["Mecánico", "Recepción"]);
     const ownerRow = members(otherPage)
       .getByRole("listitem")
       .filter({ hasText: "Begoña Núñez" });
@@ -476,7 +466,11 @@ test.describe.serial("the team page", () => {
       [shopId, await userId(otherEmail)],
     );
     await otherPage.goto("/app/ajustes/equipo");
-    await expect(otherPage.getByText("Sin acceso")).toBeVisible();
+    await expect(
+      otherPage.getByRole("heading", {
+        name: "Esta sección es del dueño y de la administración",
+      }),
+    ).toBeVisible();
     await expect(
       otherPage.getByRole("heading", { name: "Equipo" }),
     ).toHaveCount(0);
@@ -640,7 +634,9 @@ test.describe.serial("the team page", () => {
     await owner.goto("/app/ajustes");
     await owner.getByRole("button", { name: "Salir del taller" }).click();
     const blocked = owner.getByRole("dialog");
-    await expect(blocked).toContainText(/único dueño|única dueña/);
+    await expect(blocked).toContainText(
+      "Usted es la única persona dueña del taller",
+    );
     await shot(owner, "dialogo-salir-bloqueado");
     await expect(
       blocked.getByRole("button", { name: "Sí, salir" }),

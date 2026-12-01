@@ -1,5 +1,6 @@
 "use client";
 
+import { LoaderCircle } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useCallback, useRef } from "react";
 import { useAction } from "@/lib/use-action";
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Cancelar",
   destructive = false,
+  eyebrow = "Confirme",
   blocked,
   onConfirm,
   success,
@@ -31,6 +33,8 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  // What happens, in a few words ("Sale del taller"): never a warning that is not true.
+  eyebrow?: string;
   blocked?: string;
   onConfirm?: () => Promise<ActionResult<unknown>>;
   // The toast once the answer is a success, and what follows it.
@@ -113,11 +117,7 @@ export function ConfirmDialog({
                 destructive ? "text-danger" : "text-ink-muted",
               )}
             >
-              {blocked
-                ? "No se puede"
-                : destructive
-                  ? "Esto no se deshace"
-                  : "Confirme"}
+              {blocked ? "No se puede" : eyebrow}
             </p>
             <Dialog.Title className="font-display text-app-title font-black text-balance font-stretch-88%">
               {title}
@@ -148,7 +148,20 @@ export function ConfirmDialog({
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={confirmNow}
+                // Waiting keeps the button's colour: grey would read as refused.
+                className={cn(
+                  destructive
+                    ? "disabled:border-danger disabled:bg-danger disabled:text-danger-ink"
+                    : "disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground",
+                )}
               >
+                {pending && (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    strokeWidth={2.5}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                )}
                 {pending ? "Un momento…" : confirmLabel}
               </Button>
             )}
