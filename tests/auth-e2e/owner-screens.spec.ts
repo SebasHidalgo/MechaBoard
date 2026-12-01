@@ -52,10 +52,9 @@ test("an owner's board, menu, profile, settings, team and history", async ({
 
   // D11: settings point to the profile.
   await page.goto("/app/ajustes");
-  await expect(main.getByRole("link", { name: "Mi perfil" })).toHaveAttribute(
-    "href",
-    "/app/perfil",
-  );
+  const profile = main.getByRole("link", { name: "Mi perfil" });
+  await expect(profile).toHaveAttribute("href", "/app/perfil");
+  expect((await profile.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Someone in the team, as administration.
   const other = await (await browser.newContext()).newPage();

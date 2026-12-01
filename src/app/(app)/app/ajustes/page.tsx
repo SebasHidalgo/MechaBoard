@@ -46,7 +46,7 @@ export default async function Page() {
           atrás. Sus datos personales están en{" "}
           <Link
             href="/app/perfil"
-            className="inline-flex min-h-tap items-center font-semibold text-ink underline underline-offset-4"
+            className="py-2.5 font-semibold text-ink underline underline-offset-4"
           >
             Mi perfil
           </Link>

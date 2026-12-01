@@ -139,6 +139,16 @@ export function InvitePanel({
             <Chevron />
           </span>
         </label>
+        {/* Under the role on phones, before the button; under the row on wider screens. */}
+        {owner && (
+          <p
+            id="invite-owner-warning"
+            className="basis-full text-app-label text-danger sm:order-last"
+          >
+            Un dueño puede hacer todo lo que usted hace, incluso traspasar el
+            taller.
+          </p>
+        )}
         <Button
           type="submit"
           disabled={pending}
@@ -158,15 +168,6 @@ export function InvitePanel({
               ? "Creando…"
               : "Crear enlace"}
         </Button>
-        {owner && (
-          <p
-            id="invite-owner-warning"
-            className="basis-full text-app-label font-semibold text-danger"
-          >
-            Un dueño puede hacer todo lo que usted hace, incluso traspasar el
-            taller.
-          </p>
-        )}
       </form>
       {link && mode === "link" && (
         <div
