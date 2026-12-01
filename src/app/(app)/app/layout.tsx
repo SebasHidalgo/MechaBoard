@@ -4,9 +4,10 @@ import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour, NameFirst } from "../Detour";
 import { CreatedNote } from "./CreatedNote";
-import { AnonymousAnalytics, Identity } from "./Identity";
+import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
+import { AnonymousAnalytics } from "./AnonymousAnalytics";
 
 // Reads the session per request.
 export const instant = false;

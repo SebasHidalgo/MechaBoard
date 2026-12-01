@@ -2,7 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import type { PostHog } from "posthog-js";
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import {
   browserAnalytics,
   forgetPerson,
@@ -42,13 +42,5 @@ export function Identity({
       forgetPerson();
     };
   }, [profileId, shopId]);
-  return null;
-}
-
-/** The shop's pages showing a notice instead (no shop yet, or none chosen): PostHog starts as nobody. */
-export function AnonymousAnalytics() {
-  useEffect(() => {
-    void browserAnalytics();
-  }, []);
   return null;
 }
