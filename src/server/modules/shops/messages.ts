@@ -40,7 +40,7 @@ export function describeError(e: unknown): string | undefined {
   if (e instanceof NotFoundError)
     return e.what === "invitation"
       ? "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto."
-      : "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.";
+      : "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.";
   if (e instanceof NotMemberError)
     return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
   if (e instanceof RoleChangedError)
@@ -114,7 +114,7 @@ const INVITATION_TEXT: Record<
   },
   limit: {
     title: "Ya tiene el máximo de talleres",
-    message: `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede aceptar como dueño.`,
+    message: `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede recibir otro a su nombre.`,
   },
 };
 export const describeInvitation = (reason: InvitationReason) =>

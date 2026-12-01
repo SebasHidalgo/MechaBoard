@@ -2,7 +2,7 @@
 
 import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
 import { useActionState, useRef, useState } from "react";
-import { AnswerToast, toast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,11 @@ export function InvitePanel({
       {done && (
         <AnswerToast variant="success" text={done} id="invitar" stamp={state} />
       )}
-      {refused && <AnswerToast {...refused} id="invitar" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="invitar" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="invitar" stamp={state} />
+      )}
       {/* Real radios: the arrow keys move between them, and the whole box is the target. */}
       <fieldset className="grid grid-cols-2 gap-2">
         <legend className="sr-only">Cómo invitar</legend>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,11 @@ export function CreateShop({
       title={`Su taller en ${brand.name}`}
       lead={<p>Tres datos y listo. El taller queda a su nombre.</p>}
     >
-      {refused && <AnswerToast {...refused} id="crear" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="crear" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="crear" stamp={state} />
+      )}
       <form action={action} className="grid gap-5" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />

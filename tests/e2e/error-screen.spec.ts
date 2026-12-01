@@ -53,14 +53,21 @@ test("when everything fails, the global error screen stands alone with its code"
   await expect(
     page.getByRole("link", { name: "Ir al inicio" }),
   ).toHaveAttribute("href", "/");
-  // D18: the system's letters and corners, not the device's.
+  // D18: the system's letters (the face really loaded, not a fallback by that name) and corners.
   const title = page.getByRole("heading", { level: 1 });
-  expect(await title.evaluate((h) => getComputedStyle(h).fontFamily)).toMatch(
-    /Anybody/,
-  );
-  expect(
-    await page
-      .locator("main")
-      .evaluate((m) => getComputedStyle(m).borderTopLeftRadius),
-  ).toBe("8px");
+  const face = await title.evaluate(async (h) => {
+    await document.fonts.ready;
+    const first = getComputedStyle(h)
+      .fontFamily.split(",")[0]
+      .trim()
+      .replace(/^["']|["']$/g, "");
+    const loaded = [...document.fonts].some(
+      (f) =>
+        f.family.replace(/^["']|["']$/g, "") === first && f.status === "loaded",
+    );
+    return { first, loaded };
+  });
+  expect(face.first).toMatch(/Anybody/);
+  expect(face.loaded).toBe(true);
+  await expect(page.locator("main")).toHaveCSS("border-top-left-radius", "8px");
 });

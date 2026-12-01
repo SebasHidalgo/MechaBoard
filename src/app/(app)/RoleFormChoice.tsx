@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 // Uncontrolled: a tap before the scripts arrive is what gets sent; CSS (has-checked) draws it.
@@ -8,28 +9,40 @@ export function RoleFormChoice({
   defaultValue = "",
   legend,
   hint,
+  error,
   disabled = false,
 }: {
   options: [string, string];
   defaultValue?: string;
   legend: string;
   hint?: string;
+  // The question's own problem, said at it (docs/design-system.md, "Messages").
+  error?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   const items = [
     { value: "masculine", label: options[0] },
     { value: "feminine", label: options[1] },
   ];
+  const described =
+    [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") ||
+    undefined;
   return (
-    <fieldset className="grid gap-2">
+    <fieldset className="grid gap-2" aria-describedby={described}>
       <legend className="text-app-label font-semibold">{legend}</legend>
-      {hint && <p className="text-app-label text-ink-muted">{hint}</p>}
+      {hint && (
+        <p id={`${id}-hint`} className="text-app-label text-ink-muted">
+          {hint}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {items.map((o) => (
           <label
             key={o.value}
             className={cn(
-              "flex min-h-tap cursor-pointer items-center justify-center rounded-control border-2 border-border-strong bg-surface-raised px-3 text-center font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-accent has-checked:text-accent-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
+              "flex min-h-tap cursor-pointer items-center justify-center rounded-control border-2 bg-surface-raised px-3 text-center font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-accent has-checked:text-accent-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
+              error ? "border-danger" : "border-border-strong",
             )}
           >
             <input
@@ -44,6 +57,14 @@ export function RoleFormChoice({
           </label>
         ))}
       </div>
+      {error && (
+        <p
+          id={`${id}-error`}
+          className="text-app-label font-semibold text-danger"
+        >
+          {error}
+        </p>
+      )}
     </fieldset>
   );
 }

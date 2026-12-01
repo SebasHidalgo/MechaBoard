@@ -19,7 +19,7 @@ describe("describeError", () => {
       "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto.",
     );
     expect(describeError(new NotFoundError("member"))).toBe(
-      "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.",
+      "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.",
     );
   });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { Button } from "@/components/ui/button";
 import { staleSafe } from "@/lib/stale-action";
@@ -47,7 +47,11 @@ export function ProfileForm({
           stamp={state}
         />
       )}
-      {refused && <AnswerToast {...refused} id="perfil" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="perfil" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="perfil" stamp={state} />
+      )}
       <fieldset disabled={pending} className="grid gap-5">
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>
@@ -89,6 +93,7 @@ export function ProfileForm({
             defaultValue={v.roleForm}
             legend="¿Cómo escribimos su puesto?"
             hint="Así aparece en el taller. Lo elige usted."
+            error={errors.roleForm}
           />
         ) : (
           <div className="grid gap-1">
@@ -101,7 +106,6 @@ export function ProfileForm({
             </p>
           </div>
         )}
-        {options && <FieldError id="role-error" text={errors.roleForm} />}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button

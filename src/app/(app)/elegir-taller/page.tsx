@@ -68,7 +68,8 @@ export default async function Page({
           <span className="max-lg:hidden">
             Tome la llave del taller en el tablero.
           </span>{" "}
-          Ya adentro, cambia de taller tocando su nombre en la barra de arriba.
+          Ya adentro, puede cambiar de taller tocando su nombre en la barra de
+          arriba.
         </p>
       }
     >

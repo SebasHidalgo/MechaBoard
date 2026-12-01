@@ -220,3 +220,27 @@ test("on a phone, every shop is a whole-name button in the tag, on screen and wi
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("at the most shops, a phone still lists them to open one", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const email = `nandu+${Date.now()}max@mechaboard.test`;
+  await signUp(page, email);
+  await twoShops(email);
+  await db.query(
+    `WITH s AS (INSERT INTO shops (name, canton, phone, updated_at)
+       VALUES ('Taller Ñ Tres', '103', '2222-3333', now()) RETURNING id)
+     INSERT INTO memberships (shop_id, profile_id, role, updated_at)
+     SELECT s.id, u.id, 'owner', now() FROM s, auth.users u WHERE u.email = $1`,
+    [email],
+  );
+  await page.goto("/crear-taller");
+  await expect(
+    page.getByRole("heading", { name: "Ya tiene el máximo de talleres" }),
+  ).toBeVisible();
+  const shop = page.getByRole("button", { name: /Taller Ñ Dos/ });
+  await expect(shop).toBeVisible();
+  await shop.click();
+  await expect(page).toHaveURL(/\/app$/);
+});

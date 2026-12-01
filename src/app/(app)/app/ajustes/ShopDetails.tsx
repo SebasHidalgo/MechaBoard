@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
@@ -79,7 +79,11 @@ export function ShopDetails({
           stamp={state}
         />
       )}
-      {refused && <AnswerToast {...refused} id="taller" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="taller" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="taller" stamp={state} />
+      )}
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields

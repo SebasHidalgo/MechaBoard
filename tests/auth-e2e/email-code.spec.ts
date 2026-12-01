@@ -330,7 +330,7 @@ test("a used code's warning stays until «Otro código» answers in its place", 
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(/\/entrar\/codigo/);
   await page.goto("/entrar/codigo?codigo=usado");
-  const used = toast(page, "alert", "Ese código ya se usó.");
+  const used = toast(page, "alert", "Ese código ya se usó.", "warning");
   await expect(used).toBeVisible();
   // While «Otro código» counts down, the toast does not send the person to it.
   await expect(used).not.toContainText("Otro código");
@@ -338,5 +338,24 @@ test("a used code's warning stays until «Otro código» answers in its place", 
   await expect(used).toBeVisible();
   await page.getByRole("button", { name: /^Otro código$/ }).click();
   await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
+  await expect(used).toHaveCount(0);
+});
+
+test("a later answer that is only the field's problem takes the step's earlier toast away", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/entrar");
+  await page
+    .getByLabel("Correo")
+    .fill(`campo-despues+${Date.now()}@mechaboard.test`);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+  await page.goto("/entrar/codigo?codigo=usado");
+  const used = toast(page, "alert", "Ese código ya se usó.", "warning");
+  await expect(used).toBeVisible();
+  // A wrong code: its answer is at the field, and the old warning no longer stands beside it.
+  await page.getByLabel("Código").fill("000000");
+  await expect(page.getByText("Ese código no es correcto")).toBeVisible();
   await expect(used).toHaveCount(0);
 });

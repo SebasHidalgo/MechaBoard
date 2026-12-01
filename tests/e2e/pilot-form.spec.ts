@@ -145,7 +145,7 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
   const form = page.locator("#demo form");
   // Not the form's fault: a warning toast, the form still there.
   await expect(
-    toast(page, "alert", "Intente de nuevo dentro de una hora"),
+    toast(page, "alert", "Intente de nuevo dentro de una hora", "warning"),
   ).toBeVisible();
   await expect(form.getByRole("alert")).toHaveCount(0);
   // What was typed stays.
@@ -192,7 +192,7 @@ test("before the scripts, the sixth request is refused with the same toast, in p
     expect((await posted).status()).toBe(i < 5 ? 303 : 200);
   }
   await expect(
-    toast(page, "alert", "Intente de nuevo dentro de una hora"),
+    toast(page, "alert", "Intente de nuevo dentro de una hora", "warning"),
   ).toBeVisible();
   await expect(
     page.locator("#demo form").getByLabel("Nombre del taller"),

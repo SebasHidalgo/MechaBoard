@@ -390,7 +390,7 @@ test.describe.serial("the team page", () => {
     const refusal = toast(
       owner,
       "status",
-      "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.",
+      "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.",
     );
     await expect(refusal).toBeVisible();
     await shot(owner, "dialogo-rechazo", true);
@@ -553,6 +553,7 @@ test.describe.serial("the team page", () => {
       owner,
       "alert",
       "No hay conexión. Revise su internet e intente de nuevo.",
+      "error",
     );
     await expect(offline).toBeVisible();
     await offline.getByRole("button", { name: "Cerrar aviso" }).click();

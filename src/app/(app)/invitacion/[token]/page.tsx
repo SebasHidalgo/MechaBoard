@@ -85,6 +85,8 @@ export default async function Page({
   }
   const said = reason ? describeInvitation(reason) : null;
 
+  // One per render: the same answer after a second try is a new toast, not the one already closed.
+  const formToken = newFormToken();
   if (offer && !said)
     return (
       <AuthFrame
@@ -107,10 +109,11 @@ export default async function Page({
             variant={error === "busy" ? "warning" : "error"}
             text={failed}
             id="invitacion"
+            stamp={formToken}
           />
         )}
         <ActionForm action={acceptAction} className="grid gap-3">
-          <input type="hidden" name="formToken" value={newFormToken()} />
+          <input type="hidden" name="formToken" value={formToken} />
           <input type="hidden" name="token" value={token} />
           <Button type="submit" size="lg" className="w-full">
             Aceptar y entrar
@@ -136,8 +139,8 @@ export default async function Page({
             </Button>
           </ActionForm>
           <p className="text-app-label text-ink-muted">
-            Cierra esta sesión. Al entrar con el otro correo, vuelve a esta
-            invitación.
+            Esto cierra la sesión. Al entrar con el otro correo, usted vuelve a
+            esta invitación.
           </p>
           <Button asChild variant="ghost" size="sm">
             <Link href="/app">Seguir con esta cuenta</Link>

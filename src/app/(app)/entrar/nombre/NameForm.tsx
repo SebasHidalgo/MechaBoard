@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
@@ -27,15 +27,19 @@ export function NameForm({
   const [state, action, pending] = useActionState(staleSafe(saveName), null);
   const failed = state?.ok === false ? state : null;
   const nameError = failed?.fieldErrors?.name;
-  const roleError = failed?.fieldErrors?.roleForm;
-  const refused = refusalToast(state, ["name", "roleForm"]);
+  // A role form the server cannot read is simply not saved (saveName), so it never refuses one.
+  const refused = refusalToast(state, ["name"]);
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
       title="¿Cómo se llama?"
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
-      {refused && <AnswerToast {...refused} id="nombre" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="nombre" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="nombre" stamp={state} />
+      )}
       <form action={action} className="grid gap-4">
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
@@ -72,11 +76,6 @@ export function NameForm({
           legend="¿Cómo escribimos su puesto? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
-        {roleError && (
-          <p className="text-app-label font-semibold text-danger">
-            {roleError}
-          </p>
-        )}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           Seguir
         </Button>

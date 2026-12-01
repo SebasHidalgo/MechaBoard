@@ -49,6 +49,18 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   const save = page.getByRole("button", { name: "Guardar" });
   if (width < 640)
     expect((await save.boundingBox())!.width).toBeGreaterThan(width * 0.8);
+  // A choice the server refuses (a tampered value) is said at the question, tied to it.
+  await page
+    .locator('input[name="roleForm"][value="masculine"]')
+    .evaluate((r: HTMLInputElement) => {
+      r.value = "neutro";
+      r.checked = true;
+    });
+  await save.click();
+  const question = page.getByRole("group", { name: /Cómo escribimos/ });
+  await expect(question).toHaveAccessibleDescription(
+    /Elija una de las dos opciones/,
+  );
 
   // D11: settings point to the profile.
   await page.goto("/app/ajustes");

@@ -10,6 +10,7 @@ import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
+import { ChooserList } from "../board/ChooserKeys";
 import { NameFirst } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
@@ -45,7 +46,7 @@ export default async function Page({
     );
   const owned = memberships.filter((m) => m.role === "owner").length;
   if (owned >= MAX_OWNED_SHOPS) {
-    // The board shows the shops the person already has (their keys open them), not an empty sign.
+    // The shops the person already has open from here: keys on the board, a list on phones.
     const shops = memberships.map((m) => ({
       shopId: m.shopId,
       shopName: m.shopName,
@@ -60,6 +61,7 @@ export default async function Page({
           Por ahora cada persona puede tener hasta {MAX_OWNED_SHOPS} talleres a
           su nombre, y usted ya tiene {owned}.
         </Notice>
+        <ChooserList shops={shops} next={next} />
         <Button asChild size="lg" className="w-full">
           <Link href="/app">Volver a su taller</Link>
         </Button>

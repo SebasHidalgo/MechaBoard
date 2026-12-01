@@ -44,7 +44,8 @@ export const requestPilot = publicAction(
       throw new Refusal(Object.values(answer.errors)[0] ?? FAILED, {
         fieldErrors: answer.errors,
       });
-    if (answer.status === "limited") throw new Refusal(LIMITED);
+    if (answer.status === "limited")
+      throw new Refusal(LIMITED, { tone: "warning" });
     if (answer.status === "error") throw new Refusal(FAILED);
     // A bot (the honeypot) gets the same answer, and counts for nothing.
     if (!form[HONEYPOT]) await track("pilot_form_sent");

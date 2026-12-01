@@ -155,7 +155,11 @@ test("before the scripts, an invitation lands on a plain page: a reload sends no
   const posted = page.waitForResponse((r) => r.request().method() === "POST");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   expect((await posted).status()).toBe(303);
-  await expect(page).toHaveURL(/\/app\/ajustes\/equipo$/);
+  // The answer travels as a code in the address (src/lib/flash.ts), shown as the same toast.
+  await expect(page).toHaveURL(
+    /\/app\/ajustes\/equipo\?aviso=invitacion-enviada$/,
+  );
+  await expect(toast(page, "status", "Invitación enviada.")).toBeVisible();
   await expect(page.getByText(invitee)).toBeVisible();
   const reloaded = page.waitForRequest((r) => r.isNavigationRequest());
   await page.reload();
@@ -228,7 +232,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   await expect(guest.getByRole("button", { name: "Aceptar" })).toBeVisible();
   await guest.route(scripts, (r) => r.abort());
   await guest.reload();
-  const posted = await slowSecondTap(guest, "Aceptar");
+  const posted = await slowSecondTap(guest, "Aceptar y entrar");
   await expect(guest).toHaveURL(/\/app$/);
   expect(posted()).toBe(2);
   expect(

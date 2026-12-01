@@ -9,7 +9,7 @@ import {
 } from "react";
 import { requestPilot } from "@/app/(marketing)/actions";
 import { CircleCheck } from "lucide-react";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
@@ -84,7 +84,11 @@ export function Demo({
 
   return (
     <section ref={ref} className="demo" aria-labelledby="demo-title">
-      {refused && <AnswerToast {...refused} id="piloto" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="piloto" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="piloto" stamp={state} />
+      )}
       {sent && (
         <AnswerToast
           variant="success"

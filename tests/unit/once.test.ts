@@ -226,6 +226,8 @@ describe("a one-time form token", () => {
     const e = (second as { error: InstanceType<typeof Refusal> }).error;
     expect(e).toBeInstanceOf(Refusal);
     expect(e.options.reason).toBe("in_flight");
+    // Something to wait out, not a failure: a warning toast.
+    expect(e.options.tone).toBe("warning");
   });
 
   it("the store keeps neither the token, the fields nor the answer in the clear", async () => {

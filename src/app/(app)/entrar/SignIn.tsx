@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useActionState, useEffect, useRef } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
@@ -58,7 +58,11 @@ export function SignIn({
           id="entrar"
         />
       )}
-      {refused && <AnswerToast {...refused} id="entrar" stamp={state} />}
+      {refused ? (
+        <AnswerToast {...refused} id="entrar" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="entrar" stamp={state} />
+      )}
       <form action={action} className="grid gap-4" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />

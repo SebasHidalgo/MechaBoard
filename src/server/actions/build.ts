@@ -232,7 +232,7 @@ export function shopAction<S extends z.ZodType, T>(
     who.profileId = session.ctx.profileId;
     who.shopId = session.ctx.shopId;
     if (String(form.get("shopId") ?? "") !== session.ctx.shopId)
-      throw new Refusal(STALE_PAGE);
+      throw new Refusal(STALE_PAGE, { tone: "warning" });
     return (input) => fn(input, session);
   });
 }

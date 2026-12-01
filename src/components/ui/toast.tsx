@@ -11,9 +11,11 @@ import {
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -189,10 +191,15 @@ export function Toaster() {
 }
 
 // What the server renders before the scripts: same place, same look; CSS closes and times it.
-function SeedToast({ variant, text }: ToastSpec) {
+function SeedToast({
+  variant,
+  text,
+  ref,
+}: ToastSpec & { ref: Ref<HTMLElement> }) {
   const id = useId();
   return (
     <section
+      ref={ref}
       data-toast-seed
       aria-label="Avisos"
       className={cn(REGION, "has-checked:hidden")}
@@ -237,9 +244,27 @@ export function AnswerToast({
   stamp,
 }: Omit<ToastSpec, "action"> & { reload?: boolean; stamp?: unknown }) {
   const hydrated = useHydrated();
+  const seed = useRef<HTMLElement>(null);
   useEffect(() => {
+    // The server's toast, closed or timed out before the scripts arrived, stays gone.
+    if (settled(seed.current)) return;
     store.push({ variant, text, id, ...(reload && { action: RELOAD }) });
   }, [stamp, variant, text, id, reload]);
   if (hydrated) return null;
-  return <SeedToast variant={variant} text={text} />;
+  return <SeedToast ref={seed} variant={variant} text={text} />;
+}
+
+/** A form's later answer that is only a field's problem: the form's earlier toast goes (docs/design-system.md). */
+export function ToastGone({ id, stamp }: { id: string; stamp: unknown }) {
+  useEffect(() => toast.dismiss(id), [id, stamp]);
+  return null;
+}
+
+function settled(seed: HTMLElement | null) {
+  const card = seed?.querySelector("[role]");
+  return (
+    !!seed &&
+    (!!seed.querySelector("input:checked") ||
+      (!!card && getComputedStyle(card).visibility === "hidden"))
+  );
 }

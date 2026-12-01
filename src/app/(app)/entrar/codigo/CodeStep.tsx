@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Label } from "@/components/ui/label";
@@ -98,8 +98,10 @@ export function CodeStep({
         </p>
       }
     >
-      {answer && (
+      {answer ? (
         <AnswerToast {...answer} id="codigo" stamp={state ?? answer.text} />
+      ) : (
+        failed && <ToastGone id="codigo" stamp={state} />
       )}
       <form action={action} className="grid gap-4" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
