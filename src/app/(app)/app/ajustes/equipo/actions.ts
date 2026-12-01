@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { FlashCode } from "@/lib/flash";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { track } from "@/server/analytics";
 import { appUrl } from "@/lib/app-url";
@@ -172,10 +173,10 @@ export const handOverAction = shopAction(
   },
 );
 
-// The next page (another shop, the chooser or shop creation) opens with "Salió de <taller>".
+// The next page (another shop, the chooser or shop creation) opens with "Salió del taller." (src/lib/flash.ts).
 export const leaveAction = shopAction(
   { schema: z.object({}) },
-  async (_, { ctx, active }): Promise<never> => {
+  async (_, { ctx }): Promise<never> => {
     await leaveShop(ctx);
     const left = await membershipsOf(ctx.profileId);
     // Next renders /app with this action's cookies: the one shop left is remembered in them.
@@ -192,8 +193,6 @@ export const leaveAction = shopAction(
         : left.length === 1
           ? "/app"
           : "/elegir-taller";
-    redirect(
-      `${to}?aviso=${encodeURIComponent(`Salió de ${active.shopName}.`)}`,
-    );
+    redirect(`${to}?aviso=${"salio" satisfies FlashCode}`);
   },
 );

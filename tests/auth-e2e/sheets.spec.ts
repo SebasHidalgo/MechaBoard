@@ -205,6 +205,8 @@ for (const viewport of [
       .getByRole("button", { name: "Sí, salir" })
       .click();
     await expect(mech).toHaveURL(/\/crear-taller/);
-    await expect(mech.getByText("Salió de Taller Ñ Hojas.")).toBeVisible();
+    await expect(
+      mech.getByRole("status").filter({ hasText: "Salió del taller." }),
+    ).toBeVisible();
   });
 }

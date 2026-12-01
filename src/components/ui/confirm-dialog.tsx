@@ -60,13 +60,25 @@ export function ConfirmDialog({
     onSuccess?.();
   };
   const hold = (e: Event) => pending && e.preventDefault();
+  // A toast over the dialog stays usable: touching it is not touching outside.
+  const holdOutside = (e: CustomEvent<{ originalEvent: Event }>) => {
+    const target = e.detail.originalEvent.target;
+    if (
+      pending ||
+      (target instanceof Element && target.closest("[data-toaster]"))
+    )
+      e.preventDefault();
+  };
   // Radix refocuses its own trigger, unused here: focus returns to whatever was active on open.
   const opener = useRef<HTMLElement | null>(null);
   // Everything behind is inert while open, undone on unmount before Radix refocuses the opener.
   const inertBehind = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const behind = [...document.body.children].filter(
-      (el) => !el.contains(node) && !el.hasAttribute("inert"),
+      (el) =>
+        !el.contains(node) &&
+        !el.hasAttribute("inert") &&
+        !el.hasAttribute("data-toaster"),
     );
     for (const el of behind) el.setAttribute("inert", "");
     return () => {
@@ -80,8 +92,8 @@ export function ConfirmDialog({
         <Dialog.Content
           ref={inertBehind}
           onEscapeKeyDown={hold}
-          onPointerDownOutside={hold}
-          onInteractOutside={hold}
+          onPointerDownOutside={holdOutside}
+          onInteractOutside={holdOutside}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null;
           }}

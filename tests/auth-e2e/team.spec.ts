@@ -495,7 +495,7 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(otherPage).toHaveURL(/\/crear-taller/);
     await expect(
-      otherPage.getByText("Salió de Taller Ñ Equipo."),
+      otherPage.getByRole("status").filter({ hasText: "Salió del taller." }),
     ).toBeVisible();
     // Back in for the tests that follow, as a mechanic again.
     await db.query(

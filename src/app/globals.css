@@ -269,6 +269,10 @@
       transition-duration: 1ms !important;
       scroll-behavior: auto !important;
     }
+    /* A toast's timer is not motion: it keeps its five seconds. */
+    .toast-timer {
+      animation-duration: 5s !important;
+    }
   }
 }
 
@@ -311,6 +315,26 @@
   font-weight: 800;
   font-stretch: 70%;
   letter-spacing: 0.03em;
+}
+
+/* A toast the server rendered (no scripts yet): success and info hide after 5 s, held while hovered or focused. */
+@layer components {
+  .toast-timer {
+    animation: toast-hide 5s steps(1, end) forwards;
+  }
+  .toast-timer:focus-within {
+    animation-play-state: paused;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .toast-timer:hover {
+      animation-play-state: paused;
+    }
+  }
+}
+@keyframes toast-hide {
+  to {
+    visibility: hidden;
+  }
 }
 
 /* The key board (sign-in screens); reduced motion (above) leaves every piece at rest. */

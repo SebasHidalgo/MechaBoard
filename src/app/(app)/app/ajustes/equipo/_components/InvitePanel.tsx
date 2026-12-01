@@ -4,7 +4,7 @@ import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { staleSafe } from "@/lib/stale-action";
 import { staleToast } from "@/lib/use-action";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";

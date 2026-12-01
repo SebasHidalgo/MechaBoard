@@ -2,7 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { STALE_VERSION, isStaleAction, reportStale } from "@/lib/stale-action";
 import type { ActionResult } from "@/shared/result";
 
@@ -14,8 +14,7 @@ export function staleToast() {
   reportStale();
   toast.warning(STALE_VERSION, {
     id: "version-nueva",
-    duration: Infinity,
-    action: { label: "Recargar", onClick: () => window.location.reload() },
+    action: { label: "Recargar", run: () => window.location.reload() },
   });
 }
 
