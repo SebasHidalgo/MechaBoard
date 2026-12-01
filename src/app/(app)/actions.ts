@@ -26,6 +26,7 @@ import {
 } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logFailure } from "@/server/log";
+import { track } from "@/server/analytics";
 import {
   ensureProfile,
   profileOf,
@@ -122,7 +123,19 @@ export const codeStep = publicAction(
       z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
     fields: { code: "El código tiene 6 dígitos." },
-    once: { name: "code.resend", when: (input) => input.intent === "resend" },
+    once: {
+      name: "code.step",
+      when: (input) => input.intent !== "back",
+      // The same code again, its first answer lost: signed in, it goes on; still holding the code, it was used.
+      replay: async (input, stored: () => Promise<CodeAnswer>) =>
+        input.intent === "verify" &&
+        heldCode((await cookies()).get(CODE_COOKIE)?.value) &&
+        !(await currentUser())
+          ? redirect(
+              withNext("/entrar/codigo", input.next, { codigo: "usado" }),
+            )
+          : stored(),
+    },
     after: (_: CodeAnswer, input) =>
       withNext("/entrar/codigo", input.next, { reenviado: "1" }),
   },
@@ -169,6 +182,11 @@ export const codeStep = publicAction(
     const user = await currentUser();
     if (!user) throw new Refusal(SENT_ERROR);
     await recordSignIn(user);
+    await track(
+      "sign_in_completed",
+      { profileId: user.id },
+      { method: "code" },
+    );
     // Next renders the redirect's target with this action's cookies: the only shop goes in them.
     const mine = await membershipsOf(user.id);
     if (mine.length === 1)
@@ -253,6 +271,7 @@ export const createShop = sessionAction(
       );
     }
     await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
+    await track("shop_created", { profileId: user.id, shopId: created });
     // Where the person was going, or /app; the shell there confirms this shop once.
     const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
     if (/^\/app(\/|$)/.test(to.pathname))

@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Refusal, shopAction } from "@/server/actions/build";
+import { track } from "@/server/analytics";
 import { appUrl } from "@/lib/app-url";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { shopCookie } from "@/server/auth/session";
@@ -81,6 +82,7 @@ export const inviteAction = shopAction(
     const base = appUrl();
     if (input.mode === "link") {
       const { token } = await inviteMember(ctx, input.role);
+      await track("invitation_sent", ctx, { via: "link" });
       return { role: input.role, link: `${base}/invitacion/${token}` };
     }
     let created: Awaited<ReturnType<typeof inviteMember>>;
@@ -105,6 +107,7 @@ export const inviteAction = shopAction(
     } catch (e) {
       throw emailFailed(e, SEND_FAILED);
     }
+    await track("invitation_sent", ctx, { via: "email" });
     return { role: input.role, sent: input.email };
   },
 );

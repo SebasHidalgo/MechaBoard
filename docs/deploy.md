@@ -128,8 +128,22 @@ Every connection to the hosted project is encrypted, and verifies the server: it
 
 - **The running app** (Prisma's pg adapter, `DATABASE_URL`): TLS with Supabase's root, and Node's own host-name check. The first verified connection of each server instance logs `db.tls` with the host and the certificate's issuer.
 - **The deploy tools:** `db:check-migrations`, `db:check-rls` and `--runtime-password`'s two connections the same way (the RLS check says `Checking <host> over TLS that verified Supabase's certificate and the host name`); Prisma's CLI (`migrate deploy`, `migrate resolve`, `db execute`) with `sslmode=require&sslaccept=strict&sslcert=<the root>` in its address, which `prisma.config.ts` adds: its engine then checks the chain and the host name (without `sslaccept=strict` it accepts any certificate).
-- **The root** (`src/lib/supabase-ca.mjs`): Supabase's public "Supabase Root 2021 CA", the one the dashboard's **Project Settings → Database → SSL Configuration → Download certificate** gives (`prod-ca-2021.crt`, the same file for every project), and its re-issue of September 2025, which newer projects' certificates chain to; Supabase's own CLI trusts the same two. They are public certificates, with no key; the test pins their fingerprints. If Supabase ever moves to another root, connections fail with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` (the app) or `P1011` (Prisma): add the new root from the dashboard to that file, through a pull request.
+- **The root** (`src/lib/supabase-ca.mjs`): Supabase's public "Supabase Root 2021 CA", the one the dashboard's **Project Settings → Database → SSL Configuration → Download certificate** gives (`prod-ca-2021.crt`, the same file for every project), and its re-issue of September 2025, which newer projects' certificates chain to; Supabase's own CLI trusts the same two. They are public certificates, with no key; the test pins their fingerprints. If Supabase ever moves to another root, connections fail: the app's logs show `kind` `TlsConnectionError` (Prisma's pg adapter's name for any TLS failure), the deploy tools `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or Prisma's `P1011`. Add the new root from the dashboard to that file, through a pull request.
 - **This machine** (`localhost`, `127.0.0.1`): no TLS. The local stack and the test database listen on this machine only, so nothing travels over a network, and neither has a certificate anything could verify.
+
+#### When Supabase rotates its root
+
+`tests/unit/db-tls.test.ts` fails 90 days before either committed root expires (the 2021 one ends on 26 April 2031): that is the reminder to fetch Supabase's next one. A rotation before then shows as:
+
+- **The app:** every page that reads the database fails; Vercel → **Logs** shows `action.failed` lines with `kind` `TlsConnectionError`, and no new `db.tls` line. Sentry's email for the tag `failure` = `db.tls` (§11) is usually the first sign: every error the database's TLS caused carries it (`tests/unit/sentry-transport.test.ts` makes one with the app's own client).
+- **The deploy:** `pnpm db:deploy:hosted` stops at its first step with the same codes, or Prisma's `P1011`, before anything is applied.
+
+To update:
+
+1. Supabase → **Project Settings → Database → SSL Configuration → Download certificate**.
+2. Add the new PEM to `SUPABASE_CA` in `src/lib/supabase-ca.mjs`, beside the current ones (deployments still on the old root keep working), and its fingerprint to `tests/unit/db-tls.test.ts` (`openssl x509 -in <file> -noout -fingerprint -sha256`).
+3. Through a pull request: its preview's **Logs** show a `db.tls` line with the new issuer. Merge, check production's the same way, and that `pnpm db:deploy:hosted` connects.
+4. Drop an old root only once Supabase no longer serves it.
 
 ### Moving production to the runtime role (R4)
 
@@ -186,7 +200,7 @@ The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, 
    | `IP_HASH_SALT`                         | a new random one (`docs/environment.md`); **Sensitive** |
    | `APP_URL`                              | **Production only:** `https://www.mechaboard.com` (§8)  |
 
-   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
+   Optional on Vercel: `APP_EMAIL_FROM` (empty until a domain is verified), Sentry's four (§11), PostHog's key and `CRON_SECRET` on Production only (§12, §13). Never on Vercel: `DIRECT_URL`, `ENABLE_DEV_ROUTES`, `NEXT_PUBLIC_BRAKE_TEST`, `PILOT_FAKE`, `PILOT_FAKE_LOG`, `BLENDER_BIN`, and the `auth:sync` values (`SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `RESEND_SMTP_KEY`). `ENABLE_DEV_ROUTES` and `PILOT_FAKE` are ignored on production, but Preview would honour them; the build refuses `NEXT_PUBLIC_BRAKE_TEST=1` on production.
 
    A build without the six (and, on Production, without `APP_URL`) fails at `next.config.ts` with the list of what is missing. Add them, but redeploy only after step 4.
 
@@ -226,6 +240,9 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
+- [ ] Sentry (§11): US organization, IP storage off and the geo rule in place, the four variables on Production and Preview (the token **Sensitive**), the four alerts, and the console test error arrived by email.
+- [ ] PostHog (§12): US region, client IP discarded, `NEXT_PUBLIC_POSTHOG_KEY` on Production only, and two page views seen in **Activity** with no cookie or storage in the browser.
+- [ ] The daily job (§13): `CRON_SECRET` on Production, **Sensitive**; **Schedules → Cron Jobs** lists `/cron/retencion`, and its logs show `job.pilot_retention` the day after.
 - [ ] `.env.local` and `.env.hosted` were never committed; nothing real in any committed file.
 
 ## 10. CI and its budget
@@ -270,3 +287,79 @@ GitHub Pro allows it on a private repo. After this section's PR is merged, Guill
 7. **Create.**
 
 Each required check always reports: `checks` runs on every change, and the other three report as passed when a docs-only change skips them. "Up to date before merging" stays off because it would rerun CI on every open pull request after each merge, for minutes and nothing more: CI runs again on `main` after the merge. Vercel's and CodeRabbit's checks are not required: they run outside these minutes and can be skipped or rate-limited without anything being wrong.
+
+## 11. Sentry (errors)
+
+What it receives: errors only, from the server (pages, server actions, the proxy) and the browser. Each one carries the 6-character id the person sees (tag `error_id`) or Next's digest (`digest`), the log's event name (`event`, e.g. `action.failed`), the person's profile id as the user and the shop's id as the tag `shop`. Never a request body, cookie, header, query string or IP, and every text goes through the logs' scrubber first (emails, phones, codes, tokens, IPs: `src/lib/scrub.ts`, `src/lib/monitoring.ts`). No session replay, no tracing, no profiling, no sessions. The browser posts its reports to the app's own `/senal/errores`, which forwards the envelope alone, and only for this project's DSN (`src/app/senal/errores/route.ts`): Sentry never sees the person's IP, cookies, browser or the page they came from, and ad blockers aimed at Sentry's domain do not stop it. It runs only on Vercel's production and preview deployments (the event's `environment` tells them apart), and only with `NEXT_PUBLIC_SENTRY_DSN`: off locally, in CI, and on any deployment without it.
+
+1. **Account.** sentry.io → sign up. In **Create a New Organization**, **Data Storage Location: United States of America (US)**; it cannot be changed later (another region means a new organization). The plan is Developer (free).
+2. **Project.** **Projects → Create Project**, platform **Next.js**, name `mechaboard`. Skip its setup wizard: the code is in the repo.
+3. **Privacy, before the first event.** **Organization Settings → Security & Privacy**: turn on the setting that prevents storing IP addresses, and keep data scrubbing on with its defaults. Then, under **Advanced Data Scrubbing**, add the rule `[Remove] [Anything] from [$user.geo.**]`: Sentry derives a location from the sender's address even when it stores no IP. The app already tells Sentry not to infer the IP; these two settings are the second lock.
+4. **The DSN.** **Project Settings → Client Keys (DSN)**: copy it.
+5. **The token.** **Settings → Organization Tokens → Create New Token** (name `vercel-sourcemaps`). It only uploads source maps and creates releases; copy it once.
+6. **Vercel → Settings → Environment Variables**, each on **Production** and **Preview**:
+
+   | Variable                 | Value                        |
+   | ------------------------ | ---------------------------- |
+   | `NEXT_PUBLIC_SENTRY_DSN` | step 4                       |
+   | `SENTRY_AUTH_TOKEN`      | step 5, marked **Sensitive** |
+   | `SENTRY_ORG`             | the organization's slug      |
+   | `SENTRY_PROJECT`         | `mechaboard`                 |
+
+   **Automatically expose System Environment Variables** stays on: the browser learns its environment from `NEXT_PUBLIC_VERCEL_ENV`. None of the four goes in `.env.local` or CI. Then **Redeploy**. Each build uploads its source maps (the build log says so) and deletes the browser's from the output, so `https://<deployment>/_next/static/chunks/<file>.js.map` answers 404 while Sentry's stack traces show `src/…` lines. Without the token the build uploads nothing and still serves no map.
+
+7. **Free plan (Developer), as of 30 November 2026:** one user, 5,000 errors a month, a 30-day lookback, alerts by email only (Slack and the like need a paid plan). Past the month's errors Sentry drops new ones until it renews; **Stats** shows the usage.
+8. **How to check it.** On a preview, open the browser's console and run `setTimeout(() => { throw new Error("Prueba de Sentry") })`. The **Network** tab shows it posted to `/senal/errores`, answered with a 200. Within a minute, **Issues** shows it with `environment` `preview`, the user only as an id (signed in) and no IP, and step 9's first email arrives. Production works the same way; run it there once too.
+9. **Alerts.** **Monitors → Alerts → Create Alert**, each with **Source** "Alert on all issues in selected projects" (`mechaboard`), **Environment** all, and **Then** "Notify on preferred channel" → **Member** → yourself (your **User Settings → Notifications** keep email on for issue alerts):
+
+   | Name                      | When                                     | If                                                                                | Throttling |
+   | ------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- | ---------- |
+   | `Nuevo error`             | "A new issue is created"                 | (nothing)                                                                         | none       |
+   | `Conexión insegura`       | "An event or issue activity is captured" | "The event's tag matches a value": `event` equals `db.unsafe_connection`          | 1 hour     |
+   | `TLS de la base`          | "An event or issue activity is captured" | "The event's tag matches a value": `failure` equals `db.tls`                      | 1 hour     |
+   | `Ráfaga de action.failed` | "An event or issue activity is captured" | `event` equals `action.failed`, and "Number of events" more than 5 "in 5 minutes" | 1 hour     |
+
+   `db.unsafe_connection` means production logs in as a role that could bypass RLS, and refuses the database (§5, R4 step 5); `db.tls`, that a certificate stopped verifying ("When Supabase rotates its root", §5). The burst counts events of one issue: several different failures each make a new issue, which the first alert already emails. Check: step 8's error sends `Nuevo error`.
+
+To turn it off, delete `NEXT_PUBLIC_SENTRY_DSN` on Vercel and redeploy: nothing is sent. Without `SENTRY_AUTH_TOKEN` builds stop uploading source maps.
+
+## 12. PostHog (how the app is used)
+
+What it receives, in production only:
+
+- **From the browser, page views:** the page's address without its query or anything after `#`, with tokens, codes, emails, phones and IP addresses scrubbed (`src/lib/analytics.ts`); the browser's and device's kind, language, time zone and screen size; the site a visitor came from, as its origin only (a page on another site, such as a profile, can name its owner); inside the app, the person's profile id and the shop's id as a group.
+- **From the server, five events:** `sign_in_completed` (`method`: `code` or `google`), `shop_created`, `invitation_sent` (`via`: `email` or `link`), `invitation_accepted`, and `pilot_form_sent`, which belongs to no person. Each carries the profile id and the shop's id, nothing else (`src/server/analytics.ts`).
+- **Never:** an email, a name or a phone; a cookie or anything in the browser's storage (PostHog keeps its ids in the page's memory, so a reload starts a new visitor); session recordings, surveys, heatmaps, clicks or typing, feature flags, or any script loaded from PostHog.
+- **Do Not Track and Global Privacy Control:** a browser that sends either is not counted, in the browser or on the server.
+- **Through the app's domain:** the browser posts to `/senal/e/`, which `src/app/senal/[...path]/route.ts` relays to PostHog with only the event's bytes and type: PostHog sees Vercel's address, never the person's IP or cookies. Ad blockers aimed at PostHog's own domain do not stop it, and no CSP needs another host.
+
+1. **Account.** posthog.com → sign up, and choose the **US** region there: the region is chosen once, at sign-up.
+2. **Project.** The first project, named `MechaBoard` (the free plan has one).
+3. **Privacy, before the first event.** **Settings → Project → General → IP data capture configuration → Discard client IP data** on. The relay already sends no visitor's address and every event asks for no location (`$geoip_disable`); this is the second lock.
+4. **The key.** **Settings → Project → General → Project API key** (`phc_…`). It is public by design: it can only send events.
+5. **Vercel → Settings → Environment Variables:** `NEXT_PUBLIC_POSTHOG_KEY`, environment **Production** only (previews never send), not Sensitive. Then **Redeploy** production: the key is built into the browser's code.
+6. **Free plan, as of 30 November 2026:** 1 million events a month, one project, one year of history. Group analytics is a paid add-on: events still carry the shop, but breaking them down by shop in PostHog needs it, and billing starts only when it is turned on in **Billing**. **Billing** also shows the month's usage.
+7. **How to check it.** In a normal window (no Do Not Track or Global Privacy Control; Brave sends the latter), open production and visit two pages. Within a minute, PostHog → **Activity** shows two `$pageview` events whose `$current_url` has no query. In the browser, DevTools → **Application** shows no PostHog cookie and nothing under **Local storage** or **Session storage** but the app's own `mechaboard.` key; **Network** shows `/senal/e/` answered with a 308, then `/senal/e` with a 200. Sign in: **Activity** shows `sign_in_completed`, and the person is only an id, with no email.
+
+To turn it off, delete `NEXT_PUBLIC_POSTHOG_KEY` on Vercel and redeploy production: the browser downloads none of PostHog and the server sends nothing.
+
+## 13. The daily job (the pilot requests' 12 months)
+
+What it does: once a day it deletes every pilot request 12 months after its sender accepted the privacy notice, unless the shop became a client, as `/privacidad` promises (`docs/tenancy.md`, "Pilot requests' retention"). Vercel Cron calls `/cron/retencion` on production at `0 9 * * *` (`vercel.json`: 09:00 UTC, 3:00 in Costa Rica), signed with `CRON_SECRET`; the route refuses any other call. The job logs only how many requests it deleted.
+
+Why Vercel Cron and not Inngest: Inngest calls the app from its own servers, and behind Vercel Authentication on **All Deployments** (§7, step 4) on Hobby it gets through only with Vercel's Protection Bypass for Automation secret. That secret opens every page of every deployment to whoever holds it, so a third party would hold a key to the whole app. Vercel Cron is Vercel calling its own production deployment, with no key to hand out.
+
+1. **The secret.** `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`, then Vercel → **Settings → Environment Variables** → `CRON_SECRET`, environment **Production** only (crons call production only), marked **Sensitive**. Then **Redeploy** production: a deployment keeps the value it was built with.
+2. **Free plan (Hobby), as of 30 November 2026:** a cron runs at most once a day, somewhere within its hour (09:00 to 09:59 UTC here), only on production, and a failed run is not retried. The next day's run catches up: it deletes everything past its time, not one day's share.
+3. **How to check it.** Vercel → **Schedules → Cron Jobs** lists `/cron/retencion`. The day after the redeploy, its **View Logs** shows a `job.pilot_retention` line with `deleted` (0 until the first requests turn 12 months). A production deployment without `CRON_SECRET` logs `job.unconfigured` as an error on each call, so Sentry's new-issue email (§11) says the deletion is not running: set it and redeploy. A `job.refused` line is a call with the wrong secret, or none. Vercel's docs do not say whether a cron call passes Vercel Authentication on **All Deployments**: if the logs show no call reaching the route at all, tell Claude; the way out is a daily GitHub Actions run that calls the route with the bypass secret kept as a repository secret (about 30 CI minutes a month, §10). Anyone else's call is refused: `curl -i https://www.mechaboard.com/cron/retencion` answers with Vercel's login or, past it, a 401.
+4. **When a pilot shop becomes a client.** Supabase → **SQL Editor**: find its request with `select id, shop, consent_at from pilot_requests where shop ilike '%<part of the name>%';`, then `update pilot_requests set client_since = now() where id = '<id>';`. The job keeps it from then on; `client_since = null` gives it back to the job.
+
+To turn it off, delete `CRON_SECRET` and redeploy: the route refuses every call and nothing is deleted, which breaks `/privacidad`'s promise, so only for a moment.
+
+### F1-G's database changes
+
+One migration and one bootstrap version, both additive: production's current code works with them, so they run before the merge.
+
+1. **From `f1g-monitoring`, before merging.** In PowerShell, `pnpm db:deploy:hosted`. It applies `20261130120000_pilot_retention`, which first counts the pilot requests whose consent date is in the future (the job could never reach them) and stops, naming how many, before changing anything; then it adds the empty column `client_since`. The bootstrap then adds the role `app_job`, which may only see and delete pilot requests 12 months past their consent and not a client's. The last line is `db:check-rls: … and so are app_self, app_pilot, app_form, app_job and app_onboarding; …`. Production keeps working: nothing it uses changed. If it stops at `20261130120000_pilot_retention` (`P3018`), nothing of it was applied, but Prisma keeps it marked failed and refuses the next deploy: set those requests' `consent_at` to their `created_at` as its line says, then `--rolled-back 20261130120000_pilot_retention` and deploy again ("Deploying", above). Send Claude the line either way.
+2. **Merge**, then set `CRON_SECRET` (above), Sentry's variables (§11) and PostHog's key (§12), and redeploy production.
+3. **Check:** a code sign-in and the pilot form on production, and step 3 above the next day.

@@ -37,6 +37,7 @@ export default async function Page({
     <CodeStep
       formToken={newFormToken()}
       resent={params.reenviado === "1"}
+      used={params.codigo === "usado"}
       email={held.email}
       next={next}
       resendIn={resendWait(held.sentAt)}

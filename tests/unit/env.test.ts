@@ -54,13 +54,23 @@ describe("app environment", () => {
     ).toBeDefined();
   });
 
-  it("refuses the e2e hook on a production deploy, allows it elsewhere", () => {
-    const hook = { ...vercel, NEXT_PUBLIC_BRAKE_TEST: "1" };
-    expect(() => appEnv({ ...hook, VERCEL_ENV: "production" })).toThrow(
-      /NEXT_PUBLIC_BRAKE_TEST: not allowed/,
-    );
-    expect(appEnv({ ...hook, VERCEL_ENV: "preview" })).toBeDefined();
-    expect(appEnv({ ...base, NEXT_PUBLIC_BRAKE_TEST: "1" })).toBeDefined();
+  it.each(["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])(
+    "refuses the e2e switch %s on a production deploy, allows it elsewhere",
+    (test) => {
+      const hook = { ...vercel, [test]: "1" };
+      expect(() => appEnv({ ...hook, VERCEL_ENV: "production" })).toThrow(
+        new RegExp(`${test}: not allowed`),
+      );
+      expect(appEnv({ ...hook, VERCEL_ENV: "preview" })).toBeDefined();
+      expect(appEnv({ ...base, [test]: "1" })).toBeDefined();
+    },
+  );
+
+  it("takes a PostHog project key only", () => {
+    expect(() =>
+      appEnv({ ...base, NEXT_PUBLIC_POSTHOG_KEY: "phx_personal" }),
+    ).toThrow(/must be a PostHog project API key/);
+    expect(appEnv({ ...base, NEXT_PUBLIC_POSTHOG_KEY: "phc_x" })).toBeDefined();
   });
 
   it("rejects malformed values with a reason", () => {

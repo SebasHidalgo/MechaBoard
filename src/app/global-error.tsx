@@ -1,5 +1,7 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
+import { useEffect } from "react";
 import { ERROR_COPY } from "@/lib/error-copy";
 import { color } from "@/lib/tokens";
 
@@ -11,6 +13,10 @@ export default function GlobalError({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
+  // As error.tsx: a digest means the server already reported it.
+  useEffect(() => {
+    if (!error.digest) Sentry.captureException(error);
+  }, [error]);
   const button = {
     minHeight: "3rem",
     padding: "0 1.25rem",

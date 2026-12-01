@@ -109,23 +109,25 @@ describe("bootstrap.sql", () => {
         `SELECT r.rolname AS role, pg_has_role(current_user, r.oid, 'SET') AS sets,
            EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = r.oid
                    AND m.member = current_user::regrole AND m.admin_option) AS admin
-         FROM pg_roles r WHERE r.rolname IN ('app_user', 'app_self', 'app_pilot', 'app_form') ORDER BY 1`,
+         FROM pg_roles r WHERE r.rolname IN ('app_user', 'app_self', 'app_pilot', 'app_form', 'app_job') ORDER BY 1`,
       )
     ).rows;
   it("takes the owner's switch to the contexts' roles away, and keeps its admin option", async () => {
     await pool.query(
-      "GRANT app_user, app_self, app_pilot, app_form TO postgres_supabase WITH INHERIT FALSE, SET TRUE",
+      "GRANT app_user, app_self, app_pilot, app_form, app_job TO postgres_supabase WITH INHERIT FALSE, SET TRUE",
     );
     for (let i = 0; i < 2; i++)
       expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(
         0,
       );
     expect(await ownerSwitches()).toEqual(
-      ["app_form", "app_pilot", "app_self", "app_user"].map((role) => ({
-        role,
-        sets: false,
-        admin: true,
-      })),
+      ["app_form", "app_job", "app_pilot", "app_self", "app_user"].map(
+        (role) => ({
+          role,
+          sets: false,
+          admin: true,
+        }),
+      ),
     );
     const c = await pool.connect();
     try {

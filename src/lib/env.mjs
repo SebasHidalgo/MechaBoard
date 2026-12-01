@@ -167,8 +167,16 @@ export function onVercel(
 const platform = {
   CI: opt(z.string()),
   VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
+  NEXT_PUBLIC_VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
   VERCEL_BRANCH_URL: opt(z.string()),
+  NEXT_RUNTIME: opt(z.enum(["nodejs", "edge"])),
 };
+const slug = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]*$/,
+    "must be a Sentry slug (lowercase, digits, - or _)",
+  );
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
 const VERCEL_ONLY = ["RESEND_API_KEY", "LEAD_NOTIFY_EMAIL", "IP_HASH_SALT"];
@@ -196,6 +204,20 @@ export const appSchema = z.object({
   PILOT_FAKE: opt(flag),
   PILOT_FAKE_LOG: opt(z.string()),
   NEXT_DIST_DIR: opt(z.string()),
+  NEXT_PUBLIC_SENTRY_DSN: opt(
+    z
+      .string()
+      .regex(
+        /^https?:\/\/[^@\s/]+@[^\s/]+\/\d+$/,
+        "must be a Sentry DSN (https://<key>@<host>/<project id>)",
+      ),
+  ),
+  SENTRY_AUTH_TOKEN: opt(prefixed("sntrys_", "a Sentry organization token")),
+  SENTRY_ORG: opt(slug),
+  SENTRY_PROJECT: opt(slug),
+  NEXT_PUBLIC_POSTHOG_KEY: opt(prefixed("phc_", "a PostHog project API key")),
+  NEXT_PUBLIC_ANALYTICS_TEST: opt(flag),
+  CRON_SECRET: opt(z.string().min(32, "must be at least 32 characters")),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.
@@ -245,13 +267,9 @@ export const testSchema = z.object({
 /** @param {Record<string, string | undefined>} [source] */
 export function appEnv(source = process.env) {
   const extra = [];
-  if (
-    source.NEXT_PUBLIC_BRAKE_TEST === "1" &&
-    source.VERCEL_ENV === "production"
-  )
-    extra.push(
-      "  NEXT_PUBLIC_BRAKE_TEST: not allowed when VERCEL_ENV=production",
-    );
+  for (const test of ["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])
+    if (source[test] === "1" && source.VERCEL_ENV === "production")
+      extra.push(`  ${test}: not allowed when VERCEL_ENV=production`);
   return parseEnv(
     appSchema,
     "app",

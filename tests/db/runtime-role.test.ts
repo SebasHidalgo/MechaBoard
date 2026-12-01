@@ -62,7 +62,7 @@ describe("the runtime role", () => {
     );
   });
 
-  it.each(["app_user", "app_self", "app_pilot", "app_form"])(
+  it.each(["app_user", "app_self", "app_pilot", "app_form", "app_job"])(
     "may switch to %s, a context's role",
     async (role) => {
       expect(

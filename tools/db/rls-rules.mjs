@@ -8,10 +8,17 @@ const APP_ROLES = [
   "app_self",
   "app_pilot",
   "app_form",
+  "app_job",
   "app_onboarding",
 ];
 // The contexts' roles the role the app logs in as may switch to.
-const RUNTIME_SWITCHES = ["app_form", "app_pilot", "app_self", "app_user"];
+const RUNTIME_SWITCHES = [
+  "app_form",
+  "app_job",
+  "app_pilot",
+  "app_self",
+  "app_user",
+];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 
 // The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql).
@@ -55,6 +62,7 @@ export const DEFINER_FUNCTIONS = {
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
+  app_job: [],
 };
 
 /** @param {import("pg").ClientBase} db */

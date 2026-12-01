@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { appEnv, assertLocalStack, onVercel } from "./src/lib/env.mjs";
@@ -33,7 +34,7 @@ const nextConfig: NextConfig = {
 
 // On this machine the app runs on the local stack only: `next dev` always, a build and its server
 // unless Vercel runs them. `next typegen` reaches nothing and reads it as a build.
-export default function config(phase: string): NextConfig {
+function config(phase: string): NextConfig {
   const typegen = process.argv.includes("typegen");
   if (phase === PHASE_DEVELOPMENT_SERVER || (!onVercel() && !typegen))
     assertLocalStack(
@@ -44,3 +45,20 @@ export default function config(phase: string): NextConfig {
     );
   return nextConfig;
 }
+
+// Source maps go to Sentry only with SENTRY_AUTH_TOKEN (Vercel), and none stays public (docs/deploy.md §11).
+export default withSentryConfig(config, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !onVercel(),
+  telemetry: false,
+  sourcemaps: { deleteSourcemapsAfterUpload: true },
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true,
+  },
+});

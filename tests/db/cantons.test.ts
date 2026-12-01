@@ -92,7 +92,13 @@ describe("the official cantons", () => {
   it("are not readable by the app's roles but the one that creates shops", async () => {
     const c = await runtime.connect();
     try {
-      for (const role of ["app_user", "app_self", "app_pilot", "app_form"]) {
+      for (const role of [
+        "app_user",
+        "app_self",
+        "app_pilot",
+        "app_form",
+        "app_job",
+      ]) {
         await c.query("BEGIN");
         await c.query(`SET LOCAL ROLE ${role}`);
         expect(

@@ -147,6 +147,36 @@ describe("a one-time form token", () => {
     expect(jar.set).toEqual([["mechaboard_code", "nuevo"]]);
   });
 
+  it("a replay hook answers a repeat instead, and may still give the stored answer", async () => {
+    const store = memoryStore();
+    const token = newFormToken();
+    const run = counted(async () => redirect("/app"));
+    const where = (r: unknown) =>
+      String((r as { error: { digest?: string } }).error.digest).split(";")[2];
+    await caught(once({ form: "code.step", token, fields, store }, run));
+    const used = await caught(
+      once(
+        {
+          form: "code.step",
+          token,
+          fields,
+          store,
+          replay: async () => redirect("/entrar/codigo?codigo=usado"),
+        },
+        run,
+      ),
+    );
+    expect(where(used)).toBe("/entrar/codigo?codigo=usado");
+    const stored = await caught(
+      once(
+        { form: "code.step", token, fields, store, replay: (s) => s() },
+        run,
+      ),
+    );
+    expect(where(stored)).toBe("/app");
+    expect(run.runs).toBe(1);
+  });
+
   it("a redirect is the answer, with the cookies it set on its way", async () => {
     const store = memoryStore();
     const token = newFormToken();

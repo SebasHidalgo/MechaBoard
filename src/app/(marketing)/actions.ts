@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { HONEYPOT } from "@/lib/pilot";
 import { publicAction, Refusal } from "@/server/actions/build";
+import { track } from "@/server/analytics";
 import { logFailure } from "@/server/log";
 import {
   clientIp,
@@ -45,6 +46,8 @@ export const requestPilot = publicAction(
       });
     if (answer.status === "limited") throw new Refusal(LIMITED);
     if (answer.status === "error") throw new Refusal(FAILED);
+    // A bot (the honeypot) gets the same answer, and counts for nothing.
+    if (!form[HONEYPOT]) await track("pilot_form_sent");
     return null;
   },
 );

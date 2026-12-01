@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
+import { track } from "@/server/analytics";
 import { keepCookie } from "@/server/actions/once";
 import { logStep, logUnexpected } from "@/server/log";
 import { SHOP_COOKIE } from "@/server/auth/rules";
@@ -44,10 +45,16 @@ export const acceptAction = sessionAction(
         logStep("action.rejected", { kind: "session", reason: why });
         redirect(`${pathOf(token)}?error=${why}`);
       }
-      const id = logUnexpected("action.failed", e, { kind: "session" });
+      const id = logUnexpected(
+        "action.failed",
+        e,
+        { kind: "session" },
+        { profileId: user.id },
+      );
       redirect(`${pathOf(token)}?error=error&codigo=${id}`);
     }
     await keepCookie(SHOP_COOKIE, shopId, shopCookie(await headers()));
+    await track("invitation_accepted", { profileId: user.id, shopId });
     redirect("/app");
   },
 );

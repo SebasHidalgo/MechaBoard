@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
 import { formStore, sqlState } from "@/server/db";
-import { logStep, logUnexpected } from "@/server/log";
+import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
@@ -39,8 +39,17 @@ type Spec<S extends z.ZodType, T = unknown> = {
   // The words for each field that does not pass; a hidden one gets the generic refusal.
   fields?: Partial<Record<string, string>>;
   revalidate?: [path: string, type?: "layout" | "page"][];
-  // Its one-time token's name (docs/forms.md), or a name only some inputs take.
-  once?: string | { name: string; when: (input: z.output<S>) => boolean };
+  // Its one-time token's name (docs/forms.md), the inputs that take it, and its own answer to a repeat.
+  once?:
+    | string
+    | {
+        name: string;
+        when?: (input: z.output<S>) => boolean;
+        replay?: (
+          input: z.output<S>,
+          stored: () => Promise<NoInfer<T>>,
+        ) => Promise<NoInfer<T>>;
+      };
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
   after?: (data: NoInfer<T>, input: z.output<S>) => string;
@@ -66,17 +75,25 @@ const sentValues = (form: FormData) =>
         e[0] !== FORM_TOKEN,
     ),
   );
-const onceName = <S extends z.ZodType>(
-  spec: Spec<S, never>["once"],
-  input: z.output<S>,
-) => (typeof spec === "string" ? spec : spec?.when(input) ? spec.name : null);
+const onceName = <I>(
+  spec: string | { name: string; when?: (input: I) => boolean } | undefined,
+  input: I,
+) =>
+  typeof spec === "string"
+    ? spec
+    : spec && (spec.when?.(input) ?? true)
+      ? spec.name
+      : null;
 // The page's scripts post an action with this header; a form posted before them has none.
 const withScripts = async () => (await headers()).has("next-action");
 
 function run<S extends z.ZodType, T>(
   kind: Kind,
   spec: Spec<S, T>,
-  body: (form: FormData) => Promise<(input: z.output<S>) => Promise<T>>,
+  body: (
+    form: FormData,
+    who: Who,
+  ) => Promise<(input: z.output<S>) => Promise<T>>,
 ): Action<T> {
   const revalidate = () => {
     for (const [path, type] of spec.revalidate ?? [])
@@ -85,8 +102,9 @@ function run<S extends z.ZodType, T>(
   const action = async (...args: unknown[]): Promise<ActionResult<T>> => {
     const form = formOf(args) ?? new FormData();
     const values = sentValues(form);
+    const who: Who = {};
     try {
-      const fn = await body(form);
+      const fn = await body(form, who);
       const parsed = spec.schema.safeParse(Object.fromEntries(form));
       if (!parsed.success) {
         const fieldErrors: FieldErrors = {};
@@ -117,13 +135,16 @@ function run<S extends z.ZodType, T>(
         };
       }
       const name = onceName(spec.once, parsed.data);
+      const ownReplay =
+        typeof spec.once === "object" ? spec.once.replay : undefined;
       const data = name
-        ? await once(
+        ? await once<T>(
             {
               form: name,
               token: form.get(FORM_TOKEN),
               fields: values,
               store: await (spec.onceStore?.() ?? formStore),
+              replay: ownReplay && ((stored) => ownReplay(parsed.data, stored)),
             },
             () => fn(parsed.data),
           )
@@ -156,7 +177,7 @@ function run<S extends z.ZodType, T>(
         });
         return { ok: false, error: known, values };
       }
-      const errorId = logUnexpected("action.failed", e, { kind });
+      const errorId = logUnexpected("action.failed", e, { kind }, who);
       return { ok: false, error: unexpectedMessage(errorId), values };
     }
   };
@@ -184,9 +205,10 @@ export function sessionAction<S extends z.ZodType, T>(
   },
   fn: (input: z.output<S>, user: SessionUser) => Promise<T>,
 ): Action<T> {
-  return run("session", spec, async (form) => {
+  return run("session", spec, async (form, who) => {
     const user = await currentUser();
     if (!user) redirect(spec.signIn?.(form) ?? "/entrar");
+    who.profileId = user.id;
     await spec.before?.(user);
     return (input) => fn(input, user);
   });
@@ -199,8 +221,10 @@ export function shopAction<S extends z.ZodType, T>(
   spec: Spec<S, T>,
   fn: (input: z.output<S>, session: ShopSession) => Promise<T>,
 ): Action<T> {
-  return run("shop", spec, async (form) => {
+  return run("shop", spec, async (form, who) => {
     const session = await requireShopSession();
+    who.profileId = session.ctx.profileId;
+    who.shopId = session.ctx.shopId;
     if (String(form.get("shopId") ?? "") !== session.ctx.shopId)
       throw new Refusal(STALE_PAGE);
     return (input) => fn(input, session);
