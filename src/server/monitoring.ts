@@ -4,6 +4,40 @@ import { SENTRY_OPTIONS, sentryEnvironment } from "@/lib/monitoring";
 import { dbFacts } from "@/server/db/errors";
 
 type Env = Record<string, string | undefined>;
+type Monitor = {
+  slug: string;
+  config: NonNullable<Parameters<typeof Sentry.withMonitor>[2]>;
+};
+
+/** The retention job's Sentry Crons monitor, created by its first check-in (docs/deploy.md §13). */
+export const RETENTION_MONITOR = {
+  slug: "pilot-retention",
+  config: {
+    // vercel.json's schedule, in UTC like Vercel's (tests/unit/retention-route.test.ts keeps them equal).
+    schedule: { type: "crontab", value: "0 9 * * *" },
+    timezone: "UTC",
+    // Hobby fires anywhere within the hour: missed only once the hour, and a slow start, are over.
+    checkinMargin: 70,
+    maxRuntime: 5,
+    failureIssueThreshold: 1,
+    recoveryThreshold: 1,
+  },
+} as const satisfies Monitor;
+
+/** Runs a scheduled job; on production it checks in (in progress, then ok or error) and sends that first. */
+export async function checkedIn<T>(
+  monitor: Monitor,
+  run: () => Promise<T>,
+  env: Env = process.env,
+): Promise<T> {
+  if (env.VERCEL_ENV !== "production") return run();
+  try {
+    return await Sentry.withMonitor(monitor.slug, run, monitor.config);
+  } finally {
+    // A function may freeze once it answers: the check-ins leave before the answer does.
+    await Sentry.flush(2000);
+  }
+}
 
 /** Starts Sentry for the server and the proxy; false (and nothing sent) without a DSN or off Vercel. */
 export function startSentry(
