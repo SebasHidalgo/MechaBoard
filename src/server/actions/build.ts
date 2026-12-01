@@ -55,6 +55,8 @@ type Spec<S extends z.ZodType, T = unknown> = {
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
   after?: (data: NoInfer<T>, input: z.output<S>) => string;
+  // A prerendered page cannot show a refusal posted before its scripts: a 303 to its code instead.
+  refused?: (refusal: Refusal) => string | undefined;
 };
 
 // A direct call, a form's action, or useActionState's (previous, form): it infers from the last.
@@ -163,6 +165,8 @@ function run<S extends z.ZodType, T>(
           reason: e.options.reason ?? "refused",
         });
         if (e.options.changed) revalidate();
+        const to = spec.refused && !(await withScripts()) && spec.refused(e);
+        if (to) redirect(to);
         return {
           ok: false,
           error: e.message,

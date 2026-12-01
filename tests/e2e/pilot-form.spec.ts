@@ -178,7 +178,8 @@ test("before the scripts, a sent request lands on a plain page: a reload sends n
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
 });
 
-test("before the scripts, the sixth request is refused with the same toast, in place", async ({
+// The landing is prerendered: before the scripts, a refusal travels as a code, as a success does.
+test("before the scripts, the sixth request is refused with the same toast, after a 303", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -189,14 +190,13 @@ test("before the scripts, the sixth request is refused with the same toast, in p
     await fill(form);
     const posted = page.waitForResponse((r) => r.request().method() === "POST");
     await send(form);
-    expect((await posted).status()).toBe(i < 5 ? 303 : 200);
+    expect((await posted).status()).toBe(303);
   }
+  await expect(page).toHaveURL(/\/\?piloto=limitado#demo$/);
   await expect(
     toast(page, "alert", "Intente de nuevo dentro de una hora", "warning"),
   ).toBeVisible();
-  await expect(
-    page.locator("#demo form").getByLabel("Nombre del taller"),
-  ).toHaveValue("Taller Ñ Sample");
+  await expect(page.locator("#demo form")).toBeVisible();
 });
 
 test("a send that never reaches the server is an error toast, and what was typed stays", async ({

@@ -1,13 +1,27 @@
 import { connection } from "next/server";
 import { AnswerToast } from "@/components/ui/toast";
 import { DoneLabel } from "@/features/landing/Demo";
-import { NEXT_STEP, SUCCESS } from "@/lib/pilot";
+import { NEXT_STEP, PILOT_REFUSED, SUCCESS } from "@/lib/pilot";
 import { newFormToken } from "@/server/actions/once";
 
 // Streamed into the static form, so the fields a person types in are never replaced.
 export async function PilotToken() {
   await connection();
   return <input type="hidden" name="formToken" value={newFormToken()} />;
+}
+
+// A refusal of a send made before the scripts: its toast, the form still there.
+export async function PilotRefused({
+  searchParams,
+}: {
+  searchParams: PageProps<"/">["searchParams"];
+}) {
+  const { piloto } = await searchParams;
+  const said =
+    typeof piloto === "string" && Object.hasOwn(PILOT_REFUSED, piloto)
+      ? PILOT_REFUSED[piloto as keyof typeof PILOT_REFUSED]
+      : null;
+  return said && <AnswerToast {...said} id="piloto" />;
 }
 
 // The answer to a send made before the scripts (a toast), and the form's place taken (landing.css).

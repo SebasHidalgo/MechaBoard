@@ -33,7 +33,8 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI ? "github" : "list",
+  // CI also lists each test as it ends: a run cut off by its time limit still shows where it was.
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
   // Screenshots are how a CI failure gets read; locally the screencast pegs WebKit's UI process on
   // Windows and every step crawls.
   use: {

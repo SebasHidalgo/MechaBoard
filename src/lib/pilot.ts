@@ -7,6 +7,17 @@ export const PRIVACY = { version: "1.3", date: "30 de noviembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 // The answer is a toast; the next step stays on the page where the form was.
 export const SUCCESS = "Recibimos su solicitud.";
+// A refusal sent before the scripts travels as a code (?piloto=), as a success does (?enviado=1).
+export const PILOT_REFUSED = {
+  limitado: {
+    variant: "warning",
+    text: "Ya recibimos varias solicitudes desde esta conexión. Intente de nuevo dentro de una hora.",
+  },
+  fallo: {
+    variant: "error",
+    text: "No pudimos enviar su solicitud. Intente de nuevo en unos minutos.",
+  },
+} as const;
 export const NEXT_STEP =
   "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
 // The form's own fields: their problems show under them, everything else is a toast.
