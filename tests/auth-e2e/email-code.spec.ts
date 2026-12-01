@@ -354,7 +354,8 @@ test("a later answer that is only the field's problem takes the step's earlier t
   await page.goto("/entrar/codigo?codigo=usado");
   const used = toast(page, "alert", "Ese código ya se usó.", "warning");
   await expect(used).toBeVisible();
-  // A wrong code: its answer is at the field, and the old warning no longer stands beside it.
+  // A wrong code, sent by its sixth digit once the field runs: answered at the field, the warning gone.
+  await expect(page.locator("#code + div span")).toHaveCount(6);
   await page.getByLabel("Código").fill("000000");
   await expect(page.getByText("Ese código no es correcto")).toBeVisible();
   await expect(used).toHaveCount(0);
