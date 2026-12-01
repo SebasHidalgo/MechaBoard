@@ -6,7 +6,8 @@ import { createInterface } from "node:readline/promises";
 import { parseEnv as parseDotenv } from "node:util";
 import pg from "pg";
 import { pgSettings } from "../../src/lib/db-tls.mjs";
-import { envFile, isLocalUrl, projectRef } from "../../src/lib/env.mjs";
+import { isLocalUrl, projectRef } from "../../src/lib/env.mjs";
+import { envFile } from "../env/files.mjs";
 import {
   RUNTIME_ROLE,
   newRuntimePassword,

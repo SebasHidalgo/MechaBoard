@@ -2,10 +2,10 @@
 import pg from "pg";
 import {
   assertDatabaseTarget,
-  envFile,
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
+import { envFile } from "../env/files.mjs";
 import { pgSettings } from "../../src/lib/db-tls.mjs";
 import { migrationProblems } from "./migration-rules.mjs";
 
