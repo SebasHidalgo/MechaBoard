@@ -127,15 +127,23 @@ export default function Privacidad() {
 
           <h2>Cuánto tiempo</h2>
           <p>
-            Guardamos su solicitud por 12 meses, contados desde la fecha y hora
-            en que aceptó este aviso, y después la eliminamos, salvo que su
-            taller pase a ser cliente de {brand.name}.
+            Cuando usted envía la solicitud piloto, guardamos sus datos en
+            nuestra base de datos y nos llega un aviso por correo con esos
+            mismos datos.
           </p>
           <p>
-            La eliminación es automática: una vez al día, Vercel Cron (el
-            programador de tareas de Vercel, que ya aloja el sitio) llama a un
-            proceso que borra las solicitudes que cumplieron ese plazo. Ese
-            proceso solo puede ver y borrar esas solicitudes, nada más.
+            En la base de datos se borran automáticamente a los 12 meses,
+            contados desde la fecha y hora en que aceptó este aviso, salvo que
+            su taller llegue a ser cliente de {brand.name}. Una vez al día,
+            Vercel Cron (el programador de tareas de Vercel, que ya aloja el
+            sitio) llama a un proceso que borra las solicitudes que cumplieron
+            ese plazo. Ese proceso solo puede ver y borrar esas solicitudes,
+            nada más.
+          </p>
+          <p>
+            La copia del correo la borramos cuando ya no la necesitamos para
+            contactarle, o antes si usted nos lo pide a{" "}
+            <a href={`mailto:${brand.email}`}>{brand.email}</a>.
           </p>
 
           <h2>Cookies</h2>

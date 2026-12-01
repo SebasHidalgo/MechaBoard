@@ -48,12 +48,13 @@ Designed only, for their phases (no code until then; each adds its role to `RUNT
 
 ## Pilot requests' retention
 
-`/privacidad` keeps a pilot request for 12 months from the date it names, the moment its sender accepted the notice (`consent_at`), and deletes it then, unless the shop became a client of the product.
+`/privacidad` (v1.4) keeps a pilot request in the database for 12 months from the date it names, the moment its sender accepted the notice (`consent_at`), and deletes it then, unless the shop became a client of the product. The request's other copy is the email the form sends Guillermo; it has its own end (last bullet).
 
 - **The job:** `deleteExpiredPilotRequests(now)` (`src/server/modules/pilot/retention.ts`), in `withJob("pilot_retention", …)`: one statement deletes every request whose `consent_at` is more than 12 months before `now` (Postgres's `interval '12 months'`, so a month is a calendar month) and whose `client_since` is empty. It logs only how many it deleted (`job.pilot_retention`). Run twice, it deletes nothing more.
 - **Who calls it:** Vercel Cron, once a day, signed with `CRON_SECRET` (`src/app/cron/retencion/route.ts`, `vercel.json`, `docs/deploy.md` §13). The job does not know its caller.
 - **The database's own limit:** `app_job`'s policies let it see and delete only such requests by the database's clock, whatever `now` the app passes, and only while `app.job_kind()` is `pilot_retention`. A clock gone wrong deletes nothing younger.
 - **The exception:** `client_since`, set by hand in Supabase's SQL editor when a pilot shop becomes a client (`docs/deploy.md` §13). Nothing else in the database belongs only to a request: no table points to `pilot_requests`.
+- **The email copy:** the notice in `LEAD_NOTIFY_EMAIL`'s inbox (`leadEmail`, `src/server/modules/pilot/lead-email.ts`) is outside the database and outside the job. Guillermo deletes it when he no longer needs it to contact the shop, or sooner if the person asks; the notice itself ends with that reminder (`docs/deploy.md` §13).
 - **Tested in** `tests/db/pilot-retention.test.ts` (a fixed clock: a day past goes, a day short stays, a client's stays; twice deletes nothing more; the role reads and changes nothing else) and `tests/unit/retention-route.test.ts` (an unsigned call is refused).
 
 ## Adding a shop-owned table
