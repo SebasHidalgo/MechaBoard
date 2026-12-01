@@ -101,4 +101,9 @@ export const POSTHOG_OPTIONS: Partial<PostHogConfig> = {
   mask_all_text: true,
   mask_all_element_attributes: true,
   before_send: scrubCapture,
+  // Next answers "/senal/e/" with a redirect, and the browser would post each batch again.
+  rewriteRequestPath: (url) => {
+    url.pathname = url.pathname.replace(/\/$/, "");
+    return url;
+  },
 };
