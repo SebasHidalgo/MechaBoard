@@ -42,8 +42,11 @@ export function browserAnalytics(who?: Who) {
 /** The shop's pages start PostHog with the person (src/app/(app)/app/Identity.tsx); the rest at once. */
 export const waitsForPerson = (path: string) => /^\/app(\/|$)/.test(path);
 
-/** Signing out: from now on nothing is the person's, on a shared shop computer too. */
+/** The started PostHog, at once (null before): a page view about to be captured can still be the person's. */
+export const startedAnalytics = () => started;
+
+/** Signing out: from now on nothing is the person's, nor tied to their device, on a shared shop computer too. */
 export function forgetPerson() {
-  if (started) started.reset();
-  else void ready?.then((posthog) => posthog?.reset());
+  if (started) started.reset(true);
+  else void ready?.then((posthog) => posthog?.reset(true));
 }

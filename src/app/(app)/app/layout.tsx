@@ -4,7 +4,7 @@ import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour, NameFirst } from "../Detour";
 import { CreatedNote } from "./CreatedNote";
-import { Identity } from "./Identity";
+import { AnonymousAnalytics, Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
 
@@ -40,10 +40,15 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   await connection();
   const found = await shopSession();
   if (!found.ok)
-    return found.reason === "no_profile" ? (
-      <NameFirst next="/app" />
-    ) : (
-      <Detour {...DETOURS[found.reason]} href={found.to} />
+    return (
+      <>
+        <AnonymousAnalytics />
+        {found.reason === "no_profile" ? (
+          <NameFirst next="/app" />
+        ) : (
+          <Detour {...DETOURS[found.reason]} href={found.to} />
+        )}
+      </>
     );
   const s = found.session;
   const shop = (m: (typeof s.memberships)[number]) => ({

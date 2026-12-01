@@ -63,11 +63,18 @@ describe("PostHog in the browser", () => {
       expect(waitsForPerson(path), path).toBe(false);
   });
 
-  it("signing out forgets the person at once", async () => {
+  it("signing out forgets the person and the device at once: a shared computer's next visitor is new", async () => {
     const { browserAnalytics, forgetPerson } = await load();
     await browserAnalytics({ profileId: "p-1", shopId: "s-1" });
     forgetPerson();
-    expect(posthog.reset).toHaveBeenCalledTimes(1);
+    expect(posthog.reset).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("once started, it is at hand at once, for a page view about to be captured", async () => {
+    const { browserAnalytics, startedAnalytics } = await load();
+    expect(startedAnalytics()).toBeNull();
+    await browserAnalytics();
+    expect(startedAnalytics()).toBe(posthog);
   });
 
   it("off production, nothing starts and nothing is forgotten", async () => {

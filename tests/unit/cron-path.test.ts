@@ -62,7 +62,7 @@ describe("nothing stands between Vercel Cron and the retention job", () => {
       ).toBe(false);
   });
 
-  it("next.config redirects nothing on it, on the apex or on www, and adds no trailing slash", async () => {
+  it("next.config.ts itself redirects nothing on it, whatever the host, and adds no trailing slash", async () => {
     const config = await nextConfig();
     expect(config.trailingSlash).toBeFalsy();
     for (const host of ["www.mechaboard.com", "mechaboard.com"]) {

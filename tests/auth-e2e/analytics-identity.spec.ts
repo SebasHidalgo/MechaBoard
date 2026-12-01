@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { type Page, type Request, expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
@@ -144,6 +145,7 @@ test("after signing out, nothing is attributed to the person who left", async ({
   await expect
     .poll(() => pageviews(sent.events(since)).length, { timeout: 15_000 })
     .toBe(1);
+  const device = pageviews(sent.events(since))[0].properties.$device_id;
   await page.getByRole("button", { name: /Su cuenta/ }).click();
   const left = Date.now();
   // «Salir» until the design branch's «Cerrar sesión» (D20) is on main.
@@ -161,5 +163,43 @@ test("after signing out, nothing is attributed to the person who left", async ({
   for (const e of after) {
     expect(e.properties.distinct_id).not.toBe(me.profile);
     expect(shopOf(e)).toBeUndefined();
+    // A new device too: nothing ties the next visitor to the person who left.
+    expect(e.properties.$device_id).not.toBe(device);
   }
+});
+
+test("signing in without a reload: the shop's first page view is already the person's, with the shop", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // From the sign-in page on: the code, the name and the new shop all arrive without a reload.
+  const sent = await listen(page);
+  const me = await ownerWithShops(page, ["Taller Ñ Entrada"]);
+  const inShop = () =>
+    pageviews(sent.events()).filter((e) => path(e) === "/app");
+  await expect.poll(() => inShop().length, { timeout: 15_000 }).toBe(1);
+  expect(inShop()[0].properties.distinct_id).toBe(me.profile);
+  expect(shopOf(inShop()[0])).toBe(me.shop("Taller Ñ Entrada"));
+});
+
+test("a shop's page that shows a notice instead of a shop still counts the visit, as nobody", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await signUp(page, `sin-taller+${Date.now()}@mechaboard.test`, "Señal Sin");
+  await expect(page).toHaveURL(/\/crear-taller/);
+  // A shop remembered from a previous person: /app shows its notice, with no shop to be in.
+  await page
+    .context()
+    .addCookies([
+      { name: "mechaboard_shop", value: randomUUID(), url: baseURL! },
+    ]);
+  const sent = await listen(page);
+  const since = Date.now();
+  await page.goto("/app");
+  await expect
+    .poll(() => pageviews(sent.events(since)).map(path), { timeout: 15_000 })
+    .toEqual(["/app"]);
+  expect(shopOf(pageviews(sent.events(since))[0])).toBeUndefined();
 });

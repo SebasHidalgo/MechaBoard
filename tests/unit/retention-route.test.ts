@@ -61,7 +61,9 @@ beforeEach(() => {
     },
   );
   sentry.flush.mockReset();
+  // Sent only after a real wait: a route that does not wait for it answers before "flushed".
   sentry.flush.mockImplementation(async () => {
+    await new Promise((done) => setTimeout(done, 20));
     sentry.order.push("flushed");
     return true;
   });
