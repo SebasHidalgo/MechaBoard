@@ -264,7 +264,7 @@ What it costs, in minutes billed (each job rounded up), from the jobs' own times
 | A pull request that changes only docs  | ≈ 45 a push                                 | 2 a push (`checks` alone) |
 | A merge to `main`                      | ≈ 20                                        | ≈ 20 (the fast e2e set)   |
 
-A docs-only push to a pull request that also changes code still runs everything: the checks answer for the whole pull request's head, and a skip would report as passed a head that was never tested. So 3,000 minutes hold about 125 code pushes, or about 110 with a merge every 6 pushes (6 × 24 + 20 = 164 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
+A docs-only push to a pull request that also changes code still runs everything: the checks answer for the whole pull request's head, and a skip would report as passed a head that was never tested. Since F1-H2 the sign-in e2e is larger (about 136 tests): PR #21's run took `checks` 2, `db` 2, `e2e` 14 and `auth-e2e` 20 minutes, so a code push costs about 40 and a merge about 35 (the fast e2e set). 3,000 minutes then hold about 75 code pushes, or about 68 with a merge every 6 pushes (6 × 40 + 35 = 275 minutes for each 6). Push when a piece of work is done and tested locally, not after every fix.
 
 When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
 
