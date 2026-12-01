@@ -11,7 +11,7 @@ import { ShellNav, type NavItem } from "./ShellNav";
 // Reads the session per request.
 export const instant = false;
 
-// No shop context: a link, not a redirect (docs/tenancy.md, "Outside a shop context").
+// No shop context: a link, not a redirect (docs/tenancy.md); the words never assume a shop was had.
 const DETOURS: Record<
   Exclude<ShopSessionMissing["reason"], "no_profile">,
   { title: string; lead: string; cta: string }
@@ -23,12 +23,12 @@ const DETOURS: Record<
   },
   no_shop_chosen: {
     title: "Elija su taller",
-    lead: "El taller que tenía abierto ya no está en su cuenta. Elija con cuál sigue.",
+    lead: "Elija con cuál de sus talleres sigue.",
     cta: "Elegir taller",
   },
   no_shops: {
-    title: "Ya no tiene un taller",
-    lead: "Ya no forma parte del taller que tenía abierto. Puede crear uno nuevo.",
+    title: "Usted no tiene un taller",
+    lead: "Esta cuenta no es parte de ningún taller. Puede crear el suyo, o pedir que le inviten a uno.",
     cta: "Crear su taller",
   },
 };

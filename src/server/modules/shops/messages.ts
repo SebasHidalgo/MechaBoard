@@ -27,6 +27,9 @@ export const ACCOUNT_BUSY =
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 
+// A row the page still shows is gone: the page renders again without it, and its dialog with it.
+export const goneFromPage = (e: unknown) => e instanceof NotFoundError;
+
 // What the person reads for a refusal; nothing for an error no rule explains (logged with an id).
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
@@ -35,7 +38,9 @@ export function describeError(e: unknown): string | undefined {
     return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
   if (e instanceof NotFoundError)
-    return "Eso ya no está en el taller. Vuelva a cargar la página.";
+    return e.what === "invitation"
+      ? "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto."
+      : "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.";
   if (e instanceof NotMemberError)
     return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
   if (e instanceof RoleChangedError)

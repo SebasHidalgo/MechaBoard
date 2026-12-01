@@ -92,7 +92,7 @@ Rules decided by Guillermo:
 - An owner hands the shop over by naming another owner, then stepping down.
 - Making someone an owner counts toward their limit of 3 owned shops (checked across shops, like shop creation).
 - Owners and admins edit the shop's details (name, canton, phone); reception and mechanics read them.
-- How a role reads is the person's choice, in their profile (later): Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision.
+- How a role reads is the person's choice, in their profile: Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision. The copy follows it: words that need no gender use none («El taller queda a su nombre», «la única persona dueña»), and a role named for someone uses that person's form («usted queda como administradora», «pasa a ser dueña»).
 
 Enforced in three layers, so a bug in one cannot break them:
 

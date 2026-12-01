@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BusyError, NotMemberError, RoleChangedError } from "@/server/db";
 import { mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
+import { NotFoundError } from "@/server/modules/shops/members";
 import { describeError } from "@/server/modules/shops/messages";
 
 // What the person reads when their access to the shop changed, one message per case.
@@ -9,6 +10,16 @@ describe("describeError", () => {
   it("tells a removed member they are no longer in the shop", () => {
     expect(describeError(new NotMemberError())).toBe(
       "Usted ya no es parte de este taller. Vuelva a cargar la página.",
+    );
+  });
+
+  // Another tab or person changed it while this page was open: what is gone, and why.
+  it("says which row is gone, never asking for a reload", () => {
+    expect(describeError(new NotFoundError("invitation"))).toBe(
+      "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto.",
+    );
+    expect(describeError(new NotFoundError("member"))).toBe(
+      "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.",
     );
   });
 

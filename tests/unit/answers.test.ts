@@ -83,7 +83,7 @@ describe("a refusal's tone", () => {
     [new BusyError(), "warning"],
     [new RoleChangedError(), "warning"],
     [new NotMemberError(), "warning"],
-    [new NotFoundError(), "info"],
+    [new NotFoundError("member"), "info"],
     [new InviteEmailError("limit"), "warning"],
     [new LastOwnerError(), undefined],
     [new Error("x"), undefined],

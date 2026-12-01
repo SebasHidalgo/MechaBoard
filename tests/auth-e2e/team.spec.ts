@@ -383,32 +383,25 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await expect(there).toHaveCount(0);
     await second.close();
-    // On the first page, unreloaded, the change is refused: a toast over the open sheet says why.
+    // On the first page, unreloaded, the change is refused: the row and its sheet go, and a toast says why.
     await select.selectOption("mechanic");
     const sheet = owner.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
     const refusal = toast(
       owner,
       "status",
-      "Eso ya no está en el taller. Vuelva a cargar la página.",
+      "Esa persona ya no está en el taller: la quitaron mientras usted tenía esto abierto.",
     );
     await expect(refusal).toBeVisible();
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole("status")).toHaveCount(0);
-    await expect(
-      sheet.getByRole("button", { name: "Sí, cambiar" }),
-    ).toBeEnabled();
     await shot(owner, "dialogo-rechazo", true);
-    await sheet.getByRole("button", { name: "Cancelar" }).click();
     await expect(sheet).toBeHidden();
-    await owner.reload();
     await expect(
       members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
     // The removed person's next request gets a notice, not a redirect from inside the streamed page.
     await otherPage.goto("/app");
     await expect(
-      otherPage.getByRole("heading", { name: "Ya no tiene un taller" }),
+      otherPage.getByRole("heading", { name: "Usted no tiene un taller" }),
     ).toBeVisible();
     await otherPage.getByRole("link", { name: "Crear su taller" }).click();
     await expect(otherPage).toHaveURL(/\/crear-taller$/);

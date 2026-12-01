@@ -15,8 +15,12 @@ import {
 
 // The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
+// A row the page still shows is gone (another tab or person changed it): `what` it was.
 export class NotFoundError extends Error {
   name = "NotFoundError";
+  constructor(readonly what: "invitation" | "member") {
+    super(`No such ${what} in this shop`);
+  }
 }
 // Raised by the module, and by the database for two invitations to one address at once.
 export { InviteEmailError };
@@ -134,7 +138,7 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
       inv.revokedAt ||
       inv.expiresAt <= new Date()
     )
-      throw new NotFoundError("No such open email invitation in this shop");
+      throw new NotFoundError("invitation");
     assertCan(me.role, { action: "invite", role: inv.role });
     await assertEmailQuota(db);
     const mail = await db.invitationEmail.create({
@@ -205,7 +209,7 @@ export function revokeInvitation(ctx: ShopContext, invitationId: string) {
       where: { id },
       select: { role: true, acceptedAt: true, revokedAt: true },
     });
-    if (!inv) throw new NotFoundError("No such invitation in this shop");
+    if (!inv) throw new NotFoundError("invitation");
     assertCan(me.role, { action: "revokeInvitation", role: inv.role });
     // Conditional, so two revocations at once leave one record and no error.
     await db.invitation.updateMany({
@@ -229,7 +233,7 @@ export function changeRole(
       where: { id },
       select: { role: true, profileId: true },
     });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    if (!m) throw new NotFoundError("member");
     assertCan(me.role, {
       action: "changeRole",
       target: m.role,
@@ -248,7 +252,7 @@ export function removeMember(ctx: ShopContext, membershipId: string) {
       where: { id },
       select: { role: true, profileId: true },
     });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    if (!m) throw new NotFoundError("member");
     assertCan(me.role, {
       action: "removeMember",
       target: m.role,
@@ -282,7 +286,7 @@ export function handOverShop(
       where: { id },
       select: { role: true, profileId: true },
     });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    if (!m) throw new NotFoundError("member");
     assertCan(me.role, { action: "handOver", target: m.role, stayAs: lower });
     if (m.profileId === me.profileId)
       throw new ForbiddenError("A shop is handed over to someone else");

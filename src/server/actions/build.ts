@@ -9,6 +9,7 @@ import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
+  goneFromPage,
   toneOf,
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
@@ -177,6 +178,8 @@ function run<S extends z.ZodType, T>(
           reason: reasonOf(e),
           sqlState: sqlState(e.cause),
         });
+        // The page still shows a row that is gone: it renders again without it.
+        if (goneFromPage(e)) revalidate();
         const tone = toneOf(e);
         return { ok: false, error: known, ...(tone && { tone }), values };
       }
