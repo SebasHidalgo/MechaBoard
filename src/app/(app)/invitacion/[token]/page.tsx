@@ -4,6 +4,8 @@ import { ActionForm } from "@/components/ui/action-form";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { AnswerToast } from "@/components/ui/toast";
 import { brand } from "@/lib/brand";
 import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
@@ -112,12 +114,11 @@ export default async function Page({
               </div>
             </dl>
             {failed && (
-              <p
-                role="alert"
-                className="mt-4 rounded-control border-2 border-danger bg-surface-raised px-3 py-2 text-app-label font-semibold text-danger"
-              >
-                {failed}
-              </p>
+              <AnswerToast
+                variant={error === "busy" ? "warning" : "error"}
+                text={failed}
+                id="invitacion"
+              />
             )}
             <ActionForm action={acceptAction} className="mt-6 grid gap-3">
               <input type="hidden" name="formToken" value={newFormToken()} />
@@ -135,9 +136,9 @@ export default async function Page({
             <h1 className="mt-2 font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
               {said?.title}
             </h1>
-            <p role="alert" className="mt-3 text-ink-muted">
+            <Notice tone="warning" className="mt-4">
               {said?.message}
-            </p>
+            </Notice>
             <Button asChild size="lg" className="mt-6 w-full">
               <Link href="/app">Ir a {brand.name}</Link>
             </Button>

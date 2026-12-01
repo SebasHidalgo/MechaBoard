@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
-import { staleToast } from "@/lib/use-action";
-import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
+  SHOP_FIELDS,
   ShopFields,
   useAnswerKey,
   type ShopField,
@@ -43,7 +44,6 @@ export function ShopDetails({
   });
   if (draft.for !== state) setDraft({ for: state, ...defaults });
   if (fixed.for !== state) setFixed({ for: state, k: [] });
-  const seen = useRef(state);
   // What was typed before the scripts ran never reached `edit`: read the fields once, on mount.
   const read = useRef(false);
   const readFields = (form: HTMLFormElement | null) => {
@@ -56,13 +56,7 @@ export function ShopDetails({
     }
   };
   // One toast per answer; a field that did not pass says so next to it instead.
-  useEffect(() => {
-    if (seen.current === state || !state) return;
-    seen.current = state;
-    if (state.ok) toast.success("Datos del taller guardados.");
-    else if (state.stale) staleToast();
-    else if (!state.fieldErrors) toast.error(state.error);
-  }, [state]);
+  const refused = refusalToast(state, SHOP_FIELDS);
   const edit = (k: ShopField, v: string) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setFixed((f) => ({ ...f, k: [...f.k, k] }));
@@ -77,6 +71,15 @@ export function ShopDetails({
 
   return (
     <form ref={readFields} action={action} noValidate className="grid gap-5">
+      {state?.ok && (
+        <AnswerToast
+          variant="success"
+          text="Datos del taller guardados."
+          id="taller"
+          stamp={state}
+        />
+      )}
+      {refused && <AnswerToast {...refused} id="taller" stamp={state} />}
       <input type="hidden" name="shopId" value={shopId} />
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields

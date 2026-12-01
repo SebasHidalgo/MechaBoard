@@ -8,13 +8,17 @@ import {
   useState,
 } from "react";
 import { requestPilot } from "@/app/(marketing)/actions";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { CircleCheck } from "lucide-react";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import {
   HONEYPOT,
   MECHANICS,
+  NEXT_STEP,
+  PILOT_FIELDS,
   SUCCESS,
   fieldErrors,
   pilotSchema,
@@ -74,11 +78,21 @@ export function Demo({
     { start: "top bottom", end: "center center" },
   );
 
-  const notice =
-    state?.ok === false && !state.fieldErrors ? state.error : undefined;
+  const refused = refusalToast(state, PILOT_FIELDS);
+  // Before the scripts, a refused form is the server's page: it fills in what was sent.
+  const sentValues = state?.ok === false ? state.values : undefined;
 
   return (
     <section ref={ref} className="demo" aria-labelledby="demo-title">
+      {refused && <AnswerToast {...refused} id="piloto" stamp={state} />}
+      {sent && (
+        <AnswerToast
+          variant="success"
+          text={SUCCESS}
+          id="piloto"
+          stamp={state}
+        />
+      )}
       <div className="wrap">
         <h2 id="demo-title" className="answer">
           Ya está.
@@ -90,8 +104,9 @@ export function Demo({
             déjenos sus datos.
           </p>
           {sent ? (
-            <div ref={panel} tabIndex={-1} className="done" role="status">
-              <p className="h3">{SUCCESS}</p>
+            <div ref={panel} tabIndex={-1} className="done">
+              <DoneLabel />
+              <p className="h3">{NEXT_STEP}</p>
             </div>
           ) : (
             <>
@@ -154,6 +169,7 @@ export function Demo({
                   <span>Su nombre</span>
                   <input
                     name="nombre"
+                    defaultValue={sentValues?.nombre}
                     autoComplete="name"
                     maxLength={80}
                     required
@@ -165,6 +181,7 @@ export function Demo({
                   <span>Nombre del taller</span>
                   <input
                     name="taller"
+                    defaultValue={sentValues?.taller}
                     autoComplete="organization"
                     maxLength={120}
                     required
@@ -178,6 +195,7 @@ export function Demo({
                   </span>
                   <input
                     name="whatsapp"
+                    defaultValue={sentValues?.whatsapp}
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
@@ -190,7 +208,7 @@ export function Demo({
                   <span>Mecánicos en el taller</span>
                   <select
                     name="mecanicos"
-                    defaultValue=""
+                    defaultValue={sentValues?.mecanicos ?? ""}
                     required
                     {...invalid("mecanicos")}
                   >
@@ -211,6 +229,7 @@ export function Demo({
                       type="checkbox"
                       name="consentimiento"
                       value="si"
+                      defaultChecked={sentValues?.consentimiento === "si"}
                       required
                       {...invalid("consentimiento")}
                     />
@@ -222,12 +241,6 @@ export function Demo({
                   </label>
                   <Err name="consentimiento" errors={errors} />
                 </div>
-                {notice && (
-                  <p className="err form-full" role="alert">
-                    {notice}
-                  </p>
-                )}
-                {state?.ok === false && state.stale && <StaleReload />}
                 <Button
                   type="submit"
                   variant="ink"
@@ -242,5 +255,15 @@ export function Demo({
         </div>
       </div>
     </section>
+  );
+}
+
+// The board's "Listo": green, its check, and the word.
+export function DoneLabel() {
+  return (
+    <p className="mb-3 inline-flex items-center gap-2 rounded-chip bg-success px-2.5 py-1 text-app-label font-bold text-success-ink">
+      <CircleCheck aria-hidden="true" strokeWidth={2.5} className="size-5" />
+      Listo
+    </p>
   );
 }

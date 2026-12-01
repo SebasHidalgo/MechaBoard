@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { AuthFrame } from "./AuthFrame";
 
 // A link, not a redirect: one from inside a streamed page needs scripts a slow phone lacks yet.
@@ -17,12 +18,8 @@ export function Detour({
   cta: string;
 }) {
   return (
-    <AuthFrame
-      scene={{ step: "entrar" }}
-      eyebrow={eyebrow}
-      title={title}
-      lead={<p>{lead}</p>}
-    >
+    <AuthFrame scene={{ step: "entrar" }} eyebrow={eyebrow} title={title}>
+      <Notice className="mb-5">{lead}</Notice>
       <Button asChild size="lg" className="w-full">
         <Link href={href}>{cta}</Link>
       </Button>

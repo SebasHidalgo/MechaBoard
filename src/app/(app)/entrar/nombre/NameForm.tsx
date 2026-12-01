@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,9 @@ export function NameForm({
   // Only a refusal comes back: a saved name moves on.
   const [state, action, pending] = useActionState(staleSafe(saveName), null);
   const failed = state?.ok === false ? state : null;
+  const nameError = failed?.fieldErrors?.name;
+  const roleError = failed?.fieldErrors?.roleForm;
+  const refused = refusalToast(state, ["name", "roleForm"]);
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
@@ -32,6 +36,7 @@ export function NameForm({
       title="¿Cómo se llama?"
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
+      {refused && <AnswerToast {...refused} id="nombre" stamp={state} />}
       <form action={action} className="grid gap-4">
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
@@ -49,15 +54,15 @@ export function NameForm({
             minLength={2}
             maxLength={120}
             className="h-14"
-            aria-invalid={failed ? true : undefined}
-            aria-describedby={failed ? "name-error" : undefined}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? "name-error" : undefined}
           />
-          {failed && (
+          {nameError && (
             <p
               id="name-error"
               className="text-app-label font-semibold text-danger"
             >
-              {failed.fieldErrors?.name ?? failed.error}
+              {nameError}
             </p>
           )}
         </div>
@@ -68,7 +73,11 @@ export function NameForm({
           legend="¿Cómo se lee su rol? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
-        {failed?.stale && <StaleReload />}
+        {roleError && (
+          <p className="text-app-label font-semibold text-danger">
+            {roleError}
+          </p>
+        )}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           Seguir
         </Button>

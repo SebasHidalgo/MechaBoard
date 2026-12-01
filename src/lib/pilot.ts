@@ -5,8 +5,18 @@ import { z } from "zod";
 // Stored with each request; bump the version whenever /privacidad changes.
 export const PRIVACY = { version: "1.3", date: "30 de noviembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
-export const SUCCESS =
-  "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+// The answer is a toast; the next step stays on the page where the form was.
+export const SUCCESS = "Recibimos su solicitud.";
+export const NEXT_STEP =
+  "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+// The form's own fields: their problems show under them, everything else is a toast.
+export const PILOT_FIELDS = [
+  "nombre",
+  "taller",
+  "whatsapp",
+  "mecanicos",
+  "consentimiento",
+] as const;
 // The honeypot field: hidden from people, filled by bots. A name no autofill matches.
 export const HONEYPOT = "campo_extra";
 

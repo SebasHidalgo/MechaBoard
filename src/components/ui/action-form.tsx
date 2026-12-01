@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import type { ActionResult } from "@/shared/result";
-import { StaleReload } from "./stale-reload";
+import { AnswerToast } from "./toast";
 
-// For an action that redirects: it answers only on a refusal, shown under the buttons.
+// For an action that redirects: it answers only on a refusal, a toast.
 export function ActionForm<T>({
   action,
   className,
@@ -19,15 +20,11 @@ export function ActionForm<T>({
   children: React.ReactNode;
 }) {
   const [state, dispatch] = useActionState(staleSafe(action), null);
+  const refused = refusalToast(state);
   return (
     <form action={dispatch} className={className}>
+      {refused && <AnswerToast {...refused} stamp={state} />}
       {children}
-      {state?.ok === false && (
-        <p role="alert" className="text-app-label font-semibold text-danger">
-          {state.error}
-        </p>
-      )}
-      {state?.ok === false && state.stale && <StaleReload />}
     </form>
   );
 }

@@ -162,6 +162,10 @@ function StoreToast({ toast: t }: { toast: Toast }) {
 
 const none: Toast[] = [];
 
+// Presses that began on a toast: a dialog checks here, since the toast may be gone by the click.
+const fromToasts = new WeakSet<Event>();
+export const isToastEvent = (e: Event) => fromToasts.has(e);
+
 /** Once per surface: the region every toast shows in, a direct child of the body. */
 export function Toaster() {
   const toasts = useSyncExternalStore(store.subscribe, store.list, () => none);
@@ -174,6 +178,7 @@ export function Toaster() {
       aria-label="Avisos"
       aria-live="off"
       className={REGION}
+      onPointerDownCapture={(e) => fromToasts.add(e.nativeEvent)}
     >
       {toasts.map((t) => (
         <StoreToast key={t.key} toast={t} />
@@ -187,7 +192,11 @@ export function Toaster() {
 function SeedToast({ variant, text }: ToastSpec) {
   const id = useId();
   return (
-    <div data-toast-seed className={cn(REGION, "has-checked:hidden")}>
+    <section
+      data-toast-seed
+      aria-label="Avisos"
+      className={cn(REGION, "has-checked:hidden")}
+    >
       <ToastCard
         variant={variant}
         text={text}
@@ -213,7 +222,7 @@ function SeedToast({ variant, text }: ToastSpec) {
           </>
         }
       />
-    </div>
+    </section>
   );
 }
 

@@ -9,6 +9,7 @@ import type { Role } from "@/shared/permissions";
 import { handOverAction } from "../actions";
 import { Chevron } from "./Chevron";
 import { selectClass, type Option } from "./styles";
+import { Notice } from "@/components/ui/notice";
 
 // Handing the shop over to another member, who becomes its owner.
 export function HandOver({
@@ -31,10 +32,10 @@ export function HandOver({
   const stayLabel = stayOptions.find((o) => o.value === stayAs)?.label ?? "";
   if (members.length === 0)
     return (
-      <p className="text-ink-muted">
+      <Notice>
         Para traspasar el taller, primero invite a la persona que lo va a
         recibir.
-      </p>
+      </Notice>
     );
   return (
     <div className="grid gap-3">

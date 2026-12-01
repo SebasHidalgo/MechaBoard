@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { toast } from "../support/toasts";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
@@ -41,7 +42,11 @@ test("the invitation page speaks by reason code", async ({ page }) => {
   ]) {
     await page.goto(`${link}?error=${reason}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(message);
+    // The link's state is part of the page, not an answer: no toast.
+    await expect(page.getByRole("main").getByText(message)).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Avisos" }).getByRole("alert"),
+    ).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Aceptar" })).toHaveCount(0);
   }
 
@@ -50,17 +55,21 @@ test("the invitation page speaks by reason code", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Entrar a Taller Ñ Razones",
   );
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "Algo salió mal. Si vuelve a pasar, escríbanos a contacto@mechaboard.com con el código ABC234.",
-  );
+  await expect(
+    toast(
+      page,
+      "alert",
+      "Algo salió mal. Si vuelve a pasar, escríbanos a contacto@mechaboard.com con el código ABC234.",
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Aceptar" })).toBeVisible();
   // Only a real code is ever shown.
   await page.goto(
     `${link}?error=error&codigo=${encodeURIComponent("<b>hola</b>")}`,
   );
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "No pudimos aceptar la invitación. Intente de nuevo.",
-  );
+  await expect(
+    toast(page, "alert", "No pudimos aceptar la invitación. Intente de nuevo."),
+  ).toBeVisible();
 });
 
 test("a shop deleted while the person accepted: the page says the shop is gone", async ({

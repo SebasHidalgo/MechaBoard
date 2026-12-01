@@ -1,6 +1,7 @@
 import { brand } from "@/lib/brand";
 import { roleLabel } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
+import { Notice } from "@/components/ui/notice";
 
 type Event = HistoryPage["events"][number];
 
@@ -59,7 +60,7 @@ function describeEvent(e: Event) {
 
 export function HistoryList({ events }: { events: Event[] }) {
   if (events.length === 0)
-    return <p className="text-ink-muted">Todavía no hay nada que contar.</p>;
+    return <Notice>Todavía no hay nada que contar.</Notice>;
   return (
     <ol className="grid gap-1 border-l-4 border-border-strong pl-4">
       {events.map((e) => (

@@ -1,11 +1,19 @@
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 
 // PILOT_FAKE=1 (playwright.config.ts) writes saves, emails and drops to PILOT_FAKE_LOG instead.
 
-const SUCCESS =
-  "Recibimos su solicitud. Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+// The answer is a toast; what follows stays on the page, where the form was.
+const NEXT_STEP = "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+const sentToast = (page: Page) =>
+  toast(page, "status", /^Recibimos su solicitud.$/);
+const panel = (page: Page) => page.locator("#demo").getByText(NEXT_STEP);
+async function expectSent(page: Page) {
+  await expect(sentToast(page)).toBeVisible();
+  await expect(panel(page)).toBeVisible();
+}
 
 // Each test gets its own client IP, so the rate limit and the log count it alone.
 const randomIp = () =>
@@ -74,9 +82,8 @@ test("consent error, then the box, then send again: saved and emailed", async ({
   await consent.check();
   await expect(form.locator("#err-consentimiento")).toHaveCount(0);
   await sendToServer(form);
-  const done = page.locator("#demo [role=status]");
-  await expect(done).toHaveText(SUCCESS);
-  await expect(done).toBeFocused();
+  await expectSent(page);
+  await expect(page.locator("#demo .done")).toBeFocused();
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
 });
 
@@ -100,7 +107,7 @@ test("an autofill-speed send is saved", async ({ page }) => {
       f.requestSubmit();
     }),
   );
-  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expectSent(page);
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
   expect(events(ip)[0].detail).toBe("11+");
 });
@@ -116,7 +123,7 @@ test("a filled honeypot is dropped and logged, never saved", async ({
     .evaluate((el: HTMLInputElement) => (el.value = "http://spam.example"));
   await sendToServer(form);
   // Same answer as a person, so the bot learns nothing.
-  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expectSent(page);
   await expect
     .poll(() => events(ip))
     .toEqual([
@@ -133,12 +140,14 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
     const form = await openForm(page, ip);
     await fill(form);
     await sendToServer(form);
-    if (i < 5) await expect(page.locator("#demo [role=status]")).toBeVisible();
+    if (i < 5) await expectSent(page);
   }
   const form = page.locator("#demo form");
-  await expect(form.getByRole("alert")).toContainText(
-    "Intente de nuevo dentro de una hora",
-  );
+  // Not the form's fault: a warning toast, the form still there.
+  await expect(
+    toast(page, "alert", "Intente de nuevo dentro de una hora"),
+  ).toBeVisible();
+  await expect(form.getByRole("alert")).toHaveCount(0);
   // What was typed stays.
   await expect(form.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ Sample",
@@ -161,12 +170,51 @@ test("before the scripts, a sent request lands on a plain page: a reload sends n
   await send(form);
   expect((await posted).status()).toBe(303);
   await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
-  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expectSent(page);
   const reloaded = page.waitForRequest((r) => r.isNavigationRequest());
   await page.reload();
   expect((await reloaded).method()).toBe("GET");
-  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expectSent(page);
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+});
+
+test("before the scripts, the sixth request is refused with the same toast, in place", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const ip = randomIp();
+  await page.route(scripts, (r) => r.abort());
+  for (let i = 0; i < 6; i++) {
+    const form = await openForm(page, ip);
+    await fill(form);
+    const posted = page.waitForResponse((r) => r.request().method() === "POST");
+    await send(form);
+    expect((await posted).status()).toBe(i < 5 ? 303 : 200);
+  }
+  await expect(
+    toast(page, "alert", "Intente de nuevo dentro de una hora"),
+  ).toBeVisible();
+  await expect(
+    page.locator("#demo form").getByLabel("Nombre del taller"),
+  ).toHaveValue("Taller Ñ Sample");
+});
+
+test("a send that never reaches the server is an error toast, and what was typed stays", async ({
+  page,
+}) => {
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await page.route("**/*", (r) =>
+    r.request().method() === "POST" && r.request().headers()["next-action"]
+      ? r.abort("internetdisconnected")
+      : r.continue(),
+  );
+  await send(form);
+  await expect(toast(page, "alert", "No hay conexión")).toBeVisible();
+  await expect(form.getByLabel("Nombre del taller")).toHaveValue(
+    "Taller Ñ Sample",
+  );
+  await expect(sentToast(page)).toHaveCount(0);
 });
 
 test("the form's fields are in the page's first HTML, once: only its token streams in after", async ({
@@ -198,7 +246,7 @@ test("a double tap sends one request: the second answers as the first did", asyn
     f.requestSubmit();
   });
   await expect.poll(() => answers, { timeout: 15_000 }).toBe(2);
-  await expect(page.locator("#demo [role=status]")).toHaveText(SUCCESS);
+  await expectSent(page);
   await expect.poll(names(ip)).toEqual(["saved", "emailed", "form.replayed"]);
 });
 
@@ -209,7 +257,7 @@ test("rejects a name made of spaces, then clears the error", async ({
   await fill(form);
   await form.getByLabel("Su nombre").fill("   ");
   await send(form);
-  await expect(page.locator("#demo [role=status]")).toHaveCount(0);
+  await expect(sentToast(page)).toHaveCount(0);
   const name = form.getByRole("textbox", { name: /Su nombre/ });
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(name).toBeFocused();

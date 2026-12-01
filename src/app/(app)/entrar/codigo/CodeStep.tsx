@@ -10,7 +10,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -50,16 +51,27 @@ export function CodeStep({
   const [state, action, pending] = useActionState(staleSafe(codeStep), null);
   const failed = state?.ok === false ? state : null;
   const error = failed?.fieldErrors?.code;
-  // A resend's answer, or why it failed: the first code may still be valid.
-  const notice = state?.ok
-    ? state.data.notice
-    : failed && !failed.fieldErrors
-      ? failed.error
+  // Every answer of this step replaces the last: one toast, id "codigo".
+  const refused = refusalToast(state, ["code"]);
+  const answer = state?.ok
+    ? state.data.notice && {
+        variant: "success" as const,
+        text: state.data.notice,
+      }
+    : refused
+      ? refused
       : !state && used
-        ? "Ese código ya se usó. Pida uno nuevo para entrar."
+        ? {
+            variant: "warning" as const,
+            // Names «Otro código» only while it can be pressed.
+            text:
+              resendIn > 0
+                ? "Ese código ya se usó. En un momento puede pedir otro."
+                : "Ese código ya se usó. Pida uno nuevo con «Otro código».",
+          }
         : !state && resent
-          ? "Le mandamos otro código."
-          : undefined;
+          ? { variant: "success" as const, text: "Le mandamos otro código." }
+          : null;
   const verify = useRef<HTMLButtonElement>(null);
   // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
@@ -81,13 +93,15 @@ export function CodeStep({
       eyebrow="Entrar · código"
       title="Revise su correo"
       lead={
-        <p role="status" id="code-lead">
+        <p id="code-lead">
           Si <b className="break-all text-ink">{email}</b> es correcto, ahí le
           llegó un código de 6 dígitos. Vence en 10 minutos.
-          {notice && <b className="mt-2 block text-ink">{notice}</b>}
         </p>
       }
     >
+      {answer && (
+        <AnswerToast {...answer} id="codigo" stamp={state ?? answer.text} />
+      )}
       <form action={action} className="grid gap-4" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
@@ -132,7 +146,6 @@ export function CodeStep({
             Usar otro correo
           </Button>
         </div>
-        {failed?.stale && <StaleReload />}
       </form>
     </AuthFrame>
   );

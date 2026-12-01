@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import pg from "pg";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
@@ -55,7 +56,7 @@ async function signInWithCode(
   await shot(page, "1-entrar");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await expect(page.getByRole("status")).toContainText("código de 6 dígitos");
+  await expect(page.getByText(/código de 6 dígitos/)).toBeVisible();
   // "Otro código" waits out its countdown.
   await expect(
     page.getByRole("button", { name: /Otro código \(\d:\d\d\)/ }),
@@ -315,4 +316,27 @@ test("the code email arrives filled, with where to write instead of replying", a
   expect(html).not.toMatch(/%[a-z-]+%/);
   expect(html).toContain("MechaBoard");
   expect(html).toContain("No responda a este correo.");
+});
+
+test("a used code's warning stays until «Otro código» answers in its place", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.clock.install();
+  await page.goto("/entrar");
+  await page
+    .getByLabel("Correo")
+    .fill(`reemplazo+${Date.now()}@mechaboard.test`);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+  await page.goto("/entrar/codigo?codigo=usado");
+  const used = toast(page, "alert", "Ese código ya se usó.");
+  await expect(used).toBeVisible();
+  // While «Otro código» counts down, the toast does not send the person to it.
+  await expect(used).not.toContainText("Otro código");
+  await page.clock.runFor(61_000);
+  await expect(used).toBeVisible();
+  await page.getByRole("button", { name: /^Otro código$/ }).click();
+  await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
+  await expect(used).toHaveCount(0);
 });

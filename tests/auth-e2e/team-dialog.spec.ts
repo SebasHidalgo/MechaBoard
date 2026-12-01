@@ -28,7 +28,8 @@ test("the team page's dialogs stay centred from the first frame", async ({
   await send.click();
   // On a wide screen too, the answer comes in at the top and leaves the button clear.
   const sent = page
-    .getByRole("listitem")
+    .getByRole("region", { name: "Avisos" })
+    .getByRole("status")
     .filter({ hasText: `Invitación enviada a c+${stamp}@mechaboard.test.` });
   await expect(sent).toBeVisible();
   await sent.evaluate((el) =>

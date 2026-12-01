@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { toast } from "../support/toasts";
 
 // The messages rule (docs/design-system.md, "Messages"), on the guide's samples.
 test.beforeEach(async ({ page }) => {
@@ -11,9 +12,7 @@ test("a success closes on its own after 5 s; an error stays until it is closed",
 }) => {
   const trigger = page.getByRole("button", { name: "Aviso de éxito" });
   await trigger.click();
-  const success = page
-    .getByRole("status")
-    .filter({ hasText: "Orden guardada" });
+  const success = toast(page, "status", "Orden guardada");
   await expect(success).toBeVisible();
   // A toast never takes focus.
   await expect(trigger).toBeFocused();
@@ -23,9 +22,7 @@ test("a success closes on its own after 5 s; an error stays until it is closed",
   await expect(success).toHaveCount(0);
 
   await page.getByRole("button", { name: "Aviso de error" }).click();
-  const error = page
-    .getByRole("alert")
-    .filter({ hasText: "No se pudo enviar" });
+  const error = toast(page, "alert", "No se pudo enviar");
   await expect(error).toBeVisible();
   await page.clock.runFor(60_000);
   await expect(error).toBeVisible();
@@ -42,24 +39,16 @@ test("each variant has its role, and the same message twice is one toast", async
 }) => {
   for (const name of ["Aviso de información", "Aviso de atención"])
     await page.getByRole("button", { name }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Se le avisó" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "va atrasada" }),
-  ).toBeVisible();
+  await expect(toast(page, "status", "Se le avisó")).toBeVisible();
+  await expect(toast(page, "alert", "va atrasada")).toBeVisible();
   await page.getByRole("button", { name: "Aviso de atención" }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "va atrasada" }),
-  ).toHaveCount(1);
+  await expect(toast(page, "alert", "va atrasada")).toHaveCount(1);
 });
 
 test("hovering a success holds it open", async ({ page, isMobile }) => {
   test.skip(isMobile, "no pointer to hover with");
   await page.getByRole("button", { name: "Aviso de éxito" }).click();
-  const success = page
-    .getByRole("status")
-    .filter({ hasText: "Orden guardada" });
+  const success = toast(page, "status", "Orden guardada");
   await success.hover();
   await page.clock.runFor(20_000);
   await expect(success).toBeVisible();

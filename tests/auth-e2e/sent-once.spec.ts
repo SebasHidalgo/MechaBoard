@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -302,9 +303,7 @@ test("before the scripts, a second tap on 'Entrar' after the code was used says 
     `entrar-dos+${Date.now()}@mechaboard.test`,
   );
   const posted = await slowSecondTap(page, "Entrar", { lost: true });
-  await expect(
-    page.getByText("Ese código ya se usó. Pida uno nuevo para entrar."),
-  ).toBeVisible();
+  await expect(toast(page, "alert", "Ese código ya se usó.")).toBeVisible();
   expect(posted()).toBe(2);
   await expect(page).toHaveURL(/\/entrar\/codigo/);
   await expect(page.getByRole("button", { name: /Otro código/ })).toBeVisible();

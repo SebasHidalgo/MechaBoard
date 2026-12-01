@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import { codes, latestCode, signUp } from "../support/auth";
 
 // Before the scripts load (a slow phone), every step answers with a real redirect.
@@ -44,9 +45,9 @@ test.describe("where a person belongs, before the scripts", () => {
     await createShop(page, "Taller Ñ Sin Perfil");
     await expect(page).toHaveURL(/\/app\/perfil(\?creado=[\w-]+)?$/);
     // The welcome note shows where the person lands, not only on /app.
-    await expect(page.getByRole("status")).toContainText(
-      "«Taller Ñ Sin Perfil» quedó creado",
-    );
+    await expect(
+      toast(page, "status", "«Taller Ñ Sin Perfil» quedó creado"),
+    ).toBeVisible();
     await expect(page.getByLabel("Nombre y apellido")).toHaveValue(
       "Sin Perfil Ñandú",
     );

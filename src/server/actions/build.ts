@@ -9,6 +9,7 @@ import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
+  toneOf,
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
@@ -165,6 +166,7 @@ function run<S extends z.ZodType, T>(
           ok: false,
           error: e.message,
           ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
+          ...(e.options.tone && { tone: e.options.tone }),
           values,
         };
       }
@@ -175,7 +177,8 @@ function run<S extends z.ZodType, T>(
           reason: reasonOf(e),
           sqlState: sqlState(e.cause),
         });
-        return { ok: false, error: known, values };
+        const tone = toneOf(e);
+        return { ok: false, error: known, ...(tone && { tone }), values };
       }
       const errorId = logUnexpected("action.failed", e, { kind }, who);
       return { ok: false, error: unexpectedMessage(errorId), values };

@@ -22,7 +22,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
-import { describeError } from "@/server/modules/shops/messages";
+import { COULD_NOT_SAVE, describeError } from "@/server/modules/shops/messages";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { ROLES, type Role } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
@@ -44,16 +44,15 @@ function emailFailed(e: unknown, message: string) {
   logFailure("invitation_email.failed", {
     error: e instanceof Error ? e.name : "unknown",
   });
-  return new Refusal(message, { changed: true, reason: "email_failed" });
+  return new Refusal(message, {
+    changed: true,
+    reason: "email_failed",
+    tone: "warning",
+  });
 }
 
-// role: kept for the next invitation; link: shown once; warning: nothing was needed.
-type Invited = {
-  role: Role;
-  link?: string;
-  sent?: string;
-  warning?: string;
-};
+// role: kept for the next invitation; link: shown once.
+type Invited = { role: Role; link?: string; sent?: string };
 
 export const inviteAction = shopAction(
   {
@@ -77,7 +76,8 @@ export const inviteAction = shopAction(
     },
     revalidate: TEAM,
     once: "invite",
-    after: () => "/app/ajustes/equipo",
+    after: () =>
+      `/app/ajustes/equipo?aviso=${"invitacion-enviada" satisfies FlashCode}`,
   },
   async (input, { ctx, person, active }): Promise<Invited> => {
     const base = appUrl();
@@ -90,8 +90,14 @@ export const inviteAction = shopAction(
     try {
       created = await inviteMember(ctx, input.role, input.email);
     } catch (e) {
-      if (e instanceof InviteEmailError && e.reason === "already_member")
-        return { role: input.role, warning: describeError(e) };
+      // Already in the team, or already invited: the address's problem, said at the address.
+      if (e instanceof InviteEmailError && e.reason !== "limit") {
+        const said = describeError(e) ?? COULD_NOT_SAVE;
+        throw new Refusal(said, {
+          fieldErrors: { email: said },
+          reason: e.reason,
+        });
+      }
       throw e;
     }
     try {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import { codes, latestCode, signUp } from "../support/auth";
 
 // A refusal shows once the scripts run: Next puts its answer in the page's data, not its HTML.
@@ -152,7 +153,8 @@ test("'Otro código' works before the scripts once a minute has passed since the
   await resend.click();
   // A plain page that says so: a reload is a GET, and sends no other code.
   await expect(page).toHaveURL(/\/entrar\/codigo\?reenviado=1$/);
-  await expect(page.getByText("Le mandamos otro código.")).toBeVisible();
+  // The answer after the 303, rendered by the server as the same toast.
+  await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
   await expect
     .poll(async () => (await codes(email)).length, { timeout: 15_000 })
     .toBe(before + 1);

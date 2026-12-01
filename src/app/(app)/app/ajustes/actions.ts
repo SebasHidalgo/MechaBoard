@@ -1,5 +1,6 @@
 "use server";
 
+import type { FlashCode } from "@/lib/flash";
 import { shopAction } from "@/server/actions/build";
 import { updateShop } from "@/server/modules/shops/admin";
 import { newShopSchema } from "@/server/modules/shops/create";
@@ -11,7 +12,7 @@ export const updateShopAction = shopAction(
     schema: newShopSchema,
     fields: SHOP_FIELD_ERRORS,
     revalidate: [["/app", "layout"]],
-    after: () => "/app/ajustes",
+    after: () => `/app/ajustes?aviso=${"taller-guardado" satisfies FlashCode}`,
   },
   async (input, { ctx }) => {
     await updateShop(ctx, input);

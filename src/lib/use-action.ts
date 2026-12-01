@@ -3,14 +3,20 @@
 import { unstable_rethrow } from "next/navigation";
 import { useState } from "react";
 import { toast } from "@/components/ui/toast";
-import { STALE_VERSION, isStaleAction, reportStale } from "@/lib/stale-action";
+import {
+  NO_CONNECTION,
+  STALE_VERSION,
+  isNetworkFailure,
+  isStaleAction,
+  reportStale,
+} from "@/lib/stale-action";
 import type { ActionResult } from "@/shared/result";
 
 // The server's own words for a change that did not go through (src/server/modules/shops/messages.ts).
 const NO_ANSWER = "No pudimos guardar el cambio. Intente de nuevo.";
 
 // The page is from an older version: a toast that stays until the person reloads.
-export function staleToast() {
+function staleToast() {
   reportStale();
   toast.warning(STALE_VERSION, {
     id: "version-nueva",
@@ -21,10 +27,7 @@ export function staleToast() {
 // Runs a server action outside a form and toasts its answer (docs/design-system.md).
 export function useAction<T>(
   action: () => Promise<ActionResult<T>>,
-  {
-    success,
-    errorToast = true,
-  }: { success?: string | ((data: T) => string); errorToast?: boolean } = {},
+  { success }: { success?: string | ((data: T) => string) } = {},
 ) {
   const [pending, setPending] = useState(false);
   const run = async () => {
@@ -40,13 +43,16 @@ export function useAction<T>(
           staleToast();
           return { ok: false, error: STALE_VERSION, stale: true };
         }
-        answer = { ok: false, error: NO_ANSWER };
+        answer = {
+          ok: false,
+          error: isNetworkFailure(e) ? NO_CONNECTION : NO_ANSWER,
+        };
       }
       if (answer.ok) {
         const said =
           typeof success === "function" ? success(answer.data) : success;
         if (said) toast.success(said);
-      } else if (errorToast) toast.error(answer.error);
+      } else toast[answer.tone ?? "error"](answer.error, { id: answer.error });
       return answer;
     } finally {
       setPending(false);

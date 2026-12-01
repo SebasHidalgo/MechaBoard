@@ -1,5 +1,7 @@
 import { connection } from "next/server";
-import { SUCCESS } from "@/lib/pilot";
+import { AnswerToast } from "@/components/ui/toast";
+import { DoneLabel } from "@/features/landing/Demo";
+import { NEXT_STEP, SUCCESS } from "@/lib/pilot";
 import { newFormToken } from "@/server/actions/once";
 
 // Streamed into the static form, so the fields a person types in are never replaced.
@@ -8,7 +10,7 @@ export async function PilotToken() {
   return <input type="hidden" name="formToken" value={newFormToken()} />;
 }
 
-// The thank-you after a send made before the scripts; the form beside it hides (landing.css).
+// The answer to a send made before the scripts (a toast), and the form's place taken (landing.css).
 export async function PilotSent({
   searchParams,
 }: {
@@ -17,8 +19,10 @@ export async function PilotSent({
   const { enviado } = await searchParams;
   if (enviado !== "1") return null;
   return (
-    <div className="done sent-before" role="status">
-      <p className="h3">{SUCCESS}</p>
+    <div className="done sent-before">
+      <AnswerToast variant="success" text={SUCCESS} id="piloto" />
+      <DoneLabel />
+      <p className="h3">{NEXT_STEP}</p>
     </div>
   );
 }

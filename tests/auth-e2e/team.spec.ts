@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
+import { toast } from "../support/toasts";
 import { signIn, signUp } from "../support/auth";
 
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
@@ -193,9 +194,15 @@ test.describe.serial("the team page", () => {
     // The same address twice is refused, with the reason.
     await owner.getByLabel("Correo de la persona").fill(otherEmail);
     await owner.getByRole("button", { name: "Enviar invitación" }).click();
-    await expect(
-      owner.getByText(/ya tiene una invitación pendiente/),
-    ).toBeVisible();
+    // A problem with the address stays at the address, never a toast.
+    await expect(owner.getByLabel("Correo de la persona")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await expect(owner.locator("#invite-email-error")).toContainText(
+      "ya tiene una invitación pendiente",
+    );
+    await expect(toast(owner, "alert", "invitación pendiente")).toHaveCount(0);
     // "Reenviar" sends a fresh link; the first one now says it was replaced.
     await pending.getByRole("button", { name: "Reenviar" }).click();
     await owner
@@ -283,9 +290,13 @@ test.describe.serial("the team page", () => {
         .getByLabel("Correo de la persona")
         .fill(otherEmail.toUpperCase());
       await owner.getByRole("button", { name: "Enviar invitación" }).click();
-      await expect(
-        owner.getByText("Toño Ibáñez ya es parte del taller."),
-      ).toBeVisible();
+      await expect(owner.locator("#invite-email-error")).toHaveText(
+        "Toño Ibáñez ya es parte del taller.",
+      );
+      await expect(owner.getByLabel("Correo de la persona")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
       expect(await invitations()).toBe(rows);
       expect(emails()).toBe(sent);
     };
@@ -382,13 +393,18 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await expect(there).toHaveCount(0);
     await second.close();
-    // On the first page, unreloaded, the change is refused: the sheet stays open and says why.
+    // On the first page, unreloaded, the change is refused: a toast over the open sheet says why.
     await select.selectOption("mechanic");
     const sheet = owner.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
-    await expect(sheet.getByRole("alert")).toHaveText(
+    const refusal = toast(
+      owner,
+      "status",
       "Eso ya no está en el taller. Vuelva a cargar la página.",
     );
+    await expect(refusal).toBeVisible();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("status")).toHaveCount(0);
     await expect(
       sheet.getByRole("button", { name: "Sí, cambiar" }),
     ).toBeEnabled();
@@ -494,9 +510,7 @@ test.describe.serial("the team page", () => {
       .getByRole("button", { name: "Sí, salir" })
       .click();
     await expect(otherPage).toHaveURL(/\/crear-taller/);
-    await expect(
-      otherPage.getByRole("status").filter({ hasText: "Salió del taller." }),
-    ).toBeVisible();
+    await expect(toast(otherPage, "status", "Salió del taller.")).toBeVisible();
     // Back in for the tests that follow, as a mechanic again.
     await db.query(
       "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
@@ -547,9 +561,16 @@ test.describe.serial("the team page", () => {
       route.request().method() === "POST" ? route.abort() : route.continue(),
     );
     await sheet.getByRole("button", { name: "Sí, revocar" }).click();
-    await expect(sheet.getByRole("alert")).toHaveText(
-      "No pudimos guardar el cambio. Intente de nuevo.",
+    // Over the open sheet: visible, read out (in the accessibility tree) and closable.
+    const offline = toast(
+      owner,
+      "alert",
+      "No hay conexión. Revise su internet e intente de nuevo.",
     );
+    await expect(offline).toBeVisible();
+    await offline.getByRole("button", { name: "Cerrar aviso" }).click();
+    await expect(offline).toHaveCount(0);
+    await expect(sheet).toBeVisible();
     await owner.unroute("**/app/ajustes/equipo");
     // While the answer is held, neither Cancel, Esc nor the backdrop closes the sheet.
     let answer = () => {};
@@ -676,7 +697,7 @@ test.describe.serial("the team page", () => {
     await owner.getByLabel(/Teléfono/).fill("8123-4567");
     await owner.getByRole("radio", { name: "Dueña" }).check({ force: true });
     await owner.getByRole("button", { name: "Guardar" }).click();
-    await expect(owner.getByText("Cambios guardados")).toBeVisible();
+    await expect(toast(owner, "status", "Cambios guardados.")).toBeVisible();
     await shot(owner, "perfil");
     // The menu and the team list read the chosen form.
     await owner

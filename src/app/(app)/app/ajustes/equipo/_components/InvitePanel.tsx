@@ -1,10 +1,10 @@
 "use client";
 
 import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { AnswerToast, toast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
-import { staleToast } from "@/lib/use-action";
-import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { brand } from "@/lib/brand";
@@ -41,21 +41,23 @@ export function InvitePanel({
   const link = answer?.link;
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
-  useEffect(() => {
-    if (!state) return;
-    if (!state.ok && state.stale) return staleToast();
-    if (!state.ok) return void toast.error(state.error);
-    if (state.data.link) toast.success("Enlace de invitación creado.");
-    if (state.data.sent)
-      toast.success(`Invitación enviada a ${state.data.sent}.`);
-    if (state.data.warning) toast.warning(state.data.warning);
-  }, [state]);
+  const refused = refusalToast(state, ["email", "role"]);
+  const emailError = state?.ok === false ? state.fieldErrors?.email : undefined;
+  const done = answer?.link
+    ? "Enlace de invitación creado."
+    : answer?.sent
+      ? `Invitación enviada a ${answer.sent}.`
+      : null;
   const modes = [
     { value: "email", label: "Por correo", Icon: Mail },
     { value: "link", label: "Por enlace", Icon: Link2 },
   ] as const;
   return (
     <div className="grid gap-3">
+      {done && (
+        <AnswerToast variant="success" text={done} id="invitar" stamp={state} />
+      )}
+      {refused && <AnswerToast {...refused} id="invitar" stamp={state} />}
       <div
         role="radiogroup"
         aria-label="Cómo invitar"
@@ -103,8 +105,18 @@ export function InvitePanel({
               inputMode="email"
               disabled={pending}
               placeholder="nombre@gmail.com"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? "invite-email-error" : undefined}
               className={cn(fieldClass, "min-h-tap font-normal")}
             />
+            {emailError && (
+              <span
+                id="invite-email-error"
+                className="font-semibold text-danger"
+              >
+                {emailError}
+              </span>
+            )}
           </label>
         )}
         <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">

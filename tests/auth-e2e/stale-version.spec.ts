@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import { signUp } from "../support/auth";
 
 // A deploy while the page is open: the server no longer knows the action. Never the error screen.
@@ -48,17 +49,17 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
     .getByRole("dialog")
     .getByRole("button", { name: "Sí, revocar" })
     .click();
-  const toast = page.getByRole("listitem").filter({ hasText: STALE });
-  await expect(toast).toBeVisible();
+  const warning = toast(page, "alert", STALE);
+  await expect(warning).toBeVisible();
   expect((await reported).status()).toBe(204);
   // It stays: longer than any other toast lasts.
   await page.waitForTimeout(6_000);
-  await expect(toast).toBeVisible();
+  await expect(warning).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toHaveCount(0);
   // "Recargar" reads on one line, on a phone too.
-  const reload = toast.getByRole("button", { name: "Recargar" });
+  const reload = warning.getByRole("button", { name: "Recargar" });
   expect((await reload.boundingBox())!.height).toBeLessThanOrEqual(48);
   const loaded = page.waitForEvent("load");
   await reload.click();

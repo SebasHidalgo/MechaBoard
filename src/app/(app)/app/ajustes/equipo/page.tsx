@@ -12,6 +12,7 @@ import { HistoryList } from "./history";
 import { InvitationRow } from "./_components/InvitationRow";
 import { InvitePanel } from "./_components/InvitePanel";
 import { MemberRow } from "./_components/MemberRow";
+import { Notice } from "@/components/ui/notice";
 
 export const metadata: Metadata = {
   title: "Equipo",
@@ -132,7 +133,7 @@ export default async function Page() {
           Invitaciones pendientes
         </h2>
         {team.invitations.length === 0 ? (
-          <p className="text-ink-muted">No hay enlaces esperando respuesta.</p>
+          <Notice>No hay invitaciones esperando respuesta.</Notice>
         ) : (
           <ul className="grid gap-2">
             {team.invitations.map((i) => (
@@ -187,10 +188,10 @@ function Refused() {
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
         Esta sección es del dueño y de la administración
       </h1>
-      <p className="text-ink-muted">
+      <Notice tone="warning">
         Su rol en este taller no incluye manejar al equipo. Si cree que es un
         error, pídale al dueño que revise su rol.
-      </p>
+      </Notice>
       <Button asChild size="lg">
         <Link href="/app/ajustes">Volver a Ajustes</Link>
       </Button>

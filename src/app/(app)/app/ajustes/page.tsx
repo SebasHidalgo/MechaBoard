@@ -11,6 +11,7 @@ import { listTeam } from "@/server/modules/shops/members";
 import { HandOver } from "./equipo/_components/HandOver";
 import { LeaveShop } from "./equipo/_components/LeaveShop";
 import { ShopDetails } from "./ShopDetails";
+import { Notice } from "@/components/ui/notice";
 
 export const metadata: Metadata = {
   title: "Ajustes",
@@ -87,9 +88,9 @@ export default async function Page() {
                 </div>
               ))}
             </dl>
-            <p className="text-app-label text-ink-muted">
+            <Notice>
               Solo el dueño y la administración cambian estos datos.
-            </p>
+            </Notice>
           </>
         )}
       </section>

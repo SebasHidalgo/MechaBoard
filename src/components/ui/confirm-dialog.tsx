@@ -1,8 +1,9 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useAction } from "@/lib/use-action";
+import { isToastEvent } from "./toast";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/shared/result";
 import { Button } from "./button";
@@ -36,35 +37,32 @@ export function ConfirmDialog({
   success?: string;
   onSuccess?: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
   const confirm = useAction(
     onConfirm ?? (async () => ({ ok: true, data: null })),
-    {
-      success,
-      errorToast: false,
-    },
+    { success },
   );
   const pending = confirm.pending;
   const change = (next: boolean) => {
     if (pending) return;
-    if (!next) setError(null);
     onOpenChange(next);
   };
   const confirmNow = async () => {
-    setError(null);
     const answer = await confirm.run();
     // A page from an older version: the toast says to reload; nothing is left to confirm here.
     if (!answer.ok && answer.stale) return onOpenChange(false);
-    if (!answer.ok) return setError(answer.error);
+    // A refusal is the toast over the dialog; the dialog stays, ready for another try.
+    if (!answer.ok) return;
     onOpenChange(false);
     onSuccess?.();
   };
   const hold = (e: Event) => pending && e.preventDefault();
   // A toast over the dialog stays usable: touching it is not touching outside.
   const holdOutside = (e: CustomEvent<{ originalEvent: Event }>) => {
-    const target = e.detail.originalEvent.target;
+    const { originalEvent } = e.detail;
+    const target = originalEvent.target;
     if (
       pending ||
+      isToastEvent(originalEvent) ||
       (target instanceof Element && target.closest("[data-toaster]"))
     )
       e.preventDefault();
@@ -131,14 +129,6 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-control border-3 border-danger bg-surface-raised p-3 font-semibold text-danger"
-            >
-              {error}
-            </p>
-          )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Dialog.Close asChild>
               <Button

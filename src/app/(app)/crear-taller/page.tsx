@@ -13,6 +13,7 @@ import { AuthFrame } from "../AuthFrame";
 import { NameFirst } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
+import { Notice } from "@/components/ui/notice";
 
 export const metadata: Metadata = {
   title: "Crear su taller",
@@ -55,13 +56,11 @@ export default async function Page({
         scene={{ step: "elegir", shops, next }}
         eyebrow="Nuevo taller"
         title="Ya tiene el máximo de talleres"
-        lead={
-          <p>
-            Por ahora cada persona puede tener hasta {MAX_OWNED_SHOPS} talleres
-            a su nombre, y usted ya tiene {owned}.
-          </p>
-        }
       >
+        <Notice className="mb-5">
+          Por ahora cada persona puede tener hasta {MAX_OWNED_SHOPS} talleres a
+          su nombre, y usted ya tiene {owned}.
+        </Notice>
         <Button asChild size="lg" className="w-full">
           <Link href="/app">Volver a su taller</Link>
         </Button>

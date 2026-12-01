@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import pg from "pg";
 import { signUp } from "../support/auth";
 
@@ -112,9 +113,11 @@ for (const viewport of [
     const send = owner.getByRole("button", { name: "Enviar invitación" });
     await send.click();
     // The answer never covers the button it came from, so the next invitation goes out at once.
-    const sent = owner
-      .getByRole("listitem")
-      .filter({ hasText: `Invitación enviada a h+${stamp}@mechaboard.test.` });
+    const sent = toast(
+      owner,
+      "status",
+      `Invitación enviada a h+${stamp}@mechaboard.test.`,
+    );
     await expect(sent).toBeVisible();
     await sent.evaluate((el) =>
       Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
@@ -205,8 +208,6 @@ for (const viewport of [
       .getByRole("button", { name: "Sí, salir" })
       .click();
     await expect(mech).toHaveURL(/\/crear-taller/);
-    await expect(
-      mech.getByRole("status").filter({ hasText: "Salió del taller." }),
-    ).toBeVisible();
+    await expect(toast(mech, "status", "Salió del taller.")).toBeVisible();
   });
 }

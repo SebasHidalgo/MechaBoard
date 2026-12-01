@@ -8,6 +8,7 @@ import { can } from "@/shared/permissions";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import { HistoryList } from "../history";
 import { PageSize } from "./PageSize";
+import { Notice } from "@/components/ui/notice";
 
 export const metadata: Metadata = {
   title: "Historial del equipo",
@@ -81,9 +82,9 @@ function Refused() {
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
         El historial es del dueño
       </h1>
-      <p className="text-ink-muted">
+      <Notice tone="warning">
         Solo quien es dueño del taller puede leer quién cambió qué.
-      </p>
+      </Notice>
       <Button asChild size="lg">
         <Link href="/app/ajustes/equipo">Volver al equipo</Link>
       </Button>

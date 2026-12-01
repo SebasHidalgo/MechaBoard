@@ -10,6 +10,7 @@ import {
   ShopLimitError,
 } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
+import type { Tone } from "@/shared/result";
 import {
   INVITATION_EMAILS_PER_HOUR,
   InviteEmailError,
@@ -50,6 +51,19 @@ export function describeError(e: unknown): string | undefined {
       case "limit":
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
+  return undefined;
+}
+
+// A known refusal's toast variant: what passes or can be waited out is a warning, never an error.
+export function toneOf(e: unknown): Tone | undefined {
+  if (e instanceof NotFoundError) return "info";
+  if (
+    e instanceof BusyError ||
+    e instanceof RoleChangedError ||
+    e instanceof NotMemberError ||
+    (e instanceof InviteEmailError && e.reason === "limit")
+  )
+    return "warning";
   return undefined;
 }
 

@@ -10,6 +10,12 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 export type ShopField = "name" | "province" | "canton" | "phone";
+export const SHOP_FIELDS: readonly ShopField[] = [
+  "name",
+  "province",
+  "canton",
+  "phone",
+];
 export type ShopValues = Record<ShopField, string>;
 
 // A key that changes with every answer, so the fields (selects too) remount with what it sent back.

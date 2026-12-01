@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 
 // A deploy while the page is open: the server no longer knows the page's action (docs/tenancy.md).
 const STALE =
@@ -18,7 +19,7 @@ async function actionsAreGone(page: Page) {
   });
 }
 
-test("the pilot form after a deploy: the new-version message in its alert, with Recargar", async ({
+test("the pilot form after a deploy: the new-version message as a warning toast, with Recargar", async ({
   page,
 }) => {
   await page.goto("/#demo", { waitUntil: "networkidle" });
@@ -36,8 +37,9 @@ test("the pilot form after a deploy: the new-version message in its alert, with 
       new URL(r.url()).pathname === "/version-nueva",
   );
   await form.getByRole("button", { name: "Quiero ser taller piloto" }).click();
-  await expect(form.getByRole("alert")).toContainText(STALE);
-  const reload = form.getByRole("button", { name: "Recargar" });
+  const warning = toast(page, "alert", STALE);
+  await expect(warning).toBeVisible();
+  const reload = warning.getByRole("button", { name: "Recargar" });
   await expect(reload).toBeVisible();
   expect((await reported).status()).toBe(204);
   await expect(
