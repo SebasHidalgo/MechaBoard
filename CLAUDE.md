@@ -24,6 +24,7 @@
 
 - All UI follows `docs/design-system.md` and uses tokens only (`src/app/globals.css`); no raw colours or numeric z-index (`tests/unit/tokens.test.ts` enforces it).
 - App screens use `.surface-app`, `text-app-*`, ≥ 44 px targets and `numeric` figures; money only through `src/lib/money.ts`.
+- Messages follow the rule in `docs/design-system.md` ("Messages"): a field's problem at the field, every other answer a toast (`src/components/ui/toast.tsx`), a page's state in `Notice`.
 - New screens pass an impeccable review and are checked at 1440 px and 390 px.
 
 ## How we work
