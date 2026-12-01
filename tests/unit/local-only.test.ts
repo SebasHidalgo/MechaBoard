@@ -8,9 +8,9 @@ import {
   assertDatabaseTarget,
   assertLocalStack,
   isLocalUrl,
-  onVercel,
   projectRef,
 } from "@/lib/env.mjs";
+import { onVercel } from "../../tools/env/files.mjs";
 
 // Hosted-looking URLs end in .invalid: a refusal that failed would still reach nothing real.
 const REF = "abcdefghijklmnopqrst";

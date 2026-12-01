@@ -1,7 +1,4 @@
 // One schema per context (app, scripts, tests); docs/environment.md describes each variable.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { parseEnv as parseDotenv } from "node:util";
 import { z } from "zod";
 
 const blank = (v) => (v === "" ? undefined : v);
@@ -134,32 +131,6 @@ export function assertDatabaseTarget({ processEnv, fileEnv, argv }, who) {
   if (ref && processEnv.HOSTED_DEPLOY_REF === ref) return;
   throw new Error(
     `${who} uses the local stack only, and DIRECT_URL points elsewhere. ${VIA_DEPLOY}`,
-  );
-}
-
-const NEXT_ENV_FILES = [
-  ".env",
-  ".env.local",
-  ".env.development",
-  ".env.development.local",
-  ".env.production",
-  ".env.production.local",
-];
-
-/** @param {string} name */
-export function envFile(name) {
-  const path = join(process.cwd(), name);
-  return existsSync(path) ? parseDotenv(readFileSync(path, "utf8")) : {};
-}
-
-/** Not a VERCEL_ENV that vercel env pull wrote locally. @param {Record<string, string | undefined>} [env] @param {Record<string, string | undefined>[]} [files] */
-export function onVercel(
-  env = process.env,
-  files = NEXT_ENV_FILES.map(envFile),
-) {
-  return (
-    blank(env.VERCEL_ENV) !== undefined &&
-    !files.some((f) => "VERCEL_ENV" in f || "VERCEL" in f)
   );
 }
 

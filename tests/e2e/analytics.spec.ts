@@ -33,10 +33,6 @@ type Sent = {
   event: string;
   properties: Record<string, unknown>;
 };
-// Next answers the SDK's trailing slash with a 308, so each batch is posted twice: once per event here.
-const once = (requests: Request[]) => [
-  ...new Map(requests.flatMap(eventsIn).map((e) => [e.uuid, e])).values(),
-];
 
 test("page views reach the relay with no cookie, nothing stored and nothing personal", async ({
   page,
@@ -56,14 +52,15 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
   await expect
     .poll(
       () =>
-        once(sent)
+        sent
+          .flatMap(eventsIn)
           .filter((e) => e.event === "$pageview")
           .map((e) => new URL(String(e.properties.$current_url)).pathname),
       { timeout: 15_000 },
     )
     .toEqual(["/", "/privacidad"]);
 
-  const events = once(sent);
+  const events = sent.flatMap(eventsIn);
   const all = JSON.stringify(events);
   expect(all).not.toContain("ana.perez");
   expect(all).not.toContain("correo=");
@@ -78,7 +75,7 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
     (key) =>
       Promise.all(
         [key, "phc_someone-else"].map((k) =>
-          fetch("/senal/e/", {
+          fetch("/senal/e", {
             method: "POST",
             body: JSON.stringify({ api_key: k, batch: [] }),
           }).then((r) => r.status),
@@ -95,6 +92,41 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
   ]);
   // The app's own keys only (the 3D story's settings); PostHog keeps everything in the page's memory.
   expect(stored.filter((k) => !k.startsWith("mechaboard."))).toEqual([]);
+});
+
+test("each batch is posted once, straight to the relay", async ({ page }) => {
+  const sent: Request[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && EVENTS.test(r.url())) sent.push(r);
+  });
+  await page.goto("/");
+  await expect.poll(() => sent.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page
+    .locator("footer")
+    .getByRole("link", { name: "Aviso de privacidad" })
+    .click();
+  await expect
+    .poll(
+      () =>
+        sent
+          .flatMap(eventsIn)
+          .some(
+            (e) =>
+              e.event === "$pageview" &&
+              String(e.properties.$current_url).endsWith("/privacidad"),
+          ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  // A redirect would post the same batch again a moment later.
+  await page.waitForTimeout(3_000);
+
+  expect(sent.map((r) => new URL(r.url()).pathname)).toEqual(
+    sent.map(() => "/senal/e"),
+  );
+  expect(sent.filter((r) => r.redirectedFrom())).toEqual([]);
+  const ids = sent.flatMap(eventsIn).map((e) => e.uuid);
+  expect(ids).toEqual([...new Set(ids)]);
 });
 
 test("a browser that asks not to be followed sends nothing", async ({

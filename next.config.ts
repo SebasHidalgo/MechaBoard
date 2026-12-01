@@ -1,7 +1,8 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
-import { appEnv, assertLocalStack, onVercel } from "./src/lib/env.mjs";
+import { appEnv, assertLocalStack } from "./src/lib/env.mjs";
+import { onVercel } from "./tools/env/files.mjs";
 
 // Every `next dev`, `next build` and `next start` stops here with the list of missing or malformed
 // variables, instead of pages failing later (docs/environment.md).

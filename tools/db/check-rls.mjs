@@ -3,10 +3,10 @@ import pg from "pg";
 import { pgSettings } from "../../src/lib/db-tls.mjs";
 import {
   assertDatabaseTarget,
-  envFile,
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
+import { envFile } from "../env/files.mjs";
 import {
   CONTACT_COLUMNS,
   REQUIRED_TRIGGERS,
