@@ -264,9 +264,12 @@ export function revokeInvitation(ctx: ShopContext, invitationId: string) {
 // The member a dialog was opened for, as it is now: gone, or with another role than the page showed.
 async function memberAsShown(
   db: Parameters<Parameters<typeof withShop>[1]>[0],
+  actor: Role,
   id: string,
   shown?: Role,
 ) {
+  // Only the roles that act on members are told about one: the rest are refused first.
+  assertCan(actor, { action: "viewTeam" });
   const m = await db.membership.findUnique({
     where: { id },
     select: {
@@ -299,7 +302,7 @@ export function changeRole(
   return withShop(ctx, async (db, me) => {
     // Same lock order as the trigger and the hand-over: the shop row first.
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await memberAsShown(db, id, shown);
+    const m = await memberAsShown(db, me.role, id, shown);
     assertCan(me.role, {
       action: "changeRole",
       target: m.role,
@@ -318,7 +321,7 @@ export function removeMember(
   const id = uuid.parse(membershipId);
   return withShop(ctx, async (db, me) => {
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await memberAsShown(db, id, shown);
+    const m = await memberAsShown(db, me.role, id, shown);
     assertCan(me.role, {
       action: "removeMember",
       target: m.role,
@@ -348,7 +351,7 @@ export function handOverShop(
   return withShop(ctx, async (db, me) => {
     // The shop row is the lock on its memberships: the target's role is read after it is held.
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await memberAsShown(db, id);
+    const m = await memberAsShown(db, me.role, id);
     assertCan(me.role, { action: "handOver", target: m.role, stayAs: lower });
     if (m.profileId === me.profileId)
       throw new ForbiddenError("A shop is handed over to someone else");

@@ -5,6 +5,7 @@ import type { ShopContext } from "@/server/db";
 import { hashToken } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";
 import { createShopWithOwner } from "@/server/modules/shops/create";
+import { ForbiddenError } from "@/shared/permissions";
 import {
   RowChangedError,
   changeRole,
@@ -57,6 +58,21 @@ async function member(shopId: string, name: string, role: string) {
     [shopId, id, role],
   );
   return m.id as string;
+}
+
+// Resolves once `n` sessions wait on a lock the holder keeps.
+async function waitingOn(holder: pg.PoolClient, n: number) {
+  const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0]
+    .pid as number;
+  for (const until = Date.now() + 10_000; Date.now() < until;) {
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+      [pid],
+    );
+    if (rows[0].n >= n) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Fewer than ${n} sessions waited on the held row.`);
 }
 
 const changed = (e: unknown) =>
@@ -114,19 +130,31 @@ describe("an invitation that is no longer pending", () => {
         ).toEqual(before);
       });
 
-  it("two revocations at once: one revokes, the other is told it was revoked", async () => {
+  // Another revocation in flight: this one reads it pending, its update waits, then finds nothing left to revoke.
+  it("a revocation that lands while another is in flight is told it was revoked", async () => {
     const s = await shop();
     const { id } = await inviteMember(s.asOwner, "mechanic");
-    const both = await Promise.allSettled([
-      revokeInvitation(s.asOwner, id),
-      revokeInvitation(s.asOwner, id),
-    ]);
-    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const refused = both.find((r) => r.status === "rejected");
-    expect(changed(refused?.reason)).toEqual({
-      row: "invitation",
-      now: "revoked",
-    });
+    const other = await owner.connect();
+    try {
+      await other.query("BEGIN");
+      await other.query(
+        "UPDATE invitations SET revoked_at = now(), revoked_by = $2 WHERE id = $1",
+        [id, s.asOwner.profileId],
+      );
+      const mine = revokeInvitation(s.asOwner, id).then(
+        () => "revoked here",
+        (e: unknown) => e,
+      );
+      await waitingOn(other, 1);
+      await other.query("COMMIT");
+      expect(changed(await mine)).toEqual({
+        row: "invitation",
+        now: "revoked",
+      });
+    } finally {
+      await other.query("ROLLBACK").catch(() => {});
+      other.release();
+    }
   });
 });
 
@@ -197,6 +225,33 @@ describe("a member who changed meanwhile", () => {
       [id],
     );
     expect(rows).toEqual([{ role: "owner" }]);
+  });
+
+  // A role that acts on no one is refused before anything about the member is read.
+  it("a mechanic's request is refused for the role, never told what changed", async () => {
+    const s = await shop();
+    const target = await member(s.id, "Ñ Colega", "reception");
+    const actor = await member(s.id, "Ñ Mecánica", "mechanic");
+    const {
+      rows: [me],
+    } = await owner.query("SELECT profile_id FROM memberships WHERE id = $1", [
+      actor,
+    ]);
+    const asMechanic: ShopContext = {
+      profileId: me.profile_id,
+      shopId: s.id,
+      role: "mechanic",
+    };
+    for (const act of [
+      () => changeRole(asMechanic, target, "mechanic", "admin"),
+      () => removeMember(asMechanic, target, "admin"),
+    ])
+      expect(
+        await act().then(
+          () => "done",
+          (e) => e,
+        ),
+      ).toBeInstanceOf(ForbiddenError);
   });
 
   it("as shown: the action applies", async () => {
