@@ -15,7 +15,7 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /12 meses/,
     /La copia del correo la borramos cuando ya no la necesitamos para contactarle/,
     /acceso/,
-    /Versión 1\.4 · 1 de diciembre de 2026/,
+    /Versión 1\.5 · 2 de diciembre de 2026/,
     /Sentry y PostHog no usan cookies ni guardan nada en su navegador/,
     // Mail to the contact address: kept and answered in Resend, no other service named for it.
     /Si nos escribe a contacto@mechaboard\.com, ese correo llega, se guarda y se responde en Resend/,
