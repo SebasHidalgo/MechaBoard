@@ -653,8 +653,9 @@ test.describe.serial("the team page", () => {
     await owner.goto("/app/ajustes/equipo");
     const history = owner.getByRole("region", { name: "Historial" });
     // The team page keeps the last three; the rest is on the full page.
-    await expect(history).toContainText("invitó");
-    await expect(history).toContainText(/con el rol (Recepción|Mecánico)/);
+    await expect(history).toContainText(
+      /creó un enlace de invitación con el rol (Recepción|Mecánico)\./,
+    );
     await expect(history).not.toContainText(
       /como (Dueño|Administrador|Mecánico)/,
     );
