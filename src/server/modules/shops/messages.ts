@@ -33,7 +33,7 @@ export const goneFromPage = (e: unknown) => e instanceof NotFoundError;
 // What the person reads for a refusal; nothing for an error no rule explains (logged with an id).
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
-    return "Usted es la única persona dueña del taller. Antes de salir o de cambiar su rol, haga dueña a otra persona.";
+    return "Nadie más tiene el rol Dueño en este taller. Antes de salir o de cambiar su rol, dé el rol Dueño a otra persona.";
   if (e instanceof ShopLimitError)
     return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";

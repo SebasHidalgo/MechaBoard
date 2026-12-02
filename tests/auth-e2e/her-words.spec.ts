@@ -66,6 +66,12 @@ test("a person who chose «Dueña» is never told «dueño»", async ({
     "Recepción",
     "Mecánica",
   ]);
+  // Leaving as the only owner: said to her, in her form.
+  await page.getByRole("button", { name: "Salir del taller" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Usted es la única dueña del taller",
+  );
+  await page.getByRole("button", { name: "Entendido" }).click();
   await page.getByRole("button", { name: "Traspasar el taller" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(

@@ -1,5 +1,5 @@
 import { brand } from "@/lib/brand";
-import { roleLabel } from "@/shared/roles";
+import { roleName } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 import { Notice } from "@/components/ui/notice";
 
@@ -29,14 +29,15 @@ function describeEvent(e: Event) {
   const gone = "alguien que ya no está";
   const actor = e.actorName ?? (e.actorId ? gone : brand.name);
   const subject = e.subjectName ?? gone;
-  const to = e.toRole ? roleLabel(e.toRole) : "";
-  const from = e.fromRole ? roleLabel(e.fromRole) : "";
+  // No one's form is known here: each role by its own name.
+  const to = e.toRole ? `el rol ${roleName(e.toRole)}` : "";
+  const from = e.fromRole ? `el rol ${roleName(e.fromRole)}` : "";
   const self = e.actorId !== null && e.actorId === e.subjectId;
   switch (e.action) {
     case "member.added":
       return self
-        ? `${actor} entró al taller como ${to}.`
-        : `${actor} agregó a ${subject} como ${to}.`;
+        ? `${actor} entró al taller con ${to}.`
+        : `${actor} agregó a ${subject} con ${to}.`;
     case "member.role_changed":
       return self
         ? `${actor} pasó de ${from} a ${to}.`
@@ -47,14 +48,14 @@ function describeEvent(e: Event) {
       return `${subject} salió del taller (${from}).`;
     case "invitation.created":
       return e.detail
-        ? `${actor} invitó por correo a ${e.detail} como ${to}.`
-        : `${actor} invitó con un enlace como ${to}.`;
+        ? `${actor} invitó por correo a ${e.detail} con ${to}.`
+        : `${actor} invitó con un enlace con ${to}.`;
     case "invitation.emailed":
       return `${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (${to}).`;
     case "invitation.accepted":
-      return `${actor} aceptó una invitación como ${to}.`;
+      return `${actor} aceptó una invitación con ${to}.`;
     case "invitation.revoked":
-      return `${actor} revocó una invitación de ${to}.`;
+      return `${actor} revocó una invitación con ${to}.`;
     case "shop.updated":
       return `${actor} cambió ${list.format(
         (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),

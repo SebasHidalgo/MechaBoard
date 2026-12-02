@@ -25,7 +25,7 @@ import {
 import { COULD_NOT_SAVE, describeError } from "@/server/modules/shops/messages";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { ROLES, type Role } from "@/shared/permissions";
-import { roleLabel } from "@/shared/roles";
+import { roleName } from "@/shared/roles";
 
 // The module re-checks each permission with the role the database holds now, never the browser's.
 
@@ -105,7 +105,7 @@ export const inviteAction = shopAction(
         sendInvitationEmail({
           to: input.email,
           shopName: active.shopName,
-          roleLabel: roleLabel(input.role),
+          roleLabel: roleName(input.role),
           inviterName: person.name,
           link: `${base}/invitacion/${created.token}`,
           expiresAt: created.expiresAt,
@@ -134,7 +134,7 @@ export const resendAction = shopAction(
         sendInvitationEmail({
           to: fresh.email,
           shopName: active.shopName,
-          roleLabel: roleLabel(fresh.role),
+          roleLabel: roleName(fresh.role),
           inviterName: person.name,
           link: `${base}/invitacion/${fresh.token}`,
           expiresAt: fresh.expiresAt,

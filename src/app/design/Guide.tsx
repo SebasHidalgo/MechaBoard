@@ -115,7 +115,7 @@ function ConfirmDemo() {
         title="¿Salir de este taller?"
         confirmLabel="Sí, salir"
         destructive
-        blocked="Usted es la única persona dueña del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona."
+        blocked="Usted es la única dueña del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona."
       />
     </div>
   );

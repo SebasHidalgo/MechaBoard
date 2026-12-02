@@ -93,7 +93,8 @@ export default async function Page() {
               ))}
             </dl>
             <Notice>
-              Solo el dueño y la administración cambian estos datos.
+              Solo quienes tienen el rol Dueño o Administración pueden cambiar
+              estos datos.
             </Notice>
           </>
         )}
@@ -152,7 +153,8 @@ export default async function Page() {
             <div className="grid gap-3 border-t-2 border-border-subtle pt-5">
               <h3 className="font-bold">Traspasar el taller</h3>
               <p className="text-app-label text-ink-muted">
-                Otra persona pasa a ser dueña y usted se queda con un rol menor.
+                Otra persona pasa a tener el rol Dueño y usted se queda con un
+                rol menor.
               </p>
               <HandOver
                 shopId={ctx.shopId}
@@ -182,6 +184,7 @@ export default async function Page() {
             </p>
             <LeaveShop
               lastOwner={role === "owner" && team?.owners === 1}
+              feminine={person.roleForm === "feminine"}
               shopId={ctx.shopId}
             />
           </div>

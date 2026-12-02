@@ -41,7 +41,7 @@ test("the handover follows the members list when it changes", async ({
   }
 
   await page.goto("/app/ajustes");
-  const target = page.getByLabel("Nuevo dueño o dueña");
+  const target = page.getByLabel("Quién recibe el taller");
   const chosen = (await target.locator("option:checked").textContent())!;
   const other = chosen === "Ana Ñandú" ? "Beto Ñandú" : "Ana Ñandú";
   // The chosen person leaves; a save brings the page a fresh list.

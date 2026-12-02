@@ -7,6 +7,7 @@ import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { inviteAction } from "../actions";
@@ -42,7 +43,7 @@ export function InvitePanel({
   const owner = picked === "owner";
   const link = answer?.link;
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
-  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
+  const message = `Le invito a ${shopName} en ${brand.name} con el rol ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   const refused = refusalToast(state, ["email", "role"]);
   const emailError = state?.ok === false ? state.fieldErrors?.email : undefined;
   const done = answer?.link
@@ -145,13 +146,14 @@ export function InvitePanel({
         </label>
         {/* Under the role on phones, before the button; under the row on wider screens. */}
         {owner && (
-          <p
+          <Notice
             id="invite-owner-warning"
-            className="basis-full text-app-label text-danger sm:order-last"
+            tone="warning"
+            className="basis-full text-app-label sm:order-last"
           >
-            Un dueño puede hacer todo lo que usted hace, incluso traspasar el
-            taller.
-          </p>
+            Con el rol Dueño se puede hacer todo lo que usted hace, incluso
+            traspasar el taller.
+          </Notice>
         )}
         <Button
           type="submit"

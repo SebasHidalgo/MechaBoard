@@ -27,15 +27,19 @@ export function Notice({
   title,
   children,
   className,
+  id,
 }: {
   tone?: keyof typeof TONES;
   title?: string;
   children: React.ReactNode;
   className?: string;
+  // For a field it describes (aria-describedby).
+  id?: string;
 }) {
   const t = TONES[tone];
   return (
     <div
+      id={id}
       data-notice={tone}
       className={cn(
         "flex items-start gap-3 rounded-control border-2 bg-surface-raised p-3",

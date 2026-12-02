@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
-import { roleLabel } from "@/shared/roles";
+import { roleLabel, roleName } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
 import { ROLES, can } from "@/shared/permissions";
@@ -38,7 +38,7 @@ export default async function Page() {
   const inviteOptions = [...ROLES]
     .reverse()
     .filter((r) => can(me.role, { action: "invite", role: r }))
-    .map((r) => ({ value: r, label: roleLabel(r) }));
+    .map((r) => ({ value: r, label: roleName(r) }));
 
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-8">
@@ -144,7 +144,7 @@ export default async function Page() {
                 formToken={newFormToken()}
                 shopId={ctx.shopId}
                 invitationId={i.id}
-                roleLabel={roleLabel(i.role)}
+                roleLabel={roleName(i.role)}
                 email={i.email}
                 emailFailed={i.emailFailed}
                 detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
@@ -185,11 +185,11 @@ function Refused() {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
-        Esta sección es del dueño y de la administración
+        Esta sección es para los roles Dueño y Administración
       </h1>
       <Notice tone="warning">
         Su rol en este taller no incluye manejar al equipo. Si cree que es un
-        error, pídale al dueño que revise su rol.
+        error, pídale a la persona dueña del taller que revise su rol.
       </Notice>
       <Button asChild size="lg">
         <Link href="/app/ajustes">Volver a Ajustes</Link>

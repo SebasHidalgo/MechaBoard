@@ -99,7 +99,7 @@ export function InvitationRow({
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`¿Revocar la invitación de ${roleLabel}?`}
+        title={`¿Revocar la invitación con el rol ${roleLabel}?`}
         description="El enlace deja de servir de inmediato. Si hace falta, puede crear otro."
         confirmLabel="Sí, revocar"
         destructive

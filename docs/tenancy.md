@@ -82,7 +82,7 @@ A colleague's phone and email reach only the owners and admins of a shop they sh
 
 ## Roles
 
-`owner`, `admin`, `reception`, `mechanic` (UI: dueño, administrador, recepción, mecánico). What each can do lives in one map, `src/shared/permissions.ts` (`can(actor, attempt)`), which the interface mirrors and the server checks before every action. Role labels and the role-change text are in `src/shared/roles.ts`.
+`owner`, `admin`, `reception`, `mechanic` (UI, named in general: Dueño, Administración, Recepción, Mecánico). What each can do lives in one map, `src/shared/permissions.ts` (`can(actor, attempt)`), which the interface mirrors and the server checks before every action. Role labels and the role-change text are in `src/shared/roles.ts`.
 
 Rules decided by Guillermo:
 
@@ -93,7 +93,7 @@ Rules decided by Guillermo:
 - An owner hands the shop over by naming another owner, then stepping down.
 - Making someone an owner counts toward their limit of 3 owned shops (checked across shops, like shop creation).
 - Owners and admins edit the shop's details (name, canton, phone); reception and mechanics read them.
-- How a role reads is the person's choice, in their profile: Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision. The copy follows it: words that need no gender use none («El taller queda a su nombre», «la única persona dueña»), and a role named for someone uses that person's form («usted queda como administradora», «pasa a ser dueña»).
+- How a role reads is the person's choice, in their profile: Dueño or Dueña, Administrador or Administradora, Mecánico or Mecánica; Recepción stays the same. Never inferred from the name. Guillermo's decision. The copy follows it: a role mentioned in general is named neutrally by its own name (`roleName`: «Con el rol Dueño se puede…», «pídale a la persona dueña del taller», «Solo quienes tienen el rol Dueño o Administración…»; words that need no gender use none, «El taller queda a su nombre»), and a role named for a specific person uses that person's form (`roleLabel`: «usted queda como administradora», «pasa a ser dueña», «Usted es la única dueña del taller»). Guillermo's decision, F1-H3.
 
 Enforced in three layers, so a bug in one cannot break them:
 

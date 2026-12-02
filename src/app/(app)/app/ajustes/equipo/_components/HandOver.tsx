@@ -47,7 +47,7 @@ export function HandOver({
     <div className="grid gap-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1.5 text-app-label font-semibold">
-          Nuevo dueño o dueña
+          Quién recibe el taller
           <span className="relative block">
             <select
               value={target}

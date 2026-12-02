@@ -4,10 +4,7 @@ import {
   ORDER_STATE_META,
   OrderStateChip,
 } from "@/components/domain/order-state-chip";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
-import { can } from "@/shared/permissions";
 import { cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
@@ -30,7 +27,7 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Home: the order board as on the landing, empty and honest about it, and the next step.
+// Home: the order board as on the landing, empty and honest about it.
 export default async function Page() {
   await connection();
   const { ctx, person } = await requireShopSession();
@@ -50,21 +47,6 @@ export default async function Page() {
               {today.format(new Date())}
             </p>
           </div>
-          {can(ctx.role, { action: "viewTeam" }) && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-panel border-3 border-border-strong bg-accent p-4">
-              <p className="min-w-0 flex-1 basis-60">
-                <b className="block font-display text-app-title font-black font-stretch-88%">
-                  Mientras llega la recepción de carros
-                </b>
-                <span className="text-accent-ink">
-                  Invite a su equipo: cada quien entra con su propio correo.
-                </span>
-              </p>
-              <Button asChild variant="ink" size="lg" className="max-sm:w-full">
-                <Link href="/app/ajustes/equipo">Invitar al equipo</Link>
-              </Button>
-            </div>
-          )}
           <div className="mt-5 overflow-hidden rounded-panel border-3 border-border-strong bg-surface-raised">
             <div className="flex items-baseline justify-between gap-3 border-b-3 border-border-strong px-4 py-3">
               <p className="font-display text-app-title font-black font-stretch-125%">

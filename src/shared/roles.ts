@@ -1,16 +1,20 @@
 import { ROLES, can, type Role } from "./permissions";
 
-// Role abilities in words, read off the permission map so the text never drifts from the rules.
-const PLURAL: Record<Role, string> = {
-  owner: "dueños",
-  admin: "administradores",
-  reception: "recepcionistas",
-  mechanic: "mecánicos",
+/** A role named in general, for no one in particular: neutral (Guillermo's decision). */
+export function roleName(role: Role) {
+  return NAMES[role];
+}
+const NAMES: Record<Role, string> = {
+  owner: "Dueño",
+  admin: "Administración",
+  reception: "Recepción",
+  mechanic: "Mecánico",
 };
 
+// Role abilities in words, read off the permission map so the text never drifts from the rules.
 function abilities(role: Role): string[] {
   const out = ROLES.filter((r) => can(role, { action: "invite", role: r })).map(
-    (r) => `invitar y quitar ${PLURAL[r]}`,
+    (r) => `invitar y quitar personas con el rol ${roleName(r)}`,
   );
   if (can(role, { action: "viewTeam" })) out.push("ver el equipo");
   if (can(role, { action: "editShop" }))

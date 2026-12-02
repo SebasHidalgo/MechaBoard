@@ -22,15 +22,18 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   await expect(page).toHaveURL(/\/app/);
   const main = page.getByRole("main");
 
-  // D9, D22: the board as on the landing, the next step, and no label above the title.
+  // D9, D22: the board as on the landing, and no label above the title; inviting lives in Equipo only.
   await expect(
     page.getByRole("heading", { level: 1, name: "La pizarra" }),
   ).toBeVisible();
   await expect(main.getByText("Pizarra", { exact: true })).toBeVisible();
   await expect(main.getByText("Hoy en el taller")).toHaveCount(0);
+  await expect(main.getByText(/Mientras llega|Invite a su equipo/)).toHaveCount(
+    0,
+  );
   await expect(
     main.getByRole("link", { name: "Invitar al equipo" }),
-  ).toHaveAttribute("href", "/app/ajustes/equipo");
+  ).toHaveCount(0);
 
   // D20: the menu says what signing out does.
   await page.getByRole("button", { name: /Su cuenta/ }).click();
@@ -88,11 +91,13 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   await expect(role).toHaveValue("mechanic");
   await expect(main).toContainText("el rol que usted eligió");
   await role.selectOption("owner");
-  await expect(
-    page.getByText(
-      "Un dueño puede hacer todo lo que usted hace, incluso traspasar el taller.",
-    ),
-  ).toBeVisible();
+  // A warning, not an error (docs/design-system.md, "Messages"), in the role's own name.
+  const owner = page.locator('[data-notice="warning"]', {
+    hasText:
+      "Con el rol Dueño se puede hacer todo lo que usted hace, incluso traspasar el taller.",
+  });
+  await expect(owner).toBeVisible();
+  await expect(role).toHaveAccessibleDescription(/Con el rol Dueño/);
 
   // D13: by email or by link are real choices, moved with the arrow keys.
   await page.getByRole("radio", { name: "Por correo" }).focus();

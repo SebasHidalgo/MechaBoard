@@ -126,7 +126,7 @@ test("a hand-over whose person left meanwhile closes, and never hands the shop t
   }
 
   await page.goto("/app/ajustes");
-  await page.getByLabel("Nuevo dueño o dueña").selectOption({
+  await page.getByLabel("Quién recibe el taller").selectOption({
     label: "Alba Sale",
   });
   await page.getByRole("button", { name: "Traspasar el taller" }).click();

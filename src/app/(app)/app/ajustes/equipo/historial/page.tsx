@@ -73,10 +73,10 @@ function Refused() {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
       <h1 className="font-display text-app-hero font-black font-stretch-88%">
-        El historial es del dueño
+        El historial es para el rol Dueño
       </h1>
       <Notice tone="warning">
-        Solo quien es dueño del taller puede leer quién cambió qué.
+        Solo quienes tienen el rol Dueño pueden leer quién cambió qué.
       </Notice>
       <Button asChild size="lg">
         <Link href="/app/ajustes/equipo">Volver al equipo</Link>

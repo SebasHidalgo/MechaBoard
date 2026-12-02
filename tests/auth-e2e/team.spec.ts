@@ -138,7 +138,7 @@ test.describe.serial("the team page", () => {
     await expect(role.locator("option")).toHaveText([
       "Mecánico",
       "Recepción",
-      "Administrador",
+      "Administración",
       "Dueño",
     ]);
     await role.selectOption("mechanic");
@@ -152,6 +152,8 @@ test.describe.serial("the team page", () => {
     const href = (await wa.getAttribute("href")) ?? "";
     expect(href.startsWith("https://wa.me/?text=")).toBe(true);
     expect(decodeURIComponent(href)).toContain(inviteUrl);
+    // The role by its name: the message is for someone whose form no one knows yet.
+    expect(decodeURIComponent(href)).toContain("con el rol Mecánico");
     await expect(owner.getByText("Enlace de invitación creado.")).toBeVisible();
     await owner.getByRole("button", { name: "Copiar enlace" }).click();
     await expect(owner.getByText("Enlace copiado.")).toBeVisible();
@@ -316,7 +318,9 @@ test.describe.serial("the team page", () => {
     const dialog = owner.getByRole("dialog");
     await expect(dialog).toContainText("Cambiar el rol de Toño Ibáñez");
     await expect(dialog).toContainText("Podrá");
-    await expect(dialog).toContainText("invitar y quitar recepcionistas");
+    await expect(dialog).toContainText(
+      "invitar y quitar personas con el rol Recepción",
+    );
     await shot(owner, "dialogo-rol");
     await dialog.getByRole("button", { name: "Cancelar" }).click();
     await expect(dialog).toBeHidden();
@@ -461,7 +465,7 @@ test.describe.serial("the team page", () => {
     await otherPage.goto("/app/ajustes/equipo");
     await expect(
       otherPage.getByRole("heading", {
-        name: "Esta sección es del dueño y de la administración",
+        name: "Esta sección es para los roles Dueño y Administración",
       }),
     ).toBeVisible();
     await expect(
@@ -483,7 +487,7 @@ test.describe.serial("the team page", () => {
     ).toHaveCount(0);
     await expect(
       otherPage.getByText(
-        "Solo el dueño y la administración cambian estos datos.",
+        "Solo quienes tienen el rol Dueño o Administración pueden cambiar estos datos.",
       ),
     ).toBeVisible();
     await expect(
@@ -628,9 +632,7 @@ test.describe.serial("the team page", () => {
     await owner.goto("/app/ajustes");
     await owner.getByRole("button", { name: "Salir del taller" }).click();
     const blocked = owner.getByRole("dialog");
-    await expect(blocked).toContainText(
-      "Usted es la única persona dueña del taller",
-    );
+    await expect(blocked).toContainText("Usted es el único dueño del taller");
     await shot(owner, "dialogo-salir-bloqueado");
     await expect(
       blocked.getByRole("button", { name: "Sí, salir" }),
@@ -651,6 +653,10 @@ test.describe.serial("the team page", () => {
     const history = owner.getByRole("region", { name: "Historial" });
     // The team page keeps the last three; the rest is on the full page.
     await expect(history).toContainText("invitó");
+    await expect(history).toContainText(/con el rol (Recepción|Mecánico)/);
+    await expect(history).not.toContainText(
+      /como (Dueño|Administrador|Mecánico)/,
+    );
     await expect(history.getByRole("listitem")).toHaveCount(3);
     await shot(owner, "historial");
     // The full view: numbered pages, owners only.
@@ -666,7 +672,7 @@ test.describe.serial("the team page", () => {
     await shot(owner, "historial-completo");
     await otherPage.goto("/app/ajustes/equipo/historial");
     await expect(
-      otherPage.getByText("El historial es del dueño"),
+      otherPage.getByText("El historial es para el rol Dueño"),
     ).toBeVisible();
     await owner.goto("/app/ajustes/equipo");
   });

@@ -9,9 +9,12 @@ import { leaveAction } from "../actions";
 // Leaving the shop; the last owner is told why not instead.
 export function LeaveShop({
   lastOwner,
+  feminine,
   shopId,
 }: {
   lastOwner: boolean;
+  // How the person writes their role: this is said to them.
+  feminine: boolean;
   shopId: string;
 }) {
   const [asking, setAsking] = useState(false);
@@ -36,7 +39,7 @@ export function LeaveShop({
         eyebrow="Usted sale del taller"
         blocked={
           lastOwner
-            ? "Usted es la única persona dueña del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona."
+            ? `Usted es ${feminine ? "la única dueña" : "el único dueño"} del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona.`
             : undefined
         }
         // On success the action redirects; only a refusal comes back.
