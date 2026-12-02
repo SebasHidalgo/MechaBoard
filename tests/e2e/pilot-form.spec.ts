@@ -332,6 +332,27 @@ test("rejects a name made of spaces, then clears the error", async ({
   await expect(form.locator("#err-nombre")).toHaveCount(0);
 });
 
+test("a field's problem never moves its neighbour in the row", async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 640,
+    "one column below 640 px: no neighbour",
+  );
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await form.getByLabel("Su nombre").fill("");
+  const top = (label: string) =>
+    form
+      .getByLabel(label)
+      .evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+  const before = await top("Nombre del taller");
+  expect(await top("Su nombre")).toBe(before);
+  await send(form);
+  await expect(form.locator("#err-nombre")).toBeVisible();
+  expect(await top("Nombre del taller")).toBe(before);
+});
+
 test("rejects a landline for WhatsApp", async ({ page }) => {
   const form = await openForm(page, randomIp());
   await fill(form);

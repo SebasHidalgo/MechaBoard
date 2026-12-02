@@ -1816,8 +1816,10 @@
       border-image: var(--pattern-hazard) 14;
       border-image-width: 0.9rem 0 0 0;
     }
+    /* Start: a neighbour's error makes the row taller without moving this field down. */
     .form label {
       display: grid;
+      align-content: start;
       gap: 0.35rem;
       font-weight: 600;
       font-size: 0.9375rem;
