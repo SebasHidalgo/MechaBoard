@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { browserAnalytics } from "@/lib/analytics-browser";
+import { browserAnalytics, waitsForPerson } from "@/lib/analytics-browser";
 import {
   SENTRY_OPTIONS,
   SENTRY_TUNNEL,
@@ -13,5 +13,5 @@ const environment = sentryEnvironment(dsn, process.env.NEXT_PUBLIC_VERCEL_ENV);
 if (environment)
   Sentry.init({ dsn, environment, ...SENTRY_OPTIONS, tunnel: SENTRY_TUNNEL });
 
-// Page views from the first one: PostHog starts here, in production only (src/lib/analytics.ts).
-void browserAnalytics();
+// Page views from the first one, in production only (src/lib/analytics.ts); the shop's pages start it as the person.
+if (!waitsForPerson(location.pathname)) void browserAnalytics();

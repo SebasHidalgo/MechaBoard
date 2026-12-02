@@ -6,6 +6,7 @@ import { memoryStore, type OnceStore } from "@/server/actions/once";
 import { formStore, savePilotRequest } from "@/server/db";
 import { envelope, fakeBoundary } from "@/server/email/boundary";
 import { logFailure, logStep } from "@/server/log";
+import { leadEmail } from "./lead-email";
 import type { PilotDeps, PilotRecord } from "./submit";
 
 // Vercel sets x-forwarded-for itself; the raw IP is hashed and never kept.
@@ -79,14 +80,7 @@ function real(): PilotDeps {
       const { error } = await new Resend(key).emails.send({
         ...envelope(),
         to,
-        subject: `Nuevo taller piloto: ${r.taller}`,
-        text: [
-          `Nombre: ${r.nombre}`,
-          `Taller: ${r.taller}`,
-          `WhatsApp: ${r.whatsapp} (https://wa.me/506${r.whatsapp.replace("-", "")})`,
-          `Mecánicos: ${r.mecanicos}`,
-          `Consentimiento: ${r.consentAt.toISOString()} · aviso de privacidad v${r.privacyVersion}`,
-        ].join("\n"),
+        ...leadEmail(r),
       });
       if (error) throw new Error(error.name);
     },

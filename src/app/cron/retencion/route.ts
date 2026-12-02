@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { type NextRequest, connection } from "next/server";
 import { logFailure, logStep } from "@/server/log";
+import { RETENTION_MONITOR, checkedIn } from "@/server/monitoring";
 import { deleteExpiredPilotRequests } from "@/server/modules/pilot/retention";
 
 // Vercel Cron calls this daily (vercel.json), signed with CRON_SECRET; the job knows nothing of its caller.
@@ -11,6 +12,9 @@ const signed = (request: NextRequest, secret: string) =>
     digest(`Bearer ${secret}`),
   );
 
+// Vercel logs nothing for a cached or redirected answer: every answer is fresh (docs/deploy.md §13).
+const FRESH = { "cache-control": "no-store" };
+
 export async function GET(request: NextRequest) {
   // At request time only: a build never runs it, nor keeps an answer.
   await connection();
@@ -20,9 +24,10 @@ export async function GET(request: NextRequest) {
     logFailure("job.unconfigured", { path: "/cron/retencion" });
   if (!secret || !signed(request, secret)) {
     if (secret) logStep("job.refused", { path: "/cron/retencion" });
-    return new Response(null, { status: 401 });
+    return new Response(null, { status: 401, headers: FRESH });
   }
-  return Response.json({
-    deleted: await deleteExpiredPilotRequests(new Date()),
-  });
+  const deleted = await checkedIn(RETENTION_MONITOR, () =>
+    deleteExpiredPilotRequests(new Date()),
+  );
+  return Response.json({ deleted }, { headers: FRESH });
 }

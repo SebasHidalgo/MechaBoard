@@ -86,6 +86,9 @@ export default defineConfig({
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       DATABASE_URL: stack.DATABASE_URL,
       DIRECT_URL: stack.DIRECT_URL,
+      // PostHog as in production, for the signed-in page views; its relay sends nothing out.
+      NEXT_PUBLIC_ANALYTICS_TEST: "1",
+      NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e-placeholder",
     },
     // The server's step lines (request.post, shop_choice.*, shop_context.*) show in the run and CI.
     stdout: "pipe",
