@@ -199,8 +199,10 @@ describe("an invitation link", () => {
     ).rejects.toMatchObject({
       reason: "revoked",
     });
-    // Revoking twice changes nothing more.
-    await revokeInvitation(s.asOwner, id);
+    // Revoking twice changes nothing more, and the second is told it was revoked.
+    await expect(revokeInvitation(s.asOwner, id)).rejects.toMatchObject({
+      change: { row: "invitation", now: "revoked" },
+    });
     expect(
       (await events(s.id)).filter((e) => e.action === "invitation.revoked"),
     ).toHaveLength(1);

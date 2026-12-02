@@ -155,18 +155,22 @@ export const revokeAction = shopAction(
   },
 );
 
+// `from`: the role the page showed; another one by now is said, never overwritten.
 export const changeRoleAction = shopAction(
-  { schema: z.object({ membershipId: id, role }), revalidate: TEAM },
+  {
+    schema: z.object({ membershipId: id, role, from: role }),
+    revalidate: TEAM,
+  },
   async (input, { ctx }) => {
-    await changeRole(ctx, input.membershipId, input.role);
+    await changeRole(ctx, input.membershipId, input.role, input.from);
     return null;
   },
 );
 
 export const removeMemberAction = shopAction(
-  { schema: z.object({ membershipId: id }), revalidate: TEAM },
-  async ({ membershipId }, { ctx }) => {
-    await removeMember(ctx, membershipId);
+  { schema: z.object({ membershipId: id, from: role }), revalidate: TEAM },
+  async ({ membershipId, from }, { ctx }) => {
+    await removeMember(ctx, membershipId, from);
     return null;
   },
 );

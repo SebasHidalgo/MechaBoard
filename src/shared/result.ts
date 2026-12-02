@@ -13,4 +13,6 @@ export type ActionResult<T = null> =
       values?: Record<string, string>;
       // The page is from an older version (src/lib/stale-action.ts): only a reload helps.
       stale?: true;
+      // The row a dialog acted on changed elsewhere: the page shows it as it is now, the dialog closes.
+      rowChanged?: true;
     };

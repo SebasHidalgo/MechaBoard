@@ -7,7 +7,7 @@ import {
   NotMemberError,
   RoleChangedError,
 } from "@/server/db";
-import { NotFoundError } from "@/server/modules/shops/members";
+import { RowChangedError } from "@/server/modules/shops/members";
 import { toneOf } from "@/server/modules/shops/messages";
 
 // The messages rule: a field's problem stays at the field; any other refusal is a toast.
@@ -83,7 +83,7 @@ describe("a refusal's tone", () => {
     [new BusyError(), "warning"],
     [new RoleChangedError(), "warning"],
     [new NotMemberError(), "warning"],
-    [new NotFoundError("member"), "info"],
+    [new RowChangedError({ row: "member", now: "gone" }), "info"],
     [new InviteEmailError("limit"), "warning"],
     [new LastOwnerError(), undefined],
     [new Error("x"), undefined],

@@ -30,7 +30,7 @@ export function useAction<T>(
   { success }: { success?: string | ((data: T) => string) } = {},
 ) {
   const [pending, setPending] = useState(false);
-  const run = async () => {
+  const run = async (): Promise<ActionResult<T>> => {
     setPending(true);
     try {
       let answer: ActionResult<T>;

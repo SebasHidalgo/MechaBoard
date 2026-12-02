@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BusyError, NotMemberError, RoleChangedError } from "@/server/db";
 import { mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
-import { NotFoundError } from "@/server/modules/shops/members";
+import { RowChangedError } from "@/server/modules/shops/members";
 import { describeError } from "@/server/modules/shops/messages";
 
 // What the person reads when their access to the shop changed, one message per case.
@@ -13,14 +13,50 @@ describe("describeError", () => {
     );
   });
 
-  // Another tab or person changed it while this page was open: what is gone, and why.
-  it("says which row is gone, never asking for a reload", () => {
-    expect(describeError(new NotFoundError("invitation"))).toBe(
+  // Another tab or person changed it while this page was open: what actually happened, never "reload".
+  it.each([
+    [
+      { row: "invitation", now: "revoked" },
+      "Esa invitación ya estaba revocada: la revocaron mientras usted tenía esto abierto.",
+    ],
+    [
+      { row: "invitation", now: "accepted" },
+      "Esa invitación ya fue aceptada: la persona ya entró al taller.",
+    ],
+    [
+      { row: "invitation", now: "expired" },
+      "Esa invitación venció mientras usted tenía esto abierto.",
+    ],
+    [
+      { row: "invitation", now: "gone" },
       "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto.",
-    );
-    expect(describeError(new NotFoundError("member"))).toBe(
-      "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.",
-    );
+    ],
+    [
+      { row: "member", now: "gone" },
+      "Esa persona ya no está en el taller: salió o la quitaron mientras usted tenía esto abierto.",
+    ],
+    [
+      {
+        row: "member",
+        now: "role",
+        name: "Carlos Jiménez",
+        role: "reception",
+        roleForm: null,
+      },
+      "Carlos Jiménez ahora es Recepción: cambió mientras usted tenía esto abierto.",
+    ],
+    [
+      {
+        row: "member",
+        now: "role",
+        name: "Ana Quesada",
+        role: "admin",
+        roleForm: "feminine",
+      },
+      "Ana Quesada ahora es Administradora: cambió mientras usted tenía esto abierto.",
+    ],
+  ] as const)("%j", (change, text) => {
+    expect(describeError(new RowChangedError(change))).toBe(text);
   });
 
   it("tells a member whose role changed", () => {

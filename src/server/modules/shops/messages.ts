@@ -10,11 +10,13 @@ import {
   ShopLimitError,
 } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
+import { roleLabel } from "@/shared/roles";
 import type { Tone } from "@/shared/result";
 import {
   INVITATION_EMAILS_PER_HOUR,
   InviteEmailError,
-  NotFoundError,
+  RowChangedError,
+  type RowChange,
 } from "./members";
 
 // A lock or a statement past a transaction's timeout: nothing was saved, and a retry works.
@@ -27,8 +29,27 @@ export const ACCOUNT_BUSY =
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 
-// A row the page still shows is gone: the page renders again without it, and its dialog with it.
-export const goneFromPage = (e: unknown) => e instanceof NotFoundError;
+// A row the page still shows changed: the page renders again as it is now, and its dialog closes.
+export const rowChanged = (e: unknown) => e instanceof RowChangedError;
+
+const MEANWHILE = "mientras usted tenía esto abierto";
+// What the row is now, in the words of the toast that closes its dialog.
+function describeChange(c: RowChange) {
+  if (c.row === "invitation")
+    switch (c.now) {
+      case "revoked":
+        return `Esa invitación ya estaba revocada: la revocaron ${MEANWHILE}.`;
+      case "accepted":
+        return "Esa invitación ya fue aceptada: la persona ya entró al taller.";
+      case "expired":
+        return `Esa invitación venció ${MEANWHILE}.`;
+      case "gone":
+        return `Esa invitación ya no está pendiente: cambió ${MEANWHILE}.`;
+    }
+  if (c.now === "gone")
+    return `Esa persona ya no está en el taller: salió o la quitaron ${MEANWHILE}.`;
+  return `${c.name} ahora es ${roleLabel(c.role, c.roleForm)}: cambió ${MEANWHILE}.`;
+}
 
 // What the person reads for a refusal; nothing for an error no rule explains (logged with an id).
 export function describeError(e: unknown): string | undefined {
@@ -37,10 +58,7 @@ export function describeError(e: unknown): string | undefined {
   if (e instanceof ShopLimitError)
     return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
-  if (e instanceof NotFoundError)
-    return e.what === "invitation"
-      ? "Esa invitación ya no está pendiente: cambió mientras usted tenía esto abierto."
-      : "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.";
+  if (e instanceof RowChangedError) return describeChange(e.change);
   if (e instanceof NotMemberError)
     return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
   if (e instanceof RoleChangedError)
@@ -61,7 +79,7 @@ export function describeError(e: unknown): string | undefined {
 
 // A known refusal's toast variant: what passes or can be waited out is a warning, never an error.
 export function toneOf(e: unknown): Tone | undefined {
-  if (e instanceof NotFoundError) return "info";
+  if (e instanceof RowChangedError) return "info";
   if (
     e instanceof BusyError ||
     e instanceof RoleChangedError ||

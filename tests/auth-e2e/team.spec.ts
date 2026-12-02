@@ -394,7 +394,8 @@ test.describe.serial("the team page", () => {
     const refusal = toast(
       owner,
       "status",
-      "Esa persona ya no está en el taller: cambió mientras usted tenía esto abierto.",
+      "Esa persona ya no está en el taller: salió o la quitaron mientras usted tenía esto abierto.",
+      "info",
     );
     await expect(refusal).toBeVisible();
     await shot(owner, "dialogo-rechazo", true);

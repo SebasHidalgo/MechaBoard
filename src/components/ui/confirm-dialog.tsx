@@ -52,8 +52,9 @@ export function ConfirmDialog({
   };
   const confirmNow = async () => {
     const answer = await confirm.run();
-    // A page from an older version: the toast says to reload; nothing is left to confirm here.
-    if (!answer.ok && answer.stale) return onOpenChange(false);
+    // An older page, or a row changed elsewhere: the toast says what happened; nothing is left to confirm.
+    if (!answer.ok && (answer.stale || answer.rowChanged))
+      return onOpenChange(false);
     // A refusal is the toast over the dialog; the dialog stays, ready for another try.
     if (!answer.ok) return;
     onOpenChange(false);

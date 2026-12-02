@@ -108,7 +108,7 @@ export function MemberRow({
         }
         onConfirm={() =>
           changeRoleAction(
-            fields({ shopId, membershipId, role: chosen ?? role }),
+            fields({ shopId, membershipId, role: chosen ?? role, from: role }),
           )
         }
         success={`Rol de ${name} cambiado.`}
@@ -140,7 +140,9 @@ export function MemberRow({
         confirmLabel="Sí, quitar"
         destructive
         eyebrow="Sale del taller"
-        onConfirm={() => removeMemberAction(fields({ shopId, membershipId }))}
+        onConfirm={() =>
+          removeMemberAction(fields({ shopId, membershipId, from: role }))
+        }
         success={`${name} ya no está en el taller.`}
         onSuccess={() => setGone(true)}
       />
