@@ -21,20 +21,24 @@ import {
   PILOT_FIELDS,
   SUCCESS,
   fieldErrors,
+  fieldsFromCodes,
   pilotSchema,
   type FieldErrors,
 } from "@/lib/pilot";
 import type { ActionResult } from "@/shared/result";
 import { useScrub } from "./useScrub";
 
+// The form's own word on a field; before it has one, the server's from a send made before the scripts.
 function Err({
   name,
   errors,
+  before,
 }: {
   name: keyof FieldErrors;
   errors: FieldErrors;
+  before?: React.ReactNode;
 }) {
-  if (!errors[name]) return null;
+  if (!errors[name]) return before ?? null;
   return (
     <span id={`err-${name}`} className="err">
       {errors[name]}
@@ -42,13 +46,15 @@ function Err({
   );
 }
 
-// The server's pieces: the one-time token's input (docs/forms.md), and a thank-you after a send without scripts.
+// The server's pieces: the one-time token's input (docs/forms.md), and the answers to a send without scripts.
 export function Demo({
   formToken,
   sentBefore,
+  errorsBefore,
 }: {
   formToken: React.ReactNode;
   sentBefore: React.ReactNode;
+  errorsBefore: Partial<Record<keyof FieldErrors, React.ReactNode>>;
 }) {
   const [state, action, pending] = useActionState<
     ActionResult | null,
@@ -72,6 +78,19 @@ export function Demo({
   useEffect(() => {
     if (sent) panel.current?.focus();
   }, [sent]);
+  // Once the scripts run, the fields' problems from a send made before them are the form's own.
+  const [took, setTook] = useState(false);
+  useEffect(() => {
+    const before = fieldsFromCodes(
+      new URLSearchParams(window.location.search).get("campos"),
+    );
+    startTransition(() => {
+      setErrors(before);
+      setTook(true);
+    });
+  }, []);
+  const before = (name: keyof FieldErrors) =>
+    took ? null : errorsBefore[name];
   // The answer to the hero's question opens up as it arrives.
   const ref = useScrub<HTMLElement>(
     (el, p) => el.style.setProperty("--d", Math.min(1, p * 1.6).toFixed(4)),
@@ -179,7 +198,11 @@ export function Demo({
                     required
                     {...invalid("nombre")}
                   />
-                  <Err name="nombre" errors={errors} />
+                  <Err
+                    name="nombre"
+                    errors={errors}
+                    before={before("nombre")}
+                  />
                 </label>
                 <label>
                   <span>Nombre del taller</span>
@@ -191,7 +214,11 @@ export function Demo({
                     required
                     {...invalid("taller")}
                   />
-                  <Err name="taller" errors={errors} />
+                  <Err
+                    name="taller"
+                    errors={errors}
+                    before={before("taller")}
+                  />
                 </label>
                 <label>
                   <span>
@@ -206,7 +233,11 @@ export function Demo({
                     required
                     {...invalid("whatsapp")}
                   />
-                  <Err name="whatsapp" errors={errors} />
+                  <Err
+                    name="whatsapp"
+                    errors={errors}
+                    before={before("whatsapp")}
+                  />
                 </label>
                 <label>
                   <span>Mecánicos en el taller</span>
@@ -225,7 +256,11 @@ export function Demo({
                       </option>
                     ))}
                   </select>
-                  <Err name="mecanicos" errors={errors} />
+                  <Err
+                    name="mecanicos"
+                    errors={errors}
+                    before={before("mecanicos")}
+                  />
                 </label>
                 <div className="form-full grid gap-1">
                   <label className="consent">
@@ -243,7 +278,11 @@ export function Demo({
                       <a href="/privacidad">aviso de privacidad</a>.
                     </span>
                   </label>
-                  <Err name="consentimiento" errors={errors} />
+                  <Err
+                    name="consentimiento"
+                    errors={errors}
+                    before={before("consentimiento")}
+                  />
                 </div>
                 <Button
                   type="submit"

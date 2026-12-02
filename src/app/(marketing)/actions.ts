@@ -1,8 +1,14 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
-import { HONEYPOT, PILOT_REFUSED } from "@/lib/pilot";
+import {
+  HONEYPOT,
+  PILOT_REFUSED,
+  PILOT_SENT_COOKIE,
+  fieldCodes,
+} from "@/lib/pilot";
+import { requestOrigin } from "@/server/auth/rules";
 import { publicAction, Refusal } from "@/server/actions/build";
 import { track } from "@/server/analytics";
 import { logFailure } from "@/server/log";
@@ -26,13 +32,24 @@ export const requestPilot = publicAction(
     // A bot (the honeypot) saves and sends nothing: no token row to keep for it.
     once: { name: "pilot", when: (form) => !form[HONEYPOT] },
     onceStore: async () => pilotFormStore(clientIp(await headers())),
-    after: () => "/?enviado=1#demo",
-    refused: ({ options }) =>
-      options.reason === "limited"
-        ? "/?piloto=limitado#demo"
-        : options.reason === "failed"
-          ? "/?piloto=fallo#demo"
-          : undefined,
+    // The link says sent; only the sender's browser, with this cookie, shows it (PilotSent).
+    after: async () => {
+      (await cookies()).set(PILOT_SENT_COOKIE, "1", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: requestOrigin(await headers())?.protocol === "https:",
+        path: "/",
+        maxAge: 3600,
+      });
+      return "/?enviado=1#demo";
+    },
+    refused: ({ options }) => {
+      if (options.reason === "limited") return "/?piloto=limitado#demo";
+      if (options.reason === "failed") return "/?piloto=fallo#demo";
+      // Each field's problem as a code, shown at the field (PilotFieldError); never what was typed.
+      const codes = options.fieldErrors && fieldCodes(options.fieldErrors);
+      return codes ? `/?campos=${codes}#demo` : undefined;
+    },
   },
   async (form) => {
     const ip = clientIp(await headers());

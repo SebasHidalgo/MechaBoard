@@ -1,7 +1,15 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { AnswerToast } from "@/components/ui/toast";
 import { DoneLabel } from "@/features/landing/Demo";
-import { NEXT_STEP, PILOT_REFUSED, SUCCESS } from "@/lib/pilot";
+import {
+  NEXT_STEP,
+  PILOT_REFUSED,
+  PILOT_SENT_COOKIE,
+  SUCCESS,
+  fieldsFromCodes,
+  type FieldErrors,
+} from "@/lib/pilot";
 import { newFormToken } from "@/server/actions/once";
 
 // Streamed into the static form, so the fields a person types in are never replaced.
@@ -31,12 +39,31 @@ export async function PilotSent({
   searchParams: PageProps<"/">["searchParams"];
 }) {
   const { enviado } = await searchParams;
-  if (enviado !== "1") return null;
+  // A shared link carries ?enviado=1 but not the sender's cookie: the form, for anyone else.
+  if (enviado !== "1" || !(await cookies()).has(PILOT_SENT_COOKIE)) return null;
   return (
     <div className="done sent-before">
       <AnswerToast variant="success" text={SUCCESS} id="piloto" />
       <DoneLabel />
       <p className="h3">{NEXT_STEP}</p>
     </div>
+  );
+}
+
+// A field's problem from a send made before the scripts, at that field (?campos=, src/lib/pilot.ts).
+export async function PilotFieldError({
+  name,
+  searchParams,
+}: {
+  name: keyof FieldErrors;
+  searchParams: PageProps<"/">["searchParams"];
+}) {
+  const said = fieldsFromCodes((await searchParams).campos)[name];
+  return (
+    said && (
+      <span id={`err-${name}`} className="err">
+        {said}
+      </span>
+    )
   );
 }

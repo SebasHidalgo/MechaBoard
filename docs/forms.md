@@ -8,13 +8,13 @@ A form posted before the page's scripts arrive is a plain browser POST (no `Next
 
 | Action              | Lands on (without scripts)                     | The answer there (a toast, docs/design-system.md "Messages")    |
 | ------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
-| `requestPilot`      | `/?enviado=1#demo`                             | "Recibimos su solicitud.", and the next step where the form was |
+| `requestPilot`      | `/?enviado=1#demo`, plus a cookie              | "Recibimos su solicitud.", and the next step where the form was |
 | `codeStep` (resend) | `/entrar/codigo?reenviado=1` (next)            | "Le mandamos otro código."                                      |
 | `saveProfileAction` | `/app/perfil?aviso=perfil-guardado`            | "Cambios guardados."                                            |
 | `updateShopAction`  | `/app/ajustes?aviso=taller-guardado`           | "Datos del taller guardados."                                   |
 | `inviteAction`      | `/app/ajustes/equipo?aviso=invitacion-enviada` | "Invitación enviada.", and the invitation in the pending list   |
 
-The marker (`enviado`, `reenviado`, or an `aviso` code from `src/lib/flash.ts`) is the only thing in the address; never a field, never the toast's words. A refusal answers in place (200), and the server renders its toast there. The other actions already end in a redirect, which Next answers with a 303 for a form posted without scripts. With scripts, every action answers in place, as before. Tested in `tests/unit/once-actions.test.ts`, `tests/e2e/pilot-form.spec.ts` and `tests/auth-e2e/sent-once.spec.ts`.
+The marker (`enviado`, `reenviado`, or an `aviso` code from `src/lib/flash.ts`) is the only thing in the address; never a field, never the toast's words. The pilot's sent state is the sender's alone: the action also sets `mechaboard_piloto` (httpOnly, no data, an hour), and the landing shows it only with both the marker and the cookie, so a shared `/?enviado=1#demo` shows the form, and so does `/` for another send. A refusal answers in place (200), and the server renders its toast there; except on the prerendered landing, whose answer to a POST is its static page: there a refusal travels as a code too (`?piloto=limitado` or `?piloto=fallo`, a toast), and each field's problem as `field.code` (`?campos=nombre.vacio,whatsapp.fijo`, `PILOT_FIELD_ERRORS` in `src/lib/pilot.ts`), shown at its field; never the value. Once the scripts run, the form takes those problems over. The other actions already end in a redirect, which Next answers with a 303 for a form posted without scripts. With scripts, every action answers in place, as before. Tested in `tests/unit/once-actions.test.ts`, `tests/e2e/pilot-form.spec.ts` and `tests/auth-e2e/sent-once.spec.ts`.
 
 ## One-time tokens
 

@@ -11,6 +11,14 @@ async function withScriptsHeld(page: Page) {
     await held;
     await route.continue();
   });
+  // The sender's browser: the sent state shows only beside its cookie.
+  await page.context().addCookies([
+    {
+      name: "mechaboard_piloto",
+      value: "1",
+      url: test.info().project.use.baseURL!,
+    },
+  ]);
   await page.goto("/?enviado=1#demo", { waitUntil: "commit" });
   const seed = toast(page, "status", SENT);
   await expect(seed).toBeVisible();

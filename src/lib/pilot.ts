@@ -3,10 +3,12 @@ import { z } from "zod";
 // Shared by the form (instant errors) and the Server Action (the rule that counts).
 
 // Stored with each request; bump the version whenever /privacidad changes.
-export const PRIVACY = { version: "1.4", date: "1 de diciembre de 2026" };
+export const PRIVACY = { version: "1.5", date: "2 de diciembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 // The answer is a toast; the next step stays on the page where the form was.
 export const SUCCESS = "Recibimos su solicitud.";
+// The sent state is the sender's alone: ?enviado=1 shows it only beside this cookie (no data in it).
+export const PILOT_SENT_COOKIE = "mechaboard_piloto";
 // A refusal sent before the scripts travels as a code (?piloto=), as a success does (?enviado=1).
 export const PILOT_REFUSED = {
   limitado: {
@@ -42,16 +44,27 @@ const MECHANIC_VALUES = MECHANICS.map((m) => m.value) as [
   ...(typeof MECHANICS)[number]["value"][],
 ];
 
-const text = (msg: string, max: number) =>
-  z
-    .string({ error: msg })
-    .trim()
-    .min(1, { error: msg })
-    .max(max, { error: `Use ${max} caracteres o menos.` });
+const tooLong = (max: number) => `Use ${max} caracteres o menos.`;
+// Every problem a field can have; before the scripts each travels as field.code (?campos=), never the value.
+export const PILOT_FIELD_ERRORS = {
+  nombre: { vacio: "Escriba su nombre.", largo: tooLong(80) },
+  taller: { vacio: "Escriba el nombre de su taller.", largo: tooLong(120) },
+  whatsapp: {
+    fijo: "Ese número es fijo. El piloto se coordina por WhatsApp, así que necesitamos un celular: 8 dígitos que empiezan con 5, 6, 7 u 8.",
+    numero: "Escriba los 8 dígitos de su celular, con o sin guion.",
+  },
+  mecanicos: { vacio: "Elija cuántos mecánicos trabajan en su taller." },
+  consentimiento: { vacio: "Para enviarla necesitamos su consentimiento." },
+} as const satisfies Record<(typeof PILOT_FIELDS)[number], object>;
 
-const LANDLINE =
-  "Ese número es fijo. El piloto se coordina por WhatsApp, así que necesitamos un celular: 8 dígitos que empiezan con 5, 6, 7 u 8.";
-const PHONE = "Escriba los 8 dígitos de su celular, con o sin guion.";
+const text = (field: "nombre" | "taller", max: number) =>
+  z
+    .string({ error: PILOT_FIELD_ERRORS[field].vacio })
+    .trim()
+    .min(1, { error: PILOT_FIELD_ERRORS[field].vacio })
+    .max(max, { error: PILOT_FIELD_ERRORS[field].largo });
+
+const { fijo: LANDLINE, numero: PHONE } = PILOT_FIELD_ERRORS.whatsapp;
 
 // Costa Rican mobile: 8 digits starting with 5-8, with or without +506, spaces or a dash.
 const whatsapp = z
@@ -66,14 +79,14 @@ const whatsapp = z
   .transform((v) => `${v.slice(0, 4)}-${v.slice(4)}`);
 
 export const pilotSchema = z.object({
-  nombre: text("Escriba su nombre.", 80),
-  taller: text("Escriba el nombre de su taller.", 120),
+  nombre: text("nombre", 80),
+  taller: text("taller", 120),
   whatsapp,
   mecanicos: z.enum(MECHANIC_VALUES, {
-    error: "Elija cuántos mecánicos trabajan en su taller.",
+    error: PILOT_FIELD_ERRORS.mecanicos.vacio,
   }),
   consentimiento: z.literal("si", {
-    error: "Para enviarla necesitamos su consentimiento.",
+    error: PILOT_FIELD_ERRORS.consentimiento.vacio,
   }),
 });
 
@@ -85,6 +98,29 @@ export function fieldErrors(error: z.ZodError): FieldErrors {
   for (const issue of error.issues) {
     const key = issue.path[0] as keyof PilotInput;
     out[key] ??= issue.message;
+  }
+  return out;
+}
+
+// The fields' problems as codes for a URL ("nombre.vacio,whatsapp.fijo"); a message with no code is left out.
+export function fieldCodes(errors: Partial<Record<string, string>>) {
+  return PILOT_FIELDS.flatMap((field) => {
+    const said: Record<string, string> = PILOT_FIELD_ERRORS[field];
+    const code = Object.keys(said).find((c) => said[c] === errors[field]);
+    return code ? [`${field}.${code}`] : [];
+  }).join(",");
+}
+
+// And back: only codes this form knows, each in its own words.
+export function fieldsFromCodes(param: unknown): FieldErrors {
+  const out: FieldErrors = {};
+  if (typeof param !== "string") return out;
+  for (const pair of param.split(",")) {
+    const [field, code] = pair.split(".");
+    if (!(PILOT_FIELDS as readonly string[]).includes(field)) continue;
+    const said: Record<string, string> =
+      PILOT_FIELD_ERRORS[field as keyof FieldErrors];
+    if (Object.hasOwn(said, code)) out[field as keyof FieldErrors] = said[code];
   }
   return out;
 }

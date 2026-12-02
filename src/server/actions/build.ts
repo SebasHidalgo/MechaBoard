@@ -54,7 +54,7 @@ type Spec<S extends z.ZodType, T = unknown> = {
       };
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
-  after?: (data: NoInfer<T>, input: z.output<S>) => string;
+  after?: (data: NoInfer<T>, input: z.output<S>) => string | Promise<string>;
   // A prerendered page cannot show a refusal posted before its scripts: a 303 to its code instead.
   refused?: (refusal: Refusal) => string | undefined;
 };
@@ -155,7 +155,7 @@ function run<S extends z.ZodType, T>(
         : await fn(parsed.data);
       revalidate();
       if (spec.after && !(await withScripts()))
-        redirect(spec.after(data, parsed.data));
+        redirect(await spec.after(data, parsed.data));
       return { ok: true, data };
     } catch (e) {
       unstable_rethrow(e);

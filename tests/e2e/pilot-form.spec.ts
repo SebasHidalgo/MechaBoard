@@ -176,6 +176,66 @@ test("before the scripts, a sent request lands on a plain page: a reload sends n
   expect((await reloaded).method()).toBe("GET");
   await expectSent(page);
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+  // The plain page is the form again, for another send.
+  await page.goto("/#demo");
+  await expect(page.locator("#demo form")).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+// The sent page's address carries no data and no sent state: whoever opens a shared one gets the form.
+test("before the scripts, the sent page's link opened by someone else shows the form", async ({
+  page,
+  browser,
+}) => {
+  await page.route(scripts, (r) => r.abort());
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await send(form);
+  await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
+  await expectSent(page);
+  const other = await (await browser.newContext()).newPage();
+  await other.route(scripts, (r) => r.abort());
+  await other.goto(page.url());
+  await expect(other.locator("#demo form")).toBeVisible();
+  await expect(panel(other)).toHaveCount(0);
+  await expect(sentToast(other)).toHaveCount(0);
+  await other.context().close();
+});
+
+// The landing is prerendered: before the scripts, a field's problem travels as a code and shows at the field.
+test("before the scripts, each field's problem is at its field after a 303, never its value in the address", async ({
+  page,
+}) => {
+  await page.route(scripts, (r) => r.abort());
+  const form = await openForm(page, randomIp());
+  await fill(form, false);
+  await form.getByLabel(/WhatsApp/).fill("2222-3333");
+  const posted = page.waitForResponse((r) => r.request().method() === "POST");
+  await send(form);
+  expect((await posted).status()).toBe(303);
+  await expect(page).toHaveURL(
+    /\/\?campos=whatsapp\.fijo,consentimiento\.vacio#demo$/,
+  );
+  expect(page.url()).not.toMatch(/2222|3333|%C3%91and%C3%BA|Taller/);
+  const again = page.locator("#demo form");
+  await expect(again.locator("#err-whatsapp")).toContainText(
+    "Ese número es fijo",
+  );
+  await expect(again.locator("#err-consentimiento")).toHaveText(
+    "Para enviarla necesitamos su consentimiento.",
+  );
+  await expect(again.locator("#err-nombre")).toHaveCount(0);
+  await expect(sentToast(page)).toHaveCount(0);
+
+  // The scripts arrive: the form takes the problems over, once each, and clears one when fixed.
+  await page.unroute(scripts);
+  await page.reload({ waitUntil: "networkidle" });
+  const phone = again.getByRole("textbox", { name: /WhatsApp/ });
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(again.locator("#err-whatsapp")).toHaveCount(1);
+  await phone.fill("8123-4567");
+  await expect(again.locator("#err-whatsapp")).toHaveCount(0);
+  await expect(again.locator("#err-consentimiento")).toHaveCount(1);
 });
 
 // The landing is prerendered: before the scripts, a refusal travels as a code, as a success does.
