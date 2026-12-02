@@ -16,20 +16,101 @@ async function scrollToProgress(page: Page, p: number) {
   );
 }
 
-// Resolves once the canvas has drawn the final frame for the current progress.
-async function settled(page: Page) {
+type Gpu = { draws: number; captures: number; atReady: number };
+const gpu = (page: Page) =>
+  page.evaluate(() => ({ ...(window as unknown as { __gpu: Gpu }).__gpu }));
+
+// Counts the scene's WebGL draws and cube passes (binds of a cube's first face), and the passes when the 3D took over.
+function countGpu() {
+  const gpu = { draws: 0, captures: 0, atReady: -1 };
+  (window as unknown as { __gpu: Gpu }).__gpu = gpu;
+  addEventListener("DOMContentLoaded", () =>
+    new MutationObserver((changes, mo) => {
+      const still = changes.find(
+        (c) =>
+          c.target instanceof Element &&
+          c.target.matches("[data-story-still].invisible"),
+      );
+      if (!still) return;
+      gpu.atReady = gpu.captures;
+      mo.disconnect();
+    }).observe(document.body, {
+      attributes: true,
+      attributeFilter: ["class"],
+      subtree: true,
+    }),
+  );
+  const firstFace = new WeakSet<object>();
+  let bound: unknown = null;
+  for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    const proto = C.prototype as unknown as Record<
+      string,
+      (...a: unknown[]) => unknown
+    >;
+    const spy = (name: string, see: (a: unknown[]) => void) => {
+      const real = proto[name];
+      Object.defineProperty(C.prototype, name, {
+        value(this: unknown, ...a: unknown[]) {
+          see(a);
+          return real.apply(this, a);
+        },
+      });
+    };
+    spy("drawElements", () => gpu.draws++);
+    spy("drawArrays", () => gpu.draws++);
+    spy("bindFramebuffer", (a) => {
+      bound = a[1];
+      if (bound && firstFace.has(bound)) gpu.captures++;
+    });
+    spy("framebufferTexture2D", (a) => {
+      if (a[2] === WebGLRenderingContext.TEXTURE_CUBE_MAP_POSITIVE_X && bound)
+        firstFace.add(bound);
+    });
+  }
+}
+
+// Resolves once the page took the scroll to `want`, the 3D replaced the stills, and the canvas is done drawing.
+async function settled(page: Page, want: number) {
+  // The first load in software WebGL takes seconds: the same budget as the canvas's own settling.
+  await expect(page.locator(`${live} [data-story-still]`).first()).toBeHidden({
+    timeout: 20_000,
+  });
   await expect
     .poll(
       () =>
-        page.evaluate((sel) => {
-          const p = document
-            .querySelector<HTMLElement>(sel)!
-            .style.getPropertyValue("--story-p");
-          const scene =
-            document.querySelector<HTMLElement>("[data-brake-scene]");
-          return !!scene && scene.dataset.settled === p;
-        }, live),
+        page.evaluate(
+          ([sel, want]) => {
+            // Right after scrollTo it still holds the last position: ScrollTrigger updates on a later frame.
+            const p = document
+              .querySelector<HTMLElement>(sel)!
+              .style.getPropertyValue("--story-p");
+            const scene =
+              document.querySelector<HTMLElement>("[data-brake-scene]");
+            return (
+              p !== "" &&
+              Math.abs(Number(p) - want) < 0.001 &&
+              !!scene &&
+              scene.dataset.settled === p
+            );
+          },
+          [live, want] as const,
+        ),
       { timeout: 20_000, message: "3D scene never settled" },
+    )
+    .toBe(true);
+  // Two frames with nothing drawn: no frame is still on its way.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const count = () => (window as unknown as { __gpu: Gpu }).__gpu.draws;
+          const frame = () => new Promise(requestAnimationFrame);
+          const before = count();
+          await frame();
+          await frame();
+          return count() === before;
+        }),
+      { timeout: 20_000, message: "3D scene kept drawing" },
     )
     .toBe(true);
 }
@@ -54,6 +135,7 @@ test.describe("brake story, live 3D", () => {
     await page.addInitScript(() => {
       window.__brakeTest = { live: true };
     });
+    await page.addInitScript(countGpu);
   });
 
   test("cards follow the scroll in both directions", async ({ page }) => {
@@ -79,15 +161,33 @@ test.describe("brake story, live 3D", () => {
     );
   });
 
+  // Re-rendering the story (here, the 3D taking over from the stills) never rebuilds its lighting: seconds without a GPU.
+  test("the scene's lighting is built once, before the 3D takes over", async ({
+    page,
+  }) => {
+    await page.goto("/dev/brake-story");
+    await settled(page, 0);
+    await scrollToProgress(page, 0.5);
+    await settled(page, 0.5);
+    const { captures, atReady } = await gpu(page);
+    expect(atReady).toBeGreaterThan(0);
+    expect(captures).toBe(atReady);
+  });
+
   test("screenshots at 0, 25, 50, 75 and 100 %", async ({ page }, info) => {
     // Five settled software-rendered frames plus the model download.
     test.setTimeout(90_000);
     await page.goto("/dev/brake-story");
     for (const p of [0, 0.25, 0.5, 0.75, 1]) {
       await scrollToProgress(page, p);
-      await settled(page);
+      await settled(page, p);
       const path = info.outputPath(`story-${Math.round(p * 100)}.png`);
+      // A settled frame's screenshot has no drawing in it.
+      const before = await gpu(page);
       await page.screenshot({ path, timeout: 10_000 });
+      expect((await gpu(page)).draws, `drawn during the ${p} shot`).toBe(
+        before.draws,
+      );
       await info.attach(`story-${Math.round(p * 100)}`, {
         path,
         contentType: "image/png",

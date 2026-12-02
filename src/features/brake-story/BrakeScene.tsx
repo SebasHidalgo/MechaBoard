@@ -3,7 +3,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { easing } from "maath";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { type Rest, evaluate } from "./evaluate";
 import { type Timeline, explodeParts } from "./timeline";
@@ -390,7 +390,8 @@ function Model(props: SceneProps) {
   );
 }
 
-function Lights({ look }: { look: StoryLook }) {
+// Memoized: new Lightformers make drei's Environment recapture its cube and rebuild the PMREM (seconds without a GPU).
+const Lights = memo(function Lights({ look }: { look: StoryLook }) {
   const night = look.light === "night";
   return (
     <>
@@ -440,7 +441,7 @@ function Lights({ look }: { look: StoryLook }) {
       />
     </>
   );
-}
+});
 
 export default function BrakeScene(props: SceneProps) {
   const wrap = useRef<HTMLDivElement>(null);
