@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { registerScroll } from "@/features/brake-story/scroll";
+import { track } from "@/features/brake-story/scroll";
 import { useReducedMotion } from "@/features/brake-story";
 
 // Scrubbed 0..1 progress of an element, written as CSS vars; no play-once.
@@ -23,15 +23,13 @@ export function useScrub<T extends HTMLElement>(
       fn.current(el, rest);
       return;
     }
-    const { ScrollTrigger } = registerScroll();
-    const st = ScrollTrigger.create({
-      trigger: el,
+    const t = track(el, {
       start,
       end,
-      onUpdate: (s) => fn.current(el, s.progress),
+      onUpdate: (p) => fn.current(el, p),
     });
-    fn.current(el, st.progress);
-    return () => st.kill();
+    fn.current(el, t.progress);
+    return () => t.kill();
   }, [reduced, start, end, rest]);
   return ref;
 }

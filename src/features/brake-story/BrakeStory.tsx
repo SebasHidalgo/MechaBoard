@@ -14,7 +14,7 @@ import { colones } from "@/lib/sample";
 import { cardVisibility, chapterAt, sampleScalar } from "./evaluate";
 import { type StoryLook, neutralLook } from "./look";
 import { LIVE_3D, subscribeGl, testMode, weakGl } from "./env";
-import { acquireLenis, registerScroll, releaseLenis } from "./scroll";
+import { acquireLenis, releaseLenis, track } from "./scroll";
 import { type Timeline, clamp01, defaultTimeline, span } from "./timeline";
 
 const BrakeScene = dynamic(() => import("./BrakeScene"), { ssr: false });
@@ -255,15 +255,13 @@ export function BrakeStory({
       for (const fn of listeners.current) fn(p);
     };
 
-    const { ScrollTrigger } = registerScroll();
     acquireLenis();
-    const st = ScrollTrigger.create({
-      trigger: el,
+    const st = track(el, {
       start: "top top",
       end: "bottom bottom",
-      onUpdate: (self) => {
-        progress.current = self.progress;
-        apply(self.progress);
+      onUpdate: (p) => {
+        progress.current = p;
+        apply(p);
       },
     });
     progress.current = st.progress;

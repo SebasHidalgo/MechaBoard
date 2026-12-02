@@ -80,7 +80,7 @@ async function settled(page: Page, want: number) {
       () =>
         page.evaluate(
           ([sel, want]) => {
-            // Right after scrollTo it still holds the last position: ScrollTrigger updates on a later frame.
+            // Right after scrollTo it still holds the last position: the scroll event that updates it comes a frame later.
             const p = document
               .querySelector<HTMLElement>(sel)!
               .style.getPropertyValue("--story-p");
