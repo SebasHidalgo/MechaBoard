@@ -1,13 +1,18 @@
 // What every server action answers.
 export type FieldErrors = Partial<Record<string, string>>;
+// A refusal's toast variant when it is not an error (docs/design-system.md, "Messages").
+export type Tone = "warning" | "info";
 export type ActionResult<T = null> =
   | { ok: true; data: T }
   | {
       ok: false;
       error: string;
       fieldErrors?: FieldErrors;
+      tone?: Tone;
       // The form's text fields as they were sent, for the form to show again.
       values?: Record<string, string>;
       // The page is from an older version (src/lib/stale-action.ts): only a reload helps.
       stale?: true;
+      // The row a dialog acted on changed elsewhere: the page shows it as it is now, the dialog closes.
+      rowChanged?: true;
     };

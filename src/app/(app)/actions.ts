@@ -67,7 +67,11 @@ async function sendCodeTo(address: string) {
   });
   if (!error) return sentAt;
   const refused = codeRefusal(error.code, sentAt);
-  if (refused) throw new Refusal(refused.message, { reason: refused.reason });
+  if (refused)
+    throw new Refusal(refused.message, {
+      reason: refused.reason,
+      tone: "warning",
+    });
   logFailure("auth.otp_failed", {
     detail: error.code ?? String(error.status ?? "unknown"),
   });
@@ -169,13 +173,14 @@ export const codeStep = publicAction(
         logFailure("auth.verify_failed", {
           detail: error.code ?? String(error.status ?? "unknown"),
         });
-        throw new Refusal(VERIFY_ERROR, {
-          fieldErrors: { code: VERIFY_ERROR },
-        });
+        throw new Refusal(VERIFY_ERROR);
       }
+      // Only a wrong code is the field's problem; an expired code or a limit is a toast.
       throw new Refusal(refused.message, {
         reason: refused.reason,
-        fieldErrors: { code: refused.message },
+        ...(refused.reason === "wrong_code"
+          ? { fieldErrors: { code: refused.message } }
+          : { tone: "warning" }),
       });
     }
     forget();
@@ -264,7 +269,8 @@ export const createShop = sessionAction(
       created = (await createShopWithOwner(user.id, shop)).id;
     } catch (e) {
       // Another change holds the person's account (their owned shops are counted under its lock).
-      if (e instanceof BusyError) throw new Refusal(ACCOUNT_BUSY);
+      if (e instanceof BusyError)
+        throw new Refusal(ACCOUNT_BUSY, { tone: "warning" });
       if (!(e instanceof ShopLimitError)) throw e;
       throw new Refusal(
         `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,
@@ -277,17 +283,5 @@ export const createShop = sessionAction(
     if (/^\/app(\/|$)/.test(to.pathname))
       to.searchParams.set("creado", created);
     redirect(`${to.pathname}${to.search}${to.hash}`);
-  },
-);
-
-export const signOut = sessionAction(
-  { schema: z.object({}) },
-  async (): Promise<never> => {
-    const supabase = await supabaseServer();
-    // If the global sign-out fails (network, 5xx), the local one still clears this browser's session.
-    const { error } = await supabase.auth.signOut();
-    if (error) await supabase.auth.signOut({ scope: "local" });
-    (await cookies()).delete(SHOP_COOKIE);
-    redirect("/entrar");
   },
 );

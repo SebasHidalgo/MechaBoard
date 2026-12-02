@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
-import { PRIVACY } from "@/lib/pilot";
+import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 
@@ -20,7 +20,15 @@ export default function Privacidad() {
           <Link href="/" className="wordmark">
             {brand.name}
           </Link>
-          <h1 className="h2 mt-10">Aviso de privacidad</h1>
+          <p>
+            <Link
+              href="/"
+              className="mt-3 inline-flex min-h-tap items-center font-semibold underline underline-offset-4"
+            >
+              ← Volver al inicio
+            </Link>
+          </p>
+          <h1 className="h2 mt-6">Aviso de privacidad</h1>
           <p className="sub">
             Qué datos recoge el formulario «Quiero ser taller piloto» y qué
             registran el sitio y la aplicación cuando usted los usa, para qué
@@ -147,10 +155,7 @@ export default function Privacidad() {
           </p>
 
           <h2>Cookies</h2>
-          <p>
-            Para entrar y trabajar en su taller, el sitio guarda estas cookies
-            en su navegador, y ninguna otra:
-          </p>
+          <p>El sitio guarda estas cookies en su navegador, y ninguna otra:</p>
           <ul>
             <li>
               <code>{SHOP_COOKIE}</code>: recuerda qué taller tiene abierto.
@@ -167,6 +172,12 @@ export default function Privacidad() {
               <code>{CODE_COOKIE}</code>: guarda su correo y la hora en que le
               mandamos el código para entrar, mientras usted lo escribe. Dura 10
               minutos y se borra al entrar o al usar otro correo.
+            </li>
+            <li>
+              <code>{PILOT_SENT_COOKIE}</code>: recuerda que usted envió la
+              solicitud del piloto antes de que la página terminara de cargar,
+              para mostrarle la confirmación al recargarla. No guarda ningún
+              dato suyo y dura una hora.
             </li>
           </ul>
           <p>

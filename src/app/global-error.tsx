@@ -3,9 +3,10 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { ERROR_COPY } from "@/lib/error-copy";
-import { color } from "@/lib/tokens";
+import { anybody, barlow } from "@/lib/fonts";
+import { color, radius } from "@/lib/tokens";
 
-// Nothing from the root layout (any of it may be what failed): token-mirror styles, system fonts.
+// Nothing from the root layout (any of it may be what failed): token-mirror styles, the system's fonts.
 export default function GlobalError({
   error,
   retry,
@@ -18,12 +19,17 @@ export default function GlobalError({
     if (!error.digest) Sentry.captureException(error);
   }, [error]);
   const button = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     minHeight: "3rem",
     padding: "0 1.25rem",
-    border: `3px solid ${color.ink}`,
-    borderRadius: "0.75rem",
+    border: `2px solid ${color.ink}`,
+    borderRadius: radius.control,
     font: "inherit",
     fontWeight: 700,
+    color: color.ink,
+    textDecoration: "none",
     cursor: "pointer",
   } as const;
   return (
@@ -42,8 +48,7 @@ export default function GlobalError({
           boxSizing: "border-box",
           background: color.surface,
           color: color.ink,
-          fontFamily:
-            "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+          fontFamily: `${barlow.style.fontFamily}, system-ui, sans-serif`,
           lineHeight: 1.5,
         }}
       >
@@ -53,28 +58,20 @@ export default function GlobalError({
             maxWidth: "28rem",
             background: color.surfaceRaised,
             border: `3px solid ${color.danger}`,
-            borderRadius: "1rem",
+            borderRadius: radius.panel,
             padding: "1.5rem",
             boxSizing: "border-box",
           }}
         >
-          <p
-            style={{
-              margin: 0,
-              color: color.danger,
-              fontWeight: 700,
-              fontSize: "0.8125rem",
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-            }}
-          >
-            {ERROR_COPY.eyebrow}
-          </p>
           <h1
             style={{
-              margin: "0.5rem 0 0",
-              fontSize: "1.75rem",
-              lineHeight: 1.15,
+              margin: 0,
+              fontFamily: anybody.style.fontFamily,
+              fontSize: "2rem",
+              fontWeight: 900,
+              fontStretch: "88%",
+              lineHeight: 1,
+              letterSpacing: "-0.01em",
             }}
           >
             {ERROR_COPY.title}
@@ -91,21 +88,14 @@ export default function GlobalError({
             <button
               type="button"
               onClick={retry}
-              style={{ ...button, background: color.accent, color: color.ink }}
+              style={{ ...button, background: color.accent }}
             >
               {ERROR_COPY.retry}
             </button>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              style={{
-                ...button,
-                background: color.surfaceRaised,
-                color: color.ink,
-              }}
-            >
-              {ERROR_COPY.reload}
-            </button>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a fresh document, whatever broke this one */}
+            <a href="/" style={{ ...button, background: color.surfaceRaised }}>
+              {ERROR_COPY.home}
+            </a>
           </div>
         </main>
       </body>

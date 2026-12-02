@@ -42,7 +42,7 @@ describe("the invitation page's reasons", () => {
     [
       "limit",
       "Ya tiene el máximo de talleres",
-      "Usted ya tiene 3 talleres a su nombre, el máximo por ahora, así que no puede aceptar como dueño.",
+      "Usted ya tiene 3 talleres a su nombre, el máximo por ahora, así que no puede recibir otro a su nombre.",
     ],
   ] as const)("%s: %s", (reason, title, message) => {
     expect(describeInvitation(reason)).toEqual({ title, message });

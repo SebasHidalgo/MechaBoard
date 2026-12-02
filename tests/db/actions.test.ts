@@ -324,6 +324,7 @@ describe("server actions, called directly", () => {
       expect(await call(), name).toMatchObject({
         ok: false,
         error: STALE_PAGE,
+        tone: "warning",
       });
     expect(await roles(s.id)).toEqual(before);
     expect(await emails(s.id)).toEqual(["pending"]);

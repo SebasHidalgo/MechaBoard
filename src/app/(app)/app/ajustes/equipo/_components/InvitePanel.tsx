@@ -1,12 +1,13 @@
 "use client";
 
 import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
-import { staleToast } from "@/lib/use-action";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { inviteAction } from "../actions";
@@ -36,50 +37,55 @@ export function InvitePanel({
   // The form resets after its action; keyed, the select remounts with the last role sent as default.
   const kept =
     (state?.ok ? state.data.role : state?.values?.role) ??
-    options[0]?.value ??
+    (options.find((o) => o.value === "mechanic") ?? options[0])?.value ??
     "";
+  const [picked, setPicked] = useState(kept);
+  const owner = picked === "owner";
   const link = answer?.link;
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
-  const message = `Le invito a ${shopName} en ${brand.name} como ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
-  useEffect(() => {
-    if (!state) return;
-    if (!state.ok && state.stale) return staleToast();
-    if (!state.ok) return void toast.error(state.error);
-    if (state.data.link) toast.success("Enlace de invitación creado.");
-    if (state.data.sent)
-      toast.success(`Invitación enviada a ${state.data.sent}.`);
-    if (state.data.warning) toast.warning(state.data.warning);
-  }, [state]);
+  const message = `Le invito a ${shopName} en ${brand.name} con el rol ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
+  const refused = refusalToast(state, ["email", "role"]);
+  const emailError = state?.ok === false ? state.fieldErrors?.email : undefined;
+  const done = answer?.link
+    ? "Enlace de invitación creado."
+    : answer?.sent
+      ? `Invitación enviada a ${answer.sent}.`
+      : null;
   const modes = [
     { value: "email", label: "Por correo", Icon: Mail },
     { value: "link", label: "Por enlace", Icon: Link2 },
   ] as const;
   return (
     <div className="grid gap-3">
-      <div
-        role="radiogroup"
-        aria-label="Cómo invitar"
-        className="grid grid-cols-2 gap-2"
-      >
+      {done && (
+        <AnswerToast variant="success" text={done} id="invitar" stamp={state} />
+      )}
+      {refused ? (
+        <AnswerToast {...refused} id="invitar" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="invitar" stamp={state} />
+      )}
+      {/* Real radios: the arrow keys move between them, and the whole box is the target. */}
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="sr-only">Cómo invitar</legend>
         {modes.map((m) => (
-          <button
+          <label
             key={m.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === m.value}
-            onClick={() => setMode(m.value)}
-            className={cn(
-              "flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong px-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
-              mode === m.value
-                ? "bg-accent text-accent-ink"
-                : "bg-surface-raised",
-            )}
+            className="relative flex min-h-tap cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border-strong bg-surface-raised px-3 font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-accent has-checked:text-accent-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
           >
+            <input
+              type="radio"
+              name="invite-mode"
+              value={m.value}
+              checked={mode === m.value}
+              onChange={() => setMode(m.value)}
+              className="absolute inset-0 cursor-pointer appearance-none opacity-0"
+            />
             <m.Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
             {m.label}
-          </button>
+          </label>
         ))}
-      </div>
+      </fieldset>
       <form
         action={submit}
         className="flex flex-wrap items-end gap-2"
@@ -103,8 +109,18 @@ export function InvitePanel({
               inputMode="email"
               disabled={pending}
               placeholder="nombre@gmail.com"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? "invite-email-error" : undefined}
               className={cn(fieldClass, "min-h-tap font-normal")}
             />
+            {emailError && (
+              <span
+                id="invite-email-error"
+                className="font-semibold text-danger"
+              >
+                {emailError}
+              </span>
+            )}
           </label>
         )}
         <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">
@@ -114,7 +130,9 @@ export function InvitePanel({
               key={kept}
               name="role"
               defaultValue={kept}
+              onChange={(e) => setPicked(e.target.value)}
               disabled={pending}
+              aria-describedby={owner ? "invite-owner-warning" : undefined}
               className={cn(selectClass, "font-normal")}
             >
               {options.map((o) => (
@@ -126,11 +144,22 @@ export function InvitePanel({
             <Chevron />
           </span>
         </label>
+        {/* Under the role on phones, before the button; under the row on wider screens. */}
+        {owner && (
+          <Notice
+            id="invite-owner-warning"
+            tone="warning"
+            className="basis-full text-app-label sm:order-last"
+          >
+            Con el rol Dueño se puede hacer todo lo que usted hace, incluso
+            traspasar el taller.
+          </Notice>
+        )}
         <Button
           type="submit"
           disabled={pending}
           aria-busy={pending || undefined}
-          className="min-h-tap"
+          className="min-h-tap w-full sm:w-auto"
         >
           {mode === "email" ? (
             <Mail aria-hidden="true" strokeWidth={2.5} />

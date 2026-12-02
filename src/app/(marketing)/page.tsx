@@ -9,7 +9,13 @@ import { Pricing } from "@/features/landing/Pricing";
 import { Product } from "@/features/landing/Product";
 import { Story } from "@/features/landing/Story";
 import { brand } from "@/lib/brand";
-import { PilotSent, PilotToken } from "./PilotForm";
+import { PILOT_FIELDS } from "@/lib/pilot";
+import {
+  PilotFieldError,
+  PilotRefused,
+  PilotSent,
+  PilotToken,
+} from "./PilotForm";
 
 const description =
   "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y recordatorios para que el cliente vuelva.";
@@ -47,8 +53,19 @@ export default function Page({ searchParams }: PageProps<"/">) {
               <PilotSent searchParams={searchParams} />
             </Suspense>
           }
+          errorsBefore={Object.fromEntries(
+            PILOT_FIELDS.map((name) => [
+              name,
+              <Suspense key={name} fallback={null}>
+                <PilotFieldError name={name} searchParams={searchParams} />
+              </Suspense>,
+            ]),
+          )}
         />
       </div>
+      <Suspense fallback={null}>
+        <PilotRefused searchParams={searchParams} />
+      </Suspense>
       <Footer />
       <MobileCta />
     </main>

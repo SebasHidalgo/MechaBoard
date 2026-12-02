@@ -12,12 +12,45 @@ import {
   assertCan,
   type Role,
 } from "@/shared/permissions";
+import type { RoleForm } from "@/shared/roles";
 
 // The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
-export class NotFoundError extends Error {
-  name = "NotFoundError";
+// A row the page still shows changed meanwhile (another tab or person): what it is now.
+export type RowChange =
+  | { row: "invitation"; now: "revoked" | "accepted" | "expired" | "gone" }
+  | { row: "member"; now: "gone" }
+  | {
+      row: "member";
+      now: "role";
+      name: string;
+      role: Role;
+      roleForm: RoleForm | null;
+    };
+export class RowChangedError extends Error {
+  name = "RowChangedError";
+  constructor(readonly change: RowChange) {
+    super(
+      change.now === "gone"
+        ? `No such ${change.row} in this shop`
+        : `The ${change.row} changed: ${change.now}`,
+    );
+  }
 }
+
+// What a pending-looking invitation is by now, if no longer pending.
+const invitationNow = (inv: {
+  acceptedAt: Date | null;
+  revokedAt: Date | null;
+  expiresAt: Date;
+}) =>
+  inv.acceptedAt
+    ? ("accepted" as const)
+    : inv.revokedAt
+      ? ("revoked" as const)
+      : inv.expiresAt <= new Date()
+        ? ("expired" as const)
+        : null;
 // Raised by the module, and by the database for two invitations to one address at once.
 export { InviteEmailError };
 
@@ -127,14 +160,10 @@ export function resendInvitation(ctx: ShopContext, invitationId: string) {
         expiresAt: true,
       },
     });
-    if (
-      !inv ||
-      !inv.email ||
-      inv.acceptedAt ||
-      inv.revokedAt ||
-      inv.expiresAt <= new Date()
-    )
-      throw new NotFoundError("No such open email invitation in this shop");
+    if (!inv || !inv.email)
+      throw new RowChangedError({ row: "invitation", now: "gone" });
+    const was = invitationNow(inv);
+    if (was) throw new RowChangedError({ row: "invitation", now: was });
     assertCan(me.role, { action: "invite", role: inv.role });
     await assertEmailQuota(db);
     const mail = await db.invitationEmail.create({
@@ -201,35 +230,79 @@ export function revokeInvitation(ctx: ShopContext, invitationId: string) {
   return withShop(ctx, async (db, me) => {
     // Only the roles that revoke something see invitations at all (RLS): the rest are refused first.
     assertCan(me.role, { action: "revokeInvitation", role: "mechanic" });
-    const inv = await db.invitation.findUnique({
-      where: { id },
-      select: { role: true, acceptedAt: true, revokedAt: true },
-    });
-    if (!inv) throw new NotFoundError("No such invitation in this shop");
+    const select = {
+      role: true,
+      acceptedAt: true,
+      revokedAt: true,
+      expiresAt: true,
+    } as const;
+    const inv = await db.invitation.findUnique({ where: { id }, select });
+    if (!inv) throw new RowChangedError({ row: "invitation", now: "gone" });
     assertCan(me.role, { action: "revokeInvitation", role: inv.role });
-    // Conditional, so two revocations at once leave one record and no error.
-    await db.invitation.updateMany({
-      where: { id, acceptedAt: null, revokedAt: null },
+    const was = invitationNow(inv);
+    if (was) throw new RowChangedError({ row: "invitation", now: was });
+    // Conditional: of two revocations at once, the second finds it revoked and says so.
+    const { count } = await db.invitation.updateMany({
+      where: {
+        id,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
       data: { revokedAt: new Date(), revokedBy: me.profileId },
     });
+    if (count === 0) {
+      const now = await db.invitation.findUnique({ where: { id }, select });
+      throw new RowChangedError({
+        row: "invitation",
+        now: (now && invitationNow(now)) ?? "gone",
+      });
+    }
   });
 }
 
+// The member a dialog was opened for, as it is now: gone, or with another role than the page showed.
+async function memberAsShown(
+  db: Parameters<Parameters<typeof withShop>[1]>[0],
+  actor: Role,
+  id: string,
+  shown?: Role,
+) {
+  // Only the roles that act on members are told about one: the rest are refused first.
+  assertCan(actor, { action: "viewTeam" });
+  const m = await db.membership.findUnique({
+    where: { id },
+    select: {
+      role: true,
+      profileId: true,
+      profile: { select: { name: true, roleForm: true } },
+    },
+  });
+  if (!m) throw new RowChangedError({ row: "member", now: "gone" });
+  if (shown && m.role !== role.parse(shown))
+    throw new RowChangedError({
+      row: "member",
+      now: "role",
+      name: m.profile.name,
+      role: m.role,
+      roleForm: m.profile.roleForm,
+    });
+  return m;
+}
+
+// `shown`: the role the page showed; another one by now refuses (RowChangedError).
 export function changeRole(
   ctx: ShopContext,
   membershipId: string,
   newRole: Role,
+  shown?: Role,
 ) {
   const id = uuid.parse(membershipId);
   const to = role.parse(newRole);
   return withShop(ctx, async (db, me) => {
     // Same lock order as the trigger and the hand-over: the shop row first.
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await db.membership.findUnique({
-      where: { id },
-      select: { role: true, profileId: true },
-    });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    const m = await memberAsShown(db, me.role, id, shown);
     assertCan(me.role, {
       action: "changeRole",
       target: m.role,
@@ -240,15 +313,15 @@ export function changeRole(
   });
 }
 
-export function removeMember(ctx: ShopContext, membershipId: string) {
+export function removeMember(
+  ctx: ShopContext,
+  membershipId: string,
+  shown?: Role,
+) {
   const id = uuid.parse(membershipId);
   return withShop(ctx, async (db, me) => {
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await db.membership.findUnique({
-      where: { id },
-      select: { role: true, profileId: true },
-    });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    const m = await memberAsShown(db, me.role, id, shown);
     assertCan(me.role, {
       action: "removeMember",
       target: m.role,
@@ -278,11 +351,7 @@ export function handOverShop(
   return withShop(ctx, async (db, me) => {
     // The shop row is the lock on its memberships: the target's role is read after it is held.
     await db.$queryRaw`SELECT 1 FROM shops WHERE id = ${ctx.shopId}::uuid FOR UPDATE`;
-    const m = await db.membership.findUnique({
-      where: { id },
-      select: { role: true, profileId: true },
-    });
-    if (!m) throw new NotFoundError("No such member in this shop");
+    const m = await memberAsShown(db, me.role, id);
     assertCan(me.role, { action: "handOver", target: m.role, stayAs: lower });
     if (m.profileId === me.profileId)
       throw new ForbiddenError("A shop is handed over to someone else");

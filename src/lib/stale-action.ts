@@ -8,6 +8,11 @@ export const STALE_VERSION = `Hay una versión nueva de ${brand.name}. Recargue 
 export const isStaleAction = (e: unknown) =>
   unstable_isUnrecognizedActionError(e);
 
+export const NO_CONNECTION =
+  "No hay conexión. Revise su internet e intente de nuevo.";
+// The request never reached the server: fetch rejects with a TypeError, by the Fetch standard.
+export const isNetworkFailure = (e: unknown) => e instanceof TypeError;
+
 // The server hears about it once per page, at the info level (src/app/version-nueva).
 let reported = false;
 export function reportStale() {
@@ -42,6 +47,14 @@ export function staleSafe<A extends AnyAction>(action: A): A {
     try {
       return await action(...args);
     } catch (e) {
+      if (isNetworkFailure(e)) {
+        const values = sentValues(args);
+        const offline: ActionResult<never> = {
+          ok: false,
+          error: NO_CONNECTION,
+        };
+        return values ? { ...offline, values } : offline;
+      }
       if (!isStaleAction(e)) throw e;
       reportStale();
       const answer: ActionResult<never> & { stale: true } = {

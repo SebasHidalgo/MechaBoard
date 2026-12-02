@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,13 +26,20 @@ export function NameForm({
   // Only a refusal comes back: a saved name moves on.
   const [state, action, pending] = useActionState(staleSafe(saveName), null);
   const failed = state?.ok === false ? state : null;
+  const nameError = failed?.fieldErrors?.name;
+  // A role form the server cannot read is simply not saved (saveName), so it never refuses one.
+  const refused = refusalToast(state, ["name"]);
   return (
     <AuthFrame
       scene={{ step: "nombre", name }}
-      eyebrow="Primera vez · su nombre"
       title="¿Cómo se llama?"
       lead={<p>Así va a aparecer en {brand.name}.</p>}
     >
+      {refused ? (
+        <AnswerToast {...refused} id="nombre" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="nombre" stamp={state} />
+      )}
       <form action={action} className="grid gap-4">
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
@@ -49,26 +57,25 @@ export function NameForm({
             minLength={2}
             maxLength={120}
             className="h-14"
-            aria-invalid={failed ? true : undefined}
-            aria-describedby={failed ? "name-error" : undefined}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? "name-error" : undefined}
           />
-          {failed && (
+          {nameError && (
             <p
               id="name-error"
               className="text-app-label font-semibold text-danger"
             >
-              {failed.fieldErrors?.name ?? failed.error}
+              {nameError}
             </p>
           )}
         </div>
         <RoleFormChoice
-          options={["Dueño, Mecánico", "Dueña, Mecánica"]}
+          options={["Dueño · Mecánico", "Dueña · Mecánica"]}
           defaultValue={failed?.values?.roleForm}
           disabled={pending}
-          legend="¿Cómo se lee su rol? (opcional)"
+          legend="¿Cómo escribimos su puesto? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
-        {failed?.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           Seguir
         </Button>

@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { FlashCode } from "@/lib/flash";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { track } from "@/server/analytics";
 import { appUrl } from "@/lib/app-url";
@@ -21,10 +22,10 @@ import {
   resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
-import { describeError } from "@/server/modules/shops/messages";
+import { COULD_NOT_SAVE, describeError } from "@/server/modules/shops/messages";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { ROLES, type Role } from "@/shared/permissions";
-import { roleLabel } from "@/shared/roles";
+import { roleName } from "@/shared/roles";
 
 // The module re-checks each permission with the role the database holds now, never the browser's.
 
@@ -36,23 +37,22 @@ const TEAM: [string, "layout"][] = [["/app/ajustes", "layout"]];
 const SEND_FAILED =
   "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.";
 const RESEND_FAILED =
-  "El correo no salió. Puede reintentar desde la lista de invitaciones.";
+  "El correo no salió. Intente de nuevo, o mejor comparta un enlace por WhatsApp.";
 
 // The invitation stays and the list offers a retry; the send's own failure is logged as one.
 function emailFailed(e: unknown, message: string) {
   logFailure("invitation_email.failed", {
     error: e instanceof Error ? e.name : "unknown",
   });
-  return new Refusal(message, { changed: true, reason: "email_failed" });
+  return new Refusal(message, {
+    changed: true,
+    reason: "email_failed",
+    tone: "warning",
+  });
 }
 
-// role: kept for the next invitation; link: shown once; warning: nothing was needed.
-type Invited = {
-  role: Role;
-  link?: string;
-  sent?: string;
-  warning?: string;
-};
+// role: kept for the next invitation; link: shown once.
+type Invited = { role: Role; link?: string; sent?: string };
 
 export const inviteAction = shopAction(
   {
@@ -76,7 +76,8 @@ export const inviteAction = shopAction(
     },
     revalidate: TEAM,
     once: "invite",
-    after: () => "/app/ajustes/equipo",
+    after: () =>
+      `/app/ajustes/equipo?aviso=${"invitacion-enviada" satisfies FlashCode}`,
   },
   async (input, { ctx, person, active }): Promise<Invited> => {
     const base = appUrl();
@@ -89,8 +90,14 @@ export const inviteAction = shopAction(
     try {
       created = await inviteMember(ctx, input.role, input.email);
     } catch (e) {
-      if (e instanceof InviteEmailError && e.reason === "already_member")
-        return { role: input.role, warning: describeError(e) };
+      // Already in the team, or already invited: the address's problem, said at the address.
+      if (e instanceof InviteEmailError && e.reason !== "limit") {
+        const said = describeError(e) ?? COULD_NOT_SAVE;
+        throw new Refusal(said, {
+          fieldErrors: { email: said },
+          reason: e.reason,
+        });
+      }
       throw e;
     }
     try {
@@ -98,7 +105,7 @@ export const inviteAction = shopAction(
         sendInvitationEmail({
           to: input.email,
           shopName: active.shopName,
-          roleLabel: roleLabel(input.role),
+          roleLabel: roleName(input.role),
           inviterName: person.name,
           link: `${base}/invitacion/${created.token}`,
           expiresAt: created.expiresAt,
@@ -127,7 +134,7 @@ export const resendAction = shopAction(
         sendInvitationEmail({
           to: fresh.email,
           shopName: active.shopName,
-          roleLabel: roleLabel(fresh.role),
+          roleLabel: roleName(fresh.role),
           inviterName: person.name,
           link: `${base}/invitacion/${fresh.token}`,
           expiresAt: fresh.expiresAt,
@@ -148,18 +155,22 @@ export const revokeAction = shopAction(
   },
 );
 
+// `from`: the role the page showed; another one by now is said, never overwritten.
 export const changeRoleAction = shopAction(
-  { schema: z.object({ membershipId: id, role }), revalidate: TEAM },
+  {
+    schema: z.object({ membershipId: id, role, from: role }),
+    revalidate: TEAM,
+  },
   async (input, { ctx }) => {
-    await changeRole(ctx, input.membershipId, input.role);
+    await changeRole(ctx, input.membershipId, input.role, input.from);
     return null;
   },
 );
 
 export const removeMemberAction = shopAction(
-  { schema: z.object({ membershipId: id }), revalidate: TEAM },
-  async ({ membershipId }, { ctx }) => {
-    await removeMember(ctx, membershipId);
+  { schema: z.object({ membershipId: id, from: role }), revalidate: TEAM },
+  async ({ membershipId, from }, { ctx }) => {
+    await removeMember(ctx, membershipId, from);
     return null;
   },
 );
@@ -172,10 +183,10 @@ export const handOverAction = shopAction(
   },
 );
 
-// The next page (another shop, the chooser or shop creation) opens with "Salió de <taller>".
+// The next page (another shop, the chooser or shop creation) opens with "Salió del taller." (src/lib/flash.ts).
 export const leaveAction = shopAction(
   { schema: z.object({}) },
-  async (_, { ctx, active }): Promise<never> => {
+  async (_, { ctx }): Promise<never> => {
     await leaveShop(ctx);
     const left = await membershipsOf(ctx.profileId);
     // Next renders /app with this action's cookies: the one shop left is remembered in them.
@@ -192,8 +203,6 @@ export const leaveAction = shopAction(
         : left.length === 1
           ? "/app"
           : "/elegir-taller";
-    redirect(
-      `${to}?aviso=${encodeURIComponent(`Salió de ${active.shopName}.`)}`,
-    );
+    redirect(`${to}?aviso=${"salio" satisfies FlashCode}`);
   },
 );

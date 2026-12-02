@@ -1,11 +1,9 @@
 "use client";
 
 import { Check, ChevronDown, LogOut, Plus, UserRound } from "lucide-react";
-import { ActionForm } from "@/components/ui/action-form";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 import { brand } from "@/lib/brand";
-import { signOut } from "../actions";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
@@ -174,16 +172,17 @@ function PersonMenu({
                 Crear otro taller
               </Link>
             )}
-            <ActionForm action={signOut}>
+            {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
+            <form action="/auth/salir" method="post">
               <button type="submit" className={row}>
                 <LogOut
                   aria-hidden="true"
                   strokeWidth={2.5}
                   className="size-5"
                 />
-                Salir
+                Cerrar sesión
               </button>
-            </ActionForm>
+            </form>
           </div>
         </Popover.Content>
       </Popover.Portal>

@@ -9,9 +9,12 @@ import { leaveAction } from "../actions";
 // Leaving the shop; the last owner is told why not instead.
 export function LeaveShop({
   lastOwner,
+  feminine,
   shopId,
 }: {
   lastOwner: boolean;
+  // How the person writes their role: this is said to them.
+  feminine: boolean;
   shopId: string;
 }) {
   const [asking, setAsking] = useState(false);
@@ -22,7 +25,7 @@ export function LeaveShop({
         variant="outline"
         size="md"
         onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-        className="border-danger text-danger hover:bg-surface-raised"
+        className="w-full border-danger text-danger hover:bg-surface-raised sm:w-auto sm:justify-self-start"
       >
         Salir del taller
       </Button>
@@ -33,9 +36,10 @@ export function LeaveShop({
         description="Deja de ver este taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
         confirmLabel="Sí, salir"
         destructive
+        eyebrow="Usted sale del taller"
         blocked={
           lastOwner
-            ? "Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
+            ? `Usted es ${feminine ? "la única dueña" : "el único dueño"} del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona.`
             : undefined
         }
         // On success the action redirects; only a refusal comes back.

@@ -148,7 +148,7 @@ export async function once<T>(
     if (claim.state === "new") break;
     if (Date.now() >= until) {
       logStep("form.in_flight", { form });
-      throw new Refusal(IN_FLIGHT, { reason: "in_flight" });
+      throw new Refusal(IN_FLIGHT, { reason: "in_flight", tone: "warning" });
     }
     await sleep(150);
   }

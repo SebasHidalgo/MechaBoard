@@ -12,7 +12,7 @@ export type Scene =
   | { step: "entrar" }
   | { step: "codigo"; digits: string }
   | { step: "nombre"; name: string }
-  | { step: "crear"; name: string; where: string }
+  | { step: "crear"; name: string; where: string; still?: boolean }
   | {
       step: "elegir";
       shops: { shopId: string; shopName: string; roleLabel: string }[];
@@ -44,12 +44,12 @@ export function KeyBoard({ scene }: { scene: Scene }) {
       step={scene.step}
       className="surface-inverse relative flex flex-col overflow-hidden lg:min-h-svh"
     >
-      <div className="flex flex-1 flex-col gap-4 px-4 pt-5 pb-5 sm:px-8 lg:gap-10 lg:px-14 lg:pt-12 lg:pb-14">
-        {/* On a phone the sign goes under the name: both never fit on one line there. */}
+      <div className="flex flex-1 flex-col gap-3 px-4 pt-4 pb-4 sm:px-8 lg:gap-10 lg:px-14 lg:pt-12 lg:pb-14">
+        {/* Phones keep the name only: the sign would push the form down. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <Link
             href="/"
-            className="inline-flex items-center font-display text-[2rem] leading-none font-black tracking-tight text-accent font-stretch-125% lg:text-[3.5rem]"
+            className="inline-flex items-center font-display text-[1.625rem] leading-none font-black tracking-tight text-accent font-stretch-125% lg:text-[3.5rem]"
           >
             {brand.name}
           </Link>
@@ -101,7 +101,7 @@ function Sign({ scene }: { scene: Scene }) {
   return (
     <p
       aria-hidden="true"
-      className="rounded-chip border-2 border-ink-inverse-muted px-2.5 py-1 text-app-meta font-bold tracking-[0.14em] text-ink-inverse uppercase"
+      className="rounded-chip border-2 border-ink-inverse-muted px-2.5 py-1 text-app-meta font-bold tracking-[0.14em] text-ink-inverse uppercase max-lg:hidden"
     >
       {text}
     </p>
@@ -112,7 +112,7 @@ function Board({ scene }: { scene: Scene }) {
   if (scene.step === "crear")
     return (
       <div className="flex flex-col gap-4 lg:flex-1 lg:gap-8">
-        <ShopSign name={scene.name} where={scene.where} />
+        <ShopSign name={scene.name} where={scene.where} still={scene.still} />
         {/* Phones keep only the sign: the empty hooks would push the form below the fold. */}
         <div className="max-lg:hidden">
           <Pegboard>
@@ -129,9 +129,12 @@ function Board({ scene }: { scene: Scene }) {
     );
   if (scene.step === "elegir")
     return (
-      <Pegboard label="Sus talleres" scroll>
-        <ChooserKeys shops={scene.shops} next={scene.next} />
-      </Pegboard>
+      // Phones list the shops on the tag instead (elegir-taller/page.tsx).
+      <div className="max-lg:hidden">
+        <Pegboard label="Sus talleres">
+          <ChooserKeys shops={scene.shops} next={scene.next} />
+        </Pegboard>
+      </div>
     );
 
   const keys = board.slice(0, 4);
@@ -195,20 +198,14 @@ function Board({ scene }: { scene: Scene }) {
 function Pegboard({
   children,
   label,
-  scroll,
 }: {
   children: React.ReactNode;
   label?: string;
-  scroll?: boolean;
 }) {
   return (
     <ul
       aria-label={label}
-      className={cn(
-        "pegboard grid grid-cols-3 gap-x-3 gap-y-4 rounded-panel border-3 border-border-strong px-3 pt-2 pb-3 text-ink lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10 lg:p-8 xl:grid-cols-4",
-        scroll &&
-          "max-lg:flex max-lg:snap-x max-lg:overflow-x-auto max-lg:*:w-40 max-lg:*:snap-start",
-      )}
+      className="pegboard grid grid-cols-3 gap-x-3 gap-y-4 rounded-panel border-3 border-border-strong px-3 pt-2 pb-3 text-ink lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10 lg:p-8 xl:grid-cols-4"
     >
       {children}
     </ul>
@@ -384,8 +381,16 @@ function NameTag({ name }: { name: string }) {
   );
 }
 
-// The new shop's sign, painted as the name is typed.
-function ShopSign({ name, where }: { name: string; where: string }) {
+// The shop's sign: painted as the name is typed, or still once the shop exists.
+function ShopSign({
+  name,
+  where,
+  still,
+}: {
+  name: string;
+  where: string;
+  still?: boolean;
+}) {
   const clean = name.trim();
   return (
     <div
@@ -408,7 +413,8 @@ function ShopSign({ name, where }: { name: string; where: string }) {
       ))}
       <p
         className={cn(
-          "paint-caret font-display text-[1.75rem] leading-[0.95] font-black break-words font-stretch-92% lg:text-[3rem]",
+          !still && "paint-caret",
+          "font-display text-[1.75rem] leading-[0.95] font-black break-words font-stretch-92% lg:text-[3rem]",
           clean ? "text-accent" : "text-ink-inverse-muted",
         )}
       >

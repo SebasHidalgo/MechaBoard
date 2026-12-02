@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import pg from "pg";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
@@ -55,7 +56,7 @@ async function signInWithCode(
   await shot(page, "1-entrar");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await expect(page.getByRole("status")).toContainText("código de 6 dígitos");
+  await expect(page.getByText(/código de 6 dígitos/)).toBeVisible();
   // "Otro código" waits out its countdown.
   await expect(
     page.getByRole("button", { name: /Otro código \(\d:\d\d\)/ }),
@@ -177,7 +178,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
   await shot(page, "7-menu");
-  await page.getByRole("button", { name: "Salir" }).click();
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
@@ -233,7 +234,7 @@ test("the name step sends a tap that comes before the page's scripts", async ({
   await page.route(chunks, (r) => r.abort());
   await page.reload();
   await page.getByLabel("Nombre y apellido").fill("Lenta Ñandú");
-  await page.getByText("Dueña, Mecánica").click();
+  await page.getByText("Dueña · Mecánica").click();
   await page.getByRole("button", { name: "Seguir" }).click();
   await expect(page).toHaveURL(/\/crear-taller$/);
   expect(await savedProfile(email)).toEqual([
@@ -274,7 +275,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   });
   await page.reload({ waitUntil: "commit" });
   await page.getByLabel("Nombre y apellido").fill("Tarde Ñandú");
-  await page.getByText("Dueña, Mecánica").click();
+  await page.getByText("Dueña · Mecánica").click();
   release();
   await page.waitForFunction(() =>
     Object.keys(document.getElementById("name") ?? {}).some((k) =>
@@ -289,30 +290,75 @@ test("the name step keeps what was typed before the scripts arrived", async ({
 });
 
 // Mailpit shows the code email as the hosted project sends it: no raw %placeholder% left.
-test("the code email arrives filled, with where to write instead of replying", async ({
+test(
+  "the code email arrives filled, with where to write instead of replying",
+  { tag: "@copy" },
+  async ({ page }) => {
+    const to = `correo+${Date.now()}@mechaboard.test`;
+    await page.goto("/entrar");
+    await page.getByLabel("Correo").fill(to);
+    await page.getByRole("button", { name: "Enviarme un código" }).click();
+    await expect(page.getByLabel("Código")).toBeVisible();
+    const mailpit = process.env.MAILPIT_URL;
+    let html = "";
+    await expect
+      .poll(async () => {
+        const found = await fetch(
+          `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+        ).then((r) => r.json() as Promise<{ messages?: { ID: string }[] }>);
+        const id = found.messages?.[0]?.ID;
+        if (!id) return "";
+        html = await fetch(`${mailpit}/api/v1/message/${id}`)
+          .then((r) => r.json() as Promise<{ HTML: string }>)
+          .then((m) => m.HTML);
+        return html;
+      })
+      .not.toBe("");
+    expect(html).not.toMatch(/%[a-z-]+%/);
+    expect(html).toContain("MechaBoard");
+    expect(html).toContain("No responda a este correo.");
+  },
+);
+
+test("a used code's warning stays until «Otro código» answers in its place", async ({
   page,
 }) => {
-  const to = `correo+${Date.now()}@mechaboard.test`;
+  test.setTimeout(90_000);
+  await page.clock.install();
   await page.goto("/entrar");
-  await page.getByLabel("Correo").fill(to);
+  await page
+    .getByLabel("Correo")
+    .fill(`reemplazo+${Date.now()}@mechaboard.test`);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await expect(page.getByLabel("Código")).toBeVisible();
-  const mailpit = process.env.MAILPIT_URL;
-  let html = "";
-  await expect
-    .poll(async () => {
-      const found = await fetch(
-        `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
-      ).then((r) => r.json() as Promise<{ messages?: { ID: string }[] }>);
-      const id = found.messages?.[0]?.ID;
-      if (!id) return "";
-      html = await fetch(`${mailpit}/api/v1/message/${id}`)
-        .then((r) => r.json() as Promise<{ HTML: string }>)
-        .then((m) => m.HTML);
-      return html;
-    })
-    .not.toBe("");
-  expect(html).not.toMatch(/%[a-z-]+%/);
-  expect(html).toContain("MechaBoard");
-  expect(html).toContain("No responda a este correo.");
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+  await page.goto("/entrar/codigo?codigo=usado");
+  const used = toast(page, "alert", "Ese código ya se usó.", "warning");
+  await expect(used).toBeVisible();
+  // While «Otro código» counts down, the toast does not send the person to it.
+  await expect(used).not.toContainText("Otro código");
+  await page.clock.runFor(61_000);
+  await expect(used).toBeVisible();
+  await page.getByRole("button", { name: /^Otro código$/ }).click();
+  await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
+  await expect(used).toHaveCount(0);
+});
+
+test("a later answer that is only the field's problem takes the step's earlier toast away", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/entrar");
+  await page
+    .getByLabel("Correo")
+    .fill(`campo-despues+${Date.now()}@mechaboard.test`);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+  await page.goto("/entrar/codigo?codigo=usado");
+  const used = toast(page, "alert", "Ese código ya se usó.", "warning");
+  await expect(used).toBeVisible();
+  // A wrong code, sent by its sixth digit once the field runs: answered at the field, the warning gone.
+  await expect(page.locator("#code + div span")).toHaveCount(6);
+  await page.getByLabel("Código").fill("000000");
+  await expect(page.getByText("Ese código no es correcto")).toBeVisible();
+  await expect(used).toHaveCount(0);
 });

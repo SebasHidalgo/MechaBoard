@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
@@ -9,6 +10,7 @@ import { cantonLabel } from "@/lib/costa-rica";
 import { AuthFrame } from "../AuthFrame";
 import { createShop } from "../actions";
 import {
+  SHOP_FIELDS,
   ShopFields,
   useAnswerKey,
   type ShopField,
@@ -18,12 +20,10 @@ import {
 // `footer` is the way back or out; the form posts the action itself (docs/tenancy.md).
 export function CreateShop({
   formToken,
-  eyebrow,
   footer,
   next,
 }: {
   formToken: string;
-  eyebrow: string;
   footer: React.ReactNode;
   // Where the person was going before they had a shop.
   next: string;
@@ -54,8 +54,7 @@ export function CreateShop({
     fixed.k.includes(k) || state?.ok !== false
       ? undefined
       : state.fieldErrors?.[k];
-  const formError =
-    state?.ok === false && !state.fieldErrors ? state.error : undefined;
+  const refused = refusalToast(state, SHOP_FIELDS);
 
   return (
     <AuthFrame
@@ -64,10 +63,14 @@ export function CreateShop({
         name: sign.name,
         where: sign.canton ? cantonLabel(sign.canton) : "",
       }}
-      eyebrow={eyebrow}
       title={`Su taller en ${brand.name}`}
-      lead={<p>Tres datos y listo. Usted queda como dueño.</p>}
+      lead={<p>Tres datos y listo. El taller queda a su nombre.</p>}
     >
+      {refused ? (
+        <AnswerToast {...refused} id="crear" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="crear" stamp={state} />
+      )}
       <form action={action} className="grid gap-5" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
@@ -81,15 +84,6 @@ export function CreateShop({
           />
         </fieldset>
 
-        {formError && (
-          <p
-            role="alert"
-            className="rounded-control border-3 border-danger bg-surface-raised p-3 font-semibold text-danger"
-          >
-            {formError}
-          </p>
-        )}
-        {state?.ok === false && state.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Creando…" : "Crear taller"}
         </Button>

@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useActionState, useEffect, useRef } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
-import { StaleReload } from "@/components/ui/stale-reload";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +26,8 @@ export function SignIn({
 }) {
   const [state, action, pending] = useActionState(staleSafe(requestCode), null);
   const failed = state?.ok === false ? state : null;
-  const error = failed?.fieldErrors?.email ?? failed?.error;
+  const error = failed?.fieldErrors?.email;
+  const refused = refusalToast(state, ["email"]);
   const emailField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (error) emailField.current?.focus();
@@ -34,7 +36,6 @@ export function SignIn({
   return (
     <AuthFrame
       scene={{ step: "entrar" }}
-      eyebrow="Entrar"
       title="Entre a su taller"
       lead={
         <p>
@@ -43,10 +44,24 @@ export function SignIn({
         </p>
       }
     >
-      {codeExpired && !failed && (
-        <p role="status" className="mb-4 font-semibold">
-          Su código venció. Escriba su correo y le mandamos otro.
-        </p>
+      {codeExpired && (
+        <AnswerToast
+          variant="warning"
+          text="Su código venció. Escriba su correo y le mandamos otro."
+          id="entrar"
+        />
+      )}
+      {googleFailed && (
+        <AnswerToast
+          variant="error"
+          text="No pudimos entrar con Google. Intente de nuevo o use su correo."
+          id="entrar"
+        />
+      )}
+      {refused ? (
+        <AnswerToast {...refused} id="entrar" stamp={state} />
+      ) : (
+        state?.ok === false && <ToastGone id="entrar" stamp={state} />
       )}
       <form action={action} className="grid gap-4" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
@@ -77,7 +92,6 @@ export function SignIn({
             </p>
           )}
         </div>
-        {failed?.stale && <StaleReload />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}
         </Button>
@@ -108,14 +122,6 @@ export function SignIn({
           />
           Continuar con Google
         </Button>
-        {googleFailed && (
-          <p
-            role="alert"
-            className="mt-2 text-app-label font-semibold text-danger"
-          >
-            No pudimos entrar con Google. Intente de nuevo o use su correo.
-          </p>
-        )}
       </ActionForm>
     </AuthFrame>
   );

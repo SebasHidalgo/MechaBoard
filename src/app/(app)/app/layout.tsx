@@ -3,7 +3,7 @@ import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour, NameFirst } from "../Detour";
-import { CreatedNote } from "./CreatedNote";
+import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
@@ -12,27 +12,24 @@ import { AnonymousAnalytics } from "./AnonymousAnalytics";
 // Reads the session per request.
 export const instant = false;
 
-// No shop context: a link, not a redirect (docs/tenancy.md, "Outside a shop context").
+// No shop context: a link, not a redirect (docs/tenancy.md); the words never assume a shop was had.
 const DETOURS: Record<
   Exclude<ShopSessionMissing["reason"], "no_profile">,
-  { eyebrow: string; title: string; lead: string; cta: string }
+  { title: string; lead: string; cta: string }
 > = {
   signed_out: {
-    eyebrow: "Entrar",
     title: "Su sesión terminó",
     lead: "Entre de nuevo para seguir.",
     cta: "Entrar",
   },
   no_shop_chosen: {
-    eyebrow: "Sus talleres",
     title: "Elija su taller",
-    lead: "El taller que tenía abierto ya no está en su cuenta. Elija con cuál sigue.",
+    lead: "Elija con cuál de sus talleres sigue.",
     cta: "Elegir taller",
   },
   no_shops: {
-    eyebrow: "Su taller",
-    title: "Ya no tiene un taller",
-    lead: "Ya no forma parte del taller que tenía abierto. Puede crear uno nuevo.",
+    title: "Usted no tiene un taller",
+    lead: "Esta cuenta no es parte de ningún taller. Puede crear el suyo, o pedir que le inviten a uno.",
     cta: "Crear su taller",
   },
 };
@@ -74,7 +71,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
       <div className="mx-auto flex w-full max-w-page flex-1">
         <ShellNav items={items} />
         <main className="min-w-0 flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-10 lg:pb-12">
-          <CreatedNote shopId={s.active.shopId} shopName={s.active.shopName} />
+          <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
           {children}
         </main>
       </div>

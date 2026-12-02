@@ -101,3 +101,21 @@ test("sticky CTA never covers a control or a story still", async ({
   });
   expect(covered).toEqual([]);
 });
+
+test("the kicker wraps on a phone with no wide gap between its lines", async ({
+  page,
+}) => {
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const kicker = page.getByText(
+      "Para talleres mecánicos, pequeños y grandes",
+    );
+    const { size, box } = await kicker.evaluate((el) => ({
+      size: parseFloat(getComputedStyle(el).fontSize),
+      box: el.getBoundingClientRect().height,
+    }));
+    // Two lines at most, each no taller than 1.3 times the letters.
+    expect(box, `${width} px`).toBeLessThanOrEqual(size * 1.3 * 2 + 1);
+  }
+});

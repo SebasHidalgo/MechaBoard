@@ -12,6 +12,12 @@ export const color = {
   danger: "#c4122f",
 } as const;
 
+// The corners global-error draws without the stylesheet (it may be what failed).
+export const radius = {
+  control: "4px",
+  panel: "0.5rem",
+} as const;
+
 // three.js material colours for the landing's 3D look.
 export const material = {
   glow: color.heat,

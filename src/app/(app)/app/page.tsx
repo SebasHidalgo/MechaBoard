@@ -20,58 +20,70 @@ const STATES = Object.keys(
   ORDER_STATE_META,
 ) as (keyof typeof ORDER_STATE_META)[];
 
-// Home: the order board, empty and honest about it, next to the shop's own card.
+const today = new Intl.DateTimeFormat("es-CR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "America/Costa_Rica",
+});
+
+// Home: the order board as on the landing, empty and honest about it.
 export default async function Page() {
   await connection();
   const { ctx, person } = await requireShopSession();
   const shop = await shopDetails(ctx);
   return (
     <>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-        <section aria-labelledby="board-title">
-          <p className="text-app-label font-bold tracking-[0.14em] text-ink-muted uppercase">
-            Hoy en el taller
-          </p>
-          <h1
-            id="board-title"
-            className="mt-1 font-display text-app-hero font-black font-stretch-88%"
-          >
-            La pizarra
-          </h1>
-
-          <div className="mt-5 flex flex-col gap-4">
-            <div className="order-first rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-              <p className="font-display text-app-title font-black text-balance font-stretch-88%">
-                Todavía no hay carros en la pizarra
+      <div className="grid gap-8">
+        <section aria-labelledby="board-title" className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h1
+              id="board-title"
+              className="font-display text-app-hero font-black font-stretch-88%"
+            >
+              La pizarra
+            </h1>
+            <p className="text-app-label font-semibold text-ink-muted first-letter:uppercase">
+              {today.format(new Date())}
+            </p>
+          </div>
+          <div className="mt-5 overflow-hidden rounded-panel border-3 border-border-strong bg-surface-raised">
+            <div className="flex items-baseline justify-between gap-3 border-b-3 border-border-strong px-4 py-3">
+              <p className="font-display text-app-title font-black font-stretch-125%">
+                Pizarra
               </p>
-              <p className="mt-2 max-w-[60ch] text-ink-muted">
-                Recibir carros todavía no está disponible en {brand.name}, así
-                que sus columnas están vacías.
+              <p className="truncate text-app-label text-ink-muted">
+                {shop.name} · hoy
               </p>
             </div>
+            {/* Phones scroll the columns sideways; the keyboard reaches them too. */}
             <ol
               aria-label="Columnas de la pizarra, sin carros"
-              className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+              tabIndex={0}
+              className="flex snap-x overflow-x-auto focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus xl:grid xl:grid-cols-6"
             >
               {STATES.map((state) => (
                 <li
                   key={state}
-                  className="flex items-center justify-between gap-3 rounded-control bg-surface-sunken p-2 lg:grid lg:grid-rows-[auto_1fr] lg:items-stretch lg:justify-normal"
+                  className="flex min-h-48 w-[42%] shrink-0 snap-start flex-col gap-2 border-r-2 border-border-subtle p-2.5 last:border-r-0 sm:w-[30%] xl:w-auto"
                 >
                   <OrderStateChip state={state} size="sm" />
-                  <span className="grid min-w-10 place-items-center rounded-chip text-app-label font-bold text-ink-muted lg:h-32 lg:border-2 lg:border-dashed lg:border-border-subtle">
-                    <span className="numeric">0</span>
-                    <span className="sr-only"> carros</span>
+                  <span className="grid flex-1 place-items-center rounded-chip border-2 border-dashed border-border-subtle text-app-meta font-bold text-ink-muted">
+                    Libre
                   </span>
                 </li>
               ))}
             </ol>
           </div>
+          <p className="mt-3 max-w-[60ch] text-app-label text-ink-muted">
+            Todavía no hay carros en la pizarra: recibir carros llega en la
+            próxima etapa de {brand.name}.
+          </p>
         </section>
 
         <aside
           aria-labelledby="shop-title"
-          className="overflow-hidden rounded-panel border-3 border-border-strong bg-surface-inverse"
+          className="overflow-hidden rounded-panel border-3 border-border-strong bg-surface-inverse lg:max-w-md"
         >
           <div className="surface-inverse px-5 pt-4 pb-4">
             <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">

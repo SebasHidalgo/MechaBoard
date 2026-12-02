@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { Toaster } from "@/components/ui/sonner";
-import { Notice } from "./Notice";
+import { Toaster } from "@/components/ui/toast";
+import { Flash } from "./Flash";
 
 // Toasts at the top: actions sit at the bottom, by the thumb (docs/design-system.md).
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -8,9 +8,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <div className="surface-app min-h-svh">
       {children}
       <Suspense>
-        <Notice />
+        <Flash />
       </Suspense>
-      <Toaster offset={{ top: "0.5rem" }} mobileOffset={{ top: "0.5rem" }} />
+      <Toaster />
     </div>
   );
 }

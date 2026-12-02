@@ -119,6 +119,7 @@
       min-height: 4.5rem;
       padding-block: 0.75rem;
     }
+    /* On a phone it wraps: tight lines, balanced, so no wide gap opens between them. */
     .kicker {
       margin-top: clamp(1.25rem, 6svh, 4rem);
       display: inline-flex;
@@ -126,6 +127,8 @@
       gap: 0.6rem;
       font-weight: 600;
       font-size: 1.0625rem;
+      line-height: 1.25;
+      text-wrap: balance;
     }
     .kicker::before {
       content: "";

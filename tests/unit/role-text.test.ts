@@ -6,8 +6,8 @@ describe("describeRoleChange", () => {
   it("an admin made owner gains the owner-only powers", () => {
     const d = describeRoleChange("admin", "owner");
     expect(d.gains).toEqual([
-      "invitar y quitar dueños",
-      "invitar y quitar administradores",
+      "invitar y quitar personas con el rol Dueño",
+      "invitar y quitar personas con el rol Administración",
       "ver el historial",
       "traspasar el taller",
     ]);
@@ -18,10 +18,10 @@ describe("describeRoleChange", () => {
     const d = describeRoleChange("owner", "mechanic");
     expect(d.gains).toEqual([]);
     expect(d.losses).toEqual([
-      "invitar y quitar dueños",
-      "invitar y quitar administradores",
-      "invitar y quitar recepcionistas",
-      "invitar y quitar mecánicos",
+      "invitar y quitar personas con el rol Dueño",
+      "invitar y quitar personas con el rol Administración",
+      "invitar y quitar personas con el rol Recepción",
+      "invitar y quitar personas con el rol Mecánico",
       "ver el equipo",
       "cambiar los datos del taller",
       "ver el historial",

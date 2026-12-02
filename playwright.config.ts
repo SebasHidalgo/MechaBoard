@@ -33,6 +33,8 @@ const testEnv = {
 // CI: main's runs after a merge get the fast set; pull requests, manual runs and local runs, everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
 const HEAVY = /(story-overlap|visual)\.spec/;
+// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §10).
+const COPY = /@copy/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -41,7 +43,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  // CI also lists each test as it ends: a run cut off by its time limit still shows where it was.
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     baseURL,
     trace: "retain-on-failure",
@@ -70,6 +73,7 @@ export default defineConfig({
           {
             name: "desktop-webkit",
             testMatch: /confirm-dialog\.spec/,
+            grepInvert: COPY,
             use: {
               ...devices["Desktop Safari"],
               viewport: { width: 1440, height: 900 },
@@ -87,6 +91,7 @@ export default defineConfig({
             // screen bitmap (Skia fatal error) and crashed, closing the page mid-test.
             workers: 1,
             testMatch: /(touch-story|pilot-form|anchors)\.spec/,
+            grepInvert: COPY,
             use: { ...devices["iPhone 15"], launchOptions: {} },
           },
         ]

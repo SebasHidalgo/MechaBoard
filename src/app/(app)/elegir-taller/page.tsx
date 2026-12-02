@@ -7,6 +7,7 @@ import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
+import { ChooserList } from "../board/ChooserKeys";
 import { Detour } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// One key per shop on the board; the keys are the buttons (they post to /auth/taller).
+// One key per shop on the board, or a list on phones; both post to /auth/taller.
 export default async function Page({
   searchParams,
 }: PageProps<"/elegir-taller">) {
@@ -33,7 +34,6 @@ export default async function Page({
   if (!shops.length)
     return (
       <Detour
-        eyebrow="Sus talleres"
         title="Todavía no tiene un taller"
         lead="Cree el suyo para empezar."
         href={
@@ -47,33 +47,33 @@ export default async function Page({
   if (shops.length === 1)
     return (
       <Detour
-        eyebrow="Sus talleres · 1"
         title="Usted tiene un solo taller"
         lead="No hay que elegir: entre directo."
         href={next}
         cta={`Entrar a ${shops[0].shopName}`}
       />
     );
+  const choices = shops.map((s) => ({
+    shopId: s.shopId,
+    shopName: s.shopName,
+    roleLabel: roleLabel(s.role, me?.roleForm),
+  }));
   return (
     <AuthFrame
-      scene={{
-        step: "elegir",
-        next,
-        shops: shops.map((s) => ({
-          shopId: s.shopId,
-          shopName: s.shopName,
-          roleLabel: roleLabel(s.role, me?.roleForm),
-        })),
-      }}
-      eyebrow={`Sus talleres · ${shops.length}`}
+      scene={{ step: "elegir", next, shops: choices }}
       title="¿En cuál taller entra?"
       lead={
         <p>
-          Tome la llave del taller en el tablero. Ya adentro, puede cambiar de
-          taller tocando el nombre del taller en la barra de arriba.
+          <span className="lg:hidden">Toque el taller.</span>
+          <span className="max-lg:hidden">
+            Tome la llave del taller en el tablero.
+          </span>{" "}
+          Ya adentro, puede cambiar de taller tocando su nombre en la barra de
+          arriba.
         </p>
       }
     >
+      <ChooserList shops={choices} next={next} />
       <SignOutButton />
     </AuthFrame>
   );

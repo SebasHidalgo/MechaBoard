@@ -1,5 +1,6 @@
 "use server";
 
+import type { FlashCode } from "@/lib/flash";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
 import { phoneSchema, updateProfile } from "@/server/modules/people/profile";
@@ -25,7 +26,7 @@ export const saveProfileAction = sessionAction(
     },
     signIn: () => "/entrar?next=/app/perfil",
     revalidate: [["/app", "layout"]],
-    after: () => "/app/perfil?guardado=1",
+    after: () => `/app/perfil?aviso=${"perfil-guardado" satisfies FlashCode}`,
   },
   async (input, user) => {
     await updateProfile(user.id, input);

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
 import { ArrowRightIcon, PlusIcon } from "lucide-react";
 import { BoardCard } from "@/components/domain/board-card";
 import { Money } from "@/components/domain/money";
@@ -26,7 +25,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Toaster } from "@/components/ui/sonner";
+import { Notice } from "@/components/ui/notice";
+import { Toaster, toast } from "@/components/ui/toast";
+import { STALE_VERSION } from "@/lib/stale-action";
 import { Textarea } from "@/components/ui/textarea";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
 import { ORDER_STATES } from "@/lib/tokens";
@@ -104,6 +105,7 @@ function ConfirmDemo() {
         description="Deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
         confirmLabel="Sí, quitar"
         destructive
+        eyebrow="Sale del taller"
         onConfirm={async () => ({ ok: true, data: null })}
         success="Íñigo Peña ya no está en el taller."
       />
@@ -113,7 +115,7 @@ function ConfirmDemo() {
         title="¿Salir de este taller?"
         confirmLabel="Sí, salir"
         destructive
-        blocked="Usted es el único dueño del taller y no puede salir: el taller quedaría sin dueño. Primero traspáselo a otra persona."
+        blocked="Usted es la única dueña del taller y no puede salir: el taller quedaría sin nadie a cargo. Primero traspáselo a otra persona."
       />
     </div>
   );
@@ -413,34 +415,71 @@ export function Guide() {
       </Section>
 
       <Section id="avisos" title="Avisos">
+        <p className="mb-4 max-w-prose text-ink-muted">
+          Una respuesta a lo que la persona pidió sale arriba, flotando. Éxito e
+          información se cierran solos a los 5 segundos (se detienen mientras el
+          puntero o el foco están encima); atención y error se quedan hasta que
+          la persona los cierra o llega otra respuesta.
+        </p>
         <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
-            onClick={() =>
-              toast.success("Orden guardada", {
-                description: "Se le avisó a Carlos por WhatsApp.",
-              })
-            }
+            onClick={() => toast.success("Orden guardada.")}
           >
             Aviso de éxito
           </Button>
           <Button
             variant="outline"
+            onClick={() => toast.info("Se le avisó a Carlos por WhatsApp.")}
+          >
+            Aviso de información
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => toast.warning("La orden BÑT-482 va atrasada.")}
+          >
+            Aviso de atención
+          </Button>
+          <Button
+            variant="outline"
             onClick={() =>
-              toast.error("No se pudo enviar", {
-                description: "Revise la conexión e intente de nuevo.",
-                action: { label: "Reintentar", onClick: () => {} },
-              })
+              toast.error(
+                "No se pudo enviar. Revise la conexión e intente de nuevo.",
+              )
             }
           >
             Aviso de error
           </Button>
           <Button
             variant="outline"
-            onClick={() => toast.warning("La orden BÑT-482 va atrasada")}
+            onClick={() =>
+              toast.warning(STALE_VERSION, {
+                id: "version-nueva",
+                action: {
+                  label: "Recargar",
+                  run: () => window.location.reload(),
+                },
+              })
+            }
           >
-            Aviso de atención
+            Aviso con acción
           </Button>
+        </div>
+        <p className="mt-6 mb-3 max-w-prose text-ink-muted">
+          Lo que no responde a una acción es parte de la página: un enlace
+          vencido, una lista vacía.
+        </p>
+        <div className="grid max-w-xl gap-2">
+          <Notice>Todavía no hay invitaciones esperando respuesta.</Notice>
+          <Notice tone="success" title="Listo">
+            El taller quedó a su nombre.
+          </Notice>
+          <Notice tone="warning" title="Enlace vencido">
+            Este enlace venció. Pida uno nuevo en su taller.
+          </Notice>
+          <Notice tone="danger" title="Sin acceso">
+            Su rol en este taller no incluye manejar al equipo.
+          </Notice>
         </div>
         <Toaster />
       </Section>

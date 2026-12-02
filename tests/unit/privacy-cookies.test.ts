@@ -3,13 +3,17 @@ import { join, relative } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Privacidad from "@/app/(marketing)/privacidad/page";
-import { PRIVACY } from "@/lib/pilot";
+import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
 const SRC = join(__dirname, "../../src");
-const KNOWN: Record<string, string> = { SHOP_COOKIE, CODE_COOKIE };
+const KNOWN: Record<string, string> = {
+  SHOP_COOKIE,
+  CODE_COOKIE,
+  PILOT_SENT_COOKIE,
+};
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
@@ -56,11 +60,17 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.4", () => {
+  it("is version 1.5", () => {
     expect(PRIVACY).toEqual({
-      version: "1.4",
-      date: "1 de diciembre de 2026",
+      version: "1.5",
+      date: "2 de diciembre de 2026",
     });
+  });
+
+  it("says the pilot's cookie holds no data and lasts an hour", () => {
+    expect(html).toMatch(
+      /mechaboard_piloto<\/code>: recuerda que usted envió la solicitud del piloto[^<]*No guarda ningún dato suyo y dura una hora\./,
+    );
   });
 
   // F1-G: who else receives data, what, where and why; and how the 12 months run.

@@ -1,26 +1,8 @@
 import type { Metadata } from "next";
-import { Anybody, Barlow } from "next/font/google";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
+import { anybody, barlow } from "@/lib/fonts";
 import "./globals.css";
-
-// Display: wdth drives the kinetic type and plate lettering; fallback stacks live in the tokens.
-const anybody = Anybody({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-anybody",
-  display: "swap",
-  adjustFontFallback: true,
-});
-
-// Text: grotesk drawn from highway signs; reads well in sunlight.
-const barlow = Barlow({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-barlow",
-  display: "swap",
-  adjustFontFallback: true,
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),

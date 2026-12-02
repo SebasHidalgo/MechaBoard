@@ -1,8 +1,10 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
+import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { StrayFrame } from "@/components/ui/stray-frame";
 import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 
 // Shows Next's digest (the code in the server's log line), never the error itself.
@@ -23,16 +25,13 @@ export default function ErrorPage({
     if (!error.digest) Sentry.captureException(error);
   }, [error]);
   return (
-    <main className="surface-app flex min-h-svh flex-col items-center justify-center px-4 py-10">
-      <article className="relative w-full max-w-md rounded-panel border-3 border-danger bg-surface-raised px-5 pt-9 pb-6 sm:px-7">
+    <StrayFrame>
+      <article className="relative w-full max-w-md rounded-panel border-3 border-danger bg-surface-raised px-5 pt-12 pb-6 sm:px-7">
         <span
           aria-hidden="true"
           className="absolute top-3 left-1/2 size-4 -translate-x-1/2 rounded-full border-3 border-danger bg-surface"
         />
-        <p className="text-app-label font-bold tracking-[0.14em] text-danger uppercase">
-          {ERROR_COPY.eyebrow}
-        </p>
-        <h1 className="mt-2 font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
+        <h1 className="font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
           {ERROR_COPY.title}
         </h1>
         <p className="mt-3 text-ink-muted">{ERROR_COPY.lead(!!error.digest)}</p>
@@ -45,16 +44,11 @@ export default function ErrorPage({
           <Button type="button" size="lg" onClick={retry}>
             {ERROR_COPY.retry}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => window.location.reload()}
-          >
-            {ERROR_COPY.reload}
+          <Button asChild variant="outline" size="lg">
+            <Link href="/">{ERROR_COPY.home}</Link>
           </Button>
         </div>
       </article>
-    </main>
+    </StrayFrame>
   );
 }

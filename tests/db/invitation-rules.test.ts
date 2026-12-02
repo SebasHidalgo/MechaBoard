@@ -12,7 +12,6 @@ import { createShopWithOwner } from "@/server/modules/shops/create";
 import {
   INVITATION_EMAILS_PER_HOUR,
   InviteEmailError,
-  NotFoundError,
   deliverInvitationEmail,
   inviteMember,
   listTeam,
@@ -723,7 +722,10 @@ describe("at the same time", () => {
       await probe.query("ROLLBACK");
       await shopHolder.query("COMMIT");
       expect(free).toBe(true);
-      expect(await resend).toBeInstanceOf(NotFoundError);
+      expect(await resend).toMatchObject({
+        name: "RowChangedError",
+        change: { row: "invitation", now: "expired" },
+      });
     } finally {
       shopHolder.release();
       probe.release();
@@ -796,7 +798,10 @@ describe("at the same time", () => {
         [s.id, joiner],
       );
       await c.query("COMMIT");
-      expect(await resend).toBeInstanceOf(NotFoundError);
+      expect(await resend).toMatchObject({
+        name: "RowChangedError",
+        change: { row: "invitation", now: "accepted" },
+      });
     } finally {
       c.release();
     }

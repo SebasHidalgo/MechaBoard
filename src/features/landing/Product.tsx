@@ -38,9 +38,10 @@ export function Product() {
           Un enlace para el cliente.
         </h2>
         <p className="sub">
-          Así va a funcionar. El dueño ve todos los carros de un vistazo y mueve
-          cada orden con el dedo. Cada movimiento deja listo el aviso para el
-          cliente por WhatsApp. Si una orden se atrasa, sube y se pone roja.
+          Así va a funcionar. La persona dueña del taller ve todos los carros de
+          un vistazo y mueve cada orden con el dedo. Cada movimiento deja listo
+          el aviso para el cliente por WhatsApp. Si una orden se atrasa, sube y
+          se pone roja.
         </p>
       </div>
 

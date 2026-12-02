@@ -9,6 +9,8 @@ import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
+  rowChanged,
+  toneOf,
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
@@ -52,7 +54,9 @@ type Spec<S extends z.ZodType, T = unknown> = {
       };
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
-  after?: (data: NoInfer<T>, input: z.output<S>) => string;
+  after?: (data: NoInfer<T>, input: z.output<S>) => string | Promise<string>;
+  // A prerendered page cannot show a refusal posted before its scripts: a 303 to its code instead.
+  refused?: (refusal: Refusal) => string | undefined;
 };
 
 // A direct call, a form's action, or useActionState's (previous, form): it infers from the last.
@@ -151,7 +155,7 @@ function run<S extends z.ZodType, T>(
         : await fn(parsed.data);
       revalidate();
       if (spec.after && !(await withScripts()))
-        redirect(spec.after(data, parsed.data));
+        redirect(await spec.after(data, parsed.data));
       return { ok: true, data };
     } catch (e) {
       unstable_rethrow(e);
@@ -161,10 +165,13 @@ function run<S extends z.ZodType, T>(
           reason: e.options.reason ?? "refused",
         });
         if (e.options.changed) revalidate();
+        const to = spec.refused && !(await withScripts()) && spec.refused(e);
+        if (to) redirect(to);
         return {
           ok: false,
           error: e.message,
           ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
+          ...(e.options.tone && { tone: e.options.tone }),
           values,
         };
       }
@@ -175,7 +182,17 @@ function run<S extends z.ZodType, T>(
           reason: reasonOf(e),
           sqlState: sqlState(e.cause),
         });
-        return { ok: false, error: known, values };
+        // The page still shows a row as it was: it renders again as it is now.
+        const changed = rowChanged(e);
+        if (changed) revalidate();
+        const tone = toneOf(e);
+        return {
+          ok: false,
+          error: known,
+          ...(tone && { tone }),
+          ...(changed && { rowChanged: true as const }),
+          values,
+        };
       }
       const errorId = logUnexpected("action.failed", e, { kind }, who);
       return { ok: false, error: unexpectedMessage(errorId), values };
@@ -226,7 +243,7 @@ export function shopAction<S extends z.ZodType, T>(
     who.profileId = session.ctx.profileId;
     who.shopId = session.ctx.shopId;
     if (String(form.get("shopId") ?? "") !== session.ctx.shopId)
-      throw new Refusal(STALE_PAGE);
+      throw new Refusal(STALE_PAGE, { tone: "warning" });
     return (input) => fn(input, session);
   });
 }

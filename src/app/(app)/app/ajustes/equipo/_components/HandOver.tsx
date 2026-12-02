@@ -9,6 +9,10 @@ import type { Role } from "@/shared/permissions";
 import { handOverAction } from "../actions";
 import { Chevron } from "./Chevron";
 import { selectClass, type Option } from "./styles";
+import { Notice } from "@/components/ui/notice";
+
+// `owner`: "dueño" or "dueña", as that person writes it.
+type Member = { membershipId: string; name: string; owner: string };
 
 // Handing the shop over to another member, who becomes its owner.
 export function HandOver({
@@ -17,7 +21,7 @@ export function HandOver({
   stayOptions,
 }: {
   shopId: string;
-  members: { membershipId: string; name: string }[];
+  members: Member[];
   stayOptions: Option[];
 }) {
   const [picked, setPicked] = useState(members[0]?.membershipId ?? "");
@@ -26,21 +30,24 @@ export function HandOver({
     ? picked
     : (members[0]?.membershipId ?? "");
   const [stayAs, setStayAs] = useState<Role>(stayOptions[0]?.value ?? "admin");
-  const [asking, setAsking] = useState(false);
-  const who = members.find((m) => m.membershipId === target)?.name ?? "";
+  // The dialog is about the person it was opened for: gone from the list, it closes, never moves on.
+  const [asking, setAsking] = useState<Member | null>(null);
+  const open =
+    !!asking && members.some((m) => m.membershipId === asking.membershipId);
+  const who = asking?.name ?? "";
   const stayLabel = stayOptions.find((o) => o.value === stayAs)?.label ?? "";
   if (members.length === 0)
     return (
-      <p className="text-ink-muted">
+      <Notice>
         Para traspasar el taller, primero invite a la persona que lo va a
         recibir.
-      </p>
+      </Notice>
     );
   return (
     <div className="grid gap-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1.5 text-app-label font-semibold">
-          Nuevo dueño o dueña
+          Quién recibe el taller
           <span className="relative block">
             <select
               value={target}
@@ -77,20 +84,30 @@ export function HandOver({
       <Button
         type="button"
         variant="outline"
-        onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-        className="justify-self-start border-danger text-danger hover:bg-surface-raised"
+        onClick={(e) => (
+          e.currentTarget.focus(),
+          setAsking(members.find((m) => m.membershipId === target) ?? null)
+        )}
+        className="w-full border-danger text-danger hover:bg-surface-raised sm:w-auto sm:justify-self-start"
       >
         Traspasar el taller
       </Button>
       <ConfirmDialog
-        open={asking}
-        onOpenChange={setAsking}
+        open={open}
+        onOpenChange={(o) => !o && setAsking(null)}
         title={`¿Traspasar el taller a ${who}?`}
-        description={`${who} pasa a ser dueño del taller y usted queda como ${stayLabel}. Solo ${who} podrá devolverle el taller.`}
+        description={`${who} pasa a ser ${asking?.owner ?? "dueño"} del taller y usted queda como ${stayLabel.toLowerCase()}. Solo ${who} podrá devolverle el taller.`}
         confirmLabel="Sí, traspasar"
         destructive
+        eyebrow="Cambia quién manda"
         onConfirm={() =>
-          handOverAction(fields({ shopId, membershipId: target, stayAs }))
+          handOverAction(
+            fields({
+              shopId,
+              membershipId: asking?.membershipId ?? "",
+              stayAs,
+            }),
+          )
         }
         success={`Taller traspasado a ${who}.`}
       />

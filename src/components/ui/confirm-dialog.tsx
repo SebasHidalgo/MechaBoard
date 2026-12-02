@@ -1,8 +1,10 @@
 "use client";
 
+import { LoaderCircle } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useAction } from "@/lib/use-action";
+import { isToastEvent } from "./toast";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/shared/result";
 import { Button } from "./button";
@@ -17,6 +19,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Cancelar",
   destructive = false,
+  eyebrow = "Confirme",
   blocked,
   onConfirm,
   success,
@@ -30,43 +33,56 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  // What happens, in a few words ("Sale del taller"): never a warning that is not true.
+  eyebrow?: string;
   blocked?: string;
   onConfirm?: () => Promise<ActionResult<unknown>>;
   // The toast once the answer is a success, and what follows it.
   success?: string;
   onSuccess?: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
   const confirm = useAction(
     onConfirm ?? (async () => ({ ok: true, data: null })),
-    {
-      success,
-      errorToast: false,
-    },
+    { success },
   );
   const pending = confirm.pending;
   const change = (next: boolean) => {
     if (pending) return;
-    if (!next) setError(null);
     onOpenChange(next);
   };
   const confirmNow = async () => {
-    setError(null);
     const answer = await confirm.run();
-    // A page from an older version: the toast says to reload; nothing is left to confirm here.
-    if (!answer.ok && answer.stale) return onOpenChange(false);
-    if (!answer.ok) return setError(answer.error);
+    // An older page, or a row changed elsewhere: the toast says what happened; nothing is left to confirm.
+    if (!answer.ok && (answer.stale || answer.rowChanged))
+      return onOpenChange(false);
+    // A refusal is the toast over the dialog; the dialog stays, ready for another try.
+    if (!answer.ok) return;
     onOpenChange(false);
     onSuccess?.();
   };
   const hold = (e: Event) => pending && e.preventDefault();
+  // A toast over the dialog stays usable: touching it is not touching outside.
+  const holdOutside = (e: CustomEvent<{ originalEvent: Event }>) => {
+    const { originalEvent } = e.detail;
+    const target = originalEvent.target;
+    if (
+      pending ||
+      isToastEvent(originalEvent) ||
+      (target instanceof Element && target.closest("[data-toaster]"))
+    )
+      e.preventDefault();
+  };
   // Radix refocuses its own trigger, unused here: focus returns to whatever was active on open.
   const opener = useRef<HTMLElement | null>(null);
+  const section = useRef<HTMLElement | null>(null);
   // Everything behind is inert while open, undone on unmount before Radix refocuses the opener.
   const inertBehind = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const behind = [...document.body.children].filter(
-      (el) => !el.contains(node) && !el.hasAttribute("inert"),
+      (el) =>
+        !el.contains(node) &&
+        !el.hasAttribute("inert") &&
+        !el.hasAttribute("data-toaster"),
     );
     for (const el of behind) el.setAttribute("inert", "");
     return () => {
@@ -80,14 +96,21 @@ export function ConfirmDialog({
         <Dialog.Content
           ref={inertBehind}
           onEscapeKeyDown={hold}
-          onPointerDownOutside={hold}
-          onInteractOutside={hold}
+          onPointerDownOutside={holdOutside}
+          onInteractOutside={holdOutside}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null;
+            section.current = opener.current?.closest("section") ?? null;
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            opener.current?.focus();
+            if (opener.current?.isConnected) return opener.current.focus();
+            // Its row is gone (changed elsewhere): the section's heading, never the page's start.
+            const heading =
+              section.current?.querySelector<HTMLElement>("h1, h2, h3");
+            if (!heading?.isConnected) return;
+            heading.tabIndex = -1;
+            heading.focus();
           }}
           className={cn(
             "surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-4 overflow-y-auto rounded-t-bezel border-3 bg-surface-raised px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
@@ -103,11 +126,7 @@ export function ConfirmDialog({
                 destructive ? "text-danger" : "text-ink-muted",
               )}
             >
-              {blocked
-                ? "No se puede"
-                : destructive
-                  ? "Esto no se deshace"
-                  : "Confirme"}
+              {blocked ? "No se puede" : eyebrow}
             </p>
             <Dialog.Title className="font-display text-app-title font-black text-balance font-stretch-88%">
               {title}
@@ -119,14 +138,6 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-control border-3 border-danger bg-surface-raised p-3 font-semibold text-danger"
-            >
-              {error}
-            </p>
-          )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Dialog.Close asChild>
               <Button
@@ -146,7 +157,20 @@ export function ConfirmDialog({
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={confirmNow}
+                // Waiting keeps the button's colour: grey would read as refused.
+                className={cn(
+                  destructive
+                    ? "disabled:border-danger disabled:bg-danger disabled:text-danger-ink"
+                    : "disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground",
+                )}
               >
+                {pending && (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    strokeWidth={2.5}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                )}
                 {pending ? "Un momento…" : confirmLabel}
               </Button>
             )}

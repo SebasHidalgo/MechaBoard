@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { toast } from "../support/toasts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -154,7 +155,11 @@ test("before the scripts, an invitation lands on a plain page: a reload sends no
   const posted = page.waitForResponse((r) => r.request().method() === "POST");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   expect((await posted).status()).toBe(303);
-  await expect(page).toHaveURL(/\/app\/ajustes\/equipo$/);
+  // The answer travels as a code in the address (src/lib/flash.ts), shown as the same toast.
+  await expect(page).toHaveURL(
+    /\/app\/ajustes\/equipo\?aviso=invitacion-enviada$/,
+  );
+  await expect(toast(page, "status", "Invitación enviada.")).toBeVisible();
   await expect(page.getByText(invitee)).toBeVisible();
   const reloaded = page.waitForRequest((r) => r.isNavigationRequest());
   await page.reload();
@@ -227,7 +232,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   await expect(guest.getByRole("button", { name: "Aceptar" })).toBeVisible();
   await guest.route(scripts, (r) => r.abort());
   await guest.reload();
-  const posted = await slowSecondTap(guest, "Aceptar");
+  const posted = await slowSecondTap(guest, "Aceptar y entrar");
   await expect(guest).toHaveURL(/\/app$/);
   expect(posted()).toBe(2);
   expect(
@@ -302,9 +307,7 @@ test("before the scripts, a second tap on 'Entrar' after the code was used says 
     `entrar-dos+${Date.now()}@mechaboard.test`,
   );
   const posted = await slowSecondTap(page, "Entrar", { lost: true });
-  await expect(
-    page.getByText("Ese código ya se usó. Pida uno nuevo para entrar."),
-  ).toBeVisible();
+  await expect(toast(page, "alert", "Ese código ya se usó.")).toBeVisible();
   expect(posted()).toBe(2);
   await expect(page).toHaveURL(/\/entrar\/codigo/);
   await expect(page.getByRole("button", { name: /Otro código/ })).toBeVisible();
