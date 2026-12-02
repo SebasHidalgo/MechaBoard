@@ -51,13 +51,20 @@ describe("APP_URL", () => {
     expect(() => appEnv({ ...vercel, VERCEL_ENV: "production" })).toThrow(
       /APP_URL: missing/,
     );
-    expect(() =>
-      appEnv({
-        ...vercel,
-        VERCEL_ENV: "production",
-        APP_URL: "https://www.mechaboard.com",
-      }),
-    ).not.toThrow();
+    // Production needs more (tests/unit/env.test.ts); APP_URL, once given, is no longer named.
+    const said = (() => {
+      try {
+        appEnv({
+          ...vercel,
+          VERCEL_ENV: "production",
+          APP_URL: "https://www.mechaboard.com",
+        });
+        return "";
+      } catch (e) {
+        return String(e);
+      }
+    })();
+    expect(said).not.toMatch(/APP_URL/);
   });
 
   it("is optional on previews and locally", () => {

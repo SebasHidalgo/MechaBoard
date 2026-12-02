@@ -1,7 +1,12 @@
 // The code's variables match src/lib/env.mjs, .env.example and docs/environment.md, both ways.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { appSchema, scriptSchema, testSchema } from "../../src/lib/env.mjs";
+import {
+  PRODUCTION_ONLY,
+  appSchema,
+  scriptSchema,
+  testSchema,
+} from "../../src/lib/env.mjs";
 
 const PLATFORM = new Set([
   "CI",
@@ -61,10 +66,46 @@ const docs = new Set(
     .map((m) => m[1]),
 );
 
+// docs/environment.md's "On Vercel" table: every app variable but this machine's and the tests', production's marked required.
+const LOCAL_ONLY = new Set([
+  "ENABLE_DEV_ROUTES",
+  "NEXT_PUBLIC_BRAKE_TEST",
+  "NEXT_PUBLIC_ANALYTICS_TEST",
+  "PILOT_FAKE",
+  "PILOT_FAKE_LOG",
+  "NEXT_DIST_DIR",
+]);
+const onVercel = new Map(
+  (
+    readFileSync(join("docs", "environment.md"), "utf8").split(
+      /^## On Vercel$/m,
+    )[1] ?? ""
+  )
+    .split(/^## /m)[0]
+    .split("\n")
+    .filter((l) => l.startsWith("| `"))
+    .map((l) => l.split("|").map((c) => c.trim()))
+    .map((cells) => [cells[1].replaceAll("`", ""), cells[2]]),
+);
+
 const problems = [];
 const report = (names, what) => {
   for (const n of [...names].sort()) problems.push(`  ${n}: ${what}`);
 };
+report(
+  Object.keys(appSchema.shape).filter(
+    (n) => !PLATFORM.has(n) && !LOCAL_ONLY.has(n) && !onVercel.has(n),
+  ),
+  'read by the app, missing from docs/environment.md\'s "On Vercel"',
+);
+report(
+  [...onVercel.keys()].filter((n) => !(n in appSchema.shape)),
+  'in "On Vercel", not an app variable',
+);
+report(
+  PRODUCTION_ONLY.filter((n) => !onVercel.get(n)?.startsWith("Required")),
+  'production\'s build needs it: "Required" in "On Vercel"\'s Production column',
+);
 const missing = (from) => [...read].filter((n) => !from.has(n));
 const unread = (from) => [...from].filter((n) => !read.has(n));
 report(missing(schemas), "read by code, missing from src/lib/env.mjs");

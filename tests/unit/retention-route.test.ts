@@ -18,11 +18,13 @@ const sentry = vi.hoisted(() => ({
   order: [] as string[],
   withMonitor: vi.fn(),
   flush: vi.fn(),
+  captureMessage: vi.fn(),
 }));
 vi.mock("@sentry/nextjs", async (actual) => ({
   ...(await actual<typeof import("@sentry/nextjs")>()),
   withMonitor: sentry.withMonitor,
   flush: sentry.flush,
+  captureMessage: sentry.captureMessage,
 }));
 const { GET } = await import("@/app/cron/retencion/route");
 
@@ -60,6 +62,11 @@ beforeEach(() => {
       }
     },
   );
+  sentry.captureMessage.mockReset();
+  sentry.captureMessage.mockImplementation((event: string) => {
+    sentry.order.push(`captured ${event}`);
+    return "id";
+  });
   sentry.flush.mockReset();
   // Sent only after a real wait: a route that does not wait for it answers before "flushed".
   sentry.flush.mockImplementation(async () => {
@@ -113,6 +120,34 @@ describe("the retention job's route", () => {
       "job.unconfigured",
     ]);
     expect(job).not.toHaveBeenCalled();
+  });
+
+  it("on production without CRON_SECRET, Sentry hears it before the answer leaves, once per server instance", async () => {
+    delete process.env.CRON_SECRET;
+    process.env.VERCEL_ENV = "production";
+    const failures: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      failures.push(JSON.parse(String(line)).event);
+    });
+    vi.resetModules();
+    const fresh = (await import("@/app/cron/retencion/route")).GET;
+    const unsigned = () =>
+      fresh(new NextRequest("https://www.mechaboard.com/cron/retencion"));
+    expect((await unsigned()).status).toBe(401);
+    expect(sentry.order).toEqual(["captured job.unconfigured", "flushed"]);
+    // Anyone calling the URL again adds a log line, never another Sentry event.
+    expect((await unsigned()).status).toBe(401);
+    expect((await unsigned()).status).toBe(401);
+    expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+    expect(failures).toEqual(Array(3).fill("job.unconfigured"));
+  });
+
+  it("a refused call never reaches Sentry: only its log line", async () => {
+    process.env.VERCEL_ENV = "production";
+    for (const authorization of [undefined, "Bearer otro"])
+      expect((await call(authorization)).status).toBe(401);
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+    expect(sentry.flush).not.toHaveBeenCalled();
   });
 
   it("is scheduled once a day, the most Vercel's Hobby plan runs", () => {
