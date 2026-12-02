@@ -127,7 +127,6 @@ describe("which actions carry a one-time token", () => {
       continueWithGoogle: null,
       saveName: "name",
       createShop: "shop",
-      signOut: null,
       acceptAction: "accept",
       updateShopAction: null,
       saveProfileAction: null,
