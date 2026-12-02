@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SessionGuard } from "@/components/session-guard";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
 import { anybody, barlow } from "@/lib/fonts";
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink">
         {children}
+        <SessionGuard />
       </body>
     </html>
   );
