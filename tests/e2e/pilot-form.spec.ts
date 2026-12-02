@@ -226,6 +226,16 @@ test("before the scripts, each field's problem is at its field after a 303, neve
   );
   await expect(again.locator("#err-nombre")).toHaveCount(0);
   await expect(sentToast(page)).toHaveCount(0);
+  // What was typed is never in the address, so it is gone: the toast says to type it again.
+  await expect(again.getByLabel("Su nombre")).toHaveValue("");
+  await expect(
+    toast(
+      page,
+      "alert",
+      "Sus datos no se guardaron: vuelva a escribirlos, corrija lo marcado y envíe de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
   // Each problem describes its field, the consent box too (its message sits outside its label).
   await expect(
     again.getByRole("checkbox", { name: /Acepto/ }),

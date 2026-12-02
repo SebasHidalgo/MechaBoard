@@ -20,6 +20,11 @@ export const PILOT_REFUSED = {
     text: "No pudimos enviar su solicitud. Intente de nuevo en unos minutos.",
   },
 } as const;
+// A field refused before the scripts: what was typed never travels in the address, so it is gone.
+export const RETYPE = {
+  variant: "warning",
+  text: "Sus datos no se guardaron: vuelva a escribirlos, corrija lo marcado y envíe de nuevo.",
+} as const;
 export const NEXT_STEP =
   "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
 // The form's own fields: their problems show under them, everything else is a toast.
