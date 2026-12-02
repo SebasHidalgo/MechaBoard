@@ -7,6 +7,7 @@ import { CreatedNote } from "./CreatedNote";
 import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
 import { ShellNav, type NavItem } from "./ShellNav";
+import { AnonymousAnalytics } from "./AnonymousAnalytics";
 
 // Reads the session per request.
 export const instant = false;
@@ -40,10 +41,15 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   await connection();
   const found = await shopSession();
   if (!found.ok)
-    return found.reason === "no_profile" ? (
-      <NameFirst next="/app" />
-    ) : (
-      <Detour {...DETOURS[found.reason]} href={found.to} />
+    return (
+      <>
+        <AnonymousAnalytics />
+        {found.reason === "no_profile" ? (
+          <NameFirst next="/app" />
+        ) : (
+          <Detour {...DETOURS[found.reason]} href={found.to} />
+        )}
+      </>
     );
   const s = found.session;
   const shop = (m: (typeof s.memberships)[number]) => ({

@@ -3,14 +3,26 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The daily call that runs the retention job: only Vercel Cron, which signs it with CRON_SECRET.
-const job = vi.fn<(now: Date) => Promise<number>>(async () => 3);
+const job = vi.fn<(now: Date) => Promise<number>>();
 vi.mock("@/server/modules/pilot/retention", () => ({
   deleteExpiredPilotRequests: (now: Date) => job(now),
 }));
-// Outside Next there is no request to wait for.
+// Outside Next there is no request to wait for; each call must still ask for a fresh answer.
+const connection = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("next/server", async (actual) => ({
   ...(await actual<typeof import("next/server")>()),
-  connection: async () => {},
+  connection,
+}));
+// Sentry Crons: what was checked in, and when the check-ins were sent.
+const sentry = vi.hoisted(() => ({
+  order: [] as string[],
+  withMonitor: vi.fn(),
+  flush: vi.fn(),
+}));
+vi.mock("@sentry/nextjs", async (actual) => ({
+  ...(await actual<typeof import("@sentry/nextjs")>()),
+  withMonitor: sentry.withMonitor,
+  flush: sentry.flush,
 }));
 const { GET } = await import("@/app/cron/retencion/route");
 
@@ -22,9 +34,39 @@ const call = (authorization?: string) =>
       headers: authorization ? { authorization } : {},
     }),
   );
+const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
+  crons: { path: string; schedule: string }[];
+};
 
 beforeEach(() => {
-  job.mockClear();
+  job.mockReset();
+  job.mockImplementation(async () => {
+    sentry.order.push("job");
+    return 3;
+  });
+  connection.mockClear();
+  sentry.order.length = 0;
+  sentry.withMonitor.mockReset();
+  sentry.withMonitor.mockImplementation(
+    async (slug: string, run: () => Promise<unknown>) => {
+      sentry.order.push(`in_progress ${slug}`);
+      try {
+        const done = await run();
+        sentry.order.push("ok");
+        return done;
+      } catch (e) {
+        sentry.order.push("error");
+        throw e;
+      }
+    },
+  );
+  sentry.flush.mockReset();
+  // Sent only after a real wait: a route that does not wait for it answers before "flushed".
+  sentry.flush.mockImplementation(async () => {
+    await new Promise((done) => setTimeout(done, 20));
+    sentry.order.push("flushed");
+    return true;
+  });
   process.env.CRON_SECRET = SECRET;
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -74,9 +116,84 @@ describe("the retention job's route", () => {
   });
 
   it("is scheduled once a day, the most Vercel's Hobby plan runs", () => {
-    const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
-      crons: { path: string; schedule: string }[];
-    };
     expect(crons).toEqual([{ path: "/cron/retencion", schedule: "0 9 * * *" }]);
+  });
+
+  it("no answer may be cached: a cached one would end Vercel's run with no log", async () => {
+    for (const authorization of [`Bearer ${SECRET}`, undefined])
+      expect((await call(authorization)).headers.get("cache-control")).toBe(
+        "no-store",
+      );
+  });
+
+  it("asks for a fresh answer on every call, before anything else", async () => {
+    await call();
+    await call(`Bearer ${SECRET}`);
+    expect(connection).toHaveBeenCalledTimes(2);
+    expect(connection.mock.invocationCallOrder[1]).toBeLessThan(
+      job.mock.invocationCallOrder[0],
+    );
+  });
+});
+
+describe("the job checks in to Sentry Crons", () => {
+  it("on production: in progress, then ok, sent before the answer leaves", async () => {
+    process.env.VERCEL_ENV = "production";
+    const answer = await call(`Bearer ${SECRET}`);
+    expect(answer.status).toBe(200);
+    expect(sentry.order).toEqual([
+      "in_progress pilot-retention",
+      "job",
+      "ok",
+      "flushed",
+    ]);
+  });
+
+  it("creates its monitor from code, on vercel.json's schedule, missed only once the hour Hobby fires in is over", async () => {
+    process.env.VERCEL_ENV = "production";
+    await call(`Bearer ${SECRET}`);
+    const [slug, , config] = sentry.withMonitor.mock.calls[0];
+    expect(slug).toBe("pilot-retention");
+    expect(config).toMatchObject({
+      schedule: { type: "crontab", value: crons[0].schedule },
+      timezone: "UTC",
+      failureIssueThreshold: 1,
+    });
+    expect(config.checkinMargin).toBeGreaterThanOrEqual(60);
+    expect(config.maxRuntime).toBeGreaterThan(0);
+  });
+
+  it("a failed job checks in as an error, still sent before the function ends", async () => {
+    process.env.VERCEL_ENV = "production";
+    job.mockImplementation(async () => {
+      sentry.order.push("job");
+      throw new Error("database down");
+    });
+    await expect(call(`Bearer ${SECRET}`)).rejects.toThrow("database down");
+    expect(sentry.order).toEqual([
+      "in_progress pilot-retention",
+      "job",
+      "error",
+      "flushed",
+    ]);
+  });
+
+  it.each([["preview"], ["development"], [undefined]])(
+    "VERCEL_ENV %s: the job runs and nothing checks in",
+    async (env) => {
+      if (env) process.env.VERCEL_ENV = env;
+      else delete process.env.VERCEL_ENV;
+      expect((await call(`Bearer ${SECRET}`)).status).toBe(200);
+      expect(job).toHaveBeenCalledTimes(1);
+      expect(sentry.withMonitor).not.toHaveBeenCalled();
+      expect(sentry.flush).not.toHaveBeenCalled();
+    },
+  );
+
+  it("the secret is still checked first: a refused call checks in nothing", async () => {
+    process.env.VERCEL_ENV = "production";
+    expect((await call("Bearer not-the-secret")).status).toBe(401);
+    expect(sentry.withMonitor).not.toHaveBeenCalled();
+    expect(job).not.toHaveBeenCalled();
   });
 });

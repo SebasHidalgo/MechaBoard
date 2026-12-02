@@ -59,5 +59,12 @@ describe("every email the app sends", () => {
       privacyVersion: 1,
     } as unknown as PilotRecord);
     expect(sent).toEqual([expect.objectContaining(envelope)]);
+    // The copy says when it goes (/privacidad v1.4).
+    expect(sent[0]).toMatchObject({
+      subject: "Nuevo taller piloto: Taller Ñ",
+      text: expect.stringContaining(
+        "Borre este correo cuando ya no lo necesite",
+      ),
+    });
   });
 });

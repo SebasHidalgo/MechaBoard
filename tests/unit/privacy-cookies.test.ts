@@ -56,10 +56,10 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.3", () => {
+  it("is version 1.4", () => {
     expect(PRIVACY).toEqual({
-      version: "1.3",
-      date: "30 de noviembre de 2026",
+      version: "1.4",
+      date: "1 de diciembre de 2026",
     });
   });
 
@@ -82,7 +82,20 @@ describe("/privacidad", () => {
       "the 12 months' start",
       /12 meses, contados desde la fecha y hora en que aceptó este aviso/,
     ],
-    ["the job", /una vez al día, Vercel Cron/],
+    ["the job", /Una vez al día, Vercel Cron/],
+    // F1-H2: the request lives in two places, and each copy has its own end.
+    [
+      "both copies",
+      /Cuando usted envía la solicitud piloto, guardamos sus datos en nuestra base de datos y nos llega un aviso por correo con esos mismos datos/,
+    ],
+    [
+      "the database copy's end",
+      /En la base de datos se borran automáticamente a los 12 meses, contados desde la fecha y hora en que aceptó este aviso, salvo que su taller llegue a ser cliente/,
+    ],
+    [
+      "the email copy's end",
+      /La copia del correo la borramos cuando ya no la necesitamos para contactarle, o antes si usted nos lo pide a <a href="mailto:contacto@mechaboard\.com">contacto@mechaboard\.com<\/a>/,
+    ],
   ])("names %s", (_, text) => {
     expect(html).toMatch(text);
   });
