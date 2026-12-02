@@ -24,7 +24,6 @@ import {
   describeInvitation,
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
-import { signOut } from "../../actions";
 import { AuthFrame } from "../../AuthFrame";
 import { NameFirst } from "../../Detour";
 import { acceptAction } from "../actions";
@@ -132,12 +131,12 @@ export default async function Page({
       {reason === "wrong_account" ? (
         <div className="grid gap-3">
           {/* Signing out keeps this link: the right address signs in and lands back here. */}
-          <ActionForm action={signOut}>
+          <form action="/auth/salir" method="post">
             <input type="hidden" name="next" value={path} />
             <Button type="submit" size="lg" className="w-full">
               Entrar con otro correo
             </Button>
-          </ActionForm>
+          </form>
           <p className="text-app-label text-ink-muted">
             Esto cierra la sesión. Al entrar con el otro correo, usted vuelve a
             esta invitación.
