@@ -80,9 +80,27 @@ test("the live 3D story and Lenis ask for frames only while something moves", as
     window.__brakeTest = { live: true };
   });
   await open(page);
+  // The 3D takes over first (seconds in software WebGL), then draws its last frame for this place.
+  await idleAt(page, "story");
   await expect(
-    page.locator('[data-brake-story="live"] canvas').first(),
-  ).toBeAttached({ timeout: 20_000 });
+    page.locator('[data-brake-story="live"] [data-story-still]').first(),
+  ).toBeHidden({ timeout: 30_000 });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const live = document.querySelector<HTMLElement>(
+            '[data-brake-story="live"]',
+          )!;
+          const scene =
+            document.querySelector<HTMLElement>("[data-brake-scene]");
+          return (
+            scene?.dataset.settled === live.style.getPropertyValue("--story-p")
+          );
+        }),
+      { timeout: 30_000, message: "3D scene never settled" },
+    )
+    .toBe(true);
   for (const place of PLACES)
     expect(await idleAt(page, place), place).toBeLessThanOrEqual(1);
 
