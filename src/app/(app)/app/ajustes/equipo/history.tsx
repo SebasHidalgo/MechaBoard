@@ -30,32 +30,32 @@ function describeEvent(e: Event) {
   const actor = e.actorName ?? (e.actorId ? gone : brand.name);
   const subject = e.subjectName ?? gone;
   // No one's form is known here: each role by its own name.
-  const to = e.toRole ? `el rol ${roleName(e.toRole)}` : "";
-  const from = e.fromRole ? `el rol ${roleName(e.fromRole)}` : "";
+  const to = e.toRole ? roleName(e.toRole) : "";
+  const from = e.fromRole ? roleName(e.fromRole) : "";
   const self = e.actorId !== null && e.actorId === e.subjectId;
   switch (e.action) {
     case "member.added":
       return self
-        ? `${actor} entró al taller con ${to}.`
-        : `${actor} agregó a ${subject} con ${to}.`;
+        ? `${actor} entró al taller con el rol ${to}.`
+        : `${actor} agregó a ${subject} con el rol ${to}.`;
     case "member.role_changed":
       return self
-        ? `${actor} pasó de ${from} a ${to}.`
-        : `${actor} cambió a ${subject} de ${from} a ${to}.`;
+        ? `${actor} pasó del rol ${from} al rol ${to}.`
+        : `${actor} cambió a ${subject} del rol ${from} al rol ${to}.`;
     case "member.removed":
-      return `${actor} quitó del taller a ${subject} (${from}).`;
+      return `${actor} quitó del taller a ${subject} (rol ${from}).`;
     case "member.left":
-      return `${subject} salió del taller (${from}).`;
+      return `${subject} salió del taller (rol ${from}).`;
     case "invitation.created":
       return e.detail
-        ? `${actor} invitó por correo a ${e.detail} con ${to}.`
-        : `${actor} invitó con un enlace con ${to}.`;
+        ? `${actor} invitó por correo a ${e.detail} con el rol ${to}.`
+        : `${actor} creó un enlace de invitación con el rol ${to}.`;
     case "invitation.emailed":
-      return `${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (${to}).`;
+      return `${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (rol ${to}).`;
     case "invitation.accepted":
-      return `${actor} aceptó una invitación con ${to}.`;
+      return `${actor} aceptó una invitación con el rol ${to}.`;
     case "invitation.revoked":
-      return `${actor} revocó una invitación con ${to}.`;
+      return `${actor} revocó una invitación con el rol ${to}.`;
     case "shop.updated":
       return `${actor} cambió ${list.format(
         (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
