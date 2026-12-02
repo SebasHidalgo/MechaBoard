@@ -226,6 +226,10 @@ test("before the scripts, each field's problem is at its field after a 303, neve
   );
   await expect(again.locator("#err-nombre")).toHaveCount(0);
   await expect(sentToast(page)).toHaveCount(0);
+  // Each problem describes its field, the consent box too (its message sits outside its label).
+  await expect(
+    again.getByRole("checkbox", { name: /Acepto/ }),
+  ).toHaveAccessibleDescription("Para enviarla necesitamos su consentimiento.");
 
   // The scripts arrive: the form takes the problems over, once each, and clears one when fixed.
   await page.unroute(scripts);
@@ -233,6 +237,8 @@ test("before the scripts, each field's problem is at its field after a 303, neve
   const phone = again.getByRole("textbox", { name: /WhatsApp/ });
   await expect(phone).toHaveAttribute("aria-invalid", "true");
   await expect(again.locator("#err-whatsapp")).toHaveCount(1);
+  // The address drops the codes: a reload or a copied link never shows them again.
+  await expect(page).toHaveURL(/\/#demo$/);
   await phone.fill("8123-4567");
   await expect(again.locator("#err-whatsapp")).toHaveCount(0);
   await expect(again.locator("#err-consentimiento")).toHaveCount(1);

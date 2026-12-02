@@ -11,12 +11,16 @@ export async function POST(request: Request) {
     logStep("sign_out.refused", { reason: "cross_site" });
     return to("/app");
   }
+  // Read before signing out; a body that does not parse only loses the way back.
+  const next = await request.formData().then(
+    (form) => String(form.get("next") ?? ""),
+    () => "",
+  );
   const supabase = await supabaseServer();
   // If the global sign-out fails (network, 5xx), the local one still clears this browser's session.
   const { error } = await supabase.auth.signOut();
   if (error) await supabase.auth.signOut({ scope: "local" });
-  const form = await request.formData();
-  const response = to(signInAgain(String(form.get("next") ?? "")));
+  const response = to(signInAgain(next));
   response.cookies.set(SHOP_COOKIE, "", { path: "/", expires: new Date(0) });
   return response;
 }

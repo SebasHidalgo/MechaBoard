@@ -53,6 +53,24 @@ describe("POST /auth/salir", () => {
     expect(signOut).toHaveBeenLastCalledWith({ scope: "local" });
   });
 
+  it("a body that does not parse still signs out, to sign-in", async () => {
+    const answer = await POST(
+      new Request(`${SITE}/auth/salir`, {
+        method: "POST",
+        headers: {
+          origin: SITE,
+          "x-forwarded-host": "www.mechaboard.com",
+          "x-forwarded-proto": "https",
+          "content-type": "multipart/form-data; boundary=nada",
+        },
+        body: "not a form",
+      }),
+    );
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("/entrar");
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
   it("another site cannot sign the person out", async () => {
     const answer = await post({}, "https://evil.example");
     expect(answer.status).toBe(303);

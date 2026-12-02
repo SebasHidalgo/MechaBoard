@@ -61,10 +61,11 @@ export function Demo({
     FormData
   >(staleSafe(requestPilot), null);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const invalid = (name: keyof FieldErrors) =>
-    errors[name]
-      ? { "aria-invalid": true, "aria-describedby": `err-${name}` }
-      : {};
+  // Always described by its message's slot: before the scripts, the server's message fills it.
+  const invalid = (name: keyof FieldErrors) => ({
+    "aria-describedby": `err-${name}`,
+    ...(errors[name] && { "aria-invalid": true }),
+  });
   const panel = useRef<HTMLDivElement>(null);
   const sent = state?.ok === true;
 
@@ -80,10 +81,17 @@ export function Demo({
   }, [sent]);
   // Once the scripts run, the fields' problems from a send made before them are the form's own.
   const [took, setTook] = useState(false);
+  const codes = useRef<string | null>(null);
   useEffect(() => {
-    const before = fieldsFromCodes(
-      new URLSearchParams(window.location.search).get("campos"),
-    );
+    const url = new URL(window.location.href);
+    // Read once: an effect run again (React's dev checks) finds the address already clean.
+    codes.current ??= url.searchParams.get("campos") ?? "";
+    const before = fieldsFromCodes(codes.current);
+    // The address drops them: a reload or a copied link never shows them again.
+    if (url.searchParams.has("campos")) {
+      url.searchParams.delete("campos");
+      window.history.replaceState(null, "", url);
+    }
     startTransition(() => {
       setErrors(before);
       setTook(true);

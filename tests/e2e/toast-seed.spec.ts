@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PILOT_SENT_COOKIE } from "../../src/lib/pilot";
 import { toast } from "../support/toasts";
 
 // The server's toast before the scripts (a slow phone): what the person did with it holds once they arrive.
@@ -14,7 +15,7 @@ async function withScriptsHeld(page: Page) {
   // The sender's browser: the sent state shows only beside its cookie.
   await page.context().addCookies([
     {
-      name: "mechaboard_piloto",
+      name: PILOT_SENT_COOKIE,
       value: "1",
       url: test.info().project.use.baseURL!,
     },
