@@ -46,7 +46,7 @@ const MECHANIC_VALUES = MECHANICS.map((m) => m.value) as [
 
 const tooLong = (max: number) => `Use ${max} caracteres o menos.`;
 // Every problem a field can have; before the scripts each travels as field.code (?campos=), never the value.
-export const PILOT_FIELD_ERRORS = {
+const PILOT_FIELD_ERRORS = {
   nombre: { vacio: "Escriba su nombre.", largo: tooLong(80) },
   taller: { vacio: "Escriba el nombre de su taller.", largo: tooLong(120) },
   whatsapp: {
