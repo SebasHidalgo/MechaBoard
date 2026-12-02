@@ -71,11 +71,24 @@ describe("POST /auth/salir", () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
-  it("another site cannot sign the person out", async () => {
+  it("another site cannot sign the person out; the refusal says so where the person lands", async () => {
     const answer = await post({}, "https://evil.example");
     expect(answer.status).toBe(303);
-    expect(answer.headers.get("location")).toBe("/app");
+    expect(answer.headers.get("location")).toBe(
+      "/auth/destino?next=%2Fapp&aviso=sesion-abierta",
+    );
     expect(signOut).not.toHaveBeenCalled();
     expect(answer.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("a refused sign-out from an invitation lands back on it, with the refusal", async () => {
+    const answer = await post(
+      { next: "/invitacion/abc123" },
+      "https://evil.example",
+    );
+    expect(answer.headers.get("location")).toBe(
+      "/auth/destino?next=%2Finvitacion%2Fabc123&aviso=sesion-abierta",
+    );
+    expect(signOut).not.toHaveBeenCalled();
   });
 });

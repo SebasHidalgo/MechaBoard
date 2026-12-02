@@ -1,21 +1,32 @@
 import { NextResponse } from "next/server";
-import { SHOP_COOKIE, sameOrigin, signInAgain } from "@/server/auth/rules";
+import type { FlashCode } from "@/lib/flash";
+import {
+  SHOP_COOKIE,
+  safeNext,
+  sameOrigin,
+  signInAgain,
+} from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logStep } from "@/server/log";
+
+const REFUSED: FlashCode = "sesion-abierta";
 
 // A route, not an action: a form post loads a new page, so nothing of the person's pages stays (shared computers).
 export async function POST(request: Request) {
   const to = (path: string) =>
     new NextResponse(null, { status: 303, headers: { Location: path } });
-  if (!sameOrigin(request.headers)) {
-    logStep("sign_out.refused", { reason: "cross_site" });
-    return to("/app");
-  }
-  // Read before signing out; a body that does not parse only loses the way back.
+  // Read first; a body that does not parse only loses the way back.
   const next = await request.formData().then(
     (form) => String(form.get("next") ?? ""),
     () => "",
   );
+  if (!sameOrigin(request.headers)) {
+    logStep("sign_out.refused", { reason: "cross_site" });
+    // Still signed in: back where the person belongs, with an error toast (docs/design-system.md, "Messages").
+    return to(
+      `/auth/destino?${new URLSearchParams({ next: safeNext(next), aviso: REFUSED })}`,
+    );
+  }
   const supabase = await supabaseServer();
   // If the global sign-out fails (network, 5xx), the local one still clears this browser's session.
   const { error } = await supabase.auth.signOut();

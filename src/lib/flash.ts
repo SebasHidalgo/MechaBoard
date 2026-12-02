@@ -9,6 +9,10 @@ const FLASH = {
     text: "Datos del taller guardados.",
   },
   "invitacion-enviada": { variant: "success", text: "Invitación enviada." },
+  "sesion-abierta": {
+    variant: "error",
+    text: "No se pudo cerrar la sesión. Intente de nuevo.",
+  },
 } as const satisfies Record<string, Omit<ToastSpec, "id">>;
 
 export type FlashCode = keyof typeof FLASH;
