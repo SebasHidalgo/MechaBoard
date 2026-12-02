@@ -25,6 +25,8 @@ process.env.PILOT_FAKE_LOG ??= join(
   `mechaboard-auth-fake-${Date.now()}.jsonl`,
 );
 const phone = { width: 390, height: 844 };
+// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §10).
+const COPY = /@copy/;
 
 export default defineConfig({
   testDir: "./tests/auth-e2e",
@@ -58,12 +60,15 @@ export default defineConfig({
     {
       name: "phone-webkit",
       testIgnore: /team-dialog\.spec/,
+      grepInvert: COPY,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
     // The team page's dialogs and the history's pages on wide screens, on both engines.
     ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
       name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
       testMatch: /(team-dialog|history)\.spec/,
+      // Only WebKit skips the wording-only tests.
+      ...(device === "Desktop Safari" && { grepInvert: COPY }),
       use: {
         ...devices[device],
         viewport: { width: 1440, height: 900 },
