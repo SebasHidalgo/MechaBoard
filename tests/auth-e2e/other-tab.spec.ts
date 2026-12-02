@@ -158,7 +158,7 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
     // Written to run out a few seconds after the page shows it: by the confirmation it has.
     expired: {
       says: `Esa invitación venció ${MEANWHILE}.`,
-      lasts: "20 seconds",
+      lasts: "10 seconds",
       happen: async () => {},
     },
   };
