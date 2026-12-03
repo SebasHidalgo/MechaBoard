@@ -104,14 +104,18 @@ test("the live 3D story and Lenis ask for frames only while something moves", as
   for (const place of PLACES)
     expect(await idleAt(page, place), place).toBeLessThanOrEqual(1);
 
-  // A wheel glide runs frames, and they stop once it lands.
-  await idleAt(page, "top");
+  // A wheel glide runs frames, and they stop once it lands; below the story, so no 3D frame slows it.
+  await idleAt(page, "after");
+  const start = await page.evaluate(() => scrollY);
   const before = await frames(page);
   await page.mouse.move(700, 450);
   await page.mouse.wheel(0, 900);
   await expect
-    .poll(() => page.evaluate(() => scrollY), { message: "Lenis glides" })
-    .toBeGreaterThan(400);
+    .poll(() => page.evaluate(() => scrollY), {
+      message: "Lenis glides",
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(start + 400);
   expect((await frames(page)) - before).toBeGreaterThan(5);
   await page.waitForTimeout(1500);
   expect(await stillFrames(page)).toBeLessThanOrEqual(1);

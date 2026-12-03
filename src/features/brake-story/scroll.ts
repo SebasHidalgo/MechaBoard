@@ -115,7 +115,9 @@ let frame = 0;
 let clock = 0;
 let last = 0;
 
-function glide(now: number) {
+// Wall time, as GSAP's ticker gave it: a frame's timestamp lags when frames stall, and the glide would crawl.
+function glide() {
+  const now = performance.now();
   clock += Math.max(0, now - last);
   last = now;
   lenis?.raf(clock);
