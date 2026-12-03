@@ -9,9 +9,15 @@ vi.mock("@/server/modules/pilot/retention", () => ({
 }));
 // Outside Next there is no request to wait for; each call must still ask for a fresh answer.
 const connection = vi.hoisted(() => vi.fn(async () => {}));
+// Work the route leaves for after its answer, run by the test as Vercel would.
+const later = vi.hoisted(() => [] as (() => unknown)[]);
+const after = vi.hoisted(() =>
+  vi.fn((task: () => unknown) => later.push(task)),
+);
 vi.mock("next/server", async (actual) => ({
   ...(await actual<typeof import("next/server")>()),
   connection,
+  after,
 }));
 // Sentry Crons: what was checked in, and when the check-ins were sent.
 const sentry = vi.hoisted(() => ({
@@ -55,6 +61,8 @@ beforeEach(() => {
     return 3;
   });
   connection.mockClear();
+  after.mockClear();
+  later.length = 0;
   sentry.order.length = 0;
   sentry.withMonitor.mockReset();
   sentry.withMonitor.mockImplementation(
@@ -153,13 +161,17 @@ describe("the retention job's route", () => {
     }
   });
 
-  it("an unconfigured run answers at once: Sentry's client sends its event without holding the answer", async () => {
+  it("an unconfigured run answers at once, and its event leaves after the answer, before the function stops", async () => {
     delete process.env.CRON_SECRET;
     process.env.VERCEL_ENV = "production";
     vi.spyOn(console, "error").mockImplementation(() => {});
     const unconfigured = await freshCall();
-    await unconfigured();
+    expect((await unconfigured()).status).toBe(401);
     expect(sentry.flush).not.toHaveBeenCalled();
+    expect(later).toHaveLength(1);
+    await Promise.all(later.map((task) => task()));
+    expect(sentry.flush).toHaveBeenCalledWith(2000);
+    expect(sentry.order).toEqual(["captured job.unconfigured", "flushed"]);
   });
 
   it("a refused call never reaches Sentry: only its log line", async () => {
@@ -168,6 +180,7 @@ describe("the retention job's route", () => {
       expect((await call(authorization)).status).toBe(401);
     expect(sentry.captureMessage).not.toHaveBeenCalled();
     expect(sentry.flush).not.toHaveBeenCalled();
+    expect(after).not.toHaveBeenCalled();
   });
 
   it("is scheduled once a day, the most Vercel's Hobby plan runs", () => {

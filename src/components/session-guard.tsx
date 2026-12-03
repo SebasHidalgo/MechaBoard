@@ -29,6 +29,11 @@ function fresh() {
 const hide = () => {
   document.documentElement.style.visibility = "hidden";
 };
+const show = () => {
+  document.documentElement.style.visibility = "";
+};
+// A sign-out still here by then was stopped or never answered: the page comes back.
+const SIGN_OUT_STUCK_MS = 10_000;
 
 // Only once a person's page was shown, so a public page never holds a channel open.
 function listen() {
@@ -43,8 +48,10 @@ function listen() {
     if (
       form instanceof HTMLFormElement &&
       new URL(form.action).pathname === SIGN_OUT
-    )
+    ) {
       hide();
+      setTimeout(show, SIGN_OUT_STUCK_MS);
+    }
   });
 }
 

@@ -56,7 +56,9 @@ export { InviteEmailError };
 
 // Guillermo's default, changeable: invitation emails one shop may send in an hour.
 export const INVITATION_EMAILS_PER_HOUR = 20;
-const hourAgo = () => new Date(Date.now() - 3_600_000);
+/** @internal */
+export const INVITATION_EMAIL_WINDOW_MS = 3_600_000;
+const hourAgo = () => new Date(Date.now() - INVITATION_EMAIL_WINDOW_MS);
 // A send outlives no request: an email pending longer reads as failed (Reintentar) and leaves the hourly limit.
 const PENDING_FOR = 5 * 60_000;
 const stuckBefore = () => new Date(Date.now() - PENDING_FOR);

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { type NextRequest, connection } from "next/server";
+import * as Sentry from "@sentry/nextjs";
+import { type NextRequest, after, connection } from "next/server";
 import { logFailure, logStep } from "@/server/log";
 import { RETENTION_MONITOR, checkedIn } from "@/server/monitoring";
 import { deleteExpiredPilotRequests } from "@/server/modules/pilot/retention";
@@ -20,8 +21,11 @@ export async function GET(request: NextRequest) {
   await connection();
   const secret = process.env.CRON_SECRET;
   // Production without the secret deletes nothing, against /privacidad: one event a run, so a resolved issue regresses.
-  if (!secret && process.env.VERCEL_ENV === "production")
+  if (!secret && process.env.VERCEL_ENV === "production") {
     logFailure("job.unconfigured", { path: "/cron/retencion" });
+    // Outside Sentry's wrappers nothing flushes: the function lives on until the event leaves.
+    after(() => Sentry.flush(2000));
+  }
   if (!secret || !signed(request, secret)) {
     if (secret) logStep("job.refused", { path: "/cron/retencion" });
     return new Response(null, { status: 401, headers: FRESH });

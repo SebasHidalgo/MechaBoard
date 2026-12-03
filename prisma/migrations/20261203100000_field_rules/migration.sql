@@ -1,6 +1,4 @@
--- Each form's rules, held by its table too, whoever writes (docs/tenancy.md, "Where each rule is enforced").
--- Added NOT VALID, they hold for every write from now on; a rule no existing row breaks is then validated,
--- so a deploy never stops on old rows. docs/deploy.md, "F1-J's database changes", finds the ones left.
+-- Each form's rules on its table too: NOT VALID, then validated where no old row breaks them (docs/deploy.md, "F1-J's database changes").
 
 -- The pilot form (src/lib/pilot.ts): never stricter, since char_length counts code points and JS's length units.
 ALTER TABLE "pilot_requests"
@@ -31,7 +29,7 @@ ALTER TABLE "invitations"
   ADD CONSTRAINT "invitations_email_shape"
     CHECK ("email" IS NULL OR (char_length("email") <= 254 AND "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$')) NOT VALID;
 
--- Each rule no existing row breaks is validated now; any other stays NOT VALID, and still holds for new writes.
+-- A rule some old row breaks stays NOT VALID: it still holds for every row written from now on, that one's updates too.
 DO $$
 DECLARE
   r record;

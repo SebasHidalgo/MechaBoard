@@ -176,8 +176,22 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     locked: (
       await c.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE", [shopId])
     ).rowCount,
+    // The membership guard's two helpers, called by hand.
+    ...(
+      await c.query(
+        "SELECT app.hold_shop($1) AS held, app.has_owner($1) AS owned",
+        [shopId],
+      )
+    ).rows[0],
   });
-  const nothing = { memberships: 0, shops: 0, others: 0, locked: 0 };
+  const nothing = {
+    memberships: 0,
+    shops: 0,
+    others: 0,
+    locked: 0,
+    held: false,
+    owned: false,
+  };
 
   it("with shop A's context for someone not in it, reaches nothing of A", async () => {
     await asAppUser(

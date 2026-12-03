@@ -228,11 +228,12 @@ BEGIN
 END
 $$;
 
--- The guard's reads of the shop, past RLS: a member who just left is no member, yet their shop keeps its rules.
+-- The guard's reads past RLS, as a member who just left still needs them; outside a trigger, false and no lock.
 CREATE OR REPLACE FUNCTION app.hold_shop(shop uuid) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
+  IF pg_trigger_depth() = 0 THEN RETURN false; END IF;
   PERFORM 1 FROM public.shops s
   WHERE s.id = shop AND (app.shop_id() IS NULL OR s.id = app.shop_id()) FOR UPDATE;
   RETURN FOUND;
@@ -240,9 +241,10 @@ END
 $$;
 CREATE OR REPLACE FUNCTION app.has_owner(shop uuid) RETURNS boolean
   LANGUAGE sql SECURITY DEFINER SET search_path = ''
-  AS $$ SELECT EXISTS (SELECT 1 FROM public.memberships m
-                       WHERE m.shop_id = shop AND m.role = 'owner'
-                         AND (app.shop_id() IS NULL OR m.shop_id = app.shop_id())) $$;
+  AS $$ SELECT pg_trigger_depth() > 0
+                AND EXISTS (SELECT 1 FROM public.memberships m
+                            WHERE m.shop_id = shop AND m.role = 'owner'
+                              AND (app.shop_id() IS NULL OR m.shop_id = app.shop_id())) $$;
 
 -- As the caller: under app_user it applies the role rules; any other caller gets the invariants only.
 CREATE OR REPLACE FUNCTION app.memberships_guard() RETURNS trigger
@@ -887,7 +889,7 @@ GRANT EXECUTE ON FUNCTION app.job_kind() TO app_job;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;
--- The membership guard runs as whoever writes a membership: joining a shop does, as app_onboarding.
+-- The membership guard runs as whoever writes a membership, joining a shop too; Postgres wants both even for an insert.
 GRANT EXECUTE ON FUNCTION app.hold_shop(uuid), app.has_owner(uuid) TO app_onboarding;
 
 INSERT INTO app.bootstrap_runs (version) VALUES (current_setting('app.bootstrap_version'))

@@ -62,6 +62,33 @@ describe("a pilot request, written past the form", () => {
     expect(rows[0].n).toBe(RATE_LIMIT.max);
   });
 
+  // The hour is the server's (RATE_LIMIT.windowMs): a request just inside it counts, one just outside does not.
+  it("counts the same window as the server", async () => {
+    const minute = 60_000;
+    const cases = [
+      [RATE_LIMIT.windowMs - minute, "MB014"],
+      [RATE_LIMIT.windowMs + minute, null],
+    ] as const;
+    for (const [ago, answer] of cases) {
+      const one = newHash();
+      for (let n = 0; n < RATE_LIMIT.max; n++)
+        await owner.query(
+          `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash, created_at)
+           VALUES ($1, $2, $3, $4, now(), $5, $6, now() - make_interval(secs => $7))`,
+          [
+            good.name,
+            good.shop,
+            good.whatsapp,
+            good.mechanics,
+            good.privacy_version,
+            one,
+            ago / 1000,
+          ],
+        );
+      expect(await save({}, one)).toBe(answer);
+    }
+  });
+
   // /privacidad's 12 months run from the consent: a date in the future would never come due.
   it("takes the database's time for its consent, whatever the write says", async () => {
     const ipHash = newHash();

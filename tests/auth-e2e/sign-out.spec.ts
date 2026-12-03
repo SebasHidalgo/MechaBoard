@@ -262,3 +262,20 @@ test("signing out blanks the page as the form leaves, before the browser keeps a
     "false",
   );
 });
+
+test("a sign-out the person stops shows the page again", async ({ page }) => {
+  test.setTimeout(150_000);
+  await owner(page, `parada${Date.now()}`);
+  await page.clock.install();
+  // As the browser's Stop: the post ends with no new document, and this one stays.
+  await page.route("**/auth/salir", (route) => route.abort("aborted"));
+  await signOut(page);
+  const rendered = () =>
+    page.evaluate(() =>
+      document.documentElement.checkVisibility({ visibilityProperty: true }),
+    );
+  expect(await rendered()).toBe(false);
+  await page.clock.runFor(10_000);
+  expect(await rendered()).toBe(true);
+  await expect(page).toHaveURL(/\/app/);
+});

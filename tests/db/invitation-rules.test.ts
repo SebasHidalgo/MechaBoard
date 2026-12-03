@@ -11,6 +11,7 @@ import { ensureProfile } from "@/server/modules/people/profile";
 import { createShopWithOwner } from "@/server/modules/shops/create";
 import {
   INVITATION_EMAILS_PER_HOUR,
+  INVITATION_EMAIL_WINDOW_MS,
   InviteEmailError,
   deliverInvitationEmail,
   inviteMember,
@@ -440,6 +441,31 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
       "SELECT app.invitation_emails_per_hour() AS n",
     );
     expect(rows[0].n).toBe(INVITATION_EMAILS_PER_HOUR);
+  });
+
+  // The hour is the server's (INVITATION_EMAIL_WINDOW_MS): an email just inside it counts, one just outside does not.
+  it("counts the same window as the server", async () => {
+    const minute = 60_000;
+    const cases = [
+      [INVITATION_EMAIL_WINDOW_MS - minute, { code: "MB013" }],
+      [INVITATION_EMAIL_WINDOW_MS + minute, null],
+    ] as const;
+    for (const [ago, answer] of cases) {
+      const s = await shop();
+      const sent = await inviteMember(s.asOwner, "mechanic", address("hora"));
+      for (let n = 1; n < INVITATION_EMAILS_PER_HOUR; n++) {
+        const { rows } = await owner.query(
+          `INSERT INTO invitation_emails (shop_id, invitation_id, token_hash, sent_at)
+           VALUES ($1, $2, $3, now() - make_interval(secs => $4)) RETURNING id`,
+          [s.id, sent.id, hashToken(randomUUID()), ago / 1000],
+        );
+        await owner.query(
+          "UPDATE invitation_emails SET status = 'sent' WHERE id = $1",
+          [rows[0].id],
+        );
+      }
+      expect(await writeEmail(s.asOwner, sent.id)).toEqual(answer);
+    }
   });
 
   // The newest email sent wins the link, so its time is the database's, never the writer's.
