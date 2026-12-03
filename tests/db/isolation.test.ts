@@ -100,6 +100,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
   async function asAppUser<T>(
     shopId: string | null,
     fn: (c: pg.PoolClient) => Promise<T>,
+    profileId = ownerA,
   ) {
     const c = await member.connect();
     try {
@@ -107,7 +108,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
       if (shopId)
         await c.query(
           "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
-          [shopId, ownerA],
+          [shopId, profileId],
         );
       await c.query("SET LOCAL ROLE app_user");
       return await fn(c);
@@ -163,6 +164,65 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
       );
       expect(counts.rows[0]).toEqual({ m: 0, s: 0, p: 0 });
     });
+  });
+
+  // The database asks who is acting, not only which shop: a context alone opens nothing.
+  const reach = async (c: pg.PoolClient, shopId: string) => ({
+    ...(
+      await c.query(
+        "SELECT (SELECT count(*) FROM memberships)::int AS memberships, (SELECT count(*) FROM shops)::int AS shops, (SELECT count(*) FROM profiles WHERE id <> app.profile_id())::int AS others",
+      )
+    ).rows[0],
+    locked: (
+      await c.query("SELECT 1 FROM shops WHERE id = $1 FOR UPDATE", [shopId])
+    ).rowCount,
+  });
+  const nothing = { memberships: 0, shops: 0, others: 0, locked: 0 };
+
+  it("with shop A's context for someone not in it, reaches nothing of A", async () => {
+    await asAppUser(
+      A,
+      async (c) => expect(await reach(c, A)).toEqual(nothing),
+      outsider,
+    );
+  });
+
+  it("a member removed from a shop reaches nothing of it on their very next statement", async () => {
+    const shop = randomUUID();
+    const [boss, gone] = [randomUUID(), randomUUID()];
+    await owner.query(
+      "INSERT INTO profiles (id, name) VALUES ($1, 'Ñ dueña'), ($2, 'Ñ mecánico')",
+      [boss, gone],
+    );
+    try {
+      await owner.query(
+        "INSERT INTO shops (id, name, canton, phone) VALUES ($1, 'Taller Ñ', '103', '2222-3333')",
+        [shop],
+      );
+      await owner.query(
+        "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'mechanic')",
+        [shop, boss, gone],
+      );
+      await asAppUser(
+        shop,
+        async (c) => expect((await reach(c, shop)).shops).toBe(1),
+        gone,
+      );
+      await owner.query(
+        "DELETE FROM memberships WHERE shop_id = $1 AND profile_id = $2",
+        [shop, gone],
+      );
+      await asAppUser(
+        shop,
+        async (c) => expect(await reach(c, shop)).toEqual(nothing),
+        gone,
+      );
+    } finally {
+      await owner.query("DELETE FROM shops WHERE id = $1", [shop]);
+      await owner.query("DELETE FROM profiles WHERE id = ANY($1)", [
+        [boss, gone],
+      ]);
+    }
   });
 
   it("cannot touch tables outside its grants", async () => {

@@ -178,6 +178,15 @@ Once, in this order, so nothing that still connects without TLS breaks. Each ste
 
 How to confirm it is encrypted: the `db.tls` line (the app's connection verified Supabase's certificate for that host), and, after step 4, production working at all: the database refuses any connection without TLS. Supabase's `pg_stat_ssl` view does not show it: through the pooler it shows the pooler's own connection to Postgres.
 
+### F1-J's database changes
+
+One migration and one bootstrap version, both additive: production's current code works with them, since the database now refuses only what that code already refuses first. They run before the merge.
+
+1. **From `f1j-cierre`, before merging.** In PowerShell, `pnpm db:deploy:hosted`. It applies `20261203100000_field_rules`: each form's limits become its table's rules too (the pilot form; a shop's name and phone; a person's name, phone and stored address; an invitation's address). They are added for every new write first, then checked against the rows already there one by one; a rule some old row breaks is left for new writes only, and the deploy goes on. The bootstrap then makes the shop, membership and name policies check that the person is still a member, holds the hourly limits of invitation emails (20 a shop) and pilot requests (5 an IP hash), refuses an email for an expired invitation, and dates a revocation and a pilot request's consent by the database's clock (`docs/tenancy.md`, "Where each rule is enforced"). The last line is `db:check-rls: …`. Send Claude the output if it stops.
+2. **Rules left for new writes only.** Supabase → **SQL Editor**: `select conname, conrelid::regclass from pg_constraint where not convalidated;`. Nothing listed: done. Otherwise, for each, find the rows that break it (its definition: `select pg_get_constraintdef(oid) from pg_constraint where conname = '<rule>';`), correct them by hand, then `alter table <table> validate constraint <rule>;`. Send Claude the list if you would rather Claude write the queries.
+3. **Auth.** `pnpm auth:sync`, then `pnpm auth:sync --apply` if it lists `smtp_max_frequency` (a minute between one address's codes, §6).
+4. **Merge**, then on production: a code sign-in, «Otro código» once its minute is up, the pilot form, and an email invitation.
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -185,7 +194,7 @@ How to confirm it is encrypted: the `db.tls` line (the app's connection verified
 The Auth settings live in `supabase/auth/` and are applied by `pnpm auth:sync`, never by hand in the dashboard. It asks for the project ref, takes the project from `DIRECT_URL` and reads `APP_EMAIL_FROM` (the SMTP sender) and the four `auth:sync` values from `.env.hosted` (§5), never prints a secret, and confirms afterwards that every setting took. It covers:
 
 - the site URL and the redirect allow-list;
-- 6-digit email codes that expire in 10 minutes, at most 30 emails an hour;
+- 6-digit email codes that expire in 10 minutes, at most 30 emails an hour, and a minute between one address's codes (`smtp_max_frequency`, the same minute «Otro código» waits; the local stack allows one a second, for the tests);
 - SMTP through Resend (`smtp.resend.com:465`, user `resend`), sender "MechaBoard";
 - the Spanish code template (colours from the design tokens, name and contact address from `src/lib/brand.ts`, filled by `tools/auth/template.mjs`, which also fills the local stack's copy);
 - the Google provider.

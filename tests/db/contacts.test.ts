@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
@@ -34,7 +34,7 @@ async function person(name: string, n: number) {
   const id = randomUUID();
   profiles.push(id);
   const email = `contacto-${n}-${randomUUID()}@example.com`;
-  const phone = `8${String(n).padStart(3, "0")}-${randomUUID().slice(0, 4)}`;
+  const phone = `8${String(n).padStart(3, "0")}-${String(randomInt(10_000)).padStart(4, "0")}`;
   await ensureProfile(id, name, null, email);
   await owner.query("UPDATE profiles SET phone = $2 WHERE id = $1", [
     id,

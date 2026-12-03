@@ -12,7 +12,8 @@
     "enabled": true,
     "otp_length": 6,
     "otp_expiry_seconds": 600,
-    "max_emails_per_hour": 30
+    "max_emails_per_hour": 30,
+    "min_seconds_between_codes": 60
   },
   "phone": { "enabled": false },
   "smtp": {

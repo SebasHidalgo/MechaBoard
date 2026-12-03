@@ -384,6 +384,29 @@ describe("server actions, called directly", () => {
     );
   });
 
+  // As sign-in: an address is at most 254 characters, at the action, in the module and in the table.
+  it("refuses an address past 254 characters at its field, writing nothing", async () => {
+    const s = await shop();
+    const long = `${"a".repeat(243)}@example.com`;
+    const answer = await team.inviteAction(
+      form({ shopId: s.id, mode: "email", role: "mechanic", email: long }),
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
+      },
+    });
+    // Parsed before any database work: a refusal, never a write.
+    expect(() =>
+      inviteMember(
+        { profileId: s.ownerId, shopId: s.id, role: "owner" },
+        "mechanic",
+        long,
+      ),
+    ).toThrow(/"maximum": 254/);
+  });
+
   it("a refusal brings back what was sent too, without React's own fields", async () => {
     const s = await shop();
     const f = form({ shopId: s.id, mode: "email", role: "mechanic" });

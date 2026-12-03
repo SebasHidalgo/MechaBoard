@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { checkedClient } from "./client";
-import { mapDbError } from "./errors";
+import { mapDbError, PilotLimitError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // The pilot form's request, as app_pilot (bootstrap.sql, section 9): saves and counts, reads none.
@@ -40,6 +40,8 @@ export async function savePilotRequest(
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     )
     .catch((e: unknown) => {
-      throw mapDbError(e);
+      const refused = mapDbError(e);
+      if (refused instanceof PilotLimitError) return false;
+      throw refused;
     });
 }

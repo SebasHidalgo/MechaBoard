@@ -11,6 +11,7 @@
 - Commits: prefix with the phase (e.g. `F0:`), max 3 lines, no AI attribution of any kind.
 - Visual work: verify in a real browser at 1440 px and 390 px and look at the screenshots before calling it done.
 - Checks before done: `pnpm format:check`, `pnpm env:check`, `pnpm lint`, `pnpm typecheck`, `pnpm knip`, `pnpm test`, `pnpm db:test` (needs Docker), `pnpm build`, `pnpm e2e`, and `pnpm auth:e2e` when sign-in changes.
+- Rules: every rule a screen enforces is enforced by the server and the database too (Auth, for sign-in codes); a UI-only rule is a defect, and its test skips the UI. See `docs/tenancy.md`, "Where each rule is enforced".
 - Tenancy: shop data only through `withShop` (`src/server/db`); every new shop-owned table gets `shop_id`, an entry in `SHOP_COLUMN`, `app_user` grants and a policy in `prisma/sql/bootstrap.sql`, and isolation tests in `tests/db`. See `docs/tenancy.md`.
 
 ## Documentation

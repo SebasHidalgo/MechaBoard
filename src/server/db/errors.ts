@@ -9,6 +9,10 @@ export class LastOwnerError extends Error {
 export class ShopLimitError extends Error {
   name = "ShopLimitError";
 }
+// The database found an IP hash's hour of pilot requests full: the form answers as for the server's own count.
+export class PilotLimitError extends Error {
+  name = "PilotLimitError";
+}
 // A context's lock or statement timed out: nothing was saved, and trying again later works.
 export class BusyError extends Error {
   name = "BusyError";
@@ -54,6 +58,9 @@ const REFUSALS: Record<string, () => Error> = {
   MB005: () => new ForbiddenError("shop_edit_not_allowed"),
   // Accepting checks the link under its row lock first; only the database's clock can disagree.
   MB008: () => new InvitationError("expired"),
+  // The server counts first, under the same lock; only a write it did not make meets this.
+  MB013: () => new InviteEmailError("limit"),
+  MB014: () => new PilotLimitError("pilot_request_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 // Signing up against the local stack: Mailpit gives the codes.
 
@@ -20,6 +20,22 @@ export async function latestCode(to: string, seen = 0): Promise<string> {
     await new Promise((s) => setTimeout(s, 500));
   }
   throw new Error("No code email arrived in Mailpit");
+}
+
+// The code cookie says the last code left over a minute ago: «Otro código» may send, page and server agree.
+export async function ageCode(context: BrowserContext) {
+  const cookie = (await context.cookies()).find(
+    (c) => c.name === "mechaboard_code",
+  )!;
+  const held = JSON.parse(Buffer.from(cookie.value, "base64url").toString());
+  await context.addCookies([
+    {
+      ...cookie,
+      value: Buffer.from(
+        JSON.stringify({ ...held, sentAt: held.sentAt - 61_000 }),
+      ).toString("base64url"),
+    },
+  ]);
 }
 
 // The sixth digit sends the code; "Entrar" only if not (late scripts): once sent, it is gone.

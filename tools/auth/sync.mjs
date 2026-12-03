@@ -49,6 +49,7 @@ const desired = {
   mailer_otp_length: cfg.email.otp_length,
   mailer_otp_exp: cfg.email.otp_expiry_seconds,
   rate_limit_email_sent: cfg.email.max_emails_per_hour,
+  smtp_max_frequency: cfg.email.min_seconds_between_codes,
   external_phone_enabled: cfg.phone.enabled,
   smtp_host: cfg.smtp.host,
   smtp_port: cfg.smtp.port,

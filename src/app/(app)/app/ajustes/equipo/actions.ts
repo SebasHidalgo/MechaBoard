@@ -65,7 +65,7 @@ export const inviteAction = shopAction(
             String(v ?? "")
               .trim()
               .toLowerCase(),
-          z.email(),
+          z.email().max(254),
         ),
       }),
       z.object({ mode: z.literal("link"), role }),

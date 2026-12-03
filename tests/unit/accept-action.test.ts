@@ -18,6 +18,12 @@ vi.mock("@/server/modules/invitations/accept", async (original) => ({
     throw failure.next();
   },
 }));
+// The person's profile; null before the name step.
+const person = vi.hoisted(() => ({ named: true }));
+vi.mock("@/server/modules/people/profile", async (original) => ({
+  ...(await original<typeof import("@/server/modules/people/profile")>()),
+  profileOf: async () => (person.named ? { name: "Ñandú" } : null),
+}));
 const { acceptAction } = await import("@/app/(app)/invitacion/actions");
 const { BusyError } = await import("@/server/db");
 
@@ -60,5 +66,19 @@ describe("accepting, when the shop is busy", () => {
       expect.objectContaining({ event: "action.rejected", reason: "busy" }),
     );
     expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+// A post the page never makes (it asks for the name first): the name step, and the link waits.
+describe("accepting before the person has a name", () => {
+  it("goes to the name step, carrying the link, and accepts nothing", async () => {
+    person.named = false;
+    failure.next = () => new Error("accepted without a name");
+    const form = new FormData();
+    form.set("token", "abc");
+    const thrown = await acceptAction(form).catch((e: unknown) => e);
+    expect(String((thrown as { digest?: string }).digest)).toContain(
+      "/entrar/nombre?next=%2Finvitacion%2Fabc",
+    );
   });
 });

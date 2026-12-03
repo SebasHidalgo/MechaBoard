@@ -120,6 +120,39 @@ describe("the shop's details", () => {
     },
   );
 
+  // As creating one (app.create_shop): the database holds the form's rules for an edit too.
+  it.each([
+    ["an empty name", { name: "" }],
+    ["a name with spaces around it", { name: " Taller Ñ " }],
+    ["a name past 120 characters", { name: "Ñ".repeat(121) }],
+    ["a phone not written as the form stores it", { phone: "22223333" }],
+    ["a phone that is not Costa Rican", { phone: "1234-5678" }],
+  ])(
+    "refuses %s, written straight to the table by an owner",
+    async (_, change) => {
+      const ctx = await shopWith("owner");
+      const [column, value] = Object.entries(change)[0];
+      const c = await member.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query(
+          "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
+          [ctx.shopId, ctx.profileId],
+        );
+        await c.query("SET LOCAL ROLE app_user");
+        await expect(
+          c.query(`UPDATE shops SET ${column} = $2 WHERE id = $1`, [
+            ctx.shopId,
+            value,
+          ]),
+        ).rejects.toMatchObject({ code: "23514" });
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    },
+  );
+
   it("refuses a bad phone or canton", async () => {
     const ctx = await shopWith("owner");
     await expect(

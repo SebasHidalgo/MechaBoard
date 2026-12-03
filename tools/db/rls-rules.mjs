@@ -53,11 +53,18 @@ export const DEFINER_FUNCTIONS = {
   // Nothing itself: it runs these only as one of its contexts' roles.
   mechaboard_runtime: [],
   app_user: [
+    "app.has_owner(shop uuid)",
+    "app.hold_shop(shop uuid)",
+    "app.is_member()",
     "app.member_contacts()",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
   ],
   app_self: ONBOARDING,
-  app_onboarding: ONBOARDING,
+  app_onboarding: [
+    ...ONBOARDING,
+    "app.has_owner(shop uuid)",
+    "app.hold_shop(shop uuid)",
+  ],
   app_pilot: [
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],

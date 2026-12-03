@@ -74,7 +74,9 @@ const lockShop = (db: Db, shopId: string) =>
 export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
   const r = role.parse(newRole);
   const address =
-    email === undefined ? null : z.email().parse(normalizeEmail(email));
+    email === undefined
+      ? null
+      : z.email().max(254).parse(normalizeEmail(email));
   const token = newToken();
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "invite", role: r });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import pg from "pg";
+import { ageCode } from "../support/auth";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
 
@@ -322,6 +323,7 @@ test(
 
 test("a used code's warning stays until «Otro código» answers in its place", async ({
   page,
+  context,
 }) => {
   test.setTimeout(90_000);
   await page.clock.install();
@@ -337,6 +339,7 @@ test("a used code's warning stays until «Otro código» answers in its place", 
   // While «Otro código» counts down, the toast does not send the person to it.
   await expect(used).not.toContainText("Otro código");
   await page.clock.runFor(61_000);
+  await ageCode(context);
   await expect(used).toBeVisible();
   await page.getByRole("button", { name: /^Otro código$/ }).click();
   await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
