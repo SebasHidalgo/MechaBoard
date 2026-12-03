@@ -1,0 +1,115 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useActionState, useCallback, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { brand } from "@/lib/brand";
+import { refusalToast } from "@/lib/answer";
+import { staleSafe } from "@/lib/stale-action";
+import { AuthFrame } from "../AuthFrame";
+import { CodeField } from "../CodeField";
+import { confirmFactor, verifyFactor } from "./factor-actions";
+
+// A new app's QR and its first code, or the code on the way in: the board stamps the digits as they come.
+export function CodeForm(
+  props:
+    | { mode: "enrol"; factorId: string; qr: string; secret: string }
+    | { mode: "check"; next: string },
+) {
+  const [state, action, pending] = useActionState(
+    staleSafe(props.mode === "enrol" ? confirmFactor : verifyFactor),
+    null,
+  );
+  const failed = state?.ok === false ? state : null;
+  const refused = refusalToast(state, ["code"]);
+  const [code, setCode] = useState({ for: state, digits: "" });
+  if (code.for !== state) setCode({ for: state, digits: "" });
+  // Stable: the field adopts digits typed before the scripts through a ref callback.
+  const adopt = useCallback(
+    (digits: string) =>
+      setCode((c) => (c.digits === digits ? c : { ...c, digits })),
+    [],
+  );
+  const send = useRef<HTMLButtonElement>(null);
+  const enrol = props.mode === "enrol";
+  return (
+    <AuthFrame
+      scene={{ step: "codigo", digits: code.digits }}
+      title={enrol ? "Escanee el código" : "Su código de seguridad"}
+      lead={
+        <p id="factor-lead">
+          {enrol
+            ? "Abra su app autenticadora, agregue una cuenta y escanee este código. Después escriba los 6 dígitos que le muestra."
+            : `Escriba los 6 dígitos que le muestra su app autenticadora para ${brand.name}.`}
+        </p>
+      }
+    >
+      {refused ? (
+        <AnswerToast {...refused} id="factor" stamp={state} />
+      ) : (
+        failed && <ToastGone id="factor" stamp={state} />
+      )}
+      {enrol && (
+        <div className="mb-6 grid justify-items-center gap-3">
+          <Image
+            src={props.qr}
+            alt="Código QR para su app autenticadora"
+            width={208}
+            height={208}
+            unoptimized
+            className="rounded-control border-3 border-border-strong bg-surface-raised p-2"
+          />
+          <p className="text-center text-app-label text-ink-muted">
+            ¿No puede escanearlo? Escriba esta clave en la app:
+          </p>
+          <code className="rounded-control bg-surface-sunken px-3 py-2 text-center font-mono text-app-field font-bold tracking-wider break-all select-all">
+            {props.secret.match(/.{1,4}/g)?.join(" ")}
+          </code>
+        </div>
+      )}
+      <form action={action} className="grid gap-4" noValidate>
+        {enrol ? (
+          <input type="hidden" name="factorId" value={props.factorId} />
+        ) : (
+          <input type="hidden" name="next" value={props.next} />
+        )}
+        <CodeField
+          lead="factor-lead"
+          hint="Al completar el sexto dígito, se revisa de una vez."
+          digits={code.digits}
+          error={failed?.fieldErrors?.code}
+          onAdopt={adopt}
+          onDigits={(digits, input) => {
+            setCode((c) => ({ ...c, digits }));
+            if (digits.length === 6 && !pending)
+              input.form?.requestSubmit(send.current);
+          }}
+        />
+        <Button
+          ref={send}
+          type="submit"
+          size="lg"
+          className="w-full"
+          disabled={pending}
+        >
+          {pending
+            ? "Revisando…"
+            : enrol
+              ? "Confirmar"
+              : "Entrar a Administración"}
+        </Button>
+      </form>
+      {enrol ? (
+        <Button asChild variant="ghost" size="sm" className="mt-3 w-full">
+          <Link href="/admin/seguridad">Cancelar</Link>
+        </Button>
+      ) : (
+        <p className="mt-4 text-app-label text-ink-muted">
+          ¿No tiene esa app a mano? Use el código de su app de respaldo.
+        </p>
+      )}
+    </AuthFrame>
+  );
+}

@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // 10 rows by default, 20 or 50 on request; page and size live in ?pagina= and ?mostrar=.
 
@@ -12,12 +13,7 @@ test.afterAll(() => db.end());
 // An owner whose shop has 134 records: its creation and 133 changes to its details.
 async function ownerWithHistory(page: Page) {
   const email = `historial+${Date.now()}-${test.info().project.name}@mechaboard.test`;
-  await signUp(page, email, "Dueña Páginas");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Páginas");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await registerShop(page, email, "Dueña Páginas", "Taller Ñ Páginas");
   await expect(page).toHaveURL(/\/app$/);
   const { rows } = await db.query(
     `SELECT m.shop_id, m.profile_id FROM memberships m JOIN auth.users u ON u.id = m.profile_id

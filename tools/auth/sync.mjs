@@ -46,11 +46,17 @@ const desired = {
   site_url: cfg.site_url,
   uri_allow_list: cfg.redirect_allow_list.join(","),
   external_email_enabled: cfg.email.enabled,
+  // Invitations found by address trust the verified one: no address counts as verified without its code.
+  mailer_autoconfirm: !cfg.email.confirm_email,
   mailer_otp_length: cfg.email.otp_length,
   mailer_otp_exp: cfg.email.otp_expiry_seconds,
   rate_limit_email_sent: cfg.email.max_emails_per_hour,
   smtp_max_frequency: cfg.email.min_seconds_between_codes,
   external_phone_enabled: cfg.phone.enabled,
+  // Administración's second factor: authenticator apps (docs/deploy.md, "Two factors").
+  mfa_totp_enroll_enabled: cfg.mfa.totp,
+  mfa_totp_verify_enabled: cfg.mfa.totp,
+  mfa_max_enrolled_factors: cfg.mfa.max_enrolled_factors,
   smtp_host: cfg.smtp.host,
   smtp_port: cfg.smtp.port,
   smtp_user: cfg.smtp.user,

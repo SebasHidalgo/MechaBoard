@@ -15,7 +15,7 @@ export const newShopSchema = z.object({
   phone: phoneSchema,
 });
 
-// The shop and its owner in one statement (app.create_shop); the owned-shop limit is the database's.
+/** The old three-argument app.create_shop, for the database tests until the follow-up drops it. @internal */
 export async function createShopWithOwner(
   profileId: string,
   input: z.input<typeof newShopSchema>,

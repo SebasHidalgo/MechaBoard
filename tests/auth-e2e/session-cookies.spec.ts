@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // Next drops Max-Age=0 copying the proxy's cookies, so the proxy deletes chunks with a past expiry.
 test("a refreshed session leaves no empty chunk behind", async ({ page }) => {
@@ -9,7 +9,7 @@ test("a refreshed session leaves no empty chunk behind", async ({ page }) => {
     `fragmento+${Date.now()}@mechaboard.test`,
     "Persona Fragmentos",
   );
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   const url = page.url();
   const context = page.context();
   const all = await context.cookies(url);
@@ -36,8 +36,8 @@ test("a refreshed session leaves no empty chunk behind", async ({ page }) => {
     { name: `${key}.1`, value: "left-over", url },
   ]);
 
-  await page.goto("/crear-taller");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await page.goto("/sin-taller");
+  await expect(page).toHaveURL(/\/sin-taller/);
   const after = (await context.cookies(url)).filter((c) =>
     c.name.startsWith(key),
   );

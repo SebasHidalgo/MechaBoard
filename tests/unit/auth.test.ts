@@ -58,6 +58,9 @@ describe("signInAgain: signing out keeps only a safe way back", () => {
     expect(signInAgain("/invitacion/abc123")).toBe(
       "/entrar?next=%2Finvitacion%2Fabc123",
     ));
+  it("lands on a shop invitation's own page, which sends the code to its address (R6)", () => {
+    expect(signInAgain("/registro/abc123")).toBe("/registro/abc123");
+  });
   it.each([undefined, "", "/app"])("%j: plain sign-in", (input) =>
     expect(signInAgain(input)).toBe("/entrar"),
   );

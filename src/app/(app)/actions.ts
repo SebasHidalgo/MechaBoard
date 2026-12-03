@@ -12,7 +12,6 @@ import {
 } from "@/server/auth/session";
 import {
   CODE_COOKIE,
-  CODE_LIMIT,
   codeCookie,
   codeRefusal,
   heldCode,
@@ -20,35 +19,15 @@ import {
   resendWait,
   TOO_MANY_CODES,
 } from "@/server/auth/code-step";
-import {
-  SHOP_COOKIE,
-  nextAfter,
-  requestOrigin,
-  safeNext,
-} from "@/server/auth/rules";
+import { SHOP_COOKIE, requestOrigin, safeNext } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
-import { clientIp } from "@/server/ip";
-import { allowCodeRequest } from "@/server/modules/signin/limit";
+import { SENT_ERROR, sendCodeTo } from "@/server/auth/send-code";
 import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
-import {
-  ensureProfile,
-  profileOf,
-  recordSignIn,
-} from "@/server/modules/people/profile";
-import {
-  BusyError,
-  createShopWithOwner,
-  membershipsOf,
-  newShopSchema,
-} from "@/server/modules/shops/create";
-import {
-  ACCOUNT_BUSY,
-  SHOP_FIELD_ERRORS,
-} from "@/server/modules/shops/messages";
+import { leadsToTeamLink } from "@/server/modules/invitations/accept";
+import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
+import { membershipsOf } from "@/server/modules/shops/create";
 
-const SENT_ERROR =
-  "No pudimos enviar el código. Intente de nuevo en unos minutos.";
 const VERIFY_ERROR =
   "No pudimos revisar el código. Intente de nuevo en unos minutos.";
 
@@ -59,33 +38,6 @@ const email = z.preprocess(
       .toLowerCase(),
   z.email().max(254),
 );
-
-// Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
-async function sendCodeTo(address: string) {
-  // Ours first: a full hour never reaches Auth, nor spends its email budget.
-  if (!(await allowCodeRequest(clientIp(await headers()), address)))
-    throw new Refusal(CODE_LIMIT.message, {
-      reason: CODE_LIMIT.reason,
-      tone: "warning",
-    });
-  const sentAt = Date.now();
-  const supabase = await supabaseServer();
-  const { error } = await supabase.auth.signInWithOtp({
-    email: address,
-    options: { shouldCreateUser: true },
-  });
-  if (!error) return sentAt;
-  const refused = codeRefusal(error.code, sentAt);
-  if (refused)
-    throw new Refusal(refused.message, {
-      reason: refused.reason,
-      tone: "warning",
-    });
-  logFailure("auth.otp_failed", {
-    detail: error.code ?? String(error.status ?? "unknown"),
-  });
-  throw new Refusal(SENT_ERROR);
-}
 
 // Where a sign-in step leads, keeping where the person was going.
 const withNext = (
@@ -171,7 +123,7 @@ export const codeStep = publicAction(
       const sentAt = await sendCodeTo(held.email);
       await keepCookie(
         CODE_COOKIE,
-        holdCode(held.email, sentAt),
+        holdCode(held.email, sentAt, held.masked),
         codeCookie(await headers()),
       );
       return { notice: "Le mandamos otro código." };
@@ -256,7 +208,12 @@ export const saveName = sessionAction(
     once: "name",
   },
   async ({ name, roleForm, next }, user): Promise<never> => {
-    await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
+    // Only on the way to a team link; without an invitation an account keeps only its address (R2).
+    if (await leadsToTeamLink(user, next))
+      await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
+    // An unusable link's page says why, without the name.
+    else if (safeNext(next).startsWith("/invitacion/"))
+      redirect(safeNext(next));
     redirect(
       await destinationAfterSignIn(
         user,
@@ -264,36 +221,5 @@ export const saveName = sessionAction(
         (await cookies()).get(SHOP_COOKIE)?.value,
       ),
     );
-  },
-);
-
-export const createShop = sessionAction(
-  {
-    schema: newShopSchema.extend({ next: z.string().optional() }),
-    fields: SHOP_FIELD_ERRORS,
-    once: "shop",
-    signIn: () => "/entrar?next=/crear-taller",
-    before: async (user) => {
-      if (!(await profileOf(user.id)))
-        redirect("/entrar/nombre?next=/crear-taller");
-    },
-  },
-  async ({ next, ...shop }, user): Promise<never> => {
-    let created: string;
-    try {
-      created = (await createShopWithOwner(user.id, shop)).id;
-    } catch (e) {
-      // Another change holds the person's account.
-      if (e instanceof BusyError)
-        throw new Refusal(ACCOUNT_BUSY, { tone: "warning" });
-      throw e;
-    }
-    await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
-    await track("shop_created", { profileId: user.id, shopId: created });
-    // Where the person was going, or /app; the shell there confirms this shop once.
-    const to = new URL(nextAfter(next, "/crear-taller"), "http://same.origin");
-    if (/^\/app(\/|$)/.test(to.pathname))
-      to.searchParams.set("creado", created);
-    redirect(`${to.pathname}${to.search}${to.hash}`);
   },
 );

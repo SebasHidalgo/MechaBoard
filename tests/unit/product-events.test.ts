@@ -49,7 +49,12 @@ vi.mock("@/server/modules/people/profile", async (original) => ({
 vi.mock("@/server/modules/shops/create", async (original) => ({
   ...(await original<typeof import("@/server/modules/shops/create")>()),
   membershipsOf: async () => [],
-  createShopWithOwner: async () => ({ id: SHOP }),
+}));
+vi.mock("@/server/modules/registration/invitation", async (original) => ({
+  ...(await original<
+    typeof import("@/server/modules/registration/invitation")
+  >()),
+  openShop: async () => ({ id: SHOP }),
 }));
 vi.mock("@/server/modules/invitations/accept", async (original) => ({
   ...(await original<typeof import("@/server/modules/invitations/accept")>()),
@@ -78,7 +83,8 @@ process.env.PILOT_FAKE_LOG = join(
   "log.jsonl",
 );
 
-const { codeStep, createShop } = await import("@/app/(app)/actions");
+const { codeStep } = await import("@/app/(app)/actions");
+const { openRegisteredShop } = await import("@/app/(app)/registro/actions");
 const { acceptAction } = await import("@/app/(app)/invitacion/actions");
 const { inviteAction } = await import("@/app/(app)/app/ajustes/equipo/actions");
 const { requestPilot } = await import("@/app/(marketing)/actions");
@@ -117,9 +123,16 @@ describe("the five product events", () => {
     ]);
   });
 
-  it("a shop created", async () => {
+  it("a shop opened from its invitation", async () => {
     await settled(
-      createShop(form({ name: "Taller Ñ", canton: "103", phone: "2222-3333" })),
+      openRegisteredShop(
+        form({
+          token: "t0k3n",
+          name: "Taller Ñ",
+          canton: "103",
+          phone: "2222-3333",
+        }),
+      ),
     );
     expect(track.mock.calls).toEqual([
       ["shop_created", { profileId: PERSON, shopId: SHOP }],

@@ -12,7 +12,7 @@ import {
   useAnswerKey,
   type ShopField,
   type ShopValues,
-} from "../../crear-taller/ShopFields";
+} from "../../ShopFields";
 import { updateShopAction } from "./actions";
 
 // Edited in place by owners and admins; the form posts the action itself (docs/tenancy.md).

@@ -9,6 +9,23 @@ const FLASH = {
     text: "Datos del taller guardados.",
   },
   "invitacion-enviada": { variant: "success", text: "Invitación enviada." },
+  "invitacion-mandada": { variant: "success", text: "Invitación mandada." },
+  "invitacion-sin-correo": {
+    variant: "warning",
+    text: "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
+  },
+  "borrador-vencido": {
+    variant: "info",
+    text: "Pasaron más de 10 minutos y no se mandó nada. Escriba la invitación de nuevo.",
+  },
+  "borrador-cambiado": {
+    variant: "warning",
+    text: "Esta invitación cambió en otra pestaña. Revise la que se ve ahora antes de mandarla.",
+  },
+  "factor-listo": {
+    variant: "success",
+    text: "Listo: su app autenticadora quedó configurada.",
+  },
   "sesion-abierta": {
     variant: "error",
     text: "No se pudo cerrar la sesión. Intente de nuevo.",

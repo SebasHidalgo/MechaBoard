@@ -1,7 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import pg from "pg";
-import { ageCode } from "../support/auth";
+import { brand } from "../../src/lib/brand";
+import {
+  ageCode,
+  fillShop,
+  registerShop,
+  shopInvitationLink,
+} from "../support/auth";
+import { expect, test } from "../support/test";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
 
@@ -40,7 +47,8 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
-async function fillShop(page: Page, name: string, phone: string) {
+// Su taller's fields only: the test taps «Abrir» itself.
+async function typeShop(page: Page, name: string, phone: string) {
   await page.getByLabel("Nombre del taller").fill(name);
   await page.getByLabel("Provincia").selectOption({ label: "San José" });
   await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
@@ -100,22 +108,32 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
     if (!cancelledHere(e.message)) problems.push(e.message.slice(0, 200));
   });
 
+  // Administración's invitation, found by the address the code verified (amendment 4).
+  await shopInvitationLink(email, "Taller Ñ E2E", "Ñandú Muñoz");
   await signInWithCode(page, email, true);
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await expect(page).toHaveURL(/\/sin-taller$/);
+  await page.getByRole("link", { name: "Continuar" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Sus datos" }),
+  ).toBeVisible();
   await page.locator('input[name="name"]').fill("Ñandú Muñoz");
   await shot(page, "3-nombre");
   await page.getByRole("button", { name: "Seguir" }).click();
 
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Su taller en ${brand.name}` }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/registro$/);
   // Everything valid but the phone: its error shows, the page stays, and what was typed stays.
   const phone = page.getByLabel(/Teléfono del taller/);
   const phoneError = page.getByText(
     "Escriba los 8 dígitos del teléfono del taller.",
   );
-  await fillShop(page, "Taller Ñ E2E", "123");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  const open = page.getByRole("button", { name: /^Abrir / });
+  await typeShop(page, "Taller Ñ E2E", "123");
+  await open.click();
   await expect(phoneError).toBeVisible();
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  await expect(page).toHaveURL(/\/registro$/);
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ E2E",
   );
@@ -123,8 +141,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await phone.fill("");
   await expect(phoneError).toBeHidden();
   await phone.fill("2222-3333");
-  await shot(page, "4-crear-taller");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await shot(page, "4-su-taller");
+  await open.click();
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(
@@ -147,25 +165,24 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   ).toBeVisible();
   await expect(page.getByText(/quedó creado/)).toHaveCount(0);
 
-  // A second shop from the person menu; the header then switches between them.
+  // A second shop from another invitation (R10); the header then switches between them.
   const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });
-  await menu.click();
-  await page.getByRole("link", { name: "Crear otro taller" }).click();
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  const second = await shopInvitationLink(email, "Taller Ñ Dos");
+  await page.goto(second);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Su otro taller" }),
+  ).toBeVisible();
   // A refused attempt with the same name as the existing shop: back in /app, no "created" note.
-  await fillShop(page, "Taller Ñ E2E", "123");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await typeShop(page, "Taller Ñ E2E", "123");
+  await open.click();
   await expect(phoneError).toBeVisible();
   await page.goto("/app");
   await expect(
     page.getByRole("heading", { name: "Taller Ñ E2E" }),
   ).toBeVisible();
   await expect(page.getByText(/quedó creado/)).toHaveCount(0);
-  await menu.click();
-  await page.getByRole("link", { name: "Crear otro taller" }).click();
-  await expect(page).toHaveURL(/\/crear-taller$/);
-  await fillShop(page, "Taller Ñ Dos", "8888-1111");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await page.goto(second);
+  await fillShop(page, "Taller Ñ Dos");
   await expect(
     page.getByRole("heading", { name: "Taller Ñ Dos" }),
   ).toBeVisible();
@@ -202,16 +219,38 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   // The sixth digit sends the code on its own.
   await page.getByLabel("Código").fill(await latestCode(email));
-  await expect(page).toHaveURL(/^http:\/\/[^/]+\/entrar\/nombre\?next=%2Fapp$/);
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/sin-taller$/);
 });
 
+// A team link from a new owner's shop: since R2, the only way to the name step.
+async function teamLink(browser: Browser) {
+  const owner = await (await browser.newContext()).newPage();
+  await registerShop(
+    owner,
+    `dueno-nombre+${Date.now()}@mechaboard.test`,
+    "Dueño Nombre",
+    "Taller Ñ Nombre",
+  );
+  await owner.goto("/app/ajustes/equipo");
+  await owner.getByRole("radio", { name: "Por enlace" }).click();
+  await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await owner.getByRole("button", { name: "Crear enlace" }).click();
+  const link = new URL(
+    await owner.getByLabel("Enlace de invitación").inputValue(),
+  ).pathname;
+  await owner.context().close();
+  return link;
+}
+
 // A slow phone: the name step arrives before its scripts.
-async function toNameStep(page: Page, email: string) {
-  await page.goto("/entrar");
+async function toNameStep(page: Page, browser: Browser, email: string) {
+  const link = await teamLink(browser);
+  await page.goto(link);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email));
   await expect(page).toHaveURL(/\/entrar\/nombre/);
+  return link;
 }
 async function savedProfile(email: string) {
   const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
@@ -228,16 +267,17 @@ const chunks = "**/_next/static/chunks/**/*.js";
 
 test("the name step sends a tap that comes before the page's scripts", async ({
   page,
+  browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const email = `lenta+${Date.now()}@mechaboard.test`;
-  await toNameStep(page, email);
+  const link = await toNameStep(page, browser, email);
   await page.route(chunks, (r) => r.abort());
   await page.reload();
   await page.getByLabel("Nombre y apellido").fill("Lenta Ñandú");
   await page.getByText("Dueña · Mecánica").click();
   await page.getByRole("button", { name: "Seguir" }).click();
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  await expect(page).toHaveURL((u) => u.pathname === link);
   expect(await savedProfile(email)).toEqual([
     { name: "Lenta Ñandú", role_form: "feminine" },
   ]);
@@ -245,10 +285,11 @@ test("the name step sends a tap that comes before the page's scripts", async ({
 
 test("the name step keeps what was typed before the scripts arrived", async ({
   page,
+  browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const email = `tarde+${Date.now()}@mechaboard.test`;
-  await toNameStep(page, email);
+  const link = await toNameStep(page, browser, email);
   // A refused name stays with its reason; while the answer is on its way, the field is locked.
   let reply = () => {};
   const saving = new Promise<void>((r) => (reply = r));
@@ -284,7 +325,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
     ),
   );
   await page.getByRole("button", { name: "Seguir" }).click();
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  await expect(page).toHaveURL((u) => u.pathname === link);
   expect(await savedProfile(email)).toEqual([
     { name: "Tarde Ñandú", role_form: "feminine" },
   ]);

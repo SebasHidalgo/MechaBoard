@@ -2,12 +2,14 @@ import "server-only";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { checkedClient } from "./client";
 import { CodeLimitError, mapDbError } from "./errors";
+import type { ShopOfferRow } from "./identity";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // Someone signed out, as app_guest: no person, only what a shop invitation's link offers.
 
 type Tx = Pick<PrismaClient, "$queryRaw">;
 
+/** @internal */
 export async function withGuest<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return (await checkedClient())
     .$transaction(
@@ -41,3 +43,12 @@ export async function saveCodeRequest(
     throw e;
   });
 }
+
+// What a shop invitation's link offers someone signed out (app.shop_invitation_offer).
+export const shopOfferForGuest = async (hash: string) =>
+  (
+    await withGuest(
+      (tx) => tx.$queryRaw<ShopOfferRow[]>`
+        SELECT * FROM app.shop_invitation_offer(${hash}::text)`,
+    )
+  )[0];

@@ -1,12 +1,17 @@
 import "server-only";
 import { brand } from "@/lib/brand";
 import {
+  AdminInvitationError,
   BusyError,
   InvitationError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
 } from "@/server/db";
+import {
+  SHOP_INVITATIONS_PER_DAY,
+  SHOP_INVITATION_EMAILS_PER_HOUR,
+} from "@/server/modules/admin/invitations";
 import { ForbiddenError } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import type { Tone } from "@/shared/result";
@@ -77,12 +82,27 @@ export function describeError(e: unknown): string | undefined {
       case "limit":
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
+  if (e instanceof AdminInvitationError) return ADMIN_INVITATION[e.reason];
   return undefined;
 }
 
+// Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
+const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
+  open: "Ese correo ya tiene una invitación abierta. Reenvíela o anúlela en Invitaciones.",
+  daily_limit: `Ya se mandaron ${SHOP_INVITATIONS_PER_DAY} invitaciones en las últimas 24 horas. Espere y vuelva a intentarlo.`,
+  email_limit: `Ya salieron ${SHOP_INVITATION_EMAILS_PER_HOUR} correos de invitación en la última hora. Espere un rato y vuelva a intentarlo.`,
+  changed:
+    "Esa invitación cambió mientras tanto: ya se usó, venció o la anularon.",
+};
+
 // A known refusal's toast variant: what passes or can be waited out is a warning, never an error.
 export function toneOf(e: unknown): Tone | undefined {
-  if (e instanceof RowChangedError) return "info";
+  if (
+    e instanceof RowChangedError ||
+    (e instanceof AdminInvitationError && e.reason === "changed")
+  )
+    return "info";
+  if (e instanceof AdminInvitationError) return "warning";
   if (
     e instanceof BusyError ||
     e instanceof RoleChangedError ||

@@ -1,25 +1,28 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { brand } from "../../src/lib/brand";
 import { toast } from "../support/toasts";
-import { codes, latestCode, signUp } from "../support/auth";
+import {
+  codes,
+  fillShop,
+  latestCode,
+  openShop,
+  registerShop,
+  shopInvitationLink,
+} from "../support/auth";
+import { expect, test } from "../support/test";
 
 // Before the scripts load (a slow phone), every step answers with a real redirect.
 const scripts = "**/_next/static/chunks/**/*.js";
 const deep = "/app/perfil";
 const deepNext = /\?next=%2Fapp%2Fperfil$/;
 
-async function createShop(page: Page, name: string) {
-  await page.getByLabel("Nombre del taller").fill(name);
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-}
-
 // Signed out on the deep page, through sign-in to the step after the code.
 async function signInFromDeepPage(page: Page, email: string) {
   await page.goto(deep);
   await expect(page).toHaveURL(new RegExp(`/entrar${deepNext.source}`));
   const before = (await codes(email)).length;
+  // Locally Auth takes one code per address a second; the registration's may have just left.
+  if (before) await page.waitForTimeout(1100);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(new RegExp(`/entrar/codigo${deepNext.source}`));
@@ -30,24 +33,26 @@ async function signInFromDeepPage(page: Page, email: string) {
 test.describe("where a person belongs, before the scripts", () => {
   test.setTimeout(180_000);
 
-  test("no profile yet: the code, the name, the shop, then the deep page", async ({
+  test("no profile yet: the code, the address's invitation, its two steps, then the shop", async ({
     page,
   }) => {
     const email = `sinperfil+${Date.now()}@mechaboard.test`;
+    await shopInvitationLink(email, "Taller Ñ Sin Perfil", "Sin Perfil Ñandú");
     await page.route(scripts, (r) => r.abort());
     await signInFromDeepPage(page, email);
-    await expect(page).toHaveURL(
-      new RegExp(`/entrar/nombre${deepNext.source}`),
+    // No shop to open the deep page in: the page without one finds the invitation (amendment 4).
+    await expect(page).toHaveURL(new RegExp(`/sin-taller${deepNext.source}`));
+    await page.getByRole("link", { name: "Continuar" }).click();
+    await expect(page.locator('input[name="name"]')).toHaveValue(
+      "Sin Perfil Ñandú",
     );
-    await page.locator('input[name="name"]').fill("Sin Perfil Ñandú");
     await page.getByRole("button", { name: "Seguir" }).click();
-    await expect(page).toHaveURL(new RegExp(`/crear-taller${deepNext.source}`));
-    await createShop(page, "Taller Ñ Sin Perfil");
-    await expect(page).toHaveURL(/\/app\/perfil(\?creado=[\w-]+)?$/);
-    // The welcome note shows where the person lands, not only on /app.
+    await fillShop(page, "Taller Ñ Sin Perfil");
+    await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);
     await expect(
       toast(page, "status", "«Taller Ñ Sin Perfil» quedó creado"),
     ).toBeVisible();
+    await page.goto(deep);
     await expect(page.getByLabel("Nombre y apellido")).toHaveValue(
       "Sin Perfil Ñandú",
     );
@@ -55,9 +60,7 @@ test.describe("where a person belongs, before the scripts", () => {
 
   test("one shop: the code, then the deep page", async ({ page, context }) => {
     const email = `unotaller+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Un Taller Ñandú");
-    await createShop(page, "Taller Ñ Único");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Un Taller Ñandú", "Taller Ñ Único");
     await context.clearCookies();
     await page.route(scripts, (r) => r.abort());
     await signInFromDeepPage(page, email);
@@ -72,12 +75,8 @@ test.describe("where a person belongs, before the scripts", () => {
     context,
   }) => {
     const email = `variostalleres+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Varios Talleres Ñandú");
-    await createShop(page, "Taller Ñ Uno");
-    await expect(page).toHaveURL(/\/app/);
-    await page.goto("/crear-taller");
-    await createShop(page, "Taller Ñ Dos");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Varios Talleres Ñandú", "Taller Ñ Uno");
+    await openShop(page, email, "Taller Ñ Dos");
     await context.clearCookies();
     await page.route(scripts, (r) => r.abort());
     await signInFromDeepPage(page, email);
@@ -99,12 +98,8 @@ test.describe("where a person belongs, before the scripts", () => {
     context,
   }) => {
     const email = `cookievieja+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Cookie Vieja Ñandú");
-    await createShop(page, "Taller Ñ Viejo Uno");
-    await expect(page).toHaveURL(/\/app/);
-    await page.goto("/crear-taller");
-    await createShop(page, "Taller Ñ Viejo Dos");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Cookie Vieja Ñandú", "Taller Ñ Viejo Uno");
+    await openShop(page, email, "Taller Ñ Viejo Dos");
     // The remembered shop is one the person is no longer in.
     await context.addCookies([
       {
@@ -129,9 +124,7 @@ test.describe("where a person belongs, before the scripts", () => {
     page,
   }) => {
     const email = `chooseruno+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Chooser Uno Ñandú");
-    await createShop(page, "Taller Ñ Solo");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Chooser Uno Ñandú", "Taller Ñ Solo");
     await page.route(scripts, (r) => r.abort());
     await page.goto(`/elegir-taller?next=${encodeURIComponent(deep)}`);
     await expect(
@@ -146,9 +139,7 @@ test.describe("where a person belongs, before the scripts", () => {
     context,
   }) => {
     const email = `nopega+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "No Pega Ñandú");
-    await createShop(page, "Taller Ñ No Pega");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "No Pega Ñandú", "Taller Ñ No Pega");
     // Follow the redirects by hand with only the session, never the shop cookie /auth/destino sets.
     const session = (await context.cookies())
       .filter((c) => c.name.startsWith("sb-"))
@@ -182,9 +173,28 @@ test.describe("where a person belongs, before the scripts", () => {
     ).toBeVisible();
   });
 
-  test("without a profile, /crear-taller and /invitacion say the name comes first", async ({
+  test("without a profile, /crear-taller leads to the page without a shop, and a team link asks the name first", async ({
     page,
+    browser,
   }) => {
+    const owner = await (await browser.newContext()).newPage();
+    await registerShop(
+      owner,
+      `dueno-sinnombre+${Date.now()}@mechaboard.test`,
+      "Dueño Sin Nombre",
+      "Taller Ñ Sin Nombre",
+    );
+    await owner.goto("/app/ajustes/equipo");
+    await owner.getByRole("radio", { name: "Por enlace" }).click();
+    await owner
+      .getByLabel("Rol de la persona invitada")
+      .selectOption("mechanic");
+    await owner.getByRole("button", { name: "Crear enlace" }).click();
+    const link = new URL(
+      await owner.getByLabel("Enlace de invitación").inputValue(),
+    ).pathname;
+    await owner.context().close();
+
     const email = `sinnombre+${Date.now()}@mechaboard.test`;
     await page.route(scripts, (r) => r.abort());
     await page.goto("/entrar");
@@ -193,20 +203,24 @@ test.describe("where a person belongs, before the scripts", () => {
     await expect(page).toHaveURL(/\/entrar\/codigo$/);
     await page.getByLabel("Código").fill(await latestCode(email));
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
-    await expect(page).toHaveURL(/\/entrar\/nombre/);
-    for (const [path, next] of [
-      ["/crear-taller", "%2Fcrear-taller"],
-      ["/invitacion/abc", "%2Finvitacion%2Fabc"],
-    ]) {
-      await page.goto(path);
-      await expect(
-        page.getByRole("heading", { name: "Antes, su nombre" }),
-      ).toBeVisible();
-      await page.getByRole("link", { name: "Seguir" }).click();
-      await expect(page).toHaveURL(
-        new RegExp(`/entrar/nombre\\?next=${next}$`),
-      );
-    }
+    await expect(page).toHaveURL(/\/sin-taller$/);
+    await page.goto("/crear-taller");
+    await expect(page).toHaveURL(/\/sin-taller$/);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: `${brand.name} funciona por invitación`,
+      }),
+    ).toBeVisible();
+    await page.goto(link);
+    await expect(
+      page.getByRole("heading", { name: "Antes, su nombre" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Seguir" }).click();
+    await expect(page).toHaveURL(
+      (u) =>
+        u.pathname === "/entrar/nombre" && u.searchParams.get("next") === link,
+    );
   });
 
   test("with the scripts, a returning person with one shop signs in and lands in the shop", async ({
@@ -215,9 +229,7 @@ test.describe("where a person belongs, before the scripts", () => {
     browser,
   }) => {
     const email = `vuelveuno+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Vuelve Uno Ñandú");
-    await createShop(page, "Taller Ñ Vuelve");
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Vuelve Uno Ñandú", "Taller Ñ Vuelve");
     await context.close();
     // A fresh browser: Next renders the action's redirect with its cookies, so they need the shop.
     const fresh = await browser.newContext(test.info().project.use);

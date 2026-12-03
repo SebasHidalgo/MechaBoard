@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // React resets a form after its action; a select back on its first option would invite as Dueño.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -13,13 +13,12 @@ const roleOf = async (email: string) =>
 test("two invitations in a row keep the role chosen", async ({ page }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  await signUp(page, `rol+${stamp}@mechaboard.test`, "Dueña Rol");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Rol");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(
+    page,
+    `rol+${stamp}@mechaboard.test`,
+    "Dueña Rol",
+    "Taller Ñ Rol",
+  );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por correo" }).click();
   const role = page.getByLabel("Rol de la persona invitada");

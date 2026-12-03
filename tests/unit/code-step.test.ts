@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import auth from "../../supabase/auth/config.json";
 import {
@@ -27,6 +28,14 @@ describe("the code step", () => {
       secure: true,
       maxAge: CODE_SECONDS,
       path: "/entrar",
+    });
+  });
+
+  it("marks a code asked from a shop invitation's link, so its page shows the address masked", () => {
+    expect(heldCode(holdCode("ana@example.com", 1_000, true))).toEqual({
+      email: "ana@example.com",
+      sentAt: 1_000,
+      masked: true,
     });
   });
 
@@ -86,5 +95,15 @@ describe("the code step", () => {
   it("anything else is not explained", () => {
     expect(codeRefusal("unexpected_failure", 0, 1)).toBeNull();
     expect(codeRefusal(undefined, 0, 1)).toBeNull();
+  });
+});
+
+// Invitations found by address trust Auth's verified address (amendment 4), so Auth confirms every address.
+describe("Auth's settings", () => {
+  it("keep email confirmation on, and the sync script pins it", () => {
+    expect(auth.email.confirm_email).toBe(true);
+    expect(readFileSync("tools/auth/sync.mjs", "utf8")).toContain(
+      "mailer_autoconfirm: !cfg.email.confirm_email,",
+    );
   });
 });

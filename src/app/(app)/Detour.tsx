@@ -17,9 +17,11 @@ export function Detour({
   return (
     <AuthFrame scene={{ step: "entrar" }} title={title}>
       <Notice className="mb-5">{lead}</Notice>
-      <Button asChild size="lg" className="w-full">
+      <Button asChild size="lg" className="w-full min-w-0">
         {/* A plain link: it leaves the shop's pages, which loads a new document (docs/tenancy.md). */}
-        <a href={href}>{cta}</a>
+        <a href={href}>
+          <span className="min-w-0 truncate">{cta}</span>
+        </a>
       </Button>
     </AuthFrame>
   );

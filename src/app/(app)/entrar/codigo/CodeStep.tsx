@@ -7,25 +7,14 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import { AuthFrame } from "../../AuthFrame";
+import { CodeField } from "../../CodeField";
 import { codeStep } from "../../actions";
-
-// True once the page's scripts run; false on the server and while hydrating.
-const noop = () => () => {};
-const useScripts = () =>
-  useSyncExternalStore(
-    noop,
-    () => true,
-    () => false,
-  );
 
 // One form; each button's intent says what to do, so it posts before the scripts arrive.
 export function CodeStep({
@@ -33,6 +22,7 @@ export function CodeStep({
   resent,
   used,
   email,
+  fromInvitation,
   next,
   resendIn,
   resendAfter,
@@ -43,6 +33,8 @@ export function CodeStep({
   // A second tap repeated a code the first had already used.
   used: boolean;
   email: string;
+  // Sent to a shop invitation's address: the page knows it only masked.
+  fromInvitation: boolean;
   next: string;
   // Seconds "Otro código" still waits, counted by the server from the cookie; and after a send.
   resendIn: number;
@@ -92,10 +84,18 @@ export function CodeStep({
       scene={{ step: "codigo", digits: code.digits }}
       title="Revise su correo"
       lead={
-        <p id="code-lead">
-          Si <b className="break-all text-ink">{email}</b> es correcto, ahí le
-          llegó un código de 6 dígitos. Vence en 10 minutos.
-        </p>
+        fromInvitation ? (
+          <p id="code-lead">
+            Le mandamos un código de 6 dígitos a{" "}
+            <b className="break-all text-ink">{email}</b>, el correo de la
+            invitación. Vence en 10 minutos.
+          </p>
+        ) : (
+          <p id="code-lead">
+            Si <b className="break-all text-ink">{email}</b> es correcto, ahí le
+            llegó un código de 6 dígitos. Vence en 10 minutos.
+          </p>
+        )
       }
     >
       {answer ? (
@@ -107,6 +107,8 @@ export function CodeStep({
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <CodeField
+          lead="code-lead"
+          hint="Puede pegarlo completo. Al completar el sexto dígito, entra de una vez."
           digits={code.digits}
           error={error}
           onAdopt={adopt}
@@ -182,94 +184,5 @@ function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
         "Otro código"
       )}
     </Button>
-  );
-}
-
-const clean = (v: string) => v.replace(/\D/g, "").slice(0, 6);
-
-// One real uncontrolled input; once the scripts run it sits invisible over six plate-style boxes.
-function CodeField({
-  digits,
-  error,
-  onAdopt,
-  onDigits,
-}: {
-  digits: string;
-  error?: string;
-  onAdopt: (digits: string) => void;
-  onDigits: (digits: string, input: HTMLInputElement) => void;
-}) {
-  const scripts = useScripts();
-  const [focused, setFocused] = useState(false);
-  // Digits typed before the scripts ran reach the boxes; sending them stays the person's tap.
-  const adopt = useCallback(
-    (input: HTMLInputElement | null) => {
-      if (input?.value) onAdopt(clean(input.value));
-    },
-    [onAdopt],
-  );
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor="code">Código</Label>
-      <div className="relative">
-        <input
-          ref={adopt}
-          id="code"
-          name="code"
-          onChange={(e) => {
-            const value = clean(e.target.value);
-            e.currentTarget.value = value;
-            onDigits(value, e.currentTarget);
-          }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          // The code step opens on this field.
-          autoFocus
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          required
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`code-lead ${error ? "code-error" : "code-hint"}`}
-          className={
-            scripts
-              ? "peer absolute inset-0 z-raised size-full cursor-text opacity-0"
-              : "h-16 w-full rounded-control border-3 border-border-strong bg-surface-raised px-4 display-plate numeric text-[2.25rem] tracking-[0.3em]"
-          }
-        />
-        {scripts && (
-          <div
-            aria-hidden="true"
-            className="grid grid-cols-6 gap-1.5 rounded-control peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:gap-2"
-          >
-            {Array.from({ length: 6 }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
-                  // Back to normal as soon as the person types again.
-                  error && !digits ? "border-danger" : "border-border-strong",
-                  focused &&
-                    i === Math.min(digits.length, 5) &&
-                    "bg-accent text-accent-ink",
-                )}
-              >
-                {digits[i] ?? ""}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      {error ? (
-        <p id="code-error" className="text-app-label font-semibold text-danger">
-          {error}
-        </p>
-      ) : (
-        <p id="code-hint" className="text-app-label text-ink-muted">
-          Puede pegarlo completo. Al completar el sexto dígito, entra de una
-          vez.
-        </p>
-      )}
-    </div>
   );
 }

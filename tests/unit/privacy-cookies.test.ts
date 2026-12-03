@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import Privacidad from "@/app/(marketing)/privacidad/page";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { SHOP_COOKIE } from "@/server/auth/rules";
+import { DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
 const SRC = join(__dirname, "../../src");
@@ -13,6 +13,7 @@ const KNOWN: Record<string, string> = {
   SHOP_COOKIE,
   CODE_COOKIE,
   PILOT_SENT_COOKIE,
+  DRAFT_COOKIE,
 };
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -60,11 +61,16 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.5", () => {
+  it("is version 1.6", () => {
     expect(PRIVACY).toEqual({
-      version: "1.5",
-      date: "2 de diciembre de 2026",
+      version: "1.6",
+      date: "3 de diciembre de 2026",
     });
+  });
+
+  // F1-K amendment 6: the admin's log as it is, never "not even you" (the project's owner can, from Supabase).
+  it("promises nothing about the log that Supabase's owner could break", () => {
+    expect(html).not.toMatch(/ni siquiera|nadie la puede|nadie lo puede/i);
   });
 
   it("says the pilot's cookie holds no data and lasts an hour", () => {
@@ -105,6 +111,48 @@ describe("/privacidad", () => {
     [
       "the email copy's end",
       /La copia del correo la borramos cuando ya no la necesitamos para contactarle, o antes si usted nos lo pide a <a href="mailto:contacto@mechaboard\.com">contacto@mechaboard\.com<\/a>/,
+    ],
+    // F1-K: app accounts (answer 9), shop invitations, empty accounts, Administración, the sign-in limit.
+    [
+      "what each person and shop keeps",
+      /De cada persona guardamos su correo, su nombre/,
+    ],
+    [
+      "who sees others' contacts",
+      /El correo y el teléfono de las demás solo los ven los roles Dueño y Administración/,
+    ],
+    [
+      "leaving a shop",
+      /Su cuenta sigue, para sus otros talleres o para volver: para volver, pida que le inviten de nuevo\./,
+    ],
+    [
+      "empty accounts' end",
+      /se borra sola 30 días después de su última entrada, salvo que para entonces tenga una invitación pendiente/,
+    ],
+    ["asking for deletion", /si quiere que la borremos, escriba a/],
+    [
+      "shop invitations' end",
+      /Las que no se usan se borran 90 días después de vencer o de anularse; la que se usa se guarda mientras exista el taller que abrió/,
+    ],
+    [
+      "what Administración sees and does not",
+      /No ve nada de adentro de un taller: ni carros, ni clientes, ni órdenes, ni su equipo/,
+    ],
+    [
+      "what the log names",
+      /Cada invitación y lo que pasó con ella queda en un registro: quién la escribió, la mandó o la anuló, el nombre de quien la usó y el taller que abrió, con el correo enmascarado/,
+    ],
+    [
+      "the log, as amendment 6 words it",
+      /Ese registro lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni borrar/,
+    ],
+    [
+      "the sign-in limit's hashes",
+      /una huella cifrada de la dirección IP y otra del correo de cada pedido, nunca la dirección ni el correo\. Cada una sirve una hora y se borra en la limpieza diaria siguiente/,
+    ],
+    [
+      "the pilot form's IP hash and its end",
+      /la huella se guarda con su solicitud y se borra con ella/,
     ],
   ])("names %s", (_, text) => {
     expect(html).toMatch(text);

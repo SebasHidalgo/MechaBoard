@@ -3,6 +3,7 @@ import { track } from "@/server/analytics";
 import { SHOP_COOKIE } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
+import { leadsToTeamLink } from "@/server/modules/invitations/accept";
 import { recordSignIn } from "@/server/modules/people/profile";
 
 // Google (OAuth, PKCE) lands here with a one-time code.
@@ -19,7 +20,8 @@ export async function GET(request: NextRequest) {
   if (error) return fail;
   const user = await currentUser();
   if (!user) return fail;
-  await recordSignIn(user);
+  const next = url.searchParams.get("next") ?? undefined;
+  await recordSignIn(user, await leadsToTeamLink(user, next));
   await track(
     "sign_in_completed",
     { profileId: user.id },
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
   );
   const path = await destinationAfterSignIn(
     user,
-    url.searchParams.get("next") ?? undefined,
+    next,
     request.cookies.get(SHOP_COOKIE)?.value,
   );
   // A path from destinationAfterSignIn is always same-origin.

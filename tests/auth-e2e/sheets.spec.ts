@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // 375×667 is the smallest iPhone still in use.
 
@@ -81,12 +82,7 @@ for (const viewport of [
     const ownerEmail = `hojas+${stamp}@mechaboard.test`;
     const mechEmail = `hojas-m+${stamp}@mechaboard.test`;
 
-    await signUp(owner, ownerEmail, "Dueña Hojas");
-    await owner.getByLabel("Nombre del taller").fill("Taller Ñ Hojas");
-    await owner.getByLabel("Provincia").selectOption({ label: "Cartago" });
-    await owner.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-    await owner.getByLabel(/Teléfono del taller/).fill("2551-0000");
-    await owner.getByRole("button", { name: "Crear taller" }).click();
+    await registerShop(owner, ownerEmail, "Dueña Hojas", "Taller Ñ Hojas");
     await expect(owner).toHaveURL(/\/app$/);
     const shopId = (
       await db.query(
@@ -95,7 +91,7 @@ for (const viewport of [
       )
     ).rows[0].shop_id as string;
     await signUp(mech, mechEmail, "Mecánico Hojas");
-    await expect(mech).toHaveURL(/\/crear-taller$/);
+    await expect(mech).toHaveURL(/\/sin-taller$/);
     await db.query(
       "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
       [shopId, await userId(mechEmail)],
@@ -224,7 +220,7 @@ for (const viewport of [
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, salir" })
       .click();
-    await expect(mech).toHaveURL(/\/crear-taller/);
+    await expect(mech).toHaveURL(/\/sin-taller/);
     await expect(toast(mech, "status", "Salió del taller.")).toBeVisible();
   });
 }

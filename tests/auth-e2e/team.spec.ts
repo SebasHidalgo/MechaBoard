@@ -1,10 +1,4 @@
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -12,7 +6,8 @@ import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { emailedLink as sentLink } from "../support/fake-mail";
 import { toast } from "../support/toasts";
-import { signIn, signUp } from "../support/auth";
+import { registerShop, signIn, signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
 
@@ -77,13 +72,7 @@ test.describe.serial("the team page", () => {
 
   test("an owner invites a mechanic by link", async () => {
     test.setTimeout(120_000);
-    await signUp(owner, ownerEmail, "Begoña Núñez");
-    await expect(owner).toHaveURL(/\/crear-taller$/);
-    await owner.getByLabel("Nombre del taller").fill("Taller Ñ Equipo");
-    await owner.getByLabel("Provincia").selectOption({ label: "San José" });
-    await owner.getByLabel("Cantón").selectOption({ label: "Desamparados" });
-    await owner.getByLabel(/Teléfono del taller/).fill("2222-3333");
-    await owner.getByRole("button", { name: "Crear taller" }).click();
+    await registerShop(owner, ownerEmail, "Begoña Núñez", "Taller Ñ Equipo");
     await expect(owner).toHaveURL(/\/app$/);
     // This run's shop, not a same-named one from an earlier run: the one this owner owns.
     shopId = (
@@ -227,7 +216,7 @@ test.describe.serial("the team page", () => {
     // Signed out: the emailed link sends them to sign in and brings them back.
     await otherPage.goto(emailUrl);
     await expect(otherPage).toHaveURL(/\/entrar\?next=%2Finvitacion%2F/);
-    await signUp(otherPage, otherEmail, "Toño Ibáñez", otherPage.url());
+    await signUp(otherPage, otherEmail, "Toño Ibáñez", emailUrl);
     await expect(otherPage).toHaveURL(/\/invitacion\//);
     await expect(
       otherPage.getByRole("heading", { name: "Entrar a Taller Ñ Equipo" }),
@@ -408,8 +397,8 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Usted no tiene un taller" }),
     ).toBeVisible();
-    await otherPage.getByRole("link", { name: "Crear su taller" }).click();
-    await expect(otherPage).toHaveURL(/\/crear-taller$/);
+    await otherPage.getByRole("link", { name: "Seguir" }).click();
+    await expect(otherPage).toHaveURL(/\/sin-taller$/);
   });
 
   test("an admin may invite reception or mechanics only, and cannot act on owners or admins", async () => {
@@ -501,7 +490,7 @@ test.describe.serial("the team page", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, salir" })
       .click();
-    await expect(otherPage).toHaveURL(/\/crear-taller/);
+    await expect(otherPage).toHaveURL(/\/sin-taller/);
     await expect(toast(otherPage, "status", "Salió del taller.")).toBeVisible();
     // Back in for the tests that follow, as a mechanic again.
     await db.query(

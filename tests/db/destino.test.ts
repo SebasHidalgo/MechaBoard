@@ -64,19 +64,19 @@ describe("/auth/destino", () => {
     });
   });
 
-  it("no profile: the name step, carrying next", async () => {
+  it("no profile: the page for people without a shop, carrying next; no name asked", async () => {
     await person(0, false);
     expect(where(await visit("/app/perfil"))).toEqual({
       status: 303,
-      location: "/entrar/nombre?next=%2Fapp%2Fperfil",
+      location: "/sin-taller?next=%2Fapp%2Fperfil",
     });
   });
 
-  it("no shop: a first shop, carrying next", async () => {
+  it("no shop: the page for people without a shop, carrying next", async () => {
     await person(0);
     expect(where(await visit("/app/perfil"))).toEqual({
       status: 303,
-      location: "/crear-taller?next=%2Fapp%2Fperfil",
+      location: "/sin-taller?next=%2Fapp%2Fperfil",
     });
   });
 
@@ -106,7 +106,7 @@ describe("/auth/destino", () => {
     );
     await person(0);
     expect(where(await answer("sesion-abierta")).location).toBe(
-      "/crear-taller?aviso=sesion-abierta",
+      "/sin-taller?aviso=sesion-abierta",
     );
     await person(1);
     expect(where(await answer("sesion-abierta")).location).toBe(

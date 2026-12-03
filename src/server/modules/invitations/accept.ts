@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { InvitationError } from "@/server/db";
 import { acceptInvitationAs, invitationOffer } from "@/server/db/identity";
+import { safeNext } from "@/server/auth/rules";
 import { normalizeEmail } from "@/server/modules/people/profile";
 
 // Outside any shop context: the database decides if a link is usable (bootstrap.sql, section 10).
@@ -33,3 +35,20 @@ export const acceptInvitation = (
     hashToken(token),
     accountEmail ? normalizeEmail(accountEmail) : null,
   );
+
+// Whether `next` is a team link this account could still take: the only way to a profile before a shop (R2).
+export async function leadsToTeamLink(
+  user: { id: string; email?: string | null },
+  next?: string,
+) {
+  const path = new URL(safeNext(next), "http://same.origin").pathname;
+  const m = /^\/invitacion\/([^/]+)$/.exec(path);
+  if (!m) return false;
+  try {
+    const offer = await invitationByToken(user.id, decodeURIComponent(m[1]));
+    return boundTo(offer.email, user.email);
+  } catch (e) {
+    if (e instanceof InvitationError) return false;
+    throw e;
+  }
+}

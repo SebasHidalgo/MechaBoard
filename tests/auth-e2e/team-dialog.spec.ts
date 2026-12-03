@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { signUp } from "../support/auth";
+import { registerShop } from "../support/auth";
 import { expectCentred, sampleCentres } from "../support/dialog";
+import { expect, test } from "../support/test";
 
 // On a wide screen; the pending list gives two: "Reenviar" and "Revocar".
 
@@ -9,13 +9,12 @@ test("the team page's dialogs stay centred from the first frame", async ({
 }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  await signUp(page, `centro+${stamp}@mechaboard.test`, "Dueña Centrada");
-  await expect(page).toHaveURL(/\/crear-taller$/);
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Centro");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await registerShop(
+    page,
+    `centro+${stamp}@mechaboard.test`,
+    "Dueña Centrada",
+    "Taller Ñ Centro",
+  );
   await expect(page).toHaveURL(/\/app$/);
 
   await page.goto("/app/ajustes/equipo");

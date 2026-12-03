@@ -1,44 +1,58 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
-import { staleSafe } from "@/lib/stale-action";
-import { Button } from "@/components/ui/button";
-import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
+import { staleSafe } from "@/lib/stale-action";
 import { AuthFrame } from "../AuthFrame";
-import { createShop } from "../actions";
 import {
   SHOP_FIELDS,
   ShopFields,
-  useAnswerKey,
   type ShopField,
   type ShopValues,
-} from "./ShopFields";
+  useAnswerKey,
+} from "../ShopFields";
+import { Steps } from "./Steps";
+import { openRegisteredShop } from "./actions";
 
-// `footer` is the way back or out; the form posts the action itself (docs/tenancy.md).
-export function CreateShop({
+// Su taller: the sign is painted live over empty hooks as the name and the canton are typed.
+export function OpenShop({
   formToken,
+  token,
+  shopName,
+  title,
+  lead,
+  steps,
   footer,
-  next,
 }: {
   formToken: string;
+  token: string | null;
+  // The name the invitation brought; the person may correct it.
+  shopName: string;
+  title: string;
+  lead: React.ReactNode;
+  steps: string[];
   footer: React.ReactNode;
-  // Where the person was going before they had a shop.
-  next: string;
 }) {
-  const [state, action, pending] = useActionState(staleSafe(createShop), null);
+  const [state, action, pending] = useActionState(
+    staleSafe(openRegisteredShop),
+    null,
+  );
   const answer = useAnswerKey(state);
   const sent = state?.ok === false ? state.values : undefined;
   const defaults: ShopValues = {
-    name: sent?.name ?? "",
+    name: sent?.name ?? shopName,
     province: sent?.province ?? "",
     canton: sent?.canton ?? "",
     phone: sent?.phone ?? "",
   };
-  // The sign, and the fields edited since the last answer (their errors are hidden).
-  const [sign, setSign] = useState({ for: state, name: "", canton: "" });
+  const [sign, setSign] = useState({
+    for: state,
+    name: defaults.name,
+    canton: defaults.canton,
+  });
   const [fixed, setFixed] = useState<{ for: typeof state; k: ShopField[] }>({
     for: state,
     k: [],
@@ -55,6 +69,7 @@ export function CreateShop({
       ? undefined
       : state.fieldErrors?.[k];
   const refused = refusalToast(state, SHOP_FIELDS);
+  const named = sign.name.trim();
 
   return (
     <AuthFrame
@@ -63,17 +78,22 @@ export function CreateShop({
         name: sign.name,
         where: sign.canton ? cantonLabel(sign.canton) : "",
       }}
-      title={`Su taller en ${brand.name}`}
-      lead={<p>Tres datos y listo. El taller queda a su nombre.</p>}
+      title={title}
+      lead={
+        <>
+          {lead}
+          <Steps labels={steps} current={steps.length - 1} />
+        </>
+      }
     >
       {refused ? (
-        <AnswerToast {...refused} id="crear" stamp={state} />
+        <AnswerToast {...refused} id="registro" stamp={state} />
       ) : (
-        state?.ok === false && <ToastGone id="crear" stamp={state} />
+        state?.ok === false && <ToastGone id="registro" stamp={state} />
       )}
       <form action={action} className="grid gap-5" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
-        <input type="hidden" name="next" value={next} />
+        {token && <input type="hidden" name="token" value={token} />}
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
           <ShopFields
@@ -83,9 +103,19 @@ export function CreateShop({
             onEdit={edit}
           />
         </fieldset>
-
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
-          {pending ? "Creando…" : "Crear taller"}
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full min-w-0"
+          disabled={pending}
+        >
+          <span className="min-w-0 truncate">
+            {pending
+              ? "Abriendo…"
+              : named
+                ? `Abrir ${named}`
+                : "Abrir el taller"}
+          </span>
         </Button>
       </form>
       {footer}

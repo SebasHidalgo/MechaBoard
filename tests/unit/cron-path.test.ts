@@ -1,13 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import {
   unstable_doesMiddlewareMatch,
   unstable_getResponseFromNextConfig,
 } from "next/experimental/testing/server";
-import type { NextConfig } from "next";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { config as proxyConfig } from "@/proxy";
+import { loadNextConfig, unloadNextConfig } from "../support/next-config";
 
 // Vercel Cron follows no redirect, and a 3xx or a cached answer ends the run with no log line.
 const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
@@ -16,32 +14,7 @@ const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
 const path = crons[0].path;
 
 describe("nothing stands between Vercel Cron and the retention job", () => {
-  let dir = "";
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-    dir = "";
-  });
-
-  // next.config.ts as a server on this machine loads it, reading no real env file.
-  const nextConfig = async () => {
-    for (const [k, v] of Object.entries({
-      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:41322/postgres",
-      DIRECT_URL: "",
-      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_sample",
-      VERCEL_ENV: "",
-    }))
-      vi.stubEnv(k, v);
-    dir = mkdtempSync(join(tmpdir(), "mechaboard-cron-config-"));
-    vi.spyOn(process, "cwd").mockReturnValue(dir);
-    vi.resetModules();
-    const load = (await import("../../next.config")).default as (
-      phase: string,
-    ) => NextConfig | Promise<NextConfig>;
-    return load("phase-production-server");
-  };
+  afterEach(unloadNextConfig);
 
   it("calls a path with no trailing slash", () => {
     expect(path).toBe("/cron/retencion");
@@ -63,7 +36,7 @@ describe("nothing stands between Vercel Cron and the retention job", () => {
   });
 
   it("next.config.ts itself redirects nothing on it, whatever the host, and adds no trailing slash", async () => {
-    const config = await nextConfig();
+    const config = await loadNextConfig();
     expect(config.trailingSlash).toBeFalsy();
     for (const host of ["www.mechaboard.com", "mechaboard.com"]) {
       const answer = await unstable_getResponseFromNextConfig({

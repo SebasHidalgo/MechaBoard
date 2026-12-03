@@ -111,12 +111,25 @@ describe("a person's own memberships", () => {
 
   it("a Google name too long for a profile signs the person in, and the name step asks for it", async () => {
     const id = randomUUID();
-    await recordSignIn({
-      id,
-      email: `largo+${id}@example.com`,
-      name: `Ñ prueba ${"x".repeat(120)}`,
-    });
+    await recordSignIn(
+      {
+        id,
+        email: `largo+${id}@example.com`,
+        name: `Ñ prueba ${"x".repeat(120)}`,
+      },
+      true,
+    );
     expect(await profileOf(id)).toBeNull();
+  });
+
+  it("a Google name makes a profile only on the way to a team invitation: anyone else keeps only an address (R2)", async () => {
+    const id = randomUUID();
+    const user = { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
+    await recordSignIn(user);
+    await recordSignIn(user, false);
+    expect(await profileOf(id)).toBeNull();
+    await recordSignIn(user, true);
+    expect(await profileOf(id)).toMatchObject({ name: "Ñ Google" });
   });
 });
 
@@ -156,22 +169,31 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     );
   });
 
-  it("with no profile or no shop, the next step carries next", async () => {
+  it("with no profile or no shop, the page for people without a shop carries next", async () => {
     expect(
       await destinationAfterSignIn({ id: randomUUID() }, "/app/perfil"),
-    ).toBe("/entrar/nombre?next=%2Fapp%2Fperfil");
+    ).toBe("/sin-taller?next=%2Fapp%2Fperfil");
     expect(
       await destinationAfterSignIn({ id: seed.profiles[4].id }, "/app/perfil"),
-    ).toBe("/crear-taller?next=%2Fapp%2Fperfil");
+    ).toBe("/sin-taller?next=%2Fapp%2Fperfil");
+  });
+
+  it("with no profile: the name step only for a team invitation's link", async () => {
+    const id = randomUUID();
+    expect(await destinationAfterSignIn({ id }, "/invitacion/abc")).toBe(
+      "/entrar/nombre?next=%2Finvitacion%2Fabc",
+    );
+    expect(await destinationAfterSignIn({ id }, "/registro/abc")).toBe(
+      "/registro/abc",
+    );
+    expect(await destinationAfterSignIn({ id }, "/registro")).toBe("/registro");
+    expect(await destinationAfterSignIn({ id }, "/app")).toBe("/sin-taller");
   });
 
   it("a next that is the step itself is not carried: the step once, then /app", async () => {
     expect(
-      await destinationAfterSignIn(
-        { id: seed.profiles[4].id },
-        "/crear-taller",
-      ),
-    ).toBe("/crear-taller");
+      await destinationAfterSignIn({ id: seed.profiles[4].id }, "/sin-taller"),
+    ).toBe("/sin-taller");
     const id = randomUUID();
     await ensureProfile(id, "Ñ prueba paso");
     for (const name of ["Taller Ñ Paso Uno", "Taller Ñ Paso Dos"])
@@ -189,14 +211,17 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     );
   });
 
-  it("with no shop: creating one, unless an invitation link brought the person", async () => {
+  it("with no shop: the page for people without one, unless a link or the admin's pages brought the person", async () => {
     const noShop = seed.profiles[4].id;
     expect(await destinationAfterSignIn({ id: noShop }, "/app")).toBe(
-      "/crear-taller",
+      "/sin-taller",
     );
-    expect(
-      await destinationAfterSignIn({ id: noShop }, "/invitacion/abc"),
-    ).toBe("/invitacion/abc");
+    for (const to of [
+      "/invitacion/abc",
+      "/registro/abc",
+      "/admin/invitaciones",
+    ])
+      expect(await destinationAfterSignIn({ id: noShop }, to)).toBe(to);
   });
 });
 

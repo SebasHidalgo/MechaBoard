@@ -1,8 +1,9 @@
 import { gunzipSync } from "node:zlib";
-import { type Page, type Request, expect, test } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // PostHog in the production build, its relay answering locally (NEXT_PUBLIC_ANALYTICS_TEST).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -56,13 +57,7 @@ const shopOf = (e: Sent) =>
 
 async function ownerWithShops(page: Page, names: string[]) {
   const email = `senal+${Date.now()}@mechaboard.test`;
-  await signUp(page, email, "Señal Muñoz");
-  await page.getByLabel("Nombre del taller").fill(names[0]);
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, "Señal Muñoz", names[0]);
   for (const name of names.slice(1))
     await db.query(
       `WITH s AS (INSERT INTO shops (name, canton, phone, updated_at)
@@ -172,7 +167,7 @@ test("signing in without a reload: the shop's first page view is already the per
   page,
 }) => {
   test.setTimeout(120_000);
-  // From the sign-in page on: the code, the name and the new shop all arrive without a reload.
+  // From the invitation's page on: the code, the name and the new shop all arrive without a reload.
   const sent = await listen(page);
   const me = await ownerWithShops(page, ["Taller Ñ Entrada"]);
   const inShop = () =>
@@ -188,7 +183,7 @@ test("a shop's page that shows a notice instead of a shop still counts the visit
 }) => {
   test.setTimeout(120_000);
   await signUp(page, `sin-taller+${Date.now()}@mechaboard.test`, "Señal Sin");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   // A shop remembered from a previous person: /app shows its notice, with no shop to be in.
   await page
     .context()

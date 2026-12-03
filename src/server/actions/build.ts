@@ -1,10 +1,11 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect, unstable_rethrow } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
-import { formStore, sqlState } from "@/server/db";
+import { type OperatorContext, formStore, sqlState } from "@/server/db";
+import { adminGate } from "@/server/modules/admin/access";
 import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
@@ -17,9 +18,9 @@ import type { ActionResult, FieldErrors } from "@/shared/result";
 import { FORM_TOKEN, once, type OnceStore } from "./once";
 import { Refusal } from "./refusal";
 
-// The only three ways to build a server action (docs/tenancy.md, "Code boundaries").
+// The only four ways to build a server action (docs/tenancy.md, "Code boundaries").
 
-type Kind = "public" | "session" | "shop";
+type Kind = "public" | "session" | "shop" | "admin";
 // Every built action carries its kind under this global symbol; the guardian reads it.
 const BUILT = Symbol.for("mechaboard.action");
 // And the name of its one-time token, when it creates or sends something.
@@ -245,5 +246,26 @@ export function shopAction<S extends z.ZodType, T>(
     if (String(form.get("shopId") ?? "") !== session.ctx.shopId)
       throw new Refusal(STALE_PAGE, { tone: "warning" });
     return (input) => fn(input, session);
+  });
+}
+
+type AdminSession = {
+  ctx: OperatorContext;
+  user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+};
+
+// Administración: a listed admin whose session checked the second factor; the database checks both again.
+export function adminAction<S extends z.ZodType, T>(
+  spec: Spec<S, T> & { path: string },
+  fn: (input: z.output<S>, session: AdminSession) => Promise<T>,
+): Action<T> {
+  return run("admin", spec, async (_form, who) => {
+    const gate = await adminGate(spec.path);
+    if (!gate.ok) {
+      if (gate.to) redirect(gate.to);
+      notFound();
+    }
+    who.profileId = gate.user.id;
+    return (input) => fn(input, gate);
   });
 }

@@ -1,16 +1,17 @@
 "use client";
 
-import Image from "next/image";
+import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
-import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
-import { continueWithGoogle, requestCode } from "../actions";
+import { GoogleSignIn } from "../GoogleSignIn";
+import { requestCode } from "../actions";
 
 // The email step; the code then opens on its own page (/entrar/codigo).
 export function SignIn({
@@ -29,6 +30,8 @@ export function SignIn({
   const error = failed?.fieldErrors?.email;
   const refused = refusalToast(state, ["email"]);
   const emailField = useRef<HTMLInputElement>(null);
+  // Only an invitation's link makes an account here (R2).
+  const invited = /^\/(invitacion|registro)\//.test(next);
   useEffect(() => {
     if (error) emailField.current?.focus();
   }, [error]);
@@ -39,8 +42,8 @@ export function SignIn({
       title="Entre a su taller"
       lead={
         <p>
-          Escriba su correo y le mandamos un código. Si es su primera vez, así
-          crea su cuenta.
+          Escriba su correo y le mandamos un código.
+          {invited && " Si es su primera vez, así crea su cuenta."}
         </p>
       }
     >
@@ -98,32 +101,17 @@ export function SignIn({
         </Button>
       </form>
 
-      <div
-        className="my-5 flex items-center gap-3 text-app-label font-semibold text-ink-muted"
-        aria-hidden="true"
-      >
-        <span className="h-0.5 flex-1 bg-border-subtle" />o
-        <span className="h-0.5 flex-1 bg-border-subtle" />
-      </div>
-      <ActionForm action={continueWithGoogle}>
-        <input type="hidden" name="next" value={next} />
-        {/* Google's sign-in branding: white button, the standard G, unaltered. */}
-        <Button
-          type="submit"
-          variant="outline"
-          size="lg"
-          className="w-full bg-surface-raised"
-        >
-          <Image
-            src="/brand/google-g.svg"
-            alt=""
-            width={20}
-            height={20}
-            unoptimized
-          />
-          Continuar con Google
-        </Button>
-      </ActionForm>
+      <GoogleSignIn next={next} />
+      {!invited && (
+        <>
+          <p className="mt-6 text-app-label text-ink-muted">
+            ¿Su taller todavía no usa {brand.name}? Funciona por invitación.
+          </p>
+          <Button asChild variant="ghost" size="sm" className="mt-1 w-full">
+            <Link href="/#demo">Quiero ser taller piloto</Link>
+          </Button>
+        </>
+      )}
     </AuthFrame>
   );
 }

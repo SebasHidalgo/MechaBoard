@@ -1,42 +1,12 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
+import { signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // The phone reaches the app by a host name of its own, never localhost. Sample data only.
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
-
-async function latestCode(to: string): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const r = await fetch(
-      `${process.env.MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
-    );
-    const { messages = [] } = (await r.json()) as {
-      messages?: { Subject: string }[];
-    };
-    const code = messages[0]?.Subject.match(/\b(\d{6})\b/)?.[1];
-    if (code) return code;
-    await new Promise((s) => setTimeout(s, 500));
-  }
-  throw new Error("No code email arrived in Mailpit");
-}
-
-// Email code, then the name step; works whether the code submits itself or needs "Entrar".
-async function signUp(page: Page, email: string) {
-  await page.goto("/entrar");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
-  await page
-    .waitForURL(/\/entrar\/nombre/, { timeout: 3000 })
-    .catch(() =>
-      page.getByRole("button", { name: "Entrar", exact: true }).click(),
-    );
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
-  await page.locator('input[name="name"]').fill("Ñandú Teléfono");
-  await page.getByRole("button", { name: "Seguir" }).click();
-  await expect(page).toHaveURL(/\/crear-taller$/);
-}
 
 // A real touch at the middle of the key, as on a phone (not a mouse click).
 async function tapCenter(page: Page, target: Locator) {
@@ -85,7 +55,7 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
     await probe.close();
   }
   const email = `nandu+${Date.now()}tel@mechaboard.test`;
-  await signUp(page, email);
+  await signUp(page, email, "Ñandú Teléfono");
   const [uno, dos] = await twoShops(email);
 
   // A slow network: the page blocks this one submission; then one real tap at the key's middle.
@@ -174,7 +144,7 @@ test("the chooser works with JavaScript off", async ({
 }) => {
   test.setTimeout(90_000);
   const email = `nandu+${Date.now()}nojs@mechaboard.test`;
-  await signUp(page, email);
+  await signUp(page, email, "Ñandú Teléfono");
   await twoShops(email);
   const plain = await browser.newContext({
     baseURL,
@@ -194,7 +164,7 @@ test("on a phone, every shop is a whole-name button in the tag, on screen and wi
 }) => {
   test.setTimeout(90_000);
   const email = `nandu+${Date.now()}tres@mechaboard.test`;
-  await signUp(page, email);
+  await signUp(page, email, "Ñandú Teléfono");
   await twoShops(email);
   const long = "Frenos y Clutch Hermanos Quesada de La Unión";
   await db.query(
@@ -219,28 +189,4 @@ test("on a phone, every shop is a whole-name button in the tag, on screen and wi
     expect(box.y).toBeGreaterThan(height / 4);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-});
-
-test("at the most shops, a phone still lists them to open one", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const email = `nandu+${Date.now()}max@mechaboard.test`;
-  await signUp(page, email);
-  await twoShops(email);
-  await db.query(
-    `WITH s AS (INSERT INTO shops (name, canton, phone, updated_at)
-       VALUES ('Taller Ñ Tres', '103', '2222-3333', now()) RETURNING id)
-     INSERT INTO memberships (shop_id, profile_id, role, updated_at)
-     SELECT s.id, u.id, 'owner', now() FROM s, auth.users u WHERE u.email = $1`,
-    [email],
-  );
-  await page.goto("/crear-taller");
-  await expect(
-    page.getByRole("heading", { name: "Ya tiene el máximo de talleres" }),
-  ).toBeVisible();
-  const shop = page.getByRole("button", { name: /Taller Ñ Dos/ });
-  await expect(shop).toBeVisible();
-  await shop.click();
-  await expect(page).toHaveURL(/\/app$/);
 });

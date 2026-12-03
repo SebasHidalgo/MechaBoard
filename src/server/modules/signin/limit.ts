@@ -3,8 +3,9 @@ import { saveCodeRequest, withJob } from "@/server/db";
 import { hashEmail, hashIp } from "@/server/ip";
 import { logStep } from "@/server/log";
 
-// Guillermo's defaults, changeable: sign-in codes in an hour from one IP, and for one address.
+/** Guillermo's default, changeable: sign-in codes in an hour from one IP. @internal */
 export const CODE_REQUESTS_PER_IP = 10;
+/** And for one address. @internal */
 export const CODE_REQUESTS_PER_EMAIL = 5;
 const HOUR = 3_600_000;
 

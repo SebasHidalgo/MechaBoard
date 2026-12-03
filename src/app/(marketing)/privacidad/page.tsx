@@ -4,11 +4,11 @@ import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { SHOP_COOKIE } from "@/server/auth/rules";
+import { DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 export const metadata: Metadata = {
   title: `Aviso de privacidad · ${brand.name}`,
-  description: `Qué datos recoge el formulario de talleres piloto de ${brand.name}, para qué y cómo ejercer sus derechos.`,
+  description: `Qué datos recogen el formulario de talleres piloto y la aplicación de ${brand.name}, para qué y cómo ejercer sus derechos.`,
   alternates: { canonical: "/privacidad" },
 };
 
@@ -30,11 +30,11 @@ export default function Privacidad() {
           </p>
           <h1 className="h2 mt-6">Aviso de privacidad</h1>
           <p className="sub">
-            Qué datos recoge el formulario «Quiero ser taller piloto» y qué
-            registran el sitio y la aplicación cuando usted los usa, para qué
-            los usamos y cómo puede consultarlos, corregirlos o eliminarlos,
-            según la Ley 8968 de Protección de la Persona frente al Tratamiento
-            de sus Datos Personales.
+            Qué datos recogen el formulario «Quiero ser taller piloto» y la
+            aplicación, qué registran el sitio y la aplicación cuando usted los
+            usa, para qué los usamos y cómo puede consultarlos, corregirlos o
+            eliminarlos, según la Ley 8968 de Protección de la Persona frente al
+            Tratamiento de sus Datos Personales.
           </p>
           <p className="legal-version">
             Versión {PRIVACY.version} · {PRIVACY.date}
@@ -52,6 +52,7 @@ export default function Privacidad() {
           </p>
 
           <h2>Qué datos recogemos</h2>
+          <p>Del formulario de talleres piloto:</p>
           <ul>
             <li>Su nombre.</li>
             <li>El nombre de su taller.</li>
@@ -63,22 +64,95 @@ export default function Privacidad() {
             <li>
               Una huella cifrada de la dirección de internet (IP) desde la que
               envió el formulario, para limitar envíos abusivos. No guardamos la
-              dirección IP.
+              dirección IP; la huella se guarda con su solicitud y se borra con
+              ella.
             </li>
           </ul>
 
+          <h2>Su cuenta en la aplicación</h2>
+          <p>
+            A la aplicación se entra solo con una invitación: la de un taller
+            para ser parte de su equipo, o la de {brand.controller.firstName}{" "}
+            para abrir un taller. De cada persona guardamos su correo, su
+            nombre, cómo escribimos su puesto (por ejemplo, Dueña o Dueño) y su
+            teléfono, si lo agrega. Si entra con Google, Supabase guarda además
+            lo que Google le entrega de su cuenta, como su nombre y el enlace a
+            su foto.
+          </p>
+          <p>
+            De cada taller guardamos su nombre, su cantón y su teléfono; quién
+            es parte del taller y con qué rol; las invitaciones de equipo (con
+            el correo, si se mandó por correo); y el historial del equipo: quién
+            entró, quién salió y qué rol cambió.
+          </p>
+          <p>
+            Dentro de un taller, todas las personas ven el nombre y el rol de
+            las demás. El correo y el teléfono de las demás solo los ven los
+            roles Dueño y Administración. Nadie de fuera del taller ve lo de
+            adentro.
+          </p>
+          <p>
+            Si usted sale de un taller, o se le quita de él, deja de verlo, y su
+            nombre deja de aparecer en su equipo y en su historial. Su cuenta
+            sigue, para sus otros talleres o para volver: para volver, pida que
+            le inviten de nuevo.
+          </p>
+          <p>
+            Si entra con su correo sin ninguna invitación, su cuenta queda solo
+            con su correo, y se borra sola 30 días después de su última entrada,
+            salvo que para entonces tenga una invitación pendiente. Una cuenta
+            con nombre no se borra sola: si quiere que la borremos, escriba a{" "}
+            <a href={`mailto:${brand.email}`}>{brand.email}</a> desde ese
+            correo. Borramos su cuenta y su perfil; si usted es el único Dueño
+            de un taller, antes le preguntamos qué hacer con ese taller.
+          </p>
+          <p>
+            Para limitar los pedidos abusivos de códigos para entrar, guardamos
+            una huella cifrada de la dirección IP y otra del correo de cada
+            pedido, nunca la dirección ni el correo. Cada una sirve una hora y
+            se borra en la limpieza diaria siguiente.
+          </p>
+
+          <h2>Invitaciones para abrir un taller</h2>
+          <p>
+            Las manda {brand.controller.name} desde Administración. De cada una
+            guardamos el correo y el nombre de la persona, el nombre del taller,
+            la solicitud piloto de la que vino (si vino de una), sus fechas y si
+            el correo salió. Las que no se usan se borran 90 días después de
+            vencer o de anularse; la que se usa se guarda mientras exista el
+            taller que abrió.
+          </p>
+
+          <h2>Qué ve Administración</h2>
+          <p>
+            Desde Administración, {brand.controller.name} ve las solicitudes
+            piloto, las invitaciones para abrir un taller y, de cada taller, su
+            nombre, su fecha y el correo de sus dueños. No ve nada de adentro de
+            un taller: ni carros, ni clientes, ni órdenes, ni su equipo.
+          </p>
+          <p>
+            Cada invitación y lo que pasó con ella queda en un registro: quién
+            la escribió, la mandó o la anuló, el nombre de quien la usó y el
+            taller que abrió, con el correo enmascarado (por ejemplo,
+            m•••@gmail.com). Ese registro lo escribe solo la base de datos, y
+            ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni
+            borrar. Se guarda mientras exista {brand.name}.
+          </p>
+
           <h2>Para qué los usamos</h2>
           <p>
-            Solo para contactarle sobre el programa de talleres piloto de{" "}
-            {brand.name}. No los usamos para publicidad, no los vendemos y no
-            los compartimos con nadie más que los servicios que se nombran
-            abajo.
+            Los del formulario, solo para contactarle sobre el programa de
+            talleres piloto de {brand.name}. Los de la aplicación, solo para que
+            usted y su taller la usen. No los usamos para publicidad, no los
+            vendemos y no los compartimos con nadie más que los servicios que se
+            nombran abajo.
           </p>
 
           <h2>Con qué base</h2>
           <p>
             Con su consentimiento, que usted da al marcar la casilla del
-            formulario. Puede retirarlo cuando quiera escribiendo a{" "}
+            formulario, o al entrar a la aplicación con su invitación. Puede
+            retirarlo cuando quiera escribiendo a{" "}
             <a href={`mailto:${brand.email}`}>{brand.email}</a>; desde ese
             momento dejamos de usar sus datos y los eliminamos.
           </p>
@@ -97,6 +171,11 @@ export default function Privacidad() {
           <p>
             Si nos escribe a <a href={`mailto:${brand.email}`}>{brand.email}</a>
             , ese correo llega, se guarda y se responde en Resend.
+          </p>
+          <p>
+            La aplicación guarda los datos de su cuenta y de su taller en
+            Supabase, y manda con Resend los correos: el código para entrar y
+            las invitaciones.
           </p>
 
           <h2>Errores y uso del sitio</h2>
@@ -172,6 +251,11 @@ export default function Privacidad() {
               <code>{CODE_COOKIE}</code>: guarda su correo y la hora en que le
               mandamos el código para entrar, mientras usted lo escribe. Dura 10
               minutos y se borra al entrar o al usar otro correo.
+            </li>
+            <li>
+              <code>{DRAFT_COOKIE}</code>: solo en Administración, guarda la
+              invitación que se está revisando antes de mandarla. Dura 10
+              minutos y se borra al mandarla.
             </li>
             <li>
               <code>{PILOT_SENT_COOKIE}</code>: recuerda que usted envió la

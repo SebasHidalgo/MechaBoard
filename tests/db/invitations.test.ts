@@ -7,6 +7,7 @@ import {
   acceptInvitation,
   hashToken,
   invitationByToken,
+  leadsToTeamLink,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
 import { createShopWithOwner } from "@/server/modules/shops/create";
@@ -280,6 +281,41 @@ describe("an invitation link", () => {
   });
 });
 
+describe("Google's name on the way to a team link (R2)", () => {
+  const google = () => {
+    const id = randomUUID();
+    profiles.push(id);
+    return { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
+  };
+  const named = async (id: string) =>
+    (await owner.query("SELECT 1 FROM profiles WHERE id = $1", [id])).rowCount;
+
+  it("makes a profile only for a link the person can still take", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "mechanic");
+    const dead = google();
+    await recordSignIn(dead, await leadsToTeamLink(dead, "/invitacion/abc"));
+    expect(await named(dead.id)).toBe(0);
+    const live = google();
+    await recordSignIn(
+      live,
+      await leadsToTeamLink(live, `/invitacion/${token}`),
+    );
+    expect(await named(live.id)).toBe(1);
+  });
+
+  it("makes none for an email invitation bound to another address", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      `otra+${randomUUID()}@example.com`,
+    );
+    const other = google();
+    expect(await leadsToTeamLink(other, `/invitacion/${token}`)).toBe(false);
+  });
+});
+
 describe("the audit trail", () => {
   it("gets exactly one record per change, with who, what and to whom", async () => {
     const s = await shop();
@@ -493,8 +529,8 @@ describe("an invitation by email", () => {
       const id = randomUUID();
       profiles.push(id);
       const address = `google+${randomUUID()}@gmail.com`;
-      // Google gives the name: the callback creates the profile on the first sign-in.
-      await recordSignIn({ id, email: address, name: "Ñ Google" });
+      // Google gives the name: on the way to a usable team link, the callback creates the profile.
+      await recordSignIn({ id, email: address, name: "Ñ Google" }, true);
       expect(await refused(id, address)).toEqual({
         error: expect.objectContaining({
           reason: "already_member",

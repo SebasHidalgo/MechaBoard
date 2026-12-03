@@ -168,6 +168,18 @@ describe("the proxy", () => {
     expect(await answer.text()).toBe("");
   });
 
+  it.each([
+    ["/sin-taller", "/entrar?next=%2Fsin-taller"],
+    ["/registro", "/entrar?next=%2Fregistro"],
+    ["/admin/talleres", "/entrar?next=%2Fadmin%2Ftalleres"],
+  ])("signed out on %s: to sign-in first", async (path, to) => {
+    expect(where(await visit(path))).toEqual({ status: 303, location: to });
+  });
+
+  it("signed out on a shop invitation's link: the page itself, which offers the code", async () => {
+    expect((await visit("/registro/abc")).headers.get("location")).toBeNull();
+  });
+
   it("signed out on /entrar stays", async () => {
     expect((await visit("/entrar")).headers.get("location")).toBeNull();
   });

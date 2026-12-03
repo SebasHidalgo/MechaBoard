@@ -1,6 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { toast } from "../support/toasts";
-import { ageCode, codes, latestCode, signUp } from "../support/auth";
+import {
+  ageCode,
+  codes,
+  fillShop,
+  latestCode,
+  registerShop,
+  shopInvitationLink,
+  signUp,
+} from "../support/auth";
+import { expect, test } from "../support/test";
 
 // A refusal shows once the scripts run: Next puts its answer in the page's data, not its HTML.
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -25,23 +34,20 @@ function addresses(page: Page) {
   return seen;
 }
 
-test("creating a shop, the profile and the shop's details work before the scripts", async ({
+test("opening a shop, the profile and the shop's details work before the scripts", async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const seen = addresses(page);
-  await signUp(page, `formas+${Date.now()}@mechaboard.test`, "Formas Ñandú");
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  const email = `formas+${Date.now()}@mechaboard.test`;
+  await signUp(page, email, "Formas Ñandú");
+  await page.goto(await shopInvitationLink(email, "Taller Ñ Sin Guion"));
   await page.route(scripts, (r) => r.abort());
 
-  // Creating the shop.
+  // Opening the shop.
   await page.reload();
   const shopPhone = page.getByLabel(/Teléfono del taller/);
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Sin Guion");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await shopPhone.fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
+  await fillShop(page, "Taller Ñ Sin Guion");
   // The app's own welcome mark (its scripts take it out of the address); not a field.
   await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);
 
@@ -109,7 +115,7 @@ test("signing in with a code works before the scripts: the email, the code page,
   await expect(page).toHaveURL(/\/entrar\/codigo$/);
   await page.getByLabel("Código").fill(await latestCode(email, before));
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await expect(page).toHaveURL(/\/sin-taller$/);
   expect(await held()).toBeUndefined();
   // The address never in any address the browser went to.
   expect(
@@ -159,14 +165,7 @@ test("before the scripts, a signed-out person on a deep page signs in and lands 
 }) => {
   test.setTimeout(150_000);
   const email = `vuelta+${Date.now()}@mechaboard.test`;
-  await signUp(page, email, "Vuelta Ñandú");
-  await expect(page).toHaveURL(/\/crear-taller$/);
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Vuelta");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, "Vuelta Ñandú", "Taller Ñ Vuelta");
   await context.clearCookies();
   await page.route(scripts, (r) => r.abort());
 
@@ -204,17 +203,12 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   );
   await expect(page.getByLabel("Correo")).toHaveValue("no-es-un-correo");
 
-  await signUp(
+  await registerShop(
     page,
     `rechazos+${Date.now()}@mechaboard.test`,
     "Rechazos Ñandú",
+    "Taller Ñ Rechazos",
   );
-  await expect(page).toHaveURL(/\/crear-taller$/);
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazos");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
   await expect(page).toHaveURL(/\/app$/);
 
   await page.goto("/app/perfil");
@@ -275,8 +269,10 @@ test("a place chosen before the scripts arrive survives them", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await signUp(page, `lugar+${Date.now()}@mechaboard.test`, "Lugar Ñandú");
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  const email = `lugar+${Date.now()}@mechaboard.test`;
+  await signUp(page, email, "Lugar Ñandú");
+  await page.goto(await shopInvitationLink(email, "Taller Ñ Lugar"));
+  await expect(page.getByLabel("Nombre del taller")).toBeVisible();
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));
   await page.route(scripts, async (r) => {

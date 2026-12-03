@@ -5,7 +5,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
-  CodeLimitError,
   InviteLimitError,
   LastOwnerError,
   NotMemberError,
@@ -13,7 +12,7 @@ import {
   ShopInvitationError,
   withShop,
 } from "@/server/db";
-import { mapDbError } from "@/server/db/errors";
+import { CodeLimitError, mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";

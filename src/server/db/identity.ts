@@ -163,3 +163,83 @@ export async function createShopAs(
   );
   return made;
 }
+
+// What a shop invitation's link offers the signed-in person (app.shop_invitation_offer); no link, their own.
+export type ShopOfferRow = {
+  problem: string | null;
+  email: string | null;
+  person_name: string | null;
+  shop_name: string | null;
+  expires_at: Date | null;
+  mine: boolean;
+};
+export const shopOfferFor = async (person: string, hash: string | null) =>
+  (
+    await withSelf(
+      person,
+      (tx) => tx.$queryRaw<ShopOfferRow[]>`
+        SELECT * FROM app.shop_invitation_offer(${hash}::text)`,
+    )
+  )[0];
+
+// A new shop from the person's invitation (app.create_shop with a link, or none: their own).
+export async function openShopAs(
+  person: string,
+  hash: string | null,
+  shop: { name: string; canton: string; phone: string },
+) {
+  const [made] = await withSelf(
+    person,
+    (tx) => tx.$queryRaw<{ id: string }[]>`
+      SELECT app.create_shop(${hash}::text, ${shop.name}, ${shop.canton}, ${shop.phone}) AS id`,
+  );
+  return made;
+}
+
+// The open invitations for the person's verified address, a shop's first (app.pending_invitations).
+export const pendingInvitationsOf = (person: string) =>
+  withSelf(
+    person,
+    (tx) => tx.$queryRaw<
+      {
+        kind: "shop" | "team";
+        invitation: string;
+        shop_name: string;
+        invited_role: Role | null;
+      }[]
+    >`SELECT kind, invitation, shop_name, invited_role::text AS invited_role
+      FROM app.pending_invitations()`,
+  );
+
+// Joins a team invitation's shop by its id, for the verified address only (app.accept_email_invitation).
+export async function acceptEmailInvitationAs(person: string, id: string) {
+  const [a] = await withSelf(
+    person,
+    (tx) => tx.$queryRaw<{ problem: string | null; shop: string }[]>`
+      SELECT * FROM app.accept_email_invitation(${id}::uuid)`,
+  );
+  if (a.problem) throw problem(a.problem);
+  return { shopId: a.shop };
+}
+
+// Whether the person's last way out of a shop was being removed (R9).
+export const wasRemovedFrom = (person: string) =>
+  withSelf(
+    person,
+    async (tx) =>
+      (
+        await tx.$queryRaw<{ removed: boolean }[]>`
+        SELECT app.was_removed() AS removed`
+      )[0].removed,
+  );
+
+// Whether the person is a listed admin, the second factor aside: where the server sends them to enrol it.
+export const adminListedAs = (person: string) =>
+  withSelf(
+    person,
+    async (tx) =>
+      (
+        await tx.$queryRaw<{ listed: boolean }[]>`
+        SELECT app.admin_listed() AS listed`
+      )[0].listed,
+  );

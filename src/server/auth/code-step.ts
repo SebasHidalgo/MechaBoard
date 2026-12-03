@@ -21,11 +21,18 @@ export const codeCookie = (headers: Headers) =>
     maxAge: CODE_SECONDS,
   }) as const;
 
-const held = z.object({ email: z.email(), sentAt: z.number() });
+// `masked`: asked from a shop invitation's link, whose page never shows the address in full.
+const held = z.object({
+  email: z.email(),
+  sentAt: z.number(),
+  masked: z.literal(true).optional(),
+});
 type Held = z.infer<typeof held>;
 
-export const holdCode = (email: string, sentAt: number) =>
-  Buffer.from(JSON.stringify({ email, sentAt })).toString("base64url");
+export const holdCode = (email: string, sentAt: number, masked = false) =>
+  Buffer.from(
+    JSON.stringify({ email, sentAt, ...(masked && { masked }) }),
+  ).toString("base64url");
 
 export function heldCode(value: string | undefined): Held | null {
   if (!value) return null;

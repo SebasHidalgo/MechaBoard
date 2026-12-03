@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // The owner's screens after the design review (D9–D22, docs.local/design-review).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -13,13 +13,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   test.setTimeout(180_000);
   const stamp = Date.now();
   const email = `ana-rev+${stamp}@mechaboard.test`;
-  await signUp(page, email, "Ana Revisión");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Revisión");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, "Ana Revisión", "Taller Ñ Revisión");
   const main = page.getByRole("main");
 
   // D9, D22: the board as on the landing, and no label above the title; inviting lives in Equipo only.
@@ -76,7 +70,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   const other = await (await browser.newContext()).newPage();
   const otherEmail = `luis-revision+${stamp}@mechaboard.test`;
   await signUp(other, otherEmail, "Luis Revisión");
-  await expect(other).toHaveURL(/\/crear-taller/);
+  await expect(other).toHaveURL(/\/sin-taller/);
   await db.query(
     `INSERT INTO memberships (shop_id, profile_id, role, updated_at)
      SELECT m.shop_id, u.id, 'admin', now()

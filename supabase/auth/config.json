@@ -10,12 +10,14 @@
   ],
   "email": {
     "enabled": true,
+    "confirm_email": true,
     "otp_length": 6,
     "otp_expiry_seconds": 600,
     "max_emails_per_hour": 30,
     "min_seconds_between_codes": 60
   },
   "phone": { "enabled": false },
+  "mfa": { "totp": true, "max_enrolled_factors": 10 },
   "smtp": {
     "host": "smtp.resend.com",
     "port": "465",

@@ -1,20 +1,20 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
-import { codes, latestCode, signUp } from "../support/auth";
+import { codes, latestCode, registerShop, signUp } from "../support/auth";
 import { emailedLink } from "../support/fake-mail";
+import { expect, test } from "../support/test";
 
 // Text comes from the reason code, never matched words; an unexpected failure keeps the offer.
 test("the invitation page speaks by reason code", async ({ page }) => {
   test.setTimeout(120_000);
-  await signUp(page, `razones+${Date.now()}@mechaboard.test`, "Razones Ñandú");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Razones");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(
+    page,
+    `razones+${Date.now()}@mechaboard.test`,
+    "Razones Ñandú",
+    "Taller Ñ Razones",
+  );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
@@ -78,13 +78,12 @@ test("a shop deleted while the person accepted: the page says the shop is gone",
   page,
 }) => {
   test.setTimeout(120_000);
-  await signUp(page, `borrado+${Date.now()}@mechaboard.test`, "Borrado Ñandú");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Borrado");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(
+    page,
+    `borrado+${Date.now()}@mechaboard.test`,
+    "Borrado Ñandú",
+    "Taller Ñ Borrado",
+  );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
@@ -109,14 +108,8 @@ test("a shop deleted while the person accepted: the page says the shop is gone",
   );
 });
 
-// A shop of the signed-up person, a role, and its email invitation to `to`.
-async function shopInviting(page: Page, shop: string, to: string) {
-  await page.getByLabel("Nombre del taller").fill(shop);
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+// From the owner's shop, a role and its email invitation to `to`.
+async function shopInviting(page: Page, to: string) {
   await page.goto("/app/ajustes/equipo");
   await page.getByLabel("Correo de la persona").fill(to);
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
@@ -134,12 +127,17 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   const stamp = Date.now();
   const invited = `invitada+${stamp}@mechaboard.test`;
   const owner = await (await browser.newContext()).newPage();
-  await signUp(owner, `dueno-correo+${stamp}@mechaboard.test`, "Dueño Correo");
-  const link = await shopInviting(owner, "Taller Ñ Correo", invited);
+  await registerShop(
+    owner,
+    `dueno-correo+${stamp}@mechaboard.test`,
+    "Dueño Correo",
+    "Taller Ñ Correo",
+  );
+  const link = await shopInviting(owner, invited);
 
   const page = await (await browser.newContext()).newPage();
   await signUp(page, `otra+${stamp}@mechaboard.test`, "Otra Persona");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   await page.goto(link);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Invitación para otro correo",
@@ -168,17 +166,12 @@ test("the offer hangs on the key board, and says how the person will appear with
   test.setTimeout(150_000);
   const stamp = Date.now();
   const owner = await (await browser.newContext()).newPage();
-  await signUp(
+  await registerShop(
     owner,
     `dueno-tablero+${stamp}@mechaboard.test`,
     "Dueño Tablero",
+    "Taller Ñ Tablero",
   );
-  await owner.getByLabel("Nombre del taller").fill("Taller Ñ Tablero");
-  await owner.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await owner.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await owner.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await owner.getByRole("button", { name: "Crear taller" }).click();
-  await expect(owner).toHaveURL(/\/app/);
   await owner.goto("/app/ajustes/equipo");
   await owner.getByRole("radio", { name: "Por enlace" }).click();
   await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
@@ -189,7 +182,7 @@ test("the offer hangs on the key board, and says how the person will appear with
 
   const page = await (await browser.newContext()).newPage();
   await signUp(page, `sofia-tab+${stamp}@mechaboard.test`, "Sofía Tablero");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   await page.goto(link);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Entrar a Taller Ñ Tablero",

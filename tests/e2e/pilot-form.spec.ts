@@ -7,12 +7,16 @@ import { toast } from "../support/toasts";
 
 // The answer is a toast; what follows stays on the page, where the form was.
 const NEXT_STEP = "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+// R15: only words; the invitation itself comes from Administración.
+const INVITE_STEP =
+  "Si su taller entra al piloto, le mandamos por correo la invitación para abrirlo.";
 const sentToast = (page: Page) =>
   toast(page, "status", /^Recibimos su solicitud.$/);
 const panel = (page: Page) => page.locator("#demo").getByText(NEXT_STEP);
 async function expectSent(page: Page) {
   await expect(sentToast(page)).toBeVisible();
   await expect(panel(page)).toBeVisible();
+  await expect(page.locator("#demo").getByText(INVITE_STEP)).toBeVisible();
 }
 
 // Each test gets its own client IP, so the rate limit and the log count it alone.

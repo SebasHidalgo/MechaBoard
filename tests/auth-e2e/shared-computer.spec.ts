@@ -1,7 +1,8 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
-import { signIn, signUp } from "../support/auth";
+import { registerShop, signIn, signUp } from "../support/auth";
 import { toast } from "../support/toasts";
+import { expect, test } from "../support/test";
 
 // Shop computers are shared: when a session ends, by any road, nothing of the person stays in any tab's document.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -9,28 +10,24 @@ test.afterAll(() => db.end());
 
 type Person = { email: string; name: string; id: string };
 
+const idOf = async (email: string) =>
+  (await db.query("SELECT id FROM auth.users WHERE email = $1", [email]))
+    .rows[0].id as string;
+
 async function person(page: Page, tag: string): Promise<Person> {
   const email = `${tag}+${Date.now()}@mechaboard.test`;
   const name = `Persona ${tag} Ñ`;
   await signUp(page, email, name);
-  await expect(page).toHaveURL(/\/crear-taller/);
-  const { rows } = await db.query(
-    "SELECT id FROM auth.users WHERE email = $1",
-    [email],
-  );
-  return { email, name, id: rows[0].id };
+  await expect(page).toHaveURL(/\/sin-taller/);
+  return { email, name, id: await idOf(email) };
 }
 
 async function withShop(page: Page, tag: string) {
-  const who = await person(page, tag);
+  const email = `${tag}+${Date.now()}@mechaboard.test`;
+  const name = `Persona ${tag} Ñ`;
   const shop = `Taller Ñ ${tag} ${Date.now()}`;
-  await page.getByLabel("Nombre del taller").fill(shop);
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
-  return { ...who, shop };
+  await registerShop(page, email, name, shop);
+  return { email, name, id: await idOf(email), shop };
 }
 
 // A day's work: a few of the shop's pages, each left hidden in the document by the router.
@@ -169,7 +166,7 @@ test.describe("a shared computer", () => {
     // The owner takes her out, from another computer.
     await leave(shopId, member.id);
     await goToSettings(tab);
-    await fresh(tab, [owner.shop, owner.name], /\/crear-taller/);
+    await fresh(tab, [owner.shop, owner.name], /\/sin-taller/);
 
     // An administrator saving the shop's details after she was taken out.
     await join(shopId, member.id, "admin");
@@ -180,7 +177,7 @@ test.describe("a shared computer", () => {
     await leave(shopId, member.id);
     await tab.getByLabel(/Teléfono del taller/).fill("2551-0001");
     await tab.getByRole("button", { name: "Guardar cambios" }).click();
-    await fresh(tab, [owner.shop, owner.name], /\/crear-taller/);
+    await fresh(tab, [owner.shop, owner.name], /\/sin-taller/);
     await memberContext.close();
   });
 
@@ -228,7 +225,7 @@ test.describe("a shared computer", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, salir" })
       .click();
-    await fresh(tab, [owner.shop], /\/crear-taller/);
+    await fresh(tab, [owner.shop], /\/sin-taller/);
     await expect(toast(tab, "status", "Salió del taller.")).toBeVisible();
     await memberContext.close();
   });

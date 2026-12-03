@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // If its chosen person leaves the list, it moves to someone still there, never an empty name.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -12,13 +12,12 @@ test("the handover follows the members list when it changes", async ({
 }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  await signUp(page, `traspaso+${stamp}@mechaboard.test`, "Dueña Traspaso");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Traspaso");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(
+    page,
+    `traspaso+${stamp}@mechaboard.test`,
+    "Dueña Traspaso",
+    "Taller Ñ Traspaso",
+  );
 
   // Two more people in the shop, arranged in the database.
   for (const [who, name] of [
@@ -28,8 +27,7 @@ test("the handover follows the members list when it changes", async ({
     const ctx = await browser.newContext(test.info().project.use);
     const member = await ctx.newPage();
     await signUp(member, `${who}+${stamp}@mechaboard.test`, name);
-    // The name is saved once the next step opens; closing earlier could cancel it.
-    await expect(member).toHaveURL(/\/crear-taller$/);
+    await expect(member).toHaveURL(/\/sin-taller$/);
     await ctx.close();
     await db.query(
       `INSERT INTO memberships (shop_id, profile_id, role)

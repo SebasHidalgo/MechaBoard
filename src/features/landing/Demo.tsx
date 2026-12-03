@@ -17,6 +17,7 @@ import { brand } from "@/lib/brand";
 import {
   HONEYPOT,
   MECHANICS,
+  INVITE_STEP,
   NEXT_STEP,
   PILOT_FIELDS,
   SUCCESS,
@@ -138,6 +139,7 @@ export function Demo({
             <div ref={panel} tabIndex={-1} className="done">
               <DoneLabel />
               <p className="h3">{NEXT_STEP}</p>
+              <p className="mt-3">{INVITE_STEP}</p>
             </div>
           ) : (
             <>

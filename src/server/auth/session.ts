@@ -26,7 +26,13 @@ export const shopCookie = (headers: Headers) =>
     maxAge: 60 * 60 * 24 * 180,
   }) as const;
 
-type SessionUser = { id: string; email?: string; name?: string };
+type SessionUser = {
+  id: string;
+  email?: string;
+  name?: string;
+  // The session's assurance level: aal2 once a second factor was checked (Administración's).
+  aal?: "aal1" | "aal2";
+};
 
 // The signed-in person, from the verified JWT claims; null when signed out.
 export async function currentUser(): Promise<SessionUser | null> {
@@ -38,8 +44,12 @@ export async function currentUser(): Promise<SessionUser | null> {
   const name = [meta.full_name, meta.name].find(
     (v): v is string => typeof v === "string" && v.trim() !== "",
   );
-  return { id: c.sub, email: c.email as string | undefined, name };
+  const aal = c.aal === "aal2" ? "aal2" : c.aal === "aal1" ? "aal1" : undefined;
+  return { id: c.sub, email: c.email as string | undefined, name, aal };
 }
+
+// Pages that decide for themselves, with or without a shop: registration and the admin's.
+const OWN_PAGES = /^\/(registro|admin)(\/|\?|#|$)/;
 
 // Where a person goes after any sign-in; `memberships` is a read the caller already started.
 export async function destinationAfterSignIn(
@@ -61,9 +71,12 @@ export async function destinationAfterSignIn(
     profileExists(user.id),
     memberships,
   ]);
-  if (!exists) return `/entrar/nombre?next=${encodeURIComponent(target)}`;
-  if (target.startsWith("/invitacion/")) return target;
-  if (!mine.length) return step("/crear-taller");
+  const link = target.startsWith("/invitacion/");
+  // Only a team link asks the name here; a shop invitation's page asks it itself (R2).
+  if (!exists && link)
+    return `/entrar/nombre?next=${encodeURIComponent(target)}`;
+  if (link || OWN_PAGES.test(target)) return target;
+  if (!mine.length) return step("/sin-taller");
   // Several shops and none chosen yet: the chooser first, then where the person was going.
   if (!chooseActiveShop(mine, remembered)) return step("/elegir-taller");
   return target;
@@ -78,7 +91,7 @@ type ShopSession = {
 
 // Why there is no shop context, and where the person goes for one.
 export type ShopSessionMissing = {
-  reason: "signed_out" | "no_profile" | "no_shop_chosen" | "no_shops";
+  reason: "signed_out" | "no_shop_chosen" | "no_shops";
   to: string;
 };
 
@@ -103,7 +116,9 @@ export const shopSession = cache(
       membershipsOf(user.id),
       cookies(),
     ]);
-    if (!profile) return missing("no_profile", "/entrar/nombre?next=/app");
+    // No profile, no shop: the page for people without one says what they can do (R8).
+    if (!profile)
+      return missing("no_shops", "/sin-taller", { profile: "absent" });
     const remembered = jar.get(SHOP_COOKIE)?.value;
     const active = chooseActiveShop(memberships, remembered);
     if (!active)
@@ -112,7 +127,7 @@ export const shopSession = cache(
             shops: memberships.length,
             shop_cookie: remembered ? "not_a_member" : "absent",
           })
-        : missing("no_shops", "/crear-taller");
+        : missing("no_shops", "/sin-taller");
     logStep("shop_context.found", {
       shops: memberships.length,
       shop_cookie:

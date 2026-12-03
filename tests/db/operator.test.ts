@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { withGuest, withOperator } from "@/server/db";
+import { withOperator } from "@/server/db";
+import { withGuest } from "@/server/db/guest";
 import { admin, cleanUp, shopInvitation } from "./support/contexts";
 
 // The admin's context and the signed-out one, as the app opens them (src/server/db/operator.ts).
