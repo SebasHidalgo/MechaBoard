@@ -161,3 +161,26 @@ describe("an action's logs", () => {
     expect(lines[0].line.errorId).not.toBe(lines[1].line.errorId);
   });
 });
+
+describe("where a line was written", () => {
+  const saved = process.env.VERCEL_REGION;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.VERCEL_REGION;
+    else process.env.VERCEL_REGION = saved;
+  });
+
+  it("on Vercel, every line names the region its function ran in, not the request's edge", async () => {
+    const { logStep, logFailure } = await import("@/server/log");
+    process.env.VERCEL_REGION = "pdx1";
+    logStep("job.pilot_retention", { deleted: 0 });
+    logFailure("job.unconfigured");
+    expect(lines.map((l) => l.line.region)).toEqual(["pdx1", "pdx1"]);
+  });
+
+  it("off Vercel, a line has no region", async () => {
+    const { logStep } = await import("@/server/log");
+    delete process.env.VERCEL_REGION;
+    logStep("job.pilot_retention", { deleted: 0 });
+    expect(lines[0].line).not.toHaveProperty("region");
+  });
+});

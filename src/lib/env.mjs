@@ -140,6 +140,7 @@ const platform = {
   VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
   NEXT_PUBLIC_VERCEL_ENV: opt(z.enum(["production", "preview", "development"])),
   VERCEL_BRANCH_URL: opt(z.string()),
+  VERCEL_REGION: opt(z.string()),
   NEXT_RUNTIME: opt(z.enum(["nodejs", "edge"])),
 };
 const slug = z
@@ -151,9 +152,10 @@ const slug = z
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
 const VERCEL_ONLY = ["RESEND_API_KEY", "LEAD_NOTIFY_EMAIL", "IP_HASH_SALT"];
-// A production deployment needs these too: its links, the daily job, Sentry and its maps, PostHog (docs/environment.md).
+// A production deployment needs these too: its links, its emails' sender, the daily job, Sentry and its maps, PostHog (docs/environment.md).
 export const PRODUCTION_ONLY = [
   "APP_URL",
+  "APP_EMAIL_FROM",
   "CRON_SECRET",
   "NEXT_PUBLIC_SENTRY_DSN",
   "SENTRY_AUTH_TOKEN",
@@ -170,8 +172,8 @@ export const appSchema = z.object({
     z
       .string()
       .regex(
-        /^(sb_publishable_|eyJ)\S+$/,
-        "must be a Supabase publishable key (sb_publishable_…)",
+        /^sb_publishable_\S+$/,
+        "must be a Supabase publishable key (sb_publishable_…), never the legacy anon key (eyJ…)",
       ),
   ),
   DATABASE_URL: req(verifiedPg),

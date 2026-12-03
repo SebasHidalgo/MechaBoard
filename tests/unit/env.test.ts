@@ -18,6 +18,7 @@ const production: Record<string, string> = {
   VERCEL_ENV: "production",
   NEXT_PUBLIC_VERCEL_ENV: "production",
   APP_URL: "https://www.mechaboard.com",
+  APP_EMAIL_FROM: "no-responder@mechaboard.com",
   CRON_SECRET: "c".repeat(64),
   NEXT_PUBLIC_SENTRY_DSN: "https://key@o1.ingest.us.sentry.io/2",
   SENTRY_AUTH_TOKEN: "sntrys_sample",
@@ -65,6 +66,7 @@ describe("app environment", () => {
 
   it.each([
     "APP_URL",
+    "APP_EMAIL_FROM",
     "CRON_SECRET",
     "NEXT_PUBLIC_SENTRY_DSN",
     "SENTRY_AUTH_TOKEN",
@@ -124,6 +126,15 @@ describe("app environment", () => {
     expect(() =>
       appEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "secret" }),
     ).toThrow(/must be a Supabase publishable key/);
+  });
+
+  it("refuses Supabase's legacy anon key: it stops working once the legacy API keys are disabled", () => {
+    const legacy = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig";
+    expect(() =>
+      appEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: legacy }),
+    ).toThrow(
+      /NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: must be a Supabase publishable key/,
+    );
   });
 });
 

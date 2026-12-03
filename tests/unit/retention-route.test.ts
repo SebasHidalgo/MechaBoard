@@ -27,6 +27,7 @@ vi.mock("@sentry/nextjs", async (actual) => ({
   captureMessage: sentry.captureMessage,
 }));
 const { GET } = await import("@/app/cron/retencion/route");
+const Sentry = await import("@sentry/nextjs");
 
 const SECRET = "s3cr3t-0123456789abcdef0123456789abcdef";
 const saved = { ...process.env };
@@ -36,6 +37,13 @@ const call = (authorization?: string) =>
       headers: authorization ? { authorization } : {},
     }),
   );
+// A new server instance: what one run sends never depends on the runs before it.
+const freshCall = async () => {
+  vi.resetModules();
+  const route = await import("@/app/cron/retencion/route");
+  return () =>
+    route.GET(new NextRequest("https://www.mechaboard.com/cron/retencion"));
+};
 const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
   crons: { path: string; schedule: string }[];
 };
@@ -122,39 +130,36 @@ describe("the retention job's route", () => {
     expect(job).not.toHaveBeenCalled();
   });
 
-  it("on production without CRON_SECRET, Sentry hears it before the answer leaves, once per server instance", async () => {
-    delete process.env.CRON_SECRET;
-    process.env.VERCEL_ENV = "production";
-    const failures: string[] = [];
-    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
-      failures.push(JSON.parse(String(line)).event);
-    });
-    vi.resetModules();
-    const fresh = (await import("@/app/cron/retencion/route")).GET;
-    const unsigned = () =>
-      fresh(new NextRequest("https://www.mechaboard.com/cron/retencion"));
-    expect((await unsigned()).status).toBe(401);
-    expect(sentry.order).toEqual(["captured job.unconfigured", "flushed"]);
-    // Anyone calling the URL again adds a log line, never another Sentry event.
-    expect((await unsigned()).status).toBe(401);
-    expect((await unsigned()).status).toBe(401);
-    expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
-    expect(failures).toEqual(Array(3).fill("job.unconfigured"));
-  });
-
-  it("calls that arrive together while the first report is on its way add no other event", async () => {
+  it("on production without CRON_SECRET, one run is one Sentry event, and nothing else is sent for it", async () => {
     delete process.env.CRON_SECRET;
     process.env.VERCEL_ENV = "production";
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.resetModules();
-    const fresh = (await import("@/app/cron/retencion/route")).GET;
-    const answers = await Promise.all(
-      Array.from({ length: 3 }, () =>
-        fresh(new NextRequest("https://www.mechaboard.com/cron/retencion")),
-      ),
-    );
-    expect(answers.map((a) => a.status)).toEqual([401, 401, 401]);
-    expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+    const exception = vi.spyOn(Sentry, "captureException");
+    const unconfigured = await freshCall();
+    expect((await unconfigured()).status).toBe(401);
+    expect(sentry.order).toEqual(["captured job.unconfigured"]);
+    expect(exception).not.toHaveBeenCalled();
+    expect(sentry.withMonitor).not.toHaveBeenCalled();
+  });
+
+  it("every unconfigured run reports again, so an issue marked resolved regresses on the next one", async () => {
+    delete process.env.CRON_SECRET;
+    process.env.VERCEL_ENV = "production";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const unconfigured = await freshCall();
+    for (const day of [1, 2, 3]) {
+      expect((await unconfigured()).status).toBe(401);
+      expect(sentry.captureMessage).toHaveBeenCalledTimes(day);
+    }
+  });
+
+  it("an unconfigured run answers at once: Sentry's client sends its event without holding the answer", async () => {
+    delete process.env.CRON_SECRET;
+    process.env.VERCEL_ENV = "production";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const unconfigured = await freshCall();
+    await unconfigured();
+    expect(sentry.flush).not.toHaveBeenCalled();
   });
 
   it("a refused call never reaches Sentry: only its log line", async () => {
