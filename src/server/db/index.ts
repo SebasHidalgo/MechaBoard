@@ -9,10 +9,11 @@ export {
 export { savePilotRequest } from "./pilot";
 export { withJob } from "./job";
 export { withOperator, type OperatorContext } from "./operator";
-export { withGuest } from "./guest";
+export { saveCodeRequest, withGuest } from "./guest";
 export {
   AdminInvitationError,
   BusyError,
+  CodeLimitError,
   INVITATION_PROBLEMS,
   InvitationError,
   InviteEmailError,

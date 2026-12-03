@@ -12,6 +12,7 @@ import {
 } from "@/server/auth/session";
 import {
   CODE_COOKIE,
+  CODE_LIMIT,
   codeCookie,
   codeRefusal,
   heldCode,
@@ -26,6 +27,8 @@ import {
   safeNext,
 } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
+import { clientIp } from "@/server/ip";
+import { allowCodeRequest } from "@/server/modules/signin/limit";
 import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
 import {
@@ -59,6 +62,12 @@ const email = z.preprocess(
 
 // Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
 async function sendCodeTo(address: string) {
+  // Ours first: a full hour never reaches Auth, nor spends its email budget.
+  if (!(await allowCodeRequest(clientIp(await headers()), address)))
+    throw new Refusal(CODE_LIMIT.message, {
+      reason: CODE_LIMIT.reason,
+      tone: "warning",
+    });
   const sentAt = Date.now();
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithOtp({

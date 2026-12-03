@@ -51,6 +51,10 @@ export class AdminInvitationError extends Error {
   }
 }
 
+// The database found an hour of sign-in codes full, for that IP hash or that address: as the server's own count.
+export class CodeLimitError extends Error {
+  name = "CodeLimitError";
+}
 // Why an email invitation was not created or sent.
 export class InviteEmailError extends Error {
   name = "InviteEmailError";
@@ -82,6 +86,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB018: () => new AdminInvitationError("daily_limit"),
   MB019: () => new AdminInvitationError("email_limit"),
   MB020: () => new AdminInvitationError("changed"),
+  MB021: () => new CodeLimitError("code_request_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

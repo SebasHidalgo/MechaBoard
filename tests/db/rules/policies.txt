@@ -2,6 +2,12 @@ admin_events.admin_events_admin_read: SELECT to app_operator (permissive)
   using ( SELECT app.is_admin() AS is_admin)
 cantons.cantons_onboarding_read: SELECT to app_onboarding (permissive)
   using true
+code_requests.code_requests_expired_delete: DELETE to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'code_request_retention'::text) AND (created_at < (now() - '01:00:00'::interval)))
+code_requests.code_requests_expired_read: SELECT to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'code_request_retention'::text) AND (created_at < (now() - '01:00:00'::interval)))
+code_requests.code_requests_save: INSERT to app_guest (permissive)
+  check true
 form_submissions.form_submissions_own: ALL to app_form (permissive)
   using (key = ( SELECT app.form_key() AS form_key))
   check (key = ( SELECT app.form_key() AS form_key))
@@ -66,6 +72,10 @@ shop_invitation_emails.shop_invitation_emails_onboarding_read: SELECT to app_onb
 shop_invitations.shop_invitations_admin: ALL to app_operator (permissive)
   using ( SELECT app.is_admin() AS is_admin)
   check ( SELECT app.is_admin() AS is_admin)
+shop_invitations.shop_invitations_expired_delete: DELETE to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'shop_invitation_retention'::text) AND (used_at IS NULL) AND (LEAST(revoked_at, expires_at) < (now() - '90 days'::interval)))
+shop_invitations.shop_invitations_expired_read: SELECT to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'shop_invitation_retention'::text) AND (used_at IS NULL) AND (LEAST(revoked_at, expires_at) < (now() - '90 days'::interval)))
 shop_invitations.shop_invitations_onboarding_read: SELECT to app_onboarding (permissive)
   using true
 shop_invitations.shop_invitations_onboarding_use: UPDATE to app_onboarding (permissive)

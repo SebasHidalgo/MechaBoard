@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
+  CodeLimitError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
@@ -360,6 +361,25 @@ const CASES: Case[] = [
     },
     becomes: AdminInvitationError,
     reason: "changed",
+  },
+  {
+    code: "MB021",
+    raised: "code_request_limit",
+    statement: async () => {
+      const email = createHash("sha256").update(randomUUID()).digest("hex");
+      const ip = () => createHash("sha256").update(randomUUID()).digest("hex");
+      for (let i = 0; i < 5; i++)
+        await owner.query(
+          "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+          [ip(), email],
+        );
+      return {
+        sql: "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+        params: [ip(), email],
+        ctx: { role: "app_guest", person: randomUUID() },
+      };
+    },
+    becomes: CodeLimitError,
   },
 ];
 

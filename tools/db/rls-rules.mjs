@@ -44,6 +44,7 @@ export const REQUIRED_TRIGGERS = [
   "shop_invitation_emails.shop_invitation_emails_guard",
   "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
+  "code_requests.code_requests_guard",
 ];
 
 // No app role writes these: the trails are the triggers', the admins Supabase's SQL editor's.
@@ -91,7 +92,10 @@ export const DEFINER_FUNCTIONS = {
   ],
   app_form: [],
   app_job: ["app.delete_empty_accounts()"],
-  app_guest: ["app.shop_invitation_offer(link_hash text)"],
+  app_guest: [
+    "app.code_requests_since(ip text, address text, since timestamp with time zone)",
+    "app.shop_invitation_offer(link_hash text)",
+  ],
   app_operator: [
     "app.admin_names(people uuid[])",
     "app.admin_shops()",

@@ -12,12 +12,8 @@ import { requestOrigin } from "@/server/auth/rules";
 import { publicAction, Refusal } from "@/server/actions/build";
 import { track } from "@/server/analytics";
 import { logFailure } from "@/server/log";
-import {
-  clientIp,
-  hashIp,
-  pilotDeps,
-  pilotFormStore,
-} from "@/server/modules/pilot/deps";
+import { clientIp, hashIp } from "@/server/ip";
+import { pilotDeps, pilotFormStore } from "@/server/modules/pilot/deps";
 import { submitPilot } from "@/server/modules/pilot/submit";
 
 const LIMITED = PILOT_REFUSED.limitado.text;

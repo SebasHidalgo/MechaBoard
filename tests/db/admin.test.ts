@@ -30,7 +30,6 @@ describe("who reads shop invitations", () => {
     "app_self",
     "app_pilot",
     "app_form",
-    "app_job",
     "app_guest",
     "mechaboard_runtime",
   ])("%s reads none, by grant", async (role) => {
@@ -42,6 +41,30 @@ describe("who reads shop invitations", () => {
         "SELECT id FROM shop_invitations",
       ),
     ).toBe("42501");
+  });
+
+  it("app_job sees only its retention's rows, and never an address or a name", async () => {
+    const old = await shopInvitation(await admin(), mail(), {
+      createdAt: new Date(Date.now() - 120 * 86_400_000),
+      expiresAt: new Date(Date.now() - 100 * 86_400_000),
+    });
+    for (const job of [undefined, "pilot_retention", "account_cleanup"])
+      expect(
+        await as(
+          "app_job",
+          { job },
+          "SELECT id FROM shop_invitations WHERE id = $1",
+          [old.id],
+        ),
+      ).toEqual([]);
+    for (const column of ["email", "person_name", "shop_name", "token_hash"])
+      expect(
+        await as(
+          "app_job",
+          { job: "shop_invitation_retention" },
+          `SELECT ${column} FROM shop_invitations`,
+        ),
+      ).toBe("42501");
   });
 
   it("a person not listed as admin, in the operator's context, sees nothing and writes nothing", async () => {

@@ -1,3 +1,4 @@
+CREATE TRIGGER code_requests_guard BEFORE INSERT ON public.code_requests FOR EACH ROW EXECUTE FUNCTION app.code_requests_guard()
 CREATE TRIGGER form_submissions_sweep AFTER INSERT ON public.form_submissions FOR EACH STATEMENT EXECUTE FUNCTION app.form_submissions_sweep()
 CREATE TRIGGER invitation_emails_guard AFTER INSERT ON public.invitation_emails FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_guard()
 CREATE TRIGGER invitation_emails_log AFTER INSERT OR UPDATE ON public.invitation_emails FOR EACH ROW EXECUTE FUNCTION app.invitation_emails_log()

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Counts = {
   pilotRequests: number;
   shopInvitations: number;
+  codeRequests: number;
   accounts: number;
 };
 const job = vi.fn<(now: Date) => Promise<Counts>>();
@@ -63,7 +64,12 @@ beforeEach(() => {
   job.mockReset();
   job.mockImplementation(async () => {
     sentry.order.push("job");
-    return { pilotRequests: 3, shopInvitations: 1, accounts: 2 };
+    return {
+      pilotRequests: 3,
+      shopInvitations: 1,
+      codeRequests: 4,
+      accounts: 2,
+    };
   });
   connection.mockClear();
   after.mockClear();
@@ -108,7 +114,12 @@ describe("the retention job's route", () => {
     const answer = await call(`Bearer ${SECRET}`);
     expect(answer.status).toBe(200);
     expect(await answer.json()).toEqual({
-      deleted: { pilotRequests: 3, shopInvitations: 1, accounts: 2 },
+      deleted: {
+        pilotRequests: 3,
+        shopInvitations: 1,
+        codeRequests: 4,
+        accounts: 2,
+      },
     });
     expect(job).toHaveBeenCalledTimes(1);
     expect(job.mock.calls[0][0]).toBeInstanceOf(Date);

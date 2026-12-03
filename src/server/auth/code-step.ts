@@ -45,6 +45,12 @@ export const TOO_MANY_CODES: CodeRefusal = {
   reason: "too_many_codes",
   message: "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
 };
+// Our own hour's limit, per IP and per address, before Auth is asked (src/server/modules/signin/limit.ts).
+export const CODE_LIMIT: CodeRefusal = {
+  reason: "code_limit",
+  message:
+    "Ya se pidieron muchos códigos en la última hora. Espere un rato y vuelva a intentarlo.",
+};
 export function codeRefusal(
   code: string | undefined,
   sentAt: number,

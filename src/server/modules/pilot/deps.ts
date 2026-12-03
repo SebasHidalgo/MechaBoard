@@ -1,26 +1,13 @@
 import "server-only";
-import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Resend } from "resend";
 import { memoryStore, type OnceStore } from "@/server/actions/once";
 import { formStore, savePilotRequest } from "@/server/db";
 import { envelope, fakeBoundary } from "@/server/email/boundary";
+import { hashIp } from "@/server/ip";
 import { logFailure, logStep } from "@/server/log";
 import { leadEmail } from "./lead-email";
 import type { PilotDeps, PilotRecord } from "./submit";
-
-// Vercel sets x-forwarded-for itself; the raw IP is hashed and never kept.
-export const clientIp = (h: Headers) =>
-  h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-  h.get("x-real-ip") ||
-  "unknown";
-
-export function hashIp(ip: string) {
-  // e2e uses a known salt so tests can find their own requests in the fake log.
-  const salt = fakeBoundary() ? "e2e-salt" : process.env.IP_HASH_SALT;
-  if (!salt) throw new Error("IP_HASH_SALT is not set");
-  return createHmac("sha256", salt).update(ip).digest("hex");
-}
 
 // A save or a notice that failed is an error in the logs; a dropped request is not.
 const log = (event: string, detail: string) =>

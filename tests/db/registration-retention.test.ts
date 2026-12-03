@@ -218,6 +218,7 @@ describe("the daily run", () => {
     const counts = await runRetention(new Date());
     expect(Object.keys(counts).sort()).toEqual([
       "accounts",
+      "codeRequests",
       "pilotRequests",
       "shopInvitations",
     ]);

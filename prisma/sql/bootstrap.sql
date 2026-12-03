@@ -1371,6 +1371,55 @@ CREATE OR REPLACE FUNCTION app.admin_names(people uuid[])
         WHERE app.is_admin() AND p.id = ANY (people)
           AND EXISTS (SELECT 1 FROM public.admin_events e WHERE e.actor_id = p.id) $$;
 
+-- 14. Sign-in codes asked for (as app_guest, docs/tenancy.md, "Sign-in codes"): hashes only, limited per IP and per address, before Auth is asked.
+ALTER TABLE public.code_requests FORCE ROW LEVEL SECURITY;
+-- CODE_REQUESTS_PER_IP and CODE_REQUESTS_PER_EMAIL, the server's own (tests/db/code-requests.test.ts keeps them equal).
+CREATE OR REPLACE FUNCTION app.code_requests_per_ip() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 10 $$;
+CREATE OR REPLACE FUNCTION app.code_requests_per_email() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 5 $$;
+GRANT INSERT (ip_hash, email_hash) ON public.code_requests TO app_guest;
+DROP POLICY IF EXISTS code_requests_save ON public.code_requests;
+CREATE POLICY code_requests_save ON public.code_requests
+  FOR INSERT TO app_guest
+  WITH CHECK (true);
+-- How many one IP hash and one address hash asked for since then: app_guest reads no row itself.
+CREATE OR REPLACE FUNCTION app.code_requests_since(ip text, address text, since timestamptz)
+  RETURNS TABLE (by_ip int, by_email int)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT (SELECT count(*)::int FROM public.code_requests c WHERE c.ip_hash = ip AND c.created_at > since),
+               (SELECT count(*)::int FROM public.code_requests c
+                WHERE c.email_hash = address AND c.created_at > since) $$;
+-- Both limits for every writer, under the IP's lock then the address's, as the server takes them.
+CREATE OR REPLACE FUNCTION app.code_requests_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('code_requests:ip:' || NEW.ip_hash));
+  PERFORM pg_advisory_xact_lock(hashtext('code_requests:email:' || NEW.email_hash));
+  IF (SELECT count(*) FROM public.code_requests c
+      WHERE c.ip_hash = NEW.ip_hash AND c.created_at > now() - interval '1 hour') >= app.code_requests_per_ip()
+     OR (SELECT count(*) FROM public.code_requests c
+         WHERE c.email_hash = NEW.email_hash AND c.created_at > now() - interval '1 hour')
+        >= app.code_requests_per_email() THEN
+    RAISE EXCEPTION 'code_request_limit' USING ERRCODE = 'MB021';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER code_requests_guard BEFORE INSERT ON public.code_requests
+  FOR EACH ROW EXECUTE FUNCTION app.code_requests_guard();
+-- The daily job keeps none past the hour the limit counts.
+GRANT SELECT (id, created_at), DELETE ON public.code_requests TO app_job;
+DROP POLICY IF EXISTS code_requests_expired_read ON public.code_requests;
+CREATE POLICY code_requests_expired_read ON public.code_requests
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'code_request_retention' AND created_at < now() - interval '1 hour');
+DROP POLICY IF EXISTS code_requests_expired_delete ON public.code_requests;
+CREATE POLICY code_requests_expired_delete ON public.code_requests
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'code_request_retention' AND created_at < now() - interval '1 hour');
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.create_shop(text, text, text) OWNER TO app_onboarding;
@@ -1394,7 +1443,8 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),
   app.shop_invitation_offer(text), app.pending_invitations(), app.accept_email_invitation(uuid),
   app.was_removed(), app.admin_listed() TO app_self;
-GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text) TO app_guest;
+GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz)
+  TO app_guest;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_invitations_per_day(),
   app.shop_invitation_emails_per_hour(), app.admin_shops(), app.admin_names(uuid[]),
   app.record_shop_invitation_email(uuid, public.invitation_email_status) TO app_operator;
