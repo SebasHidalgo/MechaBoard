@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { brand } from "@/lib/brand";
 import { board } from "@/lib/sample";
@@ -47,12 +46,13 @@ export function KeyBoard({ scene }: { scene: Scene }) {
       <div className="flex flex-1 flex-col gap-3 px-4 pt-4 pb-4 sm:px-8 lg:gap-10 lg:px-14 lg:pt-12 lg:pb-14">
         {/* Phones keep the name only: the sign would push the form down. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Link
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- leaving a person's pages loads a new document (docs/tenancy.md) */}
+          <a
             href="/"
             className="inline-flex items-center font-display text-[1.625rem] leading-none font-black tracking-tight text-accent font-stretch-125% lg:text-[3.5rem]"
           >
             {brand.name}
-          </Link>
+          </a>
           <Sign scene={scene} />
         </div>
         <div className="lg:flex lg:flex-1 lg:flex-col lg:justify-center">

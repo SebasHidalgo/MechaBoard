@@ -6,6 +6,7 @@ import {
   NEXT_STEP,
   PILOT_REFUSED,
   PILOT_SENT_COOKIE,
+  RETYPE,
   SUCCESS,
   fieldsFromCodes,
   type FieldErrors,
@@ -24,11 +25,13 @@ export async function PilotRefused({
 }: {
   searchParams: PageProps<"/">["searchParams"];
 }) {
-  const { piloto } = await searchParams;
+  const { piloto, campos } = await searchParams;
   const said =
     typeof piloto === "string" && Object.hasOwn(PILOT_REFUSED, piloto)
       ? PILOT_REFUSED[piloto as keyof typeof PILOT_REFUSED]
-      : null;
+      : Object.keys(fieldsFromCodes(campos)).length
+        ? RETYPE
+        : null;
   return said && <AnswerToast {...said} id="piloto" />;
 }
 

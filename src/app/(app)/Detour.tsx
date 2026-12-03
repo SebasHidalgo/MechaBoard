@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AuthFrame } from "./AuthFrame";
@@ -19,7 +18,8 @@ export function Detour({
     <AuthFrame scene={{ step: "entrar" }} title={title}>
       <Notice className="mb-5">{lead}</Notice>
       <Button asChild size="lg" className="w-full">
-        <Link href={href}>{cta}</Link>
+        {/* A plain link: it leaves the shop's pages, which loads a new document (docs/tenancy.md). */}
+        <a href={href}>{cta}</a>
       </Button>
     </AuthFrame>
   );

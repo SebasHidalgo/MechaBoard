@@ -4,10 +4,7 @@ import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { REMEMBERED, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
 import { logStep } from "@/server/log";
-
-// Pages that need a signed-in person; the rest of the auth paths only refresh the session.
-const PROTECTED =
-  /^\/(app|crear-taller|elegir-taller|invitacion|entrar\/nombre)(\/|$)/;
+import { PERSON_PAGES, SHOP_PAGES, SIGN_IN_PAGES } from "@/shared/paths";
 
 // Another project's session cookies on this host can pass Node's 16 KB header limit (README, 431).
 const SESSION_COOKIE = /^sb-(.+?)-auth-token(?:$|[.-])/;
@@ -99,9 +96,9 @@ export async function proxy(request: NextRequest) {
   const onward = (next: string) =>
     send("/auth/destino", new URLSearchParams({ next }).toString());
   if (data?.claims && request.method === "GET") {
-    if (path === "/entrar" || path === "/entrar/codigo")
+    if (SIGN_IN_PAGES.test(path))
       return onward(safeNext(request.nextUrl.searchParams.get("next")));
-    if (/^\/app(\/|$)/.test(path)) {
+    if (SHOP_PAGES.test(path)) {
       // REMEMBERED: back from /auth/destino; without the cookie it did not stick: chooser, not a loop.
       const query = new URLSearchParams(request.nextUrl.search);
       const marked = query.has(REMEMBERED);
@@ -121,7 +118,7 @@ export async function proxy(request: NextRequest) {
   )
     return send("/entrar", request.nextUrl.search);
   // Next sends a URL built on this request's as a relative Location: the browser keeps its host.
-  if (!data?.claims && PROTECTED.test(path))
+  if (!data?.claims && PERSON_PAGES.test(path))
     return send(
       "/entrar",
       new URLSearchParams({

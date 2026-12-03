@@ -151,6 +151,16 @@ const slug = z
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
 const VERCEL_ONLY = ["RESEND_API_KEY", "LEAD_NOTIFY_EMAIL", "IP_HASH_SALT"];
+// A production deployment needs these too: its links, the daily job, Sentry and its maps, PostHog (docs/environment.md).
+export const PRODUCTION_ONLY = [
+  "APP_URL",
+  "CRON_SECRET",
+  "NEXT_PUBLIC_SENTRY_DSN",
+  "SENTRY_AUTH_TOKEN",
+  "SENTRY_ORG",
+  "SENTRY_PROJECT",
+  "NEXT_PUBLIC_POSTHOG_KEY",
+];
 
 // The app: checked by next.config.ts on every `next dev`, `next build` and `next start`.
 export const appSchema = z.object({
@@ -238,17 +248,24 @@ export const testSchema = z.object({
 /** @param {Record<string, string | undefined>} [source] */
 export function appEnv(source = process.env) {
   const extra = [];
+  const production = source.VERCEL_ENV === "production";
   for (const test of ["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])
-    if (source[test] === "1" && source.VERCEL_ENV === "production")
+    if (source[test] === "1" && production)
       extra.push(`  ${test}: not allowed when VERCEL_ENV=production`);
+  // A production build stops here instead of shipping without them; previews and this machine never need them.
+  if (production) {
+    for (const key of PRODUCTION_ONLY)
+      if (blank(source[key]) === undefined)
+        extra.push(`  ${key}: missing, and Vercel Production needs it`);
+    if (source.NEXT_PUBLIC_VERCEL_ENV !== "production")
+      extra.push(
+        '  NEXT_PUBLIC_VERCEL_ENV: must be "production" on a production build: keep Settings → Environment Variables → "Automatically expose System Environment Variables" on',
+      );
+  }
   return parseEnv(
     appSchema,
     "app",
-    [
-      ...(source.VERCEL_ENV ? VERCEL_ONLY : []),
-      // Production links start at its own domain, never a guess.
-      ...(source.VERCEL_ENV === "production" ? ["APP_URL"] : []),
-    ],
+    source.VERCEL_ENV ? VERCEL_ONLY : [],
     source,
     extra,
   );

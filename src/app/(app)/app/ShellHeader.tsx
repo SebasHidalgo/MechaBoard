@@ -167,10 +167,11 @@ function PersonMenu({
               Mi perfil
             </Link>
             {canCreate && (
-              <Link href="/crear-taller" className={row}>
+              // A plain link: leaving the shop's pages loads a new document (docs/tenancy.md).
+              <a href="/crear-taller" className={row}>
                 <Plus aria-hidden="true" strokeWidth={2.5} className="size-5" />
                 Crear otro taller
-              </Link>
+              </a>
             )}
             {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
             <form action="/auth/salir" method="post">

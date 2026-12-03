@@ -17,14 +17,19 @@ export function logStep(event: string, detail: Detail = {}) {
   emit("info", event, detail);
 }
 
-// Something that should have worked and did not.
-export function logFailure(event: string, detail: Detail = {}) {
+// Something that should have worked and did not; `report: false` when Sentry already heard of it.
+export function logFailure(
+  event: string,
+  detail: Detail = {},
+  { report = true } = {},
+) {
   emit("error", event, detail);
-  Sentry.captureMessage(event, {
-    level: "error",
-    tags: { event },
-    extra: detail,
-  });
+  if (report)
+    Sentry.captureMessage(event, {
+      level: "error",
+      tags: { event },
+      extra: detail,
+    });
 }
 
 // Any thrown value as text; a circular object or a bigint must not break the error handler.

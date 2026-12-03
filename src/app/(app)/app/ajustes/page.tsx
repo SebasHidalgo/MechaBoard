@@ -12,6 +12,7 @@ import { HandOver } from "./equipo/_components/HandOver";
 import { LeaveShop } from "./equipo/_components/LeaveShop";
 import { ShopDetails } from "./ShopDetails";
 import { Notice } from "@/components/ui/notice";
+import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   title: "Ajustes",
@@ -37,6 +38,7 @@ export default async function Page() {
 
   return (
     <div className="mx-auto grid max-w-2xl gap-8">
+      <ShopShown shopId={ctx.shopId} />
       <header>
         <h1 className="font-display text-app-hero font-black font-stretch-88%">
           Ajustes

@@ -94,6 +94,29 @@ describe("/auth/destino", () => {
     expect(r.headers.get("set-cookie")).toBeNull();
   });
 
+  it("a known answer goes on to where the person lands, never to someone signed out", async () => {
+    const answer = (code: string) =>
+      GET(
+        new NextRequest(
+          `http://127.0.0.1:3000/auth/destino?next=%2Fapp&aviso=${code}`,
+        ),
+      );
+    expect(where(await answer("sesion-abierta")).location).toBe(
+      "/entrar?next=%2Fapp",
+    );
+    await person(0);
+    expect(where(await answer("sesion-abierta")).location).toBe(
+      "/crear-taller?aviso=sesion-abierta",
+    );
+    await person(1);
+    expect(where(await answer("sesion-abierta")).location).toBe(
+      "/app?taller=1&aviso=sesion-abierta",
+    );
+    expect(where(await answer("Llame%20al%208888")).location).toBe(
+      "/app?taller=1",
+    );
+  });
+
   it("several shops, none chosen: the chooser, carrying next", async () => {
     await person(2);
     expect(where(await visit("/app/perfil"))).toEqual({

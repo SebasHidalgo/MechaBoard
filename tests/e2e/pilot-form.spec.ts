@@ -226,6 +226,16 @@ test("before the scripts, each field's problem is at its field after a 303, neve
   );
   await expect(again.locator("#err-nombre")).toHaveCount(0);
   await expect(sentToast(page)).toHaveCount(0);
+  // What was typed is never in the address, so it is gone: the toast says to type it again.
+  await expect(again.getByLabel("Su nombre")).toHaveValue("");
+  await expect(
+    toast(
+      page,
+      "alert",
+      "Sus datos no se guardaron: vuelva a escribirlos, corrija lo marcado y envíe de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
   // Each problem describes its field, the consent box too (its message sits outside its label).
   await expect(
     again.getByRole("checkbox", { name: /Acepto/ }),
@@ -330,6 +340,27 @@ test("rejects a name made of spaces, then clears the error", async ({
   await expect(form.locator("#err-nombre")).toHaveText("Escriba su nombre.");
   await name.fill("Ñandú");
   await expect(form.locator("#err-nombre")).toHaveCount(0);
+});
+
+test("a field's problem never moves its neighbour in the row", async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 640,
+    "one column below 640 px: no neighbour",
+  );
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await form.getByLabel("Su nombre").fill("");
+  const top = (label: string) =>
+    form
+      .getByLabel(label)
+      .evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+  const before = await top("Nombre del taller");
+  expect(await top("Su nombre")).toBe(before);
+  await send(form);
+  await expect(form.locator("#err-nombre")).toBeVisible();
+  expect(await top("Nombre del taller")).toBe(before);
 });
 
 test("rejects a landline for WhatsApp", async ({ page }) => {

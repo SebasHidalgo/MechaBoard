@@ -12,6 +12,21 @@ const vercel = {
   LEAD_NOTIFY_EMAIL: "nandu@mechaboard.test",
   IP_HASH_SALT: "x".repeat(64),
 };
+// Everything a production deployment needs (docs/environment.md, "On Vercel").
+const production: Record<string, string> = {
+  ...vercel,
+  VERCEL_ENV: "production",
+  NEXT_PUBLIC_VERCEL_ENV: "production",
+  APP_URL: "https://www.mechaboard.com",
+  CRON_SECRET: "c".repeat(64),
+  NEXT_PUBLIC_SENTRY_DSN: "https://key@o1.ingest.us.sentry.io/2",
+  SENTRY_AUTH_TOKEN: "sntrys_sample",
+  SENTRY_ORG: "mechaboard",
+  SENTRY_PROJECT: "mechaboard",
+  NEXT_PUBLIC_POSTHOG_KEY: "phc_sample",
+};
+const without = (env: Record<string, string>, key: string) =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => k !== key));
 
 describe("app environment", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -45,13 +60,45 @@ describe("app environment", () => {
     expect(() => appEnv({ ...base, VERCEL_ENV: "preview" })).toThrow(
       /RESEND_API_KEY: missing\n {2}LEAD_NOTIFY_EMAIL: missing\n {2}IP_HASH_SALT: missing/,
     );
-    expect(
-      appEnv({
-        ...vercel,
-        VERCEL_ENV: "production",
-        APP_URL: "https://www.mechaboard.com",
-      }),
-    ).toBeDefined();
+    expect(appEnv(production)).toBeDefined();
+  });
+
+  it.each([
+    "APP_URL",
+    "CRON_SECRET",
+    "NEXT_PUBLIC_SENTRY_DSN",
+    "SENTRY_AUTH_TOKEN",
+    "SENTRY_ORG",
+    "SENTRY_PROJECT",
+    "NEXT_PUBLIC_POSTHOG_KEY",
+  ])(
+    "a production build stops without %s, and says Production needs it",
+    (key) => {
+      expect(() => appEnv(without(production, key))).toThrow(
+        new RegExp(`${key}: missing, and Vercel Production needs it`),
+      );
+    },
+  );
+
+  it("a production build stops when the browser would not know it is production", () => {
+    expect(() => appEnv(without(production, "NEXT_PUBLIC_VERCEL_ENV"))).toThrow(
+      /NEXT_PUBLIC_VERCEL_ENV: must be "production"/,
+    );
+  });
+
+  it("previews and local builds need none of production's variables", () => {
+    expect(appEnv({ ...vercel, VERCEL_ENV: "preview" })).toBeDefined();
+    expect(appEnv(base)).toBeDefined();
+  });
+
+  it("next.config.ts stops a Vercel production build that lacks the job's secret", async () => {
+    for (const [k, v] of Object.entries(without(production, "CRON_SECRET")))
+      vi.stubEnv(k, v);
+    vi.stubEnv("CRON_SECRET", "");
+    vi.resetModules();
+    await expect(import("../../next.config")).rejects.toThrow(
+      /CRON_SECRET: missing, and Vercel Production needs it/,
+    );
   });
 
   it.each(["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])(

@@ -10,6 +10,13 @@ describe("answers in the address", () => {
     });
   });
 
+  it("a refused sign-out is an error that says what to do next", () => {
+    expect(flashOf("sesion-abierta")).toEqual({
+      variant: "error",
+      text: "No se pudo cerrar la sesión. Intente de nuevo.",
+    });
+  });
+
   it.each([
     "Salió de Taller Ñ Uno.",
     "Su cuenta fue suspendida. Llame al 8888-8888.",

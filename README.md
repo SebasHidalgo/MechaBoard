@@ -12,7 +12,7 @@ Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, error
 
 ## Quick start (local services only)
 
-No hosted account or key is needed. Sentry (`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`), PostHog (`NEXT_PUBLIC_POSTHOG_KEY`) and the daily job (`CRON_SECRET`) stay off without their variables, and Sentry and PostHog off locally even with them; leave all six empty in `.env.local` (`docs/environment.md`).
+No hosted account or key is needed. Sentry (`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`), PostHog (`NEXT_PUBLIC_POSTHOG_KEY`) and the daily job (`CRON_SECRET`) stay off without their variables, and Sentry and PostHog off locally even with them; leave all six empty in `.env.local`. A Vercel Production build stops without any of them (`docs/environment.md`, "On Vercel").
 
 ```bash
 git clone <repo-url> mechaboard
