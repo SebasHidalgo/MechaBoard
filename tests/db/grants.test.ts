@@ -114,16 +114,16 @@ describe("what app_user no longer holds", () => {
       `UPDATE invitation_emails SET status = 'sent' WHERE shop_id = '${A}'`,
     ],
     ["mask an address", "SELECT app.mask_email('ana@example.com')"],
-    ["read the owned-shop limit", "SELECT app.max_owned_shops()"],
   ])("cannot %s", async (_, sql) => {
     expect(await asOwnerA(sql)).toBe("42501");
   });
 
-  // The limit is a trigger's now: it counts and locks only the person a membership write names.
-  it("cannot run the owned-shop check, or lock a profile, for a person it names", async () => {
+  // The limit of owned shops is gone, with its functions.
+  it("finds neither of the owned-shop limit's functions", async () => {
     expect(
       await asOwnerA(`SELECT app.assert_owner_limit('${ownerB}'::uuid)`),
-    ).toMatch(/^(42501|42883)$/);
+    ).toBe("42883");
+    expect(await asOwnerA("SELECT app.max_owned_shops()")).toBe("42883");
   });
 });
 

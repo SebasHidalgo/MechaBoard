@@ -3,18 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
-import { MAX_OWNED_SHOPS, safeNext } from "@/server/auth/rules";
+import { safeNext } from "@/server/auth/rules";
 import { newFormToken } from "@/server/actions/once";
-import { roleLabel } from "@/shared/roles";
 import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
-import { AuthFrame } from "../AuthFrame";
-import { ChooserList } from "../board/ChooserKeys";
 import { NameFirst } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { CreateShop } from "./CreateShop";
-import { Notice } from "@/components/ui/notice";
 
 export const metadata: Metadata = {
   title: "Crear su taller",
@@ -44,30 +40,6 @@ export default async function Page({
         }
       />
     );
-  const owned = memberships.filter((m) => m.role === "owner").length;
-  if (owned >= MAX_OWNED_SHOPS) {
-    // The shops the person already has open from here: keys on the board, a list on phones.
-    const shops = memberships.map((m) => ({
-      shopId: m.shopId,
-      shopName: m.shopName,
-      roleLabel: roleLabel(m.role, me.roleForm),
-    }));
-    return (
-      <AuthFrame
-        scene={{ step: "elegir", shops, next }}
-        title="Ya tiene el máximo de talleres"
-      >
-        <Notice className="mb-5">
-          Por ahora cada persona puede tener hasta {MAX_OWNED_SHOPS} talleres a
-          su nombre, y usted ya tiene {owned}.
-        </Notice>
-        <ChooserList shops={shops} next={next} />
-        <Button asChild size="lg" className="w-full">
-          <Link href="/app">Volver a su taller</Link>
-        </Button>
-      </AuthFrame>
-    );
-  }
   const hasShops = memberships.length > 0;
   return (
     <CreateShop

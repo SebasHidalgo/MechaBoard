@@ -130,13 +130,13 @@ describe("app.create_shop", () => {
     expect(await createShop(randomUUID(), "Taller Ñ")).toBe("23503");
   });
 
-  it("holds the limit of owned shops", async () => {
+  it("no longer limits how many shops one person owns", async () => {
     const me = await person();
-    for (let n = 0; n < 3; n++)
+    for (let n = 0; n < 4; n++)
       shops.push(
         ((await createShop(me, `Taller Ñ ${n}`)) as { id: string }[])[0].id,
       );
-    expect(await createShop(me, "Taller Ñ de más")).toBe("MB004");
+    expect(shops.length).toBeGreaterThanOrEqual(4);
   });
 
   it.each(OTHERS)("is refused to %s", async (role) => {

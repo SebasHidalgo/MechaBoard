@@ -1,13 +1,11 @@
 import "server-only";
 import { brand } from "@/lib/brand";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
   BusyError,
   InvitationError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
-  ShopLimitError,
 } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
@@ -55,8 +53,6 @@ function describeChange(c: RowChange) {
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
     return "Nadie más tiene el rol Dueño en este taller. Antes de salir o de cambiar su rol, dé el rol Dueño a otra persona.";
-  if (e instanceof ShopLimitError)
-    return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
   if (e instanceof RowChangedError) return describeChange(e.change);
   if (e instanceof NotMemberError)
@@ -91,7 +87,7 @@ export function toneOf(e: unknown): Tone | undefined {
 }
 
 // Why an invitation link did not let the person in; another email's never says which email.
-export type InvitationReason = InvitationError["reason"] | "limit";
+export type InvitationReason = InvitationError["reason"];
 const INVITATION_TEXT: Record<
   InvitationReason,
   { title: string; message: string }
@@ -129,10 +125,6 @@ const INVITATION_TEXT: Record<
   shop_gone: {
     title: "El taller ya no existe",
     message: `El taller que le invitó ya no está en ${brand.name}.`,
-  },
-  limit: {
-    title: "Ya tiene el máximo de talleres",
-    message: `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede recibir otro a su nombre.`,
   },
 };
 export const describeInvitation = (reason: InvitationReason) =>

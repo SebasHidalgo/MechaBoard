@@ -21,9 +21,77 @@ model PilotRequest {
   ipHash         String    @map("ip_hash")
   // Set by hand when the shop becomes a client: the retention job keeps the request (docs/tenancy.md).
   clientSince    DateTime? @map("client_since") @db.Timestamptz(6)
+  invitations    ShopInvitation[]
 
   @@index([ipHash, createdAt])
   @@map("pilot_requests")
+}
+
+// An invitation to open a shop, sent by a platform admin; its rules: docs/tenancy.md, "The platform operator".
+model ShopInvitation {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String
+  personName     String               @map("person_name")
+  shopName       String               @map("shop_name")
+  tokenHash      String               @unique @map("token_hash")
+  pilotRequestId String?              @map("pilot_request_id") @db.Uuid
+  createdBy      String               @map("created_by") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  // The database's: shop_invitations_dates sets 14 days on every admin's write.
+  expiresAt      DateTime             @default(dbgenerated("(CURRENT_TIMESTAMP + '14 days'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  usedAt         DateTime?            @map("used_at") @db.Timestamptz(6)
+  usedBy         String?              @map("used_by") @db.Uuid
+  openedShopId   String?              @unique @map("opened_shop_id") @db.Uuid
+  revokedAt      DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  revokedBy      String?              @map("revoked_by") @db.Uuid
+  pilotRequest   PilotRequest?        @relation(fields: [pilotRequestId], references: [id], onDelete: SetNull)
+  openedShop     Shop?                @relation(fields: [openedShopId], references: [id], onDelete: Cascade)
+  emails         ShopInvitationEmail[]
+
+  @@index([email])
+  @@index([createdAt])
+  @@index([pilotRequestId])
+  @@map("shop_invitations")
+}
+
+// One row per shop invitation email: pending, then sent or failed; a resend carries a new link.
+model ShopInvitationEmail {
+  id           String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invitationId String                @map("invitation_id") @db.Uuid
+  sentAt       DateTime              @default(dbgenerated("clock_timestamp()")) @map("sent_at") @db.Timestamptz(6)
+  tokenHash    String                @unique @map("token_hash")
+  status       InvitationEmailStatus @default(pending)
+  sentBy       String?               @map("sent_by") @db.Uuid
+  invitation   ShopInvitation        @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId])
+  @@index([sentAt])
+  @@map("shop_invitation_emails")
+}
+
+// Who administers the platform: written only in Supabase, never by the app (docs/deploy.md §5).
+model PlatformAdmin {
+  profileId String   @id @map("profile_id") @db.Uuid
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+  note      String?
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admins")
+}
+
+// The admin's log: written only by the database's triggers, read only by an admin with two factors.
+model AdminEvent {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq          Int      @unique @default(autoincrement())
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId      String?  @map("actor_id") @db.Uuid
+  action       String
+  invitationId String?  @map("invitation_id") @db.Uuid
+  shopName     String?  @map("shop_name")
+  // m•••@gmail.com: the log never keeps an address in full.
+  emailMasked  String?  @map("email_masked")
+
+  @@map("admin_events")
 }
 
 // ---- Tenancy: every row a shop owns carries shop_id; RLS and the data layer both enforce it. ----
@@ -52,6 +120,7 @@ model Shop {
   events      MembershipEvent[]
   emails      InvitationEmail[]
   place       Canton            @relation(fields: [canton], references: [code])
+  invitation  ShopInvitation?
 
   @@index([canton])
   @@map("shops")
@@ -96,6 +165,7 @@ model Profile {
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships Membership[]
+  admin       PlatformAdmin?
 
   @@map("profiles")
 }
@@ -194,6 +264,8 @@ model MembershipEvent {
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([shopId, seq])
+  // Whether a person's last way out of a shop was a removal (app.was_removed).
+  @@index([subjectId, seq])
   @@map("membership_events")
 }
 

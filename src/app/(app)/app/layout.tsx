@@ -1,5 +1,4 @@
 import { connection } from "next/server";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour, NameFirst } from "../Detour";
@@ -54,7 +53,6 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     shopName: m.shopName,
     roleLabel: roleLabel(m.role, s.person.roleForm),
   });
-  const owned = s.memberships.filter((m) => m.role === "owner").length;
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home" },
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
@@ -66,7 +64,6 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
         active={shop(s.active)}
         shops={s.memberships.map(shop)}
         person={s.person}
-        canCreate={owned < MAX_OWNED_SHOPS}
       />
       <div className="mx-auto flex w-full max-w-page flex-1">
         <ShellNav items={items} />

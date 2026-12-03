@@ -7,7 +7,6 @@ import {
   recordSignIn,
 } from "@/server/modules/people/profile";
 import {
-  ShopLimitError,
   createShopWithOwner,
   membershipsOf,
 } from "@/server/modules/shops/create";
@@ -63,7 +62,7 @@ describe("creating a shop", () => {
 const ownedCount = async (profileId: string) =>
   (await membershipsOf(profileId)).filter((m) => m.role === "owner").length;
 
-describe("the limit of shops per person", () => {
+describe("the shops one person owns", () => {
   const shopFor = (profileId: string, n: number) =>
     createShopWithOwner(profileId, {
       name: `Taller Ñ Límite ${n}`,
@@ -71,25 +70,11 @@ describe("the limit of shops per person", () => {
       phone: "2222-3333",
     }).then((s) => (created.push(s.id), s));
 
-  it("lets a person own 3 shops and refuses the 4th", async () => {
+  it("has no limit: Guillermo's invitation is the control now", async () => {
     const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba tres talleres");
-    for (const n of [1, 2, 3]) await shopFor(profileId, n);
-    await expect(shopFor(profileId, 4)).rejects.toThrow(ShopLimitError);
-    expect(await ownedCount(profileId)).toBe(3);
-  });
-
-  it("holds when two creations race for the last place", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba carrera");
-    await shopFor(profileId, 1);
-    await shopFor(profileId, 2);
-    const results = await Promise.allSettled([
-      shopFor(profileId, 3),
-      shopFor(profileId, 4),
-    ]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await ownedCount(profileId)).toBe(3);
+    await ensureProfile(profileId, "Ñ prueba cuatro talleres");
+    for (const n of [1, 2, 3, 4]) await shopFor(profileId, n);
+    expect(await ownedCount(profileId)).toBe(4);
   });
 
   it("refuses a canton that is not an official code", async () => {

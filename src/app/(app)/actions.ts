@@ -20,7 +20,6 @@ import {
   TOO_MANY_CODES,
 } from "@/server/auth/code-step";
 import {
-  MAX_OWNED_SHOPS,
   SHOP_COOKIE,
   nextAfter,
   requestOrigin,
@@ -36,7 +35,6 @@ import {
 } from "@/server/modules/people/profile";
 import {
   BusyError,
-  ShopLimitError,
   createShopWithOwner,
   membershipsOf,
   newShopSchema,
@@ -276,13 +274,10 @@ export const createShop = sessionAction(
     try {
       created = (await createShopWithOwner(user.id, shop)).id;
     } catch (e) {
-      // Another change holds the person's account (their owned shops are counted under its lock).
+      // Another change holds the person's account.
       if (e instanceof BusyError)
         throw new Refusal(ACCOUNT_BUSY, { tone: "warning" });
-      if (!(e instanceof ShopLimitError)) throw e;
-      throw new Refusal(
-        `Ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`,
-      );
+      throw e;
     }
     await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
     await track("shop_created", { profileId: user.id, shopId: created });

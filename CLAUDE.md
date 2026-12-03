@@ -30,6 +30,7 @@
 
 ## How we work
 
+- Keep the main context lean: read docs section by section when a task needs them, run suites printing failures and totals only, send bulky work (screenshots, wide searches) to subagents and keep only their findings, and do precise work (exact errors, fixes, decisions) yourself.
 - No time limit. Finish every item in the prompt, and verify each one. Don't stop early, and don't report elapsed time: there is no clock. If an item truly can't be done, say exactly what blocks it and what was tried.
 - Investigate until the root cause is confirmed, with `superpowers:systematic-debugging`. If stuck after real attempts, report what was measured and ask.
 - Scope: fix what the prompt asks, plus anything broken or found inside its scope. Report everything else under "Defects noticed" without fixing it.

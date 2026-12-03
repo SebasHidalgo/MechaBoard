@@ -7,6 +7,9 @@ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
     CREATE ROLE authenticated NOLOGIN NOINHERIT;
   END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'supabase_auth_admin') THEN
+    CREATE ROLE supabase_auth_admin NOLOGIN NOINHERIT;
+  END IF;
   -- Mirrors Supabase's postgres role: not a superuser, but CREATEROLE, CREATEDB and BYPASSRLS.
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'postgres_supabase') THEN
     CREATE ROLE postgres_supabase LOGIN PASSWORD 'postgres'

@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261203120000', true);
+SELECT set_config('app.bootstrap_version', '20261204100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -60,7 +60,7 @@ DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_onboarding'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest', 'app_onboarding'] LOOP
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r);
     END IF;
@@ -73,13 +73,14 @@ BEGIN
 END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
-GRANT app_user, app_self, app_pilot, app_form, app_job TO mechaboard_runtime WITH INHERIT FALSE, SET TRUE;
+GRANT app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest TO mechaboard_runtime
+  WITH INHERIT FALSE, SET TRUE;
 -- Only mechaboard_runtime switches to a context's role; the owner keeps its admin option, and app_onboarding.
 DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest'] LOOP
     IF EXISTS (
       SELECT 1 FROM pg_auth_members m
       WHERE m.roleid = r::regrole AND m.member = current_user::regrole
@@ -106,6 +107,10 @@ CREATE OR REPLACE FUNCTION app.shop_id() RETURNS uuid
 CREATE OR REPLACE FUNCTION app.profile_id() RETURNS uuid
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT nullif(current_setting('app.profile_id', true), '')::uuid $$;
+-- The session's assurance level (aal1, aal2), passed in by the server as it passes the person.
+CREATE OR REPLACE FUNCTION app.aal() RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT nullif(current_setting('app.aal', true), '') $$;
 -- The acting member's role in the current shop, read now; null outside a member's context.
 CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   LANGUAGE sql STABLE SET search_path = ''
@@ -117,15 +122,17 @@ CREATE OR REPLACE FUNCTION app.is_member() RETURNS boolean
   AS $$ SELECT EXISTS (SELECT 1 FROM public.memberships m
                        WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id()) $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
-GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_job, app_onboarding;
+GRANT USAGE ON SCHEMA app
+  TO app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
 -- 4. Every run starts from nothing; then only what withShop's code uses, by column (tests/db/grants.test.ts).
-GRANT USAGE ON SCHEMA public TO app_user, app_self, app_pilot, app_form, app_job, app_onboarding;
+GRANT USAGE ON SCHEMA public
+  TO app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding;
 REVOKE ALL ON ALL TABLES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding, mechaboard_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding, mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
 GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
@@ -194,8 +201,7 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
 -- Each refusal below has its own SQLSTATE in class MB, which the app reads (docs/tenancy.md, "Refusal codes").
 
 -- 7. The membership rules the database holds on its own, whatever the server does (docs/tenancy.md, "Roles").
-CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
-  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 3 $$;
+
 -- INVITATION_EMAILS_PER_HOUR, the server's own (tests/db/invitation-rules.test.ts keeps them equal).
 CREATE OR REPLACE FUNCTION app.invitation_emails_per_hour() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
@@ -213,20 +219,10 @@ CREATE OR REPLACE FUNCTION app.member_contacts()
         FROM public.memberships m JOIN public.profiles p ON p.id = m.profile_id
         WHERE m.shop_id = app.shop_id()
           AND (p.id = app.profile_id() OR app.actor_role() IN ('owner', 'admin')) $$;
--- The owned-shop limit, under the person's profile lock, for the person its row names only.
-CREATE OR REPLACE FUNCTION app.memberships_owner_limit() RETURNS trigger
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-  AS $$
-BEGIN
-  IF TG_OP = 'UPDATE' AND OLD.role = 'owner' THEN RETURN NULL; END IF;
-  PERFORM 1 FROM public.profiles WHERE id = NEW.profile_id FOR UPDATE;
-  IF (SELECT count(*) FROM public.memberships WHERE profile_id = NEW.profile_id AND role = 'owner')
-     > app.max_owned_shops() THEN
-    RAISE EXCEPTION 'owned_shop_limit' USING ERRCODE = 'MB004';
-  END IF;
-  RETURN NULL;
-END
-$$;
+-- No limit on how many shops one person owns: each new shop needs Guillermo's invitation (F1-K).
+DROP TRIGGER IF EXISTS memberships_owner_limit ON public.memberships;
+DROP FUNCTION IF EXISTS app.memberships_owner_limit();
+DROP FUNCTION IF EXISTS app.max_owned_shops();
 
 -- The guard's reads past RLS, as a member who just left still needs them; outside a trigger, false and no lock.
 CREATE OR REPLACE FUNCTION app.hold_shop(shop uuid) RETURNS boolean
@@ -282,7 +278,6 @@ BEGIN
      AND NOT app.has_owner(shop) THEN
     RAISE EXCEPTION 'last_owner' USING ERRCODE = 'MB001';
   END IF;
-  -- The owned-shop limit: memberships_owner_limit, after this guard and the log.
   RETURN NULL;
 END
 $$;
@@ -529,8 +524,6 @@ CREATE OR REPLACE TRIGGER memberships_guard AFTER INSERT OR UPDATE OR DELETE ON 
   FOR EACH ROW EXECUTE FUNCTION app.memberships_guard();
 CREATE OR REPLACE TRIGGER memberships_log AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.memberships_log();
-CREATE OR REPLACE TRIGGER memberships_owner_limit AFTER INSERT OR UPDATE OF role ON public.memberships
-  FOR EACH ROW WHEN (NEW.role = 'owner') EXECUTE FUNCTION app.memberships_owner_limit();
 -- What the trigger above replaced: a function app_user could call for any person.
 DROP FUNCTION IF EXISTS app.assert_owner_limit(uuid);
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
@@ -824,6 +817,222 @@ BEGIN
 END
 $$;
 
+-- A shop invitation's columns these functions read, and the one change they make: its use.
+GRANT SELECT (id, email, person_name, shop_name, token_hash, pilot_request_id, created_at, expires_at,
+              used_at, used_by, revoked_at),
+  UPDATE (used_at, used_by, opened_shop_id) ON public.shop_invitations TO app_onboarding;
+GRANT SELECT (token_hash, status) ON public.shop_invitation_emails TO app_onboarding;
+GRANT SELECT (superseded_at) ON public.invitations TO app_onboarding;
+DROP POLICY IF EXISTS shop_invitations_onboarding_read ON public.shop_invitations;
+CREATE POLICY shop_invitations_onboarding_read ON public.shop_invitations
+  FOR SELECT TO app_onboarding
+  USING (true);
+DROP POLICY IF EXISTS shop_invitations_onboarding_use ON public.shop_invitations;
+CREATE POLICY shop_invitations_onboarding_use ON public.shop_invitations
+  FOR UPDATE TO app_onboarding
+  USING (true)
+  WITH CHECK (used_by = (SELECT app.profile_id()));
+DROP POLICY IF EXISTS shop_invitation_emails_onboarding_read ON public.shop_invitation_emails;
+CREATE POLICY shop_invitation_emails_onboarding_read ON public.shop_invitation_emails
+  FOR SELECT TO app_onboarding
+  USING (true);
+-- The pilot request a used invitation came from becomes a client: its retention keeps it.
+GRANT SELECT (id, client_since), UPDATE (client_since) ON public.pilot_requests TO app_onboarding;
+DROP POLICY IF EXISTS pilot_requests_onboarding_client ON public.pilot_requests;
+CREATE POLICY pilot_requests_onboarding_client ON public.pilot_requests
+  FOR ALL TO app_onboarding
+  USING (EXISTS (SELECT 1 FROM public.shop_invitations i
+                 WHERE i.pilot_request_id = pilot_requests.id AND i.used_by = (SELECT app.profile_id())))
+  WITH CHECK (true);
+
+-- The person's address as Auth verified it, lower case, or null: Supabase's pattern, a function of the deploy role.
+CREATE OR REPLACE FUNCTION app.verified_email() RETURNS text
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  RETURN (SELECT lower(btrim(u.email)) FROM auth.users u
+          WHERE u.id = app.profile_id() AND u.email_confirmed_at IS NOT NULL);
+END
+$$;
+
+-- What a shop invitation's link offers, signed out too; with no link, the person's open one by their verified address.
+CREATE OR REPLACE FUNCTION app.shop_invitation_offer(link_hash text)
+  RETURNS TABLE (problem text, email text, person_name text, shop_name text, expires_at timestamptz,
+                 mine boolean)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  address text := CASE WHEN app.profile_id() IS NULL THEN NULL ELSE app.verified_email() END;
+  i record;
+  found_one boolean := false;
+BEGIN
+  IF link_hash IS NULL THEN
+    SELECT inv.email, inv.person_name, inv.shop_name, inv.expires_at, inv.used_at, inv.revoked_at INTO i
+    FROM public.shop_invitations inv
+    WHERE address IS NOT NULL AND inv.email = address
+      AND inv.used_at IS NULL AND inv.revoked_at IS NULL AND inv.expires_at > now()
+    ORDER BY inv.created_at DESC LIMIT 1;
+    found_one := FOUND;
+  ELSIF link_hash ~ '^[0-9a-f]{64}$' THEN
+    SELECT inv.email, inv.person_name, inv.shop_name, inv.expires_at, inv.used_at, inv.revoked_at INTO i
+    FROM public.shop_invitations inv WHERE inv.token_hash = link_hash;
+    found_one := FOUND;
+  END IF;
+  IF NOT found_one THEN
+    problem := CASE WHEN link_hash IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.shop_invitation_emails e WHERE e.token_hash = link_hash AND e.status = 'sent'
+      ) THEN 'replaced' ELSE 'not_found' END;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+  shop_name := i.shop_name;
+  IF i.revoked_at IS NOT NULL THEN problem := 'revoked';
+  ELSIF i.used_at IS NOT NULL THEN problem := 'used';
+  ELSIF i.expires_at <= now() THEN problem := 'expired';
+  ELSE
+    email := i.email;
+    person_name := i.person_name;
+    expires_at := i.expires_at;
+    mine := address IS NOT NULL AND address = i.email;
+  END IF;
+  mine := COALESCE(mine, false);
+  RETURN NEXT;
+END
+$$;
+
+-- A new shop from an invitation for the verified address: invitation, then profile locked; used in the same transaction.
+CREATE OR REPLACE FUNCTION app.create_shop(link_hash text, shop_name text, shop_canton text, shop_phone text)
+  RETURNS uuid
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  me uuid := app.profile_id();
+  address text;
+  inv record;
+  made uuid;
+BEGIN
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
+  END IF;
+  shop_name := btrim(shop_name, E' \t\r\n');
+  IF shop_name IS NULL OR char_length(shop_name) NOT BETWEEN 1 AND 120
+     OR shop_canton IS NULL OR NOT EXISTS (SELECT 1 FROM public.cantons c WHERE c.code = shop_canton)
+     OR shop_phone IS NULL OR shop_phone !~ '^[2-8][0-9]{3}-[0-9]{4}$' THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
+  END IF;
+  address := app.verified_email();
+  IF link_hash IS NULL THEN
+    SELECT i.id, i.email, i.used_at, i.revoked_at, i.expires_at, i.pilot_request_id INTO inv
+    FROM public.shop_invitations i
+    WHERE address IS NOT NULL AND i.email = address
+      AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+    ORDER BY i.created_at DESC LIMIT 1
+    FOR UPDATE;
+  ELSE
+    SELECT i.id, i.email, i.used_at, i.revoked_at, i.expires_at, i.pilot_request_id INTO inv
+    FROM public.shop_invitations i WHERE i.token_hash = link_hash
+    FOR UPDATE;
+  END IF;
+  IF NOT FOUND OR inv.used_at IS NOT NULL OR inv.revoked_at IS NOT NULL OR inv.expires_at <= now() THEN
+    RAISE EXCEPTION 'shop_invitation_unusable' USING ERRCODE = 'MB015';
+  END IF;
+  IF address IS NULL OR address <> inv.email THEN
+    RAISE EXCEPTION 'shop_invitation_wrong_account' USING ERRCODE = 'MB016';
+  END IF;
+  PERFORM 1 FROM public.profiles p WHERE p.id = me FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no_person: a profile first' USING ERRCODE = 'MB011';
+  END IF;
+  INSERT INTO public.shops (name, canton, phone, updated_at)
+  VALUES (shop_name, shop_canton, shop_phone, now())
+  RETURNING id INTO made;
+  INSERT INTO public.memberships (shop_id, profile_id, role, updated_at)
+  VALUES (made, me, 'owner', now());
+  UPDATE public.shop_invitations SET used_at = now(), used_by = me, opened_shop_id = made WHERE id = inv.id;
+  IF inv.pilot_request_id IS NOT NULL THEN
+    UPDATE public.pilot_requests SET client_since = now()
+    WHERE id = inv.pilot_request_id AND client_since IS NULL;
+  END IF;
+  RETURN made;
+END
+$$;
+
+-- The person's open invitations by their verified address: to open a shop first, then to join one.
+CREATE OR REPLACE FUNCTION app.pending_invitations()
+  RETURNS TABLE (kind text, invitation uuid, shop_name text, invited_role public.role, expires_at timestamptz)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  address text;
+BEGIN
+  IF app.profile_id() IS NULL THEN
+    RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
+  END IF;
+  address := app.verified_email();
+  IF address IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+    SELECT 'shop'::text, i.id, i.shop_name, NULL::public.role, i.expires_at
+    FROM public.shop_invitations i
+    WHERE i.email = address AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+    UNION ALL
+    SELECT 'team'::text, t.id, s.name, t.role, t.expires_at
+    FROM public.invitations t JOIN public.shops s ON s.id = t.shop_id
+    WHERE t.email = address AND t.accepted_at IS NULL AND t.revoked_at IS NULL AND t.superseded_at IS NULL
+      AND t.expires_at > now()
+      AND NOT EXISTS (SELECT 1 FROM public.memberships m
+                      WHERE m.shop_id = t.shop_id AND m.profile_id = app.profile_id())
+    ORDER BY 1, 5;
+END
+$$;
+
+-- Joins the shop of a team invitation sent to the verified address, found by its id: no link needed.
+CREATE OR REPLACE FUNCTION app.accept_email_invitation(invitation uuid)
+  RETURNS TABLE (problem text, shop uuid)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  me uuid := app.profile_id();
+  address text;
+  i record;
+BEGIN
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
+  END IF;
+  address := app.verified_email();
+  SELECT inv.id, inv.shop_id, inv.role, inv.expires_at, inv.accepted_at, inv.revoked_at, inv.superseded_at
+    INTO i
+  FROM public.invitations inv
+  WHERE inv.id = invitation AND address IS NOT NULL AND inv.email = address
+  FOR UPDATE;
+  IF NOT FOUND THEN problem := 'not_found';
+  ELSIF i.revoked_at IS NOT NULL THEN problem := 'revoked';
+  ELSIF i.accepted_at IS NOT NULL THEN problem := 'used';
+  ELSIF i.superseded_at IS NOT NULL OR i.expires_at <= now() THEN problem := 'expired';
+  ELSIF EXISTS (
+      SELECT 1 FROM public.memberships m WHERE m.shop_id = i.shop_id AND m.profile_id = me
+    ) THEN
+    problem := 'already_member';
+  ELSE
+    PERFORM 1 FROM public.shops s WHERE s.id = i.shop_id FOR UPDATE;
+    PERFORM 1 FROM public.profiles p WHERE p.id = me FOR UPDATE;
+    UPDATE public.invitations SET accepted_at = now(), accepted_by = me WHERE id = i.id;
+    INSERT INTO public.memberships (shop_id, profile_id, role, updated_at)
+    VALUES (i.shop_id, me, i.role, now());
+    shop := i.shop_id;
+  END IF;
+  RETURN NEXT;
+END
+$$;
+
+-- Whether the person, now in no shop, last left one because another member removed them (R9).
+CREATE OR REPLACE FUNCTION app.was_removed() RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.profile_id = app.profile_id())
+           AND COALESCE((SELECT e.action = 'member.removed' FROM public.membership_events e
+                         WHERE e.subject_id = app.profile_id()
+                           AND e.action IN ('member.added', 'member.removed', 'member.left')
+                         ORDER BY e.seq DESC LIMIT 1), false) $$;
+
 -- 11. One-time form tokens (as app_form, docs/forms.md): the one row whose key app.form_key names.
 CREATE OR REPLACE FUNCTION app.form_key() RETURNS text
   LANGUAGE sql STABLE SET search_path = ''
@@ -865,30 +1074,339 @@ CREATE POLICY pilot_requests_expired_delete ON public.pilot_requests
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'pilot_retention'
          AND consent_at < now() - interval '12 months' AND client_since IS NULL);
+-- Unused shop invitations (/privacidad): 90 days after they expired or were revoked; a used one stays with its shop.
+GRANT SELECT (id, used_at, revoked_at, expires_at), DELETE ON public.shop_invitations TO app_job;
+DROP POLICY IF EXISTS shop_invitations_expired_read ON public.shop_invitations;
+CREATE POLICY shop_invitations_expired_read ON public.shop_invitations
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'shop_invitation_retention'
+         AND used_at IS NULL AND LEAST(revoked_at, expires_at) < now() - interval '90 days');
+DROP POLICY IF EXISTS shop_invitations_expired_delete ON public.shop_invitations;
+CREATE POLICY shop_invitations_expired_delete ON public.shop_invitations
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'shop_invitation_retention'
+         AND used_at IS NULL AND LEAST(revoked_at, expires_at) < now() - interval '90 days');
+-- Accounts with only their address (/privacidad): 30 days after their last sign-in, unless an invitation waits for them; Auth's own rows follow by their keys (docs/tenancy.md).
+CREATE OR REPLACE FUNCTION app.delete_empty_accounts() RETURNS integer
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  n integer;
+BEGIN
+  IF app.job_kind() IS DISTINCT FROM 'account_cleanup' THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  DELETE FROM auth.users u
+  WHERE COALESCE(u.last_sign_in_at, u.created_at) < now() - interval '30 days'
+    AND u.created_at < now() - interval '30 days'
+    AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM public.shop_invitations i
+                    WHERE i.email = lower(btrim(u.email))
+                      AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())
+    AND NOT EXISTS (SELECT 1 FROM public.invitations t
+                    WHERE t.email = lower(btrim(u.email))
+                      AND t.accepted_at IS NULL AND t.revoked_at IS NULL AND t.superseded_at IS NULL
+                      AND t.expires_at > now());
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END
+$$;
+
+-- 13. The platform's admin (as app_operator, docs/tenancy.md, "The platform operator"): platform data only, with two factors.
+ALTER TABLE public.shop_invitations FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.shop_invitation_emails FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_admins FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_events FORCE ROW LEVEL SECURITY;
+-- Listed in platform_admins (only Supabase's SQL editor writes it) and signed in with the second factor.
+CREATE OR REPLACE FUNCTION app.is_admin() RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT app.aal() = 'aal2' AND EXISTS (
+          SELECT 1 FROM public.platform_admins a WHERE a.profile_id = app.profile_id()) $$;
+-- Whether the person is listed, factor aside: only where the server sends them (enrolment, the challenge).
+CREATE OR REPLACE FUNCTION app.admin_listed() RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT EXISTS (SELECT 1 FROM public.platform_admins a WHERE a.profile_id = app.profile_id()) $$;
+-- SHOP_INVITATIONS_PER_DAY and SHOP_INVITATION_EMAILS_PER_HOUR, the server's own (tests keep them equal).
+CREATE OR REPLACE FUNCTION app.shop_invitations_per_day() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
+CREATE OR REPLACE FUNCTION app.shop_invitation_emails_per_hour() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
+
+GRANT SELECT (id, created_at, name, shop, whatsapp, mechanics, consent_at, client_since)
+  ON public.pilot_requests TO app_operator;
+GRANT SELECT, INSERT (email, person_name, shop_name, token_hash, pilot_request_id), UPDATE (revoked_at)
+  ON public.shop_invitations TO app_operator;
+GRANT SELECT, INSERT (invitation_id, token_hash) ON public.shop_invitation_emails TO app_operator;
+GRANT SELECT ON public.admin_events TO app_operator;
+DROP POLICY IF EXISTS pilot_requests_admin_read ON public.pilot_requests;
+CREATE POLICY pilot_requests_admin_read ON public.pilot_requests
+  FOR SELECT TO app_operator
+  USING ((SELECT app.is_admin()));
+DROP POLICY IF EXISTS shop_invitations_admin ON public.shop_invitations;
+CREATE POLICY shop_invitations_admin ON public.shop_invitations
+  FOR ALL TO app_operator
+  USING ((SELECT app.is_admin()))
+  WITH CHECK ((SELECT app.is_admin()));
+DROP POLICY IF EXISTS shop_invitation_emails_admin ON public.shop_invitation_emails;
+CREATE POLICY shop_invitation_emails_admin ON public.shop_invitation_emails
+  FOR ALL TO app_operator
+  USING ((SELECT app.is_admin()))
+  WITH CHECK ((SELECT app.is_admin()));
+DROP POLICY IF EXISTS admin_events_admin_read ON public.admin_events;
+CREATE POLICY admin_events_admin_read ON public.admin_events
+  FOR SELECT TO app_operator
+  USING ((SELECT app.is_admin()));
+
+-- An admin's invitation is the database's to date and sign: 14 days, the admin writing it; a revocation too.
+CREATE OR REPLACE FUNCTION app.shop_invitations_dates() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user <> 'app_operator' THEN RETURN NEW; END IF;
+  IF TG_OP = 'INSERT' THEN
+    NEW.created_at := now();
+    NEW.expires_at := now() + interval '14 days';
+    NEW.created_by := app.profile_id();
+  ELSIF NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL THEN
+    NEW.revoked_at := now();
+    NEW.revoked_by := app.profile_id();
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- As the caller: one open invitation per address for every writer; the admin's 20 a day; afterwards only a revocation, a use or a resend's link.
+CREATE OR REPLACE FUNCTION app.shop_invitations_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.used_at IS NOT NULL OR NEW.revoked_at IS NOT NULL THEN
+      RAISE EXCEPTION 'shop_invitation_immutable' USING ERRCODE = 'MB020';
+    END IF;
+    -- The day's lock before the address's, always in that order: two inserts never wait on each other in a circle.
+    IF current_user = 'app_operator' THEN
+      PERFORM pg_advisory_xact_lock(hashtext('shop_invitations:day'));
+      IF (SELECT count(*) FROM public.shop_invitations i WHERE i.created_at > now() - interval '24 hours')
+         > app.shop_invitations_per_day() THEN
+        RAISE EXCEPTION 'shop_invitation_daily_limit' USING ERRCODE = 'MB018';
+      END IF;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('shop_invitation:' || NEW.email));
+    IF (SELECT count(*) FROM public.shop_invitations i
+        WHERE i.email = NEW.email AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()) > 1 THEN
+      RAISE EXCEPTION 'shop_invitation_open' USING ERRCODE = 'MB017';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF (NEW.id, NEW.email, NEW.person_name, NEW.shop_name, NEW.created_by, NEW.created_at, NEW.expires_at)
+       IS DISTINCT FROM (OLD.id, OLD.email, OLD.person_name, OLD.shop_name, OLD.created_by, OLD.created_at,
+                         OLD.expires_at)
+     -- The pilot request may only go, when its own retention deletes it.
+     OR (NEW.pilot_request_id IS DISTINCT FROM OLD.pilot_request_id AND NEW.pilot_request_id IS NOT NULL)
+     OR (OLD.used_at IS NOT NULL
+         AND (NEW.used_at, NEW.used_by, NEW.opened_shop_id) IS DISTINCT FROM (OLD.used_at, OLD.used_by, OLD.opened_shop_id))
+     OR (OLD.revoked_at IS NOT NULL
+         AND (NEW.revoked_at, NEW.revoked_by) IS DISTINCT FROM (OLD.revoked_at, OLD.revoked_by))
+     OR (NEW.token_hash <> OLD.token_hash
+         AND (OLD.used_at IS NOT NULL OR OLD.revoked_at IS NOT NULL
+              OR NEW.used_at IS NOT NULL OR NEW.revoked_at IS NOT NULL)) THEN
+    RAISE EXCEPTION 'shop_invitation_immutable' USING ERRCODE = 'MB020';
+  END IF;
+  -- Used once, while open by the database's clock.
+  IF NEW.used_at IS NOT NULL AND OLD.used_at IS NULL
+     AND (OLD.revoked_at IS NOT NULL OR OLD.expires_at <= now()) THEN
+    RAISE EXCEPTION 'shop_invitation_unusable' USING ERRCODE = 'MB015';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+-- The admin's log, written only here and by the email trigger below; the address only masked.
+CREATE OR REPLACE FUNCTION app.shop_invitations_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.admin_events (actor_id, action, invitation_id, shop_name, email_masked)
+    VALUES (NEW.created_by, 'invitation.created', NEW.id, NEW.shop_name, app.mask_email(NEW.email));
+  ELSIF NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL THEN
+    INSERT INTO public.admin_events (actor_id, action, invitation_id, shop_name, email_masked)
+    VALUES (NEW.revoked_by, 'invitation.revoked', NEW.id, NEW.shop_name, app.mask_email(NEW.email));
+  ELSIF NEW.used_at IS NOT NULL AND OLD.used_at IS NULL THEN
+    INSERT INTO public.admin_events (actor_id, action, invitation_id, shop_name, email_masked)
+    VALUES (NEW.used_by, 'invitation.used', NEW.id,
+            (SELECT s.name FROM public.shops s WHERE s.id = NEW.opened_shop_id), app.mask_email(NEW.email));
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION app.shop_invitation_emails_sender() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user = 'app_operator' THEN NEW.sent_by := app.profile_id(); END IF;
+  RETURN NEW;
+END
+$$;
+
+-- As the caller: an admin's email only for an open invitation, within the platform's hourly limit.
+CREATE OR REPLACE FUNCTION app.shop_invitation_emails_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  inv record;
+BEGIN
+  IF current_user <> 'app_operator' THEN RETURN NULL; END IF;
+  -- The invitation's row first, as a use takes it: no email for one used or revoked meanwhile.
+  SELECT i.used_at, i.revoked_at, i.expires_at INTO inv
+  FROM public.shop_invitations i WHERE i.id = NEW.invitation_id FOR UPDATE;
+  IF NOT FOUND OR inv.used_at IS NOT NULL OR inv.revoked_at IS NOT NULL OR inv.expires_at <= now() THEN
+    RAISE EXCEPTION 'shop_invitation_unusable' USING ERRCODE = 'MB015';
+  END IF;
+  -- Sent, or pending for under 5 minutes, counting this one.
+  PERFORM pg_advisory_xact_lock(hashtext('shop_invitation_emails:hour'));
+  IF (SELECT count(*) FROM public.shop_invitation_emails e
+      WHERE e.sent_at > now() - interval '1 hour'
+        AND (e.status = 'sent' OR (e.status = 'pending' AND e.sent_at >= now() - interval '5 minutes')))
+     > app.shop_invitation_emails_per_hour() THEN
+    RAISE EXCEPTION 'shop_invitation_email_limit' USING ERRCODE = 'MB019';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+-- An email starts pending and answers once; once out, its link becomes the invitation's, and the log says so.
+CREATE OR REPLACE FUNCTION app.shop_invitation_emails_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  inv record;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'pending' THEN
+      RAISE EXCEPTION 'invitation_email_immutable: an email starts pending' USING ERRCODE = 'MB010';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF OLD.status <> 'pending' OR NEW.status = 'pending'
+     OR (NEW.invitation_id, NEW.token_hash, NEW.sent_at, NEW.sent_by)
+        IS DISTINCT FROM (OLD.invitation_id, OLD.token_hash, OLD.sent_at, OLD.sent_by) THEN
+    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed' USING ERRCODE = 'MB010';
+  END IF;
+  IF NEW.status = 'sent' THEN
+    SELECT i.shop_name, i.email INTO inv FROM public.shop_invitations i WHERE i.id = NEW.invitation_id FOR UPDATE;
+    INSERT INTO public.admin_events (actor_id, action, invitation_id, shop_name, email_masked)
+    VALUES (COALESCE(NEW.sent_by, app.profile_id()),
+            CASE WHEN EXISTS (SELECT 1 FROM public.shop_invitation_emails e
+                              WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent')
+                 THEN 'invitation.resent' ELSE 'invitation.sent' END,
+            NEW.invitation_id, inv.shop_name, app.mask_email(inv.email));
+    UPDATE public.shop_invitations i SET token_hash = NEW.token_hash
+    WHERE i.id = NEW.invitation_id AND i.token_hash IS DISTINCT FROM NEW.token_hash
+      AND i.used_at IS NULL AND i.revoked_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.shop_invitation_emails e
+        WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent'
+          AND (e.sent_at, e.id) > (NEW.sent_at, NEW.id));
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+-- An email's answer, once, by the admin who sent it.
+CREATE OR REPLACE FUNCTION app.record_shop_invitation_email(email_id uuid, answer public.invitation_email_status)
+  RETURNS boolean
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  r record;
+BEGIN
+  IF answer IS NULL OR answer = 'pending' THEN
+    RAISE EXCEPTION 'invitation_email_immutable: only pending becomes sent or failed' USING ERRCODE = 'MB010';
+  END IF;
+  IF NOT app.is_admin() THEN RETURN false; END IF;
+  SELECT e.sent_by, e.status INTO r FROM public.shop_invitation_emails e WHERE e.id = email_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF r.sent_by IS DISTINCT FROM app.profile_id() THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  IF r.status <> 'pending' THEN RETURN false; END IF;
+  UPDATE public.shop_invitation_emails SET status = answer WHERE id = email_id;
+  RETURN true;
+END
+$$;
+
+CREATE OR REPLACE TRIGGER shop_invitations_dates BEFORE INSERT OR UPDATE OF revoked_at ON public.shop_invitations
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitations_dates();
+CREATE OR REPLACE TRIGGER shop_invitations_guard AFTER INSERT OR UPDATE ON public.shop_invitations
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitations_guard();
+CREATE OR REPLACE TRIGGER shop_invitations_log AFTER INSERT OR UPDATE ON public.shop_invitations
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitations_log();
+CREATE OR REPLACE TRIGGER shop_invitation_emails_sender BEFORE INSERT ON public.shop_invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_sender();
+CREATE OR REPLACE TRIGGER shop_invitation_emails_guard AFTER INSERT ON public.shop_invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_guard();
+CREATE OR REPLACE TRIGGER shop_invitation_emails_log AFTER INSERT OR UPDATE ON public.shop_invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_log();
+
+-- Each shop: its name, when it opened, and its owners' addresses; nothing from inside it.
+CREATE OR REPLACE FUNCTION app.admin_shops()
+  RETURNS TABLE (id uuid, name text, created_at timestamptz, owner_emails text[])
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT s.id, s.name, s.created_at,
+               array_remove(array_agg(p.email ORDER BY m.created_at), NULL)
+        FROM public.shops s
+        LEFT JOIN public.memberships m ON m.shop_id = s.id AND m.role = 'owner'
+        LEFT JOIN public.profiles p ON p.id = m.profile_id
+        WHERE app.is_admin()
+        GROUP BY s.id
+        ORDER BY s.created_at DESC $$;
+-- The names of the people the log names, and no one else's.
+CREATE OR REPLACE FUNCTION app.admin_names(people uuid[])
+  RETURNS TABLE (id uuid, name text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT p.id, p.name FROM public.profiles p
+        WHERE app.is_admin() AND p.id = ANY (people)
+          AND EXISTS (SELECT 1 FROM public.admin_events e WHERE e.actor_id = p.id) $$;
 
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.create_shop(text, text, text) OWNER TO app_onboarding;
 ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
 ALTER FUNCTION app.accept_invitation(text, text) OWNER TO app_onboarding;
+ALTER FUNCTION app.create_shop(text, text, text, text) OWNER TO app_onboarding;
+ALTER FUNCTION app.shop_invitation_offer(text) OWNER TO app_onboarding;
+ALTER FUNCTION app.pending_invitations() OWNER TO app_onboarding;
+ALTER FUNCTION app.accept_email_invitation(uuid) OWNER TO app_onboarding;
 REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
 -- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
-  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
+  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding,
+    mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
   app.manages(public.role, public.role), app.actor_role(), app.is_member(), app.hold_shop(uuid),
   app.has_owner(uuid), app.invitation_emails_per_hour(), app.member_contacts(),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
-  app.invitation_offer(text), app.accept_invitation(text, text) TO app_self;
+  app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),
+  app.shop_invitation_offer(text), app.pending_invitations(), app.accept_email_invitation(uuid),
+  app.was_removed(), app.admin_listed() TO app_self;
+GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text) TO app_guest;
+GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_invitations_per_day(),
+  app.shop_invitation_emails_per_hour(), app.admin_shops(), app.admin_names(uuid[]),
+  app.record_shop_invitation_email(uuid, public.invitation_email_status) TO app_operator;
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot_requests_per_hour()
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
-GRANT EXECUTE ON FUNCTION app.job_kind() TO app_job;
+GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts() TO app_job;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
-  app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;
+  app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),
+  app.shop_invitation_offer(text), app.pending_invitations(), app.accept_email_invitation(uuid),
+  app.verified_email() TO app_onboarding;
 -- The membership guard runs as whoever writes a membership, joining a shop too; Postgres wants both even for an insert.
 GRANT EXECUTE ON FUNCTION app.hold_shop(uuid), app.has_owner(uuid) TO app_onboarding;
 

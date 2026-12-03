@@ -57,9 +57,8 @@ export default async function Page({
   const { error, codigo } = await searchParams;
   // Why the link did not let the person in, as a reason code; the words come from it.
   const known = (r: unknown): r is InvitationReason =>
-    r === "limit" ||
-    (typeof r === "string" &&
-      (INVITATION_PROBLEMS as readonly string[]).includes(r));
+    typeof r === "string" &&
+    (INVITATION_PROBLEMS as readonly string[]).includes(r);
   let reason: InvitationReason | null = known(error) ? error : null;
   // An unexpected failure (with its log line's code) or a busy shop keeps the offer; a retry works.
   const failed =

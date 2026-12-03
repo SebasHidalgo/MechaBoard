@@ -1,4 +1,5 @@
 _prisma_migrations: rls on, not forced
+admin_events: rls on, forced
 cantons: rls on, not forced
 form_submissions: rls on, not forced
 invitation_emails: rls on, forced
@@ -6,6 +7,9 @@ invitations: rls on, forced
 membership_events: rls on, forced
 memberships: rls on, forced
 pilot_requests: rls on, not forced
+platform_admins: rls on, forced
 profiles: rls on, not forced
 provinces: rls on, not forced
+shop_invitation_emails: rls on, forced
+shop_invitations: rls on, forced
 shops: rls on, not forced

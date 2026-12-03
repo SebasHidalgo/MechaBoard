@@ -80,6 +80,3 @@ export function chooseActiveShop(
   if (memberships.length === 1) return memberships[0];
   return memberships.find((m) => m.shopId === remembered) ?? null;
 }
-
-// Guillermo's default, changeable: how many shops one person can own.
-export const MAX_OWNED_SHOPS = 3;

@@ -5,7 +5,8 @@ import { mapDbError } from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // A background job, as app_job: no person acts, and each policy lets only its own kind's rows in.
-type JobKind = "pilot_retention";
+type JobKind =
+  "pilot_retention" | "shop_invitation_retention" | "account_cleanup";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
 /** One short transaction for a job, with every context's timeouts (docs/tenancy.md, "Contexts"). */

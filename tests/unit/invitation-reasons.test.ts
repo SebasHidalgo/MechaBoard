@@ -39,11 +39,6 @@ describe("the invitation page's reasons", () => {
       "El taller ya no existe",
       "El taller que le invitó ya no está en MechaBoard.",
     ],
-    [
-      "limit",
-      "Ya tiene el máximo de talleres",
-      "Usted ya tiene 3 talleres a su nombre, el máximo por ahora, así que no puede recibir otro a su nombre.",
-    ],
   ] as const)("%s: %s", (reason, title, message) => {
     expect(describeInvitation(reason)).toEqual({ title, message });
   });

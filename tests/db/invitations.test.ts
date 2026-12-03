@@ -9,10 +9,7 @@ import {
   invitationByToken,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
-import {
-  ShopLimitError,
-  createShopWithOwner,
-} from "@/server/modules/shops/create";
+import { createShopWithOwner } from "@/server/modules/shops/create";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
@@ -258,7 +255,7 @@ describe("an invitation link", () => {
     expect(String(forged)).toMatch(/role_not_allowed/);
   });
 
-  it("to own a 4th shop is refused when accepted, and stays open", async () => {
+  it("to own a 4th shop is accepted: there is no limit of owned shops", async () => {
     const s = await shop();
     const busy = await person("Ñ tres talleres");
     for (const n of [1, 2, 3]) {
@@ -270,17 +267,8 @@ describe("an invitation link", () => {
       shops.push(made.id);
     }
     const { token } = await inviteMember(s.asOwner, "owner");
-    await expect(acceptInvitation(busy, token)).rejects.toThrow(ShopLimitError);
-    expect(await membership(s.id, busy)).toBeUndefined();
-    const { rows } = await owner.query(
-      "SELECT accepted_at FROM invitations WHERE shop_id = $1",
-      [s.id],
-    );
-    expect(rows[0].accepted_at).toBeNull();
-    // A mechanic's link is fine: the limit is about owning.
-    const { token: t2 } = await inviteMember(s.asOwner, "mechanic");
-    await acceptInvitation(busy, t2);
-    expect(await membership(s.id, busy)).toBe("mechanic");
+    await acceptInvitation(busy, token);
+    expect(await membership(s.id, busy)).toBe("owner");
   });
 
   it("is refused to someone already in the shop", async () => {
