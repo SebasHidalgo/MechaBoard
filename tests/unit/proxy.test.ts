@@ -36,11 +36,16 @@ vi.mock("@supabase/ssr", () => ({
 }));
 const { proxy } = await import("@/proxy");
 
-const visit = (path: string, method = "GET", cookie = "") =>
+const visit = (
+  path: string,
+  method = "GET",
+  cookie = "",
+  headers: Record<string, string> = {},
+) =>
   proxy(
     new NextRequest(new URL(path, "http://127.0.0.1:3000"), {
       method,
-      headers: cookie ? { cookie } : {},
+      headers: { ...headers, ...(cookie && { cookie }) },
     }),
   );
 // The path it sends to (Next's server writes it relative; here it comes absolute).
@@ -142,8 +147,25 @@ describe("the proxy", () => {
     expect((await visit("/entrar", "POST")).headers.get("location")).toBeNull();
   });
 
-  it("a POST signed out keeps its method (an action), as before", async () => {
-    expect((await visit("/app/ajustes", "POST")).status).toBe(307);
+  // A 307 would post the same action again to /entrar, which could run it there.
+  it("a form posted without scripts once the session ended: a 303, so sign-in loads with a GET", async () => {
+    expect(where(await visit("/app/ajustes", "POST"))).toEqual({
+      status: 303,
+      location: "/entrar?next=%2Fapp%2Fajustes",
+    });
+  });
+
+  it("an action posted with scripts once the session ended: Next's redirect for an action, a full load of sign-in", async () => {
+    const answer = await visit("/app/ajustes?x=1", "POST", "", {
+      "next-action": "7f00aa",
+    });
+    // A redirect status would make the action's fetch follow it, and post or read /entrar itself.
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("location")).toBeNull();
+    expect(answer.headers.get("x-action-redirect")).toBe(
+      "/entrar?next=%2Fapp%2Fajustes%3Fx%3D1;replace",
+    );
+    expect(await answer.text()).toBe("");
   });
 
   it("signed out on /entrar stays", async () => {

@@ -7,3 +7,6 @@ export const SHOP_PAGES = /^\/app(\/|$)/;
 
 // Sign-in itself: the proxy shows it only to a browser without a session.
 export const SIGN_IN_PAGES = /^\/entrar(\/codigo)?\/?$/;
+
+// Signing out: a form posted here, a full page load (src/app/auth/salir).
+export const SIGN_OUT = "/auth/salir";

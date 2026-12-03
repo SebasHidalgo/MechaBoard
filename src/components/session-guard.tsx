@@ -2,7 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useLayoutEffect } from "react";
-import { PERSON_PAGES, SHOP_PAGES, SIGN_IN_PAGES } from "@/shared/paths";
+import {
+  PERSON_PAGES,
+  SHOP_PAGES,
+  SIGN_IN_PAGES,
+  SIGN_OUT,
+} from "@/shared/paths";
 
 // Shared computers: no document keeps a person's or a shop's pages past their end (docs/tenancy.md, "Shared computers").
 const CHANNEL = "mechaboard-sesion";
@@ -20,13 +25,27 @@ function fresh() {
   location.replace(url);
 }
 
+// Blank until a new document replaces it: what the browser restores, or snaps for a back swipe, shows no one.
+const hide = () => {
+  document.documentElement.style.visibility = "hidden";
+};
+
 // Only once a person's page was shown, so a public page never holds a channel open.
 function listen() {
   if (listening) return;
   listening = true;
   new BroadcastChannel(CHANNEL).onmessage = fresh;
-  // Back from the browser's cache: the server says again what may be shown.
+  // Into the browser's cache blank; back from it, the server says again what may be shown.
+  addEventListener("pagehide", (e) => e.persisted && hide());
   addEventListener("pageshow", (e) => e.persisted && fresh());
+  addEventListener("submit", (e) => {
+    const form = e.target;
+    if (
+      form instanceof HTMLFormElement &&
+      new URL(form.action).pathname === SIGN_OUT
+    )
+      hide();
+  });
 }
 
 export function SessionGuard() {

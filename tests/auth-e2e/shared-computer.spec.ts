@@ -298,4 +298,60 @@ test.describe("a shared computer", () => {
     expect(await tab.content()).not.toContain(member.name);
     await off.close();
   });
+
+  // A page left open while the session ended elsewhere: what the screen cannot know before it posts.
+  async function savedAfterTheEnd(tab: Page, owner: Person & { shop: string }) {
+    const sent: string[] = [];
+    tab.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.pathname.startsWith("/entrar"))
+        sent.push(`${r.method()} ${url.pathname}`);
+    });
+    await revoke(owner.id);
+    await hourLater(tab.context());
+    await tab.getByLabel("Nombre y apellido").fill("Otro Nombre Ñ");
+    await tab.getByRole("button", { name: "Guardar" }).click();
+    await expect(tab).toHaveURL(/\/entrar\?next=%2Fapp%2Fperfil$/, {
+      timeout: 15_000,
+    });
+    await tab.waitForLoadState();
+    // Sign-in loads with a GET: the save is never posted to it, so nothing runs there.
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((s) => s.startsWith("GET "))).toBe(true);
+    const { rows } = await db.query("SELECT name FROM profiles WHERE id = $1", [
+      owner.id,
+    ]);
+    expect(rows[0].name).toBe(owner.name);
+    expect(await tab.content()).not.toContain(owner.shop);
+  }
+
+  test("a save posted once the session ended: a full load of sign-in, by GET, and nothing is saved", async ({
+    page,
+  }) => {
+    const owner = await withShop(page, "guarda-tarde");
+    await page.goto("/app/perfil");
+    await mark(page);
+    await savedAfterTheEnd(page, owner);
+    expect(
+      await page.evaluate(() => (window as { __before?: true }).__before),
+    ).toBeUndefined();
+  });
+
+  test("without scripts, a save posted once the session ended: a 303 to sign-in, and nothing is saved", async ({
+    page,
+    browser,
+  }) => {
+    const owner = await withShop(page, "guarda-tarde-ss");
+    const off = await browser.newContext({ javaScriptEnabled: false });
+    await off.addCookies(await page.context().cookies());
+    const tab = await off.newPage();
+    await tab.goto("/app/perfil");
+    const answers: number[] = [];
+    tab.on("response", (r) => {
+      if (r.request().method() === "POST") answers.push(r.status());
+    });
+    await savedAfterTheEnd(tab, owner);
+    expect(answers).toEqual([303]);
+    await off.close();
+  });
 });
