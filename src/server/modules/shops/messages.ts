@@ -12,7 +12,10 @@ import { roleLabel } from "@/shared/roles";
 import type { Tone } from "@/shared/result";
 import {
   INVITATION_EMAILS_PER_HOUR,
+  INVITATIONS_OPEN_PER_SHOP,
+  INVITATIONS_PER_HOUR,
   InviteEmailError,
+  InviteLimitError,
   RowChangedError,
   type RowChange,
 } from "./members";
@@ -61,6 +64,10 @@ export function describeError(e: unknown): string | undefined {
     return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
   if (e instanceof InvitationError) return describeInvitation(e.reason).message;
   if (e instanceof BusyError) return BUSY;
+  if (e instanceof InviteLimitError)
+    return e.reason === "open"
+      ? `El taller ya tiene ${INVITATIONS_OPEN_PER_SHOP} invitaciones abiertas. Anule las que ya no necesite y vuelva a intentarlo.`
+      : `El taller ya creó ${INVITATIONS_PER_HOUR} invitaciones en la última hora. Espere un rato y vuelva a intentarlo.`;
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":
@@ -80,6 +87,7 @@ export function toneOf(e: unknown): Tone | undefined {
     e instanceof BusyError ||
     e instanceof RoleChangedError ||
     e instanceof NotMemberError ||
+    e instanceof InviteLimitError ||
     (e instanceof InviteEmailError && e.reason === "limit")
   )
     return "warning";

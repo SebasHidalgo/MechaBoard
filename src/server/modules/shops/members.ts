@@ -1,7 +1,12 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
+import {
+  InviteEmailError,
+  InviteLimitError,
+  withShop,
+  type ShopContext,
+} from "@/server/db";
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
 import { hashToken } from "@/server/modules/invitations/accept";
@@ -52,10 +57,13 @@ const invitationNow = (inv: {
         ? ("expired" as const)
         : null;
 // Raised by the module, and by the database for two invitations to one address at once.
-export { InviteEmailError };
+export { InviteEmailError, InviteLimitError };
 
 // Guillermo's default, changeable: invitation emails one shop may send in an hour.
 export const INVITATION_EMAILS_PER_HOUR = 20;
+// And its links, by link or email: open at once (a whole team), and new in an hour.
+export const INVITATIONS_OPEN_PER_SHOP = 30;
+export const INVITATIONS_PER_HOUR = 20;
 /** @internal */
 export const INVITATION_EMAIL_WINDOW_MS = 3_600_000;
 const hourAgo = () => new Date(Date.now() - INVITATION_EMAIL_WINDOW_MS);
@@ -105,7 +113,8 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
       });
       if (open) throw new InviteEmailError("pending");
       await assertEmailQuota(db);
-    }
+    } else await lockShop(db, ctx.shopId);
+    await assertLinkQuota(db);
     const row = await db.invitation.create({
       data: {
         shopId: ctx.shopId,
@@ -128,6 +137,23 @@ export function inviteMember(ctx: ShopContext, newRole: Role, email?: string) {
       : null;
     return { ...row, token, email: address, emailId: mail?.id ?? null };
   });
+}
+
+// Under the shop's lock, as the database's guard counts them: revoked ones count toward the hour.
+async function assertLinkQuota(db: Db) {
+  const made = await db.invitation.count({
+    where: { createdAt: { gt: hourAgo() } },
+  });
+  if (made >= INVITATIONS_PER_HOUR) throw new InviteLimitError("hourly");
+  const open = await db.invitation.count({
+    where: {
+      acceptedAt: null,
+      revokedAt: null,
+      supersededAt: null,
+      expiresAt: { gt: new Date() },
+    },
+  });
+  if (open >= INVITATIONS_OPEN_PER_SHOP) throw new InviteLimitError("open");
 }
 
 async function assertEmailQuota(db: Db) {
@@ -466,6 +492,11 @@ export function listTeam(ctx: ShopContext) {
       where: { id: { in: [...new Set(open.map((i) => i.invitedBy))] } },
       select: { id: true, name: true },
     });
+    // The database's answer by role (#19): owners and admins, every member's; nobody else gets here.
+    const contacts = await db.$queryRaw<
+      { profile_id: string; phone: string | null; email: string | null }[]
+    >`SELECT profile_id, phone, email FROM app.member_contacts()`;
+    const contactOf = (id: string) => contacts.find((c) => c.profile_id === id);
     return {
       me,
       members: members.map((m) => ({
@@ -474,6 +505,8 @@ export function listTeam(ctx: ShopContext) {
         role: m.role,
         name: m.profile.name,
         roleForm: m.profile.roleForm,
+        phone: contactOf(m.profileId)?.phone ?? null,
+        email: contactOf(m.profileId)?.email ?? null,
       })),
       invitations: open.map(({ emails, ...i }) => ({
         ...i,

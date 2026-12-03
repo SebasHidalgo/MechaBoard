@@ -331,7 +331,7 @@ describe("the pilot form's quota", () => {
   it("counts one IP hash's requests since a moment, and says nothing else of them", async () => {
     await owner.query(
       `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash)
-       VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', $1), ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', $1)`,
+       VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', $1), ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', $1)`,
       [ip],
     );
     expect(await since("app_pilot", ip)).toEqual([{ n: 2 }]);

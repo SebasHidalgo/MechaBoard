@@ -81,7 +81,7 @@ it.each(["production", "preview"])(
           whatsapp: "8123-4567",
           mechanics: "1-2",
           consentAt: new Date(),
-          privacyVersion: "test",
+          privacyVersion: "1.5",
           ipHash: "guard-probe",
         },
         new Date(0),

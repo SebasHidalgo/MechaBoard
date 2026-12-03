@@ -15,6 +15,7 @@ export type Context = {
   person?: string | null;
   aal?: string | null;
   job?: string;
+  shop?: string;
 };
 
 // One committed transaction as a context's role: the rows, or the refusal's SQLSTATE.
@@ -34,6 +35,8 @@ export async function as(
       ]);
     if (ctx.aal)
       await c.query("SELECT set_config('app.aal', $1, true)", [ctx.aal]);
+    if (ctx.shop)
+      await c.query("SELECT set_config('app.shop_id', $1, true)", [ctx.shop]);
     if (ctx.job)
       await c.query("SELECT set_config('app.job_kind', $1, true)", [ctx.job]);
     const rows = (await c.query(sql, params)).rows;

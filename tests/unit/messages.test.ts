@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BusyError, NotMemberError, RoleChangedError } from "@/server/db";
+import {
+  BusyError,
+  InviteLimitError,
+  NotMemberError,
+  RoleChangedError,
+} from "@/server/db";
 import { mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { RowChangedError } from "@/server/modules/shops/members";
@@ -79,6 +84,22 @@ describe("describeError", () => {
       );
     }
   });
+
+  it.each([
+    [
+      "open",
+      "El taller ya tiene 30 invitaciones abiertas. Anule las que ya no necesite y vuelva a intentarlo.",
+    ],
+    [
+      "hourly",
+      "El taller ya creó 20 invitaciones en la última hora. Espere un rato y vuelva a intentarlo.",
+    ],
+  ] as const)(
+    "says what to do when the shop's links are full: %s",
+    (reason, text) => {
+      expect(describeError(new InviteLimitError(reason))).toBe(text);
+    },
+  );
 
   it("does not blame the person's access for a guard's refusal, which is a bug", () => {
     // Nothing explains it: the action builder logs it as a failure with an id.

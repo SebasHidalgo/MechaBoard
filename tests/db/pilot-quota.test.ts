@@ -34,7 +34,7 @@ describe("pilot quota on Postgres", () => {
     whatsapp: "8123-4567",
     mecanicos: "1-2" as const,
     consentAt: new Date(),
-    privacyVersion: "test",
+    privacyVersion: "1.5",
     ipHash,
   });
   const since = () => new Date(Date.now() - 3_600_000);

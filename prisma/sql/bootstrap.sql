@@ -205,6 +205,11 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
 -- INVITATION_EMAILS_PER_HOUR, the server's own (tests/db/invitation-rules.test.ts keeps them equal).
 CREATE OR REPLACE FUNCTION app.invitation_emails_per_hour() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
+-- INVITATIONS_OPEN_PER_SHOP and INVITATIONS_PER_HOUR, the server's own (tests/db/invitation-limits.test.ts).
+CREATE OR REPLACE FUNCTION app.invitations_open_per_shop() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 30 $$;
+CREATE OR REPLACE FUNCTION app.invitations_per_hour() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
 CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE r WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 ELSE 1 END $$;
@@ -348,6 +353,17 @@ BEGIN
       IF acting IS NULL OR NOT app.manages(acting, NEW.role)
          OR NEW.invited_by IS DISTINCT FROM app.profile_id() OR NEW.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+      END IF;
+      -- So many new an hour and so many open per shop, under the shop's lock as the server counts them.
+      PERFORM app.hold_shop(NEW.shop_id);
+      IF (SELECT count(*) FROM public.invitations i
+          WHERE i.shop_id = NEW.shop_id AND i.created_at > now() - interval '1 hour') > app.invitations_per_hour() THEN
+        RAISE EXCEPTION 'invitation_hourly_limit' USING ERRCODE = 'MB023';
+      END IF;
+      IF (SELECT count(*) FROM public.invitations i
+          WHERE i.shop_id = NEW.shop_id AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+            AND i.superseded_at IS NULL AND i.expires_at > now()) > app.invitations_open_per_shop() THEN
+        RAISE EXCEPTION 'invitation_open_limit' USING ERRCODE = 'MB022';
       END IF;
     -- A member only revokes, in their own name.
     ELSIF NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
@@ -1452,6 +1468,7 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts() TO app_job;
+GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),

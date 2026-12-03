@@ -29,7 +29,7 @@ const request = async (consentAt: Date, clientSince: Date | null = null) =>
     await owner.query<{ id: string }>(
       `INSERT INTO pilot_requests
          (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash, client_since)
-       VALUES ('Ñandú Muñoz (prueba)', 'Taller Ñ', '8123-4567', '1-2', $1, 'test', $2, $3)
+       VALUES ('Ñandú Muñoz (prueba)', 'Taller Ñ', '8123-4567', '1-2', $1, '1.5', $2, $3)
        RETURNING id`,
       [consentAt, ipHash, clientSince],
     )

@@ -125,6 +125,8 @@ function app.hold_shop(uuid): app_onboarding EXECUTE
 function app.hold_shop(uuid): app_user EXECUTE
 function app.invitation_emails_per_hour(): app_user EXECUTE
 function app.invitation_offer(text): app_self EXECUTE
+function app.invitations_open_per_shop(): app_user EXECUTE
+function app.invitations_per_hour(): app_user EXECUTE
 function app.is_admin(): app_operator EXECUTE
 function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE

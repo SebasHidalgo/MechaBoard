@@ -124,12 +124,32 @@ describe.each(ROLES)("as %s, in the database", (role) => {
 });
 
 describe.each(ROLES)("as %s, from the server", (role) => {
-  // Every server answer that names people: the team, the history, the shop's card, an invitation.
-  it("gets no colleague's phone or email from the team, the history, the shop's details or an invitation", async () => {
+  const manager = role === "owner" || role === "admin";
+  // The team page, the screen's one source of contacts: owners and admins only, the database's rows.
+  it(
+    manager
+      ? "gets every colleague's phone and email with the team"
+      : "is refused the team, contacts and all",
+    async () => {
+      const answer = await listTeam(team[role].ctx).catch((e: Error) => e.name);
+      if (!manager) {
+        expect(answer).toBe("ForbiddenError");
+        return;
+      }
+      const members = (answer as Awaited<ReturnType<typeof listTeam>>).members;
+      for (const r of ROLES)
+        expect(members.find((m) => m.profileId === team[r].id)).toMatchObject({
+          phone: team[r].phone,
+          email: team[r].email,
+        });
+    },
+  );
+
+  // Every other server answer that names people: the history, the shop's card, an invitation.
+  it("gets no colleague's phone or email from the history, the shop's details or an invitation", async () => {
     const me = team[role];
     const answers = await Promise.all(
       [
-        listTeam,
         listMembershipEvents,
         shopDetails,
         (ctx: ShopContext) => inviteMember(ctx, "mechanic"),
@@ -139,7 +159,7 @@ describe.each(ROLES)("as %s, from the server", (role) => {
     );
     const text = JSON.stringify(answers);
     // Owners and admins invite; the rest are refused before anything is read.
-    const invites = answers.slice(3).map((a) => typeof a === "string");
+    const invites = answers.slice(2).map((a) => typeof a === "string");
     expect(invites).toEqual(
       role === "reception" || role === "mechanic"
         ? [true, true]

@@ -137,7 +137,7 @@ describe("the runtime role", () => {
       await asRuntime(
         pilot,
         `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash)
-         VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', 'test-${randomUUID()}')`,
+         VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', 'test-${randomUUID()}')`,
       ),
     ).toEqual([]);
     expect(
@@ -148,7 +148,7 @@ describe("the runtime role", () => {
       await asRuntime(
         pilot,
         `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash, created_at)
-         VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', 'x', now() - interval '1 day')`,
+         VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', 'x', now() - interval '1 day')`,
       ),
     ).toBe("42501");
   });

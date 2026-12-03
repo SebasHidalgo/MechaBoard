@@ -55,6 +55,13 @@ export class AdminInvitationError extends Error {
 export class CodeLimitError extends Error {
   name = "CodeLimitError";
 }
+// A shop's links: so many open at once, so many new an hour.
+export class InviteLimitError extends Error {
+  name = "InviteLimitError";
+  constructor(public reason: "open" | "hourly") {
+    super(reason);
+  }
+}
 // Why an email invitation was not created or sent.
 export class InviteEmailError extends Error {
   name = "InviteEmailError";
@@ -87,6 +94,9 @@ const REFUSALS: Record<string, () => Error> = {
   MB019: () => new AdminInvitationError("email_limit"),
   MB020: () => new AdminInvitationError("changed"),
   MB021: () => new CodeLimitError("code_request_limit"),
+  // The server counts first, under the same lock; only a write it did not make meets these.
+  MB022: () => new InviteLimitError("open"),
+  MB023: () => new InviteLimitError("hourly"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

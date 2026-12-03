@@ -44,7 +44,12 @@ beforeAll(async () => {
   );
   asOwner = { profileId: ownerId, shopId: s.id, role: "owner" };
   asAdmin = { profileId: adminId, shopId: s.id, role: "admin" };
-  for (let i = 0; i < 45; i++) await inviteMember(asOwner, "mechanic");
+  // Past the server's hourly limit: written as the owner's connection, each logged as the owner's.
+  for (let i = 0; i < 45; i++)
+    await owner.query(
+      "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+      [s.id, randomUUID(), ownerId],
+    );
 });
 
 // The shop's records in the database's order, newest first: what the pages must add up to.

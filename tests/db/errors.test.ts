@@ -6,6 +6,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
   CodeLimitError,
+  InviteLimitError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
@@ -380,6 +381,45 @@ const CASES: Case[] = [
       };
     },
     becomes: CodeLimitError,
+  },
+  {
+    code: "MB022",
+    raised: "invitation_open_limit",
+    statement: async (s) => {
+      await owner.query(
+        `INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+         SELECT $1, 'mechanic', md5(random()::text) || md5(random()::text), $2,
+                now() - interval '2 hours', now() + interval '5 days'
+         FROM generate_series(1, 30)`,
+        [s.shopId, s.people.owner],
+      );
+      return {
+        sql: "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+        params: [s.shopId, randomUUID(), s.people.owner],
+        as: "owner",
+      };
+    },
+    becomes: InviteLimitError,
+    reason: "open",
+  },
+  {
+    code: "MB023",
+    raised: "invitation_hourly_limit",
+    statement: async (s) => {
+      await owner.query(
+        `INSERT INTO invitations (shop_id, role, token_hash, invited_by, revoked_at, revoked_by)
+         SELECT $1, 'mechanic', md5(random()::text) || md5(random()::text), $2, now(), $2
+         FROM generate_series(1, 20)`,
+        [s.shopId, s.people.owner],
+      );
+      return {
+        sql: "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+        params: [s.shopId, randomUUID(), s.people.owner],
+        as: "owner",
+      };
+    },
+    becomes: InviteLimitError,
+    reason: "hourly",
   },
 ];
 
