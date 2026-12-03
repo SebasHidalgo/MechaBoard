@@ -218,7 +218,7 @@ type SessionUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 export function sessionAction<S extends z.ZodType, T>(
   spec: Spec<S, T> & {
     signIn?: (form: FormData) => string;
-    before?: (user: SessionUser) => Promise<void>;
+    before?: (user: SessionUser, form: FormData) => Promise<void>;
   },
   fn: (input: z.output<S>, user: SessionUser) => Promise<T>,
 ): Action<T> {
@@ -226,7 +226,7 @@ export function sessionAction<S extends z.ZodType, T>(
     const user = await currentUser();
     if (!user) redirect(spec.signIn?.(form) ?? "/entrar");
     who.profileId = user.id;
-    await spec.before?.(user);
+    await spec.before?.(user, form);
     return (input) => fn(input, user);
   });
 }

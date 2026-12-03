@@ -16,6 +16,8 @@ import {
   codeRefusal,
   heldCode,
   holdCode,
+  resendWait,
+  TOO_MANY_CODES,
 } from "@/server/auth/code-step";
 import {
   MAX_OWNED_SHOPS,
@@ -153,6 +155,12 @@ export const codeStep = publicAction(
     }
     if (!held) redirect(withNext("/entrar", input.next, { codigo: "vencido" }));
     if (input.intent === "resend") {
+      // A second tab's button, its countdown over while this code is new: as Auth would answer.
+      if (resendWait(held.sentAt) > 0)
+        throw new Refusal(TOO_MANY_CODES.message, {
+          reason: TOO_MANY_CODES.reason,
+          tone: "warning",
+        });
       const sentAt = await sendCodeTo(held.email);
       await keepCookie(
         CODE_COOKIE,

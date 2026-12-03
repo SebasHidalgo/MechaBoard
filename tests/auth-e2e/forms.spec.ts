@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { toast } from "../support/toasts";
-import { codes, latestCode, signUp } from "../support/auth";
+import { ageCode, codes, latestCode, signUp } from "../support/auth";
 
 // A refusal shows once the scripts run: Next puts its answer in the page's data, not its HTML.
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -133,18 +133,7 @@ test("'Otro código' works before the scripts once a minute has passed since the
   const resend = page.getByRole("button", { name: /Otro código/ });
   await expect(resend).toBeDisabled();
   // The cookie says the code went out over a minute ago: a reload is enough, no real wait.
-  const cookie = (await context.cookies()).find(
-    (c) => c.name === "mechaboard_code",
-  )!;
-  const held = JSON.parse(Buffer.from(cookie.value, "base64url").toString());
-  await context.addCookies([
-    {
-      ...cookie,
-      value: Buffer.from(
-        JSON.stringify({ ...held, sentAt: held.sentAt - 61_000 }),
-      ).toString("base64url"),
-    },
-  ]);
+  await ageCode(context);
   await page.reload();
   await expect(resend).toBeEnabled();
   // Locally Auth allows one code per address a second; sooner, it answers too_many_codes.

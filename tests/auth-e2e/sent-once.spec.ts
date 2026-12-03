@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
-import { codes, latestCode, signUp } from "../support/auth";
+import { ageCode, codes, latestCode, signUp } from "../support/auth";
 
 // Nothing is created or sent twice, not even by a double tap the screen cannot stop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -247,6 +247,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
 
 test("with the scripts, each 'Otro código' is a new send: the form takes a new token", async ({
   page,
+  context,
 }) => {
   test.setTimeout(90_000);
   const email = `otro-dos+${Date.now()}@mechaboard.test`;
@@ -264,14 +265,16 @@ test("with the scripts, each 'Otro código' is a new send: the form takes a new 
       .locator('input[name="formToken"]')
       .inputValue();
   const first = await token();
-  // The button's minute passes on the page's clock; Auth here takes one code a second.
+  // The button's minute passes on the page's clock and in the cookie; Auth here takes one code a second.
   await page.clock.fastForward(61_000);
+  await ageCode(context);
   await page.waitForTimeout(1100);
   await page.getByRole("button", { name: /Otro código/ }).click();
   await expect.poll(async () => (await codes(email)).length).toBe(2);
   await expect.poll(token).not.toBe(first);
   // Its next minute, skipped: the second send goes out with the new token.
   await page.waitForTimeout(1100);
+  await ageCode(context);
   await page
     .getByRole("button", { name: /Otro código/ })
     .evaluate((b: HTMLButtonElement) => {

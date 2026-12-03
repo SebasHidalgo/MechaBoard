@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/notice";
 import { AnswerToast } from "@/components/ui/toast";
 import { brand } from "@/lib/brand";
 import { roleLabel } from "@/shared/roles";
+import { SIGN_OUT } from "@/shared/paths";
 import { currentUser } from "@/server/auth/session";
 import {
   INVITATION_PROBLEMS,
@@ -131,7 +132,7 @@ export default async function Page({
       {reason === "wrong_account" ? (
         <div className="grid gap-3">
           {/* Signing out keeps this link: the right address signs in and lands back here. */}
-          <form action="/auth/salir" method="post">
+          <form action={SIGN_OUT} method="post">
             <input type="hidden" name="next" value={path} />
             <Button type="submit" size="lg" className="w-full">
               Entrar con otro correo

@@ -14,6 +14,7 @@ import {
   InvitationError,
   acceptInvitation,
 } from "@/server/modules/invitations/accept";
+import { profileOf } from "@/server/modules/people/profile";
 import { ShopLimitError } from "@/server/modules/shops/create";
 
 const pathOf = (token: string) => `/invitacion/${encodeURIComponent(token)}`;
@@ -25,6 +26,13 @@ export const acceptAction = sessionAction(
     signIn: (form) =>
       `/entrar?next=${encodeURIComponent(pathOf(String(form.get("token") ?? "")))}`,
     once: "accept",
+    // As the page asks: the name first, then the link again.
+    before: async (user, form) => {
+      if (!(await profileOf(user.id)))
+        redirect(
+          `/entrar/nombre?next=${encodeURIComponent(pathOf(String(form.get("token") ?? "")))}`,
+        );
+    },
   },
   async ({ token }, user): Promise<never> => {
     let shopId: string;

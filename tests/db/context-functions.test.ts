@@ -294,6 +294,15 @@ describe("an invitation's offer and its acceptance", () => {
     ]);
   });
 
+  // The server sends such a person to the name step first; the database alone refuses too, and keeps the link open.
+  it("refuses a person with no profile yet, leaving the invitation unused", async () => {
+    const token = await invitation();
+    expect(await accept(randomUUID(), hash(token))).toBe("23503");
+    expect(await offer(await person(), hash(token))).toMatchObject([
+      { problem: null, shop },
+    ]);
+  });
+
   it("refuses a context with no person", async () => {
     const token = await invitation();
     expect(await offer(null, hash(token))).toBe("MB011");

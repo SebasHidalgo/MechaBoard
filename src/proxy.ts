@@ -80,17 +80,22 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   for (const name of foreignSessions(request))
     response.cookies.set(name, "", EXPIRED);
-  // A real redirect (a page's own needs the scripts); 303 for a GET, since WebKit resends a 307 as POST.
+  // A real redirect (a page's own needs the scripts), always a 303: a 307 repeats a POST, and WebKit a chain's first method.
   const send = (pathname: string, search = "") => {
     const to = request.nextUrl.clone();
     to.pathname = pathname;
     to.search = search;
-    const redirect = NextResponse.redirect(
-      to,
-      request.method === "GET" ? 303 : 307,
-    );
+    const redirect = NextResponse.redirect(to, 303);
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return redirect;
+  };
+  // An action's fetch would follow a redirect itself: Next's own answer for one makes the page load it in full.
+  const sendAction = (pathname: string, search: string) => {
+    const answer = new NextResponse(null, {
+      headers: { "x-action-redirect": `${pathname}?${search};replace` },
+    });
+    for (const c of response.cookies.getAll()) answer.cookies.set(c);
+    return answer;
   };
   // /auth/destino decides with the database (the name step, a first shop, the chooser), then next.
   const onward = (next: string) =>
@@ -118,13 +123,14 @@ export async function proxy(request: NextRequest) {
   )
     return send("/entrar", request.nextUrl.search);
   // Next sends a URL built on this request's as a relative Location: the browser keeps its host.
-  if (!data?.claims && PERSON_PAGES.test(path))
-    return send(
-      "/entrar",
-      new URLSearchParams({
-        next: `${path}${request.nextUrl.search}`,
-      }).toString(),
-    );
+  if (!data?.claims && PERSON_PAGES.test(path)) {
+    const next = new URLSearchParams({
+      next: `${path}${request.nextUrl.search}`,
+    }).toString();
+    return request.headers.has("next-action")
+      ? sendAction("/entrar", next)
+      : send("/entrar", next);
+  }
   return response;
 }
 

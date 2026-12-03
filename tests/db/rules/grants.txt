@@ -70,10 +70,17 @@ function app.accept_invitation(text,text): app_self EXECUTE
 function app.actor_role(): app_user EXECUTE
 function app.create_shop(text,text,text): app_self EXECUTE
 function app.form_key(): app_form EXECUTE
+function app.has_owner(uuid): app_onboarding EXECUTE
+function app.has_owner(uuid): app_user EXECUTE
+function app.hold_shop(uuid): app_onboarding EXECUTE
+function app.hold_shop(uuid): app_user EXECUTE
+function app.invitation_emails_per_hour(): app_user EXECUTE
 function app.invitation_offer(text): app_self EXECUTE
+function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
+function app.pilot_requests_per_hour(): app_pilot EXECUTE
 function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
 function app.profile_id(): app_onboarding EXECUTE
 function app.profile_id(): app_self EXECUTE

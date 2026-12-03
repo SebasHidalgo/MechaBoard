@@ -1829,7 +1829,9 @@
       font-weight: 700;
       font-size: 0.9375rem;
     }
-    .form :is(input, select)[aria-invalid="true"] {
+    /* Before the scripts the field is the prerendered shell's: its message, streamed in, marks it. */
+    .form :is(input, select)[aria-invalid="true"],
+    .form label:has(> .err) > :is(input, select) {
       border-color: var(--color-danger);
       border-width: 3px;
     }

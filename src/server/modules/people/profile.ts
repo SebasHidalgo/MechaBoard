@@ -15,6 +15,7 @@ export { profileOf } from "@/server/db/identity";
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 const roleFormSchema = z.enum(["masculine", "feminine"]).nullable();
+const storedName = z.string().trim().min(1).max(120);
 
 // Costa Rican phone: 8 digits, landline or mobile, stored as 0000-0000.
 export const phoneSchema = z
@@ -38,7 +39,7 @@ export async function ensureProfile(
 ) {
   await insertProfile({
     id: profileId,
-    name: z.string().trim().min(1).max(120).parse(name),
+    name: storedName.parse(name),
     roleForm: roleFormSchema.parse(roleForm),
     email: email ? normalizeEmail(email) : null,
   });
@@ -50,8 +51,10 @@ export async function recordSignIn(user: {
   email?: string;
   name?: string;
 }) {
-  if (user.name && !(await profileExists(user.id)))
-    await ensureProfile(user.id, user.name, null, user.email ?? null);
+  // A Google name no profile can hold waits for the name step, as a code sign-in's does.
+  const name = storedName.safeParse(user.name);
+  if (name.success && !(await profileExists(user.id)))
+    await ensureProfile(user.id, name.data, null, user.email ?? null);
   if (user.email) await setProfileEmail(user.id, normalizeEmail(user.email));
 }
 

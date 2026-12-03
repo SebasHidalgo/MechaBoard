@@ -9,27 +9,26 @@ import { dbFacts } from "@/server/db/errors";
 type Detail = Record<string, string | number | boolean | undefined>;
 type Level = "info" | "warn" | "error";
 
+// On Vercel, the region the function ran in: the Logs tab's own "Region" is the request's edge.
 function emit(level: Level, event: string, detail: Record<string, unknown>) {
-  console[level](JSON.stringify({ event, level, ...detail }));
+  const region = process.env.VERCEL_REGION;
+  console[level](
+    JSON.stringify({ event, level, ...detail, ...(region && { region }) }),
+  );
 }
 
 export function logStep(event: string, detail: Detail = {}) {
   emit("info", event, detail);
 }
 
-// Something that should have worked and did not; `report: false` when Sentry already heard of it.
-export function logFailure(
-  event: string,
-  detail: Detail = {},
-  { report = true } = {},
-) {
+// Something that should have worked and did not.
+export function logFailure(event: string, detail: Detail = {}) {
   emit("error", event, detail);
-  if (report)
-    Sentry.captureMessage(event, {
-      level: "error",
-      tags: { event },
-      extra: detail,
-    });
+  Sentry.captureMessage(event, {
+    level: "error",
+    tags: { event },
+    extra: detail,
+  });
 }
 
 // Any thrown value as text; a circular object or a bigint must not break the error handler.

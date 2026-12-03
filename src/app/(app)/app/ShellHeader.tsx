@@ -4,6 +4,7 @@ import { Check, ChevronDown, LogOut, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 import { brand } from "@/lib/brand";
+import { SIGN_OUT } from "@/shared/paths";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
@@ -174,7 +175,7 @@ function PersonMenu({
               </a>
             )}
             {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
-            <form action="/auth/salir" method="post">
+            <form action={SIGN_OUT} method="post">
               <button type="submit" className={row}>
                 <LogOut
                   aria-hidden="true"

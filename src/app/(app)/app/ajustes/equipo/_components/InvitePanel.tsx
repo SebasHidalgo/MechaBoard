@@ -105,6 +105,7 @@ export function InvitePanel({
                 state?.ok === false ? state.values?.email : undefined
               }
               required
+              maxLength={254}
               autoComplete="off"
               inputMode="email"
               disabled={pending}

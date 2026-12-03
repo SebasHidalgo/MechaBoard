@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261130120000', true);
+SELECT set_config('app.bootstrap_version', '20261203120000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -111,6 +111,11 @@ CREATE OR REPLACE FUNCTION app.actor_role() RETURNS public.role
   LANGUAGE sql STABLE SET search_path = ''
   AS $$ SELECT m.role FROM public.memberships m
         WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id() $$;
+-- Whether the context's person is a member of its shop, read now: past RLS, so memberships' own policy may ask.
+CREATE OR REPLACE FUNCTION app.is_member() RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT EXISTS (SELECT 1 FROM public.memberships m
+                       WHERE m.shop_id = app.shop_id() AND m.profile_id = app.profile_id()) $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO app_user, app_self, app_pilot, app_form, app_job, app_onboarding;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
@@ -128,29 +133,29 @@ GRANT SELECT (id, name, role_form) ON public.profiles TO app_user;
 GRANT SELECT, DELETE ON public.memberships TO app_user;
 GRANT UPDATE (role, updated_at) ON public.memberships TO app_user;
 
--- 5. Policies: a row is reached only in its own shop's context; (SELECT app.shop_id()) runs once a statement.
+-- 5. Policies: a row is reached only in its own shop's context, by one of its members; each (SELECT …) runs once a statement.
 DROP POLICY IF EXISTS shops_tenant ON public.shops;
 CREATE POLICY shops_tenant ON public.shops
   FOR ALL TO app_user
-  USING (id = (SELECT app.shop_id()))
-  WITH CHECK (id = (SELECT app.shop_id()));
+  USING (id = (SELECT app.shop_id()) AND (SELECT app.is_member()))
+  WITH CHECK (id = (SELECT app.shop_id()) AND (SELECT app.is_member()));
 
 DROP POLICY IF EXISTS memberships_tenant ON public.memberships;
 CREATE POLICY memberships_tenant ON public.memberships
   FOR ALL TO app_user
-  USING (shop_id = (SELECT app.shop_id()))
-  WITH CHECK (shop_id = (SELECT app.shop_id()));
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.is_member()))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.is_member()));
 
--- Profiles belong to people, not shops: a shop sees its own members (their names; section 4).
+-- Profiles belong to people, not shops: a shop's members see each other (their names; section 4).
 DROP POLICY IF EXISTS profiles_shop_members ON public.profiles;
 CREATE POLICY profiles_shop_members ON public.profiles
   FOR SELECT TO app_user
   USING (
     id = (SELECT app.profile_id())
-    OR EXISTS (
+    OR ((SELECT app.is_member()) AND EXISTS (
       SELECT 1 FROM public.memberships m
       WHERE m.profile_id = profiles.id AND m.shop_id = (SELECT app.shop_id())
-    )
+    ))
   );
 -- app_user updates no profile (section 4): the profile page writes as the owner.
 DROP POLICY IF EXISTS profiles_self_update ON public.profiles;
@@ -191,6 +196,9 @@ CREATE OR REPLACE FUNCTION app.mask_email(address text) RETURNS text
 -- 7. The membership rules the database holds on its own, whatever the server does (docs/tenancy.md, "Roles").
 CREATE OR REPLACE FUNCTION app.max_owned_shops() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 3 $$;
+-- INVITATION_EMAILS_PER_HOUR, the server's own (tests/db/invitation-rules.test.ts keeps them equal).
+CREATE OR REPLACE FUNCTION app.invitation_emails_per_hour() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
 CREATE OR REPLACE FUNCTION app.rank(r public.role) RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE r WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 ELSE 1 END $$;
@@ -220,6 +228,24 @@ BEGIN
 END
 $$;
 
+-- The guard's reads past RLS, as a member who just left still needs them; outside a trigger, false and no lock.
+CREATE OR REPLACE FUNCTION app.hold_shop(shop uuid) RETURNS boolean
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF pg_trigger_depth() = 0 THEN RETURN false; END IF;
+  PERFORM 1 FROM public.shops s
+  WHERE s.id = shop AND (app.shop_id() IS NULL OR s.id = app.shop_id()) FOR UPDATE;
+  RETURN FOUND;
+END
+$$;
+CREATE OR REPLACE FUNCTION app.has_owner(shop uuid) RETURNS boolean
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT pg_trigger_depth() > 0
+                AND EXISTS (SELECT 1 FROM public.memberships m
+                            WHERE m.shop_id = shop AND m.role = 'owner'
+                              AND (app.shop_id() IS NULL OR m.shop_id = app.shop_id())) $$;
+
 -- As the caller: under app_user it applies the role rules; any other caller gets the invariants only.
 CREATE OR REPLACE FUNCTION app.memberships_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -229,13 +255,11 @@ DECLARE
   own boolean := COALESCE(COALESCE(NEW.profile_id, OLD.profile_id) = app.profile_id(), false);
   acting public.role;
 BEGIN
-  -- The shop itself is going (cascade): nothing to hold.
-  IF NOT EXISTS (SELECT 1 FROM public.shops WHERE id = shop) THEN RETURN NULL; END IF;
+  -- One change at a time per shop, so two owners stepping down together cannot both pass; no shop: a cascade.
+  IF NOT app.hold_shop(shop) THEN RETURN NULL; END IF;
   IF TG_OP = 'UPDATE' AND (NEW.shop_id <> OLD.shop_id OR NEW.profile_id <> OLD.profile_id) THEN
     RAISE EXCEPTION 'membership_immutable' USING ERRCODE = 'MB006';
   END IF;
-  -- One shop's memberships change one at a time: two owners stepping down together cannot both pass.
-  PERFORM 1 FROM public.shops WHERE id = shop FOR UPDATE;
   -- The role rules apply to every write a member makes, even one that changes nothing.
   IF current_user = 'app_user' THEN
     acting := CASE WHEN own AND TG_OP <> 'INSERT' THEN OLD.role ELSE app.actor_role() END;
@@ -255,7 +279,7 @@ BEGIN
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.role = OLD.role THEN RETURN NULL; END IF;
   IF TG_OP <> 'INSERT' AND OLD.role = 'owner' AND (TG_OP = 'DELETE' OR NEW.role <> 'owner')
-     AND NOT EXISTS (SELECT 1 FROM public.memberships WHERE shop_id = shop AND role = 'owner') THEN
+     AND NOT app.has_owner(shop) THEN
     RAISE EXCEPTION 'last_owner' USING ERRCODE = 'MB001';
   END IF;
   -- The owned-shop limit: memberships_owner_limit, after this guard and the log.
@@ -368,9 +392,12 @@ CREATE OR REPLACE FUNCTION app.invitations_dates() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
 BEGIN
-  IF current_user = 'app_user' THEN
+  IF current_user <> 'app_user' THEN RETURN NEW; END IF;
+  IF TG_OP = 'INSERT' THEN
     NEW.created_at := now();
     NEW.expires_at := now() + interval '7 days';
+  ELSIF NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL THEN
+    NEW.revoked_at := now();
   END IF;
   RETURN NEW;
 END
@@ -412,12 +439,23 @@ DECLARE
   acting public.role;
 BEGIN
   IF current_user <> 'app_user' THEN RETURN NULL; END IF;
-  SELECT i.role, i.email, i.accepted_at, i.revoked_at INTO inv
+  SELECT i.role, i.email, i.accepted_at, i.revoked_at, i.expires_at INTO inv
   FROM public.invitations i WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id;
   acting := app.actor_role();
   IF NOT FOUND OR inv.email IS NULL OR inv.accepted_at IS NOT NULL OR inv.revoked_at IS NOT NULL
      OR acting IS NULL OR NOT app.manages(acting, inv.role) THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  IF inv.expires_at <= now() THEN
+    RAISE EXCEPTION 'invitation_unusable' USING ERRCODE = 'MB008';
+  END IF;
+  -- The hourly limit, under the shop's lock and counting this row: sent, or pending for under 5 minutes.
+  PERFORM 1 FROM public.shops WHERE id = NEW.shop_id FOR UPDATE;
+  IF (SELECT count(*) FROM public.invitation_emails e
+      WHERE e.shop_id = NEW.shop_id AND e.sent_at > now() - interval '1 hour'
+        AND (e.status = 'sent' OR (e.status = 'pending' AND e.sent_at >= now() - interval '5 minutes')))
+     > app.invitation_emails_per_hour() THEN
+    RAISE EXCEPTION 'invitation_email_limit' USING ERRCODE = 'MB013';
   END IF;
   RETURN NULL;
 END
@@ -497,7 +535,7 @@ CREATE OR REPLACE TRIGGER memberships_owner_limit AFTER INSERT OR UPDATE OF role
 DROP FUNCTION IF EXISTS app.assert_owner_limit(uuid);
 CREATE OR REPLACE TRIGGER invitations_guard AFTER INSERT OR UPDATE ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_guard();
-CREATE OR REPLACE TRIGGER invitations_dates BEFORE INSERT ON public.invitations
+CREATE OR REPLACE TRIGGER invitations_dates BEFORE INSERT OR UPDATE OF revoked_at ON public.invitations
   FOR EACH ROW EXECUTE FUNCTION app.invitations_dates();
 CREATE OR REPLACE TRIGGER invitations_supersede BEFORE INSERT ON public.invitations
   FOR EACH ROW WHEN (NEW.email IS NOT NULL) EXECUTE FUNCTION app.invitations_supersede();
@@ -590,6 +628,26 @@ BEGIN
           WHERE p.ip_hash = hash AND p.created_at >= since);
 END
 $$;
+-- RATE_LIMIT.max, the server's own (tests/db/pilot-rules.test.ts keeps them equal).
+CREATE OR REPLACE FUNCTION app.pilot_requests_per_hour() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 5 $$;
+-- As the caller, for the form's own writes: the consent's time is the database's, and an IP hash's hour has its limit.
+CREATE OR REPLACE FUNCTION app.pilot_requests_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF current_user <> 'app_pilot' THEN RETURN NEW; END IF;
+  NEW.consent_at := now();
+  -- The server's own lock on the hash, taken first, so the count below sees every request before it.
+  PERFORM pg_advisory_xact_lock(hashtext(NEW.ip_hash));
+  IF app.pilot_requests_since(NEW.ip_hash, now() - interval '1 hour') >= app.pilot_requests_per_hour() THEN
+    RAISE EXCEPTION 'pilot_request_limit' USING ERRCODE = 'MB014';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER pilot_requests_guard BEFORE INSERT ON public.pilot_requests
+  FOR EACH ROW EXECUTE FUNCTION app.pilot_requests_guard();
 
 -- 10. Joining a shop: one function per job, owned by app_onboarding, run by app_self (docs/tenancy.md).
 GRANT SELECT (id, name), INSERT (name, canton, phone, updated_at), UPDATE (updated_at)
@@ -819,16 +877,20 @@ REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
   FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_onboarding, mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
-  app.manages(public.role, public.role), app.actor_role(), app.member_contacts(),
+  app.manages(public.role, public.role), app.actor_role(), app.is_member(), app.hold_shop(uuid),
+  app.has_owner(uuid), app.invitation_emails_per_hour(), app.member_contacts(),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_self;
-GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz) TO app_pilot;
+GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot_requests_per_hour()
+  TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind() TO app_job;
 -- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
   app.invitation_offer(text), app.accept_invitation(text, text) TO app_onboarding;
+-- The membership guard runs as whoever writes a membership, joining a shop too; Postgres wants both even for an insert.
+GRANT EXECUTE ON FUNCTION app.hold_shop(uuid), app.has_owner(uuid) TO app_onboarding;
 
 INSERT INTO app.bootstrap_runs (version) VALUES (current_setting('app.bootstrap_version'))
   ON CONFLICT (version) DO NOTHING;

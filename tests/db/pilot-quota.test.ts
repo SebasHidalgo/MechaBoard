@@ -6,8 +6,14 @@ import { saveWithinQuota } from "@/server/modules/pilot/deps";
 
 // The real quota on the local test database (pnpm db:test), in CI too.
 describe("pilot quota on Postgres", () => {
-  // A fake hash no real IP can produce; its rows are deleted afterwards.
-  const ipHash = `test-${randomUUID()}`;
+  // Fake hashes no real IP can produce, one per test; their rows are deleted afterwards.
+  const hashes: string[] = [];
+  const newHash = () => {
+    const h = `test-${randomUUID()}`;
+    hashes.push(h);
+    return h;
+  };
+  let ipHash = newHash();
   const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
   const saved = async () =>
     (
@@ -17,7 +23,9 @@ describe("pilot quota on Postgres", () => {
       )
     ).rows[0].n;
   afterAll(async () => {
-    await db.query("DELETE FROM pilot_requests WHERE ip_hash = $1", [ipHash]);
+    await db.query("DELETE FROM pilot_requests WHERE ip_hash = ANY($1)", [
+      hashes,
+    ]);
     await db.end();
   });
   const record = () => ({
@@ -41,6 +49,7 @@ describe("pilot quota on Postgres", () => {
 
   // As withShop's: a lock another connection holds on the same IP hash fails fast, saving nothing.
   it("a lock another connection holds on the same IP hash fails fast, with the app's error", async () => {
+    ipHash = newHash();
     const before = await saved();
     const holder = await db.connect();
     await holder.query("BEGIN");
@@ -57,6 +66,15 @@ describe("pilot quota on Postgres", () => {
     }
     expect(await saved()).toBe(before);
     // The lock gone, the next request goes through.
-    expect(await saveWithinQuota(record(), since(), 50)).toBe(true);
+    expect(await saveWithinQuota(record(), since(), 5)).toBe(true);
   }, 30_000);
+
+  // Its clock against the server's: when only the database counts the hour full, the answer is the same.
+  it("a request the database finds over the limit is told it is full, never that it failed", async () => {
+    ipHash = newHash();
+    for (let n = 0; n < 5; n++)
+      expect(await saveWithinQuota(record(), since(), 5)).toBe(true);
+    expect(await saveWithinQuota(record(), since(), 50)).toBe(false);
+    expect(await saved()).toBe(5);
+  });
 });

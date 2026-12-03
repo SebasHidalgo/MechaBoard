@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { ensureProfile } from "@/server/modules/people/profile";
+import {
+  ensureProfile,
+  profileOf,
+  recordSignIn,
+} from "@/server/modules/people/profile";
 import {
   ShopLimitError,
   createShopWithOwner,
@@ -119,6 +123,16 @@ describe("a person's own memberships", () => {
     ]);
     expect(r.rows[0].name).toBe("Ñ prueba primera");
   });
+
+  it("a Google name too long for a profile signs the person in, and the name step asks for it", async () => {
+    const id = randomUUID();
+    await recordSignIn({
+      id,
+      email: `largo+${id}@example.com`,
+      name: `Ñ prueba ${"x".repeat(120)}`,
+    });
+    expect(await profileOf(id)).toBeNull();
+  });
 });
 
 describe("where a sign-in lands (the OAuth callback and the code step)", () => {
@@ -198,5 +212,39 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     expect(
       await destinationAfterSignIn({ id: noShop }, "/invitacion/abc"),
     ).toBe("/invitacion/abc");
+  });
+});
+
+// The person's own row, written straight to the table as app_self: the database holds the forms' rules.
+describe("a profile's fields", () => {
+  const runtime = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  afterAll(() => runtime.end());
+
+  it.each([
+    ["an empty name", "name", ""],
+    ["a name with spaces around it", "name", " Ñ prueba "],
+    ["a name past 120 characters", "name", "Ñ".repeat(121)],
+    ["a phone not written as the form stores it", "phone", "88887777"],
+    ["a phone that is not Costa Rican", "phone", "1234-5678"],
+    ["an address in capitals", "email", "Ñ@Example.com"],
+    ["an address with spaces around it", "email", " n@example.com"],
+  ])("refuses %s", async (_, column, value) => {
+    const id = randomUUID();
+    await ensureProfile(id, "Ñ prueba campos");
+    const c = await runtime.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.profile_id', $1, true)", [id]);
+      await c.query("SET LOCAL ROLE app_self");
+      await expect(
+        c.query(`UPDATE profiles SET ${column} = $2 WHERE id = $1`, [
+          id,
+          value,
+        ]),
+      ).rejects.toMatchObject({ code: "23514" });
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
   });
 });

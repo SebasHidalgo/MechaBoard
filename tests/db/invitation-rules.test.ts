@@ -11,6 +11,7 @@ import { ensureProfile } from "@/server/modules/people/profile";
 import { createShopWithOwner } from "@/server/modules/shops/create";
 import {
   INVITATION_EMAILS_PER_HOUR,
+  INVITATION_EMAIL_WINDOW_MS,
   InviteEmailError,
   deliverInvitationEmail,
   inviteMember,
@@ -116,6 +117,16 @@ describe("the invitations table holds its own rules", () => {
       "invitations_email_normalized",
     ],
     [
+      "something that is not an address",
+      { email: "ana.example.com" },
+      "invitations_email_shape",
+    ],
+    [
+      "an address past 254 characters",
+      { email: `${"a".repeat(243)}@example.com` },
+      "invitations_email_shape",
+    ],
+    [
       "an expiry not after its creation",
       { created_at: new Date(), expires_at: new Date(Date.now() - 1000) },
       "invitations_expires_after_created",
@@ -188,6 +199,22 @@ describe("an invitation's dates", () => {
       [link],
     );
     expect(r.rows).toEqual([{ fresh: true, week: true }]);
+  });
+
+  it("a revocation's time is the database's too, whatever a member's write says", async () => {
+    const s = await shop();
+    const made = await inviteMember(s.asOwner, "mechanic", address("revoca"));
+    await withShop(
+      s.asOwner,
+      (db) =>
+        db.$executeRaw`UPDATE invitations SET revoked_at = '2000-01-01', revoked_by = ${s.ownerId}::uuid
+        WHERE id = ${made.id}::uuid`,
+    );
+    const r = await owner.query(
+      "SELECT revoked_at > now() - interval '1 minute' AS fresh FROM invitations WHERE id = $1",
+      [made.id],
+    );
+    expect(r.rows[0].fresh).toBe(true);
   });
 
   it("expire exactly 7 days after the invitation was made, by the database's clock", async () => {
@@ -383,6 +410,62 @@ describe("an invitation email belongs to an invitation of its own shop", () => {
     expect(await writeEmail(s.asOwner, closed.id)).toMatchObject({
       code: "MB003",
     });
+  });
+
+  // The server never resends an expired invitation (a superseded one is always expired); nor may a write straight to the table.
+  it("refuses a row for an expired invitation, even from the owner", async () => {
+    const s = await shop();
+    const day = 86_400_000;
+    const expired = (
+      await insertInvitation(s.id, s.ownerId, {
+        email: address("vencida"),
+        created_at: new Date(Date.now() - 8 * day),
+        expires_at: new Date(Date.now() - day),
+      })
+    ).rows[0].id;
+    expect(await writeEmail(s.asOwner, expired)).toMatchObject({
+      code: "MB008",
+    });
+  });
+
+  // The server counts before it writes; the database counts a member's own write too.
+  it("refuses the email past the hourly limit, written straight to the table", async () => {
+    const s = await shop();
+    const sent = await inviteMember(s.asOwner, "mechanic", address("tope"));
+    for (let n = 1; n < INVITATION_EMAILS_PER_HOUR; n++)
+      expect(await writeEmail(s.asOwner, sent.id)).toBeNull();
+    expect(await writeEmail(s.asOwner, sent.id)).toMatchObject({
+      code: "MB013",
+    });
+    const { rows } = await owner.query(
+      "SELECT app.invitation_emails_per_hour() AS n",
+    );
+    expect(rows[0].n).toBe(INVITATION_EMAILS_PER_HOUR);
+  });
+
+  // The hour is the server's (INVITATION_EMAIL_WINDOW_MS): an email just inside it counts, one just outside does not.
+  it("counts the same window as the server", async () => {
+    const minute = 60_000;
+    const cases = [
+      [INVITATION_EMAIL_WINDOW_MS - minute, { code: "MB013" }],
+      [INVITATION_EMAIL_WINDOW_MS + minute, null],
+    ] as const;
+    for (const [ago, answer] of cases) {
+      const s = await shop();
+      const sent = await inviteMember(s.asOwner, "mechanic", address("hora"));
+      for (let n = 1; n < INVITATION_EMAILS_PER_HOUR; n++) {
+        const { rows } = await owner.query(
+          `INSERT INTO invitation_emails (shop_id, invitation_id, token_hash, sent_at)
+           VALUES ($1, $2, $3, now() - make_interval(secs => $4)) RETURNING id`,
+          [s.id, sent.id, hashToken(randomUUID()), ago / 1000],
+        );
+        await owner.query(
+          "UPDATE invitation_emails SET status = 'sent' WHERE id = $1",
+          [rows[0].id],
+        );
+      }
+      expect(await writeEmail(s.asOwner, sent.id)).toEqual(answer);
+    }
   });
 
   // The newest email sent wins the link, so its time is the database's, never the writer's.

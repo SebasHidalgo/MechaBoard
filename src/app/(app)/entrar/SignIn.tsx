@@ -80,6 +80,7 @@ export function SignIn({
             // React resets the form after the action; this keeps what was typed.
             defaultValue={failed?.values?.email}
             required
+            maxLength={254}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "email-error" : undefined}
           />

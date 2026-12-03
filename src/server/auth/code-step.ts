@@ -41,6 +41,10 @@ export function heldCode(value: string | undefined): Held | null {
 
 // Auth answers a wrong code and an expired one alike (otp_expired); the send time tells them apart.
 type CodeRefusal = { reason: string; message: string };
+export const TOO_MANY_CODES: CodeRefusal = {
+  reason: "too_many_codes",
+  message: "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
+};
 export function codeRefusal(
   code: string | undefined,
   sentAt: number,
@@ -64,11 +68,7 @@ export function codeRefusal(
           "Demasiados intentos seguidos. Espere unos minutos y vuelva a probar.",
       };
     case "over_email_send_rate_limit":
-      return {
-        reason: "too_many_codes",
-        message:
-          "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
-      };
+      return TOO_MANY_CODES;
     default:
       return null;
   }
