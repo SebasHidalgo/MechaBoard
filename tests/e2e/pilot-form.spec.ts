@@ -225,6 +225,14 @@ test("before the scripts, each field's problem is at its field after a 303, neve
     "Para enviarla necesitamos su consentimiento.",
   );
   await expect(again.locator("#err-nombre")).toHaveCount(0);
+  // Its border says it too, in the message's red; a field without a problem keeps its own.
+  const danger = await again
+    .locator("#err-whatsapp")
+    .evaluate((e) => getComputedStyle(e).color);
+  const border = (label: RegExp) =>
+    again.getByLabel(label).evaluate((e) => getComputedStyle(e).borderTopColor);
+  expect(await border(/WhatsApp/)).toBe(danger);
+  expect(await border(/Su nombre/)).not.toBe(danger);
   await expect(sentToast(page)).toHaveCount(0);
   // What was typed is never in the address, so it is gone: the toast says to type it again.
   await expect(again.getByLabel("Su nombre")).toHaveValue("");
