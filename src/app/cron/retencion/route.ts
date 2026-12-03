@@ -25,14 +25,15 @@ export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   // Production without the secret deletes nothing, against /privacidad: a failure Sentry must hear of.
   if (!secret && process.env.VERCEL_ENV === "production") {
+    const first = !reported;
+    reported = true;
     logFailure(
       "job.unconfigured",
       { path: "/cron/retencion" },
-      { report: !reported },
+      { report: first },
     );
     // A function may freeze once it answers: the event leaves first.
-    if (!reported) await Sentry.flush(2000);
-    reported = true;
+    if (first) await Sentry.flush(2000);
   }
   if (!secret || !signed(request, secret)) {
     if (secret) logStep("job.refused", { path: "/cron/retencion" });

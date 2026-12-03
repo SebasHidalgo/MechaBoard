@@ -142,6 +142,21 @@ describe("the retention job's route", () => {
     expect(failures).toEqual(Array(3).fill("job.unconfigured"));
   });
 
+  it("calls that arrive together while the first report is on its way add no other event", async () => {
+    delete process.env.CRON_SECRET;
+    process.env.VERCEL_ENV = "production";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.resetModules();
+    const fresh = (await import("@/app/cron/retencion/route")).GET;
+    const answers = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        fresh(new NextRequest("https://www.mechaboard.com/cron/retencion")),
+      ),
+    );
+    expect(answers.map((a) => a.status)).toEqual([401, 401, 401]);
+    expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("a refused call never reaches Sentry: only its log line", async () => {
     process.env.VERCEL_ENV = "production";
     for (const authorization of [undefined, "Bearer otro"])

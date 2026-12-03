@@ -13,6 +13,7 @@ import { InvitationRow } from "./_components/InvitationRow";
 import { InvitePanel } from "./_components/InvitePanel";
 import { MemberRow } from "./_components/MemberRow";
 import { Notice } from "@/components/ui/notice";
+import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   title: "Equipo",
@@ -28,7 +29,13 @@ const day = new Intl.DateTimeFormat("es-CR", {
 export default async function Page() {
   await connection();
   const { ctx, active } = await requireShopSession();
-  if (!can(ctx.role, { action: "viewTeam" })) return <Refused />;
+  if (!can(ctx.role, { action: "viewTeam" }))
+    return (
+      <>
+        <ShopShown shopId={ctx.shopId} />
+        <Refused />
+      </>
+    );
   const team = await listTeam(ctx);
   const me = team.me;
   const events = can(me.role, { action: "readAudit" })
@@ -42,6 +49,7 @@ export default async function Page() {
 
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-8">
+      <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app/ajustes">Ajustes</BackLink>
         <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">

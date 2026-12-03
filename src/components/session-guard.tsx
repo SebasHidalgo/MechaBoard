@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { PERSON_PAGES, SHOP_PAGES, SIGN_IN_PAGES } from "@/shared/paths";
 
 // Shared computers: no document keeps a person's or a shop's pages past their end (docs/tenancy.md, "Shared computers").
@@ -10,35 +10,50 @@ const CHANNEL = "mechaboard-sesion";
 // The router keeps up to three earlier pages hidden in the document; these say whose they were.
 let showedPerson = false;
 let showedShop = false;
-const freshIfPerson = () => {
-  if (showedPerson) location.reload();
-};
+let shownShopId: string | null = null;
+let listening = false;
+
+// A new document, by GET: a reload could post a form again, and a hash alone loads nothing.
+function fresh() {
+  const url = new URL(location.href);
+  url.hash = "";
+  location.replace(url);
+}
+
+// Only once a person's page was shown, so a public page never holds a channel open.
+function listen() {
+  if (listening) return;
+  listening = true;
+  new BroadcastChannel(CHANNEL).onmessage = fresh;
+  // Back from the browser's cache: the server says again what may be shown.
+  addEventListener("pageshow", (e) => e.persisted && fresh());
+}
 
 export function SessionGuard() {
   const path = usePathname();
-  useEffect(() => {
-    const channel = new BroadcastChannel(CHANNEL);
-    channel.onmessage = freshIfPerson;
-    // Back from the browser's cache: the server says again what may be shown.
-    const back = (e: PageTransitionEvent) => e.persisted && freshIfPerson();
-    addEventListener("pageshow", back);
-    return () => {
-      channel.close();
-      removeEventListener("pageshow", back);
-    };
-  }, []);
-  useEffect(() => {
+  // A layout effect: it runs before any page's own effects, so the address still holds its ?aviso=.
+  useLayoutEffect(() => {
+    const person = PERSON_PAGES.test(path);
     const shop = SHOP_PAGES.test(path);
-    const signIn = SIGN_IN_PAGES.test(path);
-    showedShop ||= shop;
-    showedPerson ||= PERSON_PAGES.test(path);
     // Only a browser without a session sees sign-in: every other tab leaves the person's pages.
-    if (signIn) {
+    if (SIGN_IN_PAGES.test(path)) {
       const channel = new BroadcastChannel(CHANNEL);
       channel.postMessage("sin-sesion");
       channel.close();
     }
-    if ((signIn && showedPerson) || (!shop && showedShop)) location.reload();
+    if ((showedPerson && !person) || (showedShop && !shop)) return fresh();
+    showedPerson ||= person;
+    showedShop ||= shop;
+    if (showedPerson) listen();
   }, [path]);
+  return null;
+}
+
+/** On every shop page: another shop's pages in this document go with a new one. */
+export function ShopShown({ shopId }: { shopId: string }) {
+  useLayoutEffect(() => {
+    if (shownShopId !== null && shownShopId !== shopId) return fresh();
+    shownShopId = shopId;
+  }, [shopId]);
   return null;
 }

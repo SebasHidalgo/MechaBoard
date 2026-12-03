@@ -7,6 +7,7 @@ import {
   shopCookie,
 } from "@/server/auth/session";
 import { membershipsOf } from "@/server/modules/shops/create";
+import { SHOP_PAGES } from "@/shared/paths";
 
 // Where a signed-in person belongs, decided with the database (docs/tenancy.md, "Outside a shop context").
 export async function GET(request: NextRequest) {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   const mine = await memberships;
   const remember = mine.length === 1 && remembered !== mine[0].shopId;
   // Only an /app page is checked by the proxy, so only it carries the mark.
-  if (remember && /^\/app(\/|$)/.test(url.pathname))
+  if (remember && SHOP_PAGES.test(url.pathname))
     url.searchParams.set(REMEMBERED, "1");
   // A known answer from the way here (a refused sign-out) shows where the person lands.
   const aviso = request.nextUrl.searchParams.get("aviso");

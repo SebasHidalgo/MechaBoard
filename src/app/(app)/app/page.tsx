@@ -9,6 +9,7 @@ import { cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
+import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   title: "Su taller",
@@ -34,6 +35,7 @@ export default async function Page() {
   const shop = await shopDetails(ctx);
   return (
     <>
+      <ShopShown shopId={ctx.shopId} />
       <div className="grid gap-8">
         <section aria-labelledby="board-title" className="min-w-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

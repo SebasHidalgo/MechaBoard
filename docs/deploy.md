@@ -371,7 +371,7 @@ Why Vercel Cron and not Inngest: Inngest calls the app from its own servers, and
 6. **The pilot email's copy.** Each request also reaches `LEAD_NOTIFY_EMAIL` as an email (`src/server/modules/pilot/lead-email.ts`); the job never touches it. `/privacidad` (v1.4) says that copy is deleted once it is no longer needed to contact the shop, or sooner on request, and the email ends with that reminder: delete it from that inbox then (and from Resend → **Emails**, if it still lists it).
 7. **When a pilot shop becomes a client.** Supabase → **SQL Editor**: find its request with `select id, shop, consent_at from pilot_requests where shop ilike '%<part of the name>%';`, then `update pilot_requests set client_since = now() where id = '<id>';`. The job keeps it from then on; `client_since = null` gives it back to the job.
 
-To pause it: Vercel → **Settings → Cron Jobs** → **Disable Cron Jobs**. Deleting `CRON_SECRET` no longer turns it off, since production's build requires it. A paused job breaks `/privacidad`'s promise, so only for a moment.
+To pause it: Vercel → **Schedules → Cron Jobs** (older menus: **Settings → Cron Jobs**) → **Disable Cron Jobs**. Deleting `CRON_SECRET` no longer turns it off, since production's build requires it. A paused job breaks `/privacidad`'s promise, so only for a moment.
 
 ### F1-G's database changes
 

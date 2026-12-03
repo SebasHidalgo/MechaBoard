@@ -10,6 +10,7 @@ import { listMembershipEvents } from "@/server/modules/shops/members";
 import { HistoryList } from "../history";
 import { PageSize } from "./PageSize";
 import { Notice } from "@/components/ui/notice";
+import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   title: "Historial del equipo",
@@ -29,7 +30,13 @@ export default async function Page({
 }: PageProps<"/app/ajustes/equipo/historial">) {
   await connection();
   const { ctx } = await requireShopSession();
-  if (!can(ctx.role, { action: "readAudit" })) return <Refused />;
+  if (!can(ctx.role, { action: "readAudit" }))
+    return (
+      <>
+        <ShopShown shopId={ctx.shopId} />
+        <Refused />
+      </>
+    );
   const params = await searchParams;
   const size = SIZES.find((n) => String(n) === one(params.mostrar)) ?? SIZES[0];
   const page = await listMembershipEvents(ctx, {
@@ -40,6 +47,7 @@ export default async function Page({
     `${HERE}?pagina=${n}${size === SIZES[0] ? "" : `&mostrar=${size}`}`;
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-6">
+      <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app/ajustes/equipo">Equipo</BackLink>
         <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">

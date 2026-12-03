@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { signIn, signUp } from "../support/auth";
+import { toast } from "../support/toasts";
 
 // Shop computers are shared: when a session ends, by any road, nothing of the person stays in any tab's document.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -107,6 +108,8 @@ async function hourLater(context: BrowserContext, refresh?: string) {
       value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`,
     },
   ]);
+  // One cookie past 4 KB would be dropped: the session would be gone, not aged.
+  expect((await context.cookies()).map((c) => c.name)).toContain(name);
 }
 
 test.describe("a shared computer", () => {
@@ -170,8 +173,8 @@ test.describe("a shared computer", () => {
 
     // An administrator saving the shop's details after she was taken out.
     await join(shopId, member.id, "admin");
-    await work(tab);
-    await tab.getByRole("link", { name: "Ajustes" }).first().click();
+    // A full load: a page the router restores refreshes in the background, which would see the removal first.
+    await tab.goto("/app/ajustes");
     await expect(tab.getByLabel("Nombre del taller")).toHaveValue(owner.shop);
     await mark(tab);
     await leave(shopId, member.id);
@@ -179,6 +182,90 @@ test.describe("a shared computer", () => {
     await tab.getByRole("button", { name: "Guardar cambios" }).click();
     await fresh(tab, [owner.shop, owner.name], /\/crear-taller/);
     await memberContext.close();
+  });
+
+  test("a removed membership with another shop left: the next page is a full load of that shop's, nothing of the first", async ({
+    page,
+    browser,
+  }) => {
+    const first = await withShop(page, "primero");
+    const firstShop = await shopOf(first.id);
+    const secondContext = await browser.newContext();
+    const second = await withShop(await secondContext.newPage(), "segundo");
+    await secondContext.close();
+    const memberContext = await browser.newContext();
+    const tab = await memberContext.newPage();
+    const member = await person(tab, "en-dos");
+    await join(firstShop, member.id);
+    await join(await shopOf(second.id), member.id);
+    await tab.goto("/elegir-taller");
+    await tab.getByRole("button", { name: new RegExp(first.shop) }).click();
+    await expect(tab).toHaveURL(/\/app/);
+    await work(tab);
+    await expect(tab.getByText(first.shop).first()).toBeVisible();
+    await mark(tab);
+    await leave(firstShop, member.id);
+    await goToSettings(tab);
+    await fresh(tab, [first.shop, first.name], /\/app\/ajustes/);
+    await expect(tab.getByText(second.shop).first()).toBeVisible();
+    await memberContext.close();
+  });
+
+  test("leaving the shop: the new document keeps the page's toast", async ({
+    page,
+    browser,
+  }) => {
+    const owner = await withShop(page, "deja");
+    const memberContext = await browser.newContext();
+    const tab = await memberContext.newPage();
+    const member = await person(tab, "se-va");
+    await join(await shopOf(owner.id), member.id);
+    await work(tab);
+    await tab.getByRole("link", { name: "Ajustes" }).first().click();
+    await mark(tab);
+    await tab.getByRole("button", { name: "Salir del taller" }).click();
+    await tab
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, salir" })
+      .click();
+    await fresh(tab, [owner.shop], /\/crear-taller/);
+    await expect(toast(tab, "status", "Salió del taller.")).toBeVisible();
+    await memberContext.close();
+  });
+
+  test("a tab that never showed a person's page stays when another tab reaches sign-in", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await mark(page);
+    const other = await page.context().newPage();
+    await other.goto("/entrar");
+    await expect(other.getByLabel("Correo")).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(
+      await page.evaluate(() => (window as { __before?: true }).__before),
+    ).toBe(true);
+  });
+
+  test("going back to the code step while signed in reloads no other tab", async ({
+    page,
+    browser,
+  }) => {
+    const owner = await withShop(page, "atras");
+    const context = await browser.newContext();
+    // A returning person: the code step sits right behind the shop in this tab's history.
+    const tab = await context.newPage();
+    await signIn(tab, owner.email);
+    const other = await context.newPage();
+    await other.goto("/app");
+    await mark(other);
+    await tab.goBack();
+    await tab.waitForLoadState();
+    await page.waitForTimeout(1500);
+    expect(
+      await other.evaluate(() => (window as { __before?: true }).__before),
+    ).toBe(true);
+    await context.close();
   });
 
   test("without scripts, the server refuses the next request once the membership or the session ends", async ({

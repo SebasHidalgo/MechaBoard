@@ -5,6 +5,7 @@ import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { ProfileForm } from "./ProfileForm";
+import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   title: "Mi perfil",
@@ -19,6 +20,7 @@ export default async function Page() {
   const me = await profileOf(ctx.profileId);
   return (
     <div className="mx-auto grid max-w-md gap-6">
+      <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app">Inicio</BackLink>
         <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
