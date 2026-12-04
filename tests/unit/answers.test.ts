@@ -3,6 +3,7 @@ import { refusalToast } from "@/lib/answer";
 import {
   BusyError,
   InviteEmailError,
+  InviteLimitError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
@@ -85,6 +86,8 @@ describe("a refusal's tone", () => {
     [new NotMemberError(), "warning"],
     [new RowChangedError({ row: "member", now: "gone" }), "info"],
     [new InviteEmailError("limit"), "warning"],
+    [new InviteLimitError("open"), "warning"],
+    [new InviteLimitError("hourly"), "warning"],
     [new LastOwnerError(), undefined],
     [new Error("x"), undefined],
   ])("%s → %s", (error, tone) => {

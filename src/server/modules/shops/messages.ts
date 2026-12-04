@@ -1,20 +1,26 @@
 import "server-only";
 import { brand } from "@/lib/brand";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import {
+  AdminInvitationError,
   BusyError,
   InvitationError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
-  ShopLimitError,
 } from "@/server/db";
+import {
+  SHOP_INVITATIONS_PER_DAY,
+  SHOP_INVITATION_EMAILS_PER_HOUR,
+} from "@/server/modules/admin/invitations";
 import { ForbiddenError } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import type { Tone } from "@/shared/result";
 import {
   INVITATION_EMAILS_PER_HOUR,
+  INVITATIONS_OPEN_PER_SHOP,
+  INVITATIONS_PER_HOUR,
   InviteEmailError,
+  InviteLimitError,
   RowChangedError,
   type RowChange,
 } from "./members";
@@ -55,8 +61,6 @@ function describeChange(c: RowChange) {
 export function describeError(e: unknown): string | undefined {
   if (e instanceof LastOwnerError)
     return "Nadie más tiene el rol Dueño en este taller. Antes de salir o de cambiar su rol, dé el rol Dueño a otra persona.";
-  if (e instanceof ShopLimitError)
-    return `Esa persona ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora.`;
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
   if (e instanceof RowChangedError) return describeChange(e.change);
   if (e instanceof NotMemberError)
@@ -65,6 +69,10 @@ export function describeError(e: unknown): string | undefined {
     return "Su rol en el taller cambió. Vuelva a cargar la página para ver lo que puede hacer ahora.";
   if (e instanceof InvitationError) return describeInvitation(e.reason).message;
   if (e instanceof BusyError) return BUSY;
+  if (e instanceof InviteLimitError)
+    return e.reason === "open"
+      ? `El taller ya tiene ${INVITATIONS_OPEN_PER_SHOP} invitaciones abiertas. Anule las que ya no necesite y vuelva a intentarlo.`
+      : `El taller ya creó ${INVITATIONS_PER_HOUR} invitaciones en la última hora. Espere un rato y vuelva a intentarlo.`;
   if (e instanceof InviteEmailError)
     switch (e.reason) {
       case "already_member":
@@ -74,16 +82,32 @@ export function describeError(e: unknown): string | undefined {
       case "limit":
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
+  if (e instanceof AdminInvitationError) return ADMIN_INVITATION[e.reason];
   return undefined;
 }
 
+// Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
+const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
+  open: "Ese correo ya tiene una invitación abierta. Reenvíela o anúlela en Invitaciones.",
+  daily_limit: `Ya se mandaron ${SHOP_INVITATIONS_PER_DAY} invitaciones en las últimas 24 horas. Espere y vuelva a intentarlo.`,
+  email_limit: `Ya salieron ${SHOP_INVITATION_EMAILS_PER_HOUR} correos de invitación en la última hora. Espere un rato y vuelva a intentarlo.`,
+  changed:
+    "Esa invitación cambió mientras tanto: ya se usó, venció o la anularon.",
+};
+
 // A known refusal's toast variant: what passes or can be waited out is a warning, never an error.
 export function toneOf(e: unknown): Tone | undefined {
-  if (e instanceof RowChangedError) return "info";
+  if (
+    e instanceof RowChangedError ||
+    (e instanceof AdminInvitationError && e.reason === "changed")
+  )
+    return "info";
+  if (e instanceof AdminInvitationError) return "warning";
   if (
     e instanceof BusyError ||
     e instanceof RoleChangedError ||
     e instanceof NotMemberError ||
+    e instanceof InviteLimitError ||
     (e instanceof InviteEmailError && e.reason === "limit")
   )
     return "warning";
@@ -91,7 +115,7 @@ export function toneOf(e: unknown): Tone | undefined {
 }
 
 // Why an invitation link did not let the person in; another email's never says which email.
-export type InvitationReason = InvitationError["reason"] | "limit";
+export type InvitationReason = InvitationError["reason"];
 const INVITATION_TEXT: Record<
   InvitationReason,
   { title: string; message: string }
@@ -129,10 +153,6 @@ const INVITATION_TEXT: Record<
   shop_gone: {
     title: "El taller ya no existe",
     message: `El taller que le invitó ya no está en ${brand.name}.`,
-  },
-  limit: {
-    title: "Ya tiene el máximo de talleres",
-    message: `Usted ya tiene ${MAX_OWNED_SHOPS} talleres a su nombre, el máximo por ahora, así que no puede recibir otro a su nombre.`,
   },
 };
 export const describeInvitation = (reason: InvitationReason) =>

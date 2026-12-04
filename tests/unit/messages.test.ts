@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { BusyError, NotMemberError, RoleChangedError } from "@/server/db";
+import {
+  AdminInvitationError,
+  BusyError,
+  InviteLimitError,
+  NotMemberError,
+  RoleChangedError,
+} from "@/server/db";
 import { mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { RowChangedError } from "@/server/modules/shops/members";
-import { describeError } from "@/server/modules/shops/messages";
+import { describeError, toneOf } from "@/server/modules/shops/messages";
 
 // What the person reads when their access to the shop changed, one message per case.
 describe("describeError", () => {
@@ -79,6 +85,51 @@ describe("describeError", () => {
       );
     }
   });
+
+  it.each([
+    [
+      "open",
+      "El taller ya tiene 30 invitaciones abiertas. Anule las que ya no necesite y vuelva a intentarlo.",
+    ],
+    [
+      "hourly",
+      "El taller ya creó 20 invitaciones en la última hora. Espere un rato y vuelva a intentarlo.",
+    ],
+  ] as const)(
+    "says what to do when the shop's links are full: %s",
+    (reason, text) => {
+      expect(describeError(new InviteLimitError(reason))).toBe(text);
+    },
+  );
+
+  it.each([
+    [
+      "open",
+      "Ese correo ya tiene una invitación abierta. Reenvíela o anúlela en Invitaciones.",
+      "warning",
+    ],
+    [
+      "daily_limit",
+      "Ya se mandaron 20 invitaciones en las últimas 24 horas. Espere y vuelva a intentarlo.",
+      "warning",
+    ],
+    [
+      "email_limit",
+      "Ya salieron 20 correos de invitación en la última hora. Espere un rato y vuelva a intentarlo.",
+      "warning",
+    ],
+    [
+      "changed",
+      "Esa invitación cambió mientras tanto: ya se usó, venció o la anularon.",
+      "info",
+    ],
+  ] as const)(
+    "says what happened to an admin's invitation: %s",
+    (reason, text, tone) => {
+      expect(describeError(new AdminInvitationError(reason))).toBe(text);
+      expect(toneOf(new AdminInvitationError(reason))).toBe(tone);
+    },
+  );
 
   it("does not blame the person's access for a guard's refusal, which is a bug", () => {
     // Nothing explains it: the action builder logs it as a failure with an id.

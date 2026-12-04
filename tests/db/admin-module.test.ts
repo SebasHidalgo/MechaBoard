@@ -1,0 +1,307 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { AdminInvitationError } from "@/server/db";
+import {
+  SHOP_INVITATIONS_PER_DAY,
+  SHOP_INVITATION_EMAILS_PER_HOUR,
+  adminLog,
+  deliverShopInvitation,
+  invitationToRepeat,
+  inviteToOpenShop,
+  listPilotRequests,
+  listShopInvitations,
+  listShops,
+  resendShopInvitation,
+  revokeShopInvitation,
+} from "@/server/modules/admin/invitations";
+import { openShop, shopOffer } from "@/server/modules/registration/invitation";
+import {
+  account,
+  admin,
+  cleanUp,
+  owner,
+  shopInvitation,
+} from "./support/contexts";
+
+// Administración's reads and writes, through the module (src/server/modules/admin), as an admin with two factors.
+afterAll(cleanUp);
+// The day's and the hour's counts are the whole platform's: each case starts from none.
+beforeEach(() =>
+  owner.query(
+    "DELETE FROM shop_invitations WHERE created_at > now() - interval '24 hours'",
+  ),
+);
+
+const mail = () => `taller-${randomUUID()}@prueba.cr`;
+const ctxOf = async () => ({ profileId: await admin(), aal: "aal2" as const });
+const draft = (email = mail()) => ({
+  email,
+  personName: "Marta Ñúñez",
+  shopName: "Taller Ñandú",
+});
+const sent = async () => {};
+
+describe("inviting someone to open a shop", () => {
+  it("writes the invitation and its first email, pending, with the link's hash", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(` ${to.toUpperCase()} `));
+    expect(made).toMatchObject({ email: to, shopName: "Taller Ñandú" });
+    expect(made.expiresAt.getTime() - Date.now()).toBeGreaterThan(
+      13.9 * 86_400_000,
+    );
+    const { rows } = await owner.query(
+      "SELECT status, sent_by FROM shop_invitation_emails WHERE id = $1",
+      [made.emailId],
+    );
+    expect(rows).toEqual([{ status: "pending", sent_by: ctx.profileId }]);
+    expect(await shopOffer(null, made.token)).toMatchObject({ ok: true });
+  });
+
+  it("records the pilot request it came from, which becomes a client when the shop opens", async () => {
+    const ctx = await ctxOf();
+    const { rows } = await owner.query<{ id: string }>(
+      `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash)
+       VALUES ('Marta Ñúñez', 'Taller Ñandú', '8812-3456', '3-5', now(), '1.6', repeat('a', 64)) RETURNING id`,
+    );
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, {
+      ...draft(to),
+      pilotRequestId: rows[0].id,
+    });
+    await deliverShopInvitation(ctx, made.emailId, sent);
+    expect(
+      (await listPilotRequests(ctx)).find((r) => r.id === rows[0].id),
+    ).toMatchObject({ invited: true, clientSince: null });
+    await openShop(await account(to, { name: "Marta Ñúñez" }), made.token, {
+      name: "Taller Ñandú",
+      canton: "103",
+      phone: "2222-3333",
+    });
+    const after = await owner.query(
+      "SELECT client_since FROM pilot_requests WHERE id = $1",
+      [rows[0].id],
+    );
+    expect(after.rows[0].client_since).toBeInstanceOf(Date);
+    await owner.query("DELETE FROM pilot_requests WHERE id = $1", [rows[0].id]);
+  });
+
+  it("refuses a second open invitation to the same address before the database", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    await inviteToOpenShop(ctx, draft(to));
+    const e = await inviteToOpenShop(ctx, draft(to)).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AdminInvitationError);
+    expect(e).toMatchObject({ reason: "open" });
+  });
+
+  it(`refuses the ${SHOP_INVITATIONS_PER_DAY + 1}st of the day, whoever wrote the others`, async () => {
+    const ctx = await ctxOf();
+    const other = await admin();
+    for (let i = 0; i < SHOP_INVITATIONS_PER_DAY; i++)
+      await shopInvitation(other, mail());
+    await expect(inviteToOpenShop(ctx, draft())).rejects.toMatchObject({
+      name: "AdminInvitationError",
+      reason: "daily_limit",
+    });
+  });
+
+  it(`refuses an email past ${SHOP_INVITATION_EMAILS_PER_HOUR} in the hour`, async () => {
+    const ctx = await ctxOf();
+    const inv = await shopInvitation(ctx.profileId, mail());
+    await owner.query(
+      `INSERT INTO shop_invitation_emails (invitation_id, token_hash, sent_by)
+       SELECT $1, md5(random()::text) || md5(random()::text), $2 FROM generate_series(1, $3)`,
+      [inv.id, ctx.profileId, SHOP_INVITATION_EMAILS_PER_HOUR],
+    );
+    await expect(inviteToOpenShop(ctx, draft())).rejects.toMatchObject({
+      reason: "email_limit",
+    });
+    await expect(resendShopInvitation(ctx, inv.id)).rejects.toMatchObject({
+      reason: "email_limit",
+    });
+  });
+
+  it("refuses an address that is not one, writing nothing", async () => {
+    const ctx = await ctxOf();
+    await expect(
+      inviteToOpenShop(ctx, draft("no es un correo")),
+    ).rejects.toThrow();
+    await expect(
+      inviteToOpenShop(ctx, { ...draft(), shopName: " " }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("its email", () => {
+  it("is recorded sent, or failed and the failure passed on", async () => {
+    const ctx = await ctxOf();
+    const ok = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, ok.emailId, sent);
+    const bad = await inviteToOpenShop(ctx, draft());
+    await expect(
+      deliverShopInvitation(ctx, bad.emailId, async () => {
+        throw new Error("Resend refused");
+      }),
+    ).rejects.toThrow("Resend refused");
+    const { rows } = await owner.query(
+      "SELECT id, status FROM shop_invitation_emails WHERE id = ANY($1) ORDER BY status::text DESC",
+      [[ok.emailId, bad.emailId]],
+    );
+    expect(rows).toEqual([
+      { id: ok.emailId, status: "sent" },
+      { id: bad.emailId, status: "failed" },
+    ]);
+  });
+
+  it("a resend issues a new link: the old one reads replaced once the new one is out", async () => {
+    const ctx = await ctxOf();
+    const first = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, first.emailId, sent);
+    const again = await resendShopInvitation(ctx, first.invitationId);
+    expect(again.token).not.toBe(first.token);
+    expect(await shopOffer(null, first.token)).toMatchObject({ ok: true });
+    await deliverShopInvitation(ctx, again.emailId, sent);
+    expect(await shopOffer(null, first.token)).toMatchObject({
+      problem: "replaced",
+    });
+    expect(await shopOffer(null, again.token)).toMatchObject({ ok: true });
+  });
+
+  it("no resend for one revoked meanwhile", async () => {
+    const ctx = await ctxOf();
+    const made = await inviteToOpenShop(ctx, draft());
+    await revokeShopInvitation(ctx, made.invitationId);
+    await expect(
+      resendShopInvitation(ctx, made.invitationId),
+    ).rejects.toMatchObject({
+      name: "AdminInvitationError",
+      reason: "changed",
+    });
+  });
+});
+
+describe("revoking", () => {
+  it("closes the link, once", async () => {
+    const ctx = await ctxOf();
+    const made = await inviteToOpenShop(ctx, draft());
+    await revokeShopInvitation(ctx, made.invitationId);
+    expect(await shopOffer(null, made.token)).toMatchObject({
+      problem: "revoked",
+    });
+    await expect(
+      revokeShopInvitation(ctx, made.invitationId),
+    ).rejects.toMatchObject({ reason: "changed" });
+  });
+
+  it("an invitation that closed can be written again from it; an open or used one cannot", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(to));
+    expect(await invitationToRepeat(ctx, made.invitationId)).toBeNull();
+    await revokeShopInvitation(ctx, made.invitationId);
+    expect(await invitationToRepeat(ctx, made.invitationId)).toEqual({
+      email: to,
+      personName: "Marta Ñúñez",
+      shopName: "Taller Ñandú",
+      pilotRequestId: null,
+    });
+    expect(await invitationToRepeat(ctx, "no-es-un-id")).toBeNull();
+  });
+});
+
+describe("the lists", () => {
+  it("invitations by state, each with its last email's answer", async () => {
+    const ctx = await ctxOf();
+    const pending = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, pending.emailId, sent);
+    const failed = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, failed.emailId, async () => {
+      throw new Error("no");
+    }).catch(() => {});
+    const revoked = await inviteToOpenShop(ctx, draft());
+    await revokeShopInvitation(ctx, revoked.invitationId);
+    const to = mail();
+    const used = await inviteToOpenShop(ctx, draft(to));
+    await openShop(await account(to, { name: "Marta Ñúñez" }), used.token, {
+      name: "Taller Ñandú",
+      canton: "103",
+      phone: "2222-3333",
+    });
+    const lists = await listShopInvitations(ctx);
+    const ids = (k: keyof typeof lists) => lists[k].map((i) => i.id);
+    expect(ids("pending")).toEqual(
+      expect.arrayContaining([pending.invitationId, failed.invitationId]),
+    );
+    expect(ids("accepted")).toContain(used.invitationId);
+    expect(ids("closed")).toContain(revoked.invitationId);
+    const row = (id: string) =>
+      Object.values(lists)
+        .flat()
+        .find((i) => i.id === id);
+    expect(row(pending.invitationId)).toMatchObject({ emailStatus: "sent" });
+    expect(row(failed.invitationId)).toMatchObject({ emailStatus: "failed" });
+    expect(row(used.invitationId)).toMatchObject({ usedAt: expect.any(Date) });
+  });
+
+  it("the shops: name, date and the owner's address, nothing from inside", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(to));
+    const shop = await openShop(
+      await account(to, { name: "Marta Ñúñez" }),
+      made.token,
+      { name: "Taller Ñ Lista", canton: "103", phone: "2222-3333" },
+    );
+    expect((await listShops(ctx)).find((s) => s.id === shop.id)).toEqual({
+      id: shop.id,
+      name: "Taller Ñ Lista",
+      createdAt: expect.any(Date),
+      ownerEmails: [to],
+    });
+  });
+
+  it("the log: what happened, who did it, the address masked", async () => {
+    const ctx = await ctxOf();
+    const made = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, made.emailId, sent);
+    await revokeShopInvitation(ctx, made.invitationId);
+    const mine = (await adminLog(ctx)).filter(
+      (e) => e.invitationId === made.invitationId,
+    );
+    expect(mine.map((e) => e.action)).toEqual([
+      "invitation.revoked",
+      "invitation.sent",
+      "invitation.created",
+    ]);
+    expect(mine[0]).toMatchObject({
+      actorName: "Guillermo Ñ",
+      shopName: "Taller Ñandú",
+      emailMasked: expect.stringMatching(/^t•••@prueba\.cr$/),
+    });
+  });
+
+  it("nothing without the second factor", async () => {
+    const ctx = { ...(await ctxOf()), aal: "aal1" as const };
+    expect(await listShops(ctx)).toEqual([]);
+    expect(await adminLog(ctx)).toEqual([]);
+    expect(await listPilotRequests(ctx)).toEqual([]);
+    expect(await listShopInvitations(ctx)).toEqual({
+      pending: [],
+      accepted: [],
+      closed: [],
+    });
+  });
+});
+
+describe("the limits", () => {
+  it("agree with the database's", async () => {
+    const { rows } = await owner.query(
+      "SELECT app.shop_invitations_per_day() AS day, app.shop_invitation_emails_per_hour() AS hour",
+    );
+    expect(rows[0]).toEqual({
+      day: SHOP_INVITATIONS_PER_DAY,
+      hour: SHOP_INVITATION_EMAILS_PER_HOUR,
+    });
+  });
+});

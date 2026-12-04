@@ -59,12 +59,12 @@ vi.mock("@/server/email/invitation", async (original) => {
 });
 process.env.APP_URL = "https://www.mechaboard.com";
 
-const { createShop } = await import("@/app/(app)/actions");
+const { openRegisteredShop } = await import("@/app/(app)/registro/actions");
 const { updateShopAction } = await import("@/app/(app)/app/ajustes/actions");
 const team = await import("@/app/(app)/app/ajustes/equipo/actions");
 const { saveProfileAction } = await import("@/app/(app)/app/perfil/actions");
 const { ensureProfile } = await import("@/server/modules/people/profile");
-const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { shopWithOwner } = await import("../support/shops");
 const { inviteMember } = await import("@/server/modules/shops/members");
 const { STALE_PAGE } = await import("@/server/actions/build");
 
@@ -93,7 +93,7 @@ async function person(name: string) {
 async function shop(as: "owner" | "admin" = "owner") {
   const ownerId = await person("Ñ dueña acciones");
   const adminId = await person("Ñ admin acciones");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Acciones",
     canton: "103",
     phone: "2222-3333",
@@ -189,7 +189,7 @@ describe("server actions, called directly", () => {
     await expect(
       team.leaveAction(form({ shopId: s.id })),
     ).rejects.toMatchObject({
-      digest: expect.stringContaining("/crear-taller?aviso="),
+      digest: expect.stringContaining("/sin-taller?aviso="),
     });
     expect(await roles(s.id)).toEqual([
       { profile_id: s.ownerId, role: "owner" },
@@ -199,7 +199,7 @@ describe("server actions, called directly", () => {
 
   it("leaves the shop with one other left: that one is remembered, and on to /app", async () => {
     const s = await shop("admin");
-    const other = await createShopWithOwner(s.adminId, {
+    const other = await shopWithOwner(s.adminId, {
       name: "Taller Ñ Otro",
       canton: "103",
       phone: "2222-3333",
@@ -213,62 +213,6 @@ describe("server actions, called directly", () => {
     // Next renders /app with the action's own cookies: the shop has to be among them.
     expect(fake.set).toEqual([["mechaboard_shop", other.id]]);
     expect(fake.deleted).toEqual([]);
-  });
-
-  it("creating the first shop with next set to the step itself lands in /app with the note", async () => {
-    const id = await person("Ñ primer taller");
-    fake.session = {
-      ctx: { profileId: id, shopId: randomUUID(), role: "owner" },
-      person: { name: "Ñ primer taller", roleForm: null },
-      active: { shopId: randomUUID(), shopName: "", role: "owner" },
-      memberships: [],
-    };
-    const thrown = await createShop(
-      form({
-        name: "Taller Ñ Primero",
-        canton: "103",
-        phone: "2222-3333",
-        next: "/crear-taller",
-      }),
-    ).catch((e: { digest?: string }) => e);
-    const created = fake.set.find(([n]) => n === "mechaboard_shop")?.[1];
-    shops.push(created!);
-    expect(String((thrown as { digest?: string }).digest)).toContain(
-      `/app?creado=${created}`,
-    );
-  });
-
-  // No shop exists yet: what another change holds is the person's own account (their profile row).
-  it("creating a shop while another change holds the person's account says so, and creates nothing", async () => {
-    const id = await person("Ñ cuenta ocupada");
-    fake.session = {
-      ctx: { profileId: id, shopId: randomUUID(), role: "owner" },
-      person: { name: "Ñ cuenta ocupada", roleForm: null },
-      active: { shopId: randomUUID(), shopName: "", role: "owner" },
-      memberships: [],
-    };
-    const holder = await db.connect();
-    await holder.query("BEGIN");
-    await holder.query("SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE", [id]);
-    try {
-      expect(
-        await createShop(
-          form({ name: "Taller Ñ Ocupado", canton: "103", phone: "2222-3333" }),
-        ),
-      ).toMatchObject({
-        ok: false,
-        error:
-          "Hay otro cambio en curso en su cuenta. Intente de nuevo en unos segundos.",
-      });
-    } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
-    }
-    const owned = await db.query(
-      "SELECT count(*)::int AS n FROM memberships WHERE profile_id = $1",
-      [id],
-    );
-    expect(owned.rows[0].n).toBe(0);
   });
 
   it("refuses a page of another shop on every shop action, and changes nothing", async () => {
@@ -337,15 +281,19 @@ describe("server actions, called directly", () => {
     await expect(
       saveProfileAction(form({ name: "Nadie" })),
     ).rejects.toMatchObject({ digest: expect.stringContaining("/entrar") });
-    await expect(createShop(form({ name: "Nadie" }))).rejects.toMatchObject({
-      digest: expect.stringContaining("/entrar?next=/crear-taller"),
+    await expect(
+      openRegisteredShop(form({ token: "abc", name: "Nadie" })),
+    ).rejects.toMatchObject({
+      digest: expect.stringContaining("/entrar?next=%2Fregistro%2Fabc"),
     });
   });
 
-  it("sends someone without a profile to the name step before reading the shop form", async () => {
+  it("sends someone without a profile back to the invitation's Sus datos before reading the shop form", async () => {
     fake.session = { ctx: { profileId: randomUUID() } } as FakeSession;
-    await expect(createShop(form({ name: "" }))).rejects.toMatchObject({
-      digest: expect.stringContaining("/entrar/nombre?next=/crear-taller"),
+    await expect(
+      openRegisteredShop(form({ token: "abc", name: "" })),
+    ).rejects.toMatchObject({
+      digest: expect.stringMatching(/;\/registro\/abc;/),
     });
   });
 

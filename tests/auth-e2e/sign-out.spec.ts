@@ -1,13 +1,13 @@
-import {
-  expect,
-  test,
-  type Page,
-  type PlaywrightWorkerArgs,
-  type PlaywrightWorkerOptions,
-  type TestInfo,
+import type {
+  Page,
+  PlaywrightTestOptions,
+  PlaywrightWorkerArgs,
+  PlaywrightWorkerOptions,
+  TestInfo,
 } from "@playwright/test";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
 import { toast } from "../support/toasts";
+import { expect, test } from "../support/test";
 
 // Shop computers are shared: signing out is a full page load, so the next person finds nothing.
 async function fresh(page: Page, leftovers: string[]) {
@@ -30,13 +30,7 @@ test("signing out from the shop leaves nothing of the person's pages in the docu
 }) => {
   test.setTimeout(120_000);
   const email = `compartida+${Date.now()}@mechaboard.test`;
-  await signUp(page, email, "Persona Compartida");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Compartido");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, "Persona Compartida", "Taller Ñ Compartido");
   // A few of the shop's pages, as a day's work leaves them in the browser.
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("link", { name: "Ajustes" }).first().click();
@@ -54,13 +48,7 @@ test("a sign-out posted with another site's origin is refused: the person stays,
 }) => {
   test.setTimeout(120_000);
   const email = `rechazada+${Date.now()}@mechaboard.test`;
-  await signUp(page, email, "Salida Rechazada");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazo");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, "Salida Rechazada", "Taller Ñ Rechazo");
   // What the screen cannot block: another site's page posts the sign-out form.
   const app = new URL(page.url()).origin;
   await page.route("http://otro.example/**", (r) =>
@@ -89,11 +77,9 @@ test("signing out from a first-run page is a full page load too", async ({
   test.setTimeout(90_000);
   const email = `primera-salida+${Date.now()}@mechaboard.test`;
   await signUp(page, email, "Primera Salida");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   await mark(page);
-  await page
-    .getByRole("button", { name: "¿No es usted? Cerrar sesión" })
-    .click();
+  await page.getByRole("button", { name: "Entrar con otro correo" }).click();
   await fresh(page, ["Primera Salida", email]);
 });
 
@@ -105,8 +91,10 @@ async function personBrowser(
   {
     playwright,
     browserName,
+    extraHTTPHeaders,
   }: Pick<PlaywrightWorkerArgs, "playwright"> &
-    Pick<PlaywrightWorkerOptions, "browserName">,
+    Pick<PlaywrightWorkerOptions, "browserName"> &
+    Pick<PlaywrightTestOptions, "extraHTTPHeaders">,
   testInfo: TestInfo,
   words: string[],
 ) {
@@ -123,6 +111,8 @@ async function personBrowser(
     isMobile: device.isMobile,
     hasTouch: device.hasTouch,
     deviceScaleFactor: device.deviceScaleFactor,
+    // The test's own client IP (tests/support/test.ts): this browser is not the fixture's.
+    extraHTTPHeaders,
   });
   // Runs before the page's own scripts in every document, so it sees a restored page first.
   await context.addInitScript((words: string[]) => {
@@ -153,13 +143,7 @@ async function owner(page: Page, tag: string) {
   const email = `${tag}+${Date.now()}@mechaboard.test`;
   const name = `Persona ${tag} Ñ`;
   const shop = `Taller Ñ ${tag} ${Date.now()}`;
-  await signUp(page, email, name);
-  await page.getByLabel("Nombre del taller").fill(shop);
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(page, email, name, shop);
   return { email, name, shop };
 }
 
@@ -174,12 +158,13 @@ const back = { waitUntil: "commit" } as const;
 test("after signing out, Back and Forward never show the person's pages, from the browser's cache or the router's", async ({
   playwright,
   browserName,
+  extraHTTPHeaders,
 }, testInfo) => {
   test.setTimeout(150_000);
   const tag = `atras${Date.now()}`;
   const words = [`Persona ${tag} Ñ`, `Taller Ñ ${tag}`];
   const { browser, page, shown, forget } = await personBrowser(
-    { playwright, browserName },
+    { playwright, browserName, extraHTTPHeaders },
     testInfo,
     words,
   );
@@ -210,6 +195,7 @@ test("after signing out, Back and Forward never show the person's pages, from th
 test("a person's page the browser brings back from its cache shows nothing until the server answers again", async ({
   playwright,
   browserName,
+  extraHTTPHeaders,
 }, testInfo) => {
   test.skip(
     browserName === "webkit",
@@ -218,7 +204,7 @@ test("a person's page the browser brings back from its cache shows nothing until
   test.setTimeout(150_000);
   const tag = `cache${Date.now()}`;
   const { browser, page, shown, forget } = await personBrowser(
-    { playwright, browserName },
+    { playwright, browserName, extraHTTPHeaders },
     testInfo,
     [`Persona ${tag} Ñ`, `Taller Ñ ${tag}`],
   );
@@ -268,8 +254,15 @@ test("a sign-out the person stops shows the page again", async ({ page }) => {
   await owner(page, `parada${Date.now()}`);
   await page.clock.install();
   // As the browser's Stop: the post ends with no new document, and this one stays.
-  await page.route("**/auth/salir", (route) => route.abort("aborted"));
+  let aborted!: () => void;
+  const stopped = new Promise<void>((done) => (aborted = done));
+  await page.route("**/auth/salir", async (route) => {
+    await route.abort("aborted");
+    aborted();
+  });
   await signOut(page);
+  // The clock runs only once the post is stopped: a slow machine may reach the route late.
+  await stopped;
   const rendered = () =>
     page.evaluate(() =>
       document.documentElement.checkVisibility({ visibilityProperty: true }),

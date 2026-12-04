@@ -35,13 +35,9 @@ export default async function Page({
     return (
       <Detour
         title="Todavía no tiene un taller"
-        lead="Cree el suyo para empezar."
-        href={
-          next === "/app"
-            ? "/crear-taller"
-            : `/crear-taller?next=${encodeURIComponent(next)}`
-        }
-        cta="Crear su taller"
+        lead="Esta cuenta no es parte de ningún taller."
+        href="/sin-taller"
+        cta="Seguir"
       />
     );
   if (shops.length === 1)

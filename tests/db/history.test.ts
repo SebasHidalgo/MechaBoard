@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   inviteMember,
@@ -32,7 +32,7 @@ beforeAll(async () => {
   profiles.push(ownerId, adminId);
   await ensureProfile(ownerId, "Ñ dueña historial");
   await ensureProfile(adminId, "Ñ admin historial");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Historial",
     canton: "103",
     phone: "2222-3333",
@@ -44,7 +44,12 @@ beforeAll(async () => {
   );
   asOwner = { profileId: ownerId, shopId: s.id, role: "owner" };
   asAdmin = { profileId: adminId, shopId: s.id, role: "admin" };
-  for (let i = 0; i < 45; i++) await inviteMember(asOwner, "mechanic");
+  // Past the server's hourly limit: written as the owner's connection, each logged as the owner's.
+  for (let i = 0; i < 45; i++)
+    await owner.query(
+      "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+      [s.id, randomUUID(), ownerId],
+    );
 });
 
 // The shop's records in the database's order, newest first: what the pages must add up to.
@@ -116,7 +121,7 @@ describe("another shop's activity", () => {
     const otherId = randomUUID();
     profiles.push(otherId);
     await ensureProfile(otherId, "Ñ dueño de al lado");
-    const s = await createShopWithOwner(otherId, {
+    const s = await shopWithOwner(otherId, {
       name: "Taller Ñ Vecino",
       canton: "103",
       phone: "2222-4444",

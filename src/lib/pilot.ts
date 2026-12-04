@@ -3,7 +3,7 @@ import { z } from "zod";
 // Shared by the form (instant errors) and the Server Action (the rule that counts).
 
 // Stored with each request; bump the version whenever /privacidad changes.
-export const PRIVACY = { version: "1.5", date: "2 de diciembre de 2026" };
+export const PRIVACY = { version: "1.6", date: "3 de diciembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 // The answer is a toast; the next step stays on the page where the form was.
 export const SUCCESS = "Recibimos su solicitud.";
@@ -27,6 +27,9 @@ export const RETYPE = {
 } as const;
 export const NEXT_STEP =
   "Le escribimos por WhatsApp en un máximo de 2 días hábiles.";
+// Only words: the invitation itself is Administración's (R15).
+export const INVITE_STEP =
+  "Si su taller entra al piloto, le mandamos por correo la invitación para abrirlo.";
 // The form's own fields: their problems show under them, everything else is a toast.
 export const PILOT_FIELDS = [
   "nombre",

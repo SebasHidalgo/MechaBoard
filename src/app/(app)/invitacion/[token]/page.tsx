@@ -51,15 +51,12 @@ export default async function Page({
     (e: unknown) => ({ e }),
   );
   const me = await profileOf(user.id);
-  if (!me) return <NameFirst next={path} />;
-  const name = me.name;
 
   const { error, codigo } = await searchParams;
   // Why the link did not let the person in, as a reason code; the words come from it.
   const known = (r: unknown): r is InvitationReason =>
-    r === "limit" ||
-    (typeof r === "string" &&
-      (INVITATION_PROBLEMS as readonly string[]).includes(r));
+    typeof r === "string" &&
+    (INVITATION_PROBLEMS as readonly string[]).includes(r);
   let reason: InvitationReason | null = known(error) ? error : null;
   // An unexpected failure (with its log line's code) or a busy shop keeps the offer; a retry works.
   const failed =
@@ -75,7 +72,7 @@ export default async function Page({
   if ("i" in found) {
     const { i } = found;
     if (!boundTo(i.email, user.email)) reason = "wrong_account";
-    offer = { shopName: i.shopName, role: roleLabel(i.role, me.roleForm) };
+    offer = { shopName: i.shopName, role: roleLabel(i.role, me?.roleForm) };
   } else {
     const { e } = found;
     if (!(e instanceof InvitationError)) throw e;
@@ -84,10 +81,12 @@ export default async function Page({
       reason === "shop_gone" && e.reason === "not_found" ? reason : e.reason;
   }
   const said = reason ? describeInvitation(reason) : null;
+  // The name only for a link the person can take; an unusable one says why first.
+  if (!me && !said) return <NameFirst next={path} />;
 
   // One per render: the same answer after a second try is a new toast, not the one already closed.
   const formToken = newFormToken();
-  if (offer && !said)
+  if (offer && !said && me)
     return (
       <AuthFrame
         scene={{
@@ -100,7 +99,7 @@ export default async function Page({
         lead={
           <p>
             Le invitaron con el rol de <b className="text-ink">{offer.role}</b>.
-            En el taller aparecerá como <b className="text-ink">{name}</b>.
+            En el taller aparecerá como <b className="text-ink">{me.name}</b>.
           </p>
         }
       >

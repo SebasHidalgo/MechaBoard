@@ -1,21 +1,30 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import {
+  AdminInvitationError,
+  InviteLimitError,
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
-  ShopLimitError,
+  ShopInvitationError,
   withShop,
 } from "@/server/db";
-import { mapDbError } from "@/server/db/errors";
+import { CodeLimitError, mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
+import {
+  account,
+  admin,
+  cleanUp,
+  hash,
+  shopInvitation,
+} from "./support/contexts";
 
 // Each trigger refusal has its own SQLSTATE (class MB, docs/tenancy.md).
 
@@ -54,7 +63,7 @@ async function shop(): Promise<Shop> {
   const people = {} as Record<Role, string>;
   const memberships = {} as Record<Role, string>;
   const ownerId = await newPerson("Ñ dueña códigos");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Códigos",
     canton: "103",
     phone: "2222-3333",
@@ -87,14 +96,33 @@ async function invitation(s: Shop, by: Role = "owner") {
   return id as string;
 }
 
-type Statement = { sql: string; params: unknown[]; as?: Role };
+// `as` runs it as a member of the shop; `ctx`, in another context's role (the admin's, a person's).
+type Statement = {
+  sql: string;
+  params: unknown[];
+  as?: Role;
+  ctx?: { role: string; person: string; aal?: string };
+};
+afterAll(cleanUp);
+const mail = () => `codigos-${randomUUID()}@prueba.cr`;
+// The day's and the hour's counts are the whole platform's: each limit's case starts from none.
+const freshDay = () =>
+  owner.query(
+    "DELETE FROM shop_invitations WHERE created_at > now() - interval '24 hours'",
+  );
 
 // One statement, always rolled back: as app_user when `as` names a role, else as the owner.
 async function raised(s: Shop, st: Statement) {
-  const c = await (st.as ? member : owner).connect();
+  const c = await (st.as || st.ctx ? member : owner).connect();
   try {
     await c.query("BEGIN");
-    if (st.as) {
+    if (st.ctx) {
+      await c.query(
+        "SELECT set_config('app.profile_id', $1, true), set_config('app.aal', $2, true)",
+        [st.ctx.person, st.ctx.aal ?? ""],
+      );
+      await c.query(`SET LOCAL ROLE ${st.ctx.role}`);
+    } else if (st.as) {
       await c.query(
         "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
         [s.shopId, s.people[st.as]],
@@ -119,9 +147,12 @@ async function raised(s: Shop, st: Statement) {
 // The same statement through Prisma, as the app's code meets it; the error it throws, mapped.
 async function mapped(s: Shop, st: Statement) {
   const rollback = new Error("rollback");
-  const caught = await (st.as ? app : prisma)
+  const caught = await (st.as || st.ctx ? app : prisma)
     .$transaction(async (tx) => {
-      if (st.as) {
+      if (st.ctx) {
+        await tx.$executeRaw`SELECT set_config('app.profile_id', ${st.ctx.person}, true), set_config('app.aal', ${st.ctx.aal ?? ""}, true)`;
+        await tx.$executeRawUnsafe(`SET LOCAL ROLE ${st.ctx.role}`);
+      } else if (st.as) {
         await tx.$executeRaw`SELECT set_config('app.shop_id', ${s.shopId}, true), set_config('app.profile_id', ${s.people[st.as]}, true)`;
         await tx.$executeRaw`SET LOCAL ROLE app_user`;
       }
@@ -172,29 +203,6 @@ const CASES: Case[] = [
       as: "reception",
     }),
     becomes: ForbiddenError,
-  },
-  {
-    code: "MB004",
-    raised: "owned_shop_limit",
-    statement: async (s) => {
-      // The admin already owns the limit's worth of shops elsewhere.
-      for (let i = 0; i < 3; i++)
-        shops.push(
-          (
-            await createShopWithOwner(s.people.admin, {
-              name: `Taller Ñ Propio ${i}`,
-              canton: "103",
-              phone: "2222-3333",
-            })
-          ).id,
-        );
-      return {
-        sql: "UPDATE memberships SET role = 'owner' WHERE id = $1",
-        params: [s.memberships.admin],
-        as: "owner",
-      };
-    },
-    becomes: ShopLimitError,
   },
   {
     code: "MB005",
@@ -254,11 +262,174 @@ const CASES: Case[] = [
     }),
     becomes: null,
   },
+  {
+    code: "MB015",
+    raised: "shop_invitation_unusable",
+    // Used after the database's clock says it expired: every writer meets it.
+    statement: async (s) => {
+      const inv = await shopInvitation(await admin(), mail(), {
+        createdAt: new Date(Date.now() - 20 * 86_400_000),
+        expiresAt: new Date(Date.now() - 86_400_000),
+      });
+      return {
+        sql: "UPDATE shop_invitations SET used_at = now(), used_by = $2, opened_shop_id = $3 WHERE id = $1",
+        params: [inv.id, s.people.owner, s.shopId],
+      };
+    },
+    becomes: ShopInvitationError,
+    reason: "unusable",
+  },
+  {
+    code: "MB016",
+    raised: "shop_invitation_wrong_account",
+    statement: async () => {
+      const inv = await shopInvitation(await admin(), mail());
+      const other = await account(mail(), { name: "Otra cuenta" });
+      return {
+        sql: "SELECT app.create_shop($1, 'Taller Ñ', '103', '2222-3333')",
+        params: [inv.hash],
+        ctx: { role: "app_self", person: other },
+      };
+    },
+    becomes: ShopInvitationError,
+    reason: "wrong_account",
+  },
+  {
+    code: "MB017",
+    raised: "shop_invitation_open",
+    statement: async () => {
+      await freshDay();
+      const me = await admin();
+      const email = mail();
+      await shopInvitation(me, email);
+      return {
+        sql: "INSERT INTO shop_invitations (email, person_name, shop_name, token_hash) VALUES ($1, 'Ñ', 'Taller Ñ', $2)",
+        params: [email, hash(randomUUID())],
+        ctx: { role: "app_operator", person: me, aal: "aal2" },
+      };
+    },
+    becomes: AdminInvitationError,
+    reason: "open",
+  },
+  {
+    code: "MB018",
+    raised: "shop_invitation_daily_limit",
+    statement: async () => {
+      await freshDay();
+      const me = await admin();
+      for (let i = 0; i < 20; i++) await shopInvitation(me, mail());
+      return {
+        sql: "INSERT INTO shop_invitations (email, person_name, shop_name, token_hash) VALUES ($1, 'Ñ', 'Taller Ñ', $2)",
+        params: [mail(), hash(randomUUID())],
+        ctx: { role: "app_operator", person: me, aal: "aal2" },
+      };
+    },
+    becomes: AdminInvitationError,
+    reason: "daily_limit",
+  },
+  {
+    code: "MB019",
+    raised: "shop_invitation_email_limit",
+    statement: async () => {
+      await freshDay();
+      const me = await admin();
+      const inv = await shopInvitation(me, mail());
+      for (let i = 0; i < 20; i++)
+        await owner.query(
+          "INSERT INTO shop_invitation_emails (invitation_id, token_hash) VALUES ($1, $2)",
+          [inv.id, hash(randomUUID())],
+        );
+      return {
+        sql: "INSERT INTO shop_invitation_emails (invitation_id, token_hash) VALUES ($1, $2)",
+        params: [inv.id, hash(randomUUID())],
+        ctx: { role: "app_operator", person: me, aal: "aal2" },
+      };
+    },
+    becomes: AdminInvitationError,
+    reason: "email_limit",
+  },
+  {
+    code: "MB020",
+    raised: "shop_invitation_immutable",
+    // Revoked, or its address changed: the invitation changed meanwhile, for every writer.
+    statement: async () => {
+      const inv = await shopInvitation(await admin(), mail());
+      return {
+        sql: "UPDATE shop_invitations SET email = 'otra@prueba.cr' WHERE id = $1",
+        params: [inv.id],
+      };
+    },
+    becomes: AdminInvitationError,
+    reason: "changed",
+  },
+  {
+    code: "MB021",
+    raised: "code_request_limit",
+    statement: async () => {
+      const email = createHash("sha256").update(randomUUID()).digest("hex");
+      const ip = () => createHash("sha256").update(randomUUID()).digest("hex");
+      for (let i = 0; i < 5; i++)
+        await owner.query(
+          "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+          [ip(), email],
+        );
+      return {
+        sql: "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+        params: [ip(), email],
+        ctx: { role: "app_guest", person: randomUUID() },
+      };
+    },
+    becomes: CodeLimitError,
+  },
+  {
+    code: "MB022",
+    raised: "invitation_open_limit",
+    statement: async (s) => {
+      await owner.query(
+        `INSERT INTO invitations (shop_id, role, token_hash, invited_by, created_at, expires_at)
+         SELECT $1, 'mechanic', md5(random()::text) || md5(random()::text), $2,
+                now() - interval '2 hours', now() + interval '5 days'
+         FROM generate_series(1, 30)`,
+        [s.shopId, s.people.owner],
+      );
+      return {
+        sql: "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+        params: [s.shopId, randomUUID(), s.people.owner],
+        as: "owner",
+      };
+    },
+    becomes: InviteLimitError,
+    reason: "open",
+  },
+  {
+    code: "MB023",
+    raised: "invitation_hourly_limit",
+    statement: async (s) => {
+      await owner.query(
+        `INSERT INTO invitations (shop_id, role, token_hash, invited_by, revoked_at, revoked_by)
+         SELECT $1, 'mechanic', md5(random()::text) || md5(random()::text), $2, now(), $2
+         FROM generate_series(1, 20)`,
+        [s.shopId, s.people.owner],
+      );
+      return {
+        sql: "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
+        params: [s.shopId, randomUUID(), s.people.owner],
+        as: "owner",
+      };
+    },
+    becomes: InviteLimitError,
+    reason: "hourly",
+  },
 ];
 
 describe("database refusals, by code", () => {
   it("lists every code once", () => {
     expect(new Set(CASES.map((c) => c.code)).size).toBe(CASES.length);
+  });
+
+  // An import that is not there reads as undefined, which would pass as "a bug".
+  it("names, for each code, an error that exists or null", () => {
+    expect(CASES.filter((c) => c.becomes === undefined)).toEqual([]);
   });
 
   it.each(CASES)(
@@ -308,7 +479,7 @@ describe("database refusals, by code", () => {
   });
 
   it("any other error passes through unchanged", () => {
-    const plain = new Error("last_owner owned_shop_limit");
+    const plain = new Error("last_owner role_not_allowed");
     expect(mapDbError(plain)).toBe(plain);
     expect(mapDbError("text")).toBe("text");
     expect(mapDbError(null)).toBe(null);

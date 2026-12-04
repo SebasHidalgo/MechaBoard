@@ -1,5 +1,13 @@
+admin_events.admin_events_admin_read: SELECT to app_operator (permissive)
+  using ( SELECT app.is_admin() AS is_admin)
 cantons.cantons_onboarding_read: SELECT to app_onboarding (permissive)
   using true
+code_requests.code_requests_expired_delete: DELETE to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'code_request_retention'::text) AND (created_at < (now() - '01:00:00'::interval)))
+code_requests.code_requests_expired_read: SELECT to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'code_request_retention'::text) AND (created_at < (now() - '01:00:00'::interval)))
+code_requests.code_requests_save: INSERT to app_guest (permissive)
+  check true
 form_submissions.form_submissions_own: ALL to app_form (permissive)
   using (key = ( SELECT app.form_key() AS form_key))
   check (key = ( SELECT app.form_key() AS form_key))
@@ -27,10 +35,17 @@ memberships.memberships_own: SELECT to app_self (permissive)
 memberships.memberships_tenant: ALL to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
   check ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
+pilot_requests.pilot_requests_admin_read: SELECT to app_operator (permissive)
+  using ( SELECT app.is_admin() AS is_admin)
 pilot_requests.pilot_requests_expired_delete: DELETE to app_job (permissive)
   using ((( SELECT app.job_kind() AS job_kind) = 'pilot_retention'::text) AND (consent_at < (now() - '1 year'::interval)) AND (client_since IS NULL))
 pilot_requests.pilot_requests_expired_read: SELECT to app_job (permissive)
   using ((( SELECT app.job_kind() AS job_kind) = 'pilot_retention'::text) AND (consent_at < (now() - '1 year'::interval)) AND (client_since IS NULL))
+pilot_requests.pilot_requests_onboarding_client: ALL to app_onboarding (permissive)
+  using (EXISTS ( SELECT 1
+   FROM shop_invitations i
+  WHERE ((i.pilot_request_id = pilot_requests.id) AND (i.used_by = ( SELECT app.profile_id() AS profile_id)))))
+  check true
 pilot_requests.pilot_requests_save: INSERT to app_pilot (permissive)
   check true
 profiles.profiles_onboarding_lock: UPDATE to app_onboarding (permissive)
@@ -49,6 +64,23 @@ profiles.profiles_shop_members: SELECT to app_user (permissive)
   using ((id = ( SELECT app.profile_id() AS profile_id)) OR (( SELECT app.is_member() AS is_member) AND (EXISTS ( SELECT 1
    FROM memberships m
   WHERE ((m.profile_id = profiles.id) AND (m.shop_id = ( SELECT app.shop_id() AS shop_id)))))))
+shop_invitation_emails.shop_invitation_emails_admin: ALL to app_operator (permissive)
+  using ( SELECT app.is_admin() AS is_admin)
+  check ( SELECT app.is_admin() AS is_admin)
+shop_invitation_emails.shop_invitation_emails_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
+shop_invitations.shop_invitations_admin: ALL to app_operator (permissive)
+  using ( SELECT app.is_admin() AS is_admin)
+  check ( SELECT app.is_admin() AS is_admin)
+shop_invitations.shop_invitations_expired_delete: DELETE to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'shop_invitation_retention'::text) AND (used_at IS NULL) AND (LEAST(revoked_at, expires_at) < (now() - '90 days'::interval)))
+shop_invitations.shop_invitations_expired_read: SELECT to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'shop_invitation_retention'::text) AND (used_at IS NULL) AND (LEAST(revoked_at, expires_at) < (now() - '90 days'::interval)))
+shop_invitations.shop_invitations_onboarding_read: SELECT to app_onboarding (permissive)
+  using true
+shop_invitations.shop_invitations_onboarding_use: UPDATE to app_onboarding (permissive)
+  using true
+  check (used_by = ( SELECT app.profile_id() AS profile_id))
 shops.shops_onboarding_create: INSERT to app_onboarding (permissive)
   check true
 shops.shops_onboarding_lock: UPDATE to app_onboarding (permissive)

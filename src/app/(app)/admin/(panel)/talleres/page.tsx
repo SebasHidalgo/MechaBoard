@@ -1,0 +1,46 @@
+import { connection } from "next/server";
+import { Notice } from "@/components/ui/notice";
+import { adminSession } from "@/server/modules/admin/access";
+import { listShops } from "@/server/modules/admin/invitations";
+import { PageHead, date, listClass } from "../parts";
+
+export const instant = false;
+
+// The shops on the platform: name, owner and date; nothing from inside them (R11).
+export default async function Page() {
+  await connection();
+  const gate = await adminSession();
+  if (!gate.ok) return null;
+  const shops = await listShops(gate.ctx);
+  return (
+    <>
+      <PageHead
+        title="Talleres"
+        lead="Nombre, dueño y fecha. Lo de adentro de cada taller no se ve desde aquí."
+      />
+      {shops.length ? (
+        <ul className={listClass}>
+          {shops.map((s) => (
+            <li
+              key={s.id}
+              className="grid gap-1 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-center lg:gap-6"
+            >
+              <p className="truncate font-bold">{s.name}</p>
+              <p className="min-w-0 text-app-label break-all">
+                <span className="text-ink-muted">
+                  {s.ownerEmails.length > 1 ? "Dueños: " : "Dueño: "}
+                </span>
+                {s.ownerEmails.join(", ") || "sin correo"}
+              </p>
+              <p className="text-app-label text-ink-muted lg:text-right">
+                Abierto el {date(s.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Notice>Todavía no hay talleres.</Notice>
+      )}
+    </>
+  );
+}

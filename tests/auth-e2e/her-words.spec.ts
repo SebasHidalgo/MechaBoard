@@ -1,7 +1,13 @@
-import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { codes, latestCode, signUp } from "../support/auth";
+import {
+  codes,
+  fillShop,
+  latestCode,
+  shopInvitationLink,
+  signUp,
+} from "../support/auth";
 import { toast } from "../support/toasts";
+import { expect, test } from "../support/test";
 
 // The app asks how each person's role is written, and then writes it that way (D5, D19).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -15,11 +21,12 @@ test(
     const stamp = Date.now();
     const email = `duena+${stamp}@mechaboard.test`;
     const seen = (await codes(email)).length;
-    await page.goto("/entrar");
-    await page.getByLabel("Correo").fill(email);
+    await page.goto(await shopInvitationLink(email, "Taller Ñ Suyo"));
     await page.getByRole("button", { name: "Enviarme un código" }).click();
     await page.getByLabel("Código").fill(await latestCode(email, seen));
-    await page.waitForURL(/\/entrar\/nombre/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sus datos" }),
+    ).toBeVisible({ timeout: 15_000 });
     // The question in plain words, one option per way of writing it.
     await expect(page.getByRole("group")).toContainText(
       "¿Cómo escribimos su puesto? (opcional)",
@@ -31,16 +38,12 @@ test(
       .check({ force: true });
     await page.getByRole("button", { name: "Seguir" }).click();
 
-    await expect(page).toHaveURL(/\/crear-taller/);
+    await expect(page.getByLabel("Nombre del taller")).toBeVisible();
     await expect(page.getByRole("main")).toContainText(
-      "El taller queda a su nombre.",
+      "El taller queda a su nombre",
     );
     await expect(page.getByRole("main")).not.toContainText(/dueño/i);
-    await page.getByLabel("Nombre del taller").fill("Taller Ñ Suyo");
-    await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-    await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-    await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-    await page.getByRole("button", { name: "Crear taller" }).click();
+    await fillShop(page, "Taller Ñ Suyo");
     const created = toast(page, "status", "«Taller Ñ Suyo» quedó creado");
     await expect(created).toHaveText(
       "Listo: «Taller Ñ Suyo» quedó creado y está a su nombre.",
@@ -50,7 +53,7 @@ test(
     const other = await (await browser.newContext()).newPage();
     const otherEmail = `traspaso+${stamp}@mechaboard.test`;
     await signUp(other, otherEmail, "Carlos Traspaso");
-    await expect(other).toHaveURL(/\/crear-taller/);
+    await expect(other).toHaveURL(/\/sin-taller/);
     await db.query(
       `INSERT INTO memberships (shop_id, profile_id, role, updated_at)
      SELECT m.shop_id, u.id, 'admin', now()

@@ -30,6 +30,10 @@ export function Hero() {
           <a href="#precios" className="navlink max-md:hidden">
             Precios
           </a>
+          {/* For shops already in: a plain link, it leaves the landing. */}
+          <a href="/entrar" className="navlink">
+            Entrar
+          </a>
           <Button asChild variant="ink" size="sm">
             <a href="#demo">Quiero ser taller piloto</a>
           </Button>

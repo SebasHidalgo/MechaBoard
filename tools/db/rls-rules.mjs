@@ -9,12 +9,16 @@ const APP_ROLES = [
   "app_pilot",
   "app_form",
   "app_job",
+  "app_operator",
+  "app_guest",
   "app_onboarding",
 ];
 // The contexts' roles the role the app logs in as may switch to.
 const RUNTIME_SWITCHES = [
   "app_form",
+  "app_guest",
   "app_job",
+  "app_operator",
   "app_pilot",
   "app_self",
   "app_user",
@@ -25,7 +29,6 @@ const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 export const REQUIRED_TRIGGERS = [
   "memberships.memberships_guard",
   "memberships.memberships_log",
-  "memberships.memberships_owner_limit",
   "invitations.invitations_dates",
   "invitations.invitations_guard",
   "invitations.invitations_log",
@@ -34,7 +37,21 @@ export const REQUIRED_TRIGGERS = [
   "invitation_emails.invitation_emails_guard",
   "invitation_emails.invitation_emails_log",
   "shops.shops_guard",
+  "shop_invitations.shop_invitations_dates",
+  "shop_invitations.shop_invitations_guard",
+  "shop_invitations.shop_invitations_log",
+  "shop_invitation_emails.shop_invitation_emails_sender",
+  "shop_invitation_emails.shop_invitation_emails_guard",
+  "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
+  "code_requests.code_requests_guard",
+];
+
+// No app role writes these: the trails are the triggers', the admins Supabase's SQL editor's.
+const READ_ONLY_TABLES = [
+  "admin_events",
+  "membership_events",
+  "platform_admins",
 ];
 
 // A person's contact columns, which app_user never reads.
@@ -42,9 +59,13 @@ export const CONTACT_COLUMNS = ["phone", "email"];
 
 // The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
 const ONBOARDING = [
+  "app.accept_email_invitation(invitation uuid)",
   "app.accept_invitation(link_hash text, account_email text)",
+  "app.create_shop(link_hash text, shop_name text, shop_canton text, shop_phone text)",
   "app.create_shop(shop_name text, shop_canton text, shop_phone text)",
   "app.invitation_offer(link_hash text)",
+  "app.pending_invitations()",
+  "app.shop_invitation_offer(link_hash text)",
 ];
 const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
 
@@ -59,17 +80,28 @@ export const DEFINER_FUNCTIONS = {
     "app.member_contacts()",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
   ],
-  app_self: ONBOARDING,
+  app_self: [...ONBOARDING, "app.admin_listed()", "app.was_removed()"],
   app_onboarding: [
     ...ONBOARDING,
     "app.has_owner(shop uuid)",
     "app.hold_shop(shop uuid)",
+    "app.verified_email()",
   ],
   app_pilot: [
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
-  app_job: [],
+  app_job: ["app.delete_empty_accounts()"],
+  app_guest: [
+    "app.code_requests_since(ip text, address text, since timestamp with time zone)",
+    "app.shop_invitation_offer(link_hash text)",
+  ],
+  app_operator: [
+    "app.admin_names(people uuid[])",
+    "app.admin_shops()",
+    "app.is_admin()",
+    "app.record_shop_invitation_email(email_id uuid, answer invitation_email_status)",
+  ],
 };
 
 /** @param {import("pg").ClientBase} db */
@@ -313,16 +345,19 @@ export async function findProblems(db) {
   for (const t of REQUIRED_TRIGGERS)
     if (!triggers.includes(t))
       problems.push(`Trigger ${t} is missing or disabled.`);
+  // The trails are the triggers' to write; the platform's admins, only Supabase's SQL editor's.
   const trail = await db.query(
-    `SELECT r.rolname AS name FROM pg_roles r
-     WHERE r.rolname = ANY($1)
-       AND has_table_privilege(r.oid, 'public.membership_events', 'INSERT,UPDATE,DELETE,TRUNCATE')
-     ORDER BY 1`,
-    [[...APP_ROLES, RUNTIME_ROLE]],
+    `SELECT r.rolname AS name, c.relname AS tbl FROM pg_roles r
+     CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE r.rolname = ANY($1) AND n.nspname = 'public' AND c.relname = ANY($2)
+       AND (has_table_privilege(r.oid, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_any_column_privilege(r.oid, c.oid, 'INSERT,UPDATE'))
+     ORDER BY 1, 2`,
+    [[...APP_ROLES, RUNTIME_ROLE], READ_ONLY_TABLES],
   );
   for (const r of trail.rows)
     problems.push(
-      `${r.name} can write membership_events; only the triggers may.`,
+      `${r.name} can write ${r.tbl}; ${r.tbl === "platform_admins" ? "only Supabase's SQL editor may" : "only the triggers may"}.`,
     );
 
   // Functions in app, and SECURITY DEFINER ones in public, pin search_path; extensions' own aside.

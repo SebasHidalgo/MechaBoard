@@ -15,7 +15,6 @@ import {
   acceptInvitation,
 } from "@/server/modules/invitations/accept";
 import { profileOf } from "@/server/modules/people/profile";
-import { ShopLimitError } from "@/server/modules/shops/create";
 
 const pathOf = (token: string) => `/invitacion/${encodeURIComponent(token)}`;
 
@@ -43,11 +42,9 @@ export const acceptAction = sessionAction(
       const why =
         e instanceof InvitationError
           ? e.reason
-          : e instanceof ShopLimitError
-            ? "limit"
-            : e instanceof BusyError
-              ? "busy"
-              : "error";
+          : e instanceof BusyError
+            ? "busy"
+            : "error";
       // Expected refusals log as such; an unexpected failure's code reaches the page, as everywhere.
       if (why !== "error") {
         logStep("action.rejected", { kind: "session", reason: why });

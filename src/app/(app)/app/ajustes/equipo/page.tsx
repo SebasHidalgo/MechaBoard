@@ -104,6 +104,8 @@ export default async function Page() {
                 options={options}
                 canRemove={canRemove}
                 self={self}
+                phone={m.phone}
+                email={m.email}
               />
             );
           })}

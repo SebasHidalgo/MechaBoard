@@ -46,14 +46,13 @@ export async function ensureProfile(
 }
 
 // Every sign-in; the stored address follows the verified one: email invitations find members by it.
-export async function recordSignIn(user: {
-  id: string;
-  email?: string;
-  name?: string;
-}) {
-  // A Google name no profile can hold waits for the name step, as a code sign-in's does.
+export async function recordSignIn(
+  user: { id: string; email?: string; name?: string },
+  toTeamLink = false,
+) {
+  // Google's name makes a profile only on the way to a usable team link (leadsToTeamLink); anyone else keeps only an address (R2).
   const name = storedName.safeParse(user.name);
-  if (name.success && !(await profileExists(user.id)))
+  if (name.success && toTeamLink && !(await profileExists(user.id)))
     await ensureProfile(user.id, name.data, null, user.email ?? null);
   if (user.email) await setProfileEmail(user.id, normalizeEmail(user.email));
 }

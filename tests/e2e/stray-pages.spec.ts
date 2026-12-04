@@ -49,3 +49,24 @@ test("signing in: no label over the title, and on a phone the form starts high",
   const band = (await page.getByRole("banner").boundingBox())!;
   expect(band.height).toBeLessThanOrEqual(260);
 });
+
+// R15: only an invitation's link makes an account; without one, the pilot form is the way in.
+test("/entrar says how to get in, with and without an invitation's link", async ({
+  page,
+}) => {
+  await page.goto("/entrar");
+  const main = page.getByRole("main");
+  await expect(main).not.toContainText("Si es su primera vez");
+  await expect(main).toContainText(
+    `¿Su taller todavía no usa ${brand.name}? Funciona por invitación.`,
+  );
+  const pilot = main.getByRole("link", { name: "Quiero ser taller piloto" });
+  await expect(pilot).toHaveAttribute("href", "/#demo");
+  expect((await pilot.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  await page.goto(`/entrar?next=${encodeURIComponent("/invitacion/abc")}`);
+  await expect(main).toContainText(
+    "Escriba su correo y le mandamos un código. Si es su primera vez, así crea su cuenta.",
+  );
+  await expect(main).not.toContainText("Funciona por invitación");
+});

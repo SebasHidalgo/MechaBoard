@@ -46,7 +46,7 @@ export async function proxy(request: NextRequest) {
   // Logged before the session check, by route shape: an invitation path carries its token.
   if (request.method === "POST")
     logStep("request.post", {
-      path: path.replace(/^\/invitacion\/.+$/, "/invitacion/:token"),
+      path: path.replace(/^\/(invitacion|registro)\/.+$/, "/$1/:token"),
     });
   // Request-time gate: dev pages answer 404 unless the flag is on outside production.
   if (isDevRoute(path)) {
@@ -150,8 +150,12 @@ export const config = {
     "/entrar",
     "/entrar/:path*",
     "/auth/:path*",
-    "/crear-taller",
+    "/sin-taller",
     "/elegir-taller",
     "/invitacion/:path*",
+    "/registro",
+    "/registro/:path*",
+    "/admin",
+    "/admin/:path*",
   ],
 };

@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { connection } from "next/server";
+import { ActionForm } from "@/components/ui/action-form";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { newFormToken } from "@/server/actions/once";
+import { adminSession } from "@/server/modules/admin/access";
+import {
+  invitationToRepeat,
+  pilotRequest,
+} from "@/server/modules/admin/invitations";
+import { sendInvitation } from "../../actions";
+import { DRAFT_COOKIE } from "@/server/auth/rules";
+import { draftKey, readDraft } from "../../draft";
+import { PageHead, day } from "../parts";
+import { type Draft, InviteForm } from "./InviteForm";
+
+export const instant = false;
+
+const EMPTY: Draft = {
+  personName: "",
+  shopName: "",
+  email: "",
+  pilotRequestId: null,
+};
+const one = (v: string | string[] | undefined) =>
+  typeof v === "string" ? v : undefined;
+
+// Writing an invitation to open a shop, from a request, from a closed one, or from nothing (R11).
+export default async function Page({
+  searchParams,
+}: PageProps<"/admin/invitar">) {
+  await connection();
+  const gate = await adminSession();
+  if (!gate.ok) return null;
+  const q = await searchParams;
+  const kept = (await cookies()).get(DRAFT_COOKIE)?.value;
+  const draft = readDraft(kept);
+
+  if (one(q.revisar) && draft)
+    return (
+      <div className="max-w-xl">
+        <PageHead title="¿La manda a este correo?" />
+        <div className="grid gap-5 rounded-panel border-3 border-border-strong bg-surface-raised p-5 sm:p-6">
+          <div>
+            <p className="text-app-label font-bold tracking-[0.12em] text-ink-muted uppercase">
+              Correo
+            </p>
+            <p className="mt-1 font-display text-app-figure font-black break-all">
+              {draft.email}
+            </p>
+          </div>
+          <dl className="grid gap-3 text-app-label sm:grid-cols-2">
+            <div>
+              <dt className="text-ink-muted">Para</dt>
+              <dd className="font-bold">{draft.personName}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted">Taller</dt>
+              <dd className="font-bold">{draft.shopName}</dd>
+            </div>
+          </dl>
+          <Notice>
+            Solo con este correo se puede abrir el taller. Revise cada letra:
+            con otro, la invitación no sirve.
+          </Notice>
+          <ActionForm action={sendInvitation} className="grid gap-3">
+            <input type="hidden" name="formToken" value={newFormToken()} />
+            <input type="hidden" name="draft" value={draftKey(kept)} />
+            <Button type="submit" size="lg" className="w-full">
+              Mandarla
+            </Button>
+            <Button asChild variant="outline" size="lg" className="w-full">
+              <Link href="/admin/invitar?corregir=1">Corregir</Link>
+            </Button>
+          </ActionForm>
+        </div>
+      </div>
+    );
+
+  const [request, earlier] = await Promise.all([
+    one(q.solicitud) ? pilotRequest(gate.ctx, one(q.solicitud)!) : null,
+    one(q.de) ? invitationToRepeat(gate.ctx, one(q.de)!) : null,
+  ]);
+  const initial: Draft =
+    one(q.corregir) && draft
+      ? { ...draft, pilotRequestId: draft.pilotRequestId ?? null }
+      : request
+        ? {
+            ...EMPTY,
+            personName: request.name,
+            shopName: request.shop,
+            pilotRequestId: request.id,
+          }
+        : (earlier ?? EMPTY);
+  return (
+    <div className="max-w-xl">
+      <PageHead title="Invitar a abrir un taller" />
+      {request && !one(q.corregir) && (
+        <Notice className="mb-5">
+          Desde la solicitud de {request.name} ({day(request.createdAt)}). Los
+          nombres vienen de ella; el correo, escríbalo usted.
+        </Notice>
+      )}
+      {earlier && !request && !one(q.corregir) && (
+        <Notice className="mb-5">
+          Con los datos de la invitación anterior. Revíselos antes de seguir: la
+          nueva tiene su propio enlace.
+        </Notice>
+      )}
+      <InviteForm initial={initial} />
+    </div>
+  );
+}

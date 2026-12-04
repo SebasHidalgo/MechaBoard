@@ -119,3 +119,14 @@ test("the kicker wraps on a phone with no wide gap between its lines", async ({
     expect(box, `${width} px`).toBeLessThanOrEqual(size * 1.3 * 2 + 1);
   }
 });
+
+// R15: a shop already in finds its way in from the top bar, on every width.
+test("«Entrar» in the top bar leads to /entrar", async ({ page }) => {
+  await page.goto("/");
+  const enter = page
+    .getByRole("navigation", { name: "Principal" })
+    .getByRole("link", { name: "Entrar", exact: true });
+  await expect(enter).toBeVisible();
+  await expect(enter).toHaveAttribute("href", "/entrar");
+  expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});

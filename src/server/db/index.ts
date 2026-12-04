@@ -8,13 +8,17 @@ export {
 } from "./tenant";
 export { savePilotRequest } from "./pilot";
 export { withJob } from "./job";
+export { withOperator, type OperatorContext } from "./operator";
+export { saveCodeRequest, shopOfferForGuest } from "./guest";
 export {
+  AdminInvitationError,
   BusyError,
   INVITATION_PROBLEMS,
   InvitationError,
   InviteEmailError,
+  InviteLimitError,
   LastOwnerError,
-  ShopLimitError,
+  ShopInvitationError,
   sqlState,
 } from "./errors";
 export { formStore } from "./forms";

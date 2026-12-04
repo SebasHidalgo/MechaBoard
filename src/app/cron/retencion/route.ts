@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { type NextRequest, after, connection } from "next/server";
 import { logFailure, logStep } from "@/server/log";
 import { RETENTION_MONITOR, checkedIn } from "@/server/monitoring";
-import { deleteExpiredPilotRequests } from "@/server/modules/pilot/retention";
+import { runRetention } from "@/server/modules/retention";
 
 // Vercel Cron calls this daily (vercel.json), signed with CRON_SECRET; the job knows nothing of its caller.
 const digest = (text: string) => createHash("sha256").update(text).digest();
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     return new Response(null, { status: 401, headers: FRESH });
   }
   const deleted = await checkedIn(RETENTION_MONITOR, () =>
-    deleteExpiredPilotRequests(new Date()),
+    runRetention(new Date()),
   );
   return Response.json({ deleted }, { headers: FRESH });
 }

@@ -11,7 +11,7 @@ import { changeRoleAction, removeMemberAction } from "../actions";
 import { Chevron } from "./Chevron";
 import { leaving, selectClass, type Option } from "./styles";
 
-// One member: name and role, the role select (confirmed before it applies) and "Quitar".
+// One member: name, role and contacts, the role select (confirmed before it applies) and "Quitar".
 export function MemberRow({
   shopId,
   membershipId,
@@ -21,6 +21,8 @@ export function MemberRow({
   options,
   canRemove,
   self,
+  phone,
+  email,
 }: {
   shopId: string;
   membershipId: string;
@@ -30,6 +32,8 @@ export function MemberRow({
   options: Option[];
   canRemove: boolean;
   self: boolean;
+  phone: string | null;
+  email: string | null;
 }) {
   const [chosen, setChosen] = useState<Role | null>(null);
   const [asking, setAsking] = useState(false);
@@ -58,6 +62,12 @@ export function MemberRow({
           {options.length === 0 && (
             <p className="mt-1 text-app-label font-semibold text-ink-muted">
               {roleLabel}
+            </p>
+          )}
+          {(phone || email) && (
+            <p className="mt-1 flex flex-wrap gap-x-3 text-app-label text-ink-muted">
+              {phone && <span className="numeric">{phone}</span>}
+              {email && <span className="min-w-0 break-all">{email}</span>}
             </p>
           )}
         </div>

@@ -15,6 +15,8 @@ vi.mock("resend", () => ({
 }));
 const { sendInvitationEmail } = await import("@/server/email/invitation");
 const { pilotDeps } = await import("@/server/modules/pilot/deps");
+const { sendShopInvitationEmail, sendShopInvitationNotice } =
+  await import("@/server/email/shop-invitation");
 
 const env = { ...process.env };
 afterEach(() => {
@@ -66,5 +68,49 @@ describe("every email the app sends", () => {
         "Borre este correo cuando ya no lo necesite",
       ),
     });
+  });
+
+  it("an invitation to open a shop: the address it works with, when it ends, and whom to ask", async () => {
+    real();
+    await sendShopInvitationEmail({
+      to: "marta.nunez@gmail.com",
+      personName: "Marta Ñúñez",
+      shopName: "Taller <Ñandú>",
+      link: "https://www.mechaboard.com/registro/abc",
+      expiresAt: new Date("2026-12-17T18:00:00Z"),
+    });
+    expect(sent).toEqual([expect.objectContaining(envelope)]);
+    expect(sent[0]).toMatchObject({
+      to: "marta.nunez@gmail.com",
+      subject: "Guillermo le invita a abrir Taller <Ñandú> en MechaBoard",
+      text: expect.stringContaining("marta.nunez@gmail.com"),
+    });
+    const html = String(sent[0].html);
+    expect(html).toContain("Taller &lt;Ñandú&gt;");
+    expect(html).toContain("Abrir mi taller");
+    expect(html).toContain("17 de diciembre de 2026");
+    expect(html).toContain("8559-0193");
+    expect(String(sent[0].text)).toContain(
+      "https://www.mechaboard.com/registro/abc",
+    );
+  });
+
+  it("the admin's notice of each invitation sent: the address masked, never the link", async () => {
+    real();
+    await sendShopInvitationNotice({
+      to: "guillermo@example.com",
+      invitee: "marta.nunez@gmail.com",
+      shopName: "Taller Ñandú",
+      resent: false,
+    });
+    expect(sent).toEqual([expect.objectContaining(envelope)]);
+    expect(sent[0]).toMatchObject({
+      to: "guillermo@example.com",
+      subject: "Se mandó una invitación para abrir Taller Ñandú",
+    });
+    const all = `${String(sent[0].html)}${String(sent[0].text)}`;
+    expect(all).toContain("m•••@gmail.com");
+    expect(all).not.toContain("marta.nunez");
+    expect(all).not.toContain("/registro/");
   });
 });

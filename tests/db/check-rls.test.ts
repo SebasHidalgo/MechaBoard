@@ -140,6 +140,32 @@ describe("db:check-rls", () => {
       false,
     ],
     [
+      "app_operator can write the admin's log",
+      ["GRANT INSERT ON public.admin_events TO app_operator"],
+      /app_operator can write admin_events; only the triggers may/,
+      false,
+    ],
+    [
+      "app_self can add a platform admin, through one column",
+      ["GRANT INSERT (profile_id) ON public.platform_admins TO app_self"],
+      /app_self can write platform_admins; only Supabase's SQL editor may/,
+      false,
+    ],
+    [
+      "app_guest can run an admin's function",
+      ["GRANT EXECUTE ON FUNCTION app.admin_shops() TO app_guest"],
+      /app_guest can run app\.admin_shops\(\), a SECURITY DEFINER function off its list/,
+      false,
+    ],
+    [
+      "the guard of shop invitations is disabled",
+      [
+        "ALTER TABLE public.shop_invitations DISABLE TRIGGER shop_invitations_guard",
+      ],
+      /Trigger shop_invitations\.shop_invitations_guard is missing or disabled/,
+      false,
+    ],
+    [
       "a SECURITY DEFINER function in public does not pin its search_path",
       [
         "CREATE FUNCTION public.zz_probe() RETURNS int LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$",

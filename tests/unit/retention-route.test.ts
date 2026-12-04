@@ -2,10 +2,16 @@ import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The daily call that runs the retention job: only Vercel Cron, which signs it with CRON_SECRET.
-const job = vi.fn<(now: Date) => Promise<number>>();
-vi.mock("@/server/modules/pilot/retention", () => ({
-  deleteExpiredPilotRequests: (now: Date) => job(now),
+// The daily call that runs the retention jobs: only Vercel Cron, which signs it with CRON_SECRET.
+type Counts = {
+  pilotRequests: number;
+  shopInvitations: number;
+  codeRequests: number;
+  accounts: number;
+};
+const job = vi.fn<(now: Date) => Promise<Counts>>();
+vi.mock("@/server/modules/retention", () => ({
+  runRetention: (now: Date) => job(now),
 }));
 // Outside Next there is no request to wait for; each call must still ask for a fresh answer.
 const connection = vi.hoisted(() => vi.fn(async () => {}));
@@ -58,7 +64,12 @@ beforeEach(() => {
   job.mockReset();
   job.mockImplementation(async () => {
     sentry.order.push("job");
-    return 3;
+    return {
+      pilotRequests: 3,
+      shopInvitations: 1,
+      codeRequests: 4,
+      accounts: 2,
+    };
   });
   connection.mockClear();
   after.mockClear();
@@ -102,7 +113,14 @@ describe("the retention job's route", () => {
   it("runs the job when Vercel Cron signs the call, and answers with the count only", async () => {
     const answer = await call(`Bearer ${SECRET}`);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toEqual({ deleted: 3 });
+    expect(await answer.json()).toEqual({
+      deleted: {
+        pilotRequests: 3,
+        shopInvitations: 1,
+        codeRequests: 4,
+        accounts: 2,
+      },
+    });
     expect(job).toHaveBeenCalledTimes(1);
     expect(job.mock.calls[0][0]).toBeInstanceOf(Date);
   });

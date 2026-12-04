@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, LogOut, Plus, UserRound } from "lucide-react";
+import { Check, ChevronDown, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 import { brand } from "@/lib/brand";
@@ -18,12 +18,10 @@ export function ShellHeader({
   active,
   shops,
   person,
-  canCreate,
 }: {
   active: Shop;
   shops: Shop[];
   person: { name: string; email?: string };
-  canCreate: boolean;
 }) {
   return (
     <header className="surface-inverse sticky top-0 z-sticky">
@@ -45,7 +43,7 @@ export function ShellHeader({
             {active.shopName}
           </p>
         )}
-        <PersonMenu person={person} active={active} canCreate={canCreate} />
+        <PersonMenu person={person} active={active} />
       </div>
       <div className="h-1.5 hazard" aria-hidden="true" />
     </header>
@@ -123,11 +121,9 @@ function initials(name: string) {
 function PersonMenu({
   person,
   active,
-  canCreate,
 }: {
   person: { name: string; email?: string };
   active: Shop;
-  canCreate: boolean;
 }) {
   return (
     <Popover.Root>
@@ -167,13 +163,6 @@ function PersonMenu({
               />
               Mi perfil
             </Link>
-            {canCreate && (
-              // A plain link: leaving the shop's pages loads a new document (docs/tenancy.md).
-              <a href="/crear-taller" className={row}>
-                <Plus aria-hidden="true" strokeWidth={2.5} className="size-5" />
-                Crear otro taller
-              </a>
-            )}
             {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
             <form action={SIGN_OUT} method="post">
               <button type="submit" className={row}>

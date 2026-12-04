@@ -19,6 +19,8 @@ process.env.MAILPIT_URL = stack.MAILPIT_URL;
 // The specs reach the stack's database directly, as its owner, to arrange sample shops; the app logs
 // in as the runtime role.
 process.env.DIRECT_URL = stack.DIRECT_URL;
+// And as the runtime role, for the daily job's step (tests/auth-e2e/account-cleanup.spec.ts).
+process.env.DATABASE_URL = stack.DATABASE_URL;
 // Invitation emails are faked at the server boundary and logged here for the specs to read.
 process.env.PILOT_FAKE_LOG ??= join(
   tmpdir(),

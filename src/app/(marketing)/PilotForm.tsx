@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AnswerToast } from "@/components/ui/toast";
 import { DoneLabel } from "@/features/landing/Demo";
 import {
+  INVITE_STEP,
   NEXT_STEP,
   PILOT_REFUSED,
   PILOT_SENT_COOKIE,
@@ -49,6 +50,7 @@ export async function PilotSent({
       <AnswerToast variant="success" text={SUCCESS} id="piloto" />
       <DoneLabel />
       <p className="h3">{NEXT_STEP}</p>
+      <p className="mt-3">{INVITE_STEP}</p>
     </div>
   );
 }

@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
         destination: "/app/ajustes/equipo/:rest*",
         permanent: true,
       },
+      // A new shop opens only with an invitation (F1-K): the page for people without a shop says how.
+      {
+        source: "/crear-taller",
+        destination: "/sin-taller",
+        permanent: false,
+      },
     ];
   },
   turbopack: {

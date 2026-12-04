@@ -37,6 +37,11 @@ vi.mock("@/server/auth/supabase", () => ({
   }),
 }));
 
+// The hour's limit is the database's and has its own tests (tests/db/code-requests.test.ts).
+vi.mock("@/server/modules/signin/limit", () => ({
+  allowCodeRequest: async () => true,
+}));
+
 const { codeStep } = await import("@/app/(app)/actions");
 const { memoryStore, newFormToken, FORM_TOKEN } =
   await import("@/server/actions/once");

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
+import { shopWithOwner } from "../support/shops";
 
 // The jobs that once ran as the owner, each now a SECURITY DEFINER function (docs/tenancy.md).
 
@@ -52,18 +53,6 @@ async function call(
     c.release();
   }
 }
-const createShop = (
-  who: string | null,
-  name: string,
-  canton = "103",
-  phone = "2222-3333",
-  role = "app_self",
-) =>
-  call(role, who, "SELECT app.create_shop($1, $2, $3) AS id", [
-    name,
-    canton,
-    phone,
-  ]);
 const offer = (who: string | null, h: string, role = "app_self") =>
   call(role, who, "SELECT * FROM app.invitation_offer($1)", [h]);
 const accept = (
@@ -74,77 +63,6 @@ const accept = (
 ) => call(role, who, "SELECT * FROM app.accept_invitation($1, $2)", [h, email]);
 
 const OTHERS = ["mechaboard_runtime", "app_user", "app_pilot"];
-
-describe("app.create_shop", () => {
-  it("makes the shop with the caller as its owner, and nothing else", async () => {
-    const me = await person();
-    const rows = (await createShop(me, "  Taller Ñ Función  ")) as {
-      id: string;
-    }[];
-    shops.push(rows[0].id);
-    const made = await owner.query(
-      `SELECT s.name, s.canton, s.phone, m.profile_id, m.role::text AS role
-       FROM shops s JOIN memberships m ON m.shop_id = s.id WHERE s.id = $1`,
-      [rows[0].id],
-    );
-    expect(made.rows).toEqual([
-      {
-        name: "Taller Ñ Función",
-        canton: "103",
-        phone: "2222-3333",
-        profile_id: me,
-        role: "owner",
-      },
-    ]);
-  });
-
-  it.each([
-    ["a name of blanks only", "   ", "103", "2222-3333"],
-    ["a name too long", "Ñ".repeat(121), "103", "2222-3333"],
-    ["no name", null, "103", "2222-3333"],
-    ["a canton that is not a code", "Taller Ñ", "San José", "2222-3333"],
-    ["a phone not in 0000-0000", "Taller Ñ", "103", "22223333"],
-    ["a phone that is no Costa Rican number", "Taller Ñ", "103", "1222-3333"],
-  ])("refuses %s, making nothing", async (_, name, canton, phone) => {
-    const me = await person();
-    expect(await createShop(me, name as string, canton, phone)).toBe("MB012");
-    const owned = await owner.query(
-      "SELECT 1 FROM memberships WHERE profile_id = $1",
-      [me],
-    );
-    expect(owned.rowCount).toBe(0);
-  });
-
-  // newShopSchema counts UTF-16 units: one emoji is two, a name the app accepts.
-  it("never refuses a name the app accepts: one emoji", async () => {
-    const rows = (await createShop(await person(), "🔧")) as { id: string }[];
-    shops.push(rows[0].id);
-    expect(rows[0].id).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it("refuses a context with no person", async () => {
-    expect(await createShop(null, "Taller Ñ")).toBe("MB011");
-  });
-
-  it("refuses a person with no profile yet", async () => {
-    expect(await createShop(randomUUID(), "Taller Ñ")).toBe("23503");
-  });
-
-  it("holds the limit of owned shops", async () => {
-    const me = await person();
-    for (let n = 0; n < 3; n++)
-      shops.push(
-        ((await createShop(me, `Taller Ñ ${n}`)) as { id: string }[])[0].id,
-      );
-    expect(await createShop(me, "Taller Ñ de más")).toBe("MB004");
-  });
-
-  it.each(OTHERS)("is refused to %s", async (role) => {
-    expect(
-      await createShop(await person(), "Taller Ñ", "103", "2222-3333", role),
-    ).toBe("42501");
-  });
-});
 
 describe("an invitation's offer and its acceptance", () => {
   let shop = "";
@@ -171,8 +89,12 @@ describe("an invitation's offer and its acceptance", () => {
   beforeAll(async () => {
     inviter = await person();
     shop = (
-      (await createShop(inviter, "Taller Ñ Invitaciones")) as { id: string }[]
-    )[0].id;
+      await shopWithOwner(inviter, {
+        name: "Taller Ñ Invitaciones",
+        canton: "103",
+        phone: "2222-3333",
+      })
+    ).id;
     shops.push(shop);
   });
 
@@ -331,7 +253,7 @@ describe("the pilot form's quota", () => {
   it("counts one IP hash's requests since a moment, and says nothing else of them", async () => {
     await owner.query(
       `INSERT INTO pilot_requests (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash)
-       VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', $1), ('Ñ', 'Ñ', '8123-4567', '1-2', now(), 'test', $1)`,
+       VALUES ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', $1), ('Ñ', 'Ñ', '8123-4567', '1-2', now(), '1.5', $1)`,
       [ip],
     );
     expect(await since("app_pilot", ip)).toEqual([{ n: 2 }]);

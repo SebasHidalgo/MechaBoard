@@ -4,22 +4,18 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { BusyError } from "@/server/db";
-import { createShopAs, insertProfile } from "@/server/db/identity";
+import { openShopAs } from "@/server/db/identity";
 import seed from "../../prisma/seed.json";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
+import { account, admin, cleanUp, shopInvitation } from "./support/contexts";
 
 // Costa Rica's official cantons in the database: the same list as the app's, and a shop holds one.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const runtime = new pg.Pool({
   connectionString: localRuntimeUrl(process.env.DIRECT_URL!),
 });
-const profiles: string[] = [];
 afterAll(async () => {
-  await owner.query(
-    "DELETE FROM shops WHERE id IN (SELECT shop_id FROM memberships WHERE profile_id = ANY($1))",
-    [profiles],
-  );
-  await owner.query("DELETE FROM profiles WHERE id = ANY($1)", [profiles]);
+  await cleanUp();
   await owner.end();
   await runtime.end();
 });
@@ -68,10 +64,10 @@ describe("the official cantons", () => {
   });
 
   it("create_shop refuses a code in the canton's shape that is no canton, before inserting", async () => {
-    const id = randomUUID();
-    profiles.push(id);
-    await insertProfile({ id, name: "Ñ cantón", roleForm: null, email: null });
-    const refused = await createShopAs(id, {
+    const email = `canton-${randomUUID()}@prueba.cr`;
+    const inv = await shopInvitation(await admin(), email);
+    const id = await account(email, { name: "Ñ cantón" });
+    const refused = await openShopAs(id, inv.hash, {
       name: "Taller Ñ Cantón",
       canton: "199",
       phone: "2222-2222",
@@ -80,7 +76,7 @@ describe("the official cantons", () => {
     expect(JSON.stringify(refused)).toContain("MB012");
     expect(
       (
-        await createShopAs(id, {
+        await openShopAs(id, inv.hash, {
           name: "Taller Ñ Cantón",
           canton: "302",
           phone: "2222-2222",

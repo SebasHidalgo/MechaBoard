@@ -6,13 +6,10 @@ import {
   profileOf,
   recordSignIn,
 } from "@/server/modules/people/profile";
-import {
-  ShopLimitError,
-  createShopWithOwner,
-  membershipsOf,
-} from "@/server/modules/shops/create";
+import { membershipsOf } from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
+import { shopWithOwner } from "../support/shops";
 
 // Sign-in and onboarding run before any shop context: these narrow functions are all they get.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -21,88 +18,6 @@ const created: string[] = [];
 afterAll(async () => {
   await owner.query("DELETE FROM shops WHERE id = ANY($1)", [created]);
   await owner.query("DELETE FROM profiles WHERE name LIKE 'Ñ prueba %'");
-});
-
-describe("creating a shop", () => {
-  it("yields the shop and exactly one owner: the person who created it", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba dueña");
-    const shop = await createShopWithOwner(profileId, {
-      name: "Taller Ñ Nuevo",
-      canton: "103",
-      phone: "8123-4567",
-    });
-    created.push(shop.id);
-    const rows = await owner.query(
-      "SELECT profile_id, role FROM memberships WHERE shop_id = $1",
-      [shop.id],
-    );
-    expect(rows.rows).toEqual([{ profile_id: profileId, role: "owner" }]);
-    expect(await membershipsOf(profileId)).toEqual([
-      { shopId: shop.id, shopName: "Taller Ñ Nuevo", role: "owner" },
-    ]);
-  });
-
-  it("is atomic: if the owner membership fails, no shop is left behind", async () => {
-    const before = (await owner.query("SELECT count(*)::int AS n FROM shops"))
-      .rows[0].n;
-    // A profile that does not exist: the membership's foreign key fails after the shop insert.
-    await expect(
-      createShopWithOwner(randomUUID(), {
-        name: "Taller Ñ Fantasma",
-        canton: "102",
-        phone: "2222-3333",
-      }),
-    ).rejects.toThrow();
-    const after = (await owner.query("SELECT count(*)::int AS n FROM shops"))
-      .rows[0].n;
-    expect(after).toBe(before);
-  });
-});
-
-const ownedCount = async (profileId: string) =>
-  (await membershipsOf(profileId)).filter((m) => m.role === "owner").length;
-
-describe("the limit of shops per person", () => {
-  const shopFor = (profileId: string, n: number) =>
-    createShopWithOwner(profileId, {
-      name: `Taller Ñ Límite ${n}`,
-      canton: "103",
-      phone: "2222-3333",
-    }).then((s) => (created.push(s.id), s));
-
-  it("lets a person own 3 shops and refuses the 4th", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba tres talleres");
-    for (const n of [1, 2, 3]) await shopFor(profileId, n);
-    await expect(shopFor(profileId, 4)).rejects.toThrow(ShopLimitError);
-    expect(await ownedCount(profileId)).toBe(3);
-  });
-
-  it("holds when two creations race for the last place", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba carrera");
-    await shopFor(profileId, 1);
-    await shopFor(profileId, 2);
-    const results = await Promise.allSettled([
-      shopFor(profileId, 3),
-      shopFor(profileId, 4),
-    ]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await ownedCount(profileId)).toBe(3);
-  });
-
-  it("refuses a canton that is not an official code", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba cantón");
-    await expect(
-      createShopWithOwner(profileId, {
-        name: "Taller Ñ Sin Cantón",
-        canton: "Desamparados",
-        phone: "2222-3333",
-      }),
-    ).rejects.toThrow();
-  });
 });
 
 describe("a person's own memberships", () => {
@@ -126,12 +41,25 @@ describe("a person's own memberships", () => {
 
   it("a Google name too long for a profile signs the person in, and the name step asks for it", async () => {
     const id = randomUUID();
-    await recordSignIn({
-      id,
-      email: `largo+${id}@example.com`,
-      name: `Ñ prueba ${"x".repeat(120)}`,
-    });
+    await recordSignIn(
+      {
+        id,
+        email: `largo+${id}@example.com`,
+        name: `Ñ prueba ${"x".repeat(120)}`,
+      },
+      true,
+    );
     expect(await profileOf(id)).toBeNull();
+  });
+
+  it("a Google name makes a profile only on the way to a team invitation: anyone else keeps only an address (R2)", async () => {
+    const id = randomUUID();
+    const user = { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
+    await recordSignIn(user);
+    await recordSignIn(user, false);
+    expect(await profileOf(id)).toBeNull();
+    await recordSignIn(user, true);
+    expect(await profileOf(id)).toMatchObject({ name: "Ñ Google" });
   });
 });
 
@@ -151,7 +79,7 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     await ensureProfile(id, "Ñ prueba varios");
     const shops = [];
     for (const name of ["Taller Ñ Varios Uno", "Taller Ñ Varios Dos"]) {
-      const s = await createShopWithOwner(id, {
+      const s = await shopWithOwner(id, {
         name,
         canton: "103",
         phone: "2222-3333",
@@ -171,28 +99,37 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     );
   });
 
-  it("with no profile or no shop, the next step carries next", async () => {
+  it("with no profile or no shop, the page for people without a shop carries next", async () => {
     expect(
       await destinationAfterSignIn({ id: randomUUID() }, "/app/perfil"),
-    ).toBe("/entrar/nombre?next=%2Fapp%2Fperfil");
+    ).toBe("/sin-taller?next=%2Fapp%2Fperfil");
     expect(
       await destinationAfterSignIn({ id: seed.profiles[4].id }, "/app/perfil"),
-    ).toBe("/crear-taller?next=%2Fapp%2Fperfil");
+    ).toBe("/sin-taller?next=%2Fapp%2Fperfil");
+  });
+
+  it("with no profile: the name step only for a team invitation's link", async () => {
+    const id = randomUUID();
+    expect(await destinationAfterSignIn({ id }, "/invitacion/abc")).toBe(
+      "/entrar/nombre?next=%2Finvitacion%2Fabc",
+    );
+    expect(await destinationAfterSignIn({ id }, "/registro/abc")).toBe(
+      "/registro/abc",
+    );
+    expect(await destinationAfterSignIn({ id }, "/registro")).toBe("/registro");
+    expect(await destinationAfterSignIn({ id }, "/app")).toBe("/sin-taller");
   });
 
   it("a next that is the step itself is not carried: the step once, then /app", async () => {
     expect(
-      await destinationAfterSignIn(
-        { id: seed.profiles[4].id },
-        "/crear-taller",
-      ),
-    ).toBe("/crear-taller");
+      await destinationAfterSignIn({ id: seed.profiles[4].id }, "/sin-taller"),
+    ).toBe("/sin-taller");
     const id = randomUUID();
     await ensureProfile(id, "Ñ prueba paso");
     for (const name of ["Taller Ñ Paso Uno", "Taller Ñ Paso Dos"])
       created.push(
         (
-          await createShopWithOwner(id, {
+          await shopWithOwner(id, {
             name,
             canton: "103",
             phone: "2222-3333",
@@ -204,14 +141,17 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
     );
   });
 
-  it("with no shop: creating one, unless an invitation link brought the person", async () => {
+  it("with no shop: the page for people without one, unless a link or the admin's pages brought the person", async () => {
     const noShop = seed.profiles[4].id;
     expect(await destinationAfterSignIn({ id: noShop }, "/app")).toBe(
-      "/crear-taller",
+      "/sin-taller",
     );
-    expect(
-      await destinationAfterSignIn({ id: noShop }, "/invitacion/abc"),
-    ).toBe("/invitacion/abc");
+    for (const to of [
+      "/invitacion/abc",
+      "/registro/abc",
+      "/admin/invitaciones",
+    ])
+      expect(await destinationAfterSignIn({ id: noShop }, to)).toBe(to);
   });
 });
 

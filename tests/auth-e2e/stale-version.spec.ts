@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { toast } from "../support/toasts";
-import { signUp } from "../support/auth";
+import { registerShop } from "../support/auth";
+import { expect, test } from "../support/test";
 
 // A deploy while the page is open: the server no longer knows the action. Never the error screen.
 const STALE =
@@ -24,13 +25,12 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
   page,
 }) => {
   test.setTimeout(120_000);
-  await signUp(page, `version+${Date.now()}@mechaboard.test`, "Versión Ñandú");
-  await page.getByLabel("Nombre del taller").fill("Taller Ñ Versión");
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-  await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
+  await registerShop(
+    page,
+    `version+${Date.now()}@mechaboard.test`,
+    "Versión Ñandú",
+    "Taller Ñ Versión",
+  );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
   await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");

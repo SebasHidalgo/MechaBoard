@@ -8,6 +8,7 @@ import {
   heldCode,
   resendWait,
 } from "@/server/auth/code-step";
+import { maskEmail } from "@/lib/email-mask";
 import { safeNext } from "@/server/auth/rules";
 import { currentUser, destinationAfterSignIn } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
@@ -38,7 +39,8 @@ export default async function Page({
       formToken={newFormToken()}
       resent={params.reenviado === "1"}
       used={params.codigo === "usado"}
-      email={held.email}
+      email={held.masked ? maskEmail(held.email) : held.email}
+      fromInvitation={held.masked === true}
       next={next}
       resendIn={resendWait(held.sentAt)}
       resendAfter={RESEND_AFTER}

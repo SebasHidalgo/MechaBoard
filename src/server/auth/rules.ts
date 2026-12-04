@@ -5,6 +5,8 @@ import type { Role } from "@/shared/permissions";
 
 // The active shop, remembered per browser (src/app/auth/taller sets it).
 export const SHOP_COOKIE = "mechaboard_shop";
+// The invitation an admin is reviewing (/admin/invitar): what was typed, for 10 minutes.
+export const DRAFT_COOKIE = "mechaboard_borrador";
 // /auth/destino's mark after remembering the only shop: the proxy sees if the cookie stuck, no loop.
 export const REMEMBERED = "taller";
 
@@ -43,6 +45,8 @@ export function nextAfter(next: string | null | undefined, step: string) {
 // After signing out: sign-in again, back to `next` only when it is a safe path of its own.
 export function signInAgain(next: string | null | undefined) {
   const to = safeNext(next);
+  // A shop invitation's page works signed out and sends the code to its own address (R6).
+  if (/^\/registro\/[^/?#]+$/.test(to)) return to;
   return to === FALLBACK ? "/entrar" : `/entrar?next=${encodeURIComponent(to)}`;
 }
 
@@ -80,6 +84,3 @@ export function chooseActiveShop(
   if (memberships.length === 1) return memberships[0];
   return memberships.find((m) => m.shopId === remembered) ?? null;
 }
-
-// Guillermo's default, changeable: how many shops one person can own.
-export const MAX_OWNED_SHOPS = 3;

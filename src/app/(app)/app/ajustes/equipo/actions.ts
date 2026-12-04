@@ -199,7 +199,7 @@ export const leaveAction = shopAction(
     else (await cookies()).delete(SHOP_COOKIE);
     const to =
       left.length === 0
-        ? "/crear-taller"
+        ? "/sin-taller"
         : left.length === 1
           ? "/app"
           : "/elegir-taller";

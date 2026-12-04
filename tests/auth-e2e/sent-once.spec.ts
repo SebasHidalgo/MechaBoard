@@ -1,10 +1,18 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
-import { ageCode, codes, latestCode, signUp } from "../support/auth";
+import {
+  ageCode,
+  codes,
+  latestCode,
+  registerShop,
+  shopInvitationLink,
+  signUp,
+} from "../support/auth";
+import { expect, test } from "../support/test";
 
 // Nothing is created or sent twice, not even by a double tap the screen cannot stop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -103,20 +111,16 @@ async function slowSecondTap(
   return () => posted;
 }
 
-async function fillShop(page: Page, name: string) {
+// Su taller's fields only: the test taps «Abrir» itself.
+async function typeShop(page: Page, name: string) {
   await page.getByLabel("Nombre del taller").fill(name);
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
   await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
   await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
 }
 
-async function ownerWithShop(page: Page, email: string, shop: string) {
-  await signUp(page, email, "Dueña Una Vez");
-  await expect(page).toHaveURL(/\/crear-taller$/);
-  await fillShop(page, shop);
-  await page.getByRole("button", { name: "Crear taller" }).click();
-  await expect(page).toHaveURL(/\/app/);
-}
+const ownerWithShop = (page: Page, email: string, shop: string) =>
+  registerShop(page, email, "Dueña Una Vez", shop);
 
 test("before the scripts, a second tap while the first is slow creates one shop", async ({
   page,
@@ -126,11 +130,11 @@ test("before the scripts, a second tap while the first is slow creates one shop"
   test.setTimeout(120_000);
   const email = `uno-taller+${Date.now()}@mechaboard.test`;
   await signUp(page, email, "Dueña Una Vez");
-  await expect(page).toHaveURL(/\/crear-taller$/);
+  await page.goto(await shopInvitationLink(email, "Taller Ñ Una Vez"));
   await page.route(scripts, (r) => r.abort());
   await page.reload();
-  await fillShop(page, "Taller Ñ Una Vez");
-  const posted = await slowSecondTap(page, "Crear taller");
+  await typeShop(page, "Taller Ñ Una Vez");
+  const posted = await slowSecondTap(page, "Abrir Taller Ñ Una Vez");
   await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);
   expect(posted()).toBe(2);
   expect(await ownedShops(email)).toBe(1);
@@ -328,7 +332,7 @@ test("before the scripts, a second tap on 'Entrar' after the first signed in lan
     `entrar-dentro+${Date.now()}@mechaboard.test`,
   );
   const posted = await slowSecondTap(page, "Entrar");
-  await expect(page).toHaveURL(/\/entrar\/nombre/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   expect(posted()).toBe(2);
   expect(await signedIn(page)).toBe(true);
 });

@@ -126,8 +126,17 @@ describe("which actions carry a one-time token", () => {
       codeStep: "code.step",
       continueWithGoogle: null,
       saveName: "name",
-      createShop: "shop",
+      registrationCode: "code",
+      saveRegistrationName: "name",
+      openRegisteredShop: "shop",
+      acceptPendingAction: "accept",
       acceptAction: "accept",
+      reviewInvitation: null,
+      sendInvitation: "admin.invite",
+      resendInvitationAction: "admin.resend",
+      revokeInvitationAction: null,
+      confirmFactor: null,
+      verifyFactor: null,
       updateShopAction: null,
       saveProfileAction: null,
       inviteAction: "invite",
@@ -147,10 +156,15 @@ const ONCE_ACTIONS = [
   "requestCode",
   "codeStep",
   "saveName",
-  "createShop",
+  "registrationCode",
+  "saveRegistrationName",
+  "openRegisteredShop",
+  "acceptPendingAction",
   "acceptAction",
   "inviteAction",
   "resendAction",
+  "sendInvitation",
+  "resendInvitationAction",
 ];
 const callers = (dir: string): string[] =>
   (readdirSync(dir, { recursive: true }) as string[])
@@ -170,8 +184,8 @@ describe("every form of a one-time action", () => {
   it("the guardian catches a caller that sends no token", () => {
     expect(
       untokened({
-        "a.tsx": "useActionState(staleSafe(createShop), null)",
-        "b.tsx": 'createShop; <input name="formToken" />',
+        "a.tsx": "useActionState(staleSafe(openRegisteredShop), null)",
+        "b.tsx": 'openRegisteredShop; <input name="formToken" />',
       }),
     ).toEqual(["a.tsx"]);
   });

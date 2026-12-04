@@ -6,9 +6,6 @@ import { ForbiddenError } from "@/shared/permissions";
 export class LastOwnerError extends Error {
   name = "LastOwnerError";
 }
-export class ShopLimitError extends Error {
-  name = "ShopLimitError";
-}
 // The database found an IP hash's hour of pilot requests full: the form answers as for the server's own count.
 export class PilotLimitError extends Error {
   name = "PilotLimitError";
@@ -37,6 +34,34 @@ export class InvitationError extends Error {
   }
 }
 
+// Why an invitation to open a shop let no one in: used, revoked or expired, or for another address.
+export class ShopInvitationError extends Error {
+  name = "ShopInvitationError";
+  constructor(public reason: "unusable" | "wrong_account") {
+    super(reason);
+  }
+}
+// Why an admin's invitation was not written: one open for that address, the day's or the hour's limit, or it changed meanwhile.
+export class AdminInvitationError extends Error {
+  name = "AdminInvitationError";
+  constructor(
+    public reason: "open" | "daily_limit" | "email_limit" | "changed",
+  ) {
+    super(reason);
+  }
+}
+
+// The database found an hour of sign-in codes full, for that IP hash or that address: as the server's own count.
+export class CodeLimitError extends Error {
+  name = "CodeLimitError";
+}
+// A shop's links: so many open at once, so many new an hour.
+export class InviteLimitError extends Error {
+  name = "InviteLimitError";
+  constructor(public reason: "open" | "hourly") {
+    super(reason);
+  }
+}
 // Why an email invitation was not created or sent.
 export class InviteEmailError extends Error {
   name = "InviteEmailError";
@@ -49,18 +74,29 @@ export class InviteEmailError extends Error {
   }
 }
 
-// What a refusal means to the app; the codes left out (MB006, MB007, MB010) would be a bug and stay the database's (retired: MB009).
+// What a refusal means to the app; the codes left out (MB006, MB007, MB010) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
   MB002: () => new ForbiddenError("self_raise"),
   MB003: () => new ForbiddenError("role_not_allowed"),
-  MB004: () => new ShopLimitError("owned_shop_limit"),
   MB005: () => new ForbiddenError("shop_edit_not_allowed"),
   // Accepting checks the link under its row lock first; only the database's clock can disagree.
   MB008: () => new InvitationError("expired"),
   // The server counts first, under the same lock; only a write it did not make meets this.
   MB013: () => new InviteEmailError("limit"),
   MB014: () => new PilotLimitError("pilot_request_limit"),
+  // Opening a shop checks the link first; only a use, a revocation or the clock meanwhile meets these.
+  MB015: () => new ShopInvitationError("unusable"),
+  MB016: () => new ShopInvitationError("wrong_account"),
+  // The admin's checks run first, under the same locks; only a write they did not see meets these.
+  MB017: () => new AdminInvitationError("open"),
+  MB018: () => new AdminInvitationError("daily_limit"),
+  MB019: () => new AdminInvitationError("email_limit"),
+  MB020: () => new AdminInvitationError("changed"),
+  MB021: () => new CodeLimitError("code_request_limit"),
+  // The server counts first, under the same lock; only a write it did not make meets these.
+  MB022: () => new InviteLimitError("open"),
+  MB023: () => new InviteLimitError("hourly"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

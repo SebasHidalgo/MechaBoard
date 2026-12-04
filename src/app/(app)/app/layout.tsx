@@ -1,8 +1,7 @@
 import { connection } from "next/server";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
-import { Detour, NameFirst } from "../Detour";
+import { Detour } from "../Detour";
 import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
@@ -14,7 +13,7 @@ export const instant = false;
 
 // No shop context: a link, not a redirect (docs/tenancy.md); the words never assume a shop was had.
 const DETOURS: Record<
-  Exclude<ShopSessionMissing["reason"], "no_profile">,
+  ShopSessionMissing["reason"],
   { title: string; lead: string; cta: string }
 > = {
   signed_out: {
@@ -29,8 +28,8 @@ const DETOURS: Record<
   },
   no_shops: {
     title: "Usted no tiene un taller",
-    lead: "Esta cuenta no es parte de ningún taller. Puede crear el suyo, o pedir que le inviten a uno.",
-    cta: "Crear su taller",
+    lead: "Esta cuenta no es parte de ningún taller.",
+    cta: "Seguir",
   },
 };
 
@@ -41,11 +40,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     return (
       <>
         <AnonymousAnalytics />
-        {found.reason === "no_profile" ? (
-          <NameFirst next="/app" />
-        ) : (
-          <Detour {...DETOURS[found.reason]} href={found.to} />
-        )}
+        <Detour {...DETOURS[found.reason]} href={found.to} />
       </>
     );
   const s = found.session;
@@ -54,7 +49,6 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     shopName: m.shopName,
     roleLabel: roleLabel(m.role, s.person.roleForm),
   });
-  const owned = s.memberships.filter((m) => m.role === "owner").length;
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home" },
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
@@ -66,7 +60,6 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
         active={shop(s.active)}
         shops={s.memberships.map(shop)}
         person={s.person}
-        canCreate={owned < MAX_OWNED_SHOPS}
       />
       <div className="mx-auto flex w-full max-w-page flex-1">
         <ShellNav items={items} />

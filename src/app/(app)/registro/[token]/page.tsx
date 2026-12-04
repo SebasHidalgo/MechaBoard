@@ -1,0 +1,16 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { Registration } from "../Registration";
+
+export const metadata: Metadata = {
+  title: "Abra su taller",
+  robots: { index: false, follow: false },
+};
+export const instant = false;
+
+// The link in a shop invitation's email (R3): it works signed out too.
+export default async function Page({ params }: PageProps<"/registro/[token]">) {
+  await connection();
+  const { token } = await params;
+  return <Registration token={token} />;
+}

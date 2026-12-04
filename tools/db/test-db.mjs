@@ -109,6 +109,13 @@ const exists = await c.query("SELECT 1 FROM pg_database WHERE datname = $1", [
 if (!exists.rowCount)
   await c.query(`CREATE DATABASE "${dbName}" OWNER postgres_supabase`);
 await c.end();
+// Supabase's auth tables, which the database's functions read; a plain Postgres has none.
+const inTest = new URL(ADMIN_URL);
+inTest.pathname = `/${dbName}`;
+const a = new pg.Client({ connectionString: inTest.toString() });
+await a.connect();
+await a.query(readFileSync("tests/db/supabase-auth.sql", "utf8"));
+await a.end();
 
 // A db test stopped before its cleanup leaves these probes, which would fail this deploy's check.
 const t = new pg.Client({ connectionString: TEST_URL });

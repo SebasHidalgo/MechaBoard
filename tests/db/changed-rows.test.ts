@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
 import { hashToken } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   RowChangedError,
@@ -35,7 +35,7 @@ async function person(name: string, roleForm: "feminine" | null = null) {
 
 async function shop() {
   const ownerId = await person("Ñ dueña cambios");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Cambios",
     canton: "103",
     phone: "2222-3333",

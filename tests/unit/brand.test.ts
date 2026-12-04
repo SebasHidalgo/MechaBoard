@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
@@ -105,5 +105,19 @@ describe("the old name", () => {
     const docs = readFileSync(join(ROOT, "docs/deploy.md"), "utf8");
     const lines = docs.split("\n").filter((l) => l.includes("llave-three"));
     expect(lines).toHaveLength(1);
+  });
+});
+
+describe("the product's name in the code", () => {
+  it("comes only from src/lib/brand.ts", () => {
+    const found = readdirSync(join(ROOT, "src"), { recursive: true })
+      .map(String)
+      .filter((f) => /\.tsx?$/.test(f))
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => f !== "lib/brand.ts")
+      .filter((f) =>
+        readFileSync(join(ROOT, "src", f), "utf8").includes(brand.name),
+      );
+    expect(found).toEqual([]);
   });
 });

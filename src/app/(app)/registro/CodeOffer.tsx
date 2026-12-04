@@ -1,0 +1,35 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
+import { staleSafe } from "@/lib/stale-action";
+import { registrationCode } from "./actions";
+
+// One tap: the code goes to the invitation's address, which the person never types.
+export function CodeOffer({
+  formToken,
+  token,
+}: {
+  formToken: string;
+  token: string;
+}) {
+  const [state, action, pending] = useActionState(
+    staleSafe(registrationCode),
+    null,
+  );
+  const refused = refusalToast(state, []);
+  return (
+    <>
+      {refused && <AnswerToast {...refused} id="registro" stamp={state} />}
+      <form action={action}>
+        <input type="hidden" name="formToken" value={formToken} />
+        <input type="hidden" name="token" value={token} />
+        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          {pending ? "Enviando…" : "Enviarme un código"}
+        </Button>
+      </form>
+    </>
+  );
+}

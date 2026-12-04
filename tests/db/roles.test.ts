@@ -10,11 +10,7 @@ import {
 } from "@/shared/permissions";
 import { LastOwnerError, NotMemberError, RoleChangedError } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import {
-  ShopLimitError,
-  createShopWithOwner,
-} from "@/server/modules/shops/create";
-import { MAX_OWNED_SHOPS } from "@/server/auth/rules";
+import { shopWithOwner } from "../support/shops";
 import {
   changeRole,
   handOverShop,
@@ -360,36 +356,23 @@ describe("the special cases", () => {
     expect(rows[0].n).toBe(1);
   });
 
-  it("a promotion to owner counts toward the limit of 3 owned shops, at either layer", async () => {
+  it("a promotion to owner is not limited by the shops the person already owns", async () => {
     const f = await fixture();
     const busy = f.t.mechanic.profileId;
     for (const n of [1, 2, 3]) {
-      const s = await createShopWithOwner(busy, {
+      const s = await shopWithOwner(busy, {
         name: `Taller Ñ Ocupado ${n}`,
         canton: "103",
         phone: "2222-3333",
       });
       shops.push(s.id);
     }
-    await expect(
-      changeRole(ctxOf(f, "owner"), f.t.mechanic.membershipId, "owner"),
-    ).rejects.toThrow(ShopLimitError);
-    const outcome = await asMember(f, "owner", (c) =>
-      c
-        .query("UPDATE memberships SET role = 'owner' WHERE id = $1", [
-          f.t.mechanic.membershipId,
-        ])
-        .catch((e: Error) => e.message),
+    await changeRole(ctxOf(f, "owner"), f.t.mechanic.membershipId, "owner");
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM memberships WHERE profile_id = $1 AND role = 'owner'",
+      [busy],
     );
-    expect(String(outcome)).toMatch(/owned_shop_limit/);
-    // Even the owner connection cannot give them a fourth: the trigger, not only the server's count.
-    const other = await fixture(["owner"]);
-    await expect(
-      owner.query(
-        "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'owner')",
-        [other.shopId, busy],
-      ),
-    ).rejects.toThrow(/owned_shop_limit/);
+    expect(rows[0].n).toBe(4);
   });
 
   it("a demoted admin's next action is refused", async () => {
@@ -417,10 +400,5 @@ describe("the special cases", () => {
         role: "mechanic",
       }),
     ).rejects.toThrow(NotMemberError);
-  });
-
-  it("the database and the server agree on the owned-shop limit", async () => {
-    const { rows } = await owner.query("SELECT app.max_owned_shops() AS n");
-    expect(rows[0].n).toBe(MAX_OWNED_SHOPS);
   });
 });

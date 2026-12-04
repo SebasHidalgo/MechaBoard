@@ -7,12 +7,11 @@ import {
   acceptInvitation,
   hashToken,
   invitationByToken,
+  leadsToTeamLink,
+  nameStepElsewhere,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
-import {
-  ShopLimitError,
-  createShopWithOwner,
-} from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
@@ -56,7 +55,7 @@ const offerOf = async (token: string) =>
 async function shop() {
   const ownerId = await person("Ñ dueña invita");
   const adminId = await person("Ñ admin invita");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Invitaciones",
     canton: "103",
     phone: "2222-3333",
@@ -258,11 +257,11 @@ describe("an invitation link", () => {
     expect(String(forged)).toMatch(/role_not_allowed/);
   });
 
-  it("to own a 4th shop is refused when accepted, and stays open", async () => {
+  it("to own a 4th shop is accepted: there is no limit of owned shops", async () => {
     const s = await shop();
     const busy = await person("Ñ tres talleres");
     for (const n of [1, 2, 3]) {
-      const made = await createShopWithOwner(busy, {
+      const made = await shopWithOwner(busy, {
         name: `Taller Ñ Lleno ${n}`,
         canton: "103",
         phone: "2222-3333",
@@ -270,17 +269,8 @@ describe("an invitation link", () => {
       shops.push(made.id);
     }
     const { token } = await inviteMember(s.asOwner, "owner");
-    await expect(acceptInvitation(busy, token)).rejects.toThrow(ShopLimitError);
-    expect(await membership(s.id, busy)).toBeUndefined();
-    const { rows } = await owner.query(
-      "SELECT accepted_at FROM invitations WHERE shop_id = $1",
-      [s.id],
-    );
-    expect(rows[0].accepted_at).toBeNull();
-    // A mechanic's link is fine: the limit is about owning.
-    const { token: t2 } = await inviteMember(s.asOwner, "mechanic");
-    await acceptInvitation(busy, t2);
-    expect(await membership(s.id, busy)).toBe("mechanic");
+    await acceptInvitation(busy, token);
+    expect(await membership(s.id, busy)).toBe("owner");
   });
 
   it("is refused to someone already in the shop", async () => {
@@ -289,6 +279,55 @@ describe("an invitation link", () => {
     await expect(acceptInvitation(s.adminId, token)).rejects.toMatchObject({
       reason: "already_member",
     });
+  });
+});
+
+describe("Google's name on the way to a team link (R2)", () => {
+  const google = () => {
+    const id = randomUUID();
+    profiles.push(id);
+    return { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
+  };
+  const named = async (id: string) =>
+    (await owner.query("SELECT 1 FROM profiles WHERE id = $1", [id])).rowCount;
+
+  it("makes a profile only for a link the person can still take", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "mechanic");
+    const dead = google();
+    await recordSignIn(dead, await leadsToTeamLink(dead, "/invitacion/abc"));
+    expect(await named(dead.id)).toBe(0);
+    const live = google();
+    await recordSignIn(
+      live,
+      await leadsToTeamLink(live, `/invitacion/${token}`),
+    );
+    expect(await named(live.id)).toBe(1);
+  });
+
+  it("makes none for an email invitation bound to another address", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(
+      s.asOwner,
+      "mechanic",
+      `otra+${randomUUID()}@example.com`,
+    );
+    const other = google();
+    expect(await leadsToTeamLink(other, `/invitacion/${token}`)).toBe(false);
+  });
+
+  it("asks the name only on the way to a live team link; anyone else goes on, never typing it for nothing", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "mechanic");
+    const link = `/invitacion/${token}`;
+    const fresh = google();
+    expect(await nameStepElsewhere(fresh, link)).toBeNull();
+    expect(await nameStepElsewhere(fresh)).toBe("/sin-taller");
+    expect(await nameStepElsewhere(fresh, "/invitacion/abc")).toBe(
+      "/invitacion/abc",
+    );
+    await ensureProfile(fresh.id, "Ñ Con Nombre");
+    expect(await nameStepElsewhere(fresh, link)).toBe(link);
   });
 });
 
@@ -505,8 +544,8 @@ describe("an invitation by email", () => {
       const id = randomUUID();
       profiles.push(id);
       const address = `google+${randomUUID()}@gmail.com`;
-      // Google gives the name: the callback creates the profile on the first sign-in.
-      await recordSignIn({ id, email: address, name: "Ñ Google" });
+      // Google gives the name: on the way to a usable team link, the callback creates the profile.
+      await recordSignIn({ id, email: address, name: "Ñ Google" }, true);
       expect(await refused(id, address)).toEqual({
         error: expect.objectContaining({
           reason: "already_member",

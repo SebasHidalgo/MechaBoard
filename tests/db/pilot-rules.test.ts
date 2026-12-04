@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { RATE_LIMIT } from "@/lib/pilot";
+import { PRIVACY, RATE_LIMIT } from "@/lib/pilot";
 
 // A pilot request's rules, held by the database for any write as app_pilot: the form's checks only come first.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -123,5 +123,19 @@ describe("a pilot request, written past the form", () => {
         mechanics: "11+",
       }),
     ).toBeNull();
+  });
+
+  it("cites only a notice /privacidad published, the current one included", async () => {
+    for (const v of [PRIVACY.version, "1.0", "1.4"])
+      expect(await save({ privacy_version: v })).toBeNull();
+    for (const v of ["test", "2.0", "", "1.5 "])
+      expect(await save({ privacy_version: v })).toBe("23514");
+  });
+
+  it("holds that rule for the rows saved before it too", async () => {
+    const { rows } = await owner.query(
+      "SELECT convalidated FROM pg_constraint WHERE conname = 'pilot_requests_privacy_version'",
+    );
+    expect(rows).toEqual([{ convalidated: true }]);
   });
 });

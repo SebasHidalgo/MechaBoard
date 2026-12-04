@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import auth from "../../supabase/auth/config.json";
 import {
@@ -28,6 +29,26 @@ describe("the code step", () => {
       maxAge: CODE_SECONDS,
       path: "/entrar",
     });
+  });
+
+  it("marks a code asked from a shop invitation's link, so its page shows the address masked", () => {
+    expect(heldCode(holdCode("ana@example.com", 1_000, true))).toEqual({
+      email: "ana@example.com",
+      sentAt: 1_000,
+      masked: true,
+    });
+  });
+
+  it("keeps an invitation's address unreadable in the cookie: whoever holds the link sees it only masked", () => {
+    const value = holdCode("ana@example.com", 1_000, true);
+    expect(Buffer.from(value, "base64url").toString("latin1")).not.toContain(
+      "ana@",
+    );
+    expect(
+      Buffer.from(value.slice(2), "base64url").toString("latin1"),
+    ).not.toContain("ana@");
+    const tampered = value.slice(0, -2) + (value.endsWith("A") ? "BB" : "AA");
+    expect(heldCode(tampered)).toBeNull();
   });
 
   it("holds the address and when the code went out, and refuses anything else", () => {
@@ -86,5 +107,15 @@ describe("the code step", () => {
   it("anything else is not explained", () => {
     expect(codeRefusal("unexpected_failure", 0, 1)).toBeNull();
     expect(codeRefusal(undefined, 0, 1)).toBeNull();
+  });
+});
+
+// Invitations found by address trust Auth's verified address (amendment 4), so Auth confirms every address.
+describe("Auth's settings", () => {
+  it("keep email confirmation on, and the sync script pins it", () => {
+    expect(auth.email.confirm_email).toBe(true);
+    expect(readFileSync("tools/auth/sync.mjs", "utf8")).toContain(
+      "mailer_autoconfirm: !cfg.email.confirm_email,",
+    );
   });
 });

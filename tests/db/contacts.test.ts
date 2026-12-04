@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { ensureProfile, profileOf } from "@/server/modules/people/profile";
 import { shopDetails } from "@/server/modules/shops/admin";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   inviteMember,
   listMembershipEvents,
@@ -45,7 +45,7 @@ async function person(name: string, n: number) {
 
 beforeAll(async () => {
   const head = await person("Ñ dueña contactos", 0);
-  const s = await createShopWithOwner(head.id, {
+  const s = await shopWithOwner(head.id, {
     name: "Taller Ñ Contactos",
     canton: "103",
     phone: "2222-5555",
@@ -65,7 +65,7 @@ beforeAll(async () => {
   }
   // Someone who shares no shop with them.
   const n = await person("Ñ vecino contactos", 9);
-  const other = await createShopWithOwner(n.id, {
+  const other = await shopWithOwner(n.id, {
     name: "Taller Ñ Al Lado",
     canton: "103",
     phone: "2222-6666",
@@ -124,12 +124,32 @@ describe.each(ROLES)("as %s, in the database", (role) => {
 });
 
 describe.each(ROLES)("as %s, from the server", (role) => {
-  // Every server answer that names people: the team, the history, the shop's card, an invitation.
-  it("gets no colleague's phone or email from the team, the history, the shop's details or an invitation", async () => {
+  const manager = role === "owner" || role === "admin";
+  // The team page, the screen's one source of contacts: owners and admins only, the database's rows.
+  it(
+    manager
+      ? "gets every colleague's phone and email with the team"
+      : "is refused the team, contacts and all",
+    async () => {
+      const answer = await listTeam(team[role].ctx).catch((e: Error) => e.name);
+      if (!manager) {
+        expect(answer).toBe("ForbiddenError");
+        return;
+      }
+      const members = (answer as Awaited<ReturnType<typeof listTeam>>).members;
+      for (const r of ROLES)
+        expect(members.find((m) => m.profileId === team[r].id)).toMatchObject({
+          phone: team[r].phone,
+          email: team[r].email,
+        });
+    },
+  );
+
+  // Every other server answer that names people: the history, the shop's card, an invitation.
+  it("gets no colleague's phone or email from the history, the shop's details or an invitation", async () => {
     const me = team[role];
     const answers = await Promise.all(
       [
-        listTeam,
         listMembershipEvents,
         shopDetails,
         (ctx: ShopContext) => inviteMember(ctx, "mechanic"),
@@ -139,7 +159,7 @@ describe.each(ROLES)("as %s, from the server", (role) => {
     );
     const text = JSON.stringify(answers);
     // Owners and admins invite; the rest are refused before anything is read.
-    const invites = answers.slice(3).map((a) => typeof a === "string");
+    const invites = answers.slice(2).map((a) => typeof a === "string");
     expect(invites).toEqual(
       role === "reception" || role === "mechanic"
         ? [true, true]

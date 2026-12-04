@@ -1,8 +1,9 @@
-import { expect, test, type Cookie, type Page } from "@playwright/test";
+import type { Cookie, Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
-import { signUp } from "../support/auth";
+import { registerShop, signUp } from "../support/auth";
 import { toast } from "../support/toasts";
+import { expect, test } from "../support/test";
 
 // What a page left open sees when another tab, or another person, changed things meanwhile.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -30,13 +31,7 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
     const context = await browser.newContext();
     const page = await context.newPage();
     const email = `dueno-filas+${Date.now()}@mechaboard.test`;
-    await signUp(page, email, "Dueño Filas");
-    await page.getByLabel("Nombre del taller").fill("Taller Ñ Filas");
-    await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-    await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
-    await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
-    await page.getByRole("button", { name: "Crear taller" }).click();
-    await expect(page).toHaveURL(/\/app/);
+    await registerShop(page, email, "Dueño Filas", "Taller Ñ Filas");
     session = await context.cookies();
     const { rows } = await db.query(
       `SELECT m.shop_id, m.profile_id FROM memberships m JOIN auth.users u ON u.id = m.profile_id
@@ -319,7 +314,7 @@ test("someone who never had a shop, with another person's shop remembered, is no
 }) => {
   test.setTimeout(90_000);
   await signUp(page, `nunca+${Date.now()}@mechaboard.test`, "Nunca Tuvo");
-  await expect(page).toHaveURL(/\/crear-taller/);
+  await expect(page).toHaveURL(/\/sin-taller/);
   // The cookie a previous person's session left in this browser (it ended without signing out).
   await page
     .context()
@@ -332,7 +327,8 @@ test("someone who never had a shop, with another person's shop remembered, is no
     page.getByRole("heading", { level: 1, name: "Usted no tiene un taller" }),
   ).toBeVisible();
   await expect(main).not.toContainText(/Ya no|tenía abierto/);
-  await expect(
-    main.getByRole("link", { name: "Crear su taller" }),
-  ).toBeVisible();
+  await expect(main.getByRole("link", { name: "Seguir" })).toHaveAttribute(
+    "href",
+    "/sin-taller",
+  );
 });
