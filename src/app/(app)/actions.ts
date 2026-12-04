@@ -28,7 +28,7 @@ import {
   safeNext,
 } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
-import { SENT_ERROR, askCodeFor, sendCodeTo } from "@/server/auth/send-code";
+import { SENT_ERROR, askCodeFor, resendCodeTo } from "@/server/auth/send-code";
 import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
 import { leadsToTeamLink } from "@/server/modules/invitations/accept";
@@ -133,9 +133,9 @@ export const codeStep = publicAction(
           tone: "warning",
         });
       // A shop invitation's address is sent now, as its link does (R6); any other as /entrar does.
-      const { sentAt, full } = held.masked
-        ? { sentAt: await sendCodeTo(held.email), full: false }
-        : await askCodeFor(held.email, input.next);
+      const { sentAt, full, sent } = held.masked
+        ? await resendCodeTo(held.email, input.next)
+        : { ...(await askCodeFor(held.email, input.next)), sent: false };
       await keepCookie(
         CODE_COOKIE,
         holdCode(held.email, sentAt, held.masked),
@@ -143,7 +143,7 @@ export const codeStep = publicAction(
       );
       if (full) return { full, notice: FULL_HOUR };
       return {
-        notice: held.masked
+        notice: sent
           ? "Le mandamos otro código."
           : "Si su correo está registrado, le mandamos otro código.",
       };

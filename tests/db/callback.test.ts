@@ -127,26 +127,32 @@ describe("a Google sign-in that finds no MechaBoard account", () => {
     const { id } = await googleAccount();
     const answer = await land();
     expect(answer.status).toBe(303);
-    expect(answer.headers.get("location")).toBe(
-      "/entrar?error=sin-cuenta&next=%2Fapp",
-    );
+    expect(answer.headers.get("location")).toBe("/entrar?error=sin-cuenta");
     expect(await left(id)).toBe(0);
     expect(claims.signOuts).toEqual([{ scope: "local" }]);
   });
 
-  it("from another person's invitation, keeps the way back to it, to try another account", async () => {
+  it("from a team's link for another address, keeps the way back to it, where the right address gets its code", async () => {
     const { id } = await googleAccount();
-    const answer = await land("/registro/abc");
+    const answer = await land("/invitacion/abc");
     expect(answer.headers.get("location")).toBe(
-      "/entrar?error=sin-cuenta&next=%2Fregistro%2Fabc",
+      "/entrar?error=sin-cuenta&next=%2Finvitacion%2Fabc",
     );
     expect(await left(id)).toBe(0);
+  });
+
+  // /entrar makes no account, so its note sends the person back to the invitation's own page (R6).
+  it("from a shop invitation for another address, says to use the invitation's link", async () => {
+    await googleAccount();
+    expect((await land("/registro/abc")).headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta",
+    );
   });
 
   it("never keeps a way out of the site", async () => {
     await googleAccount();
     expect((await land("//evil.example")).headers.get("location")).toBe(
-      "/entrar?error=sin-cuenta&next=%2Fapp",
+      "/entrar?error=sin-cuenta",
     );
   });
 

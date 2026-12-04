@@ -103,7 +103,7 @@ export default function Privacidad() {
             una cuenta con nombre o una invitación pendiente; si no, la página
             le responde igual y no le llega nada. Antes de mandar un código,
             revisamos si su correo tiene una cuenta con nombre o una invitación
-            pendiente. Esa revisión no guarda su correo ni su respuesta; el
+            pendiente. Esa revisión no guarda su correo ni lo que responde; el
             registro técnico del servidor solo anota que no se mandó un código,
             sin el correo. Si entra con Google y su correo no tiene una cuenta
             ni una invitación pendiente, borramos de una vez la cuenta que se

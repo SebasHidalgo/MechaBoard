@@ -209,7 +209,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
   await signInWithCode(page, email);
-  await expect(page).toHaveURL(/\/elegir-taller$/);
+  // Loaded, not just reached: the chooser's board and list are one stylesheet apart.
+  await page.waitForURL(/\/elegir-taller$/);
   await shot(page, "8-elegir-taller");
   await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
   await expect(page).toHaveURL(/\/app$/);

@@ -192,4 +192,21 @@ describe("«Otro código» posted straight to the server", () => {
     await Promise.all(later.map((fn) => fn()));
     expect(state.sent).toEqual(["ana@example.com"]);
   });
+
+  it("a shop invitation annulled since its code was asked: answered as any address, and nothing sent", async () => {
+    guest.allowed = false;
+    state.jar.set(
+      CODE_COOKIE,
+      holdCode("ana@example.com", Date.now() - 61_000, true),
+    );
+    expect(await resend()).toMatchObject({
+      ok: true,
+      data: {
+        notice: "Si su correo está registrado, le mandamos otro código.",
+      },
+    });
+    await Promise.all(later.map((fn) => fn()));
+    expect(state.sent).toEqual([]);
+    expect(state.jar.get(CODE_COOKIE)).toMatch(/^m\./);
+  });
 });

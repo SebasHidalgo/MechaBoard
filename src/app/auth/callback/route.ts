@@ -30,9 +30,10 @@ export async function GET(request: NextRequest) {
   // Google makes an account on its own: one with no profile and no open invitation goes at once.
   if (!teamLink && (await deleteEmptyAccount(user.id))) {
     await supabase.auth.signOut({ scope: "local" });
-    // With its way back, so the invitation it came from can be tried with another account.
     const back = new URLSearchParams({ error: "sin-cuenta" });
-    if (next) back.set("next", safeNext(next));
+    const was = safeNext(next);
+    // A team's link comes back here; a shop invitation's own page sends its code, and /entrar's note says so.
+    if (was !== "/app" && !was.startsWith("/registro/")) back.set("next", was);
     return to(`/entrar?${back}`);
   }
   await recordSignIn(user, teamLink);

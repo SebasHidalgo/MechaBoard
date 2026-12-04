@@ -84,3 +84,10 @@ export async function askCodeFor(address: string, next?: string) {
   });
   return { sentAt, full: false };
 }
+
+/** «Otro código» for a shop invitation's address: as its link sends it while the address still has an invitation or an account; else as /entrar. */
+export async function resendCodeTo(address: string, next?: string) {
+  if (await signInAllowed(address))
+    return { sentAt: await sendCodeTo(address), full: false, sent: true };
+  return { ...(await askCodeFor(address, next)), sent: false };
+}

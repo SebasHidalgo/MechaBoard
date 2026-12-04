@@ -62,11 +62,11 @@ describe("a pilot request, written past the form", () => {
     expect(rows[0].n).toBe(RATE_LIMIT.max);
   });
 
-  // The hour is the server's (RATE_LIMIT.windowMs): a request just inside it counts, one just outside does not.
   it("a request with no IP hash is refused: the hour's limit needs one, though the daily job may empty it later", async () => {
     expect(await save({}, null as unknown as string)).toBe("MB012");
   });
 
+  // The hour is the server's (RATE_LIMIT.windowMs): a request just inside it counts, one just outside does not.
   it("counts the same window as the server", async () => {
     const minute = 60_000;
     const cases = [

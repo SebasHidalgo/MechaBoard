@@ -118,7 +118,8 @@ test.describe("where a person belongs, before the scripts", () => {
       page.getByRole("heading", { name: "Elija su taller" }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Elegir taller" }).click();
-    await expect(page).toHaveURL(/\/elegir-taller$/);
+    // Loaded, not just reached: the chooser's board and list are one stylesheet apart.
+    await page.waitForURL(/\/elegir-taller$/);
     await expect(
       page.getByRole("button", { name: /Taller Ñ Viejo Dos/ }),
     ).toBeVisible();
