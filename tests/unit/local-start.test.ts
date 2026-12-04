@@ -3,11 +3,11 @@ import { fillLocal } from "../../tools/local/env-local.mjs";
 
 // What pnpm local:start does to an existing .env.local.
 const stack = {
-  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:25321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local",
   DATABASE_URL:
-    "postgresql://mechaboard_runtime:mechaboard-runtime-local@127.0.0.1:41322/postgres",
-  DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:41322/postgres",
+    "postgresql://mechaboard_runtime:mechaboard-runtime-local@127.0.0.1:25322/postgres",
+  DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:25322/postgres",
 };
 
 describe("fillLocal", () => {
@@ -53,7 +53,7 @@ DIRECT_URL=${stack.DIRECT_URL}
 
   it("moves it however the owner's address is written (localhost, its parameters)", () => {
     const r = fillLocal(
-      "DATABASE_URL=postgresql://postgres:postgres@localhost:41322/postgres?connect_timeout=5\n",
+      "DATABASE_URL=postgresql://postgres:postgres@localhost:25322/postgres?connect_timeout=5\n",
       stack,
     );
     expect(r.moved).toEqual(["DATABASE_URL"]);
@@ -62,10 +62,39 @@ DIRECT_URL=${stack.DIRECT_URL}
 
   it("names a local DATABASE_URL that logs in as another role, and leaves it alone", () => {
     const text =
-      "DATABASE_URL=postgresql://someone:pw@127.0.0.1:41322/postgres\n";
+      "DATABASE_URL=postgresql://someone:pw@127.0.0.1:25322/postgres\n";
     const r = fillLocal(text, stack);
     expect(r).toMatchObject({ moved: [], notRuntime: ["DATABASE_URL"] });
     expect(r.text.startsWith(text)).toBe(true);
+  });
+
+  // F1-L moved the stack off 4132x, inside Linux's ephemeral range (docs/environment.md).
+  it("moves the stack's addresses on its earlier ports to its current ones", () => {
+    const text = `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:41321
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+DATABASE_URL=postgresql://mechaboard_runtime:mechaboard-runtime-local@localhost:41322/postgres
+DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:41322/postgres
+RESEND_API_KEY=re_x
+`;
+    const r = fillLocal(text, stack);
+    expect(r).toMatchObject({
+      moved: ["NEXT_PUBLIC_SUPABASE_URL", "DATABASE_URL", "DIRECT_URL"],
+      added: [],
+      remote: [],
+    });
+    expect(r.text)
+      .toBe(`NEXT_PUBLIC_SUPABASE_URL=${stack.NEXT_PUBLIC_SUPABASE_URL}
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+DATABASE_URL=${stack.DATABASE_URL}
+DIRECT_URL=${stack.DIRECT_URL}
+RESEND_API_KEY=re_x
+`);
+  });
+
+  it("leaves a local address on another port alone", () => {
+    const text =
+      "DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres\n";
+    expect(fillLocal(text, stack).moved).toEqual([]);
   });
 
   it("names the hosted project's secrets left in it, which belong in .env.hosted", () => {

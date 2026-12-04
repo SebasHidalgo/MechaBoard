@@ -49,8 +49,8 @@ describe("Supabase's roots", () => {
 
 describe("the database connection's settings", () => {
   it.each([
-    "postgresql://mechaboard_runtime:pw@127.0.0.1:41322/postgres",
-    "postgresql://postgres:pw@localhost:41339/mechaboard_test",
+    "postgresql://mechaboard_runtime:pw@127.0.0.1:25322/postgres",
+    "postgresql://postgres:pw@localhost:25339/mechaboard_test",
     "postgresql://postgres:pw@[::1]:5432/postgres",
   ])("add no TLS on this machine: %s", (url) => {
     expect(pgSettings(url)).toEqual({ connectionString: url });
@@ -108,7 +108,7 @@ describe("the database connection's settings", () => {
 
 describe("Prisma's address for its migrations", () => {
   it("is unchanged on this machine", () => {
-    const url = "postgresql://postgres:pw@127.0.0.1:41322/postgres";
+    const url = "postgresql://postgres:pw@127.0.0.1:25322/postgres";
     expect(prismaUrl(url)).toBe(url);
     expect(prismaUrl(undefined)).toBeUndefined();
   });

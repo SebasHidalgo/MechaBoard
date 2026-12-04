@@ -9,9 +9,9 @@ import { setLocalRuntimePassword } from "./runtime-role.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
-  TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+  TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
   TEST_DATABASE_URL:
-    "postgresql://postgres_supabase:postgres@127.0.0.1:41339/mechaboard_test",
+    "postgresql://postgres_supabase:postgres@127.0.0.1:25339/mechaboard_test",
   ...process.env,
 });
 const ADMIN_URL = env.TEST_ADMIN_URL;
@@ -36,7 +36,7 @@ const runContainer = () =>
     "--name",
     CONTAINER,
     "-p",
-    "127.0.0.1:41339:5432",
+    "127.0.0.1:25339:5432",
     "-e",
     "POSTGRES_PASSWORD=postgres",
     "postgres:17-alpine",
@@ -65,12 +65,12 @@ if (withDocker) {
     : [];
   const loopbackOnly =
     bindings.length > 0 &&
-    bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "41339");
+    bindings.every((b) => b.HostIp === "127.0.0.1" && b.HostPort === "25339");
   // Another container on the port (one under an older name, say) stops the run, named.
   const holders = out("docker", [
     "ps",
     "--filter",
-    "publish=41339",
+    "publish=25339",
     "--format",
     "{{.Names}}",
   ])
@@ -78,7 +78,7 @@ if (withDocker) {
     .filter((n) => n && n !== CONTAINER);
   if (holders.length)
     throw new Error(
-      `Port 41339 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
+      `Port 25339 is held by ${holders.join(", ")}. Stop it (docker stop ${holders[0]}) and run again.`,
     );
   if (state && !loopbackOnly) sh("docker", ["rm", "-f", CONTAINER]);
   if (!state || !loopbackOnly) runContainer();

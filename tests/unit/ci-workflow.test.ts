@@ -53,6 +53,44 @@ describe("the CI workflow", () => {
     );
   });
 
+  it.each(["e2e", "auth-e2e"])(
+    "%s installs its browsers through the cached action",
+    (name) => {
+      expect(job(name)).toMatch(
+        /\n {6}- uses: \.\/\.github\/actions\/browsers\n {8}with:\n {10}browsers: /,
+      );
+      expect(job(name)).not.toMatch(/playwright install/);
+    },
+  );
+
+  // On #26 the browsers came from the cache, and WebKit's system packages took the job's 20 minutes.
+  describe("the browsers' action", () => {
+    const action = readFileSync(".github/actions/browsers/action.yml", "utf8");
+    it("keeps the browsers and the system packages they need in one cache, by runner image", () => {
+      expect(action).toMatch(
+        /~\/\.cache\/ms-playwright\n\s+~\/\.cache\/playwright-debs/,
+      );
+      expect(action).toMatch(/\$ImageOS-\$ImageVersion/);
+      expect(action).toMatch(
+        /sudo cp ~\/\.cache\/playwright-debs\/\*\.deb \/var\/cache\/apt\/archives\//,
+      );
+      expect(action).toMatch(
+        /cp \/var\/cache\/apt\/archives\/\*\.deb ~\/\.cache\/playwright-debs\//,
+      );
+    });
+    it("saves on a miss right after installing, whatever the tests do later", () => {
+      expect(action).toMatch(/uses: actions\/cache\/restore@v\d+/);
+      expect(action).toMatch(
+        /if: steps\.cache\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@v\d+/,
+      );
+    });
+    it("stops a stalled install and tries once more, never waiting out the job", () => {
+      expect(action).toMatch(
+        /timeout (\d+) pnpm exec playwright install --with-deps \$\{\{ inputs\.browsers \}\} \|\| timeout \1 pnpm exec playwright install --with-deps \$\{\{ inputs\.browsers \}\}/,
+      );
+    });
+  });
+
   // Required checks (docs/deploy.md) must be jobs that always report, or a PR waits forever.
   it("names in docs/deploy.md exactly the jobs the workflow runs, as required checks", () => {
     const deploy = readFileSync("docs/deploy.md", "utf8");

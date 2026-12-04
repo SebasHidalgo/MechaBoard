@@ -61,9 +61,9 @@ export function mainTestSteps(scratch, tree, branch = "main") {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const env = parseEnv(testSchema, "tests", [], {
-    TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    TEST_ADMIN_URL: "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
     TEST_DATABASE_URL:
-      "postgresql://postgres_supabase:postgres@127.0.0.1:41339/mechaboard_test",
+      "postgresql://postgres_supabase:postgres@127.0.0.1:25339/mechaboard_test",
     ...process.env,
   });
   const scratch = scratchOf(env.TEST_DATABASE_URL);

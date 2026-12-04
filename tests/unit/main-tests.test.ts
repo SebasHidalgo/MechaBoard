@@ -3,12 +3,12 @@ import { mainTestSteps, scratchOf } from "../../tools/db/main-tests.mjs";
 
 // main's tests apply main's bootstrap, so never on this checkout's test database (docs/deploy.md).
 const TEST =
-  "postgresql://postgres_supabase:pw@127.0.0.1:41339/mechaboard_test";
+  "postgresql://postgres_supabase:pw@127.0.0.1:25339/mechaboard_test";
 
 describe("main's database tests", () => {
   it("get a database of their own on the same local server", () => {
     expect(scratchOf(TEST)).toBe(
-      "postgresql://postgres_supabase:pw@127.0.0.1:41339/mechaboard_main",
+      "postgresql://postgres_supabase:pw@127.0.0.1:25339/mechaboard_main",
     );
   });
 

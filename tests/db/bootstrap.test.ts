@@ -140,7 +140,7 @@ describe("bootstrap.sql", () => {
   it("stops, applying nothing, when the owner's switch comes from a grant it cannot revoke", async () => {
     const adminUrl = new URL(
       process.env.TEST_ADMIN_URL ??
-        "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+        "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
     );
     adminUrl.pathname = new URL(url).pathname;
     const admin = new pg.Client({ connectionString: adminUrl.toString() });
@@ -197,7 +197,7 @@ describe("bootstrap.sql", () => {
   it("stops before forcing RLS when a shop table's owner does not bypass it", async () => {
     const adminUrl = new URL(
       process.env.TEST_ADMIN_URL ??
-        "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+        "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
     );
     adminUrl.pathname = new URL(url).pathname;
     const admin = new pg.Client({ connectionString: adminUrl.toString() });

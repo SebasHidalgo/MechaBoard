@@ -9,8 +9,8 @@
 - Tests: all tests live in `tests/` (`tests/unit` for Vitest, `tests/e2e` for Playwright).
 - Brand: product name and tagline only via `src/lib/brand.ts`. Never hardcode them.
 - Commits: prefix with the phase (e.g. `F0:`), max 3 lines, no AI attribution of any kind.
-- Visual work: verify in a real browser at 1440 px and 390 px and look at the screenshots before calling it done.
-- Checks before done: `pnpm format:check`, `pnpm env:check`, `pnpm lint`, `pnpm typecheck`, `pnpm knip`, `pnpm test`, `pnpm db:test` (needs Docker), `pnpm build`, `pnpm e2e`, and `pnpm auth:e2e` when sign-in changes.
+- Visual work: check new or changed screens in a real browser at 1440 px and 390 px; screenshots follow "Testing and pushing".
+- Checks before pushing: see "Testing and pushing".
 - Rules: every rule a screen enforces is enforced by the server and the database too (Auth, for sign-in codes); a UI-only rule is a defect, and its test skips the UI. See `docs/tenancy.md`, "Where each rule is enforced".
 - Tenancy: shop data only through `withShop` (`src/server/db`); every new shop-owned table gets `shop_id`, an entry in `SHOP_COLUMN`, `app_user` grants and a policy in `prisma/sql/bootstrap.sql`, and isolation tests in `tests/db`. See `docs/tenancy.md`.
 
@@ -34,7 +34,6 @@
 - No time limit. Finish every item in the prompt, and verify each one. Don't stop early, and don't report elapsed time: there is no clock. If an item truly can't be done, say exactly what blocks it and what was tried.
 - Investigate until the root cause is confirmed, with `superpowers:systematic-debugging`. If stuck after real attempts, report what was measured and ask.
 - Scope: fix what the prompt asks, plus anything broken or found inside its scope. Report everything else under "Defects noticed" without fixing it.
-- While working, run only the tests related to the change; run the full local suite (`pnpm e2e`) once, at the end.
 - No local Docker CI-mode runs unless GitHub CI fails.
 - No design-review rounds unless the prompt asks for them: build with the design skills, then look at the screenshots yourself.
 - After the final push, wait for CI and check every check with `gh` until all of them are green; fix anything red and push again.
@@ -43,8 +42,17 @@
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
 - The hosted project is reached only through `pnpm db:deploy:hosted` and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §5).
 - CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (touch story, form, in-page links), the overlap matrix and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. Minutes are counted: about 43 a code push; the budget is in `docs/deploy.md` §10.
-- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it on every pull request push and on `main` after a merge (about 21 min); run it locally when auth changes. Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
+- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it on every pull request push and on `main` after a merge (about 21 min). Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
 - Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
+
+## Testing and pushing
+
+- **While working:** only the tests for what you're changing, red first.
+- **Before pushing:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm knip`, `pnpm env:check`; the full unit and DB suites (`pnpm test`, `pnpm db:test`); `pnpm build` with its trace check; the e2e and auth-e2e specs you added or touched, on Chromium only.
+- **CI is the authority** for the full e2e and auth-e2e suites on both engines: never run those full suites locally too.
+- **Push once per PR,** when the work is done; push again only to fix a CI failure.
+- **One review round;** a second only if the first found something Critical or Important.
+- **Screenshots** only of new or changed screens, at 390 and 1440 px, and only when a design report will compare them.
 
 ## Skills
 

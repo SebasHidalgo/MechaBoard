@@ -73,7 +73,7 @@ describe("opening the hosted project", () => {
   it("refuses a file that names no Supabase project", async () => {
     const local = file(
       "local",
-      "DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:41322/postgres\n",
+      "DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:25322/postgres\n",
     );
     await expect(openHosted(at(local))).rejects.toThrow(
       /not a Supabase project's database/,

@@ -16,8 +16,8 @@ import { onVercel } from "../../tools/env/files.mjs";
 const REF = "abcdefghijklmnopqrst";
 const HOSTED_DB = `postgresql://postgres.${REF}:secret@aws-0-us-west-2.pooler.supabase.invalid:5432/postgres`;
 const HOSTED_AUTH = `https://${REF}.supabase.invalid`;
-const LOCAL_DB = "postgresql://postgres:postgres@127.0.0.1:41322/postgres";
-const LOCAL_AUTH = "http://127.0.0.1:41321";
+const LOCAL_DB = "postgresql://postgres:postgres@127.0.0.1:25322/postgres";
+const LOCAL_AUTH = "http://127.0.0.1:25321";
 
 describe("what counts as local", () => {
   it.each([

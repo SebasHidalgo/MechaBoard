@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { appEnv, parseEnv, testSchema } from "@/lib/env.mjs";
 
 const base = {
-  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:25321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_sample",
   DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/db",
 };

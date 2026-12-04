@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // Wording-only tests (@copy) run on Chromium; every WebKit project skips them (docs/deploy.md §10).
 vi.mock("../../tools/auth/stack-env.mjs", () => ({
-  stackEnv: () => ({ MAILPIT_URL: "http://127.0.0.1:41324" }),
+  stackEnv: () => ({ MAILPIT_URL: "http://127.0.0.1:25324" }),
 }));
 // The full set, as pull requests run it: the WebKit projects exist only then.
 process.env.E2E_FULL = "1";

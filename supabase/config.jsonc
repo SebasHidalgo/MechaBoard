@@ -9,9 +9,11 @@
   "api": {
     "enabled": true,
     // Port to use for the API URL.
-    // 4132x, not the default 5432x: below Windows' dynamic range (49152–65535), where WinNAT
-    // reserves blocks after a Docker restart; editors forward 54321; the test database uses 41339.
-    "port": 41321,
+    // 2532x, not the default 5432x: below Linux's ephemeral range (32768–60999), where an outbound
+    // connection can hold the port when Docker publishes it (main's auth-e2e after #25), and below
+    // Windows' dynamic range (49152–65535), where WinNAT reserves blocks after a Docker restart;
+    // editors forward 54321; the test database uses 25339.
+    "port": 25321,
     // Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
     // endpoints. `public` and `graphql_public` schemas are included by default.
     "schemas": ["public", "graphql_public"],
@@ -40,9 +42,9 @@
 
   "db": {
     // Port to use for the local database URL.
-    "port": 41322,
+    "port": 25322,
     // Port used by db diff command to initialize the shadow database.
-    "shadow_port": 41320,
+    "shadow_port": 25320,
     // Maximum amount of time to wait for health check when starting the local database.
     "health_timeout": "2m",
     // The database major version to use. This has to be the same as your remote database's. Run `SHOW
@@ -54,7 +56,7 @@
     "pooler": {
       "enabled": false,
       // Port to use for the local connection pooler.
-      "port": 41329,
+      "port": 25329,
       // Specifies when a server connection can be reused by other clients.
       // Configure one of the supported pooler modes: `transaction`, `session`.
       "pool_mode": "transaction",
@@ -112,7 +114,7 @@
   "studio": {
     "enabled": true,
     // Port to use for Supabase Studio.
-    "port": 41323,
+    "port": 25323,
     // External URL of the API server that frontend connects to.
     "api_url": "http://127.0.0.1",
     // OpenAI API Key to use for Supabase AI in the Supabase Studio.
@@ -124,10 +126,10 @@
   "local_smtp": {
     "enabled": true,
     // Port to use for the email testing server web interface.
-    "port": 41324,
+    "port": 25324,
     // Uncomment to expose additional ports for testing user applications that send emails.
-    // "smtp_port": 41325,
-    // "pop3_port": 41326,
+    // "smtp_port": 25325,
+    // "pop3_port": 25326,
     // "admin_email": "admin@email.com",
     // "sender_name": "Admin",
   },
@@ -478,7 +480,7 @@
 
   "analytics": {
     "enabled": true,
-    "port": 41327,
+    "port": 25327,
     // Configure one of the supported backends: `postgres`, `bigquery`.
     "backend": "postgres",
   },
