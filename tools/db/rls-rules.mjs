@@ -62,7 +62,6 @@ const ONBOARDING = [
   "app.accept_email_invitation(invitation uuid)",
   "app.accept_invitation(link_hash text, account_email text)",
   "app.create_shop(link_hash text, shop_name text, shop_canton text, shop_phone text)",
-  "app.create_shop(shop_name text, shop_canton text, shop_phone text)",
   "app.invitation_offer(link_hash text)",
   "app.pending_invitations()",
   "app.shop_invitation_offer(link_hash text)",

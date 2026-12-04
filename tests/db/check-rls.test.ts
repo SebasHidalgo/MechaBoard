@@ -375,7 +375,7 @@ describe("db:check-rls", () => {
     [
       "an onboarding function runs as the owner, not app_onboarding",
       [
-        "ALTER FUNCTION app.create_shop(text, text, text) OWNER TO postgres_supabase",
+        "ALTER FUNCTION app.create_shop(text, text, text, text) OWNER TO postgres_supabase",
       ],
       /app\.create_shop\(.*\) runs as postgres_supabase, not app_onboarding/,
       false,
