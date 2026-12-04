@@ -188,6 +188,15 @@ test("another account signed in (R6): its own way on, or sign out back to the in
   ).toBeVisible();
   await expect(page.getByRole("main")).toContainText("i•••@mechaboard.test");
   await shots(page, "registro-otra-cuenta");
+  // At 360 px the button shortens the address, and the screen never widens.
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
 
   // Amendment 8: no shop, so R8's page; nothing changed on the invitation.
   await page.getByRole("link", { name: "Seguir con esta cuenta" }).click();

@@ -38,7 +38,7 @@ export default async function Page() {
     <>
       <PageHead
         title="Registro"
-        lead="Cada invitación y lo que pasó con ella. Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la app lo puede cambiar ni borrar."
+        lead="Cada invitación y lo que pasó con ella. Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni borrar."
       />
       {log.length ? (
         <ol className={listClass}>

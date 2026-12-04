@@ -225,7 +225,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await page.goto("/admin/registro");
   const log = page.getByRole("main");
   await expect(log).toContainText(
-    "Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la app lo puede cambiar ni borrar.",
+    "Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni borrar.",
   );
   await expect(log).toContainText(
     `Guillermo Ñ escribió una invitación a i•••@mechaboard.test para abrir ${shop}.`,

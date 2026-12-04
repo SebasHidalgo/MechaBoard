@@ -114,7 +114,7 @@ export async function shopInvitationLink(
   );
   await named(OPERATOR, "Operador Ñ");
   const token = randomUUID();
-  // A day back: the admin's 20 a day (tests/auth-e2e/admin.spec.ts) count only their own.
+  // A day back: outside Administración's 20 in any 24 hours, which tests/auth-e2e/admin.spec.ts fills.
   await sql(
     `INSERT INTO shop_invitations (email, person_name, shop_name, token_hash, created_by, created_at, expires_at)
      SELECT lower($1::text), $2::text, $3::text, $4::text, id, now() - interval '25 hours',
