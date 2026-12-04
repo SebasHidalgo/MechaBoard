@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { InviteLimitError, type ShopContext } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   INVITATIONS_OPEN_PER_SHOP,
   INVITATIONS_PER_HOUR,
@@ -24,7 +24,7 @@ async function shop() {
   const ownerId = randomUUID();
   people.push(ownerId);
   await ensureProfile(ownerId, "Ñ dueña límites");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Límites",
     canton: "103",
     phone: "2222-3333",

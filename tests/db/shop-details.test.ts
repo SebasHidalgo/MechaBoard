@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 
@@ -29,7 +29,7 @@ async function shopWith(
   const ownerId = randomUUID();
   profiles.push(ownerId);
   await ensureProfile(ownerId, "Ñ dueña datos");
-  const s = await createShopWithOwner(ownerId, details);
+  const s = await shopWithOwner(ownerId, details);
   shops.push(s.id);
   if (role === "owner")
     return { profileId: ownerId, shopId: s.id, role, ownerId };

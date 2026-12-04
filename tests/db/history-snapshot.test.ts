@@ -22,7 +22,7 @@ let between: (() => Promise<unknown>) | undefined;
   },
 });
 const { ensureProfile } = await import("@/server/modules/people/profile");
-const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { shopWithOwner } = await import("../support/shops");
 const { inviteMember, listMembershipEvents } =
   await import("@/server/modules/shops/members");
 
@@ -42,7 +42,7 @@ beforeAll(async () => {
   profiles.push(id);
   await ensureProfile(id, "Ñ dueña instantánea");
   shopId = (
-    await createShopWithOwner(id, {
+    await shopWithOwner(id, {
       name: "Taller Ñ Instantánea",
       canton: "103",
       phone: "2222-3333",

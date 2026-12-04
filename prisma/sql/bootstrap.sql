@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261204100000', true);
+SELECT set_config('app.bootstrap_version', '20261205100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -719,34 +719,8 @@ CREATE POLICY invitation_emails_onboarding_read ON public.invitation_emails
   FOR SELECT TO app_onboarding
   USING (true);
 
--- A new shop with the caller as owner; their profile is locked first, so two of their joins never deadlock.
-CREATE OR REPLACE FUNCTION app.create_shop(shop_name text, shop_canton text, shop_phone text)
-  RETURNS uuid
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
-  AS $$
-DECLARE
-  me uuid := app.profile_id();
-  made uuid;
-BEGIN
-  IF me IS NULL THEN
-    RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
-  END IF;
-  shop_name := btrim(shop_name, E' \t\r\n');
-  -- As newShopSchema, never stricter (one emoji is 2 of its units): a name, an official canton, a phone.
-  IF shop_name IS NULL OR char_length(shop_name) NOT BETWEEN 1 AND 120
-     OR shop_canton IS NULL OR NOT EXISTS (SELECT 1 FROM public.cantons c WHERE c.code = shop_canton)
-     OR shop_phone IS NULL OR shop_phone !~ '^[2-8][0-9]{3}-[0-9]{4}$' THEN
-    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
-  END IF;
-  PERFORM 1 FROM public.profiles p WHERE p.id = me FOR UPDATE;
-  INSERT INTO public.shops (name, canton, phone, updated_at)
-  VALUES (shop_name, shop_canton, shop_phone, now())
-  RETURNING id INTO made;
-  INSERT INTO public.memberships (shop_id, profile_id, role, updated_at)
-  VALUES (made, me, 'owner', now());
-  RETURN made;
-END
-$$;
+-- The three-argument one opened a shop without an invitation; only the code before F1-K's merge called it.
+DROP FUNCTION IF EXISTS app.create_shop(text, text, text);
 
 -- What a link offers (shop, role, bound address), or why not: not_found, replaced, revoked, used, expired.
 CREATE OR REPLACE FUNCTION app.invitation_offer(link_hash text)
@@ -1438,7 +1412,6 @@ CREATE POLICY code_requests_expired_delete ON public.code_requests
 
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
-ALTER FUNCTION app.create_shop(text, text, text) OWNER TO app_onboarding;
 ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
 ALTER FUNCTION app.accept_invitation(text, text) OWNER TO app_onboarding;
 ALTER FUNCTION app.create_shop(text, text, text, text) OWNER TO app_onboarding;
@@ -1455,10 +1428,9 @@ GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role)
   app.manages(public.role, public.role), app.actor_role(), app.is_member(), app.hold_shop(uuid),
   app.has_owner(uuid), app.invitation_emails_per_hour(), app.member_contacts(),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
-GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
-  app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),
-  app.shop_invitation_offer(text), app.pending_invitations(), app.accept_email_invitation(uuid),
-  app.was_removed(), app.admin_listed() TO app_self;
+GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
+  app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
+  app.accept_email_invitation(uuid), app.was_removed(), app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz)
   TO app_guest;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_invitations_per_day(),
@@ -1469,11 +1441,10 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
--- Its own three too: replacing a function (the next bootstrap) runs its validator, which needs EXECUTE.
-GRANT EXECUTE ON FUNCTION app.profile_id(), app.create_shop(text, text, text),
-  app.invitation_offer(text), app.accept_invitation(text, text), app.create_shop(text, text, text, text),
-  app.shop_invitation_offer(text), app.pending_invitations(), app.accept_email_invitation(uuid),
-  app.verified_email() TO app_onboarding;
+-- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
+GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
+  app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
+  app.accept_email_invitation(uuid), app.verified_email() TO app_onboarding;
 -- The membership guard runs as whoever writes a membership, joining a shop too; Postgres wants both even for an insert.
 GRANT EXECUTE ON FUNCTION app.hold_shop(uuid), app.has_owner(uuid) TO app_onboarding;
 

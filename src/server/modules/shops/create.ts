@@ -1,7 +1,6 @@
 import "server-only";
 import { z } from "zod";
 import { isCantonCode } from "@/lib/costa-rica";
-import { createShopAs } from "@/server/db/identity";
 import { phoneSchema } from "@/server/modules/people/profile";
 
 export { membershipsOf } from "@/server/db/identity";
@@ -14,11 +13,3 @@ export const newShopSchema = z.object({
   canton: z.string().refine(isCantonCode),
   phone: phoneSchema,
 });
-
-/** The old three-argument app.create_shop, for the database tests until the follow-up drops it. @internal */
-export async function createShopWithOwner(
-  profileId: string,
-  input: z.input<typeof newShopSchema>,
-) {
-  return createShopAs(profileId, newShopSchema.parse(input));
-}

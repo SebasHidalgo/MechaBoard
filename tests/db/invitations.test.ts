@@ -10,7 +10,7 @@ import {
   leadsToTeamLink,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   INVITATION_EMAILS_PER_HOUR,
@@ -54,7 +54,7 @@ const offerOf = async (token: string) =>
 async function shop() {
   const ownerId = await person("Ñ dueña invita");
   const adminId = await person("Ñ admin invita");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Invitaciones",
     canton: "103",
     phone: "2222-3333",
@@ -260,7 +260,7 @@ describe("an invitation link", () => {
     const s = await shop();
     const busy = await person("Ñ tres talleres");
     for (const n of [1, 2, 3]) {
-      const made = await createShopWithOwner(busy, {
+      const made = await shopWithOwner(busy, {
         name: `Taller Ñ Lleno ${n}`,
         canton: "103",
         phone: "2222-3333",

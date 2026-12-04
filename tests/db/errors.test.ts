@@ -16,7 +16,7 @@ import { CodeLimitError, mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import {
   account,
@@ -63,7 +63,7 @@ async function shop(): Promise<Shop> {
   const people = {} as Record<Role, string>;
   const memberships = {} as Record<Role, string>;
   const ownerId = await newPerson("Ñ dueña códigos");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Códigos",
     canton: "103",
     phone: "2222-3333",

@@ -8,7 +8,7 @@ import {
   invitationByToken,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   INVITATION_EMAILS_PER_HOUR,
   INVITATION_EMAIL_WINDOW_MS,
@@ -42,7 +42,7 @@ const offerOf = async (token: string) =>
 
 async function shop() {
   const ownerId = await person("Ñ dueña reglas");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Reglas",
     canton: "103",
     phone: "2222-3333",

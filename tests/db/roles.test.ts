@@ -10,7 +10,7 @@ import {
 } from "@/shared/permissions";
 import { LastOwnerError, NotMemberError, RoleChangedError } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   changeRole,
   handOverShop,
@@ -360,7 +360,7 @@ describe("the special cases", () => {
     const f = await fixture();
     const busy = f.t.mechanic.profileId;
     for (const n of [1, 2, 3]) {
-      const s = await createShopWithOwner(busy, {
+      const s = await shopWithOwner(busy, {
         name: `Taller Ñ Ocupado ${n}`,
         canton: "103",
         phone: "2222-3333",
