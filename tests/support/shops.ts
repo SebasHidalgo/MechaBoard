@@ -21,7 +21,7 @@ export async function shopWithOwner(
     await db.query("COMMIT");
     return { id: rows[0].id };
   } catch (e) {
-    await db.query("ROLLBACK");
+    await db.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     await db.end();

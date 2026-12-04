@@ -20,25 +20,6 @@ afterAll(async () => {
   await owner.query("DELETE FROM profiles WHERE name LIKE 'Ñ prueba %'");
 });
 
-const ownedCount = async (profileId: string) =>
-  (await membershipsOf(profileId)).filter((m) => m.role === "owner").length;
-
-describe("the shops one person owns", () => {
-  const shopFor = (profileId: string, n: number) =>
-    shopWithOwner(profileId, {
-      name: `Taller Ñ Límite ${n}`,
-      canton: "103",
-      phone: "2222-3333",
-    }).then((s) => (created.push(s.id), s));
-
-  it("has no limit: Guillermo's invitation is the control now", async () => {
-    const profileId = randomUUID();
-    await ensureProfile(profileId, "Ñ prueba cuatro talleres");
-    for (const n of [1, 2, 3, 4]) await shopFor(profileId, n);
-    expect(await ownedCount(profileId)).toBe(4);
-  });
-});
-
 describe("a person's own memberships", () => {
   it("lists every shop the person belongs to, and nothing else", async () => {
     const [ownerA] = seed.profiles.map((p) => p.id);

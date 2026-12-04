@@ -68,6 +68,24 @@ describe("app.create_shop with an invitation", () => {
     ]);
   });
 
+  it("writes the shop's trail: the person added as owner, by themselves", async () => {
+    const { inv, me } = await invited();
+    const rows = (await open(me, inv.hash)) as { id: string }[];
+    const trail = await owner.query(
+      "SELECT action, actor_id, subject_id, from_role, to_role FROM membership_events WHERE shop_id = $1 ORDER BY seq",
+      [rows[0].id],
+    );
+    expect(trail.rows).toEqual([
+      {
+        action: "member.added",
+        actor_id: me,
+        subject_id: me,
+        from_role: null,
+        to_role: "owner",
+      },
+    ]);
+  });
+
   it("finds the person's open invitation by their verified address when no link is given", async () => {
     const email = mail();
     await shopInvitation(await admin(), email);

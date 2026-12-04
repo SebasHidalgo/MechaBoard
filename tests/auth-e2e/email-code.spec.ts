@@ -155,7 +155,10 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
-  // Once: away and back through the app's own links, it does not show again.
+  // Once: gone on its own, then away and back through the app's own links, it does not show again.
+  await expect(page.getByText(/quedó creado/)).toHaveCount(0, {
+    timeout: 15_000,
+  });
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
   await page.getByRole("link", { name: "Inicio" }).first().click();

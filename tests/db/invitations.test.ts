@@ -8,6 +8,7 @@ import {
   hashToken,
   invitationByToken,
   leadsToTeamLink,
+  nameStepElsewhere,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
 import { shopWithOwner } from "../support/shops";
@@ -313,6 +314,20 @@ describe("Google's name on the way to a team link (R2)", () => {
     );
     const other = google();
     expect(await leadsToTeamLink(other, `/invitacion/${token}`)).toBe(false);
+  });
+
+  it("asks the name only on the way to a live team link; anyone else goes on, never typing it for nothing", async () => {
+    const s = await shop();
+    const { token } = await inviteMember(s.asOwner, "mechanic");
+    const link = `/invitacion/${token}`;
+    const fresh = google();
+    expect(await nameStepElsewhere(fresh, link)).toBeNull();
+    expect(await nameStepElsewhere(fresh)).toBe("/sin-taller");
+    expect(await nameStepElsewhere(fresh, "/invitacion/abc")).toBe(
+      "/invitacion/abc",
+    );
+    await ensureProfile(fresh.id, "Ñ Con Nombre");
+    expect(await nameStepElsewhere(fresh, link)).toBe(link);
   });
 });
 
