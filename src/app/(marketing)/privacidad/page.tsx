@@ -128,7 +128,7 @@ export default function Privacidad() {
             dirección IP desde la que lo hizo y la hora. Ese registro se borra a
             los 90 días; al borrar una cuenta, borramos de una vez sus
             anotaciones. Supabase guarda además sus propios registros de
-            servicio, con la dirección IP de cada llamada, durante un día.
+            servicio, con la dirección IP de cada llamada, hasta siete días.
           </p>
           <p>
             Para limitar los pedidos abusivos de códigos para entrar, guardamos

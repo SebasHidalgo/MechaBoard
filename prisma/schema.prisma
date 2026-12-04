@@ -270,7 +270,7 @@ model InvitationEmail {
   invitationId String                @map("invitation_id") @db.Uuid
   // When the row was written, by the database's clock at that moment: the newest resend wins the link.
   sentAt       DateTime              @default(dbgenerated("clock_timestamp()")) @map("sent_at") @db.Timestamptz(6)
-  // The hash of the link this email carries. The invitation takes it once the email is sent.
+  // The hash of the link this email carries: the invitation takes it as the row is written; a failed send hands it back.
   tokenHash    String?               @unique @map("token_hash")
   status       InvitationEmailStatus @default(pending)
   // Who sent it, written by the database (invitation_emails_sender): only they record its answer.

@@ -59,7 +59,7 @@ async function typeShop(page: Page, name: string, phone: string) {
   await page.getByLabel(/Teléfono del taller/).fill(phone);
 }
 
-// One code request per sign-in: Auth refuses another within 1 s locally (60 s hosted).
+// One code request per sign-in: the database refuses another for the address within a minute (freshMinute backdates it).
 async function signInWithCode(
   page: Page,
   email: string,

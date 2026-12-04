@@ -242,6 +242,21 @@ describe("app.allow_signup, as app_guest", () => {
     expect(await rowsFor(bound.hash)).toHaveLength(1);
   });
 
+  it("keeps one live link-only row per link, its ten minutes starting over with each Google click", async () => {
+    const link = await teamInvitation(null);
+    await allow(link.hash, null);
+    await owner.query(
+      "UPDATE signup_allowances SET expires_at = now() + interval '1 minute' WHERE link_hash = $1",
+      [link.hash],
+    );
+    expect(await allow(link.hash, null)).toEqual([{ ok: true }]);
+    const rows = await owner.query(
+      "SELECT expires_at > now() + interval '9 minutes' AS extended FROM signup_allowances WHERE link_hash = $1",
+      [link.hash],
+    );
+    expect(rows.rows).toEqual([{ extended: true }]);
+  });
+
   it("answers false and writes nothing for a closed link, a bound link's other address, or no address to hash", async () => {
     const revoked = await teamInvitation(null, { revoked: true });
     expect(await allow(revoked.hash, mail())).toEqual([{ ok: false }]);

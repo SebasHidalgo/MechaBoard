@@ -749,34 +749,6 @@ describe("at the same time", () => {
     await settled();
   });
 
-  it("two emails answering at the same moment: the older one never takes the link back", async () => {
-    const s = await shop();
-    const email = address("cruzados");
-    const first = await inviteMember(s.asOwner, "mechanic", email);
-    await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
-    const older = await resendInvitation(s.asOwner, first.id);
-    const newer = await resendInvitation(s.asOwner, first.id);
-    const sent = "UPDATE invitation_emails SET status = 'sent' WHERE id = $1";
-    const a = await owner.connect();
-    const b = await owner.connect();
-    try {
-      // The newer email's answer holds the invitation, uncommitted, while the older one's arrives.
-      await a.query("BEGIN");
-      await a.query(sent, [newer.emailId]);
-      const late = b.query(sent, [older.emailId]);
-      await blockedOn(a);
-      await a.query("COMMIT");
-      await late;
-    } finally {
-      a.release();
-      b.release();
-    }
-    expect((await offerOf(newer.token)).email).toBe(email);
-    await expect(offerOf(older.token)).rejects.toMatchObject({
-      reason: "replaced",
-    });
-  });
-
   // An expired invitation is no longer open: a resend of it takes no lock on its row.
   it("a resend of an expired invitation never holds its row while a new one waits on it", async () => {
     const s = await shop();

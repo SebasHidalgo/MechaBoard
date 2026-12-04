@@ -1587,7 +1587,7 @@ CREATE OR REPLACE FUNCTION app.email_key(address text) RETURNS text
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE WHEN nullif(btrim(address), '') IS NULL THEN NULL
                     ELSE encode(sha256(convert_to(lower(btrim(address)), 'UTF8')), 'hex') END $$;
--- As app_guest, the server allows a team link's sign-up by address (a code), or by the link alone (Google, address still unknown): one row for ten minutes, expired ones swept.
+-- As app_guest, the server allows a team link's sign-up by address (a code), or by the link alone (Google, address still unknown): ten minutes, one live link-only row per link, expired ones swept.
 CREATE OR REPLACE FUNCTION app.allow_signup(link_hash text, address text) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -1606,7 +1606,11 @@ BEGIN
     SELECT 1 FROM public.invitations t
     WHERE t.token_hash = link_hash AND t.accepted_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()
   ) THEN RETURN false; END IF;
-  INSERT INTO public.signup_allowances (link_hash) VALUES (link_hash);
+  UPDATE public.signup_allowances a SET expires_at = now() + interval '10 minutes'
+    WHERE a.link_hash = allow_signup.link_hash AND a.email_hash IS NULL AND a.expires_at > now();
+  IF NOT FOUND THEN
+    INSERT INTO public.signup_allowances (link_hash) VALUES (link_hash);
+  END IF;
   RETURN true;
 END
 $$;

@@ -84,7 +84,7 @@ describe("/privacidad", () => {
       "Supabase, que guarda las cuentas, anota cada entrada, cada código pedido y cada salida en un registro técnico con su correo, la dirección IP desde la que lo hizo y la hora. Ese registro se borra a los 90 días; al borrar una cuenta, borramos de una vez sus anotaciones.",
     );
     expect(html).toContain(
-      "Supabase guarda además sus propios registros de servicio, con la dirección IP de cada llamada, durante un día.",
+      "Supabase guarda además sus propios registros de servicio, con la dirección IP de cada llamada, hasta siete días.",
     );
   });
 

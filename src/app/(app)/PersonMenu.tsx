@@ -56,9 +56,9 @@ export function PersonMenu({
     close();
     summary.current?.focus();
   };
-  // Focus leaving the menu (Tab past its last entry) closes it; React's onBlur is the bubbling focusout.
+  // Focus moving to an element outside (Tab past the last entry) closes it; a click's blur names none in Safari and is the pointerdown's job.
   const onBlur = (e: FocusEvent<HTMLDetailsElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) close();
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
   };
   // A link's soft navigation keeps this header: the menu closes as a full load would.
   const onPanelClick = (e: MouseEvent<HTMLDivElement>) => {
