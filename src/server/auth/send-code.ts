@@ -1,19 +1,33 @@
 import "server-only";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { Refusal } from "@/server/actions/refusal";
+import { signInAllowed, teamLinkAllows } from "@/server/db/guest";
 import { clientIp } from "@/server/ip";
-import { logFailure } from "@/server/log";
-import { allowCodeRequest } from "@/server/modules/signin/limit";
+import { logFailure, logStep } from "@/server/log";
+import { hashToken } from "@/server/modules/invitations/accept";
+import { countCodeRequest } from "@/server/modules/signin/limit";
 import { CODE_LIMIT, codeRefusal } from "./code-step";
+import { safeNext } from "./rules";
 import { supabaseServer } from "./supabase";
 
 export const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
 
-// Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
+// Ours first: a full hour never reaches Auth, nor spends its email budget; an IP's full hour is refused.
+async function counted(address: string) {
+  const answer = await countCodeRequest(clientIp(await headers()), address);
+  if (answer === "ip")
+    throw new Refusal(CODE_LIMIT.message, {
+      reason: CODE_LIMIT.reason,
+      tone: "warning",
+    });
+  return answer;
+}
+
+/** A shop invitation's own address (R6): sent now, with an account made for it if it has none. */
 export async function sendCodeTo(address: string) {
-  // Ours first: a full hour never reaches Auth, nor spends its email budget.
-  if (!(await allowCodeRequest(clientIp(await headers()), address)))
+  if ((await counted(address)) === "email")
     throw new Refusal(CODE_LIMIT.message, {
       reason: CODE_LIMIT.reason,
       tone: "warning",
@@ -35,4 +49,45 @@ export async function sendCodeTo(address: string) {
     detail: error.code ?? String(error.status ?? "unknown"),
   });
   throw new Refusal(SENT_ERROR);
+}
+
+const teamLink = (next: string | undefined) =>
+  /^\/invitacion\/([^/?#]+)$/.exec(
+    new URL(safeNext(next), "http://same.origin").pathname,
+  )?.[1];
+
+/** /entrar's code: one answer at once for every address, the check and the send after it (docs/tenancy.md, "Sign-in codes"). */
+export async function askCodeFor(address: string, next?: string) {
+  const answer = await counted(address);
+  const sentAt = Date.now();
+  if (answer === "email") return { sentAt, full: true };
+  const link = teamLink(next);
+  const supabase = await supabaseServer();
+  after(async () => {
+    const create =
+      link !== undefined &&
+      (await teamLinkAllows(hashToken(decodeURIComponent(link)), address));
+    if (!create && !(await signInAllowed(address))) {
+      logStep("auth.code_withheld", {});
+      return;
+    }
+    const { error } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: { shouldCreateUser: create },
+    });
+    // An invitation's address with no account yet: this path makes none, and its link does.
+    if (error?.code === "otp_disabled") logStep("auth.code_withheld", {});
+    else if (error)
+      logFailure("auth.otp_failed", {
+        detail: error.code ?? String(error.status ?? "unknown"),
+      });
+  });
+  return { sentAt, full: false };
+}
+
+/** «Otro código» for a shop invitation's address: as its link sends it while the address still has an invitation or an account; else as /entrar. */
+export async function resendCodeTo(address: string, next?: string) {
+  if (await signInAllowed(address))
+    return { sentAt: await sendCodeTo(address), full: false, sent: true };
+  return { ...(await askCodeFor(address, next)), sent: false };
 }

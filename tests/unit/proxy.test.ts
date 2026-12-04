@@ -9,6 +9,8 @@ type CookieWrite = {
 };
 const session = vi.hoisted(() => ({
   signedIn: false,
+  aal: "aal1",
+  factor: false,
   writes: [] as CookieWrite[],
   clients: 0,
 }));
@@ -28,7 +30,21 @@ vi.mock("@supabase/ssr", () => ({
         // A refresh writes the session's cookies through setAll, as @supabase/ssr does.
         getClaims: async () => {
           if (session.writes.length) opts.cookies.setAll(session.writes, {});
-          return { data: session.signedIn ? { claims: { sub: "u" } } : null };
+          return {
+            data: session.signedIn
+              ? { claims: { sub: "u", aal: session.aal } }
+              : null,
+          };
+        },
+        // From the session's cookie, as auth-js reads it without a token: no request to Auth.
+        mfa: {
+          getAuthenticatorAssuranceLevel: async () => ({
+            data: {
+              currentLevel: session.aal,
+              nextLevel: session.factor ? "aal2" : session.aal,
+            },
+            error: null,
+          }),
         },
       },
     };
@@ -57,6 +73,8 @@ const where = (r: Response) => {
 
 beforeEach(() => {
   session.signedIn = false;
+  session.aal = "aal1";
+  session.factor = false;
   session.writes = [];
   session.clients = 0;
 });
@@ -185,6 +203,92 @@ describe("the proxy", () => {
   });
 });
 
+// Administración: its second factor first, and never a shop's area (docs/tenancy.md, "The platform operator").
+describe("the admin's way", () => {
+  it("without the second factor yet, on any Administración page: straight to the code screen, with that page as next", async () => {
+    session.signedIn = true;
+    session.factor = true;
+    expect(where(await visit("/admin/invitar?x=1"))).toEqual({
+      status: 303,
+      location: "/admin/verificar?next=%2Fadmin%2Finvitar%3Fx%3D1",
+    });
+    expect(where(await visit("/admin/seguridad"))).toEqual({
+      status: 303,
+      location: "/admin/verificar?next=%2Fadmin%2Fseguridad",
+    });
+  });
+
+  it("with no factor yet: to enrolment", async () => {
+    session.signedIn = true;
+    expect(where(await visit("/admin"))).toEqual({
+      status: 303,
+      location: "/admin/seguridad",
+    });
+    expect(
+      (await visit("/admin/seguridad")).headers.get("location"),
+    ).toBeNull();
+  });
+
+  it("the code screen itself, and everything once the session has the second factor, pass", async () => {
+    session.signedIn = true;
+    session.factor = true;
+    expect(
+      (await visit("/admin/verificar?next=%2Fadmin")).headers.get("location"),
+    ).toBeNull();
+    session.aal = "aal2";
+    for (const path of ["/admin", "/admin/seguridad", "/admin/registro"])
+      expect((await visit(path)).headers.get("location")).toBeNull();
+  });
+
+  it("a form posted to Administración is the action's, not the proxy's", async () => {
+    session.signedIn = true;
+    session.factor = true;
+    expect((await visit("/admin/seguridad", "POST")).status).toBe(200);
+  });
+
+  it.each([
+    "/app",
+    "/app/perfil?x=1",
+    "/sin-taller",
+    "/elegir-taller",
+    "/crear-taller",
+    "/registro",
+    "/registro/abc",
+    "/invitacion/abc",
+  ])(
+    "with the admin's mark, %s: on to /auth/destino, which checks the list and sends them to Administración",
+    async (path) => {
+      session.signedIn = true;
+      expect(
+        where(
+          await visit(path, "GET", "mechaboard_admin=u; mechaboard_shop=abc"),
+        ),
+      ).toEqual({
+        status: 303,
+        location: `/auth/destino?next=${encodeURIComponent(path)}`,
+      });
+    },
+  );
+
+  it("another person's mark on this browser changes nothing", async () => {
+    session.signedIn = true;
+    expect(
+      (
+        await visit(
+          "/app/perfil",
+          "GET",
+          "mechaboard_admin=otra; mechaboard_shop=abc",
+        )
+      ).headers.get("location"),
+    ).toBeNull();
+  });
+
+  it("/crear-taller is in the proxy's matcher", async () => {
+    const { config } = await import("@/proxy");
+    expect(config.matcher).toContain("/crear-taller");
+  });
+});
+
 // Another Supabase project's leftovers on this host can pass Node's 16 KB limit (README, 431).
 describe("another Supabase project's session cookies", () => {
   const foreign = [
@@ -211,14 +315,14 @@ describe("another Supabase project's session cookies", () => {
       .sort();
 
   it("are deleted; this project's and other apps' stay", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:25321");
     expect(cleared(await visit("/entrar", "GET", jar))).toEqual(
       [...foreign].sort(),
     );
   });
 
   it("are deleted on a redirect too", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:25321");
     const r = await visit("/app/ajustes", "GET", jar);
     expect(r.status).toBe(303);
     expect(cleared(r)).toEqual([...foreign].sort());
@@ -239,7 +343,7 @@ describe("another Supabase project's session cookies", () => {
 // @supabase/ssr deletes chunks with Max-Age=0, which Next drops when copying the proxy's cookies.
 describe("Supabase's own cookie deletions", () => {
   it("expire in the past instead, so no empty chunk stays behind", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:25321");
     session.signedIn = true;
     session.writes = [
       {
@@ -291,7 +395,7 @@ describe("the landing page", () => {
   });
 
   it("without another project's cookies: passes through, no Supabase client, no cookie", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:25321");
     const r = await visit("/", "GET", "sb-127-auth-token=own; another-app=1");
     expect(session.clients).toBe(0);
     expect(r.headers.get("set-cookie")).toBeNull();
@@ -299,7 +403,7 @@ describe("the landing page", () => {
   });
 
   it("with them: deletes them, and still asks Supabase nothing", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:41321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:25321");
     const r = (await visit(
       "/",
       "POST",

@@ -43,10 +43,14 @@ function Section({
   );
 }
 
+// An existing account's invitation names no one: the account has its own name.
+const named = (i: AdminInvitation) =>
+  i.personName ?? "Cuenta existente: otro taller";
+
 const who = (i: AdminInvitation) => (
   <div className="min-w-0">
     <p className="truncate font-bold">{i.shopName}</p>
-    <p className="truncate text-app-label text-ink-muted">{i.personName}</p>
+    <p className="truncate text-app-label text-ink-muted">{named(i)}</p>
   </div>
 );
 
@@ -75,7 +79,7 @@ export default async function Page() {
               formToken={newFormToken()}
               invitationId={i.id}
               shopName={i.shopName}
-              personName={i.personName}
+              personName={named(i)}
               email={i.email}
               detail={`Enviada el ${day(i.emailAt ?? i.createdAt)} · vence el ${day(i.expiresAt)}`}
               failed={i.emailStatus === "failed"}

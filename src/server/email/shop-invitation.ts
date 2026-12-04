@@ -20,7 +20,8 @@ const operator = brand.controller.firstName;
 
 type ShopInvitationMail = {
   to: string;
-  personName: string;
+  // Null for an existing account's: it is for another shop, and the account already has its name.
+  personName: string | null;
   shopName: string;
   link: string;
   expiresAt: Date;
@@ -29,16 +30,25 @@ type ShopInvitationMail = {
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
 export function sendShopInvitationEmail(m: ShopInvitationMail) {
-  const subject = `${operator} le invita a abrir ${m.shopName} en ${brand.name}`;
+  const another = m.personName === null;
+  const subject = another
+    ? `${operator} le invita a abrir otro taller en ${brand.name}: ${m.shopName}`
+    : `${operator} le invita a abrir ${m.shopName} en ${brand.name}`;
   const ends = longDay.format(m.expiresAt);
+  const hello = another ? "Hola" : `Hola, ${firstName(m.personName!)}`;
+  const said = another
+    ? `${brand.controller.name} le invita a abrir otro taller en ${brand.name}, ${m.shopName}, aparte de lo que ya tiene. Con el botón entra con su cuenta de siempre, pone los datos del taller, y el taller queda a su nombre.`
+    : `${brand.controller.name} le invita a usar ${brand.name} con su taller. Con el botón entra, pone sus datos y los del taller, y el taller queda a su nombre.`;
   const html = mailPage(
     subject,
     [
-      heading(`Abra ${esc(m.shopName)} en ${esc(brand.name)}`),
-      lead(
-        `Hola, ${esc(firstName(m.personName))}: ${esc(brand.controller.name)} le invita a usar ${esc(brand.name)} con su taller. Con el botón entra, pone sus datos y los del taller, y el taller queda a su nombre.`,
+      heading(
+        another
+          ? `Abra otro taller en ${esc(brand.name)}`
+          : `Abra ${esc(m.shopName)} en ${esc(brand.name)}`,
       ),
-      button(m.link, "Abrir mi taller"),
+      lead(`${esc(hello)}: ${esc(said)}`),
+      button(m.link, another ? "Abrir mi otro taller" : "Abrir mi taller"),
       lead(
         `Entre con este mismo correo, ${strong(m.to)}: con otro, la invitación no sirve.`,
       ),
@@ -51,7 +61,9 @@ export function sendShopInvitationEmail(m: ShopInvitationMail) {
     ].join("\n                "),
   );
   const text = [
-    `Hola, ${firstName(m.personName)}: ${brand.controller.name} le invita a usar ${brand.name} con su taller ${m.shopName}.`,
+    another
+      ? `${hello}: ${said}`
+      : `${hello}: ${brand.controller.name} le invita a usar ${brand.name} con su taller ${m.shopName}.`,
     `Abra su taller con este enlace: ${m.link}`,
     `Entre con este mismo correo, ${m.to}: con otro, la invitación no sirve.`,
     `La invitación sirve una sola vez y vence el ${ends}.`,

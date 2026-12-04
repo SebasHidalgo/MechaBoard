@@ -7,6 +7,7 @@ import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 // A background job, as app_job: no person acts, and each policy lets only its own kind's rows in.
 type JobKind =
   | "pilot_retention"
+  | "pilot_ip_retention"
   | "shop_invitation_retention"
   | "account_cleanup"
   | "code_request_retention";

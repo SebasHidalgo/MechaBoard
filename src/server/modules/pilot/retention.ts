@@ -14,3 +14,13 @@ export async function deleteExpiredPilotRequests(now: Date) {
   logStep("job.pilot_retention", { deleted });
   return deleted;
 }
+
+/** /privacidad: a request's IP hash serves the quota's hour only; the policy picks the rows past it. */
+export async function clearPilotIpHashes() {
+  const cleared = await withJob(
+    "pilot_ip_retention",
+    (tx) => tx.$executeRaw`UPDATE pilot_requests SET ip_hash = NULL`,
+  );
+  logStep("job.pilot_ip_retention", { cleared });
+  return cleared;
+}

@@ -1,10 +1,23 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { brand } from "@/lib/brand";
 import { Refusal, sessionAction } from "@/server/actions/build";
-import { type CodeCheck, checkAnyFactor, checkFactor } from "@/server/auth/mfa";
+import {
+  ENROL_COOKIE,
+  enrolCookie,
+  openEnrolment,
+  sealEnrolment,
+} from "@/server/auth/enrolment";
+import {
+  type CodeCheck,
+  checkAnyFactor,
+  checkFactor,
+  enrolFactor,
+  ownFactors,
+} from "@/server/auth/mfa";
 import { adminListed } from "@/server/modules/admin/access";
 
 // The second factor for Administración (amendment 2): only a listed admin gets here, factor aside.
@@ -31,17 +44,49 @@ function refuse(check: Exclude<CodeCheck, "ok">): never {
   );
 }
 
-// The first code from a newly scanned app confirms it; the session then carries the second factor.
+const NAMES = ["Celular", "Respaldo"];
+const nameFor = (taken: string[]) =>
+  [...NAMES, ...[3, 4, 5, 6, 7, 8].map((n) => `App ${n}`)].find(
+    (n) => !taken.includes(n),
+  ) ?? `App ${Date.now()}`;
+
+// A new app's setup starts only here, posted: opening a page never enrols one (decision 2 of F1-K's questions).
+export const startEnrolment = sessionAction(
+  {
+    schema: z.object({}),
+    signIn: () => "/entrar?next=/admin/seguridad",
+    before: listedOnly,
+  },
+  async (_, user): Promise<never> => {
+    const { verified } = await ownFactors();
+    // Another app needs the session's second factor first; Auth asks the same.
+    if (verified.length && user.aal !== "aal2")
+      redirect("/admin/verificar?next=/admin/seguridad");
+    const made = await enrolFactor(nameFor(verified.map((f) => f.name)));
+    (await cookies()).set(
+      ENROL_COOKIE,
+      sealEnrolment({ ...made, profileId: user.id }),
+      enrolCookie(await headers()),
+    );
+    redirect("/admin/seguridad?paso=escanear");
+  },
+);
+
+// The first code from the app being set up confirms it; a wrong one keeps the same QR.
 export const confirmFactor = sessionAction(
   {
-    schema: z.object({ factorId: z.uuid(), code }),
+    schema: z.object({ code }),
     fields: FIELDS,
     signIn: () => "/entrar?next=/admin/seguridad",
     before: listedOnly,
   },
-  async ({ factorId, code: c }): Promise<never> => {
-    const check = await checkFactor(factorId, c);
+  async ({ code: c }, user): Promise<never> => {
+    const jar = await cookies();
+    const setup = openEnrolment(jar.get(ENROL_COOKIE)?.value, user.id);
+    if (!setup) refuse("expired");
+    const check = await checkFactor(setup.factorId, c);
     if (check !== "ok") refuse(check);
+    jar.delete({ name: ENROL_COOKIE, path: "/admin/seguridad" });
     redirect("/admin/seguridad?aviso=factor-listo");
   },
 );

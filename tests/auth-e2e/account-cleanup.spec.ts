@@ -1,5 +1,9 @@
 import pg from "pg";
-import { latestCode } from "../support/auth";
+import {
+  latestCode,
+  revokeShopInvitation,
+  shopInvitationLink,
+} from "../support/auth";
 import { expect, test } from "../support/test";
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -43,11 +47,13 @@ test("an account that kept only its address goes whole after 30 days: its sign-i
 }) => {
   test.setTimeout(90_000);
   const email = `vacia+${Date.now()}@mechaboard.test`;
-  await page.goto("/entrar");
-  await page.getByLabel("Correo").fill(email);
+  // Only an invitation's link makes an account now; annulled, nothing keeps it.
+  const link = await shopInvitationLink(email);
+  await page.goto(link);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email));
-  await expect(page).toHaveURL(/\/sin-taller/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/registro\//, { timeout: 15_000 });
+  await revokeShopInvitation(link);
 
   const {
     rows: [{ id }],

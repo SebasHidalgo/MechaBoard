@@ -10,6 +10,7 @@ import { SIGN_OUT } from "@/shared/paths";
 import { roleLabel } from "@/shared/roles";
 import { newFormToken } from "@/server/actions/once";
 import { currentUser } from "@/server/auth/session";
+import { adminListed } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
 import {
   pendingInvitation,
@@ -33,12 +34,23 @@ export default async function Page() {
   const user = await currentUser();
   if (!user) redirect("/entrar?next=/sin-taller");
   // None of the reads waits for the others.
-  const [pending, shops, me, removed] = await Promise.all([
+  const [pending, shops, me, removed, admin] = await Promise.all([
     pendingInvitation(user.id),
     membershipsOf(user.id),
     profileOf(user.id),
     wasRemoved(user.id),
+    adminListed(user.id),
   ]);
+  // The proxy sends a marked admin away first; this is the server's own answer (docs/tenancy.md).
+  if (admin)
+    return (
+      <Detour
+        title="Su cuenta es de Administración"
+        lead={`Esta cuenta entra solo a Administración, nunca a un taller de ${brand.name}.`}
+        href="/admin"
+        cta="Ir a Administración"
+      />
+    );
   if (shops.length)
     return (
       <Detour
@@ -62,7 +74,10 @@ export default async function Page() {
         lead={
           <p>
             {brand.controller.firstName} le invitó a abrir su taller en{" "}
-            {brand.name}. Siga para poner sus datos y los del taller.
+            {brand.name}.{" "}
+            {me
+              ? "Siga para poner los datos del taller."
+              : "Siga para poner sus datos y los del taller."}
           </p>
         }
       >

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   AdminInvitationError,
+  AdminOnlyError,
   type OperatorContext,
   withOperator,
 } from "@/server/db";
@@ -20,17 +21,55 @@ const newToken = () => randomBytes(32).toString("base64url");
 const uuid = z.uuid();
 const name = z.string().trim().min(2).max(120);
 
-export const invitationDraft = z.object({
-  email: z.preprocess(
-    (v) => normalizeEmail(String(v ?? "")),
-    z.email().max(254),
+const email = z.preprocess(
+  (v) => normalizeEmail(String(v ?? "")),
+  z.email().max(254),
+);
+const pilotRequestId = z.uuid().optional();
+
+// A new person's names them; an existing account's asks only for the shop (docs/tenancy.md, "Shop invitations").
+export const invitationDraft = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("new_person"),
+    email,
+    personName: name,
+    shopName: name,
+    pilotRequestId,
+  }),
+  z.object({
+    kind: z.literal("existing_account"),
+    email,
+    shopName: name,
+    pilotRequestId,
+  }),
+]);
+export type InviteeKind = z.infer<typeof invitationDraft>["kind"];
+
+// What Invitar's form sends: a name only matters once the address turns out to be a new person's.
+export const typedInvitation = z.object({
+  email,
+  personName: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    name.optional(),
   ),
-  personName: name,
   shopName: name,
-  pilotRequestId: z.uuid().optional(),
+  pilotRequestId: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    pilotRequestId,
+  ),
 });
 
 type Tx = Parameters<Parameters<typeof withOperator>[1]>[0];
+
+// What the database says the address is; null without a listed admin's second factor.
+async function kindOf(tx: Tx, address: string) {
+  const [r] = await tx.$queryRaw<{ kind: InviteeKind | "admin" | null }[]>`
+    SELECT app.admin_address_kind(${address}) AS kind`;
+  return r.kind;
+}
+
+export const addressKind = (ctx: OperatorContext, address: string) =>
+  withOperator(ctx, (tx) => kindOf(tx, normalizeEmail(address)));
 
 // The hour's emails as the database's guard counts them: sent, or pending under 5 minutes.
 async function assertEmailQuota(tx: Tx) {
@@ -49,6 +88,7 @@ export async function inviteToOpenShop(
   input: z.input<typeof invitationDraft>,
 ) {
   const d = invitationDraft.parse(input);
+  const personName = d.kind === "new_person" ? d.personName : null;
   const token = newToken();
   return withOperator(ctx, async (tx) => {
     // The guard's locks, in its order: the day's, then the address's.
@@ -62,10 +102,15 @@ export async function inviteToOpenShop(
       SELECT count(*)::int AS n FROM shop_invitations
       WHERE email = ${d.email} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`;
     if (open.n > 0) throw new AdminInvitationError("open");
+    const found = await kindOf(tx, d.email);
+    if (found === "admin") throw new AdminOnlyError("admin_only");
+    if (found !== null && found !== d.kind)
+      throw new AdminInvitationError("kind");
     await assertEmailQuota(tx);
     const [inv] = await tx.$queryRaw<{ id: string; expires_at: Date }[]>`
-      INSERT INTO shop_invitations (email, person_name, shop_name, token_hash, pilot_request_id)
-      VALUES (${d.email}, ${d.personName}, ${d.shopName}, ${hashToken(token)}, ${d.pilotRequestId ?? null}::uuid)
+      INSERT INTO shop_invitations (email, kind, person_name, shop_name, token_hash, pilot_request_id)
+      VALUES (${d.email}, ${d.kind}::shop_invitation_kind, ${personName}, ${d.shopName}, ${hashToken(token)},
+              ${d.pilotRequestId ?? null}::uuid)
       RETURNING id, expires_at`;
     const [mail] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO shop_invitation_emails (invitation_id, token_hash)
@@ -75,7 +120,8 @@ export async function inviteToOpenShop(
       emailId: mail.id,
       token,
       email: d.email,
-      personName: d.personName,
+      kind: d.kind,
+      personName,
       shopName: d.shopName,
       expiresAt: inv.expires_at,
     };
@@ -93,11 +139,12 @@ export async function resendShopInvitation(
     const [inv] = await tx.$queryRaw<
       {
         email: string;
-        person_name: string;
+        kind: InviteeKind;
+        person_name: string | null;
         shop_name: string;
         expires_at: Date;
       }[]
-    >`SELECT email, person_name, shop_name, expires_at FROM shop_invitations
+    >`SELECT email, kind, person_name, shop_name, expires_at FROM shop_invitations
       WHERE id = ${id}::uuid AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
       FOR UPDATE`;
     if (!inv) throw new AdminInvitationError("changed");
@@ -110,6 +157,7 @@ export async function resendShopInvitation(
       emailId: mail.id,
       token,
       email: inv.email,
+      kind: inv.kind,
       personName: inv.person_name,
       shopName: inv.shop_name,
       expiresAt: inv.expires_at,
@@ -166,7 +214,8 @@ export async function revokeShopInvitation(
 export type AdminInvitation = {
   id: string;
   email: string;
-  personName: string;
+  kind: InviteeKind;
+  personName: string | null;
   shopName: string;
   createdAt: Date;
   expiresAt: Date;
@@ -181,7 +230,7 @@ export async function listShopInvitations(ctx: OperatorContext) {
   const rows = await withOperator(
     ctx,
     (tx) => tx.$queryRaw<AdminInvitation[]>`
-      SELECT i.id, i.email, i.person_name AS "personName", i.shop_name AS "shopName",
+      SELECT i.id, i.email, i.kind, i.person_name AS "personName", i.shop_name AS "shopName",
              i.created_at AS "createdAt", i.expires_at AS "expiresAt", i.used_at AS "usedAt",
              i.revoked_at AS "revokedAt",
              CASE WHEN e.status = 'pending' AND e.sent_at < now() - interval '5 minutes' THEN 'failed'
@@ -256,12 +305,13 @@ export async function invitationToRepeat(
     ctx,
     (tx) => tx.$queryRaw<
       {
+        kind: InviteeKind;
         email: string;
-        personName: string;
+        personName: string | null;
         shopName: string;
         pilotRequestId: string | null;
       }[]
-    >`SELECT email, person_name AS "personName", shop_name AS "shopName",
+    >`SELECT kind, email, person_name AS "personName", shop_name AS "shopName",
              pilot_request_id AS "pilotRequestId"
       FROM shop_invitations
       WHERE id = ${id.data}::uuid AND used_at IS NULL
@@ -280,6 +330,18 @@ export const listShops = (ctx: OperatorContext) =>
       LIMIT 500`,
   );
 
+// «Invitarle a otro taller»: the shop's name and its owners' addresses, from its row in Talleres.
+export async function shopToInviteFrom(ctx: OperatorContext, shopId: string) {
+  const id = uuid.safeParse(shopId);
+  if (!id.success) return null;
+  const [s] = await withOperator(
+    ctx,
+    (tx) => tx.$queryRaw<{ name: string; ownerEmails: string[] }[]>`
+      SELECT name, owner_emails AS "ownerEmails" FROM app.admin_shops() WHERE id = ${id.data}::uuid`,
+  );
+  return s ?? null;
+}
+
 export type AdminLogEntry = {
   seq: number;
   createdAt: Date;
@@ -293,6 +355,9 @@ export type AdminLogEntry = {
   invitationId: string | null;
   shopName: string | null;
   emailMasked: string | null;
+  // In full from the invitation while it exists: the log itself keeps it masked (/privacidad).
+  email: string | null;
+  invitationGone: boolean;
 };
 
 // Newest first; the names only of the people the log names (app.admin_names).
@@ -300,9 +365,11 @@ export const adminLog = (ctx: OperatorContext) =>
   withOperator(ctx, async (tx) => {
     const events = await tx.$queryRaw<
       (Omit<AdminLogEntry, "actorName"> & { actorId: string | null })[]
-    >`SELECT seq, created_at AS "createdAt", action, actor_id AS "actorId",
-             invitation_id AS "invitationId", shop_name AS "shopName", email_masked AS "emailMasked"
-      FROM admin_events ORDER BY seq DESC LIMIT 200`;
+    >`SELECT e.seq, e.created_at AS "createdAt", e.action, e.actor_id AS "actorId",
+             e.invitation_id AS "invitationId", e.shop_name AS "shopName", e.email_masked AS "emailMasked",
+             i.email, (e.invitation_id IS NOT NULL AND i.id IS NULL) AS "invitationGone"
+      FROM admin_events e LEFT JOIN shop_invitations i ON i.id = e.invitation_id
+      ORDER BY e.seq DESC LIMIT 200`;
     const ids = [
       ...new Set(events.flatMap((e) => (e.actorId ? [e.actorId] : []))),
     ];

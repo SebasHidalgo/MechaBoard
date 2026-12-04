@@ -10,11 +10,16 @@ const claims = vi.hoisted(() => ({
   sub: "",
   email: undefined as string | undefined,
   name: undefined as string | undefined,
+  signOuts: [] as unknown[],
 }));
 vi.mock("@/server/auth/supabase", () => ({
   supabaseServer: async () => ({
     auth: {
       exchangeCodeForSession: async () => ({ error: null }),
+      signOut: async (o: unknown) => {
+        claims.signOuts.push(o);
+        return { error: null };
+      },
       getClaims: async () => ({
         data: {
           claims: {
@@ -80,5 +85,87 @@ describe("Google's name in the callback (R2)", () => {
     expect(await signIn("/invitacion/no-existe")).toBe(0);
     expect(await signIn(`/invitacion/${token}`)).toBe(1);
     await db.query("DELETE FROM invitations WHERE id = $1", [id]);
+  });
+});
+
+// docs/tenancy.md, "Accounts without a shop": Google makes an account on its own; ours keeps none it cannot use.
+describe("a Google sign-in that finds no MechaBoard account", () => {
+  const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+  const made: string[] = [];
+  afterAll(async () => {
+    await db.query("DELETE FROM shop_invitations WHERE email = ANY($1)", [
+      made.map((id) => `google+${id}@gmail.com`),
+    ]);
+    await db.query("DELETE FROM auth.users WHERE id = ANY($1)", [made]);
+    await db.end();
+  });
+  // An account as Google's sign-in leaves it: the address only.
+  async function googleAccount() {
+    const id = randomUUID();
+    made.push(id);
+    const email = `google+${id}@gmail.com`;
+    await db.query(
+      "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())",
+      [id, email],
+    );
+    Object.assign(claims, { sub: id, email, name: "Ñ Google Nadie" });
+    claims.signOuts.length = 0;
+    return { id, email };
+  }
+  const land = async (next = "/app") => {
+    const { GET } = await import("@/app/auth/callback/route");
+    return GET(
+      new NextRequest(
+        `http://127.0.0.1:3000/auth/callback?code=sample&next=${encodeURIComponent(next)}`,
+      ),
+    );
+  };
+  const left = async (id: string) =>
+    (await db.query("SELECT 1 FROM auth.users WHERE id = $1", [id])).rowCount;
+
+  it("deletes that account at once, signs the browser out, and says so on sign-in", async () => {
+    const { id } = await googleAccount();
+    const answer = await land();
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("/entrar?error=sin-cuenta");
+    expect(await left(id)).toBe(0);
+    expect(claims.signOuts).toEqual([{ scope: "local" }]);
+  });
+
+  it("from a team's link for another address, keeps the way back to it, where the right address gets its code", async () => {
+    const { id } = await googleAccount();
+    const answer = await land("/invitacion/abc");
+    expect(answer.headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Finvitacion%2Fabc",
+    );
+    expect(await left(id)).toBe(0);
+  });
+
+  // /entrar makes no account, so its note sends the person back to the invitation's own page (R6).
+  it("from a shop invitation for another address, says to use the invitation's link", async () => {
+    await googleAccount();
+    expect((await land("/registro/abc")).headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta",
+    );
+  });
+
+  it("never keeps a way out of the site", async () => {
+    await googleAccount();
+    expect((await land("//evil.example")).headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta",
+    );
+  });
+
+  it("keeps an account an invitation by email waits for", async () => {
+    const { id, email } = await googleAccount();
+    await db.query(
+      `INSERT INTO shop_invitations (email, person_name, shop_name, token_hash, created_by)
+       VALUES ($1, 'Ñ Invitada', 'Taller Ñ', md5(random()::text) || md5(random()::text), $2)`,
+      [email, seed.profiles[0].id],
+    );
+    const answer = await land();
+    expect(answer.headers.get("location")).not.toContain("sin-cuenta");
+    expect(await left(id)).toBe(1);
+    expect(claims.signOuts).toEqual([]);
   });
 });

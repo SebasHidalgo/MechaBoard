@@ -30,6 +30,7 @@ describe("what a shop invitation's link offers", () => {
     expect(await shopOffer(null, inv.token)).toEqual({
       ok: true,
       email: to,
+      kind: "new_person",
       personName: "Marta Ñúñez",
       shopName: "Taller Ñandú",
       expiresAt: expect.any(Date),

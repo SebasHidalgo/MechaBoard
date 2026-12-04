@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import pg from "pg";
 import {
   codes,
+  createAccount,
   fillShop,
   latestCode,
   registerShop,
@@ -151,6 +152,8 @@ test("a team invitation sent to the address is taken from /sin-taller, without i
     toast(owner, "status", `Invitación enviada a ${email}.`),
   ).toBeVisible();
 
+  // The account its link made earlier: plain /entrar makes none (docs/tenancy.md, "Sign-in codes").
+  await createAccount(email);
   await codeAtEntrar(page, email);
   await expect(page).toHaveURL(/\/sin-taller/);
   await expect(

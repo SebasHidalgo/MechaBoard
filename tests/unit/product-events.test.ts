@@ -46,6 +46,9 @@ vi.mock("@/server/modules/people/profile", async (original) => ({
   recordSignIn: async () => {},
   profileOf: async () => ({ name: "Ana", phone: null, roleForm: null }),
 }));
+vi.mock("@/server/modules/registration/retention", () => ({
+  deleteEmptyAccount: async () => false,
+}));
 vi.mock("@/server/modules/shops/create", async (original) => ({
   ...(await original<typeof import("@/server/modules/shops/create")>()),
   membershipsOf: async () => [],

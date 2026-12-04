@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, RotateCw } from "lucide-react";
+import Link from "next/link";
 import {
   useActionState,
   useCallback,
@@ -9,8 +10,10 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
 import { AuthFrame } from "../../AuthFrame";
 import { CodeField } from "../../CodeField";
@@ -21,6 +24,7 @@ export function CodeStep({
   formToken,
   resent,
   used,
+  full,
   email,
   fromInvitation,
   next,
@@ -32,6 +36,8 @@ export function CodeStep({
   resent: boolean;
   // A second tap repeated a code the first had already used.
   used: boolean;
+  // The address's hour was full: nothing went out this time (decision 1 of F1-K's questions).
+  full: string | null;
   email: string;
   // Sent to a shop invitation's address: the page knows it only masked.
   fromInvitation: boolean;
@@ -47,7 +53,7 @@ export function CodeStep({
   const refused = refusalToast(state, ["code"]);
   const answer = state?.ok
     ? state.data.notice && {
-        variant: "success" as const,
+        variant: state.data.full ? ("warning" as const) : ("success" as const),
         text: state.data.notice,
       }
     : refused
@@ -62,7 +68,12 @@ export function CodeStep({
                 : "Ese código ya se usó. Pida uno nuevo con «Otro código».",
           }
         : !state && resent
-          ? { variant: "success" as const, text: "Le mandamos otro código." }
+          ? {
+              variant: "success" as const,
+              text: fromInvitation
+                ? "Le mandamos otro código."
+                : "Si su correo está registrado, le mandamos otro código.",
+            }
           : null;
   const verify = useRef<HTMLButtonElement>(null);
   // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
@@ -92,12 +103,18 @@ export function CodeStep({
           </p>
         ) : (
           <p id="code-lead">
-            Si <b className="break-all text-ink">{email}</b> es correcto, ahí le
-            llegó un código de 6 dígitos. Vence en 10 minutos.
+            Si su correo está registrado en {brand.name}, le mandamos un código
+            de 6 dígitos a <b className="break-all text-ink">{email}</b>. Revise
+            también la carpeta de correo no deseado. Vence en 10 minutos.
           </p>
         )
       }
     >
+      {full && !state && (
+        <Notice tone="warning" className="mb-5">
+          {full}
+        </Notice>
+      )}
       {answer ? (
         <AnswerToast {...answer} id="codigo" stamp={state ?? answer.text} />
       ) : (
@@ -150,6 +167,17 @@ export function CodeStep({
           </Button>
         </div>
       </form>
+      {!fromInvitation && !/^\/(invitacion|registro)\//.test(next) && (
+        <>
+          <p className="mt-6 text-app-label text-ink-muted">
+            {brand.name} funciona por invitación. Si le invitaron, entre con el
+            enlace de su invitación.
+          </p>
+          <Button asChild variant="ghost" size="sm" className="mt-1 w-full">
+            <Link href="/#demo">Quiero ser taller piloto</Link>
+          </Button>
+        </>
+      )}
     </AuthFrame>
   );
 }

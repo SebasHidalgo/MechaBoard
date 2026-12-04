@@ -19,7 +19,7 @@ env:
   NEXT_PUBLIC_ANALYTICS_TEST: "1"
   NEXT_PUBLIC_POSTHOG_KEY: phc_ci-placeholder
   # next.config.ts refuses to build without the app's variables: local placeholders, where nothing listens.
-  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:41321
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:25321
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
   DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
@@ -94,14 +94,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - id: pw
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      # Browsers by Playwright's exact version; the system packages they need are installed every run.
-      - uses: actions/cache@v6
+      - uses: ./.github/actions/browsers
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ env.E2E_FULL && 'full' || 'fast' }}
-      - run: pnpm exec playwright install --with-deps chromium ${{ env.E2E_FULL && 'webkit' || '' }}
+          browsers: chromium${{ env.E2E_FULL && ' webkit' || '' }}
       # Next's build cache: by dependencies and sources, falling back to the same dependencies only.
       - uses: actions/cache@v6
         with:
@@ -132,13 +127,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - id: pw
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: ./.github/actions/browsers
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-full
-      - run: pnpm exec playwright install --with-deps chromium webkit
+          browsers: chromium webkit
       # The build Playwright's server makes, in its own folder (.next-auth-e2e), keeps its cache too.
       - uses: actions/cache@v6
         with:

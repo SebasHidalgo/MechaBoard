@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
+import { addAccount } from "../../tools/local/accounts.mjs";
 
 // Signing up against the local stack: Mailpit gives the codes.
 
@@ -65,26 +66,40 @@ async function sql<T>(text: string, values: unknown[] = []) {
   }
 }
 
-// A new person: the email code; from a team link, then the name step (skipping the role question).
+// An account as Auth's own sign-up writes it: plain /entrar makes none (docs/tenancy.md, "Sign-in codes").
+export async function createAccount(email: string) {
+  const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
+  await db.connect();
+  try {
+    await addAccount(db, email);
+  } finally {
+    await db.end();
+  }
+}
+
+// A new person: from a team link, the code makes the account, then the name step; elsewhere, a named account first.
 export async function signUp(
   page: Page,
   email: string,
   name: string,
   from = "/entrar",
 ) {
+  const invited = from.startsWith("/invitacion/");
+  if (!invited) {
+    await createAccount(email);
+    await named(email, name);
+  }
   await page.goto(from);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email));
-  if (from.startsWith("/invitacion/")) {
+  if (invited) {
     await sendCode(page, /\/entrar\/nombre/);
     await page.locator('input[name="name"]').fill(name);
     await page.getByRole("button", { name: "Seguir" }).click();
     return;
   }
-  // Without an invitation the account keeps only its address (R2): the name stands in for one's.
   await sendCode(page, /\/sin-taller/);
-  await named(email, name);
 }
 
 // The profile an invitation's name step makes, written directly: for people a test adds to a shop by hand.
@@ -116,10 +131,15 @@ export async function shopInvitationLink(
   const token = randomUUID();
   // A day back: outside Administración's 20 in any 24 hours, which tests/auth-e2e/admin.spec.ts fills.
   await sql(
-    `INSERT INTO shop_invitations (email, person_name, shop_name, token_hash, created_by, created_at, expires_at)
-     SELECT lower($1::text), $2::text, $3::text, $4::text, id, now() - interval '25 hours',
+    `INSERT INTO shop_invitations (email, kind, person_name, shop_name, token_hash, created_by, created_at, expires_at)
+     SELECT lower($1::text), k.kind, CASE WHEN k.kind = 'new_person' THEN $2::text END, $3::text, $4::text, u.id,
+            now() - interval '25 hours',
             CASE WHEN $6::boolean THEN now() - interval '1 hour' ELSE now() + interval '13 days' END
-     FROM auth.users WHERE email = $5::text`,
+     FROM auth.users u,
+          (SELECT (CASE WHEN EXISTS (SELECT 1 FROM auth.users a JOIN profiles p ON p.id = a.id
+                                     WHERE lower(a.email) = lower($1::text))
+                   THEN 'existing_account' ELSE 'new_person' END)::shop_invitation_kind AS kind) k
+     WHERE u.email = $5::text`,
     [
       email,
       personName,

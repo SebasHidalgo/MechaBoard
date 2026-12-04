@@ -23,7 +23,7 @@ afterAll(cleanUp);
 const DAY = 86_400_000;
 const superuser = new URL(
   process.env.TEST_ADMIN_URL ??
-    "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
 );
 superuser.pathname = new URL(process.env.DIRECT_URL!).pathname;
 async function backdate(id: string, createdAt: Date, expiresAt: Date) {
@@ -182,6 +182,38 @@ describe("the empty accounts' cleanup", () => {
     expect(r.rowCount).toBe(1);
   });
 
+  // A Google sign-in that finds no MechaBoard account (docs/tenancy.md, "Accounts without a shop").
+  it("deletes one named account now, whatever its age, only with no profile and no open invitation", async () => {
+    const one = (id: string) =>
+      as(
+        "app_job",
+        { job: "account_cleanup" },
+        "SELECT app.delete_empty_accounts($1::uuid) AS n",
+        [id],
+      );
+    const fresh = await account(mail());
+    const other = await account(mail());
+    expect(await one(fresh)).toEqual([{ n: 1 }]);
+    expect(await exists("auth.users", fresh)).toBe(false);
+    expect(await exists("auth.users", other)).toBe(true);
+    const named = await account(mail(), { name: "Con nombre" });
+    const invitedEmail = mail();
+    const invited = await account(invitedEmail);
+    await shopInvitation(await admin(), invitedEmail);
+    for (const kept of [named, invited]) {
+      expect(await one(kept)).toEqual([{ n: 0 }]);
+      expect(await exists("auth.users", kept)).toBe(true);
+    }
+    expect(
+      await as(
+        "app_job",
+        { job: "pilot_retention" },
+        "SELECT app.delete_empty_accounts($1::uuid)",
+        [other],
+      ),
+    ).toBe("MB003");
+  });
+
   it("runs only as the cleanup job: not another kind, nor another role", async () => {
     const old = await account(mail(), { createdAt: ago(90) });
     expect(
@@ -220,6 +252,7 @@ describe("the daily run", () => {
     expect(Object.keys(counts).sort()).toEqual([
       "accounts",
       "codeRequests",
+      "pilotIpHashes",
       "pilotRequests",
       "shopInvitations",
     ]);

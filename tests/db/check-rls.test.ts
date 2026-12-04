@@ -8,7 +8,7 @@ const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 // A few states need the test server's superuser: a superuser app_user, an owner losing BYPASSRLS.
 const adminUrl = new URL(
   process.env.TEST_ADMIN_URL ??
-    "postgresql://postgres:postgres@127.0.0.1:41339/postgres",
+    "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
 );
 adminUrl.pathname = new URL(process.env.DIRECT_URL!).pathname;
 const admin = new pg.Pool({ connectionString: adminUrl.toString() });

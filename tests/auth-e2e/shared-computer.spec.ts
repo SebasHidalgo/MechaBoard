@@ -97,16 +97,18 @@ async function hourLater(context: BrowserContext, refresh?: string) {
   session.expires_at = Math.floor(Date.now() / 1000) - 60;
   if (refresh) session.refresh_token = refresh;
   const name = parts[0].name.replace(/\.\d+$/, "");
+  const value = `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  // In @supabase/ssr's chunks: one cookie past 4 KB is dropped (WebKit did), and the session would be gone, not aged.
+  const chunks = value.match(/.{1,3180}/g)!;
+  const names =
+    chunks.length === 1 ? [name] : chunks.map((_, i) => `${name}.${i}`);
   await context.clearCookies({ name: /^sb-.+-auth-token/ });
-  await context.addCookies([
-    {
-      ...parts[0],
-      name,
-      value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`,
-    },
-  ]);
-  // One cookie past 4 KB would be dropped: the session would be gone, not aged.
-  expect((await context.cookies()).map((c) => c.name)).toContain(name);
+  await context.addCookies(
+    chunks.map((v, i) => ({ ...parts[0], name: names[i], value: v })),
+  );
+  expect((await context.cookies()).map((c) => c.name)).toEqual(
+    expect.arrayContaining(names),
+  );
 }
 
 test.describe("a shared computer", () => {

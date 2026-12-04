@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import {
   CODE_COOKIE,
+  FULL_HOUR,
   RESEND_AFTER,
   heldCode,
   resendWait,
@@ -39,6 +40,7 @@ export default async function Page({
       formToken={newFormToken()}
       resent={params.reenviado === "1"}
       used={params.codigo === "usado"}
+      full={params.limite === "1" ? FULL_HOUR : null}
       email={held.masked ? maskEmail(held.email) : held.email}
       fromInvitation={held.masked === true}
       next={next}

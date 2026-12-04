@@ -12,6 +12,7 @@ export { withOperator, type OperatorContext } from "./operator";
 export { saveCodeRequest, shopOfferForGuest } from "./guest";
 export {
   AdminInvitationError,
+  AdminOnlyError,
   BusyError,
   INVITATION_PROBLEMS,
   InvitationError,

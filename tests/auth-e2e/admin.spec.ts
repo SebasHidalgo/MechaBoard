@@ -1,6 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
-import { codes, latestCode, signUp } from "../support/auth";
+import {
+  codes,
+  createAccount,
+  fillShop,
+  latestCode,
+  named,
+  registerShop,
+  signUp,
+} from "../support/auth";
+import { brand } from "../../src/lib/brand";
 import { emailed, emailedLink } from "../support/fake-mail";
 import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
@@ -20,6 +29,21 @@ test.beforeAll(() =>
 );
 
 const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const scripts = "**/_next/static/chunks/**/*.js";
+const listAdmin = (email: string) =>
+  db.query(
+    "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
+    [email],
+  );
+const factors = async (email: string) =>
+  (
+    await db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM auth.mfa_factors f JOIN auth.users u ON u.id = f.user_id WHERE u.email = $1",
+      [email],
+    )
+  ).rows[0].n;
+const secretOn = async (page: Page) =>
+  (await page.locator("code").innerText()).replace(/\s/g, "");
 
 // The app's next code, never one Auth already took in this 30-second step.
 const used = new Set<string>();
@@ -53,14 +77,35 @@ async function typeCode(
   await expect(sent).toBeVisible({ timeout: 15_000 });
 }
 
-async function scanAndConfirm(page: Page) {
+// Without scripts a click only starts the POST: wait for its page before reading it.
+async function saved(page: Page, submit: () => Promise<void>) {
+  const landed = page.waitForEvent(
+    "framenavigated",
+    (f) => f === page.mainFrame(),
+  );
+  await submit();
+  await landed;
+  await page.waitForLoadState("load");
+}
+
+async function scanAndConfirm(page: Page, wrongFirst = false) {
   await expect(
     page.getByRole("heading", { level: 1, name: "Escanee el código" }),
   ).toBeVisible();
   await expect(
     page.getByRole("img", { name: "Código QR para su app autenticadora" }),
   ).toBeVisible();
-  const secret = (await page.locator("code").innerText()).replace(/\s/g, "");
+  const secret = await secretOn(page);
+  if (wrongFirst) {
+    // A wrong code is refused at its field, and the QR already scanned stays.
+    await typeCode(
+      page,
+      "000000",
+      "Confirmar",
+      page.getByText("Ese código no es.", { exact: false }),
+    );
+    expect(await secretOn(page)).toBe(secret);
+  }
   await typeCode(
     page,
     await codeFor(page, secret),
@@ -85,18 +130,10 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     page.getByRole("heading", { level: 1, name: "No encontramos esa página" }),
   ).toBeVisible();
 
-  await db.query(
-    "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
-    [admin],
-  );
+  await listAdmin(admin);
+  // No app yet: straight to setting one up, with no page between.
   await page.goto("/admin");
-  await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: "Primero, su segundo factor",
-    }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Configurar" }).click();
+  await expect(page).toHaveURL(/\/admin\/seguridad$/);
   await expect(
     page.getByRole("heading", {
       level: 1,
@@ -104,9 +141,12 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     }),
   ).toBeVisible();
   await shots(page, "admin-seguridad-1");
-  await page.getByRole("link", { name: "Configurar mi app" }).click();
+  // Decision 2 of F1-K's questions: opening the page never enrols; only the button's post does.
+  await page.reload();
+  expect(await factors(admin)).toBe(0);
+  await page.getByRole("button", { name: "Configurar mi app" }).click();
   await shots(page, "admin-seguridad-2-qr");
-  const phone = await scanAndConfirm(page);
+  const phone = await scanAndConfirm(page, true);
 
   // Amendment 2: one app is not enough to be safe; the page says to add a backup.
   await expect(page.getByText("Celular", { exact: true })).toBeVisible();
@@ -114,8 +154,24 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     "Agregue una segunda app de respaldo",
   );
   await shots(page, "admin-seguridad-3-una");
-  await page.getByRole("link", { name: "Agregar otra app" }).click();
-  await scanAndConfirm(page);
+  // The backup app before the scripts: a wrong code keeps the QR already scanned.
+  await page.route(scripts, (r) => r.abort());
+  await page.reload();
+  await page.getByRole("button", { name: "Agregar otra app" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Escanee el código" }),
+  ).toBeVisible();
+  const backup = await secretOn(page);
+  // Its refusal shows once the scripts run (Next puts it in the page's data); the QR is the same.
+  await page.getByLabel("Código").fill("000000");
+  await saved(page, () =>
+    page.getByRole("button", { name: "Confirmar" }).click(),
+  );
+  expect(await secretOn(page)).toBe(backup);
+  await page.getByLabel("Código").fill(await codeFor(page, backup));
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page).toHaveURL(/\/admin\/seguridad\?aviso=factor-listo$/);
+  await page.unroute(scripts);
   await expect(page.getByText("Respaldo", { exact: true })).toBeVisible();
   await expect(page.getByRole("main")).not.toContainText(
     "Agregue una segunda app de respaldo",
@@ -221,31 +277,40 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   ).toBeVisible();
   await shots(page, "admin-talleres");
 
-  // Amendment 6: the log as the database wrote it, the address masked.
+  // Amendment 6: the log as the database wrote it; the address in full, from the invitation while it exists.
   await page.goto("/admin/registro");
   const log = page.getByRole("main");
   await expect(log).toContainText(
     "Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni borrar.",
   );
   await expect(log).toContainText(
-    `Guillermo Ñ escribió una invitación a i•••@mechaboard.test para abrir ${shop}.`,
+    `Guillermo Ñ escribió una invitación a ${invitee} para abrir ${shop}.`,
   );
   await expect(log).toContainText(
-    `Guillermo Ñ mandó la invitación a i•••@mechaboard.test para abrir ${shop}.`,
+    `Guillermo Ñ mandó la invitación a ${invitee} para abrir ${shop}.`,
   );
   await expect(log).toContainText(
-    `Guillermo Ñ mandó otra vez la invitación a i•••@mechaboard.test (${shop}), con un enlace nuevo.`,
+    `Guillermo Ñ mandó otra vez la invitación a ${invitee} (${shop}), con un enlace nuevo.`,
   );
+  await expect(log).toContainText(
+    `Guillermo Ñ anuló la invitación a ${invitee} (${shop}).`,
+  );
+  await shots(page, "admin-registro");
+  // Once the invitation is deleted (90 days after it closed), only the log's masked address, and that it went.
+  await db.query("DELETE FROM shop_invitations WHERE email = $1", [invitee]);
+  await page.reload();
   await expect(log).toContainText(
     `Guillermo Ñ anuló la invitación a i•••@mechaboard.test (${shop}).`,
   );
+  await expect(log).toContainText(
+    "La invitación ya se borró: del correo queda solo esta parte.",
+  );
   await expect(log).not.toContainText(invitee);
-  await shots(page, "admin-registro");
 
-  // Another browser: the email code is not enough; the app's code on the way in.
+  // Another browser: after the email code, straight to the app's code, with no page between.
   const other = await (await browser.newContext()).newPage();
   const seen = (await codes(admin)).length;
-  await other.goto("/entrar?next=/admin");
+  await other.goto("/entrar");
   await other.getByLabel("Correo").fill(admin);
   await other.getByRole("button", { name: "Enviarme un código" }).click();
   await typeCode(
@@ -254,8 +319,10 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     "Entrar",
     other.getByRole("heading", { level: 1, name: "Su código de seguridad" }),
   );
-  await other.getByRole("link", { name: "Escribir el código" }).click();
   await expect(other).toHaveURL(/\/admin\/verificar/);
+  await expect(
+    other.getByRole("link", { name: "Escribir el código" }),
+  ).toHaveCount(0);
   await shots(other, "admin-verificar");
   await typeCode(
     other,
@@ -269,6 +336,25 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     "Entrar a Administración",
     other.getByRole("heading", { level: 1, name: "Solicitudes piloto" }),
   );
+
+  // Never in a shop's area: each of its pages sends the admin to Administración.
+  for (const path of ["/app", "/sin-taller", "/crear-taller", "/app/ajustes"]) {
+    await other.goto(path);
+    await expect(other).toHaveURL(/\/admin$/);
+  }
+
+  // The app's account menu, with Administración's entries: no profile page lives there.
+  await other.getByRole("button", { name: "Su cuenta: Guillermo Ñ" }).click();
+  const menu = other.getByRole("dialog");
+  await expect(menu).toContainText(admin);
+  await expect(menu.getByRole("link", { name: "Seguridad" })).toHaveAttribute(
+    "href",
+    "/admin/seguridad",
+  );
+  await expect(menu.getByRole("link", { name: "Mi perfil" })).toHaveCount(0);
+  await shots(other, "admin-menu");
+  await menu.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(other).toHaveURL(/\/entrar$/);
 });
 
 test("an invitation whose email does not go out says so, and can be retried", async ({
@@ -277,11 +363,9 @@ test("an invitation whose email does not go out says so, and can be retried", as
   test.setTimeout(240_000);
   const admin = `admin-fallo+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
-  await db.query(
-    "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
-    [admin],
-  );
-  await page.goto("/admin/seguridad?nueva=1");
+  await listAdmin(admin);
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Configurar mi app" }).click();
   await scanAndConfirm(page);
   await page.goto("/admin/invitar");
   const shop = `Taller Sin Correo ${stamp()}`;
@@ -351,4 +435,110 @@ test("an invitation whose email does not go out says so, and can be retried", as
     [[first, second]],
   );
   expect(rows).toEqual([{ n: 0 }]);
+});
+
+test("an existing account is invited to another shop: from its row in Talleres, or by the general form on its own", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const admin = `admin-otro+${stamp()}@mechaboard.test`;
+  await signUp(page, admin, "Guillermo Ñ");
+  await listAdmin(admin);
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Configurar mi app" }).click();
+  await scanAndConfirm(page);
+
+  const owner = await (await browser.newContext()).newPage();
+  const ownerEmail = `duena-otro+${stamp()}@mechaboard.test`;
+  const first = `Taller Primero ${stamp()}`;
+  await registerShop(owner, ownerEmail, "Dueña Otro Ñ", first);
+
+  // «Invitarle a otro taller»: the account exists, so only the new shop's name.
+  await page.goto("/admin/talleres");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: first })
+    .getByRole("link", { name: "Invitarle a otro taller" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Invitarle a otro taller" }),
+  ).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toContainText(ownerEmail);
+  await expect(page.getByLabel("Nombre de la persona")).toHaveCount(0);
+  await shots(page, "admin-otro-taller");
+  const second = `Taller Segundo ${stamp()}`;
+  await page.getByLabel("Nombre del taller nuevo").fill(second);
+  await page.getByRole("button", { name: "Revisar y mandar" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "¿La manda a este correo?" }),
+  ).toBeVisible();
+  await expect(main).toContainText(
+    "La invitación es para abrir otro taller: no se le piden sus datos.",
+  );
+  await expect(page.getByText("Para", { exact: true })).toHaveCount(0);
+  await shots(page, "admin-otro-taller-revisar");
+  await page.getByRole("button", { name: "Mandarla" }).click();
+  await expect(page).toHaveURL(/\/admin\/invitaciones/);
+  await expect(
+    page
+      .getByRole("list", { name: "Pendientes" })
+      .getByRole("listitem")
+      .filter({ hasText: second }),
+  ).toContainText("Cuenta existente: otro taller");
+  const kindOf = async (shopName: string) =>
+    (
+      await db.query(
+        "SELECT kind, person_name FROM shop_invitations WHERE shop_name = $1",
+        [shopName],
+      )
+    ).rows;
+  expect(await kindOf(second)).toEqual([
+    { kind: "existing_account", person_name: null },
+  ]);
+
+  // The owner opens it signed in: no «Sus datos», straight to the new shop's.
+  await owner.goto(
+    new URL(emailedLink(ownerEmail, "shop_invitation_emailed")).pathname,
+  );
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Su otro taller" }),
+  ).toBeVisible();
+  await expect(owner.getByRole("main")).not.toContainText("Sus datos");
+  await fillShop(owner, second);
+  await owner.context().close();
+
+  // The general form, with an address that has an account: the review says so, and the typed name goes.
+  const member = `cuenta-otro+${stamp()}@mechaboard.test`;
+  await createAccount(member);
+  await named(member, "Cuenta Ñandú");
+  const third = `Taller Tercero ${stamp()}`;
+  await page.goto("/admin/invitar");
+  await page.getByLabel("Nombre de la persona").fill("Nombre Que Sobra");
+  await page.getByLabel("Nombre del taller").fill(third);
+  await page.getByLabel("Correo").fill(member);
+  await page.getByRole("button", { name: "Revisar y mandar" }).click();
+  await expect(main).toContainText(
+    `Ese correo ya tiene cuenta en ${brand.name}. La invitación es para abrir otro taller`,
+  );
+  await expect(main).not.toContainText("Nombre Que Sobra");
+  await page.getByRole("button", { name: "Mandarla" }).click();
+  await expect(page).toHaveURL(/\/admin\/invitaciones/);
+  expect(await kindOf(third)).toEqual([
+    { kind: "existing_account", person_name: null },
+  ]);
+
+  // A new address without a name: the name is asked for, at its field.
+  await page.goto("/admin/invitar");
+  await page
+    .getByLabel("Nombre del taller")
+    .fill(`Taller Sin Nombre ${stamp()}`);
+  await page
+    .getByLabel("Correo")
+    .fill(`nuevo-sin-nombre+${stamp()}@mechaboard.test`);
+  await page.getByRole("button", { name: "Revisar y mandar" }).click();
+  await expect(page.locator("#personName-error")).toHaveText(
+    "Ese correo no tiene cuenta todavía: escriba el nombre de la persona, por lo menos 2 letras.",
+  );
 });

@@ -1,4 +1,4 @@
-// Adds the stack's addresses .env.local lacks; rewrites only a DATABASE_URL that logs in as the owner.
+// Adds the stack's addresses .env.local lacks; rewrites only the owner's DATABASE_URL and the stack's earlier ports.
 import { parseEnv as parseDotenv } from "node:util";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 
@@ -22,9 +22,20 @@ const login = (/** @type {string | undefined} */ value) => {
   return { user: decodeURIComponent(u.username), port: u.port || "5432" };
 };
 
+// The stack's ports before F1-L (4132x, inside Linux's ephemeral range: docs/environment.md).
+const EARLIER = /^4132\d$/;
+const MOVABLE = ["NEXT_PUBLIC_SUPABASE_URL", "DATABASE_URL", "DIRECT_URL"];
+
 /** @param {string} text the current .env.local @param {Record<string, string>} stack the local stack's addresses */
 export function fillLocal(text, stack) {
   const moved = [];
+  const before = parseDotenv(text);
+  for (const k of MOVABLE) {
+    const at = login(before[k]);
+    if (!at || !EARLIER.test(at.port) || !stack[k]) continue;
+    text = text.replace(new RegExp(`^${k}=.*$`, "m"), `${k}=${stack[k]}`);
+    moved.push(k);
+  }
   const owner = login(stack.DIRECT_URL);
   const runtime = login(stack.DATABASE_URL);
   const was = login(parseDotenv(text).DATABASE_URL);

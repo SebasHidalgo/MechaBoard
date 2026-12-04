@@ -18,11 +18,14 @@ export function SignIn({
   formToken,
   next,
   googleFailed,
+  noAccount,
   codeExpired,
 }: {
   formToken: string;
   next: string;
   googleFailed: boolean;
+  // A Google sign-in found no account of ours: Google's was deleted at once (src/app/auth/callback).
+  noAccount: boolean;
   codeExpired: boolean;
 }) {
   const [state, action, pending] = useActionState(staleSafe(requestCode), null);
@@ -42,8 +45,9 @@ export function SignIn({
       title="Entre a su taller"
       lead={
         <p>
-          Escriba su correo y le mandamos un código.
-          {invited && " Si es su primera vez, así crea su cuenta."}
+          {invited
+            ? "Escriba su correo y le mandamos un código. Si es su primera vez, así crea su cuenta."
+            : `Escriba el correo con que entra a ${brand.name} y le mandamos un código.`}
         </p>
       }
     >
@@ -58,6 +62,13 @@ export function SignIn({
         <AnswerToast
           variant="error"
           text="No pudimos entrar con Google. Intente de nuevo o use su correo."
+          id="entrar"
+        />
+      )}
+      {noAccount && (
+        <AnswerToast
+          variant="warning"
+          text={`No encontramos una cuenta de ${brand.name} para este correo. ${brand.name} funciona por invitación: si le invitaron, entre con el enlace de su invitación.`}
           id="entrar"
         />
       )}
@@ -105,7 +116,8 @@ export function SignIn({
       {!invited && (
         <>
           <p className="mt-6 text-app-label text-ink-muted">
-            ¿Su taller todavía no usa {brand.name}? Funciona por invitación.
+            {brand.name} funciona por invitación. Si le invitaron, entre con el
+            enlace de su invitación.
           </p>
           <Button asChild variant="ghost" size="sm" className="mt-1 w-full">
             <Link href="/#demo">Quiero ser taller piloto</Link>

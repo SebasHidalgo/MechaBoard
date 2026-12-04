@@ -1,0 +1,38 @@
+name: Playwright browsers
+description: Playwright's browsers and the system packages they need, from one cache by runner image (docs/deploy.md §10).
+
+inputs:
+  browsers:
+    description: The browsers to install, as Playwright names them
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: pw
+      shell: bash
+      run: |
+        echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        echo "set=$(echo '${{ inputs.browsers }}' | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-debs
+        key: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}
+    # apt takes a package it already holds instead of downloading it again.
+    - shell: bash
+      run: |
+        mkdir -p ~/.cache/playwright-debs
+        if compgen -G "$HOME/.cache/playwright-debs/*.deb" > /dev/null; then sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/; fi
+        timeout 300 pnpm exec playwright install --with-deps ${{ inputs.browsers }} || timeout 300 pnpm exec playwright install --with-deps ${{ inputs.browsers }}
+        cp /var/cache/apt/archives/*.deb ~/.cache/playwright-debs/ 2> /dev/null || true
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-debs
+        key: ${{ steps.cache.outputs.cache-primary-key }}

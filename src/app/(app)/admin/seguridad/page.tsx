@@ -1,27 +1,23 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { enrolFactor } from "@/server/auth/mfa";
+import { ENROL_COOKIE, openEnrolment, qrImage } from "@/server/auth/enrolment";
 import { listedAdmin } from "@/server/modules/admin/access";
 import { AuthFrame } from "../../AuthFrame";
 import { Detour } from "../../Detour";
 import { SignOutButton } from "../../SignOutButton";
 import { CodeForm } from "../CodeForm";
 import { date } from "../(panel)/parts";
+import { EnrolButton } from "./EnrolButton";
 
 export const metadata: Metadata = {
   title: "Su seguridad",
   robots: { index: false, follow: false },
 };
 export const instant = false;
-
-const NAMES = ["Celular", "Respaldo"];
-const nameFor = (taken: string[]) =>
-  [...NAMES, ...[3, 4, 5, 6, 7, 8].map((n) => `App ${n}`)].find(
-    (n) => !taken.includes(n),
-  ) ?? `App ${Date.now()}`;
 
 // Administración's second factor (amendment 2): the apps, and a new one by its QR.
 export default async function Page({
@@ -41,21 +37,18 @@ export default async function Page({
     );
   }
   const { user, factors } = found;
-  // Another app needs the code of one already set up first; Auth asks the same.
+  // Another app needs the code of one already set up first; Auth asks the same (the proxy sends here first).
   if (factors.length && user.aal !== "aal2")
+    return <CodeForm mode="check" next="/admin/seguridad" />;
+  // The app being set up, started by a post (startEnrolment): the same QR until its first code confirms it.
+  const scanning = (await searchParams).paso === "escanear";
+  const setup = scanning
+    ? openEnrolment((await cookies()).get(ENROL_COOKIE)?.value, user.id)
+    : null;
+  if (setup)
     return (
-      <Detour
-        title="Su código de seguridad"
-        lead="Para ver o agregar sus apps autenticadoras, escriba primero el código de una."
-        href="/admin/verificar?next=/admin/seguridad"
-        cta="Escribir el código"
-      />
+      <CodeForm mode="enrol" qr={qrImage(setup.uri)} secret={setup.secret} />
     );
-  if ((await searchParams).nueva) {
-    // A GET that enrols: the QR comes only now, too big to carry anywhere else; an unconfirmed one is replaced.
-    const made = await enrolFactor(nameFor(factors.map((f) => f.name)));
-    return <CodeForm mode="enrol" {...made} />;
-  }
   const two = factors.length >= 2;
   return (
     <AuthFrame
@@ -81,6 +74,11 @@ export default async function Page({
           ))}
         </ul>
       )}
+      {scanning && (
+        <Notice tone="warning" className="mb-5">
+          Esa configuración venció. Empiece de nuevo.
+        </Notice>
+      )}
       {!two && (
         <Notice className="mb-5">
           {factors.length
@@ -89,17 +87,10 @@ export default async function Page({
         </Notice>
       )}
       <div className="grid gap-3">
-        <Button
-          asChild
-          size="lg"
+        <EnrolButton
+          label={factors.length ? "Agregar otra app" : "Configurar mi app"}
           variant={two ? "outline" : "primary"}
-          className="w-full"
-        >
-          {/* A plain link, never prefetched: opening it starts a new app's setup. */}
-          <a href="/admin/seguridad?nueva=1">
-            {factors.length ? "Agregar otra app" : "Configurar mi app"}
-          </a>
-        </Button>
+        />
         {factors.length > 0 && (
           <Button
             asChild

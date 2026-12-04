@@ -27,7 +27,7 @@ const testEnv = {
   // server never takes a hosted one from .env.local.
   DATABASE_URL: "postgresql://mechaboard_runtime@127.0.0.1:1/placeholder",
   DIRECT_URL: "postgresql://placeholder@127.0.0.1:1/placeholder",
-  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:41321",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:25321",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e-placeholder",
 };
 // CI: main's runs after a merge get the fast set; pull requests, manual runs and local runs, everything.

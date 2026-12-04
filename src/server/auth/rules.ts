@@ -5,6 +5,8 @@ import type { Role } from "@/shared/permissions";
 
 // The active shop, remembered per browser (src/app/auth/taller sets it).
 export const SHOP_COOKIE = "mechaboard_shop";
+// The admin's mark, set at sign-in to the admin's id: the proxy sends them from a shop's area to /auth/destino.
+export const ADMIN_COOKIE = "mechaboard_admin";
 // The invitation an admin is reviewing (/admin/invitar): what was typed, for 10 minutes.
 export const DRAFT_COOKIE = "mechaboard_borrador";
 // /auth/destino's mark after remembering the only shop: the proxy sees if the cookie stuck, no loop.

@@ -9,17 +9,12 @@ export const CODE_REQUESTS_PER_IP = 10;
 export const CODE_REQUESTS_PER_EMAIL = 5;
 const HOUR = 3_600_000;
 
-/** Counts this request before Auth is asked; false when its IP or its address had its hour's share (docs/tenancy.md, "Sign-in codes"). */
-export async function allowCodeRequest(ip: string, email: string) {
-  return (
-    (await saveCodeRequest(
-      hashIp(ip),
-      hashEmail(email),
-      new Date(Date.now() - HOUR),
-      { ip: CODE_REQUESTS_PER_IP, email: CODE_REQUESTS_PER_EMAIL },
-    )) === "saved"
-  );
-}
+/** Counts this request before Auth is asked; or which hour's share is used, the IP's or the address's (docs/tenancy.md, "Sign-in codes"). */
+export const countCodeRequest = (ip: string, email: string) =>
+  saveCodeRequest(hashIp(ip), hashEmail(email), new Date(Date.now() - HOUR), {
+    ip: CODE_REQUESTS_PER_IP,
+    email: CODE_REQUESTS_PER_EMAIL,
+  });
 
 /** /privacidad: none is kept past the hour the limit counts, give or take the day the job waits. */
 export async function deleteOldCodeRequests() {

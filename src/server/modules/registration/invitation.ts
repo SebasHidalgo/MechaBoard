@@ -29,7 +29,9 @@ type ShopOffer =
   | {
       ok: true;
       email: string;
-      personName: string;
+      // An existing account's invitation names no one: the account has its name (R10).
+      kind: "new_person" | "existing_account";
+      personName: string | null;
       shopName: string;
       expiresAt: Date;
       // The signed-in person's verified address is the invitation's.
@@ -50,7 +52,8 @@ const asOffer = (o: ShopOfferRow): ShopOffer => {
   return {
     ok: true,
     email: o.email!,
-    personName: o.person_name!,
+    kind: o.kind!,
+    personName: o.person_name,
     shopName: o.shop_name!,
     expiresAt: o.expires_at!,
     mine: o.mine,

@@ -24,6 +24,6 @@ export function stackEnv() {
     // The app logs in as the runtime role; migrations, the seed and the tests' setup as the owner.
     DATABASE_URL: status.DB_URL && localRuntimeUrl(status.DB_URL),
     DIRECT_URL: status.DB_URL,
-    MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:41324",
+    MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:25324",
   };
 }

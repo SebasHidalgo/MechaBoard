@@ -26,7 +26,7 @@ describe("ensureAnswering", () => {
     const d = fakeDocker(0);
     await ensureAnswering(d.deps, {
       canRecreate: true,
-      where: "127.0.0.1:41339",
+      where: "127.0.0.1:25339",
     });
     expect(d.calls).toEqual(["probe"]);
   });
@@ -35,7 +35,7 @@ describe("ensureAnswering", () => {
     const d = fakeDocker(1);
     await ensureAnswering(d.deps, {
       canRecreate: true,
-      where: "127.0.0.1:41339",
+      where: "127.0.0.1:25339",
     });
     expect(d.calls).toEqual(["probe", "recreate", "probe"]);
   });
@@ -43,16 +43,16 @@ describe("ensureAnswering", () => {
   it("stops with a clear message when even a new container does not answer", async () => {
     const d = fakeDocker(2);
     await expect(
-      ensureAnswering(d.deps, { canRecreate: true, where: "127.0.0.1:41339" }),
-    ).rejects.toThrow(/does not answer on 127\.0\.0\.1:41339.*recreated/);
+      ensureAnswering(d.deps, { canRecreate: true, where: "127.0.0.1:25339" }),
+    ).rejects.toThrow(/does not answer on 127\.0\.0\.1:25339.*recreated/);
     expect(d.calls).toEqual(["probe", "recreate", "probe"]);
   });
 
   it("without Docker (CI's service), only waits and says what is wrong", async () => {
     const d = fakeDocker(1);
     await expect(
-      ensureAnswering(d.deps, { canRecreate: false, where: "127.0.0.1:41339" }),
-    ).rejects.toThrow(/does not answer on 127\.0\.0\.1:41339/);
+      ensureAnswering(d.deps, { canRecreate: false, where: "127.0.0.1:25339" }),
+    ).rejects.toThrow(/does not answer on 127\.0\.0\.1:25339/);
     expect(d.calls).toEqual(["probe"]);
   });
 });
@@ -85,7 +85,7 @@ describe("answers", () => {
               client(() => refused),
             ),
         },
-        { canRecreate: true, where: "127.0.0.1:41339" },
+        { canRecreate: true, where: "127.0.0.1:25339" },
       ),
     ).rejects.toBe(refused);
     expect(d.calls).toEqual([]);

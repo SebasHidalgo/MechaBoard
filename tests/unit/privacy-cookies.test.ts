@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import Privacidad from "@/app/(marketing)/privacidad/page";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
+import { ENROL_COOKIE } from "@/server/auth/enrolment";
+import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
 const SRC = join(__dirname, "../../src");
@@ -14,6 +15,8 @@ const KNOWN: Record<string, string> = {
   CODE_COOKIE,
   PILOT_SENT_COOKIE,
   DRAFT_COOKIE,
+  ADMIN_COOKIE,
+  ENROL_COOKIE,
 };
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -61,11 +64,37 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.6", () => {
+  it("is version 1.7", () => {
     expect(PRIVACY).toEqual({
-      version: "1.6",
-      date: "3 de diciembre de 2026",
+      version: "1.7",
+      date: "4 de diciembre de 2026",
     });
+  });
+
+  // F1-L: neutral sign-in, Google's empty accounts, the IP hash's hour, and Registro's addresses.
+  it("says what the sign-in check reads, and that only a withheld code is noted, with no address", () => {
+    expect(html).toContain(
+      "Antes de mandar un código, revisamos si su correo tiene una cuenta con nombre o una invitación pendiente. Esa revisión no guarda su correo ni lo que responde; el registro técnico del servidor solo anota que no se mandó un código, sin el correo.",
+    );
+  });
+
+  it("says a Google sign-in with no account here leaves none behind", () => {
+    expect(html).toContain(
+      "Si entra con Google y su correo no tiene una cuenta ni una invitación pendiente, borramos de una vez la cuenta que se creó",
+    );
+  });
+
+  it("says the pilot form's IP hash goes after an hour", () => {
+    expect(html).toContain(
+      "la huella se borra en la limpieza diaria, una vez pasada la hora que cuenta el límite",
+    );
+    expect(html).not.toContain("la huella se guarda con su solicitud");
+  });
+
+  it("says Registro shows the address only while the invitation exists", () => {
+    expect(html).toContain(
+      "Mientras la invitación existe, Administración ve en ese registro el correo completo, tomado de la invitación; cuando la invitación se borra, solo queda el enmascarado.",
+    );
   });
 
   // F1-K amendment 6: the admin's log as it is, never "not even you" (the project's owner can, from Supabase).
@@ -152,11 +181,11 @@ describe("/privacidad", () => {
     ],
     [
       "the pilot form's IP hash and its end",
-      /la huella se guarda con su solicitud y se borra con ella/,
+      /la huella se borra en la limpieza diaria, una vez pasada la hora que cuenta el límite/,
     ],
     [
       "everything the daily job deletes, and that each step reaches only its own",
-      /Ese mismo proceso borra también las invitaciones para abrir un taller que no se usaron, las huellas de los pedidos de códigos y las cuentas que quedaron solo con su correo, en los plazos que se dicen arriba\. En cada paso solo puede ver y borrar lo que ese paso borra, nada más/,
+      /Ese mismo proceso borra también las invitaciones para abrir un taller que no se usaron, las huellas de los pedidos de códigos y de IP de las solicitudes, y las cuentas que quedaron solo con su correo, en los plazos que se dicen arriba\. En cada paso solo puede ver y borrar lo que ese paso borra, nada más/,
     ],
   ])("names %s", (_, text) => {
     expect(html).toMatch(text);

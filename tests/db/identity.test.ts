@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   ensureProfile,
   profileOf,
@@ -10,6 +10,12 @@ import { membershipsOf } from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 import { shopWithOwner } from "../support/shops";
+
+// The admin's apps, as Auth would list them.
+const apps = vi.hoisted(() => ({ verified: [] as { id: string }[] }));
+vi.mock("@/server/auth/mfa", () => ({
+  ownFactors: async () => ({ verified: apps.verified, unverified: [] }),
+}));
 
 // Sign-in and onboarding run before any shop context: these narrow functions are all they get.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -152,6 +158,62 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
       "/admin/invitaciones",
     ])
       expect(await destinationAfterSignIn({ id: noShop }, to)).toBe(to);
+  });
+});
+
+// docs/tenancy.md, "The platform operator": an admin's account is Administración's only.
+describe("where an admin's sign-in lands", () => {
+  const admins: string[] = [];
+  async function listedAdmin() {
+    const id = randomUUID();
+    admins.push(id);
+    await owner.query(
+      "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())",
+      [id, `admin-${id}@prueba.cr`],
+    );
+    await ensureProfile(id, "Ñ prueba admin");
+    await owner.query("INSERT INTO platform_admins (profile_id) VALUES ($1)", [
+      id,
+    ]);
+    return id;
+  }
+  afterAll(async () => {
+    await owner.query(
+      "DELETE FROM platform_admins WHERE profile_id = ANY($1)",
+      [admins],
+    );
+    await owner.query("DELETE FROM profiles WHERE id = ANY($1)", [admins]);
+    await owner.query("DELETE FROM auth.users WHERE id = ANY($1)", [admins]);
+  });
+
+  it("without the second factor: straight to its code screen, whatever next was", async () => {
+    const id = await listedAdmin();
+    apps.verified = [{ id: randomUUID() }];
+    for (const next of ["/app", "/app/perfil", "/sin-taller", "/admin"])
+      expect(await destinationAfterSignIn({ id, aal: "aal1" }, next)).toBe(
+        "/admin/verificar",
+      );
+    expect(
+      await destinationAfterSignIn({ id, aal: "aal1" }, "/admin/talleres"),
+    ).toBe("/admin/verificar?next=%2Fadmin%2Ftalleres");
+  });
+
+  it("with no app set up yet: to enrolment", async () => {
+    const id = await listedAdmin();
+    apps.verified = [];
+    expect(await destinationAfterSignIn({ id, aal: "aal1" }, "/app")).toBe(
+      "/admin/seguridad",
+    );
+  });
+
+  it("with the second factor: Administración, or the page of it that next names", async () => {
+    const id = await listedAdmin();
+    expect(await destinationAfterSignIn({ id, aal: "aal2" }, "/app")).toBe(
+      "/admin",
+    );
+    expect(
+      await destinationAfterSignIn({ id, aal: "aal2" }, "/admin/registro"),
+    ).toBe("/admin/registro");
   });
 });
 

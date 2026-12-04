@@ -101,11 +101,11 @@ describe("saveCodeRequest, the server's count first", () => {
     const email = h();
     for (let i = 0; i < CODE_REQUESTS_PER_EMAIL; i++)
       expect(await saveCodeRequest(ip, email, hour(), LIMITS)).toBe("saved");
-    expect(await saveCodeRequest(ip, email, hour(), LIMITS)).toBe("full");
+    expect(await saveCodeRequest(ip, email, hour(), LIMITS)).toBe("email");
     expect(await count("email_hash", email)).toBe(CODE_REQUESTS_PER_EMAIL);
     for (let i = CODE_REQUESTS_PER_EMAIL; i < CODE_REQUESTS_PER_IP; i++)
       expect(await saveCodeRequest(ip, h(), hour(), LIMITS)).toBe("saved");
-    expect(await saveCodeRequest(ip, h(), hour(), LIMITS)).toBe("full");
+    expect(await saveCodeRequest(ip, h(), hour(), LIMITS)).toBe("ip");
   });
 
   it("agrees with the database's limits", async () => {

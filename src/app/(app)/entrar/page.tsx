@@ -25,6 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/entrar">) {
       formToken={newFormToken()}
       next={next}
       googleFailed={params.error === "google"}
+      noAccount={params.error === "sin-cuenta"}
       codeExpired={params.codigo === "vencido"}
     />
   );
