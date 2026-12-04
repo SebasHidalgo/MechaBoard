@@ -164,7 +164,7 @@ export async function Registration({ token }: { token: string | null }) {
           sirve con ese correo.
         </Notice>
         <div className="grid gap-3">
-          <form action={SIGN_OUT} method="post">
+          <form action={SIGN_OUT} method="post" className="min-w-0">
             <input type="hidden" name="next" value={path} />
             <Button type="submit" size="lg" className="w-full min-w-0">
               <span className="min-w-0 truncate">Entrar con {theirs}</span>

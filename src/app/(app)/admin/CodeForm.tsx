@@ -64,7 +64,7 @@ export function CodeForm(
           <p className="text-center text-app-label text-ink-muted">
             ¿No puede escanearlo? Escriba esta clave en la app:
           </p>
-          <code className="rounded-control bg-surface-sunken px-3 py-2 text-center font-mono text-app-field font-bold tracking-wider break-all select-all">
+          <code className="rounded-control bg-surface-sunken px-3 py-2 text-center font-mono text-app-field font-bold tracking-wider break-words select-all">
             {props.secret.match(/.{1,4}/g)?.join(" ")}
           </code>
         </div>
