@@ -25,6 +25,8 @@ Version 1.6 (F1-K, answer 9) describes the app's accounts as well as the pilot f
 
 R2 says only a person with an invitation gets a profile. The server holds it: it makes one only on the way to a usable team link, or for the address a shop invitation names. The database cannot hold it for a team link, which carries no address: to the database, a person with a link making their own profile looks like anyone making theirs as `app_self`. So a server bug that made a profile for anyone signed in would not be refused by the database (nobody reaches it but the server: `authenticated` holds nothing); it would only give them a name, never a shop. Proposal: profiles are made only through a `SECURITY DEFINER` function that takes the link's hash (or finds a shop invitation for the verified address), and `app_self` loses `INSERT` on `profiles`. Phase: F1's next database change.
 
+A name given for an invitation outlives it, by design: Sus datos makes the profile before Su taller opens the shop (so a person can come back to it), and a team link's acceptance can fail after the name step. If that invitation then expires, is annulled, or the acceptance fails, the person keeps a named account with no shop, which the daily job never deletes (`/privacidad`: a named account is deleted on request). Proposal, if it matters: the daily job also deletes named profiles with no membership, no open invitation and no sign-in for 30 days, with `/privacidad` saying so.
+
 ## Support access
 
 Administración never reads a shop's own data (`docs/tenancy.md`, "The platform operator"). Reading it to help a shop needs the owner's grant, limited in time and logged: `app_support`, F6.

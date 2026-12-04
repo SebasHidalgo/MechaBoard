@@ -154,6 +154,10 @@ describe("/privacidad", () => {
       "the pilot form's IP hash and its end",
       /la huella se guarda con su solicitud y se borra con ella/,
     ],
+    [
+      "everything the daily job deletes, and that each step reaches only its own",
+      /Ese mismo proceso borra también las invitaciones para abrir un taller que no se usaron, las huellas de los pedidos de códigos y las cuentas que quedaron solo con su correo, en los plazos que se dicen arriba\. En cada paso solo puede ver y borrar lo que ese paso borra, nada más/,
+    ],
   ])("names %s", (_, text) => {
     expect(html).toMatch(text);
   });

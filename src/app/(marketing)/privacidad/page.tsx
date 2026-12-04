@@ -224,8 +224,11 @@ export default function Privacidad() {
             su taller llegue a ser cliente de {brand.name}. Una vez al día,
             Vercel Cron (el programador de tareas de Vercel, que ya aloja el
             sitio) llama a un proceso que borra las solicitudes que cumplieron
-            ese plazo. Ese proceso solo puede ver y borrar esas solicitudes,
-            nada más.
+            ese plazo. Ese mismo proceso borra también las invitaciones para
+            abrir un taller que no se usaron, las huellas de los pedidos de
+            códigos y las cuentas que quedaron solo con su correo, en los plazos
+            que se dicen arriba. En cada paso solo puede ver y borrar lo que ese
+            paso borra, nada más.
           </p>
           <p>
             La copia del correo la borramos cuando ya no la necesitamos para
