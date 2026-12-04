@@ -38,10 +38,51 @@ export function safeNext(next: string | null | undefined): string {
   return LOOPS.test(path) ? FALLBACK : path;
 }
 
+// The team link `next` leads to, by its token (still URL-encoded); nothing for any other page.
+export const teamLinkToken = (next: string | null | undefined) =>
+  /^\/invitacion\/([^/?#]+)$/.exec(
+    new URL(safeNext(next), "http://same.origin").pathname,
+  )?.[1];
+
+// What Auth's hook answers an uninvited account (prisma/sql/bootstrap.sql, section 15).
+const SIGNUP_REFUSED =
+  "Las cuentas se crean solo por invitación: entre con el enlace de su invitación.";
+
+// Auth's hook refused the account: a 403 reaches the callback as access_denied with an error code; Google's own cancel carries none.
+export const refusedByHook = (params: URLSearchParams) =>
+  params.get("error") === "access_denied" &&
+  (params.has("error_code") ||
+    params.get("error_description") === SIGNUP_REFUSED);
+
+// Back to sign-in saying what went wrong, with the way to `next` when sign-in can take it there: a shop invitation's page sends its own code (R6).
+export function signInSaying(error: string, next: string | null | undefined) {
+  const to = safeNext(next);
+  const q = new URLSearchParams({ error });
+  if (to !== FALLBACK && !to.startsWith("/registro/")) q.set("next", to);
+  return `/entrar?${q}`;
+}
+
 // Where to go once a step is done: `next`, but never that same step again.
 export function nextAfter(next: string | null | undefined, step: string) {
   const to = safeNext(next);
   return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
+}
+
+// A page's `next` as given: a safe path of its own, or nothing when it would only be the app itself.
+export function nextParam(value: unknown): string | null {
+  const to = safeNext(typeof value === "string" ? value : null);
+  return to === FALLBACK ? null : to;
+}
+
+// Where a new shop's owner lands: the app page they were going to, with the welcome note; anything else is the app itself.
+export function shopCreatedLanding(
+  next: string | null | undefined,
+  shopId: string,
+) {
+  const url = new URL(safeNext(next), "http://same.origin");
+  if (!/^\/app(\/|$)/.test(url.pathname)) return `/app?creado=${shopId}`;
+  url.searchParams.set("creado", shopId);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 // After signing out: sign-in again, back to `next` only when it is a safe path of its own.

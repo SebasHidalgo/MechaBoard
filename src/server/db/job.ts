@@ -10,6 +10,8 @@ type JobKind =
   | "pilot_ip_retention"
   | "shop_invitation_retention"
   | "account_cleanup"
+  | "abandoned_account_cleanup"
+  | "auth_log_retention"
   | "code_request_retention";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 

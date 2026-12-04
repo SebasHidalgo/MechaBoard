@@ -41,6 +41,20 @@ model CodeRequest {
   @@map("code_requests")
 }
 
+// A sign-up the server allowed for a team link, as hashes, for ten minutes: Auth's hook reads it (docs/tenancy.md, "Sign-in codes").
+model SignupAllowance {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @default(dbgenerated("(CURRENT_TIMESTAMP + '10 minutes'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  linkHash  String   @map("link_hash")
+  // The address's hash (a code); none when Google has yet to say the address.
+  emailHash String?  @map("email_hash")
+
+  @@index([emailHash])
+  @@index([expiresAt])
+  @@map("signup_allowances")
+}
+
 // An invitation to open a shop, sent by a platform admin; its rules: docs/tenancy.md, "The platform operator".
 model ShopInvitation {
   id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -256,7 +270,7 @@ model InvitationEmail {
   invitationId String                @map("invitation_id") @db.Uuid
   // When the row was written, by the database's clock at that moment: the newest resend wins the link.
   sentAt       DateTime              @default(dbgenerated("clock_timestamp()")) @map("sent_at") @db.Timestamptz(6)
-  // The hash of the link this email carries. The invitation takes it once the email is sent.
+  // The hash of the link this email carries: the invitation takes it as the row is written; a failed send hands it back.
   tokenHash    String?               @unique @map("token_hash")
   status       InvitationEmailStatus @default(pending)
   // Who sent it, written by the database (invitation_emails_sender): only they record its answer.

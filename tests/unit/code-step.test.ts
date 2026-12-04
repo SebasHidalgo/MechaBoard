@@ -10,6 +10,7 @@ import {
   RESEND_AFTER,
   resendWait,
 } from "@/server/auth/code-step";
+import { refusedByHook } from "@/server/auth/rules";
 
 // Each way a code fails is told apart by Auth's error code, never its text.
 describe("the code step", () => {
@@ -117,5 +118,50 @@ describe("Auth's settings", () => {
     expect(readFileSync("tools/auth/sync.mjs", "utf8")).toContain(
       "mailer_autoconfirm: !cfg.email.confirm_email,",
     );
+  });
+
+  // The local stack is set up like the hosted project (supabase/config.jsonc), comments aside.
+  const local = readFileSync("supabase/config.jsonc", "utf8")
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("//"))
+    .join("\n");
+  const emailSection = local.slice(
+    local.indexOf('"email": {'),
+    local.indexOf('"sms": {'),
+  );
+
+  it("confirm every address on the local stack too", () => {
+    expect(emailSection).toMatch(/"enable_confirmations":\s*true/);
+  });
+
+  it("run our Before User Created hook, hosted (the sync script pins it) and on the local stack", () => {
+    const hook = {
+      enabled: true,
+      uri: "pg-functions://postgres/app/before_user_created",
+    };
+    expect(auth.hooks.before_user_created).toEqual(hook);
+    const sync = readFileSync("tools/auth/sync.mjs", "utf8");
+    expect(sync).toContain(
+      "hook_before_user_created_enabled: cfg.hooks.before_user_created.enabled,",
+    );
+    expect(sync).toContain(
+      "hook_before_user_created_uri: cfg.hooks.before_user_created.uri,",
+    );
+    expect(local).toMatch(
+      /"before_user_created":\s*\{\s*"enabled":\s*true,\s*"uri":\s*"pg-functions:\/\/postgres\/app\/before_user_created"/,
+    );
+  });
+
+  it("refuse with the message the callback knows", () => {
+    const message = /'message', '([^']+)'/.exec(
+      readFileSync("prisma/sql/bootstrap.sql", "utf8"),
+    )?.[1];
+    expect(message).toMatch(/invitación/);
+    const answer = (error_description: string) =>
+      refusedByHook(
+        new URLSearchParams({ error: "access_denied", error_description }),
+      );
+    expect(answer(message!)).toBe(true);
+    expect(answer("Something else")).toBe(false);
   });
 });

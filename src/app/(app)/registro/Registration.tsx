@@ -91,8 +91,17 @@ function Unusable({
   );
 }
 
-export async function Registration({ token }: { token: string | null }) {
-  const path = token ? `/registro/${encodeURIComponent(token)}` : "/registro";
+export async function Registration({
+  token,
+  next,
+}: {
+  token: string | null;
+  // Where the person was going before the invitation: the new shop opens there.
+  next: string | null;
+}) {
+  const path =
+    (token ? `/registro/${encodeURIComponent(token)}` : "/registro") +
+    (next ? `?next=${encodeURIComponent(next)}` : "");
   const user = await currentUser();
   if (!user) {
     const offer = await shopOffer(null, token);
@@ -139,7 +148,7 @@ export async function Registration({ token }: { token: string | null }) {
           </>
         }
       >
-        <CodeOffer formToken={newFormToken()} token={token!} />
+        <CodeOffer formToken={newFormToken()} token={token!} next={next} />
         <GoogleSignIn next={path} />
         <p className="mt-4 text-app-label text-ink-muted">
           Con Google, use la cuenta de{" "}
@@ -202,6 +211,7 @@ export async function Registration({ token }: { token: string | null }) {
       <TheirDetails
         formToken={newFormToken()}
         token={token}
+        next={next}
         suggested={offer.personName ?? ""}
         email={user.email ?? ""}
       />
@@ -214,6 +224,7 @@ export async function Registration({ token }: { token: string | null }) {
     <OpenShop
       formToken={newFormToken()}
       token={token}
+      next={next}
       shopName={offer.shopName}
       title={shops.length ? "Su otro taller" : `Su taller en ${brand.name}`}
       lead={

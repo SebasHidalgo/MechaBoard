@@ -118,8 +118,11 @@ function app.admin_address_kind(text): app_operator EXECUTE
 function app.admin_listed(): app_self EXECUTE
 function app.admin_names(uuid[]): app_operator EXECUTE
 function app.admin_shops(): app_operator EXECUTE
+function app.allow_signup(text,text): app_guest EXECUTE
+function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
+function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
@@ -142,6 +145,7 @@ function app.profile_id(): app_onboarding EXECUTE
 function app.profile_id(): app_operator EXECUTE
 function app.profile_id(): app_self EXECUTE
 function app.profile_id(): app_user EXECUTE
+function app.prune_auth_log(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE
@@ -151,7 +155,6 @@ function app.shop_invitation_offer(text): app_guest EXECUTE
 function app.shop_invitation_offer(text): app_self EXECUTE
 function app.shop_invitations_per_day(): app_operator EXECUTE
 function app.sign_in_allowed(text): app_guest EXECUTE
-function app.team_link_allows(text,text): app_guest EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
 schema app: app_form USAGE
@@ -162,6 +165,7 @@ schema app: app_operator USAGE
 schema app: app_pilot USAGE
 schema app: app_self USAGE
 schema app: app_user USAGE
+schema app: supabase_auth_admin USAGE
 schema public: PUBLIC USAGE
 schema public: app_form USAGE
 schema public: app_guest USAGE

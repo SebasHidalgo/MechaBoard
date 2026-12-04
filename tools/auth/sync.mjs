@@ -73,6 +73,9 @@ const desired = {
   mailer_templates_confirmation_content: template("confirmation"),
   external_google_enabled: cfg.google.enabled,
   external_google_client_id: env.GOOGLE_OAUTH_CLIENT_ID,
+  // Deploy the function first (docs/deploy.md, section 5): with the hook on and no function, every sign-up fails.
+  hook_before_user_created_enabled: cfg.hooks.before_user_created.enabled,
+  hook_before_user_created_uri: cfg.hooks.before_user_created.uri,
 };
 // Written on every apply; the API never returns them in the clear, so they cannot be diffed.
 const secrets = {

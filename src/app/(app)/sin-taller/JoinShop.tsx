@@ -14,11 +14,13 @@ import { acceptPendingAction } from "./actions";
 export function JoinShop({
   formToken,
   invitation,
+  next,
   askName,
   options,
 }: {
   formToken: string;
   invitation: string;
+  next: string | null;
   askName: boolean;
   // The invited role's two forms; Recepción has one, nothing to choose.
   options: [string, string] | null;
@@ -40,6 +42,7 @@ export function JoinShop({
       <form action={action} className="grid gap-4">
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="invitation" value={invitation} />
+        {next && <input type="hidden" name="next" value={next} />}
         {askName && (
           <>
             <div className="grid gap-1.5">

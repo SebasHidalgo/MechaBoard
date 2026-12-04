@@ -141,7 +141,7 @@ test("after signing out, nothing is attributed to the person who left", async ({
     .poll(() => pageviews(sent.events(since)).length, { timeout: 15_000 })
     .toBe(1);
   const device = pageviews(sent.events(since))[0].properties.$device_id;
-  await page.getByRole("button", { name: /Su cuenta/ }).click();
+  await page.getByLabel(/Su cuenta/).click();
   const left = Date.now();
   // «Salir» until the design branch's «Cerrar sesión» (D20) is on main.
   await page.getByRole("button", { name: /^(Salir|Cerrar sesión)$/ }).click();

@@ -5,6 +5,7 @@ import {
   codes,
   createAccount,
   fillShop,
+  freshMinute,
   latestCode,
   named,
   registerShop,
@@ -115,6 +116,7 @@ test("signing in with a code works before the scripts: the email, the code page,
   await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await page.getByLabel("Correo").fill(email);
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(/\/entrar\/codigo$/);
   await page.getByLabel("Código").fill(await latestCode(email, before));
@@ -186,6 +188,7 @@ test("before the scripts, a signed-out person on a deep page signs in and lands 
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp%2Fajustes%2Fequipo$/);
   const before = (await codes(email)).length;
   await page.getByLabel("Correo").fill(email);
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(
     /\/entrar\/codigo\?next=%2Fapp%2Fajustes%2Fequipo$/,

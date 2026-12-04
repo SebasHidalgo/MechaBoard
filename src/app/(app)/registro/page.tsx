@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { nextParam } from "@/server/auth/rules";
 import { Registration } from "./Registration";
 
 export const metadata: Metadata = {
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
 export const instant = false;
 
 // Without the link: the signed-in person's own open invitation, found by their verified address (amendment 4).
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/registro">) {
   await connection();
-  return <Registration token={null} />;
+  return (
+    <Registration token={null} next={nextParam((await searchParams).next)} />
+  );
 }

@@ -14,3 +14,4 @@ provinces: rls on, not forced
 shop_invitation_emails: rls on, forced
 shop_invitations: rls on, forced
 shops: rls on, not forced
+signup_allowances: rls on, forced

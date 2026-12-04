@@ -1,6 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { track } from "@/server/analytics";
-import { ADMIN_COOKIE, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
+import {
+  ADMIN_COOKIE,
+  SHOP_COOKIE,
+  refusedByHook,
+  safeNext,
+  signInSaying,
+} from "@/server/auth/rules";
 import {
   currentUser,
   destinationAfterSignIn,
@@ -18,14 +24,21 @@ export async function GET(request: NextRequest) {
   // Relative (NextRequest renames 127.0.0.1 to localhost, without the cookies); 303: docs/tenancy.md.
   const to = (path: string) =>
     new NextResponse(null, { status: 303, headers: { Location: path } });
-  const fail = to("/entrar?error=google");
-  if (!code) return fail;
+  const next = url.searchParams.get("next") ?? undefined;
+  // Auth's hook refused the account (docs/tenancy.md, "Sign-in codes"): the page says why; anything else, that Google failed.
+  if (!code)
+    return to(
+      signInSaying(
+        refusedByHook(url.searchParams) ? "sin-invitacion" : "google",
+        next,
+      ),
+    );
+  const fail = to(signInSaying("google", next));
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return fail;
   const user = await currentUser();
   if (!user) return fail;
-  const next = url.searchParams.get("next") ?? undefined;
   const teamLink = await leadsToTeamLink(user, next);
   // Google makes an account on its own: one with no profile and no open invitation goes at once.
   if (!teamLink && (await deleteEmptyAccount(user.id))) {

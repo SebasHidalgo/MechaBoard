@@ -7,7 +7,11 @@ import { Refusal, publicAction, sessionAction } from "@/server/actions/build";
 import { keepCookie } from "@/server/actions/once";
 import { track } from "@/server/analytics";
 import { CODE_COOKIE, codeCookie, holdCode } from "@/server/auth/code-step";
-import { SHOP_COOKIE } from "@/server/auth/rules";
+import {
+  SHOP_COOKIE,
+  nextParam,
+  shopCreatedLanding,
+} from "@/server/auth/rules";
 import { sendCodeTo } from "@/server/auth/send-code";
 import { shopCookie } from "@/server/auth/session";
 import { ensureProfile, profileOf } from "@/server/modules/people/profile";
@@ -25,20 +29,29 @@ import {
 // Opening a shop from an invitation (R4, R5): every step goes back to the page, which reads where the person is.
 
 const token = z.string().min(1).max(200).optional();
-const pathOf = (t: string | undefined | null) =>
-  t ? `/registro/${encodeURIComponent(t)}` : "/registro";
-const tokenOf = (form: FormData) => {
-  const t = form.get("token");
-  return typeof t === "string" && t ? t : undefined;
+const next = z.string().optional();
+// The page's address: the link's token, and where the person was going before the invitation.
+const pathOf = (t: string | undefined | null, to?: string | null) => {
+  const base = t ? `/registro/${encodeURIComponent(t)}` : "/registro";
+  const n = nextParam(to);
+  return n ? `${base}?next=${encodeURIComponent(n)}` : base;
 };
+const field = (form: FormData, name: string) => {
+  const v = form.get(name);
+  return typeof v === "string" && v ? v : undefined;
+};
+const tokenOf = (form: FormData) => field(form, "token");
 const signInFor = (form: FormData) =>
-  `/entrar?next=${encodeURIComponent(pathOf(tokenOf(form)))}`;
+  `/entrar?next=${encodeURIComponent(pathOf(tokenOf(form), field(form, "next")))}`;
 
 // The code goes to the invitation's address, which the person never types and the page shows only masked.
 export const registrationCode = publicAction(
-  { schema: z.object({ token: z.string().min(1).max(200) }), once: "code" },
-  async ({ token: t }): Promise<never> => {
-    const path = pathOf(t);
+  {
+    schema: z.object({ token: z.string().min(1).max(200), next }),
+    once: "code",
+  },
+  async ({ token: t, next: to }): Promise<never> => {
+    const path = pathOf(t, to);
     const offer = await shopOffer(null, t);
     // The page says why the link offers nothing.
     if (!offer.ok) redirect(path);
@@ -59,44 +72,47 @@ export const saveRegistrationName = sessionAction(
       name: z.string().trim().min(2).max(120),
       roleForm: z.enum(["masculine", "feminine"]).optional().catch(undefined),
       token,
+      next,
     }),
     fields: { name: "Escriba su nombre, por lo menos 2 letras." },
     signIn: signInFor,
     once: "name",
   },
-  async ({ name, roleForm, token: t }, user): Promise<never> => {
+  async ({ name, roleForm, token: t, next: to }, user): Promise<never> => {
     const offer = await shopOffer(user.id, t ?? null);
     if (offer.ok && offer.mine)
       await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
-    redirect(pathOf(t));
+    redirect(pathOf(t, to));
   },
 );
 
 // Su taller: the shop, its owner and the invitation's use in one transaction (app.create_shop).
 export const openRegisteredShop = sessionAction(
   {
-    schema: newShopSchema.extend({ token }),
+    schema: newShopSchema.extend({ token, next }),
     fields: SHOP_FIELD_ERRORS,
     once: "shop",
     signIn: signInFor,
     // Sus datos first, as the page asks.
     before: async (user, form) => {
-      if (!(await profileOf(user.id))) redirect(pathOf(tokenOf(form)));
+      if (!(await profileOf(user.id)))
+        redirect(pathOf(tokenOf(form), field(form, "next")));
     },
   },
-  async ({ token: t, ...shop }, user): Promise<never> => {
+  async ({ token: t, next: to, ...shop }, user): Promise<never> => {
     let created: string;
     try {
       created = (await openShop(user.id, t ?? null, shop)).id;
     } catch (e) {
       // Used, expired, revoked or another account's meanwhile: the page says which.
-      if (e instanceof ShopInvitationError) redirect(pathOf(t));
+      if (e instanceof ShopInvitationError) redirect(pathOf(t, to));
       if (e instanceof BusyError)
         throw new Refusal(ACCOUNT_BUSY, { tone: "warning" });
       throw e;
     }
     await keepCookie(SHOP_COOKIE, created, shopCookie(await headers()));
     await track("shop_created", { profileId: user.id, shopId: created });
-    redirect(`/app?creado=${created}`);
+    // The welcome note on the app page the person was going to.
+    redirect(shopCreatedLanding(to, created));
   },
 );

@@ -296,6 +296,14 @@
   }
 }
 
+/* Toasts land under a shell's sticky top bar (header h-16 plus the hazard strip h-1.5), at the top elsewhere. */
+:root {
+  --toast-top: 0.5rem;
+}
+:root:has(.top-bar) {
+  --toast-top: calc(4rem + 0.375rem + 0.5rem);
+}
+
 @utility hazard {
   background: var(--pattern-hazard);
   background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);

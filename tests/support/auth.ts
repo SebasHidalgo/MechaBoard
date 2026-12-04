@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { addAccount } from "../../tools/local/accounts.mjs";
@@ -25,12 +25,24 @@ export async function latestCode(to: string, seen = 0): Promise<string> {
   throw new Error("No code email arrived in Mailpit");
 }
 
-// The code cookie says the last code left over a minute ago: «Otro código» may send, page and server agree.
+// The address's minute between codes, over in the database (hashed as the e2e server does, src/server/ip.ts).
+export async function freshMinute(email: string) {
+  const hash = createHmac("sha256", "e2e-salt")
+    .update(`email:${email.trim().toLowerCase()}`)
+    .digest("hex");
+  await sql(
+    "UPDATE code_requests SET created_at = created_at - interval '61 seconds' WHERE email_hash = $1 AND created_at > now() - interval '61 seconds'",
+    [hash],
+  );
+}
+
+// The last code left over a minute ago, in the cookie (the page's countdown) and in the database (the server's minute).
 export async function ageCode(context: BrowserContext) {
   const cookie = (await context.cookies()).find(
     (c) => c.name === "mechaboard_code",
   )!;
   const held = JSON.parse(Buffer.from(cookie.value, "base64url").toString());
+  await freshMinute(held.email);
   await context.addCookies([
     {
       ...cookie,
@@ -89,6 +101,7 @@ export async function signUp(
     await createAccount(email);
     await named(email, name);
   }
+  await freshMinute(email);
   await page.goto(from);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -159,7 +172,10 @@ export async function fillShop(page: Page, shopName: string) {
   await page.getByLabel("Cantón").selectOption({ label: "Escazú" });
   await page.getByLabel(/Teléfono del taller/).fill("2222-3333");
   await page.getByRole("button", { name: /^Abrir / }).click();
-  await expect(page).toHaveURL(/\/app\?creado=|\/app$/, { timeout: 15_000 });
+  // The new shop opens on the app page the person was going to, or the app itself.
+  await expect(page).toHaveURL(/\/app(\/[^?#]*)?(\?.*creado=|$)/, {
+    timeout: 15_000,
+  });
 }
 
 // A shop for a person already signed in with a name: their invitation's page, then Su taller.
@@ -176,6 +192,7 @@ export async function registerShop(
   shopName: string,
 ) {
   const seen = (await codes(email)).length;
+  await freshMinute(email);
   await page.goto(await shopInvitationLink(email, shopName, name));
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email, seen));
@@ -188,6 +205,7 @@ export async function registerShop(
 // A returning person: the code only, landing in /app.
 export async function signIn(page: Page, email: string) {
   const seen = (await codes(email)).length;
+  await freshMinute(email);
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();

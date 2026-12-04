@@ -65,8 +65,8 @@ export default function Privacidad() {
             <li>
               Una huella cifrada de la dirección de internet (IP) desde la que
               envió el formulario, para limitar envíos abusivos. No guardamos la
-              dirección IP; la huella se borra en la limpieza diaria, una vez
-              pasada la hora que cuenta el límite.
+              dirección IP; la huella se borra en la limpieza diaria siguiente a
+              la hora que cuenta el límite (así que puede durar hasta un día).
             </li>
           </ul>
 
@@ -105,24 +105,39 @@ export default function Privacidad() {
             revisamos si su correo tiene una cuenta con nombre o una invitación
             pendiente. Esa revisión no guarda su correo ni lo que responde; el
             registro técnico del servidor solo anota que no se mandó un código,
-            sin el correo. Si entra con Google y su correo no tiene una cuenta
-            ni una invitación pendiente, borramos de una vez la cuenta que se
-            creó, y le avisamos que no la encontramos.
+            sin el correo. Si entra con Google sin una invitación para ese
+            correo, Supabase no crea la cuenta y le avisamos que no encontramos
+            una invitación; si aun así quedara una cuenta sin nombre ni
+            invitación pendiente, la borramos de una vez.
           </p>
           <p>
             Si abre una invitación y no la termina de usar, su cuenta queda solo
             con su correo, y se borra sola 30 días después de su última entrada,
             salvo que para entonces tenga una invitación pendiente. Una cuenta
-            con nombre no se borra sola: si quiere que la borremos, escriba a{" "}
+            con nombre que no pertenece a ningún taller y no tiene una
+            invitación pendiente se borra sola 90 días después de salir de su
+            último taller, o de crearse si nunca tuvo uno. Si quiere que la
+            borremos antes, escriba a{" "}
             <a href={`mailto:${brand.email}`}>{brand.email}</a> desde ese
             correo. Borramos su cuenta y su perfil; si usted es el único Dueño
             de un taller, antes le preguntamos qué hacer con ese taller.
           </p>
           <p>
+            Supabase, que guarda las cuentas, anota cada entrada, cada código
+            pedido y cada salida en un registro técnico con su correo, la
+            dirección IP desde la que lo hizo y la hora. Ese registro se borra a
+            los 90 días; al borrar una cuenta, borramos de una vez sus
+            anotaciones. Supabase guarda además sus propios registros de
+            servicio, con la dirección IP de cada llamada, hasta siete días.
+          </p>
+          <p>
             Para limitar los pedidos abusivos de códigos para entrar, guardamos
             una huella cifrada de la dirección IP y otra del correo de cada
             pedido, nunca la dirección ni el correo. Cada una sirve una hora y
-            se borra en la limpieza diaria siguiente.
+            se borra en la limpieza diaria siguiente. Al entrar desde un enlace
+            de invitación a un equipo, guardamos por 10 minutos una huella
+            (hash) de su correo, o solo la del enlace si entra con Google, para
+            que la cuenta se pueda crear; se borra sola.
           </p>
 
           <h2>Invitaciones para abrir un taller</h2>
@@ -242,9 +257,10 @@ export default function Privacidad() {
             sitio) llama a un proceso que borra las solicitudes que cumplieron
             ese plazo. Ese mismo proceso borra también las invitaciones para
             abrir un taller que no se usaron, las huellas de los pedidos de
-            códigos y de IP de las solicitudes, y las cuentas que quedaron solo
-            con su correo, en los plazos que se dicen arriba. En cada paso solo
-            puede ver y borrar lo que ese paso borra, nada más.
+            códigos y de IP de las solicitudes, las cuentas que quedaron solo
+            con su correo, las cuentas con nombre sin taller ni invitación, y el
+            registro técnico de Supabase, en los plazos que se dicen arriba. En
+            cada paso solo puede ver y borrar lo que ese paso borra, nada más.
           </p>
           <p>
             La copia del correo la borramos cuando ya no la necesitamos para

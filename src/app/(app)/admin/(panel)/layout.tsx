@@ -47,7 +47,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const name = me?.name ?? gate.user.email ?? "";
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="surface-inverse sticky top-0 z-sticky">
+      <header className="surface-inverse top-bar sticky top-0 z-sticky">
         <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 lg:px-8">
           <span className="hidden font-display text-[1.5rem] leading-none font-black text-accent font-stretch-125% lg:inline">
             {brand.name}

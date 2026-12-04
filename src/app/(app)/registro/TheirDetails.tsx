@@ -18,11 +18,13 @@ import { saveRegistrationName } from "./actions";
 export function TheirDetails({
   formToken,
   token,
+  next,
   suggested,
   email,
 }: {
   formToken: string;
   token: string | null;
+  next: string | null;
   suggested: string;
   email: string;
 }) {
@@ -56,6 +58,7 @@ export function TheirDetails({
       <form action={action} className="grid gap-4">
         <input type="hidden" name="formToken" value={formToken} />
         {token && <input type="hidden" name="token" value={token} />}
+        {next && <input type="hidden" name="next" value={next} />}
         <div className="grid gap-1.5">
           <Label htmlFor="name">Nombre y apellido</Label>
           <Input

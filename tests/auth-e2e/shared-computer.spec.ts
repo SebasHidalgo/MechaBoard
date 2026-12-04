@@ -122,7 +122,7 @@ test.describe("a shared computer", () => {
     await work(other);
     await mark(other);
     await page.goto("/app");
-    await page.getByRole("button", { name: /Su cuenta/ }).click();
+    await page.getByLabel(/Su cuenta/).click();
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/entrar/);
     await fresh(other, [owner.shop, owner.name, owner.email]);

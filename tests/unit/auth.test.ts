@@ -5,7 +5,23 @@ import {
   signInAgain,
   requestOrigin,
   sameOrigin,
+  shopCreatedLanding,
 } from "@/server/auth/rules";
+
+describe("shopCreatedLanding: the new shop's welcome, on the app page the person was going to", () => {
+  it.each([
+    ["/app/perfil", "/app/perfil?creado=s1"],
+    ["/app/ordenes?x=1", "/app/ordenes?x=1&creado=s1"],
+    ["/app", "/app?creado=s1"],
+    ["/sin-taller", "/app?creado=s1"],
+    ["/registro/abc", "/app?creado=s1"],
+    ["/invitacion/abc", "/app?creado=s1"],
+    ["https://evil.example/app", "/app?creado=s1"],
+    [null, "/app?creado=s1"],
+  ])("%s → %s", (next, out) =>
+    expect(shopCreatedLanding(next, "s1")).toBe(out),
+  );
+});
 
 describe("safeNext: only same-origin paths after sign-in", () => {
   it.each([

@@ -55,9 +55,12 @@ export class AdminOnlyError extends Error {
   name = "AdminOnlyError";
 }
 
-// The database found an hour of sign-in codes full, for that IP hash or that address: as the server's own count.
+// The database found an hour of sign-in codes full, for that IP hash or that address, or the address's minute not over: as the server's own count.
 export class CodeLimitError extends Error {
   name = "CodeLimitError";
+  constructor(public reason: "code_request_limit" | "code_request_too_soon") {
+    super(reason);
+  }
 }
 // A shop's links: so many open at once, so many new an hour.
 export class InviteLimitError extends Error {
@@ -98,6 +101,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB019: () => new AdminInvitationError("email_limit"),
   MB020: () => new AdminInvitationError("changed"),
   MB021: () => new CodeLimitError("code_request_limit"),
+  MB026: () => new CodeLimitError("code_request_too_soon"),
   // The server counts first, under the same lock; only a write it did not make meets these.
   MB022: () => new InviteLimitError("open"),
   MB023: () => new InviteLimitError("hourly"),

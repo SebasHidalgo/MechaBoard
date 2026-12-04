@@ -169,3 +169,47 @@ describe("a Google sign-in that finds no MechaBoard account", () => {
     expect(claims.signOuts).toEqual([]);
   });
 });
+
+// Auth answered with an error instead of a code: its hook refused the account, or Google failed (docs/tenancy.md, "Sign-in codes").
+describe("Auth's answer without a code", () => {
+  const land = async (query: string) => {
+    const { GET } = await import("@/app/auth/callback/route");
+    const answer = await GET(
+      new NextRequest(`http://127.0.0.1:3000/auth/callback?${query}`),
+    );
+    expect(answer.status).toBe(303);
+    return answer.headers.get("location");
+  };
+
+  it("the hook's refusal (403, access_denied with a code) says no invitation was found, back to the link", async () => {
+    expect(
+      await land(
+        "error=access_denied&error_code=unknown&error_description=Las+cuentas+se+crean+solo+por+invitaci%C3%B3n&next=%2Finvitacion%2Fabc",
+      ),
+    ).toBe("/entrar?error=sin-invitacion&next=%2Finvitacion%2Fabc");
+    expect(
+      await land("error=access_denied&error_code=&error_description=x"),
+    ).toBe("/entrar?error=sin-invitacion");
+    expect(
+      await land(
+        "error=access_denied&error_description=Las+cuentas+se+crean+solo+por+invitaci%C3%B3n%3A+entre+con+el+enlace+de+su+invitaci%C3%B3n.",
+      ),
+    ).toBe("/entrar?error=sin-invitacion");
+  });
+
+  it("a cancel at Google, or any other failure, says Google failed and keeps the page the person was going to", async () => {
+    expect(
+      await land(
+        "error=access_denied&error_description=The+user+denied+access&next=%2Fapp%2Fperfil",
+      ),
+    ).toBe("/entrar?error=google&next=%2Fapp%2Fperfil");
+    expect(
+      await land(
+        "error=server_error&error_code=unexpected_failure&next=%2Finvitacion%2Fabc",
+      ),
+    ).toBe("/entrar?error=google&next=%2Finvitacion%2Fabc");
+    expect(await land("next=%2Fapp")).toBe("/entrar?error=google");
+    expect(await land("next=//evil.example")).toBe("/entrar?error=google");
+    expect(await land("")).toBe("/entrar?error=google");
+  });
+});

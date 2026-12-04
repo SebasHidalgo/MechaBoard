@@ -11,9 +11,11 @@ import { registrationCode } from "./actions";
 export function CodeOffer({
   formToken,
   token,
+  next,
 }: {
   formToken: string;
   token: string;
+  next: string | null;
 }) {
   const [state, action, pending] = useActionState(
     staleSafe(registrationCode),
@@ -26,6 +28,7 @@ export function CodeOffer({
       <form action={action}>
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="token" value={token} />
+        {next && <input type="hidden" name="next" value={next} />}
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}
         </Button>

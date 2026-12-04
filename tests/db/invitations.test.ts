@@ -657,6 +657,66 @@ describe("an invitation by email", () => {
     expect(await membership(s.id, newcomer)).toBe("mechanic");
   });
 
+  // N3 (F1-M): the link in a resend's email works from the moment its row is written, whatever happens to the marks after the send.
+  it("a resend's link is live before its email or any mark; the old one reads replaced", async () => {
+    const s = await shop();
+    const address = `vivo+${randomUUID()}@example.com`;
+    const created = await inviteMember(s.asOwner, "mechanic", address);
+    await deliverInvitationEmail(s.asOwner, created.emailId!, async () => {});
+    const again = await resendInvitation(s.asOwner, created.id);
+    await expect(offerOf(again.token)).resolves.toBeTruthy();
+    await expect(offerOf(created.token)).rejects.toMatchObject({
+      reason: "replaced",
+    });
+    const newcomer = await person("Ñ sin marca", address);
+    await acceptInvitation(newcomer, again.token, address);
+    expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
+  it("a failed resend gives the link back to the email that went out; its own never went out", async () => {
+    const s = await shop();
+    const address = `devuelto+${randomUUID()}@example.com`;
+    const created = await inviteMember(s.asOwner, "mechanic", address);
+    await deliverInvitationEmail(s.asOwner, created.emailId!, async () => {});
+    const again = await resendInvitation(s.asOwner, created.id);
+    await expect(
+      deliverInvitationEmail(s.asOwner, again.emailId, () =>
+        Promise.reject(new Error("Resend refused")),
+      ),
+    ).rejects.toThrow("Resend refused");
+    await expect(offerOf(again.token)).rejects.toMatchObject({
+      reason: "not_found",
+    });
+    const newcomer = await person("Ñ devuelto", address);
+    await acceptInvitation(newcomer, created.token, address);
+    expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
+  it("two resends in flight: the newest row holds the link; a failure hands it to the other, never to a failed one", async () => {
+    const s = await shop();
+    const address = `dos+${randomUUID()}@example.com`;
+    const created = await inviteMember(s.asOwner, "mechanic", address);
+    await deliverInvitationEmail(s.asOwner, created.emailId!, async () => {});
+    const a = await resendInvitation(s.asOwner, created.id);
+    const b = await resendInvitation(s.asOwner, created.id);
+    await expect(offerOf(b.token)).resolves.toBeTruthy();
+    // Pending but superseded: its email may be out, so it says what happened.
+    await expect(offerOf(a.token)).rejects.toMatchObject({
+      reason: "replaced",
+    });
+    const refused = () => Promise.reject(new Error("Resend refused"));
+    await expect(
+      deliverInvitationEmail(s.asOwner, a.emailId, refused),
+    ).rejects.toThrow("Resend refused");
+    await expect(offerOf(b.token)).resolves.toBeTruthy();
+    await expect(
+      deliverInvitationEmail(s.asOwner, b.emailId, refused),
+    ).rejects.toThrow("Resend refused");
+    const newcomer = await person("Ñ primero", address);
+    await acceptInvitation(newcomer, created.token, address);
+    expect(await membership(s.id, newcomer)).toBe("mechanic");
+  });
+
   it("leaves the shop row free while the email is on its way", async () => {
     const s = await shop();
     const created = await inviteMember(

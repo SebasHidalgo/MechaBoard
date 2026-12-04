@@ -37,7 +37,7 @@ export function Steps({
             />
             <span
               className={cn(
-                "flex items-center gap-1 text-app-label",
+                "flex items-center gap-1 text-app-meta sm:text-app-label",
                 now ? "font-bold text-ink" : "text-ink-muted",
               )}
             >

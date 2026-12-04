@@ -24,6 +24,9 @@ const RUNTIME_SWITCHES = [
   "app_user",
 ];
 const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
+// Auth's own role runs the Before User Created hook, and nothing else of ours (bootstrap.sql, section 15).
+const AUTH_HOOK_ROLE = "supabase_auth_admin";
+const AUTH_HOOK = "app.before_user_created(event jsonb)";
 
 // The triggers that hold the membership rules and write the audit trail (prisma/sql/bootstrap.sql).
 export const REQUIRED_TRIGGERS = [
@@ -93,8 +96,13 @@ export const DEFINER_FUNCTIONS = {
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
-  app_job: ["app.delete_empty_accounts(account uuid)"],
+  app_job: [
+    "app.delete_abandoned_accounts()",
+    "app.delete_empty_accounts(account uuid)",
+    "app.prune_auth_log()",
+  ],
   app_guest: [
+    "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
     "app.shop_invitation_offer(link_hash text)",
     "app.sign_in_allowed(address text)",
@@ -253,18 +261,57 @@ export async function findProblems(db) {
   for (const r of apiReach.rows)
     problems.push(`${r.api} can switch to ${r.name}.`);
 
-  // Nobody the app or the Data API runs as can replace what is in schema app (app.shop_id() and the guards).
+  // Nobody the app, the Data API or Auth runs as can replace what is in schema app (app.shop_id() and the guards).
   const appSchema = await db.query(
     `SELECT r.rolname AS role, n.nspowner = r.oid AS owns,
        has_schema_privilege(r.oid, n.oid, 'CREATE') AS creates
      FROM pg_namespace n CROSS JOIN pg_roles r
      WHERE n.nspname = 'app' AND r.rolname = ANY($1)
      ORDER BY 1`,
-    [[...APP_ROLES, RUNTIME_ROLE, ...API_ROLES]],
+    [[...APP_ROLES, RUNTIME_ROLE, ...API_ROLES, AUTH_HOOK_ROLE]],
   );
   for (const s of appSchema.rows)
     if (s.owns) problems.push(`${s.role} owns schema app.`);
     else if (s.creates) problems.push(`${s.role} can create in schema app.`);
+
+  // Auth's role runs the hook, which refuses uninvited accounts, and no other function or table of ours.
+  const authRole = await db.query(
+    "SELECT oid FROM pg_roles WHERE rolname = $1",
+    [AUTH_HOOK_ROLE],
+  );
+  if (authRole.rows.length) {
+    const [{ oid }] = authRole.rows;
+    const runs = await db.query(
+      `SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
+       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname IN ('app', 'public') AND has_function_privilege($1::oid, p.oid, 'EXECUTE')
+         AND NOT EXISTS (
+           SELECT 1 FROM pg_depend d
+           WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+       ORDER BY 1`,
+      [oid],
+    );
+    if (!runs.rows.some((r) => r.name === AUTH_HOOK))
+      problems.push(
+        `${AUTH_HOOK_ROLE} cannot run ${AUTH_HOOK}: Auth would refuse every sign-up. Run the bootstrap.`,
+      );
+    for (const r of runs.rows)
+      if (r.name !== AUTH_HOOK)
+        problems.push(
+          `${AUTH_HOOK_ROLE} can run ${r.name}; only ${AUTH_HOOK}.`,
+        );
+    const holds = await db.query(
+      `SELECT c.relname AS name
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+         AND (has_table_privilege($1::oid, c.oid, $2)
+              OR has_any_column_privilege($1::oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))
+       ORDER BY 1`,
+      [oid, TABLE_PRIVS],
+    );
+    for (const r of holds.rows)
+      problems.push(`${AUTH_HOOK_ROLE} holds a privilege on table ${r.name}.`);
+  }
 
   // Every table in public has RLS on.
   const tables = await db.query(`

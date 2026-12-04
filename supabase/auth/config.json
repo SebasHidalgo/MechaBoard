@@ -35,5 +35,11 @@
       "file": "templates/code.html"
     }
   },
-  "google": { "enabled": true }
+  "google": { "enabled": true },
+  "hooks": {
+    "before_user_created": {
+      "enabled": true,
+      "uri": "pg-functions://postgres/app/before_user_created"
+    }
+  }
 }

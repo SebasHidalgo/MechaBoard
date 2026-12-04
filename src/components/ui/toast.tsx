@@ -71,9 +71,9 @@ const LOOK: Record<
   },
 };
 
-// The same spot at every width: the top, over the header, where no keyboard covers it.
+// The same spot at every width: the top, under a shell's top bar (--toast-top, globals.css), where no keyboard covers it.
 const REGION =
-  "pointer-events-none fixed inset-x-0 top-2 z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
+  "pointer-events-none fixed inset-x-0 top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
 const CLOSE =
   "grid size-tap shrink-0 cursor-pointer place-items-center rounded-control focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
 

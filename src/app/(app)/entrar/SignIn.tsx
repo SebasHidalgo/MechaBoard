@@ -19,6 +19,7 @@ export function SignIn({
   next,
   googleFailed,
   noAccount,
+  noInvitation,
   codeExpired,
 }: {
   formToken: string;
@@ -26,6 +27,8 @@ export function SignIn({
   googleFailed: boolean;
   // A Google sign-in found no account of ours: Google's was deleted at once (src/app/auth/callback).
   noAccount: boolean;
+  // Auth itself refused a new Google account: no invitation for that address (docs/tenancy.md, "Sign-in codes").
+  noInvitation: boolean;
   codeExpired: boolean;
 }) {
   const [state, action, pending] = useActionState(staleSafe(requestCode), null);
@@ -69,6 +72,13 @@ export function SignIn({
         <AnswerToast
           variant="warning"
           text={`No encontramos una cuenta de ${brand.name} para este correo. ${brand.name} funciona por invitación: si le invitaron, entre con el enlace de su invitación.`}
+          id="entrar"
+        />
+      )}
+      {noInvitation && (
+        <AnswerToast
+          variant="warning"
+          text="No encontramos una invitación para ese correo de Google. Entre con el correo de su invitación, o pida que le inviten a este."
           id="entrar"
         />
       )}

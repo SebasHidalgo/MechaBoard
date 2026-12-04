@@ -6,7 +6,7 @@ import { z } from "zod";
 import { Refusal, sessionAction } from "@/server/actions/build";
 import { keepCookie } from "@/server/actions/once";
 import { track } from "@/server/analytics";
-import { SHOP_COOKIE } from "@/server/auth/rules";
+import { SHOP_COOKIE, nextAfter, nextParam } from "@/server/auth/rules";
 import { shopCookie } from "@/server/auth/session";
 import { ensureProfile, profileOf } from "@/server/modules/people/profile";
 import {
@@ -25,13 +25,15 @@ export const acceptPendingAction = sessionAction(
       invitation: z.uuid(),
       name: z.string().trim().max(120).optional(),
       roleForm: z.enum(["masculine", "feminine"]).optional().catch(undefined),
+      next: z.string().optional(),
     }),
     fields: { name: NAME },
-    signIn: () => "/entrar?next=/sin-taller",
+    signIn: (form) =>
+      `/entrar?next=${encodeURIComponent(nextParam(form.get("next")) ?? "/sin-taller")}`,
     once: "accept",
     revalidate: [["/sin-taller"]],
   },
-  async ({ invitation, name, roleForm }, user): Promise<never> => {
+  async ({ invitation, name, roleForm, next }, user): Promise<never> => {
     if (!(await profileOf(user.id))) {
       if (!name || name.length < 2)
         throw new Refusal(NAME, { fieldErrors: { name: NAME } });
@@ -57,6 +59,7 @@ export const acceptPendingAction = sessionAction(
     }
     await keepCookie(SHOP_COOKIE, shopId, shopCookie(await headers()));
     await track("invitation_accepted", { profileId: user.id, shopId });
-    redirect("/app");
+    // On to where the person was going, never back to this page.
+    redirect(nextAfter(next, "/sin-taller"));
   },
 );

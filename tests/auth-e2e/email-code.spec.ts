@@ -7,6 +7,7 @@ import {
   codes,
   createAccount,
   fillShop,
+  freshMinute,
   named,
   registerShop,
   shopInvitationLink,
@@ -58,7 +59,7 @@ async function typeShop(page: Page, name: string, phone: string) {
   await page.getByLabel(/Teléfono del taller/).fill(phone);
 }
 
-// One code request per sign-in: Auth refuses another within 1 s locally (60 s hosted).
+// One code request per sign-in: the database refuses another for the address within a minute (freshMinute backdates it).
 async function signInWithCode(
   page: Page,
   email: string,
@@ -153,7 +154,10 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await expect(
     page.getByRole("heading", { name: "Taller Ñ E2E" }),
   ).toBeVisible();
-  await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
+  // The account menu's panel names the role too, so the sidebar's.
+  await expect(
+    page.getByRole("complementary").getByText("Dueño", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("complementary").getByText("Desamparados, San José"),
   ).toBeVisible();
@@ -174,7 +178,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await expect(page.getByText(/quedó creado/)).toHaveCount(0);
 
   // A second shop from another invitation (R10); the header then switches between them.
-  const menu = page.getByRole("button", { name: "Su cuenta: Ñandú Muñoz" });
+  const menu = page.getByLabel("Su cuenta: Ñandú Muñoz");
   const second = await shopInvitationLink(email, "Taller Ñ Dos");
   await page.goto(second);
   await expect(
@@ -208,6 +212,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
+  await freshMinute(email);
   await signInWithCode(page, email);
   // Loaded, not just reached: the chooser's board and list are one stylesheet apart.
   await page.waitForURL(/\/elegir-taller$/);
@@ -486,6 +491,8 @@ test("the address's hour full: the code page opens without sending, and says to 
   await createAccount(to);
   await named(to, "Llena Ñandú");
   for (let sent = 1; sent <= 5; sent++) {
+    // The database's minute between two codes for one address, over each time.
+    await freshMinute(to);
     await askCode(page, to);
     await expect(page).toHaveURL(/\/entrar\/codigo$/);
     await expect
