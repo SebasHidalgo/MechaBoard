@@ -2,6 +2,7 @@ import "server-only";
 import { brand } from "@/lib/brand";
 import {
   AdminInvitationError,
+  AdminOnlyError,
   BusyError,
   InvitationError,
   LastOwnerError,
@@ -83,6 +84,8 @@ export function describeError(e: unknown): string | undefined {
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
   if (e instanceof AdminInvitationError) return ADMIN_INVITATION[e.reason];
+  if (e instanceof AdminOnlyError)
+    return "Esa cuenta es de Administración: no puede ser parte de un taller.";
   return undefined;
 }
 
@@ -93,6 +96,7 @@ const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
   email_limit: `Ya salieron ${SHOP_INVITATION_EMAILS_PER_HOUR} correos de invitación en la última hora. Espere un rato y vuelva a intentarlo.`,
   changed:
     "Esa invitación cambió mientras tanto: ya se usó, venció o la anularon.",
+  kind: "La cuenta de ese correo cambió mientras tanto. Vuelva a escribir la invitación.",
 };
 
 // A known refusal's toast variant: what passes or can be waited out is a warning, never an error.

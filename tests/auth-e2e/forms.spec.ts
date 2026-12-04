@@ -3,8 +3,10 @@ import { toast } from "../support/toasts";
 import {
   ageCode,
   codes,
+  createAccount,
   fillShop,
   latestCode,
+  named,
   registerShop,
   shopInvitationLink,
   signUp,
@@ -80,6 +82,8 @@ test("signing in with a code works before the scripts: the email, the code page,
   test.setTimeout(120_000);
   const seen = addresses(page);
   const email = `sincodigo+${Date.now()}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, "Sin Código Ñandú");
   const held = async () =>
     (await context.cookies()).find((c) => c.name === "mechaboard_code");
   await page.route(scripts, (r) => r.abort());
@@ -131,6 +135,8 @@ test("'Otro código' works before the scripts once a minute has passed since the
 }) => {
   test.setTimeout(90_000);
   const email = `otrocodigo+${Date.now()}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, "Otro Código Ñandú");
   await page.route(scripts, (r) => r.abort());
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
@@ -149,7 +155,13 @@ test("'Otro código' works before the scripts once a minute has passed since the
   // A plain page that says so: a reload is a GET, and sends no other code.
   await expect(page).toHaveURL(/\/entrar\/codigo\?reenviado=1$/);
   // The answer after the 303, rendered by the server as the same toast.
-  await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
+  await expect(
+    toast(
+      page,
+      "status",
+      "Si su correo está registrado, le mandamos otro código.",
+    ),
+  ).toBeVisible();
   await expect
     .poll(async () => (await codes(email)).length, { timeout: 15_000 })
     .toBe(before + 1);

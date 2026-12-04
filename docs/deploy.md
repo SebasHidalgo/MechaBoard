@@ -211,6 +211,20 @@ Two pull requests, expand then contract, because production and the previews sha
 
 **`f1k-registro-followup` (contract)** drops the three-argument `app.create_shop`, which only the code before the merge called, and changes nothing else: a bootstrap version (`20261205100000`), no migration. After it, a shop opens only through the four-argument one, with an invitation. Run it only after step 4's deployment is **Ready**, so no deployed code calls the old one: from that branch, `pnpm db:deploy:hosted`, then merge it. From then on, never roll production back (Instant Rollback) to a deployment from before step 4: its `/crear-taller` calls the dropped function, as do the previews of branches cut before that merge, which share the database (rebase them). Before its deploy, `pnpm db:test:main f1k-registro` from this branch runs `f1k-registro`'s database tests on this schema, and passes whole: none of them calls the old function.
 
+### F1-L's database changes (admin-only accounts, invitation kinds, neutral sign-in)
+
+Two migrations and one bootstrap version, all expand only: they remove nothing production's current code uses, so one pull request, deployed from its branch before the merge.
+
+- **The first migration** (`20261206100000_admin_only`) first stops, changing nothing, if an admin also holds a membership, and its message names the query that finds them; it never deletes one. Then it adds `shop_invitations.kind` (default `new_person`, which is what production's current code writes), lets an existing account's invitation carry no name, and lets a pilot request's IP hash be emptied.
+- **The second migration** (`20261206110000_privacy_version_1_7`) lets a pilot request cite `/privacidad`'s version 1.7, keeping every earlier one (production's code cites 1.6 until the merge).
+- **The bootstrap** (`20261206100000`) adds the admin-only triggers (`MB025`), the invitation kind's trigger (`MB024`), `app.sign_in_allowed`, `app.team_link_allows`, `app.admin_address_kind`, the one-account form of `app.delete_empty_accounts` (production's call with no argument still works), the daily clearing of a pilot request's IP hash after its hour, and the kind in `app.shop_invitation_offer`'s answer (production's code reads its columns by name).
+- **Production's current code on the new schema:** an invitation it writes for an address that already has an account with a profile is now refused (`MB024`, the rule this change brings), and shows as the unexpected-error message until the merge.
+
+1. **Check first.** Supabase → **SQL Editor**: `select a.profile_id, m.shop_id, m.role from platform_admins a join memberships m on m.profile_id = a.profile_id;`. No rows: go on. Rows: take that person out of `platform_admins`, or hand the shop to another account (its owner names another owner, then steps down), and check again.
+2. **From `f1l-admin`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. If it stops at `20261206100000_admin_only` (`P3018`, `admin_only: N admin(s) also hold a shop membership…`), nothing of it was applied: fix the rows as in step 1, then `pnpm db:deploy:hosted --rolled-back 20261206100000_admin_only` and deploy again ("Deploying", above). Send Claude the line either way.
+3. **Auth:** nothing changes (`pnpm auth:sync` lists nothing).
+4. **Merge**, then on production: your own sign-in goes straight to the app's code; an address with no account reaches the code page and gets no email; a known one gets its code; «Invitarle a otro taller» from Talleres; Registro shows each address in full.
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -317,7 +331,7 @@ What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.t
 - **The full e2e set on pull requests** (WebKit, the overlap matrix, the visual baselines); `main`'s run after a merge uses the fast set.
 - **Wording on one engine.** A test whose every assertion is wording (no behavior, layout, focus, accessibility or no-scripts path) carries the tag `@copy`, and every WebKit project in `playwright.config.ts` and `playwright.auth.config.ts` skips it (`grepInvert`); Chromium runs it. Since F1-H3: the «Dueña» wording and the code email's text.
 - **Time limits:** `checks` 15, `db` 10, `e2e` 20 and `auth-e2e` 30 minutes. A job that reaches its limit is cancelled and bills the whole time; both e2e jobs list each test as it ends, so the log shows where it stopped.
-- **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers (by Playwright's exact version), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
+- **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers and the system packages apt installs for them (`.github/actions/browsers`: by runner image, Playwright's exact version and the browsers named; WebKit's packages once stalled a run until the job's limit, so the install has 5 minutes and one retry), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
 
 What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: R3-C's own pull requests, #14 and #15 (`checks` 2, `db` 2, `e2e` 13 and 9, `auth-e2e` 9 and 9; the first `e2e` filled the caches under their new keys).
 

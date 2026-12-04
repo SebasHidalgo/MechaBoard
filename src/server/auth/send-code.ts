@@ -1,23 +1,33 @@
 import "server-only";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { Refusal } from "@/server/actions/refusal";
+import { signInAllowed, teamLinkAllows } from "@/server/db/guest";
 import { clientIp } from "@/server/ip";
-import { logFailure } from "@/server/log";
-import { allowCodeRequest } from "@/server/modules/signin/limit";
+import { logFailure, logStep } from "@/server/log";
+import { hashToken } from "@/server/modules/invitations/accept";
+import { countCodeRequest } from "@/server/modules/signin/limit";
 import { CODE_LIMIT, codeRefusal } from "./code-step";
+import { safeNext } from "./rules";
 import { supabaseServer } from "./supabase";
 
 export const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
 
-// Same answer for any email. The time is from before asking: Auth's clock for the code starts then.
-export async function sendCodeTo(address: string) {
-  // Ours first: a full hour never reaches Auth, nor spends its email budget.
-  if (!(await allowCodeRequest(clientIp(await headers()), address)))
+// Ours first: a full hour never reaches Auth, nor spends its email budget; an IP's full hour is refused.
+async function counted(address: string) {
+  const answer = await countCodeRequest(clientIp(await headers()), address);
+  if (answer === "ip")
     throw new Refusal(CODE_LIMIT.message, {
       reason: CODE_LIMIT.reason,
       tone: "warning",
     });
+  return answer;
+}
+
+/** A shop invitation's own address (R6): sent now, with an account made for it if it has none. */
+export async function sendCodeTo(address: string) {
+  await counted(address);
   const sentAt = Date.now();
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithOtp({
@@ -35,4 +45,36 @@ export async function sendCodeTo(address: string) {
     detail: error.code ?? String(error.status ?? "unknown"),
   });
   throw new Refusal(SENT_ERROR);
+}
+
+const teamLink = (next: string | undefined) =>
+  /^\/invitacion\/([^/?#]+)$/.exec(
+    new URL(safeNext(next), "http://same.origin").pathname,
+  )?.[1];
+
+/** /entrar's code: one answer at once for every address, the check and the send after it (docs/tenancy.md, "Sign-in codes"). */
+export async function askCodeFor(address: string, next?: string) {
+  const answer = await counted(address);
+  const sentAt = Date.now();
+  if (answer === "email") return { sentAt, full: true };
+  const link = teamLink(next);
+  const supabase = await supabaseServer();
+  after(async () => {
+    const create =
+      link !== undefined &&
+      (await teamLinkAllows(hashToken(decodeURIComponent(link)), address));
+    if (!create && !(await signInAllowed(address))) {
+      logStep("auth.code_withheld", {});
+      return;
+    }
+    const { error } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: { shouldCreateUser: create },
+    });
+    if (error)
+      logFailure("auth.otp_failed", {
+        detail: error.code ?? String(error.status ?? "unknown"),
+      });
+  });
+  return { sentAt, full: false };
 }

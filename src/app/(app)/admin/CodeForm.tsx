@@ -15,7 +15,7 @@ import { confirmFactor, verifyFactor } from "./factor-actions";
 // A new app's QR and its first code, or the code on the way in: the board stamps the digits as they come.
 export function CodeForm(
   props:
-    | { mode: "enrol"; factorId: string; qr: string; secret: string }
+    | { mode: "enrol"; qr: string; secret: string }
     | { mode: "check"; next: string },
 ) {
   const [state, action, pending] = useActionState(
@@ -70,11 +70,7 @@ export function CodeForm(
         </div>
       )}
       <form action={action} className="grid gap-4" noValidate>
-        {enrol ? (
-          <input type="hidden" name="factorId" value={props.factorId} />
-        ) : (
-          <input type="hidden" name="next" value={props.next} />
-        )}
+        {!enrol && <input type="hidden" name="next" value={props.next} />}
         <CodeField
           lead="factor-lead"
           hint="Al completar el sexto dígito, se revisa de una vez."

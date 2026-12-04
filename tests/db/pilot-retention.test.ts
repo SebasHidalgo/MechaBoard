@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { deleteExpiredPilotRequests } from "@/server/modules/pilot/retention";
+import {
+  clearPilotIpHashes,
+  deleteExpiredPilotRequests,
+} from "@/server/modules/pilot/retention";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
 
 // /privacidad: a request is deleted 12 months after its consent, unless its shop became a client.
@@ -156,6 +159,73 @@ describe("app_job, the retention job's role", () => {
         "reminders",
       ),
     ).toEqual([{ n: 0 }]);
+  });
+});
+
+// The quota needs a request's IP hash for an hour only (decision 3 of F1-K's questions).
+describe("the IP hash's hour", () => {
+  const born = async (ago: string) =>
+    (
+      await owner.query<{ id: string }>(
+        `INSERT INTO pilot_requests
+           (name, shop, whatsapp, mechanics, consent_at, privacy_version, ip_hash, created_at)
+         VALUES ('Ñandú Muñoz (prueba)', 'Taller Ñ', '8123-4567', '1-2', now() - $1::interval, '1.5', $2, now() - $1::interval)
+         RETURNING id`,
+        [ago, ipHash],
+      )
+    ).rows[0].id;
+  const hashOf = async (id: string) =>
+    (
+      await owner.query<{ ip_hash: string | null; name: string }>(
+        "SELECT ip_hash, name FROM pilot_requests WHERE id = $1",
+        [id],
+      )
+    ).rows[0];
+
+  it("the daily job clears it once the request is past its hour, and keeps the rest of the request", async () => {
+    const old = await born("61 minutes");
+    const young = await born("10 minutes");
+    expect(await clearPilotIpHashes()).toBeGreaterThanOrEqual(1);
+    expect(await hashOf(old)).toEqual({
+      ip_hash: null,
+      name: "Ñandú Muñoz (prueba)",
+    });
+    expect((await hashOf(young)).ip_hash).toBe(ipHash);
+  });
+
+  it("app_job, under that kind, may only empty the hash of a request past its hour", async () => {
+    const old = await born("2 hours");
+    const young = await born("5 minutes");
+    const kind = "pilot_ip_retention";
+    expect(
+      await asJob(
+        `UPDATE pilot_requests SET ip_hash = 'otro' WHERE id = '${old}'`,
+        kind,
+      ),
+    ).toBe("42501");
+    expect(
+      await asJob(
+        `UPDATE pilot_requests SET name = 'Otro' WHERE id = '${old}'`,
+        kind,
+      ),
+    ).toBe("42501");
+    expect(
+      await asJob(
+        `SELECT ip_hash FROM pilot_requests WHERE id = '${old}'`,
+        kind,
+      ),
+    ).toBe("42501");
+    expect(
+      await asJob(
+        `UPDATE pilot_requests SET ip_hash = NULL WHERE id = '${young}' RETURNING id`,
+        kind,
+      ),
+    ).toEqual([]);
+    expect(
+      await asJob(
+        `UPDATE pilot_requests SET ip_hash = NULL WHERE id = '${old}' RETURNING id`,
+      ),
+    ).toEqual([]);
   });
 });
 

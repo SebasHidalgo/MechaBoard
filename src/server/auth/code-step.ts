@@ -1,8 +1,7 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { serverKey } from "@/server/ip";
 import { requestOrigin } from "./rules";
+import { seal, unseal } from "./sealed";
 
 // The address waiting for its code, never in the URL (docs/tenancy.md, "Outside a shop context").
 export const CODE_COOKIE = "mechaboard_code";
@@ -31,37 +30,21 @@ const held = z.object({
 });
 type Held = z.infer<typeof held>;
 
-// An invitation's address travels sealed (AES-GCM), so whoever holds the link never reads it in full.
+// An invitation's address travels sealed, so whoever holds the link never reads it in full.
 const SEALED = "m.";
-const seal = (text: string) => {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", serverKey("code-cookie"), iv);
-  const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  return `${SEALED}${Buffer.concat([iv, c.getAuthTag(), body]).toString("base64url")}`;
-};
-const unseal = (value: string) => {
-  const raw = Buffer.from(value.slice(SEALED.length), "base64url");
-  const d = createDecipheriv(
-    "aes-256-gcm",
-    serverKey("code-cookie"),
-    raw.subarray(0, 12),
-  );
-  d.setAuthTag(raw.subarray(12, 28));
-  return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString(
-    "utf8",
-  );
-};
 
 export const holdCode = (email: string, sentAt: number, masked = false) => {
   const text = JSON.stringify({ email, sentAt, ...(masked && { masked }) });
-  return masked ? seal(text) : Buffer.from(text).toString("base64url");
+  return masked
+    ? `${SEALED}${seal("code-cookie", text)}`
+    : Buffer.from(text).toString("base64url");
 };
 
 export function heldCode(value: string | undefined): Held | null {
   if (!value) return null;
   try {
     const text = value.startsWith(SEALED)
-      ? unseal(value)
+      ? unseal("code-cookie", value.slice(SEALED.length))
       : Buffer.from(value, "base64url").toString("utf8");
     const parsed = held.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
@@ -76,6 +59,9 @@ export const TOO_MANY_CODES: CodeRefusal = {
   reason: "too_many_codes",
   message: "Ya pedimos varios códigos. Espere un minuto y vuelva a intentarlo.",
 };
+// Decision 1 of F1-K's questions: the address's hour full, nothing is sent, for a known address or not.
+export const FULL_HOUR =
+  "Ya se pidieron varios códigos para este correo en la última hora. Si está registrado, use el último que le llegó.";
 // Our own hour's limit, per IP and per address, before Auth is asked (src/server/modules/signin/limit.ts).
 export const CODE_LIMIT: CodeRefusal = {
   reason: "code_limit",

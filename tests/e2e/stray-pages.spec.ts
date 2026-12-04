@@ -58,7 +58,7 @@ test("/entrar says how to get in, with and without an invitation's link", async 
   const main = page.getByRole("main");
   await expect(main).not.toContainText("Si es su primera vez");
   await expect(main).toContainText(
-    `¿Su taller todavía no usa ${brand.name}? Funciona por invitación.`,
+    `${brand.name} funciona por invitación. Si le invitaron, entre con el enlace de su invitación.`,
   );
   const pilot = main.getByRole("link", { name: "Quiero ser taller piloto" });
   await expect(pilot).toHaveAttribute("href", "/#demo");
@@ -68,5 +68,5 @@ test("/entrar says how to get in, with and without an invitation's link", async 
   await expect(main).toContainText(
     "Escriba su correo y le mandamos un código. Si es su primera vez, así crea su cuenta.",
   );
-  await expect(main).not.toContainText("Funciona por invitación");
+  await expect(main).not.toContainText("funciona por invitación");
 });

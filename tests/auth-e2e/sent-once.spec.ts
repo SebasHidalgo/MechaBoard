@@ -7,7 +7,9 @@ import { pathOf } from "../support/app-url";
 import {
   ageCode,
   codes,
+  createAccount,
   latestCode,
+  named,
   registerShop,
   shopInvitationLink,
   signUp,
@@ -255,6 +257,8 @@ test("with the scripts, each 'Otro código' is a new send: the form takes a new 
 }) => {
   test.setTimeout(90_000);
   const email = `otro-dos+${Date.now()}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, "Otro Dos Ñandú");
   await page.clock.install();
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
@@ -290,6 +294,8 @@ test("with the scripts, each 'Otro código' is a new send: the form takes a new 
 
 // The code step before the scripts: the plain field, and a second tap on "Entrar" while the first is slow.
 async function codeStepWithoutScripts(page: Page, email: string) {
+  await createAccount(email);
+  await named(email, "Sin Guion Ñandú");
   await page.route(scripts, (r) => r.abort());
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);

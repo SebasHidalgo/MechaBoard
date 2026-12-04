@@ -5,7 +5,12 @@ import type { Role } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { checkedClient } from "./client";
-import { INVITATION_PROBLEMS, InvitationError, mapDbError } from "./errors";
+import {
+  AdminOnlyError,
+  INVITATION_PROBLEMS,
+  InvitationError,
+  mapDbError,
+} from "./errors";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // A person before any shop, as app_self; no rules here (docs/tenancy.md, "Outside a shop context").
@@ -136,17 +141,24 @@ export async function invitationOffer(person: string, hash: string) {
   };
 }
 
+// An admin's account is never a shop's: the server asks first, the database holds it too (MB025).
+async function notAdmin(tx: Tx) {
+  const [{ listed }] = await tx.$queryRaw<{ listed: boolean }[]>`
+    SELECT app.admin_listed() AS listed`;
+  if (listed) throw new AdminOnlyError("admin_only");
+}
+
 // The person joins the link's shop (app.accept_invitation).
 export async function acceptInvitationAs(
   person: string,
   hash: string,
   accountEmail: string | null,
 ) {
-  const [a] = await withSelf(
-    person,
-    (tx) => tx.$queryRaw<{ problem: string | null; shop: string }[]>`
-      SELECT * FROM app.accept_invitation(${hash}, ${accountEmail})`,
-  );
+  const [a] = await withSelf(person, async (tx) => {
+    await notAdmin(tx);
+    return tx.$queryRaw<{ problem: string | null; shop: string }[]>`
+      SELECT * FROM app.accept_invitation(${hash}, ${accountEmail})`;
+  });
   if (a.problem) throw problem(a.problem);
   return { shopId: a.shop };
 }
@@ -155,6 +167,7 @@ export async function acceptInvitationAs(
 export type ShopOfferRow = {
   problem: string | null;
   email: string | null;
+  kind: "new_person" | "existing_account" | null;
   person_name: string | null;
   shop_name: string | null;
   expires_at: Date | null;
@@ -175,11 +188,11 @@ export async function openShopAs(
   hash: string | null,
   shop: { name: string; canton: string; phone: string },
 ) {
-  const [made] = await withSelf(
-    person,
-    (tx) => tx.$queryRaw<{ id: string }[]>`
-      SELECT app.create_shop(${hash}::text, ${shop.name}, ${shop.canton}, ${shop.phone}) AS id`,
-  );
+  const [made] = await withSelf(person, async (tx) => {
+    await notAdmin(tx);
+    return tx.$queryRaw<{ id: string }[]>`
+      SELECT app.create_shop(${hash}::text, ${shop.name}, ${shop.canton}, ${shop.phone}) AS id`;
+  });
   return made;
 }
 
@@ -200,11 +213,11 @@ export const pendingInvitationsOf = (person: string) =>
 
 // Joins a team invitation's shop by its id, for the verified address only (app.accept_email_invitation).
 export async function acceptEmailInvitationAs(person: string, id: string) {
-  const [a] = await withSelf(
-    person,
-    (tx) => tx.$queryRaw<{ problem: string | null; shop: string }[]>`
-      SELECT * FROM app.accept_email_invitation(${id}::uuid)`,
-  );
+  const [a] = await withSelf(person, async (tx) => {
+    await notAdmin(tx);
+    return tx.$queryRaw<{ problem: string | null; shop: string }[]>`
+      SELECT * FROM app.accept_email_invitation(${id}::uuid)`;
+  });
   if (a.problem) throw problem(a.problem);
   return { shopId: a.shop };
 }

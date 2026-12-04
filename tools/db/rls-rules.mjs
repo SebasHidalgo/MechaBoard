@@ -29,6 +29,8 @@ const TABLE_PRIVS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
 export const REQUIRED_TRIGGERS = [
   "memberships.memberships_guard",
   "memberships.memberships_log",
+  "memberships.memberships_admin_only",
+  "platform_admins.platform_admins_admin_only",
   "invitations.invitations_dates",
   "invitations.invitations_guard",
   "invitations.invitations_log",
@@ -39,6 +41,7 @@ export const REQUIRED_TRIGGERS = [
   "shops.shops_guard",
   "shop_invitations.shop_invitations_dates",
   "shop_invitations.shop_invitations_guard",
+  "shop_invitations.shop_invitations_kind",
   "shop_invitations.shop_invitations_log",
   "shop_invitation_emails.shop_invitation_emails_sender",
   "shop_invitation_emails.shop_invitation_emails_guard",
@@ -90,12 +93,15 @@ export const DEFINER_FUNCTIONS = {
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
-  app_job: ["app.delete_empty_accounts()"],
+  app_job: ["app.delete_empty_accounts(account uuid)"],
   app_guest: [
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
     "app.shop_invitation_offer(link_hash text)",
+    "app.sign_in_allowed(address text)",
+    "app.team_link_allows(link_hash text, address text)",
   ],
   app_operator: [
+    "app.admin_address_kind(address text)",
     "app.admin_names(people uuid[])",
     "app.admin_shops()",
     "app.is_admin()",

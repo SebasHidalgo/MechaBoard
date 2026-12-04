@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { brand } from "@/lib/brand";
 import { adminSession } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
 import { Detour } from "../../Detour";
+import { PersonMenu } from "../../PersonMenu";
 import { AdminNav } from "./AdminNav";
 
 export const metadata: Metadata = {
@@ -13,14 +13,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 export const instant = false;
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toLocaleUpperCase("es"))
-    .join("");
 
 // Administración (R11): only a listed admin with the second factor; for anyone else the page does not exist.
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
@@ -67,13 +59,17 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <p className="min-w-0 truncate font-display text-app-title font-black font-stretch-88%">
             Administración
           </p>
-          <Link
-            href="/admin/seguridad"
-            aria-label={`${name}: su seguridad y su sesión`}
-            className="ml-auto grid size-11 shrink-0 place-items-center rounded-full bg-accent font-display font-black text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus-inverse"
-          >
-            {initials(name) || "?"}
-          </Link>
+          <PersonMenu
+            person={{ name, email: gate.user.email }}
+            place={<span className="font-bold">Administración</span>}
+            links={[
+              {
+                href: "/admin/seguridad",
+                label: "Seguridad",
+                icon: "seguridad",
+              },
+            ]}
+          />
         </div>
         <div className="h-1.5 hazard" aria-hidden="true" />
       </header>

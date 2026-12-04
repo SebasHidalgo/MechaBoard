@@ -36,11 +36,7 @@ export async function enrolFactor(name: string) {
     issuer: brand.name,
   });
   if (error) throw error;
-  return {
-    factorId: data.id,
-    qr: data.totp.qr_code,
-    secret: data.totp.secret,
-  };
+  return { factorId: data.id, uri: data.totp.uri };
 }
 
 export type CodeCheck = "ok" | "wrong_code" | "too_many" | "expired";

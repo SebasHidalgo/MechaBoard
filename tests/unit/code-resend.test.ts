@@ -38,14 +38,26 @@ vi.mock("@/server/auth/supabase", () => ({
 }));
 
 // The hour's limit is the database's and has its own tests (tests/db/code-requests.test.ts).
+const limit = vi.hoisted(() => ({ answer: "saved" as "saved" | "email" }));
 vi.mock("@/server/modules/signin/limit", () => ({
-  allowCodeRequest: async () => true,
+  countCodeRequest: async () => limit.answer,
+}));
+// The send waits for after the answer (src/server/auth/send-code.ts); here it runs when the test says.
+const later = vi.hoisted(() => [] as (() => Promise<unknown>)[]);
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (fn: () => Promise<unknown>) => later.push(fn),
+}));
+vi.mock("@/server/db/guest", () => ({
+  signInAllowed: async () => true,
+  teamLinkAllows: async () => false,
 }));
 
 const { codeStep } = await import("@/app/(app)/actions");
 const { memoryStore, newFormToken, FORM_TOKEN } =
   await import("@/server/actions/once");
-const { CODE_COOKIE, holdCode } = await import("@/server/auth/code-step");
+const { CODE_COOKIE, FULL_HOUR, holdCode } =
+  await import("@/server/auth/code-step");
 
 const resend = async () => {
   const form = new FormData();
@@ -57,6 +69,8 @@ const resend = async () => {
 beforeEach(() => {
   state.jar.clear();
   state.sent = [];
+  later.length = 0;
+  limit.answer = "saved";
   state.store = memoryStore();
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -77,10 +91,40 @@ describe("«Otro código» posted straight to the server", () => {
     expect(state.sent).toEqual([]);
   });
 
-  it("once the minute has passed, sends another code", async () => {
+  it("once the minute has passed, answers as for any address, and sends after the answer", async () => {
     state.jar.set(
       CODE_COOKIE,
       holdCode("ana@example.com", Date.now() - 61_000),
+    );
+    expect(await resend()).toMatchObject({
+      ok: true,
+      data: {
+        notice: "Si su correo está registrado, le mandamos otro código.",
+      },
+    });
+    expect(state.sent).toEqual([]);
+    await Promise.all(later.map((fn) => fn()));
+    expect(state.sent).toEqual(["ana@example.com"]);
+  });
+
+  // Decision 1 of F1-K's questions.
+  it("the address's hour full: sends nothing, and says to use the latest code", async () => {
+    limit.answer = "email";
+    state.jar.set(
+      CODE_COOKIE,
+      holdCode("ana@example.com", Date.now() - 61_000),
+    );
+    expect(await resend()).toMatchObject({
+      ok: true,
+      data: { full: true, notice: FULL_HOUR },
+    });
+    expect(later).toEqual([]);
+  });
+
+  it("a shop invitation's address (R6): sent now, as its link does", async () => {
+    state.jar.set(
+      CODE_COOKIE,
+      holdCode("ana@example.com", Date.now() - 61_000, true),
     );
     expect(await resend()).toMatchObject({
       ok: true,

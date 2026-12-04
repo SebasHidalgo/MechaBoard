@@ -94,6 +94,10 @@ export async function admin(email = `admin-${randomUUID()}@prueba.cr`) {
   return id;
 }
 
+// The kind the database requires: an existing account's when the address has one with a profile.
+export const KIND = `(CASE WHEN EXISTS (SELECT 1 FROM auth.users u JOIN profiles p ON p.id = u.id
+  WHERE lower(btrim(u.email)) = lower($1::text)) THEN 'existing_account' ELSE 'new_person' END)::shop_invitation_kind`;
+
 // An invitation to open a shop, written as the owner (dates as given, no limits).
 export async function shopInvitation(
   createdBy: string,
@@ -109,8 +113,9 @@ export async function shopInvitation(
   const token = opts.token ?? randomUUID();
   const created = opts.createdAt ?? new Date();
   const { rows } = await owner.query<{ id: string }>(
-    `INSERT INTO shop_invitations (email, person_name, shop_name, token_hash, created_by, created_at, expires_at, pilot_request_id)
-     VALUES ($1, 'Marta Ñúñez', $2, $3, $4, $5, $6, $7) RETURNING id`,
+    `INSERT INTO shop_invitations (email, kind, person_name, shop_name, token_hash, created_by, created_at, expires_at, pilot_request_id)
+     SELECT $1, k.kind, CASE WHEN k.kind = 'new_person' THEN 'Marta Ñúñez' END, $2, $3, $4, $5, $6, $7
+     FROM (SELECT ${KIND} AS kind) k RETURNING id`,
     [
       email,
       opts.shopName ?? "Taller Ñandú",

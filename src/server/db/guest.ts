@@ -30,16 +30,18 @@ export async function saveCodeRequest(
   emailHash: string,
   since: Date,
   limits: { ip: number; email: number },
-): Promise<"saved" | "full"> {
+): Promise<"saved" | "ip" | "email"> {
   return withGuest(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`code_requests:ip:${ipHash}`})), pg_advisory_xact_lock(hashtext(${`code_requests:email:${emailHash}`}))) AS l`;
     const [n] = await tx.$queryRaw<{ by_ip: number; by_email: number }[]>`
       SELECT by_ip, by_email FROM app.code_requests_since(${ipHash}, ${emailHash}, ${since})`;
-    if (n.by_ip >= limits.ip || n.by_email >= limits.email) return "full";
+    if (n.by_ip >= limits.ip) return "ip";
+    if (n.by_email >= limits.email) return "email";
     await tx.$queryRaw`INSERT INTO code_requests (ip_hash, email_hash) VALUES (${ipHash}, ${emailHash}) RETURNING 1`;
     return "saved";
   }).catch((e: unknown) => {
-    if (e instanceof CodeLimitError) return "full";
+    // Only a write the server's count did not see meets the guard: refused as the IP's, which says nothing of the address.
+    if (e instanceof CodeLimitError) return "ip";
     throw e;
   });
 }
@@ -52,3 +54,21 @@ export const shopOfferForGuest = async (hash: string) =>
         SELECT * FROM app.shop_invitation_offer(${hash}::text)`,
     )
   )[0];
+
+// Whether a code may go to an address (app.sign_in_allowed): yes or no, nothing else.
+export const signInAllowed = async (address: string) =>
+  (
+    await withGuest(
+      (tx) => tx.$queryRaw<{ ok: boolean }[]>`
+        SELECT app.sign_in_allowed(${address}) AS ok`,
+    )
+  )[0].ok;
+
+// Whether a team link is open for that address (app.team_link_allows): only then does its sign-in make an account.
+export const teamLinkAllows = async (linkHash: string, address: string) =>
+  (
+    await withGuest(
+      (tx) => tx.$queryRaw<{ ok: boolean }[]>`
+        SELECT app.team_link_allows(${linkHash}, ${address}) AS ok`,
+    )
+  )[0].ok;

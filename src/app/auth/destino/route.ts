@@ -1,9 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { flashOf } from "@/lib/flash";
-import { REMEMBERED, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
+import {
+  ADMIN_COOKIE,
+  REMEMBERED,
+  SHOP_COOKIE,
+  safeNext,
+} from "@/server/auth/rules";
 import {
   currentUser,
   destinationAfterSignIn,
+  markAdmin,
   shopCookie,
 } from "@/server/auth/session";
 import { membershipsOf } from "@/server/modules/shops/create";
@@ -39,6 +45,13 @@ export async function GET(request: NextRequest) {
   const aviso = request.nextUrl.searchParams.get("aviso");
   if (flashOf(aviso)) url.searchParams.set("aviso", aviso!);
   const response = to(url);
+  markAdmin(
+    response.cookies,
+    request.headers,
+    user,
+    url.pathname,
+    request.cookies.has(ADMIN_COOKIE),
+  );
   if (remember)
     response.cookies.set(
       SHOP_COOKIE,

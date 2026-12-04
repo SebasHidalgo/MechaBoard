@@ -2,9 +2,20 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { REMEMBERED, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
+import {
+  ADMIN_COOKIE,
+  REMEMBERED,
+  SHOP_COOKIE,
+  safeNext,
+} from "@/server/auth/rules";
 import { logStep } from "@/server/log";
-import { PERSON_PAGES, SHOP_PAGES, SIGN_IN_PAGES } from "@/shared/paths";
+import {
+  ADMIN_PAGES,
+  PERSON_PAGES,
+  SHOP_AREAS,
+  SHOP_PAGES,
+  SIGN_IN_PAGES,
+} from "@/shared/paths";
 
 // Another project's session cookies on this host can pass Node's 16 KB header limit (README, 431).
 const SESSION_COOKIE = /^sb-(.+?)-auth-token(?:$|[.-])/;
@@ -103,6 +114,25 @@ export async function proxy(request: NextRequest) {
   if (data?.claims && request.method === "GET") {
     if (SIGN_IN_PAGES.test(path))
       return onward(safeNext(request.nextUrl.searchParams.get("next")));
+    const page = `${path}${request.nextUrl.search}`;
+    // The admin's own mark: /auth/destino checks the list, and an admin goes to Administración.
+    if (
+      SHOP_AREAS.test(path) &&
+      request.cookies.get(ADMIN_COOKIE)?.value === data.claims.sub
+    )
+      return onward(page);
+    // Without the second factor: its code screen, or enrolment when no app is set up (the session's own list).
+    if (ADMIN_PAGES.test(path) && data.claims.aal !== "aal2") {
+      const { data: level } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (level?.nextLevel === "aal2") {
+        if (path !== "/admin/verificar")
+          return send(
+            "/admin/verificar",
+            new URLSearchParams({ next: page }).toString(),
+          );
+      } else if (path !== "/admin/seguridad") return send("/admin/seguridad");
+    }
     if (SHOP_PAGES.test(path)) {
       // REMEMBERED: back from /auth/destino; without the cookie it did not stick: chooser, not a loop.
       const query = new URLSearchParams(request.nextUrl.search);
@@ -152,6 +182,7 @@ export const config = {
     "/auth/:path*",
     "/sin-taller",
     "/elegir-taller",
+    "/crear-taller",
     "/invitacion/:path*",
     "/registro",
     "/registro/:path*",

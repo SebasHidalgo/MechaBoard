@@ -8,10 +8,12 @@ import { keepCookie } from "@/server/actions/once";
 import {
   currentUser,
   destinationAfterSignIn,
+  markAdmin,
   shopCookie,
 } from "@/server/auth/session";
 import {
   CODE_COOKIE,
+  FULL_HOUR,
   codeCookie,
   codeRefusal,
   heldCode,
@@ -19,9 +21,14 @@ import {
   resendWait,
   TOO_MANY_CODES,
 } from "@/server/auth/code-step";
-import { SHOP_COOKIE, requestOrigin, safeNext } from "@/server/auth/rules";
+import {
+  ADMIN_COOKIE,
+  SHOP_COOKIE,
+  requestOrigin,
+  safeNext,
+} from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
-import { SENT_ERROR, sendCodeTo } from "@/server/auth/send-code";
+import { SENT_ERROR, askCodeFor, sendCodeTo } from "@/server/auth/send-code";
 import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
 import { leadsToTeamLink } from "@/server/modules/invitations/accept";
@@ -51,7 +58,7 @@ const withNext = (
   return query.size ? `${path}?${query}` : path;
 };
 
-// The email step, posted as a plain form too (it works before the page's scripts arrive).
+// The email step, posted as a plain form too: the same answer for every address (docs/tenancy.md, "Sign-in codes").
 export const requestCode = publicAction(
   {
     schema: z.object({ email, next: z.string().optional() }),
@@ -61,18 +68,19 @@ export const requestCode = publicAction(
     once: "code",
   },
   async ({ email: address, next }): Promise<never> => {
-    const sentAt = await sendCodeTo(address);
+    const { sentAt, full } = await askCodeFor(address, next);
     await keepCookie(
       CODE_COOKIE,
       holdCode(address, sentAt),
       codeCookie(await headers()),
     );
-    redirect(withNext("/entrar/codigo", next));
+    // Decision 1 of F1-K's questions: the address's hour full, the page says to use the latest code.
+    redirect(withNext("/entrar/codigo", next, full ? { limite: "1" } : {}));
   },
 );
 
 // Without the code cookie (the code's time is over), the email step opens again.
-type CodeAnswer = { notice?: string };
+type CodeAnswer = { notice?: string; full?: boolean };
 export const codeStep = publicAction(
   {
     schema: z.discriminatedUnion("intent", [
@@ -101,8 +109,12 @@ export const codeStep = publicAction(
             )
           : stored(),
     },
-    after: (_: CodeAnswer, input) =>
-      withNext("/entrar/codigo", input.next, { reenviado: "1" }),
+    after: (answer: CodeAnswer, input) =>
+      withNext(
+        "/entrar/codigo",
+        input.next,
+        answer.full ? { limite: "1" } : { reenviado: "1" },
+      ),
   },
   async (input): Promise<CodeAnswer> => {
     const jar = await cookies();
@@ -120,13 +132,21 @@ export const codeStep = publicAction(
           reason: TOO_MANY_CODES.reason,
           tone: "warning",
         });
-      const sentAt = await sendCodeTo(held.email);
+      // A shop invitation's address is sent now, as its link does (R6); any other as /entrar does.
+      const { sentAt, full } = held.masked
+        ? { sentAt: await sendCodeTo(held.email), full: false }
+        : await askCodeFor(held.email, input.next);
       await keepCookie(
         CODE_COOKIE,
         holdCode(held.email, sentAt, held.masked),
         codeCookie(await headers()),
       );
-      return { notice: "Le mandamos otro código." };
+      if (full) return { full, notice: FULL_HOUR };
+      return {
+        notice: held.masked
+          ? "Le mandamos otro código."
+          : "Si su correo está registrado, le mandamos otro código.",
+      };
     }
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.verifyOtp({
@@ -161,15 +181,15 @@ export const codeStep = publicAction(
     );
     // Next renders the redirect's target with this action's cookies: the only shop goes in them.
     const mine = await membershipsOf(user.id);
-    if (mine.length === 1)
-      jar.set(SHOP_COOKIE, mine[0].shopId, shopCookie(await headers()));
-    redirect(
-      await destinationAfterSignIn(
-        user,
-        input.next ?? "",
-        mine.length === 1 ? mine[0].shopId : jar.get(SHOP_COOKIE)?.value,
-      ),
+    const h = await headers();
+    if (mine.length === 1) jar.set(SHOP_COOKIE, mine[0].shopId, shopCookie(h));
+    const landing = await destinationAfterSignIn(
+      user,
+      input.next ?? "",
+      mine.length === 1 ? mine[0].shopId : jar.get(SHOP_COOKIE)?.value,
     );
+    markAdmin(jar, h, user, landing, Boolean(jar.get(ADMIN_COOKIE)));
+    redirect(landing);
   },
 );
 

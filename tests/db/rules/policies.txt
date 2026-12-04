@@ -41,6 +41,11 @@ pilot_requests.pilot_requests_expired_delete: DELETE to app_job (permissive)
   using ((( SELECT app.job_kind() AS job_kind) = 'pilot_retention'::text) AND (consent_at < (now() - '1 year'::interval)) AND (client_since IS NULL))
 pilot_requests.pilot_requests_expired_read: SELECT to app_job (permissive)
   using ((( SELECT app.job_kind() AS job_kind) = 'pilot_retention'::text) AND (consent_at < (now() - '1 year'::interval)) AND (client_since IS NULL))
+pilot_requests.pilot_requests_ip_clear: UPDATE to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'pilot_ip_retention'::text) AND (created_at < (now() - '01:00:00'::interval)) AND (ip_hash IS NOT NULL))
+  check ((( SELECT app.job_kind() AS job_kind) = 'pilot_ip_retention'::text) AND (ip_hash IS NULL))
+pilot_requests.pilot_requests_ip_read: SELECT to app_job (permissive)
+  using ((( SELECT app.job_kind() AS job_kind) = 'pilot_ip_retention'::text) AND (created_at < (now() - '01:00:00'::interval)))
 pilot_requests.pilot_requests_onboarding_client: ALL to app_onboarding (permissive)
   using (EXISTS ( SELECT 1
    FROM shop_invitations i

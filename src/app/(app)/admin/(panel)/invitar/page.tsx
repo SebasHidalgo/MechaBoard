@@ -4,11 +4,13 @@ import { connection } from "next/server";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { brand } from "@/lib/brand";
 import { newFormToken } from "@/server/actions/once";
 import { adminSession } from "@/server/modules/admin/access";
 import {
   invitationToRepeat,
   pilotRequest,
+  shopToInviteFrom,
 } from "@/server/modules/admin/invitations";
 import { sendInvitation } from "../../actions";
 import { DRAFT_COOKIE } from "@/server/auth/rules";
@@ -19,6 +21,7 @@ import { type Draft, InviteForm } from "./InviteForm";
 export const instant = false;
 
 const EMPTY: Draft = {
+  kind: "new_person",
   personName: "",
   shopName: "",
   email: "",
@@ -52,15 +55,25 @@ export default async function Page({
             </p>
           </div>
           <dl className="grid gap-3 text-app-label sm:grid-cols-2">
+            {draft.kind === "new_person" && (
+              <div>
+                <dt className="text-ink-muted">Para</dt>
+                <dd className="font-bold">{draft.personName}</dd>
+              </div>
+            )}
             <div>
-              <dt className="text-ink-muted">Para</dt>
-              <dd className="font-bold">{draft.personName}</dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted">Taller</dt>
+              <dt className="text-ink-muted">
+                {draft.kind === "new_person" ? "Taller" : "Taller nuevo"}
+              </dt>
               <dd className="font-bold">{draft.shopName}</dd>
             </div>
           </dl>
+          {draft.kind === "existing_account" && (
+            <Notice>
+              Ese correo ya tiene cuenta en {brand.name}. La invitación es para
+              abrir otro taller: no se le piden sus datos.
+            </Notice>
+          )}
           <Notice>
             Solo con este correo se puede abrir el taller. Revise cada letra:
             con otro, la invitación no sirve.
@@ -79,13 +92,47 @@ export default async function Page({
       </div>
     );
 
+  if (one(q.taller)) {
+    const shop = await shopToInviteFrom(gate.ctx, one(q.taller)!);
+    return (
+      <div className="max-w-xl">
+        <PageHead title="Invitarle a otro taller" />
+        {shop?.ownerEmails.length ? (
+          <>
+            <Notice className="mb-5">
+              {shop.ownerEmails.length > 1 ? "Los dueños" : "El dueño"} de{" "}
+              {shop.name} ya {shop.ownerEmails.length > 1 ? "tienen" : "tiene"}{" "}
+              cuenta. El taller nuevo queda aparte, con su propio equipo.
+            </Notice>
+            <InviteForm
+              initial={{ ...EMPTY, kind: "existing_account" }}
+              owners={shop.ownerEmails}
+            />
+          </>
+        ) : (
+          <Notice tone="warning">
+            No encontramos ese taller, o no tiene dueño con correo. Vuelva a{" "}
+            <Link href="/admin/talleres" className="font-bold underline">
+              Talleres
+            </Link>
+            .
+          </Notice>
+        )}
+      </div>
+    );
+  }
+
   const [request, earlier] = await Promise.all([
     one(q.solicitud) ? pilotRequest(gate.ctx, one(q.solicitud)!) : null,
     one(q.de) ? invitationToRepeat(gate.ctx, one(q.de)!) : null,
   ]);
   const initial: Draft =
     one(q.corregir) && draft
-      ? { ...draft, pilotRequestId: draft.pilotRequestId ?? null }
+      ? {
+          ...draft,
+          personName: draft.kind === "new_person" ? draft.personName : null,
+          pilotRequestId: draft.pilotRequestId ?? null,
+        }
       : request
         ? {
             ...EMPTY,

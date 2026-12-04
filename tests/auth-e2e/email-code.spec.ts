@@ -4,7 +4,10 @@ import pg from "pg";
 import { brand } from "../../src/lib/brand";
 import {
   ageCode,
+  codes,
+  createAccount,
   fillShop,
+  named,
   registerShop,
   shopInvitationLink,
 } from "../support/auth";
@@ -110,6 +113,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   // Administración's invitation, found by the address the code verified (amendment 4).
   await shopInvitationLink(email, "Taller Ñ E2E", "Ñandú Muñoz");
+  // The account its link made, still without a name: plain /entrar makes none.
+  await createAccount(email);
   await signInWithCode(page, email, true);
   await expect(page).toHaveURL(/\/sin-taller$/);
   await page.getByRole("link", { name: "Continuar" }).click();
@@ -217,6 +222,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 test("an outside redirect after sign-in is ignored", async ({ page }) => {
   test.setTimeout(60_000);
   const email = `nandu+${Date.now()}x@mechaboard.test`;
+  await createAccount(email);
+  await named(email, "Ñandú Afuera");
   await page.goto("/entrar?next=//evil.example/app");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -340,6 +347,8 @@ test(
   { tag: "@copy" },
   async ({ page }) => {
     const to = `correo+${Date.now()}@mechaboard.test`;
+    await createAccount(to);
+    await named(to, "Correo Ñandú");
     await page.goto("/entrar");
     await page.getByLabel("Correo").fill(to);
     await page.getByRole("button", { name: "Enviarme un código" }).click();
@@ -386,7 +395,13 @@ test("a used code's warning stays until «Otro código» answers in its place", 
   await ageCode(context);
   await expect(used).toBeVisible();
   await page.getByRole("button", { name: /^Otro código$/ }).click();
-  await expect(toast(page, "status", "Le mandamos otro código.")).toBeVisible();
+  await expect(
+    toast(
+      page,
+      "status",
+      "Si su correo está registrado, le mandamos otro código.",
+    ),
+  ).toBeVisible();
   await expect(used).toHaveCount(0);
 });
 
@@ -408,4 +423,83 @@ test("a later answer that is only the field's problem takes the step's earlier t
   await page.getByLabel("Código").fill("000000");
   await expect(page.getByText("Ese código no es correcto")).toBeVisible();
   await expect(used).toHaveCount(0);
+});
+
+// Neutral sign-in (docs/tenancy.md, "Sign-in codes"): the same page for every address; the rest happens after it.
+async function accounts(email: string) {
+  const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
+  await db.connect();
+  const { rows } = await db.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  await db.end();
+  return rows[0].n;
+}
+async function askCode(page: Page, email: string) {
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(email);
+  await page.getByRole("button", { name: "Enviarme un código" }).click();
+}
+const neutral = `Si su correo está registrado en ${brand.name}, le mandamos un código`;
+
+test("an unknown address reaches the same code page, and nothing is sent or made", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const to = `nadie+${Date.now()}@mechaboard.test`;
+  await page.goto("/entrar");
+  await expect(
+    page.getByText(`${brand.name} funciona por invitación.`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Quiero ser taller piloto" }),
+  ).toHaveAttribute("href", "/#demo");
+  await askCode(page, to);
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await expect(page.getByText(neutral)).toBeVisible();
+  // The check and the send run after the answer: given that time, still nothing.
+  await page.waitForTimeout(3000);
+  expect(await codes(to)).toEqual([]);
+  expect(await accounts(to)).toBe(0);
+});
+
+test("a known address gets its code on that same page", async ({ page }) => {
+  test.setTimeout(60_000);
+  const to = `conocida+${Date.now()}@mechaboard.test`;
+  await createAccount(to);
+  await named(to, "Conocida Ñandú");
+  await askCode(page, to);
+  await expect(page).toHaveURL(/\/entrar\/codigo$/);
+  await expect(page.getByText(neutral)).toBeVisible();
+  await page.getByLabel("Código").fill(await latestCode(to));
+  await expect(page).toHaveURL(/\/sin-taller$/, { timeout: 15_000 });
+});
+
+// Decision 1 of F1-K's questions.
+test("the address's hour full: the code page opens without sending, and says to use the latest code", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const to = `llena+${Date.now()}@mechaboard.test`;
+  await createAccount(to);
+  await named(to, "Llena Ñandú");
+  for (let sent = 1; sent <= 5; sent++) {
+    await askCode(page, to);
+    await expect(page).toHaveURL(/\/entrar\/codigo$/);
+    await expect
+      .poll(async () => (await codes(to)).length, { timeout: 15_000 })
+      .toBe(sent);
+    // Auth's own pace locally: one code per address a second.
+    await page.waitForTimeout(1100);
+  }
+  await askCode(page, to);
+  await expect(page).toHaveURL(/\/entrar\/codigo\?limite=1$/);
+  await expect(
+    page.getByText(
+      "Ya se pidieron varios códigos para este correo en la última hora. Si está registrado, use el último que le llegó.",
+    ),
+  ).toBeVisible();
+  await page.waitForTimeout(3000);
+  expect(await codes(to)).toHaveLength(5);
 });

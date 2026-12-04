@@ -41,14 +41,18 @@ export class ShopInvitationError extends Error {
     super(reason);
   }
 }
-// Why an admin's invitation was not written: one open for that address, the day's or the hour's limit, or it changed meanwhile.
+// Why an admin's invitation was not written: one open for that address, the day's or the hour's limit, it changed meanwhile, or the address's account did.
 export class AdminInvitationError extends Error {
   name = "AdminInvitationError";
   constructor(
-    public reason: "open" | "daily_limit" | "email_limit" | "changed",
+    public reason: "open" | "daily_limit" | "email_limit" | "changed" | "kind",
   ) {
     super(reason);
   }
+}
+// An admin's account is never a shop's: no membership, and no invitation to open one.
+export class AdminOnlyError extends Error {
+  name = "AdminOnlyError";
 }
 
 // The database found an hour of sign-in codes full, for that IP hash or that address: as the server's own count.
@@ -97,6 +101,9 @@ const REFUSALS: Record<string, () => Error> = {
   // The server counts first, under the same lock; only a write it did not make meets these.
   MB022: () => new InviteLimitError("open"),
   MB023: () => new InviteLimitError("hourly"),
+  // The server asks first; only an account or a profile made meanwhile meets these.
+  MB024: () => new AdminInvitationError("kind"),
+  MB025: () => new AdminOnlyError("admin_only"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

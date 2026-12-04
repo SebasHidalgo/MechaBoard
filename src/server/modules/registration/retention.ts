@@ -12,6 +12,19 @@ export async function deleteExpiredShopInvitations() {
   return deleted;
 }
 
+/** A Google sign-in that found no account with a name or an invitation: it goes now, by the same rules (docs/tenancy.md). */
+export async function deleteEmptyAccount(id: string) {
+  const [{ n }] = await withJob(
+    "account_cleanup",
+    (tx) =>
+      tx.$queryRaw<
+        { n: number }[]
+      >`SELECT app.delete_empty_accounts(${id}::uuid) AS n`,
+  );
+  logStep("job.account_cleanup", { deleted: n, at: "google_sign_in" });
+  return n === 1;
+}
+
 /** /privacidad: an account with only its address goes 30 days after its last sign-in, unless an invitation waits for it. */
 export async function deleteEmptyAccounts() {
   const [{ n }] = await withJob(

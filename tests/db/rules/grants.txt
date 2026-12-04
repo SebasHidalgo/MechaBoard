@@ -49,6 +49,7 @@ column public.pilot_requests.created_at: app_operator SELECT
 column public.pilot_requests.id: app_job SELECT
 column public.pilot_requests.id: app_onboarding SELECT
 column public.pilot_requests.id: app_operator SELECT
+column public.pilot_requests.ip_hash: app_job UPDATE
 column public.pilot_requests.ip_hash: app_pilot INSERT
 column public.pilot_requests.mechanics: app_operator SELECT
 column public.pilot_requests.mechanics: app_pilot INSERT
@@ -81,6 +82,8 @@ column public.shop_invitations.expires_at: app_job SELECT
 column public.shop_invitations.expires_at: app_onboarding SELECT
 column public.shop_invitations.id: app_job SELECT
 column public.shop_invitations.id: app_onboarding SELECT
+column public.shop_invitations.kind: app_onboarding SELECT
+column public.shop_invitations.kind: app_operator INSERT
 column public.shop_invitations.opened_shop_id: app_onboarding UPDATE
 column public.shop_invitations.person_name: app_onboarding SELECT
 column public.shop_invitations.person_name: app_operator INSERT
@@ -111,12 +114,13 @@ function app.aal(): app_operator EXECUTE
 function app.accept_email_invitation(uuid): app_self EXECUTE
 function app.accept_invitation(text,text): app_self EXECUTE
 function app.actor_role(): app_user EXECUTE
+function app.admin_address_kind(text): app_operator EXECUTE
 function app.admin_listed(): app_self EXECUTE
 function app.admin_names(uuid[]): app_operator EXECUTE
 function app.admin_shops(): app_operator EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
-function app.delete_empty_accounts(): app_job EXECUTE
+function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
 function app.has_owner(uuid): app_user EXECUTE
@@ -146,6 +150,8 @@ function app.shop_invitation_emails_per_hour(): app_operator EXECUTE
 function app.shop_invitation_offer(text): app_guest EXECUTE
 function app.shop_invitation_offer(text): app_self EXECUTE
 function app.shop_invitations_per_day(): app_operator EXECUTE
+function app.sign_in_allowed(text): app_guest EXECUTE
+function app.team_link_allows(text,text): app_guest EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
 schema app: app_form USAGE

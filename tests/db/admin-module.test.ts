@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { AdminInvitationError } from "@/server/db";
+import { AdminInvitationError, AdminOnlyError } from "@/server/db";
 import {
   SHOP_INVITATIONS_PER_DAY,
   SHOP_INVITATION_EMAILS_PER_HOUR,
+  addressKind,
   adminLog,
   deliverShopInvitation,
   invitationToRepeat,
@@ -13,6 +14,7 @@ import {
   listShops,
   resendShopInvitation,
   revokeShopInvitation,
+  shopToInviteFrom,
 } from "@/server/modules/admin/invitations";
 import { openShop, shopOffer } from "@/server/modules/registration/invitation";
 import {
@@ -35,6 +37,7 @@ beforeEach(() =>
 const mail = () => `taller-${randomUUID()}@prueba.cr`;
 const ctxOf = async () => ({ profileId: await admin(), aal: "aal2" as const });
 const draft = (email = mail()) => ({
+  kind: "new_person" as const,
   email,
   personName: "Marta Ñúñez",
   shopName: "Taller Ñandú",
@@ -133,6 +136,117 @@ describe("inviting someone to open a shop", () => {
   });
 });
 
+describe("an existing account's invitation", () => {
+  it("names no one, and its link offers the shop to the account as it is", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    await account(to, { name: "Dueña Ñ" });
+    expect(await addressKind(ctx, ` ${to.toUpperCase()} `)).toBe(
+      "existing_account",
+    );
+    expect(await addressKind(ctx, mail())).toBe("new_person");
+    const made = await inviteToOpenShop(ctx, {
+      kind: "existing_account",
+      email: to,
+      shopName: "Taller Ñ Dos",
+    });
+    expect(made).toMatchObject({
+      kind: "existing_account",
+      personName: null,
+      shopName: "Taller Ñ Dos",
+    });
+    expect(await shopOffer(null, made.token)).toMatchObject({
+      ok: true,
+      kind: "existing_account",
+      personName: null,
+    });
+    const { pending } = await listShopInvitations(ctx);
+    expect(pending.find((i) => i.id === made.invitationId)).toMatchObject({
+      kind: "existing_account",
+      personName: null,
+    });
+  });
+
+  it("the server checks the kind against the address before the database does", async () => {
+    const ctx = await ctxOf();
+    const known = mail();
+    await account(known, { name: "Dueña Ñ" });
+    const refusals = await Promise.all([
+      inviteToOpenShop(ctx, draft(known)).catch((x: unknown) => x),
+      inviteToOpenShop(ctx, {
+        kind: "existing_account",
+        email: mail(),
+        shopName: "Taller Ñ",
+      }).catch((x: unknown) => x),
+    ]);
+    for (const e of refusals) {
+      expect(e).toBeInstanceOf(AdminInvitationError);
+      expect(e).toMatchObject({ reason: "kind" });
+      expect((e as Error).cause).toBeUndefined();
+    }
+  });
+
+  it("never to an admin's address, refused by the server first", async () => {
+    const ctx = await ctxOf();
+    const { rows } = await owner.query<{ email: string }>(
+      "SELECT email FROM auth.users WHERE id = $1",
+      [await admin()],
+    );
+    expect(await addressKind(ctx, rows[0].email)).toBe("admin");
+    const e = await inviteToOpenShop(ctx, {
+      kind: "existing_account",
+      email: rows[0].email,
+      shopName: "Taller Ñ",
+    }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AdminOnlyError);
+    expect((e as Error).cause).toBeUndefined();
+  });
+
+  it("a resend and «Invitar de nuevo» keep its kind", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    await account(to, { name: "Dueña Ñ" });
+    const made = await inviteToOpenShop(ctx, {
+      kind: "existing_account",
+      email: to,
+      shopName: "Taller Ñ Dos",
+    });
+    await deliverShopInvitation(ctx, made.emailId, sent);
+    expect(await resendShopInvitation(ctx, made.invitationId)).toMatchObject({
+      kind: "existing_account",
+      personName: null,
+    });
+    await revokeShopInvitation(ctx, made.invitationId);
+    expect(await invitationToRepeat(ctx, made.invitationId)).toEqual({
+      kind: "existing_account",
+      email: to,
+      personName: null,
+      shopName: "Taller Ñ Dos",
+      pilotRequestId: null,
+    });
+  });
+
+  it("from a shop's row: its owners' addresses, and nothing without the second factor", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(to));
+    const shop = await openShop(
+      await account(to, { name: "Marta Ñúñez" }),
+      made.token,
+      { name: "Taller Ñ Fila", canton: "103", phone: "2222-3333" },
+    );
+    expect(await shopToInviteFrom(ctx, shop.id)).toEqual({
+      name: "Taller Ñ Fila",
+      ownerEmails: [to],
+    });
+    expect(await shopToInviteFrom(ctx, randomUUID())).toBeNull();
+    expect(await shopToInviteFrom(ctx, "no-es-un-id")).toBeNull();
+    expect(
+      await shopToInviteFrom({ ...ctx, aal: "aal1" as const }, shop.id),
+    ).toBeNull();
+  });
+});
+
 describe("its email", () => {
   it("is recorded sent, or failed and the failure passed on", async () => {
     const ctx = await ctxOf();
@@ -201,6 +315,7 @@ describe("revoking", () => {
     expect(await invitationToRepeat(ctx, made.invitationId)).toBeNull();
     await revokeShopInvitation(ctx, made.invitationId);
     expect(await invitationToRepeat(ctx, made.invitationId)).toEqual({
+      kind: "new_person",
       email: to,
       personName: "Marta Ñúñez",
       shopName: "Taller Ñandú",
@@ -261,22 +376,37 @@ describe("the lists", () => {
     });
   });
 
-  it("the log: what happened, who did it, the address masked", async () => {
+  it("the log: what happened, who did it; the address in full from the invitation while it exists", async () => {
     const ctx = await ctxOf();
-    const made = await inviteToOpenShop(ctx, draft());
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(to));
     await deliverShopInvitation(ctx, made.emailId, sent);
     await revokeShopInvitation(ctx, made.invitationId);
-    const mine = (await adminLog(ctx)).filter(
-      (e) => e.invitationId === made.invitationId,
-    );
-    expect(mine.map((e) => e.action)).toEqual([
+    const mine = async () =>
+      (await adminLog(ctx)).filter((e) => e.invitationId === made.invitationId);
+    expect((await mine()).map((e) => e.action)).toEqual([
       "invitation.revoked",
       "invitation.sent",
       "invitation.created",
     ]);
-    expect(mine[0]).toMatchObject({
+    expect((await mine())[0]).toMatchObject({
       actorName: "Guillermo Ñ",
       shopName: "Taller Ñandú",
+      email: to,
+      invitationGone: false,
+      emailMasked: expect.stringMatching(/^t•••@prueba\.cr$/),
+    });
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM admin_events WHERE invitation_id = $1 AND email_masked LIKE '%' || $2",
+      [made.invitationId, to],
+    );
+    expect(rows).toEqual([{ n: 0 }]);
+    await owner.query("DELETE FROM shop_invitations WHERE id = $1", [
+      made.invitationId,
+    ]);
+    expect((await mine())[0]).toMatchObject({
+      email: null,
+      invitationGone: true,
       emailMasked: expect.stringMatching(/^t•••@prueba\.cr$/),
     });
   });

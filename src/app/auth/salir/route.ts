@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { FlashCode } from "@/lib/flash";
 import {
+  ADMIN_COOKIE,
   SHOP_COOKIE,
   safeNext,
   sameOrigin,
@@ -33,5 +34,6 @@ export async function POST(request: Request) {
   if (error) await supabase.auth.signOut({ scope: "local" });
   const response = to(signInAgain(next));
   response.cookies.set(SHOP_COOKIE, "", { path: "/", expires: new Date(0) });
+  response.cookies.set(ADMIN_COOKIE, "", { path: "/", expires: new Date(0) });
   return response;
 }

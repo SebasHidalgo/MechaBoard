@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { connection } from "next/server";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { adminSession } from "@/server/modules/admin/access";
 import { listShops } from "@/server/modules/admin/invitations";
@@ -23,7 +25,7 @@ export default async function Page() {
           {shops.map((s) => (
             <li
               key={s.id}
-              className="grid gap-1 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-center lg:gap-6"
+              className="grid gap-1 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto_auto] lg:items-center lg:gap-6"
             >
               <p className="truncate font-bold">{s.name}</p>
               <p className="min-w-0 text-app-label break-all">
@@ -35,6 +37,18 @@ export default async function Page() {
               <p className="text-app-label text-ink-muted lg:text-right">
                 Abierto el {date(s.createdAt)}
               </p>
+              {s.ownerEmails.length > 0 && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="mt-2 max-lg:w-full lg:mt-0"
+                >
+                  <Link href={`/admin/invitar?taller=${s.id}`}>
+                    Invitarle a otro taller
+                  </Link>
+                </Button>
+              )}
             </li>
           ))}
         </ul>

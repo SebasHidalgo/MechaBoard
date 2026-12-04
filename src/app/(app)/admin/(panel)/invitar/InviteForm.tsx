@@ -4,29 +4,30 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { reviewInvitation } from "../../actions";
 
 export type Draft = {
-  personName: string;
+  kind: "new_person" | "existing_account";
+  personName: string | null;
   shopName: string;
   email: string;
   pilotRequestId: string | null;
 };
 
-const FIELDS = [
-  {
-    name: "personName",
-    label: "Nombre de la persona",
-    autoComplete: "off",
-  },
-  { name: "shopName", label: "Nombre del taller", autoComplete: "off" },
-] as const;
+const inputClass = "h-14";
 
-// What the invitation says; the next page shows the address large before anything is sent.
-export function InviteForm({ initial }: { initial: Draft }) {
+// What the invitation says; with `owners` («Invitarle a otro taller» in Talleres), only the new shop's name.
+export function InviteForm({
+  initial,
+  owners,
+}: {
+  initial: Draft;
+  owners?: string[];
+}) {
   const [state, action, pending] = useActionState(
     staleSafe(reviewInvitation),
     null,
@@ -45,6 +46,32 @@ export function InviteForm({ initial }: { initial: Draft }) {
         {errors[name]}
       </p>
     );
+  const invalid = (name: string, hint?: string) => ({
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby":
+      [errors[name] && `${name}-error`, hint].filter(Boolean).join(" ") ||
+      undefined,
+  });
+  const shopField = (
+    <div className="grid gap-1.5">
+      <Label htmlFor="shopName">
+        {owners ? "Nombre del taller nuevo" : "Nombre del taller"}
+      </Label>
+      <Input
+        id="shopName"
+        name="shopName"
+        autoComplete="off"
+        defaultValue={value("shopName")}
+        disabled={pending}
+        required
+        minLength={2}
+        maxLength={120}
+        className={inputClass}
+        {...invalid("shopName")}
+      />
+      {errorOf("shopName")}
+    </div>
+  );
   return (
     <form
       action={action}
@@ -61,52 +88,101 @@ export function InviteForm({ initial }: { initial: Draft }) {
         name="pilotRequestId"
         value={initial.pilotRequestId ?? ""}
       />
-      {FIELDS.map((f) => (
-        <div key={f.name} className="grid gap-1.5">
-          <Label htmlFor={f.name}>{f.label}</Label>
-          <Input
-            id={f.name}
-            name={f.name}
-            autoComplete={f.autoComplete}
-            defaultValue={value(f.name)}
-            disabled={pending}
-            required
-            minLength={2}
-            maxLength={120}
-            className="h-14"
-            aria-invalid={errors[f.name] ? true : undefined}
-            aria-describedby={errors[f.name] ? `${f.name}-error` : undefined}
-          />
-          {errorOf(f.name)}
-        </div>
-      ))}
-      <div className="grid gap-1.5">
-        <Label htmlFor="email">Correo</Label>
-        <Input
-          id="email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="nombre@gmail.com"
-          defaultValue={value("email")}
-          disabled={pending}
-          required
-          maxLength={254}
-          className="h-14"
-          aria-invalid={errors.email ? true : undefined}
-          aria-describedby={
-            errors.email ? "email-error email-hint" : "email-hint"
-          }
-        />
-        {errorOf("email")}
-        <p id="email-hint" className="text-app-label text-ink-muted">
-          Solo con este correo se puede abrir el taller. La invitación sirve 14
-          días y una sola vez.
-        </p>
-      </div>
+      {owners ? (
+        <>
+          {owners.length === 1 ? (
+            <div>
+              <p className="text-app-label text-ink-muted">Para</p>
+              <p className="font-bold break-all">{owners[0]}</p>
+              <input type="hidden" name="email" value={owners[0]} />
+            </div>
+          ) : (
+            <fieldset className="grid gap-2" {...invalid("email")}>
+              <legend className="mb-1 text-app-label font-semibold">
+                ¿A cuál dueño?
+              </legend>
+              {owners.map((o, n) => (
+                <label
+                  key={o}
+                  className="flex min-h-tap cursor-pointer items-center gap-3 rounded-control border-2 border-border-subtle px-3 has-checked:border-border-strong"
+                >
+                  <input
+                    type="radio"
+                    name="email"
+                    value={o}
+                    defaultChecked={
+                      failed?.values?.email
+                        ? failed.values.email === o
+                        : n === 0
+                    }
+                    disabled={pending}
+                    className="size-5 accent-accent"
+                  />
+                  <span className="min-w-0 break-all">{o}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {errorOf("email")}
+          {shopField}
+          <p className="text-app-label text-ink-muted">
+            Ya tiene cuenta: no se le piden sus datos. La invitación sirve 14
+            días y una sola vez.
+          </p>
+        </>
+      ) : (
+        <>
+          {initial.kind === "existing_account" && (
+            <Notice>
+              Ese correo ya tiene cuenta: la invitación es para abrir otro
+              taller, sin pedir el nombre.
+            </Notice>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="personName">Nombre de la persona</Label>
+            <Input
+              id="personName"
+              name="personName"
+              autoComplete="off"
+              defaultValue={value("personName")}
+              disabled={pending}
+              maxLength={120}
+              className={inputClass}
+              {...invalid("personName", "personName-hint")}
+            />
+            {errorOf("personName")}
+            <p id="personName-hint" className="text-app-label text-ink-muted">
+              Si el correo ya tiene cuenta, no hace falta: la invitación será
+              para otro taller.
+            </p>
+          </div>
+          {shopField}
+          <div className="grid gap-1.5">
+            <Label htmlFor="email">Correo</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="nombre@gmail.com"
+              defaultValue={value("email")}
+              disabled={pending}
+              required
+              maxLength={254}
+              className={inputClass}
+              {...invalid("email", "email-hint")}
+            />
+            {errorOf("email")}
+            <p id="email-hint" className="text-app-label text-ink-muted">
+              Solo con este correo se puede abrir el taller. La invitación sirve
+              14 días y una sola vez.
+            </p>
+          </div>
+        </>
+      )}
       <Button type="submit" size="lg" className="w-full" disabled={pending}>
         Revisar y mandar
       </Button>

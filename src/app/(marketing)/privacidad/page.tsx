@@ -4,7 +4,8 @@ import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
-import { DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
+import { ENROL_COOKIE } from "@/server/auth/enrolment";
+import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 export const metadata: Metadata = {
   title: `Aviso de privacidad · ${brand.name}`,
@@ -64,8 +65,8 @@ export default function Privacidad() {
             <li>
               Una huella cifrada de la dirección de internet (IP) desde la que
               envió el formulario, para limitar envíos abusivos. No guardamos la
-              dirección IP; la huella se guarda con su solicitud y se borra con
-              ella.
+              dirección IP; la huella se borra en la limpieza diaria, una vez
+              pasada la hora que cuenta el límite.
             </li>
           </ul>
 
@@ -98,7 +99,17 @@ export default function Privacidad() {
             le inviten de nuevo.
           </p>
           <p>
-            Si entra con su correo sin ninguna invitación, su cuenta queda solo
+            Con su correo, le mandamos un código para entrar solo si ya tiene
+            una cuenta con nombre o una invitación pendiente; si no, la página
+            le responde igual y no le llega nada. Antes de mandar un código,
+            revisamos si su correo tiene una cuenta con nombre o una invitación
+            pendiente. Esa revisión no guarda nada: ni su correo ni la
+            respuesta. Si entra con Google y su correo no tiene una cuenta ni
+            una invitación pendiente, borramos de una vez la cuenta que se creó,
+            y le avisamos que no la encontramos.
+          </p>
+          <p>
+            Si abre una invitación y no la termina de usar, su cuenta queda solo
             con su correo, y se borra sola 30 días después de su última entrada,
             salvo que para entonces tenga una invitación pendiente. Una cuenta
             con nombre no se borra sola: si quiere que la borremos, escriba a{" "}
@@ -115,12 +126,13 @@ export default function Privacidad() {
 
           <h2>Invitaciones para abrir un taller</h2>
           <p>
-            Las manda {brand.controller.name} desde Administración. De cada una
-            guardamos el correo y el nombre de la persona, el nombre del taller,
-            la solicitud piloto de la que vino (si vino de una), sus fechas y si
-            el correo salió. Las que no se usan se borran 90 días después de
-            vencer o de anularse; la que se usa se guarda mientras exista el
-            taller que abrió.
+            Las manda {brand.controller.name} desde Administración, a una
+            persona nueva o a alguien que ya tiene cuenta y abre otro taller. De
+            cada una guardamos el correo, el nombre de la persona (si todavía no
+            tiene cuenta), el nombre del taller, la solicitud piloto de la que
+            vino (si vino de una), sus fechas y si el correo salió. Las que no
+            se usan se borran 90 días después de vencer o de anularse; la que se
+            usa se guarda mientras exista el taller que abrió.
           </p>
 
           <h2>Qué ve Administración</h2>
@@ -134,9 +146,12 @@ export default function Privacidad() {
             Cada invitación y lo que pasó con ella queda en un registro: quién
             la escribió, la mandó o la anuló, el nombre de quien la usó y el
             taller que abrió, con el correo enmascarado (por ejemplo,
-            m•••@gmail.com). Ese registro lo escribe solo la base de datos, y
-            ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni
-            borrar. Se guarda mientras exista {brand.name}.
+            m•••@gmail.com). Mientras la invitación existe, Administración ve en
+            ese registro el correo completo, tomado de la invitación; cuando la
+            invitación se borra, solo queda el enmascarado. Ese registro lo
+            escribe solo la base de datos, y ninguna pantalla ni ningún rol de
+            la aplicación lo puede cambiar ni borrar. Se guarda mientras exista{" "}
+            {brand.name}.
           </p>
 
           <h2>Para qué los usamos</h2>
@@ -226,9 +241,9 @@ export default function Privacidad() {
             sitio) llama a un proceso que borra las solicitudes que cumplieron
             ese plazo. Ese mismo proceso borra también las invitaciones para
             abrir un taller que no se usaron, las huellas de los pedidos de
-            códigos y las cuentas que quedaron solo con su correo, en los plazos
-            que se dicen arriba. En cada paso solo puede ver y borrar lo que ese
-            paso borra, nada más.
+            códigos y de IP de las solicitudes, y las cuentas que quedaron solo
+            con su correo, en los plazos que se dicen arriba. En cada paso solo
+            puede ver y borrar lo que ese paso borra, nada más.
           </p>
           <p>
             La copia del correo la borramos cuando ya no la necesitamos para
@@ -251,14 +266,25 @@ export default function Privacidad() {
               la entrada.
             </li>
             <li>
-              <code>{CODE_COOKIE}</code>: guarda su correo y la hora en que le
-              mandamos el código para entrar, mientras usted lo escribe. Dura 10
+              <code>{CODE_COOKIE}</code>: guarda su correo y la hora en que
+              pidió el código para entrar, mientras usted lo escribe. Dura 10
               minutos y se borra al entrar o al usar otro correo.
             </li>
             <li>
               <code>{DRAFT_COOKIE}</code>: solo en Administración, guarda la
               invitación que se está revisando antes de mandarla. Dura 10
               minutos y se borra al mandarla.
+            </li>
+            <li>
+              <code>{ADMIN_COOKIE}</code>: solo en la cuenta de Administración,
+              guarda el número de esa cuenta para llevarla a Administración si
+              abre una página de un taller. Dura 180 días y se borra al salir.
+            </li>
+            <li>
+              <code>{ENROL_COOKIE}</code>: solo en Administración, mientras
+              configura una app autenticadora, guarda cifrada la clave de esa
+              app, para mostrarle el mismo código QR hasta que la confirme. Dura
+              10 minutos y se borra al confirmarla.
             </li>
             <li>
               <code>{PILOT_SENT_COOKIE}</code>: recuerda que usted envió la

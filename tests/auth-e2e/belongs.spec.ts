@@ -3,10 +3,12 @@ import { brand } from "../../src/lib/brand";
 import { toast } from "../support/toasts";
 import {
   codes,
+  createAccount,
   fillShop,
   latestCode,
   openShop,
   registerShop,
+  revokeShopInvitation,
   shopInvitationLink,
 } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -38,6 +40,8 @@ test.describe("where a person belongs, before the scripts", () => {
   }) => {
     const email = `sinperfil+${Date.now()}@mechaboard.test`;
     await shopInvitationLink(email, "Taller Ñ Sin Perfil", "Sin Perfil Ñandú");
+    // The account its link made earlier, still without a name: plain /entrar makes none.
+    await createAccount(email);
     await page.route(scripts, (r) => r.abort());
     await signInFromDeepPage(page, email);
     // No shop to open the deep page in: the page without one finds the invitation (amendment 4).
@@ -196,13 +200,17 @@ test.describe("where a person belongs, before the scripts", () => {
     await owner.context().close();
 
     const email = `sinnombre+${Date.now()}@mechaboard.test`;
+    const shopLink = await shopInvitationLink(email, "Taller Ñ Anulado");
     await page.route(scripts, (r) => r.abort());
-    await page.goto("/entrar");
-    await page.getByLabel("Correo").fill(email);
+    await page.goto(shopLink);
     await page.getByRole("button", { name: "Enviarme un código" }).click();
-    await expect(page).toHaveURL(/\/entrar\/codigo$/);
+    await expect(page).toHaveURL(/\/entrar\/codigo\?next=/);
     await page.getByLabel("Código").fill(await latestCode(email));
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page).toHaveURL(/\/registro\//);
+    // Annulled before the name: an account with only its address, signed in.
+    await revokeShopInvitation(shopLink);
+    await page.goto("/sin-taller");
     await expect(page).toHaveURL(/\/sin-taller$/);
     await page.goto("/crear-taller");
     await expect(page).toHaveURL(/\/sin-taller$/);

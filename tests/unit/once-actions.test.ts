@@ -135,6 +135,7 @@ describe("which actions carry a one-time token", () => {
       sendInvitation: "admin.invite",
       resendInvitationAction: "admin.resend",
       revokeInvitationAction: null,
+      startEnrolment: null,
       confirmFactor: null,
       verifyFactor: null,
       updateShopAction: null,

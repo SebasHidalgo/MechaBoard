@@ -19,6 +19,7 @@ vi.mock("@/server/db/identity", () => ({
   membershipsOf: held("membershipsOf", [
     { shopId: SHOP, shopName: "Taller Ñ", role: "owner" },
   ]),
+  adminListedAs: held("adminListedAs", false),
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
@@ -38,10 +39,10 @@ beforeEach(() => {
   gate = new Promise((r) => (release = r));
 });
 
-// Both reads under way while neither may finish yet: they run at once.
-async function bothStarted(run: () => Promise<unknown>) {
+// Every read under way while none may finish yet: they run at once.
+async function bothStarted(run: () => Promise<unknown>, reads = 2) {
   const done = run();
-  for (let i = 0; i < 50 && started.length < 2; i++)
+  for (let i = 0; i < 50 && started.length < reads; i++)
     await new Promise((r) => setTimeout(r, 2));
   const seen = [...started].sort();
   release();
@@ -57,9 +58,9 @@ describe("a page's session reads", () => {
     ]);
   });
 
-  it("where a person belongs: whether they have a profile, and their memberships, at once", async () => {
+  it("where a person belongs: whether they have a profile, their memberships, and whether they are an admin, at once", async () => {
     expect(
-      await bothStarted(() => destinationAfterSignIn({ id: USER })),
-    ).toEqual(["membershipsOf", "profileExists"]);
+      await bothStarted(() => destinationAfterSignIn({ id: USER }), 3),
+    ).toEqual(["adminListedAs", "membershipsOf", "profileExists"]);
   });
 });

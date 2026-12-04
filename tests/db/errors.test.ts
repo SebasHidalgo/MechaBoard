@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
+  AdminOnlyError,
   InviteLimitError,
   LastOwnerError,
   NotMemberError,
@@ -419,6 +420,30 @@ const CASES: Case[] = [
     },
     becomes: InviteLimitError,
     reason: "hourly",
+  },
+  {
+    code: "MB024",
+    raised: "shop_invitation_kind",
+    // The server asked first; only an account or a profile made meanwhile meets this.
+    statement: async () => {
+      await freshDay();
+      return {
+        sql: "INSERT INTO shop_invitations (email, kind, shop_name, token_hash) VALUES ($1, 'existing_account', 'Taller Ñ', $2)",
+        params: [mail(), hash(randomUUID())],
+        ctx: { role: "app_operator", person: await admin(), aal: "aal2" },
+      };
+    },
+    becomes: AdminInvitationError,
+    reason: "kind",
+  },
+  {
+    code: "MB025",
+    raised: "admin_only",
+    statement: async (s) => ({
+      sql: "INSERT INTO memberships (shop_id, profile_id, role, updated_at) VALUES ($1, $2, 'mechanic', now())",
+      params: [s.shopId, await admin()],
+    }),
+    becomes: AdminOnlyError,
   },
 ];
 

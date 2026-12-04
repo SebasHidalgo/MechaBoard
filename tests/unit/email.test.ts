@@ -95,6 +95,28 @@ describe("every email the app sends", () => {
     );
   });
 
+  it("an existing account's invitation: for another shop, with no name and no «sus datos»", async () => {
+    real();
+    await sendShopInvitationEmail({
+      to: "marta.nunez@gmail.com",
+      personName: null,
+      shopName: "Taller Ñandú Dos",
+      link: "https://www.mechaboard.com/registro/abc",
+      expiresAt: new Date("2026-12-17T18:00:00Z"),
+    });
+    expect(sent[0]).toMatchObject({
+      subject:
+        "Guillermo le invita a abrir otro taller en MechaBoard: Taller Ñandú Dos",
+    });
+    for (const body of [String(sent[0].html), String(sent[0].text)]) {
+      expect(body).toContain("otro taller");
+      expect(body).toContain("Taller Ñandú Dos");
+      expect(body).not.toContain("sus datos");
+      expect(body).not.toContain("null");
+    }
+    expect(String(sent[0].html)).toContain("Abrir mi otro taller");
+  });
+
   it("the admin's notice of each invitation sent: the address masked, never the link", async () => {
     real();
     await sendShopInvitationNotice({

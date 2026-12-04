@@ -105,6 +105,7 @@ export async function Registration({ token }: { token: string | null }) {
         />
       );
     const masked = maskEmail(offer.email);
+    const another = offer.kind === "existing_account";
     return (
       <AuthFrame
         scene={{
@@ -113,16 +114,28 @@ export async function Registration({ token }: { token: string | null }) {
           where: "Su taller, por abrir",
           still: true,
         }}
-        title={`Abra su taller en ${brand.name}`}
+        title={
+          another
+            ? `Abra otro taller en ${brand.name}`
+            : `Abra su taller en ${brand.name}`
+        }
         lead={
           <>
             <p>
               {operator} le invitó a abrir{" "}
-              <b className="text-ink">{offer.shopName}</b>. Primero entre con el
-              correo de la invitación:{" "}
-              <b className="break-all text-ink">{masked}</b>.
+              <b className="text-ink">{offer.shopName}</b>
+              {another ? ", otro taller aparte de lo que ya tiene" : ""}.
+              Primero entre {another ? "con su cuenta, " : ""}con el correo de
+              la invitación: <b className="break-all text-ink">{masked}</b>.
             </p>
-            <Steps labels={["Entrar", "Sus datos", "Su taller"]} current={0} />
+            <Steps
+              labels={
+                another
+                  ? ["Entrar", "Su taller"]
+                  : ["Entrar", "Sus datos", "Su taller"]
+              }
+              current={0}
+            />
           </>
         }
       >
@@ -189,13 +202,14 @@ export async function Registration({ token }: { token: string | null }) {
       <TheirDetails
         formToken={newFormToken()}
         token={token}
-        suggested={offer.personName}
+        suggested={offer.personName ?? ""}
         email={user.email ?? ""}
       />
     );
 
-  // R10: one more shop, apart from the ones the person already has.
+  // R10: one more shop, apart from the ones the person already has; an existing account's invitation skips «Sus datos» too.
   const current = shops.length === 1 ? shops[0].shopName : null;
+  const twoSteps = shops.length > 0 || offer.kind === "existing_account";
   return (
     <OpenShop
       formToken={newFormToken()}
@@ -217,7 +231,7 @@ export async function Registration({ token }: { token: string | null }) {
         )
       }
       steps={
-        shops.length
+        twoSteps
           ? ["Entrar", "Su taller"]
           : ["Entrar", "Sus datos", "Su taller"]
       }

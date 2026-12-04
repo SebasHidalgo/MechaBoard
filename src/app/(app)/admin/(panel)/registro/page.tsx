@@ -9,10 +9,10 @@ import { PageHead, listClass, stamp } from "../parts";
 
 export const instant = false;
 
-// One sentence per entry; the address is kept only masked.
+// The address in full from the invitation while it exists; after, the log's own masked one (/privacidad).
 function sentence(e: AdminLogEntry) {
   const who = e.actorName ?? "Alguien que ya no está";
-  const to = e.emailMasked ?? "un correo";
+  const to = e.email ?? e.emailMasked ?? "un correo";
   const shop = e.shopName ?? "un taller";
   switch (e.action) {
     case "invitation.created":
@@ -52,7 +52,14 @@ export default async function Page() {
                   {stamp(e.createdAt)}
                 </time>
               </p>
-              <p className="min-w-0 break-words">{sentence(e)}</p>
+              <div className="min-w-0">
+                <p className="break-words">{sentence(e)}</p>
+                {e.invitationGone && (
+                  <p className="text-app-label text-ink-muted">
+                    La invitación ya se borró: del correo queda solo esta parte.
+                  </p>
+                )}
+              </div>
             </li>
           ))}
         </ol>

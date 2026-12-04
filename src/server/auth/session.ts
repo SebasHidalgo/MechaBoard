@@ -3,9 +3,16 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { ShopContext } from "@/server/db";
-import { membershipsOf, profileExists, profileOf } from "@/server/db/identity";
+import {
+  adminListedAs,
+  membershipsOf,
+  profileExists,
+  profileOf,
+} from "@/server/db/identity";
+import { ADMIN_PAGES } from "@/shared/paths";
 import type { RoleForm } from "@/shared/roles";
 import {
+  ADMIN_COOKIE,
   type MembershipSummary,
   SHOP_COOKIE,
   chooseActiveShop,
@@ -14,6 +21,7 @@ import {
   safeNext,
 } from "./rules";
 import { logStep } from "@/server/log";
+import { ownFactors } from "./mfa";
 import { supabaseServer } from "./supabase";
 
 // Secure follows the real protocol: the dev server and the auth e2e run over http and would drop it.
@@ -25,6 +33,32 @@ export const shopCookie = (headers: Headers) =>
     path: "/",
     maxAge: 60 * 60 * 24 * 180,
   }) as const;
+
+type CookieJar = {
+  set(
+    name: string,
+    value: string,
+    options: ReturnType<typeof shopCookie>,
+  ): unknown;
+  set(
+    name: string,
+    value: string,
+    options: { path: string; expires: Date },
+  ): unknown;
+};
+// The admin's mark follows where a sign-in lands: set for Administración, gone from anywhere else.
+export function markAdmin(
+  jar: CookieJar,
+  headers: Headers,
+  user: { id: string },
+  landing: string,
+  marked: boolean,
+) {
+  if (ADMIN_PAGES.test(new URL(landing, "http://same.origin").pathname))
+    jar.set(ADMIN_COOKIE, user.id, shopCookie(headers));
+  else if (marked)
+    jar.set(ADMIN_COOKIE, "", { path: "/", expires: new Date(0) });
+}
 
 type SessionUser = {
   id: string;
@@ -51,6 +85,18 @@ export async function currentUser(): Promise<SessionUser | null> {
 // Pages that decide for themselves, with or without a shop: registration and the admin's.
 const OWN_PAGES = /^\/(registro|admin)(\/|\?|#|$)/;
 
+// An admin goes only to Administración: the code screen first, or enrolment while no app is set up.
+async function adminEntry(user: SessionUser, target: string) {
+  const page = ADMIN_PAGES.test(new URL(target, "http://same.origin").pathname)
+    ? target
+    : "/admin";
+  if (user.aal === "aal2") return page;
+  if (!(await ownFactors()).verified.length) return "/admin/seguridad";
+  return page === "/admin"
+    ? "/admin/verificar"
+    : `/admin/verificar?next=${encodeURIComponent(page)}`;
+}
+
 // Where a person goes after any sign-in; `memberships` is a read the caller already started.
 export async function destinationAfterSignIn(
   user: SessionUser,
@@ -66,11 +112,13 @@ export async function destinationAfterSignIn(
       ? path
       : `${path}?next=${encodeURIComponent(after)}`;
   };
-  // Neither read waits for the other.
-  const [exists, mine] = await Promise.all([
+  // No read waits for another.
+  const [exists, mine, admin] = await Promise.all([
     profileExists(user.id),
     memberships,
+    adminListedAs(user.id),
   ]);
+  if (admin) return adminEntry(user, target);
   const link = target.startsWith("/invitacion/");
   // Only a team link asks the name here; a shop invitation's page asks it itself (R2).
   if (!exists && link)

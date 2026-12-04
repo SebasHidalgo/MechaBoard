@@ -12,7 +12,7 @@ type Made = {
   emailId: string;
   token: string;
   email: string;
-  personName: string;
+  personName: string | null;
   shopName: string;
   expiresAt: Date;
 };

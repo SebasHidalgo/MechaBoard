@@ -18,6 +18,7 @@
     "e2e": "playwright test",
     "knip": "knip && knip --production",
     "env:check": "node tools/env/check.mjs",
+    "local:account": "node tools/local/account.mjs",
     "local:start": "node tools/local/start.mjs",
     "local:stop": "node tools/local/stop.mjs",
     "postinstall": "prisma generate",
@@ -60,6 +61,7 @@
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.1",
     "three": "^0.187.0",
+    "uqr": "^0.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -7,8 +7,10 @@ import type { FlashCode } from "@/lib/flash";
 import { Refusal, adminAction } from "@/server/actions/build";
 import { DRAFT_COOKIE, requestOrigin } from "@/server/auth/rules";
 import {
-  invitationDraft,
+  type invitationDraft,
+  addressKind,
   inviteToOpenShop,
+  typedInvitation,
   resendShopInvitation,
   revokeShopInvitation,
 } from "@/server/modules/admin/invitations";
@@ -22,17 +24,28 @@ const FIELDS = {
   personName: "Escriba el nombre de la persona, por lo menos 2 letras.",
   shopName: "Escriba el nombre del taller, por lo menos 2 letras.",
 };
-const draftForm = invitationDraft.extend({
-  pilotRequestId: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z.uuid().optional(),
-  ),
-});
+const NEEDS_NAME =
+  "Ese correo no tiene cuenta todavía: escriba el nombre de la persona, por lo menos 2 letras.";
+const ADMIN_ADDRESS =
+  "Ese correo es de una cuenta de Administración: no puede abrir un taller.";
 
-// The typed address is shown large before anything is sent: kept in a short cookie, never in the address bar.
+// Shown large before anything is sent, from a short cookie; an address with an account makes it that kind (docs/tenancy.md).
 export const reviewInvitation = adminAction(
-  { path: "/admin/invitar", schema: draftForm, fields: FIELDS },
-  async (draft): Promise<never> => {
+  { path: "/admin/invitar", schema: typedInvitation, fields: FIELDS },
+  async ({ personName, ...typed }, { ctx }): Promise<never> => {
+    const kind = await addressKind(ctx, typed.email);
+    if (kind === "admin")
+      throw new Refusal(ADMIN_ADDRESS, {
+        fieldErrors: { email: ADMIN_ADDRESS },
+      });
+    if (kind !== "existing_account" && !personName)
+      throw new Refusal(NEEDS_NAME, {
+        fieldErrors: { personName: NEEDS_NAME },
+      });
+    const draft: z.input<typeof invitationDraft> =
+      kind === "existing_account"
+        ? { kind, ...typed }
+        : { kind: "new_person", ...typed, personName: personName! };
     (await cookies()).set(
       DRAFT_COOKIE,
       Buffer.from(JSON.stringify(draft)).toString("base64url"),
