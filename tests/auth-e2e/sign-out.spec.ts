@@ -254,8 +254,15 @@ test("a sign-out the person stops shows the page again", async ({ page }) => {
   await owner(page, `parada${Date.now()}`);
   await page.clock.install();
   // As the browser's Stop: the post ends with no new document, and this one stays.
-  await page.route("**/auth/salir", (route) => route.abort("aborted"));
+  let aborted!: () => void;
+  const stopped = new Promise<void>((done) => (aborted = done));
+  await page.route("**/auth/salir", async (route) => {
+    await route.abort("aborted");
+    aborted();
+  });
   await signOut(page);
+  // The clock runs only once the post is stopped: a slow machine may reach the route late.
+  await stopped;
   const rendered = () =>
     page.evaluate(() =>
       document.documentElement.checkVisibility({ visibilityProperty: true }),
