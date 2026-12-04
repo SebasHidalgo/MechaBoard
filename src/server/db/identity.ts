@@ -151,19 +151,6 @@ export async function acceptInvitationAs(
   return { shopId: a.shop };
 }
 
-// A new shop with the person as its owner (app.create_shop).
-export async function createShopAs(
-  person: string,
-  shop: { name: string; canton: string; phone: string },
-) {
-  const [made] = await withSelf(
-    person,
-    (tx) => tx.$queryRaw<{ id: string }[]>`
-      SELECT app.create_shop(${shop.name}, ${shop.canton}, ${shop.phone}) AS id`,
-  );
-  return made;
-}
-
 // What a shop invitation's link offers the signed-in person (app.shop_invitation_offer); no link, their own.
 export type ShopOfferRow = {
   problem: string | null;

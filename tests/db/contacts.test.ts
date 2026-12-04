@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
 import { ensureProfile, profileOf } from "@/server/modules/people/profile";
 import { shopDetails } from "@/server/modules/shops/admin";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   inviteMember,
   listMembershipEvents,
@@ -45,7 +45,7 @@ async function person(name: string, n: number) {
 
 beforeAll(async () => {
   const head = await person("Ñ dueña contactos", 0);
-  const s = await createShopWithOwner(head.id, {
+  const s = await shopWithOwner(head.id, {
     name: "Taller Ñ Contactos",
     canton: "103",
     phone: "2222-5555",
@@ -65,7 +65,7 @@ beforeAll(async () => {
   }
   // Someone who shares no shop with them.
   const n = await person("Ñ vecino contactos", 9);
-  const other = await createShopWithOwner(n.id, {
+  const other = await shopWithOwner(n.id, {
     name: "Taller Ñ Al Lado",
     canton: "103",
     phone: "2222-6666",

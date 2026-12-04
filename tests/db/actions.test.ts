@@ -64,7 +64,7 @@ const { updateShopAction } = await import("@/app/(app)/app/ajustes/actions");
 const team = await import("@/app/(app)/app/ajustes/equipo/actions");
 const { saveProfileAction } = await import("@/app/(app)/app/perfil/actions");
 const { ensureProfile } = await import("@/server/modules/people/profile");
-const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { shopWithOwner } = await import("../support/shops");
 const { inviteMember } = await import("@/server/modules/shops/members");
 const { STALE_PAGE } = await import("@/server/actions/build");
 
@@ -93,7 +93,7 @@ async function person(name: string) {
 async function shop(as: "owner" | "admin" = "owner") {
   const ownerId = await person("Ñ dueña acciones");
   const adminId = await person("Ñ admin acciones");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Acciones",
     canton: "103",
     phone: "2222-3333",
@@ -199,7 +199,7 @@ describe("server actions, called directly", () => {
 
   it("leaves the shop with one other left: that one is remembered, and on to /app", async () => {
     const s = await shop("admin");
-    const other = await createShopWithOwner(s.adminId, {
+    const other = await shopWithOwner(s.adminId, {
       name: "Taller Ñ Otro",
       canton: "103",
       phone: "2222-3333",

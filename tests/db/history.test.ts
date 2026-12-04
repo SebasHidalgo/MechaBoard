@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
 import { ensureProfile } from "@/server/modules/people/profile";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
   inviteMember,
@@ -32,7 +32,7 @@ beforeAll(async () => {
   profiles.push(ownerId, adminId);
   await ensureProfile(ownerId, "Ñ dueña historial");
   await ensureProfile(adminId, "Ñ admin historial");
-  const s = await createShopWithOwner(ownerId, {
+  const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Historial",
     canton: "103",
     phone: "2222-3333",
@@ -121,7 +121,7 @@ describe("another shop's activity", () => {
     const otherId = randomUUID();
     profiles.push(otherId);
     await ensureProfile(otherId, "Ñ dueño de al lado");
-    const s = await createShopWithOwner(otherId, {
+    const s = await shopWithOwner(otherId, {
       name: "Taller Ñ Vecino",
       canton: "103",
       phone: "2222-4444",

@@ -43,7 +43,7 @@ const { openRegisteredShop, registrationCode, saveRegistrationName } =
 const { saveName } = await import("@/app/(app)/actions");
 const { acceptPendingAction } = await import("@/app/(app)/sin-taller/actions");
 const { CODE_COOKIE, heldCode } = await import("@/server/auth/code-step");
-const { createShopWithOwner } = await import("@/server/modules/shops/create");
+const { shopWithOwner } = await import("../support/shops");
 
 afterAll(cleanUp);
 beforeEach(() => {
@@ -196,7 +196,7 @@ describe("Su taller", () => {
 describe("the name step of a team link", () => {
   it("makes a profile only on the way to a usable team link; an unusable one says why on its page", async () => {
     const ownerId = await account(mail(), { name: "Dueña Ñ" });
-    const shop = await createShopWithOwner(ownerId, shopFields);
+    const shop = await shopWithOwner(ownerId, shopFields);
     const token = randomUUID();
     await owner.query(
       "INSERT INTO invitations (shop_id, role, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3)",
@@ -231,7 +231,7 @@ describe("the name step of a team link", () => {
 describe("a team invitation found by the person's address (amendment 4)", () => {
   async function invitedTo(address: string) {
     const ownerId = await account(mail(), { name: "Dueña Ñ" });
-    const shop = await createShopWithOwner(ownerId, shopFields);
+    const shop = await shopWithOwner(ownerId, shopFields);
     const { rows } = await owner.query<{ id: string }>(
       `INSERT INTO invitations (shop_id, role, email, token_hash, invited_by)
        VALUES ($1, 'mechanic', $2, $3, $4) RETURNING id`,

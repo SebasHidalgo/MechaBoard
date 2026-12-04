@@ -15,6 +15,7 @@ import {
   owner,
   shopInvitation,
 } from "./support/contexts";
+import { shopWithOwner } from "../support/shops";
 
 // /privacidad: an unused shop invitation goes 90 days after it expires or is revoked; an account with only its address, 30 days after its last sign-in.
 afterAll(cleanUp);
@@ -163,16 +164,16 @@ describe("the empty accounts' cleanup", () => {
 
   it("keeps an account a team invitation by email still waits for", async () => {
     const host = await account(mail(), { name: "Dueña Ñ" });
-    const shop = (await as(
-      "app_self",
-      { person: host },
-      "SELECT app.create_shop('Taller Equipo Ñ', '103', '2222-3333') AS id",
-    )) as { id: string }[];
+    const shop = await shopWithOwner(host, {
+      name: "Taller Equipo Ñ",
+      canton: "103",
+      phone: "2222-3333",
+    });
     const email = mail();
     const waiting = await account(email, { createdAt: ago(45) });
     await owner.query(
       "INSERT INTO invitations (shop_id, role, email, token_hash, invited_by) VALUES ($1, 'mechanic', $2, $3, $4)",
-      [shop[0].id, email, hash(randomUUID()), host],
+      [shop.id, email, hash(randomUUID()), host],
     );
     await deleteEmptyAccounts();
     const r = await owner.query("SELECT 1 FROM auth.users WHERE id = $1", [

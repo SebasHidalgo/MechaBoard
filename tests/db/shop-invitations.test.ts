@@ -18,14 +18,29 @@ const DAY = 86_400_000;
 const open = (
   person: string | null,
   link: string | null,
-  name = "Taller Ñandú",
+  name: string | null = "Taller Ñandú",
+  canton = "103",
+  phone = "2222-3333",
 ) =>
   as("app_self", { person }, "SELECT app.create_shop($1, $2, $3, $4) AS id", [
     link,
     name,
-    "103",
-    "2222-3333",
+    canton,
+    phone,
   ]);
+// An open invitation, and the verified account it is for; with no name, the account has no profile yet.
+async function invited(name: string | null = "Marta Ñúñez") {
+  const email = mail();
+  const inv = await shopInvitation(await admin(), email);
+  const me = await account(email, name ? { name } : {});
+  return { inv, me };
+}
+const unused = async (invitation: string) =>
+  (
+    await owner.query("SELECT used_at FROM shop_invitations WHERE id = $1", [
+      invitation,
+    ])
+  ).rows[0].used_at === null;
 const offer = (role: string, person: string | null, link: string | null) =>
   as(role, { person }, "SELECT * FROM app.shop_invitation_offer($1)", [link]);
 
@@ -49,6 +64,24 @@ describe("app.create_shop with an invitation", () => {
         used_by: me,
         opened_shop_id: rows[0].id,
         used: true,
+      },
+    ]);
+  });
+
+  it("writes the shop's trail: the person added as owner, by themselves", async () => {
+    const { inv, me } = await invited();
+    const rows = (await open(me, inv.hash)) as { id: string }[];
+    const trail = await owner.query(
+      "SELECT action, actor_id, subject_id, from_role, to_role FROM membership_events WHERE shop_id = $1 ORDER BY seq",
+      [rows[0].id],
+    );
+    expect(trail.rows).toEqual([
+      {
+        action: "member.added",
+        actor_id: me,
+        subject_id: me,
+        from_role: null,
+        to_role: "owner",
       },
     ]);
   });
@@ -126,6 +159,59 @@ describe("app.create_shop with an invitation", () => {
     const me = await account(email, { name: "Marta Ñúñez" });
     expect(await open(null, inv.hash)).toBe("MB011");
     expect(await open(me, inv.hash, "   ")).toBe("MB012");
+  });
+
+  it("trims the name and keeps the canton and phone as given", async () => {
+    const { inv, me } = await invited();
+    const rows = (await open(
+      me,
+      inv.hash,
+      "  Taller Ñ Función  ",
+      "302",
+      "8123-4567",
+    )) as { id: string }[];
+    const made = await owner.query(
+      "SELECT name, canton, phone FROM shops WHERE id = $1",
+      [rows[0].id],
+    );
+    expect(made.rows).toEqual([
+      { name: "Taller Ñ Función", canton: "302", phone: "8123-4567" },
+    ]);
+  });
+
+  it.each([
+    ["a name too long", "Ñ".repeat(121), "103", "2222-3333"],
+    ["no name", null, "103", "2222-3333"],
+    ["a canton that is not a code", "Taller Ñ", "San José", "2222-3333"],
+    ["a phone not in 0000-0000", "Taller Ñ", "103", "22223333"],
+    ["a phone that is no Costa Rican number", "Taller Ñ", "103", "1222-3333"],
+  ])("refuses %s (MB012), making nothing", async (_, name, canton, phone) => {
+    const { inv, me } = await invited();
+    expect(await open(me, inv.hash, name, canton, phone)).toBe("MB012");
+    expect(await unused(inv.id)).toBe(true);
+    const owned = await owner.query(
+      "SELECT 1 FROM memberships WHERE profile_id = $1",
+      [me],
+    );
+    expect(owned.rowCount).toBe(0);
+  });
+
+  // newShopSchema counts UTF-16 units: one emoji is two, a name the app accepts.
+  it("never refuses a name the app accepts: one emoji", async () => {
+    const { inv, me } = await invited();
+    expect(await open(me, inv.hash, "🔧")).toEqual([
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+    ]);
+  });
+
+  it("refuses a person with no profile yet (MB011), leaving no shop behind", async () => {
+    const { inv, me } = await invited(null);
+    const shops = async () =>
+      (await owner.query("SELECT count(*)::int AS n FROM shops")).rows[0].n;
+    const before = await shops();
+    expect(await open(me, inv.hash)).toBe("MB011");
+    expect(await shops()).toBe(before);
+    expect(await unused(inv.id)).toBe(true);
   });
 
   it("opens one shop when the same link is used twice at once", async () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { InvitationError, ShopInvitationError } from "@/server/db";
 import {
   acceptPendingInvitation,
@@ -7,7 +8,7 @@ import {
   pendingInvitation,
   shopOffer,
 } from "@/server/modules/registration/invitation";
-import { createShopWithOwner } from "@/server/modules/shops/create";
+import { shopWithOwner } from "../support/shops";
 import {
   account,
   admin,
@@ -128,12 +129,26 @@ describe("opening the shop", () => {
     const her = await account(to, { name: "Marta Ñúñez" });
     expect(await openShop(her, null, shop)).toEqual({ id: expect.any(String) });
   });
+
+  it("refuses a canton that is not an official code, leaving the invitation open", async () => {
+    const to = mail();
+    const inv = await shopInvitation(await admin(), to);
+    const her = await account(to, { name: "Marta Ñúñez" });
+    expect(() =>
+      openShop(her, inv.token, { ...shop, canton: "Desamparados" }),
+    ).toThrow(ZodError);
+    const { rows } = await owner.query(
+      "SELECT used_at FROM shop_invitations WHERE id = $1",
+      [inv.id],
+    );
+    expect(rows).toEqual([{ used_at: null }]);
+  });
 });
 
 describe("a person's pending invitation, found by their verified address", () => {
   async function teamInvite(to: string) {
     const ownerId = await account(mail(), { name: "Dueña Ñ" });
-    const s = await createShopWithOwner(ownerId, {
+    const s = await shopWithOwner(ownerId, {
       name: "Taller Ñ Equipo",
       canton: "103",
       phone: "2222-3333",
