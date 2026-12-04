@@ -39,6 +39,9 @@ describe("POST /auth/salir", () => {
     expect(answer.headers.get("set-cookie")).toMatch(
       /mechaboard_admin=;.*Expires=Thu, 01 Jan 1970/i,
     );
+    expect(answer.headers.get("set-cookie")).toMatch(
+      /mechaboard_factor=;.*Path=\/admin\/seguridad;.*Expires=Thu, 01 Jan 1970/i,
+    );
   });
 
   it("keeps only a safe way back, to the same invitation", async () => {

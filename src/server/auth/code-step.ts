@@ -43,10 +43,14 @@ export const holdCode = (email: string, sentAt: number, masked = false) => {
 export function heldCode(value: string | undefined): Held | null {
   if (!value) return null;
   try {
-    const text = value.startsWith(SEALED)
+    const sealed = value.startsWith(SEALED);
+    const text = sealed
       ? unseal("code-cookie", value.slice(SEALED.length))
       : Buffer.from(value, "base64url").toString("utf8");
-    const parsed = held.safeParse(JSON.parse(text));
+    // Only the server seals: a plain cookie that claims an invitation's address is read as any address.
+    const parsed = (sealed ? held : held.omit({ masked: true })).safeParse(
+      JSON.parse(text),
+    );
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

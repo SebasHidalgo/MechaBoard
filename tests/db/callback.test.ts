@@ -127,9 +127,27 @@ describe("a Google sign-in that finds no MechaBoard account", () => {
     const { id } = await googleAccount();
     const answer = await land();
     expect(answer.status).toBe(303);
-    expect(answer.headers.get("location")).toBe("/entrar?error=sin-cuenta");
+    expect(answer.headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Fapp",
+    );
     expect(await left(id)).toBe(0);
     expect(claims.signOuts).toEqual([{ scope: "local" }]);
+  });
+
+  it("from another person's invitation, keeps the way back to it, to try another account", async () => {
+    const { id } = await googleAccount();
+    const answer = await land("/registro/abc");
+    expect(answer.headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Fregistro%2Fabc",
+    );
+    expect(await left(id)).toBe(0);
+  });
+
+  it("never keeps a way out of the site", async () => {
+    await googleAccount();
+    expect((await land("//evil.example")).headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Fapp",
+    );
   });
 
   it("keeps an account an invitation by email waits for", async () => {

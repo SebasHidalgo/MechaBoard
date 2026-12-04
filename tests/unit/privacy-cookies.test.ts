@@ -72,9 +72,9 @@ describe("/privacidad", () => {
   });
 
   // F1-L: neutral sign-in, Google's empty accounts, the IP hash's hour, and Registro's addresses.
-  it("says what the sign-in check reads, and that it keeps nothing", () => {
+  it("says what the sign-in check reads, and that only a withheld code is noted, with no address", () => {
     expect(html).toContain(
-      "Antes de mandar un código, revisamos si su correo tiene una cuenta con nombre o una invitación pendiente. Esa revisión no guarda nada",
+      "Antes de mandar un código, revisamos si su correo tiene una cuenta con nombre o una invitación pendiente. Esa revisión no guarda su correo ni su respuesta; el registro técnico del servidor solo anota que no se mandó un código, sin el correo.",
     );
   });
 

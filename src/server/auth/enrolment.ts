@@ -18,17 +18,21 @@ export const enrolCookie = (headers: Headers) =>
 const held = z.object({
   factorId: z.uuid(),
   uri: z.string().startsWith("otpauth://totp/"),
+  profileId: z.uuid(),
 });
 export const sealEnrolment = (e: z.infer<typeof held>) =>
   seal("enrolment", JSON.stringify(e));
 
-export function openEnrolment(value: string | undefined) {
+// Only for the account that started it: another admin signing in on this browser sees nothing.
+export function openEnrolment(value: string | undefined, profileId: string) {
   if (!value) return null;
   try {
     const e = held.safeParse(JSON.parse(unseal("enrolment", value)));
-    if (!e.success) return null;
+    if (!e.success || e.data.profileId !== profileId) return null;
     const secret = new URL(e.data.uri).searchParams.get("secret");
-    return secret ? { ...e.data, secret } : null;
+    return secret
+      ? { factorId: e.data.factorId, uri: e.data.uri, secret }
+      : null;
   } catch {
     return null;
   }

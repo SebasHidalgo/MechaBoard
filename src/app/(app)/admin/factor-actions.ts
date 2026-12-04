@@ -65,7 +65,7 @@ export const startEnrolment = sessionAction(
     const made = await enrolFactor(nameFor(verified.map((f) => f.name)));
     (await cookies()).set(
       ENROL_COOKIE,
-      sealEnrolment(made),
+      sealEnrolment({ ...made, profileId: user.id }),
       enrolCookie(await headers()),
     );
     redirect("/admin/seguridad?paso=escanear");
@@ -80,9 +80,9 @@ export const confirmFactor = sessionAction(
     signIn: () => "/entrar?next=/admin/seguridad",
     before: listedOnly,
   },
-  async ({ code: c }): Promise<never> => {
+  async ({ code: c }, user): Promise<never> => {
     const jar = await cookies();
-    const setup = openEnrolment(jar.get(ENROL_COOKIE)?.value);
+    const setup = openEnrolment(jar.get(ENROL_COOKIE)?.value, user.id);
     if (!setup) refuse("expired");
     const check = await checkFactor(setup.factorId, c);
     if (check !== "ok") refuse(check);

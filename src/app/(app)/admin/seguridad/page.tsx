@@ -43,7 +43,7 @@ export default async function Page({
   // The app being set up, started by a post (startEnrolment): the same QR until its first code confirms it.
   const scanning = (await searchParams).paso === "escanear";
   const setup = scanning
-    ? openEnrolment((await cookies()).get(ENROL_COOKIE)?.value)
+    ? openEnrolment((await cookies()).get(ENROL_COOKIE)?.value, user.id)
     : null;
   if (setup)
     return (

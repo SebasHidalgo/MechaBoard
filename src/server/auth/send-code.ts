@@ -27,7 +27,11 @@ async function counted(address: string) {
 
 /** A shop invitation's own address (R6): sent now, with an account made for it if it has none. */
 export async function sendCodeTo(address: string) {
-  await counted(address);
+  if ((await counted(address)) === "email")
+    throw new Refusal(CODE_LIMIT.message, {
+      reason: CODE_LIMIT.reason,
+      tone: "warning",
+    });
   const sentAt = Date.now();
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithOtp({
@@ -71,7 +75,9 @@ export async function askCodeFor(address: string, next?: string) {
       email: address,
       options: { shouldCreateUser: create },
     });
-    if (error)
+    // An invitation's address with no account yet: this path makes none, and its link does.
+    if (error?.code === "otp_disabled") logStep("auth.code_withheld", {});
+    else if (error)
       logFailure("auth.otp_failed", {
         detail: error.code ?? String(error.status ?? "unknown"),
       });

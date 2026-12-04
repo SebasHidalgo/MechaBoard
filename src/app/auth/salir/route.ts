@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { FlashCode } from "@/lib/flash";
+import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import {
   ADMIN_COOKIE,
   SHOP_COOKIE,
@@ -35,5 +36,9 @@ export async function POST(request: Request) {
   const response = to(signInAgain(next));
   response.cookies.set(SHOP_COOKIE, "", { path: "/", expires: new Date(0) });
   response.cookies.set(ADMIN_COOKIE, "", { path: "/", expires: new Date(0) });
+  response.cookies.set(ENROL_COOKIE, "", {
+    path: "/admin/seguridad",
+    expires: new Date(0),
+  });
   return response;
 }

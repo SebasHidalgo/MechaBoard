@@ -46,6 +46,23 @@ describe("an admin holds no membership", () => {
     ).toBe("MB025");
   });
 
+  it("refuses a membership moved onto a listed admin's profile: no membership moves (MB006)", async () => {
+    const me = await admin();
+    const someone = await account(mail(), { name: "Dueña Ñ" });
+    const { rows } = await owner.query<{ id: string }>(
+      "INSERT INTO memberships (shop_id, profile_id, role, updated_at) VALUES ($1, $2, 'owner', now()) RETURNING id",
+      [await shop(), someone],
+    );
+    expect(
+      await code(
+        owner.query("UPDATE memberships SET profile_id = $1 WHERE id = $2", [
+          me,
+          rows[0].id,
+        ]),
+      ),
+    ).toBe("MB006");
+  });
+
   it("refuses to list as admin a profile that holds a membership (MB025)", async () => {
     const someone = await account(mail(), { name: "Dueña Ñ" });
     await owner.query(

@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { track } from "@/server/analytics";
-import { ADMIN_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
+import { ADMIN_COOKIE, SHOP_COOKIE, safeNext } from "@/server/auth/rules";
 import {
   currentUser,
   destinationAfterSignIn,
@@ -30,7 +30,10 @@ export async function GET(request: NextRequest) {
   // Google makes an account on its own: one with no profile and no open invitation goes at once.
   if (!teamLink && (await deleteEmptyAccount(user.id))) {
     await supabase.auth.signOut({ scope: "local" });
-    return to("/entrar?error=sin-cuenta");
+    // With its way back, so the invitation it came from can be tried with another account.
+    const back = new URLSearchParams({ error: "sin-cuenta" });
+    if (next) back.set("next", safeNext(next));
+    return to(`/entrar?${back}`);
   }
   await recordSignIn(user, teamLink);
   await track(
