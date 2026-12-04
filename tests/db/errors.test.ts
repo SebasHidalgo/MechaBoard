@@ -371,9 +371,27 @@ const CASES: Case[] = [
       const ip = () => createHash("sha256").update(randomUUID()).digest("hex");
       for (let i = 0; i < 5; i++)
         await owner.query(
-          "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
-          [ip(), email],
+          "INSERT INTO code_requests (ip_hash, email_hash, created_at) VALUES ($1, $2, now() - make_interval(mins => $3))",
+          [ip(), email, i + 2],
         );
+      return {
+        sql: "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+        params: [ip(), email],
+        ctx: { role: "app_guest", person: randomUUID() },
+      };
+    },
+    becomes: CodeLimitError,
+  },
+  {
+    code: "MB026",
+    raised: "code_request_too_soon",
+    statement: async () => {
+      const email = createHash("sha256").update(randomUUID()).digest("hex");
+      const ip = () => createHash("sha256").update(randomUUID()).digest("hex");
+      await owner.query(
+        "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+        [ip(), email],
+      );
       return {
         sql: "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
         params: [ip(), email],

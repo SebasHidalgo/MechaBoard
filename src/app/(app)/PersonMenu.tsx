@@ -2,8 +2,14 @@
 
 import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
-import { Popover } from "radix-ui";
-import type { ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { SIGN_OUT } from "@/shared/paths";
 
 export const menuPanel =
@@ -20,7 +26,7 @@ function initials(name: string) {
   );
 }
 
-// The person's menu, the app's and Administración's alike: who is in, their own pages, and signing out.
+// The person's menu, the app's and Administración's alike: a native disclosure (docs/forms.md), so it opens without scripts.
 export function PersonMenu({
   person,
   place,
@@ -30,60 +36,83 @@ export function PersonMenu({
   place: ReactNode;
   links: { href: string; label: string; icon: keyof typeof ICONS }[];
 }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const close = () => {
+    if (details.current) details.current.open = false;
+  };
+  // Scripts only add what a disclosure lacks: a click elsewhere closes it.
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (details.current?.open && !details.current.contains(e.target as Node))
+        close();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, []);
+  const onKeyDown = (e: KeyboardEvent<HTMLDetailsElement>) => {
+    if (e.key !== "Escape" || !details.current?.open) return;
+    e.preventDefault();
+    close();
+    summary.current?.focus();
+  };
+  // Focus leaving the menu (Tab past its last entry) closes it; React's onBlur is the bubbling focusout.
+  const onBlur = (e: FocusEvent<HTMLDetailsElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) close();
+  };
+  // A link's soft navigation keeps this header: the menu closes as a full load would.
+  const onPanelClick = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest("a")) close();
+  };
+
   return (
-    <Popover.Root>
-      <Popover.Trigger
+    <details
+      ref={details}
+      className="relative ml-auto shrink-0"
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
+      <summary
+        ref={summary}
         aria-label={`Su cuenta: ${person.name}`}
-        className="ml-auto grid size-tap shrink-0 cursor-pointer place-items-center rounded-full border-2 border-ink-inverse bg-accent font-bold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="grid size-tap cursor-pointer list-none place-items-center rounded-full border-2 border-ink-inverse bg-accent font-bold text-accent-ink select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden"
       >
         {initials(person.name)}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="end"
-          sideOffset={18}
-          collisionPadding={16}
-          className={menuPanel}
-        >
-          <div className="border-b-2 border-border-subtle px-3 pt-2 pb-3">
-            <p className="truncate font-display text-app-title font-black font-stretch-88%">
-              {person.name}
+      </summary>
+      <div
+        className={`${menuPanel} absolute top-[calc(100%+1.125rem)] right-0`}
+        onClick={onPanelClick}
+      >
+        <div className="border-b-2 border-border-subtle px-3 pt-2 pb-3">
+          <p className="truncate font-display text-app-title font-black font-stretch-88%">
+            {person.name}
+          </p>
+          {person.email && (
+            <p className="truncate text-app-label text-ink-muted">
+              {person.email}
             </p>
-            {person.email && (
-              <p className="truncate text-app-label text-ink-muted">
-                {person.email}
-              </p>
-            )}
-            <p className="mt-2 text-app-label">{place}</p>
-          </div>
-          <div className="pt-2">
-            {links.map((l) => {
-              const Icon = ICONS[l.icon];
-              return (
-                <Link key={l.href} href={l.href} className={menuRow}>
-                  <Icon
-                    aria-hidden="true"
-                    strokeWidth={2.5}
-                    className="size-5"
-                  />
-                  {l.label}
-                </Link>
-              );
-            })}
-            {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
-            <form action={SIGN_OUT} method="post">
-              <button type="submit" className={menuRow}>
-                <LogOut
-                  aria-hidden="true"
-                  strokeWidth={2.5}
-                  className="size-5"
-                />
-                Cerrar sesión
-              </button>
-            </form>
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          )}
+          <p className="mt-2 text-app-label">{place}</p>
+        </div>
+        <div className="pt-2">
+          {links.map((l) => {
+            const Icon = ICONS[l.icon];
+            return (
+              <Link key={l.href} href={l.href} className={menuRow}>
+                <Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
+                {l.label}
+              </Link>
+            );
+          })}
+          {/* A full page load: nothing of this person's pages stays (src/app/auth/salir). */}
+          <form action={SIGN_OUT} method="post">
+            <button type="submit" className={menuRow}>
+              <LogOut aria-hidden="true" strokeWidth={2.5} className="size-5" />
+              Cerrar sesión
+            </button>
+          </form>
+        </div>
+      </div>
+    </details>
   );
 }

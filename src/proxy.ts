@@ -121,11 +121,10 @@ export async function proxy(request: NextRequest) {
       request.cookies.get(ADMIN_COOKIE)?.value === data.claims.sub
     )
       return onward(page);
-    // Without the second factor: its code screen, or enrolment when no app is set up (the session's own list).
+    // Without the second factor: its code screen, or enrolment when no verified app is set up (one request to Auth, only here).
     if (ADMIN_PAGES.test(path) && data.claims.aal !== "aal2") {
-      const { data: level } =
-        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (level?.nextLevel === "aal2") {
+      const { data: factors } = await supabase.auth.mfa.listFactors();
+      if (factors?.all.some((f) => f.status === "verified")) {
         if (path !== "/admin/verificar")
           return send(
             "/admin/verificar",
@@ -182,7 +181,6 @@ export const config = {
     "/auth/:path*",
     "/sin-taller",
     "/elegir-taller",
-    "/crear-taller",
     "/invitacion/:path*",
     "/registro",
     "/registro/:path*",

@@ -24,24 +24,28 @@ export async function withGuest<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     });
 }
 
-// Under the IP hash's lock, then the address's, as the database's guard: counts, then saves below both limits.
+// Under the IP hash's lock, then the address's, as the database's guard: counts, then saves below both limits and past the address's minute.
 export async function saveCodeRequest(
   ipHash: string,
   emailHash: string,
   since: Date,
   limits: { ip: number; email: number },
-): Promise<"saved" | "ip" | "email"> {
+): Promise<"saved" | "ip" | "email" | "soon"> {
   return withGuest(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`code_requests:ip:${ipHash}`})), pg_advisory_xact_lock(hashtext(${`code_requests:email:${emailHash}`}))) AS l`;
-    const [n] = await tx.$queryRaw<{ by_ip: number; by_email: number }[]>`
-      SELECT by_ip, by_email FROM app.code_requests_since(${ipHash}, ${emailHash}, ${since})`;
+    const [n] = await tx.$queryRaw<
+      { by_ip: number; by_email: number; email_wait: number }[]
+    >`
+      SELECT by_ip, by_email, email_wait FROM app.code_requests_since(${ipHash}, ${emailHash}, ${since})`;
     if (n.by_ip >= limits.ip) return "ip";
     if (n.by_email >= limits.email) return "email";
+    if (n.email_wait > 0) return "soon";
     await tx.$queryRaw`INSERT INTO code_requests (ip_hash, email_hash) VALUES (${ipHash}, ${emailHash}) RETURNING 1`;
     return "saved";
   }).catch((e: unknown) => {
-    // Only a write the server's count did not see meets the guard: refused as the IP's, which says nothing of the address.
-    if (e instanceof CodeLimitError) return "ip";
+    // Only a write the server's count did not see meets the guard: the minute as itself, a full hour as the IP's, which says nothing of the address.
+    if (e instanceof CodeLimitError)
+      return e.reason === "code_request_too_soon" ? "soon" : "ip";
     throw e;
   });
 }

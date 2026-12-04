@@ -7,19 +7,24 @@ import { clientIp } from "@/server/ip";
 import { logFailure, logStep } from "@/server/log";
 import { allowSignUpFrom } from "@/server/modules/invitations/accept";
 import { countCodeRequest } from "@/server/modules/signin/limit";
-import { CODE_LIMIT, codeRefusal } from "./code-step";
+import { CODE_LIMIT, TOO_MANY_CODES, codeRefusal } from "./code-step";
 import { teamLinkToken } from "./rules";
 import { supabaseServer } from "./supabase";
 
 export const SENT_ERROR =
   "No pudimos enviar el código. Intente de nuevo en unos minutos.";
 
-// Ours first: a full hour never reaches Auth, nor spends its email budget; an IP's full hour is refused.
+// Ours first: a full hour never reaches Auth, nor spends its email budget; an IP's full hour is refused, and so is a second code for the address within its minute (the database's, whatever a cookie says).
 async function counted(address: string) {
   const answer = await countCodeRequest(clientIp(await headers()), address);
   if (answer === "ip")
     throw new Refusal(CODE_LIMIT.message, {
       reason: CODE_LIMIT.reason,
+      tone: "warning",
+    });
+  if (answer === "soon")
+    throw new Refusal(TOO_MANY_CODES.message, {
+      reason: TOO_MANY_CODES.reason,
       tone: "warning",
     });
   return answer;

@@ -2,7 +2,13 @@ import type { Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
-import { codes, latestCode, registerShop, signUp } from "../support/auth";
+import {
+  codes,
+  freshMinute,
+  latestCode,
+  registerShop,
+  signUp,
+} from "../support/auth";
 import { emailedLink } from "../support/fake-mail";
 import { expect, test } from "../support/test";
 
@@ -149,6 +155,7 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   // The invited address signs in, and the same link opens with its offer.
   const seen = (await codes(invited)).length;
   await page.getByLabel("Correo").fill(invited);
+  await freshMinute(invited);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(invited, seen));
   await page.waitForURL(/\/entrar\/nombre/);

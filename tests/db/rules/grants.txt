@@ -122,6 +122,7 @@ function app.allow_signup(text,text): app_guest EXECUTE
 function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
+function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
@@ -144,6 +145,7 @@ function app.profile_id(): app_onboarding EXECUTE
 function app.profile_id(): app_operator EXECUTE
 function app.profile_id(): app_self EXECUTE
 function app.profile_id(): app_user EXECUTE
+function app.prune_auth_log(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE

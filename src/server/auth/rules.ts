@@ -45,7 +45,7 @@ export const teamLinkToken = (next: string | null | undefined) =>
   )?.[1];
 
 // What Auth's hook answers an uninvited account (prisma/sql/bootstrap.sql, section 15).
-export const SIGNUP_REFUSED =
+const SIGNUP_REFUSED =
   "Las cuentas se crean solo por invitación: entre con el enlace de su invitación.";
 
 // Auth's hook refused the account: a 403 reaches the callback as access_denied with an error code; Google's own cancel carries none.
@@ -66,6 +66,23 @@ export function signInSaying(error: string, next: string | null | undefined) {
 export function nextAfter(next: string | null | undefined, step: string) {
   const to = safeNext(next);
   return new URL(to, "http://same.origin").pathname === step ? FALLBACK : to;
+}
+
+// A page's `next` as given: a safe path of its own, or nothing when it would only be the app itself.
+export function nextParam(value: unknown): string | null {
+  const to = safeNext(typeof value === "string" ? value : null);
+  return to === FALLBACK ? null : to;
+}
+
+// Where a new shop's owner lands: the app page they were going to, with the welcome note; anything else is the app itself.
+export function shopCreatedLanding(
+  next: string | null | undefined,
+  shopId: string,
+) {
+  const url = new URL(safeNext(next), "http://same.origin");
+  if (!/^\/app(\/|$)/.test(url.pathname)) return `/app?creado=${shopId}`;
+  url.searchParams.set("creado", shopId);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 // After signing out: sign-in again, back to `next` only when it is a safe path of its own.

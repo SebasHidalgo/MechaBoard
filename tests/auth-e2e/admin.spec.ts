@@ -4,6 +4,7 @@ import {
   codes,
   createAccount,
   fillShop,
+  freshMinute,
   latestCode,
   named,
   registerShop,
@@ -312,6 +313,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   const seen = (await codes(admin)).length;
   await other.goto("/entrar");
   await other.getByLabel("Correo").fill(admin);
+  await freshMinute(admin);
   await other.getByRole("button", { name: "Enviarme un código" }).click();
   await typeCode(
     other,
@@ -344,8 +346,8 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   }
 
   // The app's account menu, with Administración's entries: no profile page lives there.
-  await other.getByRole("button", { name: "Su cuenta: Guillermo Ñ" }).click();
-  const menu = other.getByRole("dialog");
+  await other.getByLabel("Su cuenta: Guillermo Ñ").click();
+  const menu = other.locator("details", { has: other.getByLabel(/Su cuenta/) });
   await expect(menu).toContainText(admin);
   await expect(menu.getByRole("link", { name: "Seguridad" })).toHaveAttribute(
     "href",
@@ -353,6 +355,15 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   );
   await expect(menu.getByRole("link", { name: "Mi perfil" })).toHaveCount(0);
   await shots(other, "admin-menu");
+  // Without scripts the same menu opens, and each entry works (docs/forms.md).
+  await other.route(scripts, (r) => r.abort());
+  await other.goto("/admin");
+  await other.getByLabel(/Su cuenta/).click();
+  await menu.getByRole("link", { name: "Seguridad" }).click();
+  await expect(other).toHaveURL(/\/admin\/seguridad$/);
+  // Seguridad has no menu of its own: back to the panel for the other entry.
+  await other.goto("/admin");
+  await other.getByLabel(/Su cuenta/).click();
   await menu.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(other).toHaveURL(/\/entrar$/);
 });

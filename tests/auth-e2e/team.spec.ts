@@ -346,7 +346,7 @@ test.describe.serial("the team page", () => {
     await otherPage.goto("/app/perfil");
     await expect(otherPage.getByText("Su rol", { exact: true })).toBeVisible();
     await expect(
-      otherPage.getByText("Recepción", { exact: true }),
+      otherPage.getByRole("main").getByText("Recepción", { exact: true }),
     ).toBeVisible();
     await expect(otherPage.getByRole("radio")).toHaveCount(0);
     await shot(otherPage, "perfil-recepcion", true);
@@ -669,9 +669,7 @@ test.describe.serial("the team page", () => {
   });
 
   test("the owner chooses the feminine form, and every label follows", async () => {
-    await owner
-      .getByRole("button", { name: "Su cuenta: Begoña Núñez" })
-      .click();
+    await owner.getByLabel("Su cuenta: Begoña Núñez").click();
     await owner.getByRole("link", { name: "Mi perfil" }).click();
     await expect(owner).toHaveURL(/\/app\/perfil$/);
     await expect(owner.getByLabel("Nombre y apellido")).toHaveValue(
@@ -687,11 +685,12 @@ test.describe.serial("the team page", () => {
     await expect(toast(owner, "status", "Cambios guardados.")).toBeVisible();
     await shot(owner, "perfil");
     // The menu and the team list read the chosen form.
-    await owner
-      .getByRole("button", { name: "Su cuenta: Begoña Núñez" })
-      .click();
+    const trigger = owner.getByLabel("Su cuenta: Begoña Núñez");
+    await trigger.click();
     await expect(
-      owner.getByRole("dialog").getByText("Dueña", { exact: true }),
+      owner
+        .locator("details", { has: trigger })
+        .getByText("Dueña", { exact: true }),
     ).toBeVisible();
     await owner.keyboard.press("Escape");
     await owner.goto("/app/ajustes/equipo");

@@ -4,6 +4,7 @@ import {
   codes,
   createAccount,
   fillShop,
+  freshMinute,
   latestCode,
   registerShop,
   revokeShopInvitation,
@@ -40,6 +41,7 @@ test("the link: the code to its address shown masked, Sus datos, Su taller, and 
   await shots(page, "registro-1-entrar");
 
   const seen = (await codes(email)).length;
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(/\/entrar\/codigo/);
   await expect(main).toContainText("m•••@mechaboard.test");
@@ -84,6 +86,7 @@ async function codeAtEntrar(page: Page, email: string) {
   if (seen) await page.waitForTimeout(1100);
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email, seen));
   await expect(page).not.toHaveURL(/\/entrar/, { timeout: 15_000 });
@@ -95,6 +98,7 @@ test("the link picks up where the person left off", async ({ page }) => {
   const link = await shopInvitationLink(email, "Frenos La Ñ", "Ana Muñoz");
   const seen = (await codes(email)).length;
   await page.goto(link);
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(email, seen));
   await expect(
@@ -216,6 +220,7 @@ test("another account signed in (R6): its own way on, or sign out back to the in
   // Signed out, on the invitation itself: one tap sends the code to its address.
   await expect(page).toHaveURL(new RegExp(`${link}$`));
   const seen = (await codes(invited)).length;
+  await freshMinute(invited);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await page.getByLabel("Código").fill(await latestCode(invited, seen));
   await expect(

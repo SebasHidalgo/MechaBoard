@@ -621,17 +621,16 @@ describe("an email stuck in pending", () => {
   });
 });
 
-describe("a resend changes the link only once its email is out", () => {
-  it("the old link works until the new email is sent, then the new one does", async () => {
+describe("a resend changes the link the moment it exists (N3)", () => {
+  it("the new link works at once and the old one is replaced; the email's answer changes nothing", async () => {
     const s = await shop();
     const email = address("cambio");
     const first = await inviteMember(s.asOwner, "mechanic", email);
     await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     const again = await resendInvitation(s.asOwner, first.id);
-    expect((await offerOf(first.token)).email).toBe(email);
-    // No email carried it yet: not a link anyone was sent.
-    await expect(offerOf(again.token)).rejects.toMatchObject({
-      reason: "not_found",
+    expect((await offerOf(again.token)).email).toBe(email);
+    await expect(offerOf(first.token)).rejects.toMatchObject({
+      reason: "replaced",
     });
     await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
     expect((await offerOf(again.token)).email).toBe(email);
@@ -652,7 +651,7 @@ describe("a resend changes the link only once its email is out", () => {
       ),
     ).rejects.toThrow("Resend refused");
     expect((await offerOf(first.token)).email).toBe(email);
-    // No email carried it yet: not a link anyone was sent.
+    // Its email failed: the link went back to the one that was sent.
     await expect(offerOf(again.token)).rejects.toMatchObject({
       reason: "not_found",
     });
@@ -718,7 +717,7 @@ describe("at the same time", () => {
     expect(n.rows[0].n).toBe(7);
   });
 
-  it("two resends: both go out, the original link waits for them, the newest one wins", async () => {
+  it("two resends: both go out, the one written last holds the link, and the answers change nothing", async () => {
     const s = await shop();
     const email = address("reenvios");
     const first = await inviteMember(s.asOwner, "mechanic", email);
@@ -727,23 +726,27 @@ describe("at the same time", () => {
       resendInvitation(s.asOwner, first.id),
       resendInvitation(s.asOwner, first.id),
     ]);
-    // Nothing is out yet: the original link still works.
-    expect((await offerOf(first.token)).email).toBe(email);
-    const order = await owner.query(
-      "SELECT id FROM invitation_emails WHERE id = ANY($1) ORDER BY sent_at",
-      [[one.emailId, two.emailId]],
+    // The invitation's row serializes them: the last one written holds the link.
+    const held = await owner.query(
+      "SELECT token_hash FROM invitations WHERE id = $1",
+      [first.id],
     );
-    const [older, newer] = order.rows.map((r) =>
-      r.id === one.emailId ? one : two,
-    );
-    // The newer email's answer comes back first; the older one's cannot take the link back.
+    const [newer, older] =
+      held.rows[0].token_hash === hashToken(one.token)
+        ? [one, two]
+        : [two, one];
+    const settled = async () => {
+      expect((await offerOf(newer.token)).email).toBe(email);
+      for (const old of [first.token, older.token])
+        await expect(offerOf(old)).rejects.toMatchObject({
+          reason: "replaced",
+        });
+    };
+    await settled();
+    // The older email's answer comes back last; it cannot take the link back.
     await deliverInvitationEmail(s.asOwner, newer.emailId, async () => {});
     await deliverInvitationEmail(s.asOwner, older.emailId, async () => {});
-    expect((await offerOf(newer.token)).email).toBe(email);
-    for (const old of [first.token, older.token])
-      await expect(offerOf(old)).rejects.toMatchObject({
-        reason: "replaced",
-      });
+    await settled();
   });
 
   it("two emails answering at the same moment: the older one never takes the link back", async () => {
@@ -891,7 +894,7 @@ describe("at the same time", () => {
   });
 
   // Accepting takes the invitation, then the shop; the resend's "sent" answer takes them in that order too.
-  it("a resend's email answers while the person accepts with the old link: both finish", async () => {
+  it("a resend's email answers while the person accepts with its link: both finish", async () => {
     const s = await shop();
     const email = address("cruce");
     const first = await inviteMember(s.asOwner, "mechanic", email);
@@ -932,19 +935,22 @@ describe("at the same time", () => {
     );
     expect(state.rows[0]).toEqual({
       accepted_by: joiner,
-      token_hash: hashToken(first.token),
+      token_hash: hashToken(again.token),
       status: "sent",
     });
   });
 
-  it("a resend, then the person accepts with the link they have: in, and the new email changes nothing", async () => {
+  it("a resend, then the person tries the link they had: replaced; the new one gets them in, and its email's answer changes nothing", async () => {
     const s = await shop();
     const email = address("tenia");
     const first = await inviteMember(s.asOwner, "mechanic", email);
     await deliverInvitationEmail(s.asOwner, first.emailId!, async () => {});
     const again = await resendInvitation(s.asOwner, first.id);
     const joiner = await person("Ñ con su enlace", email);
-    await acceptInvitation(joiner, first.token, email);
+    await expect(
+      acceptInvitation(joiner, first.token, email),
+    ).rejects.toMatchObject({ reason: "replaced" });
+    await acceptInvitation(joiner, again.token, email);
     await deliverInvitationEmail(s.asOwner, again.emailId, async () => {});
     const row = await owner.query(
       "SELECT accepted_by, token_hash FROM invitations WHERE id = $1",
@@ -952,7 +958,7 @@ describe("at the same time", () => {
     );
     expect(row.rows[0]).toEqual({
       accepted_by: joiner,
-      token_hash: hashToken(first.token),
+      token_hash: hashToken(again.token),
     });
   });
 });

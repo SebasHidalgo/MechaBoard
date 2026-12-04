@@ -30,7 +30,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   ).toHaveCount(0);
 
   // D20: the menu says what signing out does.
-  await page.getByRole("button", { name: /Su cuenta/ }).click();
+  await page.getByLabel(/Su cuenta/).click();
   await expect(
     page.getByRole("button", { name: "Cerrar sesión" }),
   ).toBeVisible();

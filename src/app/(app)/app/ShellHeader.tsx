@@ -19,7 +19,7 @@ export function ShellHeader({
   person: { name: string; email?: string };
 }) {
   return (
-    <header className="surface-inverse sticky top-0 z-sticky">
+    <header className="surface-inverse top-bar sticky top-0 z-sticky">
       <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 lg:px-8">
         <Link
           href="/app"

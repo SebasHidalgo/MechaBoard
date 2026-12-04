@@ -11,6 +11,7 @@ const session = vi.hoisted(() => ({
   signedIn: false,
   aal: "aal1",
   factor: false,
+  halfEnrolled: false,
   writes: [] as CookieWrite[],
   clients: 0,
 }));
@@ -36,15 +37,19 @@ vi.mock("@supabase/ssr", () => ({
               : null,
           };
         },
-        // From the session's cookie, as auth-js reads it without a token: no request to Auth.
+        // The factors Auth lists for the session (one request to Auth, only below aal2); an app half set up is unverified.
         mfa: {
-          getAuthenticatorAssuranceLevel: async () => ({
-            data: {
-              currentLevel: session.aal,
-              nextLevel: session.factor ? "aal2" : session.aal,
-            },
-            error: null,
-          }),
+          listFactors: async () => {
+            const all = session.factor
+              ? [{ id: "f1", factor_type: "totp", status: "verified" }]
+              : session.halfEnrolled
+                ? [{ id: "f0", factor_type: "totp", status: "unverified" }]
+                : [];
+            return {
+              data: { all, totp: all, phone: [] },
+              error: null,
+            };
+          },
         },
       },
     };
@@ -75,6 +80,7 @@ beforeEach(() => {
   session.signedIn = false;
   session.aal = "aal1";
   session.factor = false;
+  session.halfEnrolled = false;
   session.writes = [];
   session.clients = 0;
 });
@@ -218,6 +224,15 @@ describe("the admin's way", () => {
     });
   });
 
+  it("with an app half set up (its factor unverified): to enrolment, as with none", async () => {
+    session.signedIn = true;
+    session.halfEnrolled = true;
+    expect(where(await visit("/admin"))).toEqual({
+      status: 303,
+      location: "/admin/seguridad",
+    });
+  });
+
   it("with no factor yet: to enrolment", async () => {
     session.signedIn = true;
     expect(where(await visit("/admin"))).toEqual({
@@ -251,7 +266,6 @@ describe("the admin's way", () => {
     "/app/perfil?x=1",
     "/sin-taller",
     "/elegir-taller",
-    "/crear-taller",
     "/registro",
     "/registro/abc",
     "/invitacion/abc",
@@ -283,9 +297,11 @@ describe("the admin's way", () => {
     ).toBeNull();
   });
 
-  it("/crear-taller is in the proxy's matcher", async () => {
+  it("/crear-taller, which next.config redirects before any proxy runs, is out of the matcher and of the shop's areas", async () => {
     const { config } = await import("@/proxy");
-    expect(config.matcher).toContain("/crear-taller");
+    const { SHOP_AREAS } = await import("@/shared/paths");
+    expect(config.matcher).not.toContain("/crear-taller");
+    expect(SHOP_AREAS.test("/crear-taller")).toBe(false);
   });
 });
 

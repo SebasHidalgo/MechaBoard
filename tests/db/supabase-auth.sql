@@ -21,7 +21,31 @@ CREATE TABLE IF NOT EXISTS auth.mfa_factors (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE
 );
+-- Auth's log of what each account did (the address in the payload, the IP beside it) and its OAuth flows; nothing cascades to them.
+CREATE TABLE IF NOT EXISTS auth.audit_log_entries (
+  instance_id uuid,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payload json,
+  created_at timestamptz,
+  ip_address varchar(64) NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS auth.flow_state (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid,
+  auth_code text,
+  code_challenge_method text,
+  code_challenge text,
+  provider_type text,
+  provider_access_token text,
+  provider_refresh_token text,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now(),
+  authentication_method text,
+  auth_code_issued_at timestamptz
+);
 ALTER TABLE auth.users OWNER TO supabase_auth_admin;
+ALTER TABLE auth.audit_log_entries OWNER TO supabase_auth_admin;
+ALTER TABLE auth.flow_state OWNER TO supabase_auth_admin;
 ALTER TABLE auth.identities OWNER TO supabase_auth_admin;
 ALTER TABLE auth.sessions OWNER TO supabase_auth_admin;
 ALTER TABLE auth.mfa_factors OWNER TO supabase_auth_admin;

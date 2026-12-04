@@ -1,10 +1,12 @@
 import type { Page } from "@playwright/test";
 import { brand } from "../../src/lib/brand";
+import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import {
   codes,
   createAccount,
   fillShop,
+  freshMinute,
   latestCode,
   openShop,
   registerShop,
@@ -26,6 +28,7 @@ async function signInFromDeepPage(page: Page, email: string) {
   // Locally Auth takes one code per address a second; the registration's may have just left.
   if (before) await page.waitForTimeout(1100);
   await page.getByLabel("Correo").fill(email);
+  await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(new RegExp(`/entrar/codigo${deepNext.source}`));
   await page.getByLabel("Código").fill(await latestCode(email, before));
@@ -52,11 +55,12 @@ test.describe("where a person belongs, before the scripts", () => {
     );
     await page.getByRole("button", { name: "Seguir" }).click();
     await fillShop(page, "Taller Ñ Sin Perfil");
-    await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);
+    // The new shop opens on the deep page itself, welcome note included.
+    await expect(page).toHaveURL(/\/app\/perfil\?creado=[\w-]+$/);
     await expect(
       toast(page, "status", "«Taller Ñ Sin Perfil» quedó creado"),
     ).toBeVisible();
-    await page.goto(deep);
+    await shots(page, "app-creado");
     await expect(page.getByLabel("Nombre y apellido")).toHaveValue(
       "Sin Perfil Ñandú",
     );
@@ -246,6 +250,7 @@ test.describe("where a person belongs, before the scripts", () => {
     const before = (await codes(email)).length;
     await other.goto("/entrar");
     await other.getByLabel("Correo").fill(email);
+    await freshMinute(email);
     await other.getByRole("button", { name: "Enviarme un código" }).click();
     await expect(other).toHaveURL(/\/entrar\/codigo$/);
     await other.getByLabel("Código").fill(await latestCode(email, before));

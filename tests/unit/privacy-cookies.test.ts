@@ -64,11 +64,34 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.7", () => {
+  it("is version 1.8", () => {
     expect(PRIVACY).toEqual({
-      version: "1.7",
+      version: "1.8",
       date: "4 de diciembre de 2026",
     });
+  });
+
+  // F1-M: named accounts without a shop, Auth's own log, the team link's ten minutes, and the daily job's hour.
+  it("says a named account with no shop and no invitation goes after 90 days, never an admin's", () => {
+    expect(html).toContain(
+      "Una cuenta con nombre que no pertenece a ningún taller y no tiene una invitación pendiente se borra sola 90 días después de salir de su último taller, o de crearse si nunca tuvo uno.",
+    );
+    expect(html).not.toContain("Una cuenta con nombre no se borra sola");
+  });
+
+  it("says what Supabase keeps of each sign-in, for how long, and what goes with the account", () => {
+    expect(html).toContain(
+      "Supabase, que guarda las cuentas, anota cada entrada, cada código pedido y cada salida en un registro técnico con su correo, la dirección IP desde la que lo hizo y la hora. Ese registro se borra a los 90 días; al borrar una cuenta, borramos de una vez sus anotaciones.",
+    );
+    expect(html).toContain(
+      "Supabase guarda además sus propios registros de servicio, con la dirección IP de cada llamada, durante un día.",
+    );
+  });
+
+  it("says a team link's sign-up leaves a ten-minute trace, as a hash", () => {
+    expect(html).toContain(
+      "Al entrar desde un enlace de invitación a un equipo, guardamos por 10 minutos una huella (hash) de su correo, o solo la del enlace si entra con Google, para que la cuenta se pueda crear; se borra sola.",
+    );
   });
 
   // F1-L: neutral sign-in, Google's empty accounts, the IP hash's hour, and Registro's addresses.
@@ -78,15 +101,15 @@ describe("/privacidad", () => {
     );
   });
 
-  it("says a Google sign-in with no account here leaves none behind", () => {
+  it("says a Google sign-in with no invitation makes no account, and none is left behind", () => {
     expect(html).toContain(
-      "Si entra con Google y su correo no tiene una cuenta ni una invitación pendiente, borramos de una vez la cuenta que se creó",
+      "Si entra con Google sin una invitación para ese correo, Supabase no crea la cuenta y le avisamos que no encontramos una invitación; si aun así quedara una cuenta sin nombre ni invitación pendiente, la borramos de una vez.",
     );
   });
 
-  it("says the pilot form's IP hash goes after an hour", () => {
+  it("says the pilot form's IP hash goes with the next daily run after its hour", () => {
     expect(html).toContain(
-      "la huella se borra en la limpieza diaria, una vez pasada la hora que cuenta el límite",
+      "la huella se borra en la limpieza diaria siguiente a la hora que cuenta el límite (así que puede durar hasta un día)",
     );
     expect(html).not.toContain("la huella se guarda con su solicitud");
   });
@@ -158,7 +181,7 @@ describe("/privacidad", () => {
       "empty accounts' end",
       /se borra sola 30 días después de su última entrada, salvo que para entonces tenga una invitación pendiente/,
     ],
-    ["asking for deletion", /si quiere que la borremos, escriba a/],
+    ["asking for deletion", /Si quiere que la borremos antes, escriba a/],
     [
       "shop invitations' end",
       /Las que no se usan se borran 90 días después de vencer o de anularse; la que se usa se guarda mientras exista el taller que abrió/,
@@ -181,11 +204,11 @@ describe("/privacidad", () => {
     ],
     [
       "the pilot form's IP hash and its end",
-      /la huella se borra en la limpieza diaria, una vez pasada la hora que cuenta el límite/,
+      /la huella se borra en la limpieza diaria siguiente a la hora que cuenta el límite/,
     ],
     [
       "everything the daily job deletes, and that each step reaches only its own",
-      /Ese mismo proceso borra también las invitaciones para abrir un taller que no se usaron, las huellas de los pedidos de códigos y de IP de las solicitudes, y las cuentas que quedaron solo con su correo, en los plazos que se dicen arriba\. En cada paso solo puede ver y borrar lo que ese paso borra, nada más/,
+      /Ese mismo proceso borra también las invitaciones para abrir un taller que no se usaron, las huellas de los pedidos de códigos y de IP de las solicitudes, las cuentas que quedaron solo con su correo, las cuentas con nombre sin taller ni invitación, y el registro técnico de Supabase, en los plazos que se dicen arriba\. En cada paso solo puede ver y borrar lo que ese paso borra, nada más/,
     ],
   ])("names %s", (_, text) => {
     expect(html).toMatch(text);

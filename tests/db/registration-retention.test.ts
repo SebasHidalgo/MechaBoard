@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  deleteAbandonedAccounts,
+  pruneAuthLog,
+} from "@/server/modules/people/retention";
+import {
   deleteEmptyAccounts,
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
@@ -250,7 +254,9 @@ describe("the daily run", () => {
     await account(mail(), { createdAt: ago(40) });
     const counts = await runRetention(new Date());
     expect(Object.keys(counts).sort()).toEqual([
+      "abandonedAccounts",
       "accounts",
+      "authLog",
       "codeRequests",
       "pilotIpHashes",
       "pilotRequests",
@@ -258,5 +264,218 @@ describe("the daily run", () => {
     ]);
     expect(counts.shopInvitations).toBeGreaterThanOrEqual(1);
     expect(counts.accounts).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// Auth's own log of an account (auth.audit_log_entries: actor_id and the address) and its OAuth flow rows.
+async function authRows(id: string, email: string) {
+  await owner.query(
+    `INSERT INTO auth.audit_log_entries (payload, created_at)
+     VALUES ($1::json, now()), ($2::json, now()), ($3::json, now())`,
+    [
+      JSON.stringify({ actor_id: id, actor_username: email, action: "login" }),
+      JSON.stringify({
+        actor_id: randomUUID(),
+        action: "user_invited",
+        traits: { user_email: email },
+      }),
+      JSON.stringify({
+        actor_id: randomUUID(),
+        actor_username: mail(),
+        action: "login",
+      }),
+    ],
+  );
+  await owner.query("INSERT INTO auth.flow_state (user_id) VALUES ($1)", [id]);
+}
+const logLines = async (id: string, email: string) =>
+  (
+    await owner.query(
+      `SELECT count(*)::int AS n FROM auth.audit_log_entries
+       WHERE payload->>'actor_id' = $1 OR payload->>'actor_username' = $2 OR payload#>>'{traits,user_email}' = $2`,
+      [id, email],
+    )
+  ).rows[0].n;
+const flows = async (id: string) =>
+  (
+    await owner.query(
+      "SELECT count(*)::int AS n FROM auth.flow_state WHERE user_id = $1",
+      [id],
+    )
+  ).rows[0].n;
+
+// A named account with no shop and no open invitation goes 90 days after it left its last shop, or was made (F1-M, decision 3).
+describe("the abandoned accounts' cleanup", () => {
+  const left = (id: string) => exists("auth.users", id);
+  const profile = (id: string) => exists("profiles", id);
+  async function hostShop() {
+    const host = await account(mail(), { name: "Dueña Ñ" });
+    return shopWithOwner(host, {
+      name: "Taller Equipo Ñ",
+      canton: "103",
+      phone: "2222-3333",
+    });
+  }
+  const event = (shop: string, subject: string, action: string, at: Date) =>
+    owner.query(
+      "INSERT INTO membership_events (shop_id, subject_id, action, created_at) VALUES ($1, $2, $3, $4)",
+      [shop, subject, action, at],
+    );
+
+  it("deletes a named account 90 days after it was made with no shop, or after it left its last one, with its profile and Auth's log of it", async () => {
+    const fresh = await account(mail(), {
+      name: "Sin taller",
+      createdAt: ago(100),
+    });
+    const freshEmail = mail();
+    const leftLong = await account(freshEmail, {
+      name: "Se fue",
+      createdAt: ago(200),
+    });
+    const shop = await hostShop();
+    await event(shop.id, leftLong, "member.added", ago(199));
+    await event(shop.id, leftLong, "member.left", ago(91));
+    await authRows(leftLong, freshEmail);
+    const removedRecently = await account(mail(), {
+      name: "Sacado",
+      createdAt: ago(100),
+    });
+    await event(shop.id, removedRecently, "member.added", ago(99));
+    await event(shop.id, removedRecently, "member.removed", ago(10));
+    const leftRecently = await account(mail(), {
+      name: "Salió",
+      createdAt: ago(200),
+    });
+    await event(shop.id, leftRecently, "member.left", ago(80));
+    const young = await account(mail(), { name: "Nueva", createdAt: ago(30) });
+
+    expect(await deleteAbandonedAccounts()).toBeGreaterThanOrEqual(2);
+    for (const gone of [fresh, leftLong]) {
+      expect(await left(gone)).toBe(false);
+      expect(await profile(gone)).toBe(false);
+    }
+    expect(await logLines(leftLong, freshEmail)).toBe(0);
+    expect(await flows(leftLong)).toBe(0);
+    for (const kept of [removedRecently, leftRecently, young])
+      expect(await left(kept)).toBe(true);
+    expect(await deleteAbandonedAccounts()).toBe(0);
+  });
+
+  it("never an admin, a member, or an address an invitation of either kind waits for", async () => {
+    const listed = await admin();
+    await owner.query("UPDATE auth.users SET created_at = $2 WHERE id = $1", [
+      listed,
+      ago(200),
+    ]);
+    await owner.query("UPDATE profiles SET created_at = $2 WHERE id = $1", [
+      listed,
+      ago(200),
+    ]);
+    const member = await account(mail(), {
+      name: "Socia",
+      createdAt: ago(200),
+    });
+    await shopWithOwner(member, {
+      name: "Taller Socia",
+      canton: "103",
+      phone: "2222-3333",
+    });
+    const shopEmail = mail();
+    const invitedShop = await account(shopEmail, {
+      name: "Invitada",
+      createdAt: ago(200),
+    });
+    await shopInvitation(await admin(), shopEmail);
+    const teamEmail = mail();
+    const invitedTeam = await account(teamEmail, {
+      name: "Invitado",
+      createdAt: ago(200),
+    });
+    const shop = await hostShop();
+    await owner.query(
+      "INSERT INTO invitations (shop_id, role, email, token_hash, invited_by) SELECT $1, 'mechanic', $2, $3, m.profile_id FROM memberships m WHERE m.shop_id = $1",
+      [shop.id, teamEmail, hash(randomUUID())],
+    );
+    await deleteAbandonedAccounts();
+    for (const kept of [listed, member, invitedShop, invitedTeam]) {
+      expect(await left(kept)).toBe(true);
+      expect(await profile(kept)).toBe(true);
+    }
+  });
+
+  it("runs only as its own job kind, and no other role", async () => {
+    const old = await account(mail(), { name: "Vieja", createdAt: ago(200) });
+    expect(
+      await as(
+        "app_job",
+        { job: "account_cleanup" },
+        "SELECT app.delete_abandoned_accounts()",
+      ),
+    ).toBe("MB003");
+    for (const role of [
+      "app_user",
+      "app_self",
+      "app_operator",
+      "app_guest",
+      "app_pilot",
+      "app_form",
+    ])
+      expect(await as(role, {}, "SELECT app.delete_abandoned_accounts()")).toBe(
+        "42501",
+      );
+    expect(await left(old)).toBe(true);
+  });
+
+  it("the empty accounts' cleanup forgets Auth's log of the account too", async () => {
+    const email = mail();
+    const gone = await account(email, {
+      createdAt: ago(60),
+      lastSignInAt: ago(31),
+    });
+    await authRows(gone, email);
+    await deleteEmptyAccounts();
+    expect(await left(gone)).toBe(false);
+    expect(await logLines(gone, email)).toBe(0);
+    expect(await flows(gone)).toBe(0);
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM auth.audit_log_entries",
+    );
+    expect(rows[0].n).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// Auth's log keeps an address with each entry: 90 days, and the OAuth flow rows a day (docs/tenancy.md, "Accounts without a shop").
+describe("Auth's log retention", () => {
+  it("deletes entries older than 90 days and flow rows older than a day, keeping the rest", async () => {
+    const stale = randomUUID();
+    const fresh = randomUUID();
+    await owner.query(
+      `INSERT INTO auth.audit_log_entries (id, payload, created_at)
+       VALUES ($1, '{"action":"login"}', now() - interval '91 days'), ($2, '{"action":"login"}', now() - interval '89 days')`,
+      [stale, fresh],
+    );
+    const oldFlow = randomUUID();
+    const newFlow = randomUUID();
+    await owner.query(
+      `INSERT INTO auth.flow_state (id, created_at) VALUES ($1, now() - interval '25 hours'), ($2, now() - interval '23 hours')`,
+      [oldFlow, newFlow],
+    );
+    expect(await pruneAuthLog()).toBeGreaterThanOrEqual(2);
+    expect(await exists("auth.audit_log_entries", stale)).toBe(false);
+    expect(await exists("auth.audit_log_entries", fresh)).toBe(true);
+    expect(await exists("auth.flow_state", oldFlow)).toBe(false);
+    expect(await exists("auth.flow_state", newFlow)).toBe(true);
+  });
+
+  it("runs only as its own job kind, and no other role", async () => {
+    expect(
+      await as(
+        "app_job",
+        { job: "account_cleanup" },
+        "SELECT app.prune_auth_log()",
+      ),
+    ).toBe("MB003");
+    for (const role of ["app_user", "app_self", "app_operator", "app_guest"])
+      expect(await as(role, {}, "SELECT app.prune_auth_log()")).toBe("42501");
   });
 });

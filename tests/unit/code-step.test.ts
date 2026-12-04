@@ -10,7 +10,7 @@ import {
   RESEND_AFTER,
   resendWait,
 } from "@/server/auth/code-step";
-import { SIGNUP_REFUSED } from "@/server/auth/rules";
+import { refusedByHook } from "@/server/auth/rules";
 
 // Each way a code fails is told apart by Auth's error code, never its text.
 describe("the code step", () => {
@@ -153,8 +153,15 @@ describe("Auth's settings", () => {
   });
 
   it("refuse with the message the callback knows", () => {
-    expect(readFileSync("prisma/sql/bootstrap.sql", "utf8")).toContain(
-      `'message', '${SIGNUP_REFUSED}'`,
-    );
+    const message = /'message', '([^']+)'/.exec(
+      readFileSync("prisma/sql/bootstrap.sql", "utf8"),
+    )?.[1];
+    expect(message).toMatch(/invitación/);
+    const answer = (error_description: string) =>
+      refusedByHook(
+        new URLSearchParams({ error: "access_denied", error_description }),
+      );
+    expect(answer(message!)).toBe(true);
+    expect(answer("Something else")).toBe(false);
   });
 });

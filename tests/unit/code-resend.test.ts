@@ -41,7 +41,9 @@ vi.mock("@/server/auth/supabase", () => ({
 }));
 
 // The hour's limit is the database's and has its own tests (tests/db/code-requests.test.ts).
-const limit = vi.hoisted(() => ({ answer: "saved" as "saved" | "email" }));
+const limit = vi.hoisted(() => ({
+  answer: "saved" as "saved" | "email" | "soon",
+}));
 vi.mock("@/server/modules/signin/limit", () => ({
   countCodeRequest: async () => limit.answer,
 }));
@@ -83,10 +85,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("«Otro código» posted straight to the server", () => {
-  it("under a minute after the last code, sends nothing and says to wait", async () => {
+  it("under a minute after the address's last code, by the database's clock, sends nothing and says to wait: a cookie written by hand skips nothing", async () => {
+    limit.answer = "soon";
     state.jar.set(
       CODE_COOKIE,
-      holdCode("ana@example.com", Date.now() - 10_000),
+      holdCode("ana@example.com", Date.now() - 61_000),
     );
     expect(await resend()).toMatchObject({
       ok: false,
@@ -95,6 +98,16 @@ describe("«Otro código» posted straight to the server", () => {
       tone: "warning",
     });
     expect(state.sent).toEqual([]);
+  });
+
+  it("the cookie's send time decides nothing: the database's minute over, a cookie saying ten seconds sends", async () => {
+    state.jar.set(
+      CODE_COOKIE,
+      holdCode("ana@example.com", Date.now() - 10_000),
+    );
+    expect(await resend()).toMatchObject({ ok: true });
+    await Promise.all(later.map((fn) => fn()));
+    expect(state.sent).toEqual(["ana@example.com"]);
   });
 
   it("once the minute has passed, answers as for any address, and sends after the answer", async () => {

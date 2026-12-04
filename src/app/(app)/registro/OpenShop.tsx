@@ -21,6 +21,7 @@ import { openRegisteredShop } from "./actions";
 export function OpenShop({
   formToken,
   token,
+  next,
   shopName,
   title,
   lead,
@@ -29,6 +30,7 @@ export function OpenShop({
 }: {
   formToken: string;
   token: string | null;
+  next: string | null;
   // The name the invitation brought; the person may correct it.
   shopName: string;
   title: string;
@@ -94,6 +96,7 @@ export function OpenShop({
       <form action={action} className="grid gap-5" noValidate>
         <input type="hidden" name="formToken" value={formToken} />
         {token && <input type="hidden" name="token" value={token} />}
+        {next && <input type="hidden" name="next" value={next} />}
         {/* Locked while the answer is on its way, so it never overwrites a later correction. */}
         <fieldset disabled={pending} className="grid min-w-0 gap-5">
           <ShopFields

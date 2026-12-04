@@ -38,7 +38,7 @@ test("signing out from the shop leaves nothing of the person's pages in the docu
   await page.getByRole("link", { name: "Inicio" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   await mark(page);
-  await page.getByRole("button", { name: /Su cuenta/ }).click();
+  await page.getByLabel(/Su cuenta/).click();
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await fresh(page, ["Taller Ñ Compartido", "Persona Compartida", email]);
 });
@@ -148,7 +148,7 @@ async function owner(page: Page, tag: string) {
 }
 
 const signOut = async (page: Page) => {
-  await page.getByRole("button", { name: /Su cuenta/ }).click();
+  await page.getByLabel(/Su cuenta/).click();
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
 };
 

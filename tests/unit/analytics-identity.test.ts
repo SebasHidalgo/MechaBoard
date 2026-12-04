@@ -53,13 +53,7 @@ describe("PostHog in the browser", () => {
     const { waitsForPerson } = await load();
     for (const path of ["/app", "/app/ajustes", "/app/ajustes/equipo"])
       expect(waitsForPerson(path), path).toBe(true);
-    for (const path of [
-      "/",
-      "/privacidad",
-      "/entrar",
-      "/apple",
-      "/crear-taller",
-    ])
+    for (const path of ["/", "/privacidad", "/entrar", "/apple", "/sin-taller"])
       expect(waitsForPerson(path), path).toBe(false);
   });
 

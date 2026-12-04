@@ -96,7 +96,11 @@ export const DEFINER_FUNCTIONS = {
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
-  app_job: ["app.delete_empty_accounts(account uuid)"],
+  app_job: [
+    "app.delete_abandoned_accounts()",
+    "app.delete_empty_accounts(account uuid)",
+    "app.prune_auth_log()",
+  ],
   app_guest: [
     "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",

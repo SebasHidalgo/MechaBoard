@@ -78,8 +78,8 @@ export async function account(
   if (opts.name) {
     people.push(id);
     await owner.query(
-      "INSERT INTO profiles (id, name, email) VALUES ($1, $2, $3)",
-      [id, opts.name, email.toLowerCase()],
+      "INSERT INTO profiles (id, name, email, created_at) VALUES ($1, $2, $3, $4)",
+      [id, opts.name, email.toLowerCase(), opts.createdAt ?? new Date()],
     );
   }
   return id;

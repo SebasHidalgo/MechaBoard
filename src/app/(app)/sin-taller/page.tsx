@@ -9,6 +9,7 @@ import { maskEmail } from "@/lib/email-mask";
 import { SIGN_OUT } from "@/shared/paths";
 import { roleLabel } from "@/shared/roles";
 import { newFormToken } from "@/server/actions/once";
+import { nextParam } from "@/server/auth/rules";
 import { currentUser } from "@/server/auth/session";
 import { adminListed } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
@@ -29,10 +30,13 @@ export const metadata: Metadata = {
 export const instant = false;
 
 // A signed-in person without a shop: an invitation for their verified address first, else how to get one (R8, R9).
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
   await connection();
+  // Where the person was going (/auth/destino keeps it): the shop they open or join takes them there.
+  const next = nextParam((await searchParams).next);
   const user = await currentUser();
-  if (!user) redirect("/entrar?next=/sin-taller");
+  if (!user)
+    redirect(`/entrar?next=${encodeURIComponent(next ?? "/sin-taller")}`);
   // None of the reads waits for the others.
   const [pending, shops, me, removed, admin] = await Promise.all([
     pendingInvitation(user.id),
@@ -82,7 +86,13 @@ export default async function Page() {
         }
       >
         <Button asChild size="lg" className="w-full">
-          <Link href="/registro">Continuar</Link>
+          <Link
+            href={
+              next ? `/registro?next=${encodeURIComponent(next)}` : "/registro"
+            }
+          >
+            Continuar
+          </Link>
         </Button>
         <SignOutButton />
       </AuthFrame>
@@ -116,6 +126,7 @@ export default async function Page() {
         <JoinShop
           formToken={newFormToken()}
           invitation={pending.id}
+          next={next}
           askName={!me}
           options={
             pending.role === "reception"

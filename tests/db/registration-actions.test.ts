@@ -141,6 +141,33 @@ describe("Su taller", () => {
     expect(rows).toEqual([{ role: "owner" }]);
   });
 
+  it("lands on the app page the person was going to, with the welcome note; any other next means /app", async () => {
+    const to = mail();
+    const inv = await shopInvitation(await admin(), to);
+    fake.user = { id: await account(to, { name: "Marta Ñúñez" }), email: to };
+    const to2 = await landing(
+      openRegisteredShop(
+        form({ token: inv.token, ...shopFields, next: "/app/perfil?x=1" }),
+      ),
+    );
+    expect(to2).toBe(
+      `/app/perfil?x=1&creado=${fake.set.get("mechaboard_shop")}`,
+    );
+    for (const next of ["/sin-taller", "/registro", "https://evil.example/"]) {
+      const again = mail();
+      const inv2 = await shopInvitation(await admin(), again);
+      fake.user = {
+        id: await account(again, { name: "Marta Ñúñez" }),
+        email: again,
+      };
+      expect(
+        await landing(
+          openRegisteredShop(form({ token: inv2.token, ...shopFields, next })),
+        ),
+      ).toMatch(/^\/app\?creado=[\w-]+$/);
+    }
+  });
+
   it("without a link, opens the person's own invitation (from the page for people without a shop)", async () => {
     const to = mail();
     await shopInvitation(await admin(), to);
@@ -253,6 +280,27 @@ describe("a team invitation found by the person's address (amendment 4)", () => 
       ),
     ).toBe("/app");
     expect(fake.set.get("mechaboard_shop")).toBe(inv.shopId);
+  });
+
+  it("joins and goes on to the page the person was going to; never back to the page without a shop", async () => {
+    const me = mail();
+    const inv = await invitedTo(me);
+    fake.user = { id: await account(me, { name: "Luis Ñ" }), email: me };
+    expect(
+      await landing(
+        acceptPendingAction(
+          form({ invitation: inv.id, next: "/app/ajustes/equipo" }),
+        ),
+      ),
+    ).toBe("/app/ajustes/equipo");
+    const other = mail();
+    const inv2 = await invitedTo(other);
+    fake.user = { id: await account(other, { name: "Ana Ñ" }), email: other };
+    expect(
+      await landing(
+        acceptPendingAction(form({ invitation: inv2.id, next: "/sin-taller" })),
+      ),
+    ).toBe("/app");
   });
 
   it("never for an invitation to another address: no profile, no membership", async () => {

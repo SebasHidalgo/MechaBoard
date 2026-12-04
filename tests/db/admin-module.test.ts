@@ -248,6 +248,29 @@ describe("an existing account's invitation", () => {
 });
 
 describe("its email", () => {
+  // N3 (F1-M): the link in a resend's email works from the moment its row is written, whatever happens to the marks.
+  it("a resend's link is live before any mark; the old one reads replaced; a failed send gives it back", async () => {
+    const ctx = await ctxOf();
+    const made = await inviteToOpenShop(ctx, draft());
+    await deliverShopInvitation(ctx, made.emailId, sent);
+    const again = await resendShopInvitation(ctx, made.invitationId);
+    expect(await shopOffer(null, again.token)).toMatchObject({ ok: true });
+    expect(await shopOffer(null, made.token)).toMatchObject({
+      ok: false,
+      problem: "replaced",
+    });
+    await expect(
+      deliverShopInvitation(ctx, again.emailId, async () => {
+        throw new Error("Resend refused");
+      }),
+    ).rejects.toThrow("Resend refused");
+    expect(await shopOffer(null, made.token)).toMatchObject({ ok: true });
+    expect(await shopOffer(null, again.token)).toMatchObject({
+      ok: false,
+      problem: "not_found",
+    });
+  });
+
   it("is recorded sent, or failed and the failure passed on", async () => {
     const ctx = await ctxOf();
     const ok = await inviteToOpenShop(ctx, draft());
@@ -268,13 +291,15 @@ describe("its email", () => {
     ]);
   });
 
-  it("a resend issues a new link: the old one reads replaced once the new one is out", async () => {
+  it("a resend issues a new link: the old one reads replaced from the moment the new one exists", async () => {
     const ctx = await ctxOf();
     const first = await inviteToOpenShop(ctx, draft());
     await deliverShopInvitation(ctx, first.emailId, sent);
     const again = await resendShopInvitation(ctx, first.invitationId);
     expect(again.token).not.toBe(first.token);
-    expect(await shopOffer(null, first.token)).toMatchObject({ ok: true });
+    expect(await shopOffer(null, first.token)).toMatchObject({
+      problem: "replaced",
+    });
     await deliverShopInvitation(ctx, again.emailId, sent);
     expect(await shopOffer(null, first.token)).toMatchObject({
       problem: "replaced",

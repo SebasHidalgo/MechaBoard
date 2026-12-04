@@ -2,6 +2,7 @@ import pg from "pg";
 import {
   codes,
   fillShop,
+  freshMinute,
   latestCode,
   shopInvitationLink,
   signUp,
@@ -22,6 +23,7 @@ test(
     const email = `duena+${stamp}@mechaboard.test`;
     const seen = (await codes(email)).length;
     await page.goto(await shopInvitationLink(email, "Taller Ñ Suyo"));
+    await freshMinute(email);
     await page.getByRole("button", { name: "Enviarme un código" }).click();
     await page.getByLabel("Código").fill(await latestCode(email, seen));
     await expect(

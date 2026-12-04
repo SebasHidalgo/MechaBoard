@@ -506,6 +506,11 @@ BEGIN
       RAISE EXCEPTION 'invitation_email_immutable: an email starts pending'
         USING ERRCODE = 'MB010';
     END IF;
+    -- The link is this email's from now (N3): what the email carries works, whatever becomes of its marks.
+    UPDATE public.invitations i SET token_hash = NEW.token_hash
+    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND NEW.token_hash IS NOT NULL
+      AND i.token_hash IS DISTINCT FROM NEW.token_hash
+      AND i.accepted_at IS NULL AND i.revoked_at IS NULL;
     RETURN NULL;
   END IF;
   -- A pending email becomes sent or failed, once; nothing else changes.
@@ -521,15 +526,14 @@ BEGIN
     INSERT INTO public.membership_events (shop_id, actor_id, action, to_role, detail)
     SELECT NEW.shop_id, app.profile_id(), 'invitation.emailed', i.role, app.mask_email(i.email)
     FROM public.invitations i WHERE i.id = NEW.invitation_id;
-    -- The link becomes this email's once it is out; an older email answering late never takes it back.
-    UPDATE public.invitations i SET token_hash = NEW.token_hash
-    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND NEW.token_hash IS NOT NULL
-      AND i.token_hash IS DISTINCT FROM NEW.token_hash
-      AND i.accepted_at IS NULL AND i.revoked_at IS NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM public.invitation_emails e
-        WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent'
-          AND (e.sent_at, e.id) > (NEW.sent_at, NEW.id));
+  ELSIF NEW.status = 'failed' THEN
+    -- Never went out: the link goes back to the newest email that may have, if this one still held it.
+    UPDATE public.invitations i SET token_hash = e.token_hash
+    FROM (SELECT e.token_hash FROM public.invitation_emails e
+          WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status <> 'failed'
+          ORDER BY e.sent_at DESC, e.id DESC LIMIT 1) e
+    WHERE i.id = NEW.invitation_id AND i.shop_id = NEW.shop_id AND i.token_hash = NEW.token_hash
+      AND i.accepted_at IS NULL AND i.revoked_at IS NULL;
   END IF;
   RETURN NULL;
 END
@@ -744,7 +748,7 @@ BEGIN
   WHERE inv.token_hash = link_hash;
   IF NOT FOUND THEN
     problem := CASE WHEN EXISTS (
-        SELECT 1 FROM public.invitation_emails e WHERE e.token_hash = link_hash AND e.status = 'sent'
+        SELECT 1 FROM public.invitation_emails e WHERE e.token_hash = link_hash AND e.status <> 'failed'
       ) THEN 'replaced' ELSE 'not_found' END;
   ELSIF i.revoked_at IS NOT NULL THEN problem := 'revoked';
   ELSIF i.accepted_at IS NOT NULL THEN problem := 'used';
@@ -783,7 +787,7 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN
     problem := CASE WHEN EXISTS (
-        SELECT 1 FROM public.invitation_emails e WHERE e.token_hash = link_hash AND e.status = 'sent'
+        SELECT 1 FROM public.invitation_emails e WHERE e.token_hash = link_hash AND e.status <> 'failed'
       ) THEN 'replaced' ELSE 'not_found' END;
   ELSIF i.revoked_at IS NOT NULL THEN problem := 'revoked';
   ELSIF i.accepted_at IS NOT NULL THEN problem := 'used';
@@ -871,7 +875,7 @@ BEGIN
   END IF;
   IF NOT found_one THEN
     problem := CASE WHEN link_hash IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.shop_invitation_emails e WHERE e.token_hash = link_hash AND e.status = 'sent'
+        SELECT 1 FROM public.shop_invitation_emails e WHERE e.token_hash = link_hash AND e.status <> 'failed'
       ) THEN 'replaced' ELSE 'not_found' END;
     RETURN NEXT;
     RETURN;
@@ -1090,6 +1094,24 @@ CREATE POLICY pilot_requests_ip_clear ON public.pilot_requests
   USING ((SELECT app.job_kind()) = 'pilot_ip_retention'
          AND created_at < now() - interval '1 hour' AND ip_hash IS NOT NULL)
   WITH CHECK ((SELECT app.job_kind()) = 'pilot_ip_retention' AND ip_hash IS NULL);
+-- What Auth keeps of an account outside auth.users, which nothing cascades to: its log entries (the address in the payload) and its OAuth flows (docs/tenancy.md, "Accounts without a shop").
+CREATE OR REPLACE FUNCTION app.forget_auth_log(account uuid, address text) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+  DELETE FROM auth.flow_state f WHERE f.user_id = account;
+  DELETE FROM auth.audit_log_entries e
+  WHERE e.payload->>'actor_id' = account::text
+     OR e.payload#>>'{traits,user_id}' = account::text
+     OR (address IS NOT NULL AND (lower(e.payload->>'actor_username') = address
+                                  OR lower(e.payload#>>'{traits,user_email}') = address)) $$;
+-- Whether an address still has an open invitation of either kind, so no deleter takes an account one waits for.
+CREATE OR REPLACE FUNCTION app.invitation_waits_for(address text) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT EXISTS (SELECT 1 FROM public.shop_invitations i
+                       WHERE i.email = address AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())
+            OR EXISTS (SELECT 1 FROM public.invitations t
+                       WHERE t.email = address AND t.accepted_at IS NULL AND t.revoked_at IS NULL
+                         AND t.superseded_at IS NULL AND t.expires_at > now()) $$;
 -- Accounts with only their address (/privacidad): 30 days after their last sign-in, unless an invitation waits for them; Auth's own rows follow by their keys (docs/tenancy.md).
 DROP FUNCTION IF EXISTS app.delete_empty_accounts();
 -- Given one account (a Google sign-in that found none), that one now, whatever its age.
@@ -1097,26 +1119,73 @@ CREATE OR REPLACE FUNCTION app.delete_empty_accounts(account uuid DEFAULT NULL) 
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
-  n integer;
+  n integer := 0;
+  r record;
 BEGIN
   IF app.job_kind() IS DISTINCT FROM 'account_cleanup' THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
-  DELETE FROM auth.users u
-  WHERE (CASE WHEN account IS NULL
-              THEN COALESCE(u.last_sign_in_at, u.created_at) < now() - interval '30 days'
-                   AND u.created_at < now() - interval '30 days'
-              ELSE u.id = account END)
-    AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
-    AND NOT EXISTS (SELECT 1 FROM public.shop_invitations i
-                    WHERE i.email = lower(btrim(u.email))
-                      AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())
-    AND NOT EXISTS (SELECT 1 FROM public.invitations t
-                    WHERE t.email = lower(btrim(u.email))
-                      AND t.accepted_at IS NULL AND t.revoked_at IS NULL AND t.superseded_at IS NULL
-                      AND t.expires_at > now());
-  GET DIAGNOSTICS n = ROW_COUNT;
+  FOR r IN
+    SELECT u.id, lower(btrim(u.email)) AS email FROM auth.users u
+    WHERE (CASE WHEN account IS NULL
+                THEN COALESCE(u.last_sign_in_at, u.created_at) < now() - interval '30 days'
+                     AND u.created_at < now() - interval '30 days'
+                ELSE u.id = account END)
+      AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
+      AND NOT app.invitation_waits_for(lower(btrim(u.email)))
+  LOOP
+    PERFORM app.forget_auth_log(r.id, r.email);
+    DELETE FROM auth.users u WHERE u.id = r.id;
+    n := n + 1;
+  END LOOP;
   RETURN n;
+END
+$$;
+-- Named accounts with no shop (/privacidad, decision 3): 90 days after leaving the last shop, or after the profile was made; never an admin, a member, or an address an invitation waits for.
+CREATE OR REPLACE FUNCTION app.delete_abandoned_accounts() RETURNS integer
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  n integer := 0;
+  r record;
+BEGIN
+  IF app.job_kind() IS DISTINCT FROM 'abandoned_account_cleanup' THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  FOR r IN
+    SELECT p.id, lower(btrim(COALESCE(u.email, p.email))) AS email
+    FROM public.profiles p LEFT JOIN auth.users u ON u.id = p.id
+    WHERE NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.profile_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM public.platform_admins a WHERE a.profile_id = p.id)
+      AND GREATEST(p.created_at, (SELECT max(e.created_at) FROM public.membership_events e
+                                  WHERE e.subject_id = p.id AND e.action IN ('member.left', 'member.removed')))
+          < now() - interval '90 days'
+      AND NOT app.invitation_waits_for(lower(btrim(COALESCE(u.email, p.email))))
+  LOOP
+    PERFORM app.forget_auth_log(r.id, r.email);
+    DELETE FROM public.profiles WHERE id = r.id;
+    DELETE FROM auth.users WHERE id = r.id;
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END
+$$;
+-- Auth's log (/privacidad): entries older than 90 days, and OAuth flow rows older than a day (Supabase's own cleanup of those is off by default).
+CREATE OR REPLACE FUNCTION app.prune_auth_log() RETURNS integer
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  n integer;
+  m integer;
+BEGIN
+  IF app.job_kind() IS DISTINCT FROM 'auth_log_retention' THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  DELETE FROM auth.audit_log_entries e WHERE e.created_at < now() - interval '90 days';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  DELETE FROM auth.flow_state f WHERE f.created_at < now() - interval '1 day';
+  GET DIAGNOSTICS m = ROW_COUNT;
+  RETURN n + m;
 END
 $$;
 
@@ -1341,6 +1410,10 @@ BEGIN
     IF NEW.status <> 'pending' THEN
       RAISE EXCEPTION 'invitation_email_immutable: an email starts pending' USING ERRCODE = 'MB010';
     END IF;
+    -- The link is this email's from now (N3): what the email carries works, whatever becomes of its marks.
+    UPDATE public.shop_invitations i SET token_hash = NEW.token_hash
+    WHERE i.id = NEW.invitation_id AND i.token_hash IS DISTINCT FROM NEW.token_hash
+      AND i.used_at IS NULL AND i.revoked_at IS NULL;
     RETURN NULL;
   END IF;
   IF OLD.status <> 'pending' OR NEW.status = 'pending'
@@ -1356,13 +1429,14 @@ BEGIN
                               WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent')
                  THEN 'invitation.resent' ELSE 'invitation.sent' END,
             NEW.invitation_id, inv.shop_name, app.mask_email(inv.email));
-    UPDATE public.shop_invitations i SET token_hash = NEW.token_hash
-    WHERE i.id = NEW.invitation_id AND i.token_hash IS DISTINCT FROM NEW.token_hash
-      AND i.used_at IS NULL AND i.revoked_at IS NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM public.shop_invitation_emails e
-        WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status = 'sent'
-          AND (e.sent_at, e.id) > (NEW.sent_at, NEW.id));
+  ELSIF NEW.status = 'failed' THEN
+    -- Never went out: the link goes back to the newest email that may have, if this one still held it.
+    UPDATE public.shop_invitations i SET token_hash = e.token_hash
+    FROM (SELECT e.token_hash FROM public.shop_invitation_emails e
+          WHERE e.invitation_id = NEW.invitation_id AND e.id <> NEW.id AND e.status <> 'failed'
+          ORDER BY e.sent_at DESC, e.id DESC LIMIT 1) e
+    WHERE i.id = NEW.invitation_id AND i.token_hash = NEW.token_hash
+      AND i.used_at IS NULL AND i.revoked_at IS NULL;
   END IF;
   RETURN NULL;
 END
@@ -1433,18 +1507,25 @@ CREATE OR REPLACE FUNCTION app.code_requests_per_ip() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 10 $$;
 CREATE OR REPLACE FUNCTION app.code_requests_per_email() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 5 $$;
+-- RESEND_AFTER, the server's own (src/server/auth/code-step.ts): the seconds between two codes for one address.
+CREATE OR REPLACE FUNCTION app.code_request_interval() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 60 $$;
 GRANT INSERT (ip_hash, email_hash) ON public.code_requests TO app_guest;
 DROP POLICY IF EXISTS code_requests_save ON public.code_requests;
 CREATE POLICY code_requests_save ON public.code_requests
   FOR INSERT TO app_guest
   WITH CHECK (true);
--- How many one IP hash and one address hash asked for since then: app_guest reads no row itself.
+-- How many one IP hash and one address hash asked for since then, and the seconds the address still waits: app_guest reads no row itself.
+DROP FUNCTION IF EXISTS app.code_requests_since(text, text, timestamptz);
 CREATE OR REPLACE FUNCTION app.code_requests_since(ip text, address text, since timestamptz)
-  RETURNS TABLE (by_ip int, by_email int)
+  RETURNS TABLE (by_ip int, by_email int, email_wait int)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$ SELECT (SELECT count(*)::int FROM public.code_requests c WHERE c.ip_hash = ip AND c.created_at > since),
                (SELECT count(*)::int FROM public.code_requests c
-                WHERE c.email_hash = address AND c.created_at > since) $$;
+                WHERE c.email_hash = address AND c.created_at > since),
+               (SELECT COALESCE(GREATEST(0, ceil(extract(epoch FROM
+                         max(c.created_at) + make_interval(secs => app.code_request_interval()) - now())))::int, 0)
+                FROM public.code_requests c WHERE c.email_hash = address) $$;
 -- Whether a code may go to an address: an account with a profile, or an open invitation by email; yes or no, nothing else.
 CREATE OR REPLACE FUNCTION app.sign_in_allowed(address text) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
@@ -1464,7 +1545,7 @@ CREATE OR REPLACE FUNCTION app.team_link_allows(link_hash text, address text) RE
                        WHERE t.token_hash = link_hash AND t.accepted_at IS NULL AND t.revoked_at IS NULL
                          AND t.expires_at > now()
                          AND (t.email IS NULL OR t.email = lower(btrim(address)))) $$;
--- Both limits for every writer, under the IP's lock then the address's, as the server takes them.
+-- Both limits and the address's minute for every writer, under the IP's lock then the address's, as the server takes them.
 CREATE OR REPLACE FUNCTION app.code_requests_guard() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -1477,6 +1558,11 @@ BEGIN
          WHERE c.email_hash = NEW.email_hash AND c.created_at > now() - interval '1 hour')
         >= app.code_requests_per_email() THEN
     RAISE EXCEPTION 'code_request_limit' USING ERRCODE = 'MB021';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.code_requests c
+             WHERE c.email_hash = NEW.email_hash
+               AND c.created_at > now() - make_interval(secs => app.code_request_interval())) THEN
+    RAISE EXCEPTION 'code_request_too_soon' USING ERRCODE = 'MB026';
   END IF;
   RETURN NEW;
 END
@@ -1581,7 +1667,8 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot_requests_per_hour()
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
-GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid) TO app_job;
+GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
+  app.prune_auth_log() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
