@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { codes, latestCode, signUp } from "../support/auth";
 import { emailed, emailedLink } from "../support/fake-mail";
@@ -33,6 +33,26 @@ async function codeFor(page: Page, secret: string) {
   return code;
 }
 
+// The sixth digit sends the code; the button only when the scripts came late (as tests/support/auth.ts does).
+async function typeCode(
+  page: Page,
+  code: string,
+  button: string,
+  sent: Locator,
+) {
+  await page.getByLabel("Código").fill(code);
+  const done = await sent.waitFor({ timeout: 3_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!done)
+    await page
+      .getByRole("button", { name: button, exact: true })
+      .click({ timeout: 2_000 })
+      .catch(() => {});
+  await expect(sent).toBeVisible({ timeout: 15_000 });
+}
+
 async function scanAndConfirm(page: Page) {
   await expect(
     page.getByRole("heading", { level: 1, name: "Escanee el código" }),
@@ -41,11 +61,13 @@ async function scanAndConfirm(page: Page) {
     page.getByRole("img", { name: "Código QR para su app autenticadora" }),
   ).toBeVisible();
   const secret = (await page.locator("code").innerText()).replace(/\s/g, "");
-  await page.getByLabel("Código").fill(await codeFor(page, secret));
-  await expect(page).toHaveURL(/\/admin\/seguridad/, { timeout: 15_000 });
-  await expect(
+  await typeCode(
+    page,
+    await codeFor(page, secret),
+    "Confirmar",
     toast(page, "status", "Listo: su app autenticadora quedó configurada."),
-  ).toBeVisible();
+  );
+  await expect(page).toHaveURL(/\/admin\/seguridad/);
   return secret;
 }
 
@@ -226,23 +248,27 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await other.goto("/entrar?next=/admin");
   await other.getByLabel("Correo").fill(admin);
   await other.getByRole("button", { name: "Enviarme un código" }).click();
-  await other.getByLabel("Código").fill(await latestCode(admin, seen));
-  await expect(
+  await typeCode(
+    other,
+    await latestCode(admin, seen),
+    "Entrar",
     other.getByRole("heading", { level: 1, name: "Su código de seguridad" }),
-  ).toBeVisible({ timeout: 15_000 });
+  );
   await other.getByRole("link", { name: "Escribir el código" }).click();
   await expect(other).toHaveURL(/\/admin\/verificar/);
   await shots(other, "admin-verificar");
-  await other.getByLabel("Código").fill("000000");
-  await expect(
+  await typeCode(
+    other,
+    "000000",
+    "Entrar a Administración",
     other.getByText("Ese código no es.", { exact: false }),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
-  await other.getByLabel("Código").fill(await codeFor(other, phone));
-  await expect(
+  );
+  await typeCode(
+    other,
+    await codeFor(other, phone),
+    "Entrar a Administración",
     other.getByRole("heading", { level: 1, name: "Solicitudes piloto" }),
-  ).toBeVisible({ timeout: 15_000 });
+  );
 });
 
 test("an invitation whose email does not go out says so, and can be retried", async ({

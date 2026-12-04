@@ -79,6 +79,8 @@ test("the link: the code to its address shown masked, Sus datos, Su taller, and 
 // Signing in at /entrar with no link: the address, then its code.
 async function codeAtEntrar(page: Page, email: string) {
   const seen = (await codes(email)).length;
+  // Locally Auth takes one code per address a second; the link's may have just left.
+  if (seen) await page.waitForTimeout(1100);
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
