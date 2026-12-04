@@ -118,6 +118,8 @@ function app.admin_address_kind(text): app_operator EXECUTE
 function app.admin_listed(): app_self EXECUTE
 function app.admin_names(uuid[]): app_operator EXECUTE
 function app.admin_shops(): app_operator EXECUTE
+function app.allow_signup(text,text,text): app_guest EXECUTE
+function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
@@ -162,6 +164,7 @@ schema app: app_operator USAGE
 schema app: app_pilot USAGE
 schema app: app_self USAGE
 schema app: app_user USAGE
+schema app: supabase_auth_admin USAGE
 schema public: PUBLIC USAGE
 schema public: app_form USAGE
 schema public: app_guest USAGE

@@ -41,6 +41,22 @@ model CodeRequest {
   @@map("code_requests")
 }
 
+// A sign-up the server allowed for a team link, as hashes, for ten minutes: Auth's hook reads it (docs/tenancy.md, "Sign-in codes").
+model SignupAllowance {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @default(dbgenerated("(CURRENT_TIMESTAMP + '10 minutes'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  linkHash  String   @map("link_hash")
+  // The address's hash (a code), or the network's when Google has yet to say the address.
+  emailHash String?  @map("email_hash")
+  ipHash    String?  @map("ip_hash")
+
+  @@index([emailHash])
+  @@index([ipHash])
+  @@index([expiresAt])
+  @@map("signup_allowances")
+}
+
 // An invitation to open a shop, sent by a platform admin; its rules: docs/tenancy.md, "The platform operator".
 model ShopInvitation {
   id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

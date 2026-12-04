@@ -64,6 +64,33 @@ describe("db:check-rls", () => {
     );
   });
 
+  it.each([
+    [
+      "supabase_auth_admin can run another function of ours",
+      "GRANT EXECUTE ON FUNCTION app.sign_in_allowed(text) TO supabase_auth_admin",
+      /supabase_auth_admin can run app\.sign_in_allowed\(address text\); only app\.before_user_created/,
+    ],
+    [
+      "supabase_auth_admin cannot run the hook",
+      "REVOKE EXECUTE ON FUNCTION app.before_user_created(jsonb) FROM supabase_auth_admin",
+      /supabase_auth_admin cannot run app\.before_user_created\(event jsonb\): Auth would refuse every sign-up/,
+    ],
+    [
+      "supabase_auth_admin holds a table of ours",
+      "GRANT SELECT ON signup_allowances TO supabase_auth_admin",
+      /supabase_auth_admin holds a privilege on table signup_allowances/,
+    ],
+    [
+      "supabase_auth_admin can create in schema app",
+      "GRANT CREATE ON SCHEMA app TO supabase_auth_admin",
+      /supabase_auth_admin can create in schema app/,
+    ],
+  ])("fails when %s (Auth's hook)", async (_, statement, problem) => {
+    expect(await problemsAfter(statement)).toContainEqual(
+      expect.stringMatching(problem),
+    );
+  });
+
   // As the superuser: handing a table to app_user takes switching to it, which the owner no longer may.
   it("fails when app_user owns a table", async () => {
     expect(

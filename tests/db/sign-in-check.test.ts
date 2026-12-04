@@ -7,10 +7,9 @@ import {
   as,
   cleanUp,
   hash,
-  owner,
   shopInvitation,
 } from "./support/contexts";
-import { shopWithOwner } from "../support/shops";
+import { teamInvitation } from "./support/invitations";
 
 // A code only for a known address: an account with a profile, or an open invitation by email (docs/tenancy.md, "Sign-in codes").
 afterAll(cleanUp);
@@ -19,33 +18,6 @@ const mail = () => `entrada-${randomUUID()}@prueba.cr`;
 const DAY = 86_400_000;
 const allowed = async (address: string) =>
   as("app_guest", {}, "SELECT app.sign_in_allowed($1) AS ok", [address]);
-
-async function teamInvitation(
-  email: string | null,
-  opts: { expired?: boolean; revoked?: boolean; token?: string } = {},
-) {
-  const host = await account(mail(), { name: "Dueña Ñ" });
-  const shop = await shopWithOwner(host, {
-    name: "Taller Equipo Ñ",
-    canton: "103",
-    phone: "2222-3333",
-  });
-  const created = new Date(Date.now() - (opts.expired ? 10 : 0) * DAY);
-  await owner.query(
-    `INSERT INTO invitations (shop_id, role, email, token_hash, invited_by, created_at, expires_at, revoked_at, revoked_by)
-     VALUES ($1, 'mechanic', $2, $3, $4, $5, $6, $7, $8)`,
-    [
-      shop.id,
-      email,
-      hash(opts.token ?? randomUUID()),
-      host,
-      created,
-      new Date(created.getTime() + 7 * DAY),
-      opts.revoked ? new Date() : null,
-      opts.revoked ? host : null,
-    ],
-  );
-}
 
 describe("app.sign_in_allowed", () => {
   it("says yes for an account with a profile, however the address is typed", async () => {
