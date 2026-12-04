@@ -1,8 +1,13 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { InvitationError } from "@/server/db";
-import { acceptInvitationAs, invitationOffer } from "@/server/db/identity";
+import {
+  acceptInvitationAs,
+  invitationOffer,
+  profileExists,
+} from "@/server/db/identity";
 import { safeNext } from "@/server/auth/rules";
+import { destinationAfterSignIn } from "@/server/auth/session";
 import { normalizeEmail } from "@/server/modules/people/profile";
 
 // Outside any shop context: the database decides if a link is usable (bootstrap.sql, section 10).
@@ -51,4 +56,17 @@ export async function leadsToTeamLink(
     if (e instanceof InvitationError) return false;
     throw e;
   }
+}
+
+/** Where the name step sends a person it would not name (R2); null when it asks the name. */
+export async function nameStepElsewhere(
+  user: { id: string; email?: string },
+  next?: string,
+  remembered?: string,
+) {
+  if (!(await profileExists(user.id)) && (await leadsToTeamLink(user, next)))
+    return null;
+  const to = safeNext(next);
+  if (to.startsWith("/invitacion/")) return to;
+  return destinationAfterSignIn(user, next, remembered);
 }

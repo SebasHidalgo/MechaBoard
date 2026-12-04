@@ -1,5 +1,7 @@
 import "server-only";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { serverKey } from "@/server/ip";
 import { requestOrigin } from "./rules";
 
 // The address waiting for its code, never in the URL (docs/tenancy.md, "Outside a shop context").
@@ -29,17 +31,39 @@ const held = z.object({
 });
 type Held = z.infer<typeof held>;
 
-export const holdCode = (email: string, sentAt: number, masked = false) =>
-  Buffer.from(
-    JSON.stringify({ email, sentAt, ...(masked && { masked }) }),
-  ).toString("base64url");
+// An invitation's address travels sealed (AES-GCM), so whoever holds the link never reads it in full.
+const SEALED = "m.";
+const seal = (text: string) => {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", serverKey("code-cookie"), iv);
+  const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
+  return `${SEALED}${Buffer.concat([iv, c.getAuthTag(), body]).toString("base64url")}`;
+};
+const unseal = (value: string) => {
+  const raw = Buffer.from(value.slice(SEALED.length), "base64url");
+  const d = createDecipheriv(
+    "aes-256-gcm",
+    serverKey("code-cookie"),
+    raw.subarray(0, 12),
+  );
+  d.setAuthTag(raw.subarray(12, 28));
+  return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString(
+    "utf8",
+  );
+};
+
+export const holdCode = (email: string, sentAt: number, masked = false) => {
+  const text = JSON.stringify({ email, sentAt, ...(masked && { masked }) });
+  return masked ? seal(text) : Buffer.from(text).toString("base64url");
+};
 
 export function heldCode(value: string | undefined): Held | null {
   if (!value) return null;
   try {
-    const parsed = held.safeParse(
-      JSON.parse(Buffer.from(value, "base64url").toString("utf8")),
-    );
+    const text = value.startsWith(SEALED)
+      ? unseal(value)
+      : Buffer.from(value, "base64url").toString("utf8");
+    const parsed = held.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

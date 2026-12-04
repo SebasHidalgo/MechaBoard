@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { safeNext } from "@/server/auth/rules";
+import { SHOP_COOKIE, safeNext } from "@/server/auth/rules";
+import { currentUser } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
+import { nameStepElsewhere } from "@/server/modules/invitations/accept";
 import { NameForm } from "./NameForm";
 
 export const metadata: Metadata = {
@@ -17,5 +21,15 @@ export default async function Page({
   await connection();
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
+  const user = await currentUser();
+  // Only on the way to a team link: anyone else would type a name that is never kept (R2).
+  const elsewhere =
+    user &&
+    (await nameStepElsewhere(
+      user,
+      next,
+      (await cookies()).get(SHOP_COOKIE)?.value,
+    ));
+  if (elsewhere) redirect(elsewhere);
   return <NameForm formToken={newFormToken()} next={next} />;
 }

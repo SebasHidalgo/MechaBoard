@@ -39,6 +39,18 @@ describe("the code step", () => {
     });
   });
 
+  it("keeps an invitation's address unreadable in the cookie: whoever holds the link sees it only masked", () => {
+    const value = holdCode("ana@example.com", 1_000, true);
+    expect(Buffer.from(value, "base64url").toString("latin1")).not.toContain(
+      "ana@",
+    );
+    expect(
+      Buffer.from(value.slice(2), "base64url").toString("latin1"),
+    ).not.toContain("ana@");
+    const tampered = value.slice(0, -2) + (value.endsWith("A") ? "BB" : "AA");
+    expect(heldCode(tampered)).toBeNull();
+  });
+
   it("holds the address and when the code went out, and refuses anything else", () => {
     const value = holdCode("ana@example.com", 1_000);
     expect(value).not.toContain("ana@example.com");
