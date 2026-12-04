@@ -38,6 +38,30 @@ export function safeNext(next: string | null | undefined): string {
   return LOOPS.test(path) ? FALLBACK : path;
 }
 
+// The team link `next` leads to, by its token (still URL-encoded); nothing for any other page.
+export const teamLinkToken = (next: string | null | undefined) =>
+  /^\/invitacion\/([^/?#]+)$/.exec(
+    new URL(safeNext(next), "http://same.origin").pathname,
+  )?.[1];
+
+// What Auth's hook answers an uninvited account (prisma/sql/bootstrap.sql, section 15).
+export const SIGNUP_REFUSED =
+  "Las cuentas se crean solo por invitación: entre con el enlace de su invitación.";
+
+// Auth's hook refused the account: a 403 reaches the callback as access_denied with an error code; Google's own cancel carries none.
+export const refusedByHook = (params: URLSearchParams) =>
+  params.get("error") === "access_denied" &&
+  (params.has("error_code") ||
+    params.get("error_description") === SIGNUP_REFUSED);
+
+// Back to sign-in saying what went wrong, with the way to `next` when sign-in can take it there: a shop invitation's page sends its own code (R6).
+export function signInSaying(error: string, next: string | null | undefined) {
+  const to = safeNext(next);
+  const q = new URLSearchParams({ error });
+  if (to !== FALLBACK && !to.startsWith("/registro/")) q.set("next", to);
+  return `/entrar?${q}`;
+}
+
 // Where to go once a step is done: `next`, but never that same step again.
 export function nextAfter(next: string | null | undefined, step: string) {
   const to = safeNext(next);

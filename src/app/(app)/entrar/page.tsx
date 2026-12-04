@@ -26,6 +26,7 @@ export default async function Page({ searchParams }: PageProps<"/entrar">) {
       next={next}
       googleFailed={params.error === "google"}
       noAccount={params.error === "sin-cuenta"}
+      noInvitation={params.error === "sin-invitacion"}
       codeExpired={params.codigo === "vencido"}
     />
   );

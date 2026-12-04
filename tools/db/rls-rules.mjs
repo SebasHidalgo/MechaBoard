@@ -98,7 +98,7 @@ export const DEFINER_FUNCTIONS = {
   app_form: [],
   app_job: ["app.delete_empty_accounts(account uuid)"],
   app_guest: [
-    "app.allow_signup(link_hash text, address text, ip text)",
+    "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
     "app.shop_invitation_offer(link_hash text)",
     "app.sign_in_allowed(address text)",

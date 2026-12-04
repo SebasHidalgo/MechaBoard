@@ -26,12 +26,17 @@ import {
   SHOP_COOKIE,
   requestOrigin,
   safeNext,
+  signInSaying,
+  teamLinkToken,
 } from "@/server/auth/rules";
 import { supabaseServer } from "@/server/auth/supabase";
 import { SENT_ERROR, askCodeFor, resendCodeTo } from "@/server/auth/send-code";
 import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
-import { leadsToTeamLink } from "@/server/modules/invitations/accept";
+import {
+  allowSignUpFrom,
+  leadsToTeamLink,
+} from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 
@@ -200,7 +205,10 @@ export const continueWithGoogle = publicAction(
     const h = await headers();
     // The return address on this same site, as the browser reaches it (Auth's allow-list checks it too).
     const origin = requestOrigin(h)?.origin;
-    if (!origin) redirect("/entrar?error=google");
+    if (!origin) redirect(signInSaying("google", next));
+    // From a team link: the allowance Auth's hook will find for the account Google is about to make (docs/tenancy.md, "Sign-in codes").
+    const link = teamLinkToken(next);
+    if (link !== undefined) await allowSignUpFrom(link, null);
     const supabase = await supabaseServer();
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -210,7 +218,7 @@ export const continueWithGoogle = publicAction(
     });
     if (error || !data.url) {
       logFailure("auth.google_failed", { detail: error?.code ?? "no_url" });
-      redirect("/entrar?error=google");
+      redirect(signInSaying("google", next));
     }
     redirect(data.url);
   },

@@ -64,11 +64,14 @@ export const signInAllowed = async (address: string) =>
     )
   )[0].ok;
 
-// Whether a team link is open for that address (app.team_link_allows): only then does its sign-in make an account.
-export const teamLinkAllows = async (linkHash: string, address: string) =>
+// Allows a team link's sign-up for ten minutes (app.allow_signup), by address or, for Google, by the link alone: true while the link is open for it.
+export const allowTeamSignUp = async (
+  linkHash: string,
+  address: string | null,
+) =>
   (
     await withGuest(
       (tx) => tx.$queryRaw<{ ok: boolean }[]>`
-        SELECT app.team_link_allows(${linkHash}, ${address}) AS ok`,
+        SELECT app.allow_signup(${linkHash}, ${address}) AS ok`,
     )
   )[0].ok;

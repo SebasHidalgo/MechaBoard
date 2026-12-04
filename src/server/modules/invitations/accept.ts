@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { InvitationError } from "@/server/db";
+import { allowTeamSignUp } from "@/server/db/guest";
 import {
   acceptInvitationAs,
   invitationOffer,
@@ -13,6 +14,10 @@ import { normalizeEmail } from "@/server/modules/people/profile";
 // Outside any shop context: the database decides if a link is usable (bootstrap.sql, section 10).
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
+
+/** The allowance Auth's hook finds for a team link's sign-up: an address (its code), or the link alone for Google (docs/tenancy.md, "Sign-in codes"). */
+export const allowSignUpFrom = (token: string, address: string | null) =>
+  allowTeamSignUp(hashToken(decodeURIComponent(token)), address);
 
 export { BusyError, INVITATION_PROBLEMS, InvitationError } from "@/server/db";
 

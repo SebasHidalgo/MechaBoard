@@ -2,13 +2,13 @@ import "server-only";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { Refusal } from "@/server/actions/refusal";
-import { signInAllowed, teamLinkAllows } from "@/server/db/guest";
+import { signInAllowed } from "@/server/db/guest";
 import { clientIp } from "@/server/ip";
 import { logFailure, logStep } from "@/server/log";
-import { hashToken } from "@/server/modules/invitations/accept";
+import { allowSignUpFrom } from "@/server/modules/invitations/accept";
 import { countCodeRequest } from "@/server/modules/signin/limit";
 import { CODE_LIMIT, codeRefusal } from "./code-step";
-import { safeNext } from "./rules";
+import { teamLinkToken } from "./rules";
 import { supabaseServer } from "./supabase";
 
 export const SENT_ERROR =
@@ -51,22 +51,16 @@ export async function sendCodeTo(address: string) {
   throw new Refusal(SENT_ERROR);
 }
 
-const teamLink = (next: string | undefined) =>
-  /^\/invitacion\/([^/?#]+)$/.exec(
-    new URL(safeNext(next), "http://same.origin").pathname,
-  )?.[1];
-
 /** /entrar's code: one answer at once for every address, the check and the send after it (docs/tenancy.md, "Sign-in codes"). */
 export async function askCodeFor(address: string, next?: string) {
   const answer = await counted(address);
   const sentAt = Date.now();
   if (answer === "email") return { sentAt, full: true };
-  const link = teamLink(next);
+  const link = teamLinkToken(next);
   const supabase = await supabaseServer();
   after(async () => {
-    const create =
-      link !== undefined &&
-      (await teamLinkAllows(hashToken(decodeURIComponent(link)), address));
+    // The allowance Auth's hook will find: only an open link's sign-up makes an account.
+    const create = link !== undefined && (await allowSignUpFrom(link, address));
     if (!create && !(await signInAllowed(address))) {
       logStep("auth.code_withheld", {});
       return;

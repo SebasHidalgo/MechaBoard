@@ -21,6 +21,10 @@ process.env.MAILPIT_URL = stack.MAILPIT_URL;
 process.env.DIRECT_URL = stack.DIRECT_URL;
 // And as the runtime role, for the daily job's step (tests/auth-e2e/account-cleanup.spec.ts).
 process.env.DATABASE_URL = stack.DATABASE_URL;
+// Auth itself, for the direct call its hook refuses (tests/auth-e2e/signup-hook.spec.ts).
+process.env.NEXT_PUBLIC_SUPABASE_URL = stack.NEXT_PUBLIC_SUPABASE_URL;
+process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
+  stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 // Invitation emails are faked at the server boundary and logged here for the specs to read.
 process.env.PILOT_FAKE_LOG ??= join(
   tmpdir(),

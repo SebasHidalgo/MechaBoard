@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   account,
   admin,
@@ -23,6 +23,8 @@ afterAll(async () => {
   await superuser.end();
   await cleanUp();
 });
+// A link's allowance stands for any Google account for ten minutes: each case starts with none.
+beforeEach(() => owner.query("DELETE FROM signup_allowances"));
 
 const mail = () => `nueva-${randomUUID()}@prueba.cr`;
 const DAY = 86_400_000;
@@ -40,7 +42,6 @@ function event(o: {
   email?: string | null;
   phone?: string;
   provider?: string;
-  ip?: string;
 }) {
   const provider = o.provider ?? "email";
   const now = new Date().toISOString();
@@ -49,7 +50,7 @@ function event(o: {
       uuid: randomUUID(),
       time: now,
       name: "before-user-created",
-      ip_address: o.ip ?? "203.0.113.7",
+      ip_address: "203.0.113.7",
     },
     user: {
       id: randomUUID(),
@@ -90,11 +91,10 @@ const hook = async (e: ReturnType<typeof event>) => {
   );
   return typeof rows === "string" ? rows : rows[0].answer;
 };
-const allow = (linkHash: string, address: string | null, ip: string | null) =>
-  as("app_guest", {}, "SELECT app.allow_signup($1, $2, $3) AS ok", [
+const allow = (linkHash: string, address: string | null) =>
+  as("app_guest", {}, "SELECT app.allow_signup($1, $2) AS ok", [
     linkHash,
     address,
-    ip,
   ]);
 const rowsFor = (linkHash: string) =>
   owner
@@ -121,37 +121,22 @@ describe("app.before_user_created allows", () => {
   it("an address the server allowed for an open team link, moments before", async () => {
     const link = await teamInvitation(null);
     const email = mail();
-    expect(await allow(link.hash, email, null)).toEqual([{ ok: true }]);
+    expect(await allow(link.hash, email)).toEqual([{ ok: true }]);
     expect(await hook(event({ email }))).toEqual({});
     expect(await hook(event({ email, provider: "google" }))).toEqual({});
   });
 
-  it("Google's return from the network the server allowed for an open team link", async () => {
+  it("Google's return for an open team link the server allowed, whatever the account", async () => {
     const link = await teamInvitation(null);
-    expect(
-      await allow(link.hash, null, "2001:db8:abcd:1234:aaaa:bbbb:cccc:dddd"),
-    ).toEqual([{ ok: true }]);
-    expect(
-      await hook(
-        event({ provider: "google", ip: "2001:db8:abcd:1234:ffff::9" }),
-      ),
-    ).toEqual({});
-    const v4 = await teamInvitation(null);
-    expect(await allow(v4.hash, null, "198.51.100.23")).toEqual([{ ok: true }]);
-    expect(
-      await hook(event({ provider: "google", ip: "::ffff:198.51.100.23" })),
-    ).toEqual({});
+    expect(await allow(link.hash, null)).toEqual([{ ok: true }]);
+    expect(await hook(event({ provider: "google" }))).toEqual({});
   });
 
-  it("Google's return for a bound link's own address, from the allowed network", async () => {
+  it("Google's return with a bound link's own address", async () => {
     const email = mail();
     const link = await teamInvitation(email);
-    expect(await allow(link.hash, null, "198.51.100.40")).toEqual([
-      { ok: true },
-    ]);
-    expect(
-      await hook(event({ email, provider: "google", ip: "198.51.100.40" })),
-    ).toEqual({});
+    expect(await allow(link.hash, null)).toEqual([{ ok: true }]);
+    expect(await hook(event({ email, provider: "google" }))).toEqual({});
   });
 });
 
@@ -176,37 +161,34 @@ describe("app.before_user_created refuses", () => {
   it("an allowance past its ten minutes, or whose link closed since", async () => {
     const link = await teamInvitation(null);
     const email = mail();
-    await allow(link.hash, email, null);
+    await allow(link.hash, email);
     await owner.query(
       "UPDATE signup_allowances SET expires_at = now() - interval '1 second' WHERE link_hash = $1",
       [link.hash],
     );
     expect(await hook(event({ email }))).toEqual(REFUSED);
     const closing = await teamInvitation(null);
-    const other = mail();
-    await allow(closing.hash, other, null);
+    await allow(closing.hash, null);
     await owner.query(
       "UPDATE invitations SET revoked_at = now(), revoked_by = invited_by WHERE token_hash = $1",
       [closing.hash],
     );
-    expect(await hook(event({ email: other }))).toEqual(REFUSED);
+    expect(await hook(event({ provider: "google" }))).toEqual(REFUSED);
   });
 
-  it("another Google account on a bound link, even from the allowed network", async () => {
+  it("another Google account on a bound link, even allowed moments before", async () => {
     const link = await teamInvitation(mail());
-    await allow(link.hash, null, "198.51.100.50");
-    expect(
-      await hook(event({ provider: "google", ip: "198.51.100.50" })),
-    ).toEqual(REFUSED);
+    await allow(link.hash, null);
+    expect(await hook(event({ provider: "google" }))).toEqual(REFUSED);
   });
 
-  it("a code sign-up from the allowed network: the network stands only for Google", async () => {
+  it("a code for an address no allowance names: the link alone stands only for Google", async () => {
     const link = await teamInvitation(null);
-    await allow(link.hash, null, "198.51.100.60");
-    expect(await hook(event({ ip: "198.51.100.60" }))).toEqual(REFUSED);
-    expect(
-      await hook(event({ provider: "google", ip: "198.51.100.61" })),
-    ).toEqual(REFUSED);
+    await allow(link.hash, null);
+    expect(await hook(event({}))).toEqual(REFUSED);
+    const named = await teamInvitation(null);
+    await allow(named.hash, mail());
+    expect(await hook(event({}))).toEqual(REFUSED);
   });
 
   it("an account with no address", async () => {
@@ -217,7 +199,7 @@ describe("app.before_user_created refuses", () => {
     expect(await hook({} as ReturnType<typeof event>)).toEqual(REFUSED);
   });
 
-  it("never an existing account's address on its own: Auth makes none for it here", async () => {
+  it("an existing account's address on its own: Auth makes none for it here", async () => {
     const email = mail();
     await account(email, { name: "Marta Ñúñez" });
     expect(await hook(event({ email }))).toEqual(REFUSED);
@@ -225,10 +207,10 @@ describe("app.before_user_created refuses", () => {
 });
 
 describe("app.allow_signup, as app_guest", () => {
-  it("records one row of hashes for an open link, and answers true", async () => {
+  it("records the address's hash for an open link, and answers true", async () => {
     const link = await teamInvitation(null);
     const email = mail();
-    expect(await allow(link.hash, `  ${email.toUpperCase()}`, null)).toEqual([
+    expect(await allow(link.hash, `  ${email.toUpperCase()}`)).toEqual([
       { ok: true },
     ]);
     const rows = await rowsFor(link.hash);
@@ -236,14 +218,12 @@ describe("app.allow_signup, as app_guest", () => {
     expect(rows[0]).toMatchObject({
       link_hash: link.hash,
       email_hash: sha(email),
-      ip_hash: null,
     });
     expect(Object.keys(rows[0]).sort()).toEqual([
       "created_at",
       "email_hash",
       "expires_at",
       "id",
-      "ip_hash",
       "link_hash",
     ]);
     const minutes =
@@ -253,55 +233,40 @@ describe("app.allow_signup, as app_guest", () => {
       expect(String(value)).not.toContain(email.split("@")[0]);
   });
 
-  it("records the network's hash when the address is still Google's to tell", async () => {
+  it("records the link alone when the address is still Google's to tell, bound or not", async () => {
     const link = await teamInvitation(null);
-    expect(await allow(link.hash, null, "198.51.100.70")).toEqual([
-      { ok: true },
-    ]);
-    expect(await rowsFor(link.hash)).toMatchObject([
-      { email_hash: null, ip_hash: sha("198.51.100.70") },
-    ]);
-    const v6 = await teamInvitation(null);
-    await allow(v6.hash, null, "2001:DB8:1:2:3:4:5:6");
-    expect(await rowsFor(v6.hash)).toMatchObject([
-      { ip_hash: sha("2001:db8:1:2::") },
-    ]);
+    expect(await allow(link.hash, null)).toEqual([{ ok: true }]);
+    expect(await rowsFor(link.hash)).toMatchObject([{ email_hash: null }]);
+    const bound = await teamInvitation(mail());
+    expect(await allow(bound.hash, null)).toEqual([{ ok: true }]);
+    expect(await rowsFor(bound.hash)).toHaveLength(1);
   });
 
-  it("answers false and writes nothing for a closed link, a bound link's other address, or no usable key", async () => {
+  it("answers false and writes nothing for a closed link, a bound link's other address, or no address to hash", async () => {
     const revoked = await teamInvitation(null, { revoked: true });
-    expect(await allow(revoked.hash, mail(), null)).toEqual([{ ok: false }]);
-    expect(await allow(revoked.hash, null, "198.51.100.80")).toEqual([
-      { ok: false },
-    ]);
+    expect(await allow(revoked.hash, mail())).toEqual([{ ok: false }]);
+    expect(await allow(revoked.hash, null)).toEqual([{ ok: false }]);
+    const expired = await teamInvitation(null, { expired: true });
+    expect(await allow(expired.hash, null)).toEqual([{ ok: false }]);
     const bound = await teamInvitation(mail());
-    expect(await allow(bound.hash, mail(), null)).toEqual([{ ok: false }]);
-    expect(await allow(bound.hash, null, "198.51.100.80")).toEqual([
-      { ok: true },
-    ]);
+    expect(await allow(bound.hash, mail())).toEqual([{ ok: false }]);
     const open = await teamInvitation(null);
-    expect(await allow(open.hash, null, "not an address")).toEqual([
-      { ok: false },
-    ]);
-    expect(await allow(open.hash, null, null)).toEqual([{ ok: false }]);
-    expect(await allow(open.hash, "   ", null)).toEqual([{ ok: false }]);
-    expect(await allow(hash(randomUUID()), mail(), null)).toEqual([
-      { ok: false },
-    ]);
-    expect(await rowsFor(revoked.hash)).toEqual([]);
-    expect(await rowsFor(open.hash)).toEqual([]);
-    expect(await rowsFor(bound.hash)).toHaveLength(1);
+    expect(await allow(open.hash, "   ")).toEqual([{ ok: false }]);
+    expect(await allow(hash(randomUUID()), mail())).toEqual([{ ok: false }]);
+    expect(await allow(hash(randomUUID()), null)).toEqual([{ ok: false }]);
+    for (const l of [revoked, expired, bound, open])
+      expect(await rowsFor(l.hash)).toEqual([]);
   });
 
   it("sweeps expired allowances with each new one", async () => {
     const stale = await teamInvitation(null);
-    await allow(stale.hash, mail(), null);
+    await allow(stale.hash, mail());
     await owner.query(
       "UPDATE signup_allowances SET expires_at = now() - interval '1 minute' WHERE link_hash = $1",
       [stale.hash],
     );
     const fresh = await teamInvitation(null);
-    await allow(fresh.hash, mail(), null);
+    await allow(fresh.hash, mail());
     expect(await rowsFor(stale.hash)).toEqual([]);
   });
 
@@ -365,18 +330,17 @@ describe("who runs what", () => {
       await as(
         role,
         { person: randomUUID() },
-        "SELECT app.allow_signup($1, $2, $3)",
-        [hash(randomUUID()), mail(), null],
+        "SELECT app.allow_signup($1, $2)",
+        [hash(randomUUID()), mail()],
       ),
     ).toBe("42501");
   });
 
   it("supabase_auth_admin runs the hook alone: no allowance, no table of ours", async () => {
     expect(
-      await asAuth("SELECT app.allow_signup($1, $2, $3)", [
+      await asAuth("SELECT app.allow_signup($1, $2)", [
         hash(randomUUID()),
         mail(),
-        null,
       ]),
     ).toBe("42501");
     expect(await asAuth("SELECT 1 FROM signup_allowances")).toBe("42501");

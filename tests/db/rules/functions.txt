@@ -7,7 +7,7 @@ app.admin_listed() → boolean: sql, stable, SECURITY DEFINER, search_path="", o
 app.admin_names(uuid[]) → TABLE(id uuid, name text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.admin_only() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.admin_shops() → TABLE(id uuid, name text, created_at timestamp with time zone, owner_emails text[]): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
-app.allow_signup(text,text,text) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.allow_signup(text,text) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.before_user_created(jsonb) → jsonb: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.code_requests_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.code_requests_per_email() → integer: sql, immutable, invoker, search_path="", owner <owner>
@@ -31,7 +31,6 @@ app.invitations_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_p
 app.invitations_open_per_shop() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.invitations_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
-app.ip_key(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.is_admin() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.is_member() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.job_kind() → text: sql, stable, invoker, search_path="", owner <owner>

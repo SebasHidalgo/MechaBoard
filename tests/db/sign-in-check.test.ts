@@ -1,12 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { signInAllowed, teamLinkAllows } from "@/server/db/guest";
+import { allowTeamSignUp, signInAllowed } from "@/server/db/guest";
 import {
   account,
   admin,
   as,
   cleanUp,
   hash,
+  owner,
   shopInvitation,
 } from "./support/contexts";
 import { teamInvitation } from "./support/invitations";
@@ -91,12 +92,14 @@ describe("app.sign_in_allowed", () => {
 });
 
 // A team link's sign-in may make an account: only while the link is open, and for its own address if it names one.
-describe("app.team_link_allows", () => {
-  const allows = (token: string, address: string) =>
-    as("app_guest", {}, "SELECT app.team_link_allows($1, $2) AS ok", [
-      hash(token),
-      address,
-    ]);
+describe("app.team_link_allows, the hook's and app.allow_signup's own question", () => {
+  const allows = async (token: string, address: string) =>
+    (
+      await owner.query("SELECT app.team_link_allows($1, $2) AS ok", [
+        hash(token),
+        address,
+      ])
+    ).rows;
 
   it("an open link that names no address: any address", async () => {
     const token = randomUUID();
@@ -123,19 +126,23 @@ describe("app.team_link_allows", () => {
       expect(await allows(token, mail())).toEqual([{ ok: false }]);
   });
 
-  it.each(["app_user", "app_self", "app_operator", "app_pilot", "app_job"])(
-    "%s cannot ask",
-    async (role) => {
-      expect(
-        await as(
-          role,
-          { person: randomUUID() },
-          "SELECT app.team_link_allows($1, $2)",
-          [hash(randomUUID()), mail()],
-        ),
-      ).toBe("42501");
-    },
-  );
+  it.each([
+    "app_user",
+    "app_self",
+    "app_operator",
+    "app_pilot",
+    "app_job",
+    "app_guest",
+  ])("%s cannot ask it directly", async (role) => {
+    expect(
+      await as(
+        role,
+        { person: randomUUID() },
+        "SELECT app.team_link_allows($1, $2)",
+        [hash(randomUUID()), mail()],
+      ),
+    ).toBe("42501");
+  });
 });
 
 describe("the server's own questions, as app_guest", () => {
@@ -146,10 +153,20 @@ describe("the server's own questions, as app_guest", () => {
     expect(await signInAllowed(mail())).toBe(false);
   });
 
-  it("teamLinkAllows: by the link's hash", async () => {
+  it("allowTeamSignUp: by the link's hash, recording the allowance Auth's hook will find", async () => {
     const token = randomUUID();
     await teamInvitation(null, { token });
-    expect(await teamLinkAllows(hash(token), mail())).toBe(true);
-    expect(await teamLinkAllows(hash(randomUUID()), mail())).toBe(false);
+    const email = mail();
+    expect(await allowTeamSignUp(hash(token), email)).toBe(true);
+    expect(await allowTeamSignUp(hash(token), null)).toBe(true);
+    expect(await allowTeamSignUp(hash(randomUUID()), email)).toBe(false);
+    const { rows } = await owner.query(
+      "SELECT email_hash FROM signup_allowances WHERE link_hash = $1 ORDER BY created_at",
+      [hash(token)],
+    );
+    expect(rows).toEqual([
+      { email_hash: createHash("sha256").update(email).digest("hex") },
+      { email_hash: null },
+    ]);
   });
 });

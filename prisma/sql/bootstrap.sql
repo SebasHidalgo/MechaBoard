@@ -1496,39 +1496,17 @@ CREATE POLICY code_requests_expired_delete ON public.code_requests
 
 -- 15. Auth's Before User Created hook (docs/tenancy.md, "Sign-in codes"): an account only for an invitation's address, or a team link the server allowed moments before.
 ALTER TABLE public.signup_allowances FORCE ROW LEVEL SECURITY;
--- The hashes the allowances hold: an address lower-cased and trimmed; an IP whole (v4) or by its /64 (v6).
+-- The hash an allowance holds of an address: lower-cased and trimmed, nothing else is ever stored.
 CREATE OR REPLACE FUNCTION app.email_key(address text) RETURNS text
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE WHEN nullif(btrim(address), '') IS NULL THEN NULL
                     ELSE encode(sha256(convert_to(lower(btrim(address)), 'UTF8')), 'hex') END $$;
-CREATE OR REPLACE FUNCTION app.ip_key(ip text) RETURNS text
-  LANGUAGE plpgsql IMMUTABLE SET search_path = ''
-  AS $$
-DECLARE
-  a inet;
-  v4 text;
-BEGIN
-  IF nullif(btrim(ip), '') IS NULL THEN RETURN NULL; END IF;
-  a := btrim(ip)::inet;
-  IF family(a) = 6 THEN
-    v4 := substring(host(a) FROM '^::ffff:(\d+\.\d+\.\d+\.\d+)$');
-    IF v4 IS NULL THEN
-      RETURN encode(sha256(convert_to(host(network(set_masklen(a, 64))), 'UTF8')), 'hex');
-    END IF;
-    a := v4::inet;
-  END IF;
-  RETURN encode(sha256(convert_to(host(a), 'UTF8')), 'hex');
-EXCEPTION WHEN OTHERS THEN
-  RETURN NULL;
-END
-$$;
--- As app_guest, the server allows a team link's sign-up by address (a code) or by network (Google, address still unknown): one row of hashes for ten minutes, expired ones swept.
-CREATE OR REPLACE FUNCTION app.allow_signup(link_hash text, address text, ip text) RETURNS boolean
+-- As app_guest, the server allows a team link's sign-up by address (a code), or by the link alone (Google, address still unknown): one row for ten minutes, expired ones swept.
+CREATE OR REPLACE FUNCTION app.allow_signup(link_hash text, address text) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   email_key text := app.email_key(address);
-  ip_key text := CASE WHEN address IS NULL THEN app.ip_key(ip) END;
 BEGIN
   DELETE FROM public.signup_allowances WHERE id IN (
     SELECT a.id FROM public.signup_allowances a WHERE a.expires_at <= now()
@@ -1538,11 +1516,11 @@ BEGIN
     INSERT INTO public.signup_allowances (link_hash, email_hash) VALUES (link_hash, email_key);
     RETURN true;
   END IF;
-  IF ip_key IS NULL OR NOT EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM public.invitations t
     WHERE t.token_hash = link_hash AND t.accepted_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()
   ) THEN RETURN false; END IF;
-  INSERT INTO public.signup_allowances (link_hash, ip_hash) VALUES (link_hash, ip_key);
+  INSERT INTO public.signup_allowances (link_hash) VALUES (link_hash);
   RETURN true;
 END
 $$;
@@ -1552,8 +1530,7 @@ CREATE OR REPLACE FUNCTION app.before_user_created(event jsonb) RETURNS jsonb
   AS $$
   WITH e AS (
     SELECT nullif(lower(btrim(event #>> '{user,email}')), '') AS email,
-           coalesce(event #>> '{user,app_metadata,provider}', 'email') AS provider,
-           event #>> '{metadata,ip_address}' AS ip
+           coalesce(event #>> '{user,app_metadata,provider}', 'email') AS provider
   )
   SELECT CASE WHEN e.email IS NOT NULL AND (
       EXISTS (SELECT 1 FROM public.shop_invitations i
@@ -1564,7 +1541,7 @@ CREATE OR REPLACE FUNCTION app.before_user_created(event jsonb) RETURNS jsonb
       OR EXISTS (SELECT 1 FROM public.signup_allowances a
                  WHERE a.expires_at > now()
                    AND (a.email_hash = app.email_key(e.email)
-                        OR (e.provider <> 'email' AND a.ip_hash = app.ip_key(e.ip)))
+                        OR (a.email_hash IS NULL AND e.provider <> 'email'))
                    AND app.team_link_allows(a.link_hash, e.email)))
     THEN '{}'::jsonb
     ELSE jsonb_build_object('error', jsonb_build_object('http_code', 403,
@@ -1593,7 +1570,7 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.acce
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
   app.accept_email_invitation(uuid), app.was_removed(), app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
-  app.sign_in_allowed(text), app.team_link_allows(text, text), app.allow_signup(text, text, text) TO app_guest;
+  app.sign_in_allowed(text), app.allow_signup(text, text) TO app_guest;
 -- Auth's role runs the hook and nothing else of ours (its grants on auth's own tables are Supabase's).
 GRANT USAGE ON SCHEMA app TO supabase_auth_admin;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM supabase_auth_admin;

@@ -47,12 +47,10 @@ model SignupAllowance {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt DateTime @default(dbgenerated("(CURRENT_TIMESTAMP + '10 minutes'::interval)")) @map("expires_at") @db.Timestamptz(6)
   linkHash  String   @map("link_hash")
-  // The address's hash (a code), or the network's when Google has yet to say the address.
+  // The address's hash (a code); none when Google has yet to say the address.
   emailHash String?  @map("email_hash")
-  ipHash    String?  @map("ip_hash")
 
   @@index([emailHash])
-  @@index([ipHash])
   @@index([expiresAt])
   @@map("signup_allowances")
 }

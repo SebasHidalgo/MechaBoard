@@ -51,8 +51,8 @@ vi.mock("@/server/db/guest", () => ({
     asked.checks.push(address);
     return answers.known;
   },
-  teamLinkAllows: async (hash: string, address: string) => {
-    asked.links.push([hash, address]);
+  allowTeamSignUp: async (hash: string, address: string | null) => {
+    asked.links.push([hash, address ?? "(none)"]);
     return answers.link;
   },
 }));

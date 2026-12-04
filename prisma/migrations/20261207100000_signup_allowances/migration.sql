@@ -7,20 +7,14 @@ CREATE TABLE "signup_allowances" (
     "expires_at" TIMESTAMPTZ(6) NOT NULL DEFAULT (CURRENT_TIMESTAMP + '10 minutes'::interval),
     "link_hash" TEXT NOT NULL,
     "email_hash" TEXT,
-    "ip_hash" TEXT,
 
     CONSTRAINT "signup_allowances_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "signup_allowances_link_hash_shape" CHECK ("link_hash" ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT "signup_allowances_email_hash_shape" CHECK ("email_hash" IS NULL OR "email_hash" ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT "signup_allowances_ip_hash_shape" CHECK ("ip_hash" IS NULL OR "ip_hash" ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT "signup_allowances_one_key" CHECK ("email_hash" IS NOT NULL OR "ip_hash" IS NOT NULL)
+    CONSTRAINT "signup_allowances_email_hash_shape" CHECK ("email_hash" IS NULL OR "email_hash" ~ '^[0-9a-f]{64}$')
 );
 
 -- CreateIndex
 CREATE INDEX "signup_allowances_email_hash_idx" ON "signup_allowances"("email_hash");
-
--- CreateIndex
-CREATE INDEX "signup_allowances_ip_hash_idx" ON "signup_allowances"("ip_hash");
 
 -- CreateIndex
 CREATE INDEX "signup_allowances_expires_at_idx" ON "signup_allowances"("expires_at");
