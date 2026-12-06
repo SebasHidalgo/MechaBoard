@@ -12,6 +12,7 @@ import { RoleFormChoice } from "../../RoleFormChoice";
 import { SignOutButton } from "../../SignOutButton";
 import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
+import { FieldError } from "@/components/ui/field-error";
 
 // First sign-in: the board's blank name tag fills in as the person types.
 export function NameForm({
@@ -60,14 +61,7 @@ export function NameForm({
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? "name-error" : undefined}
           />
-          {nameError && (
-            <p
-              id="name-error"
-              className="text-app-label font-semibold text-danger"
-            >
-              {nameError}
-            </p>
-          )}
+          {nameError && <FieldError id="name-error">{nameError}</FieldError>}
         </div>
         <RoleFormChoice
           options={["Dueño · Mecánico", "Dueña · Mecánica"]}

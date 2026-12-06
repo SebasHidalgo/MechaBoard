@@ -27,6 +27,10 @@ test("a success closes on its own after 5 s; an error stays until it is closed",
   await page.clock.runFor(60_000);
   await expect(error).toBeVisible();
   const close = error.getByRole("button", { name: "Cerrar aviso" });
+  // The toast drops in; its size counts once it has landed.
+  await error.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   const box = (await close.boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);

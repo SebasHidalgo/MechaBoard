@@ -1,147 +1,99 @@
 # MechaBoard design system
 
-Direction C · Pizarra. A daylight shop floor told from the customer's question, "¿Ya está mi carro?". Paper and floor neutrals, ink black, safety yellow, signal red and green, hazard stripes, Costa Rican plates, the order board and a WhatsApp thread.
+Direction E · «¿Ya está?». The customer's question piles up on a vermilion street poster; the shop's answer lands heavy and sweeps it away. Outside, on the landing, the vermilion can fill the screen. Inside the app it is an accent on calm bone paper, because people use the app all day.
 
-Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`). Tokens: `src/app/globals.css`. TS mirror for three.js: `src/lib/tokens.ts`.
+Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`), every token and every component in its states. Tokens: `src/app/globals.css`. TS mirror for what draws without the stylesheet (`global-error`, the emails): `src/lib/tokens.ts`.
 
 ## Principles
 
-1. **The shop is the interface.** Everything we draw exists in a real taller: plates, the whiteboard, tape on the floor, the yellow of safety paint, a phone with WhatsApp. No abstract decoration.
-2. **Ink on paper, readable in the sun.** Near-black ink on warm paper; contrast far above AA by default. Colour is a signal, never a mood.
-3. **Yellow means "look here", red means "late", green means "done".** One meaning each, everywhere.
-4. **Square, heavy, honest.** 2–4 px ink borders, 3–8 px radii, no blur, no glass. Shadows only on physical objects (a phone, a note card).
-5. **Numbers are the product.** Money, kilometres, times and plates use tabular figures and never wrap.
-6. **Motion explains state change.** It is scroll-driven and reversible; nothing moves on its own to decorate.
+1. **The answer is the product.** «Ya está.» is the one loud thing: it is heavy, vermilion and lands. Everything else stays quiet so it can be heard.
+2. **Calm inside, poster outside.** The app is bone paper and ink; the vermilion marks the one main action and what is current. The landing is the poster.
+3. **Ink on paper, readable in the sun.** Near-black ink on warm bone, contrast above AA everywhere; a state is always icon plus word, never colour alone.
+4. **Heavy and honest.** 2 px ink borders, generous radii, pills for actions and states, an ink offset shadow for things that can be pressed or picked up. No blur, no glass, no gradients.
+5. **Numbers are the product too.** Plates, colones and codes use the mono face with even figures and never wrap.
+6. **Things fall and land.** Motion is a drop with a small settle, never a glide or a glow; it explains a change and then stops.
 
 ## Tokens
 
-All tokens live in one `@theme static` block in `src/app/globals.css` and generate Tailwind utilities (`bg-surface`, `text-ink-muted`, `border-border-strong`, `z-board`, `ease-standard`, `rounded-panel`, `text-app-body`, `p-app-md`, `min-h-tap`…). In plain CSS use `var(--color-…)`.
+All tokens live in one `@theme static` block in `src/app/globals.css` and generate Tailwind utilities (`bg-surface`, `text-ink-muted`, `border-border-strong`, `z-sticky`, `ease-standard`, `rounded-panel`, `text-app-body`, `p-app-md`, `min-h-tap`…). In plain CSS use `var(--color-…)`.
 
-`tests/unit/tokens.test.ts` fails if any `.css/.ts/.tsx` under `src/` (outside the token file and the allowlisted three.js files) contains a raw hex colour (including Tailwind arbitrary `bg-[#fff]`), an `rgb()/hsl()/oklch()…` literal, or a numeric z-index (`z-index: 3`, `zIndex: 3`, `z-10`, `z-[5]`). It also checks `src/lib/tokens.ts` against the CSS and every contrast pair below.
+`tests/unit/tokens.test.ts` fails if any `.css/.ts/.tsx` under `src/` (outside the token file and its TS mirror) contains a raw hex colour (including Tailwind arbitrary `bg-[#fff]`), an `rgb()/hsl()/oklch()…` literal, or a numeric z-index (`z-index: 3`, `zIndex: 3`, `z-10`, `z-[5]`). It also checks `src/lib/tokens.ts` against the CSS and every contrast pair.
 
 ### Colour roles
 
-| Role           | Token                              | Value             | Use                                                                                             |
-| -------------- | ---------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
-| Page           | `surface`                          | #f5f4ef           | page background (paper)                                                                         |
-| Raised         | `surface-raised`                   | #ffffff           | cards, fields, board, plates                                                                    |
-| Sunken         | `surface-sunken`                   | #e7e5dc           | shop floor, column heads                                                                        |
-| Inverse        | `surface-inverse`                  | #0d0d0b           | ink sections, ink buttons                                                                       |
-| Inverse hover  | `surface-inverse-hover`            | #2e2d29           | hover on ink                                                                                    |
-| Chat in / out  | `surface-chat`, `surface-chat-out` | #eae6dd / #d9f2cc | WhatsApp thread only                                                                            |
-| Device         | `device`                           | #2b2a26           | laptop base illustration                                                                        |
-| Ink            | `ink`                              | #0d0d0b           | text, icons                                                                                     |
-| Muted ink      | `ink-muted`                        | #46453f           | secondary text, placeholders                                                                    |
-| Inverse ink    | `ink-inverse`, `ink-inverse-muted` | #f5f4ef / #b9b7ad | text on ink                                                                                     |
-| Read receipt   | `ink-receipt`                      | #1a5fb4           | WhatsApp double tick only                                                                       |
-| Accent         | `accent` / `accent-ink`            | #ffd000 / #0d0d0b | primary action, "yours", highlight. **Never text or a sole boundary on light surfaces (1.3:1)** |
-| Heat           | `heat`                             | #ff4a12           | 3D glow and decoration only                                                                     |
-| Border strong  | `border-strong`                    | #0d0d0b           | every control and card edge                                                                     |
-| Border subtle  | `border-subtle`                    | #c9c6b9           | dividers only (1.7:1, never a control's only edge)                                              |
-| Border inverse | `border-inverse`                   | #33322e           | dividers on ink                                                                                 |
-| Success        | `success` / `success-ink`          | #0b7a3a / #ffffff | done, approved, verified                                                                        |
-| Warning        | `warning` / `warning-ink`          | #ffd000 / #0d0d0b | attention (as a fill with ink text)                                                             |
-| Danger         | `danger` / `danger-ink`            | #c4122f / #ffffff | late, error, destructive                                                                        |
-| Focus          | `focus` / `focus-inverse`          | #0d0d0b / #ffd000 | 3 px focus outline; inverse on ink (`.surface-inverse` swaps it)                                |
+| Role         | Tokens                                                                                                 | Use                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces     | `surface` (bone), `surface-paper`, `surface-raised` (white), `surface-sunken`, `surface-inverse` (ink) | Bone is the app's page; paper for bars, menus and sheets; white for cards and fields; sunken for pressed and selected rows; ink for the `ink` button and the avatar. |
+| Ink          | `ink`, `ink-muted`, `ink-inverse`, `ink-inverse-muted`                                                 | Text. Muted for secondary lines, never for a field's value.                                                                                                          |
+| Accent       | `accent` (vermilion #FF4A1C), `accent-hover`, `accent-press`, `accent-ink`                             | Always with ink text and an ink border. See "Where the vermilion goes".                                                                                              |
+| Answers      | `success`/`-soft`, `warning`/`-soft`, `danger`/`-soft` (crimson), each with its `-ink`                 | Toasts, notices, field errors and badges: soft fill, strong border and text, icon and word.                                                                          |
+| Borders      | `border-strong` (ink), `border-field` (≥ 3:1 on white), `border-subtle`, `border-inverse`              | Frames, fields, dividers, lines on ink.                                                                                                                              |
+| Focus        | `focus` (ink), `focus-inverse` (vermilion, on ink)                                                     | The 3 px focus ring.                                                                                                                                                 |
+| Order states | `state-<id>` and `state-<id>-ink`                                                                      | `OrderStateChip`. Listo is the vermilion one.                                                                                                                        |
 
-**Order states** (`state-<id>` fill + `state-<id>-ink` text, always with an ink border and an icon):
+### Where the vermilion goes
 
-| State                | id            | Fill                            | Text  | Icon      |
-| -------------------- | ------------- | ------------------------------- | ----- | --------- |
-| Recibido             | `recibido`    | white                           | ink   | clipboard |
-| Diagnóstico          | `diagnostico` | floor                           | ink   | search    |
-| Esperando aprobación | `aprobacion`  | yellow                          | ink   | hourglass |
-| En reparación        | `reparacion`  | white plate over hazard stripes | ink   | wrench    |
-| Listo                | `listo`       | green                           | white | check     |
-| Entregado            | `entregado`   | ink                             | paper | key       |
+In the app, the vermilion is an accent:
 
-shadcn variables (`--background`, `--foreground`, `--primary`, `--accent`, `--muted`, `--border`, `--input`, `--ring`, `--destructive`…) are defined in `:root` as aliases of these tokens, so future `shadcn add` output lands on-brand. `--primary` and `--accent` are both safety yellow with ink text; `--input` is ink (field borders); `--border` is the subtle divider.
+- **Yes:** the one primary button of a screen; the «Ya está» badge and the Listo state; the mark of what is current (the active tab's underline, the active nav item's pill); the bar under the code box being typed; a plate's last digit when the month matters; the offset shadow of the person's own order card.
+- **No:** large backgrounds inside the app; errors (they are crimson, with an icon and the word «Error»); text on bone or white (it does not reach 4.5:1); two vermilion actions on one screen.
 
-### Contrast (WCAG 2.x, computed by `src/lib/contrast.ts`)
+On the landing it is the poster ground: the hero's first two acts, the Costa Rica section, the middle price tag, the final «Ya está.».
 
-Normal text needs 4.5:1, large text (≥ 24 px, or ≥ 18.66 px bold) and UI parts/focus rings 3:1.
+### Contrast
 
-| Foreground              | Background              | Ratio   | AA min |
-| ----------------------- | ----------------------- | ------- | ------ |
-| `ink`                   | `surface`               | 17.66:1 | 4.5:1  |
-| `ink`                   | `surface-raised`        | 19.45:1 | 4.5:1  |
-| `ink`                   | `surface-sunken`        | 15.41:1 | 4.5:1  |
-| `ink`                   | `surface-chat`          | 15.62:1 | 4.5:1  |
-| `ink`                   | `surface-chat-out`      | 16.23:1 | 4.5:1  |
-| `ink-muted`             | `surface`               | 8.73:1  | 4.5:1  |
-| `ink-muted`             | `surface-raised`        | 9.62:1  | 4.5:1  |
-| `ink-muted`             | `surface-sunken`        | 7.62:1  | 4.5:1  |
-| `ink-muted`             | `surface-chat`          | 7.72:1  | 4.5:1  |
-| `ink-muted`             | `accent`                | 6.54:1  | 4.5:1  |
-| `accent-ink`            | `accent`                | 13.22:1 | 4.5:1  |
-| `ink-inverse`           | `surface-inverse`       | 17.66:1 | 4.5:1  |
-| `ink-inverse-muted`     | `surface-inverse`       | 9.67:1  | 4.5:1  |
-| `accent`                | `surface-inverse`       | 13.22:1 | 4.5:1  |
-| `accent`                | `surface-inverse-hover` | 9.37:1  | 4.5:1  |
-| `ink-receipt`           | `surface-chat-out`      | 5.25:1  | 3:1    |
-| `success`               | `surface-raised`        | 5.44:1  | 4.5:1  |
-| `success`               | `surface`               | 4.94:1  | 4.5:1  |
-| `success-ink`           | `success`               | 5.44:1  | 4.5:1  |
-| `danger`                | `surface-raised`        | 6.04:1  | 4.5:1  |
-| `danger`                | `surface`               | 5.49:1  | 4.5:1  |
-| `danger-ink`            | `danger`                | 6.04:1  | 4.5:1  |
-| `warning-ink`           | `warning`               | 13.22:1 | 4.5:1  |
-| `focus`                 | `surface`               | 17.66:1 | 3:1    |
-| `focus`                 | `surface-raised`        | 19.45:1 | 3:1    |
-| `focus`                 | `accent`                | 13.22:1 | 3:1    |
-| `focus-inverse`         | `surface-inverse`       | 13.22:1 | 3:1    |
-| `border-strong`         | `surface`               | 17.66:1 | 3:1    |
-| `border-strong`         | `accent`                | 13.22:1 | 3:1    |
-| `state-recibido-ink`    | `state-recibido`        | 19.45:1 | 4.5:1  |
-| `state-diagnostico-ink` | `state-diagnostico`     | 15.41:1 | 4.5:1  |
-| `state-aprobacion-ink`  | `state-aprobacion`      | 13.22:1 | 4.5:1  |
-| `state-reparacion-ink`  | `state-reparacion`      | 19.45:1 | 4.5:1  |
-| `state-listo-ink`       | `state-listo`           | 5.44:1  | 4.5:1  |
-| `state-entregado-ink`   | `state-entregado`       | 17.66:1 | 4.5:1  |
-
-Known failures, by design: `accent` on any light surface (1.2–1.5:1) and `border-subtle` (1.7:1) are never used for text or as a control's only boundary. The landing's floor word (`.landing .word`, yellow over the floor, about 1.2:1) is decorative and `aria-hidden`; the chapter title is also in the card.
+Every text and border pair is in `CONTRAST_PAIRS` (`src/lib/contrast.ts`) with its minimum (4.5 text, 3 large text and borders); `tests/unit/tokens.test.ts` computes each from the tokens, and `/design` ("Color") shows them live. A new pair goes in that list first.
 
 ### Type
 
-- `--font-display`: **Anybody** (variable, `wdth` 50–150). Headlines, plates, figures. Width is an expressive axis: wide for the hero, condensed (70–85 %) for plates and numbers.
-- `--font-sans`: **Barlow** 400–700. Everything else. Drawn from highway signage; good at small sizes outdoors.
-- Both load once in `src/app/layout.tsx` with `next/font` (`adjustFontFallback` → metric-matched "Anybody/Barlow Fallback"; system stacks after it in the tokens) so layout shift stays near zero.
+- `--font-display`: **Big Shoulders** (variable, `opsz` 10–72, `wght` 100–900). Headlines, buttons, big figures, the wordmark. Tall and condensed, a poster face; 800 for titles and buttons, 900 for the wordmark and «Ya está.».
+- `--font-sans`: **Atkinson Hyperlegible Next** (`wght` 200–800). Everything else: letters that never read as each other.
+- `--font-mono`: **Atkinson Hyperlegible Mono** (`wght` 200–800). Plates, colones, codes (`plate-text`: 700, tracking 0.06 em, tabular figures, slashed zero). Not preloaded.
+- **Self-hosted** (`src/lib/fonts/`, latin subsets, OFL in `LICENSES.md`) through `next/font/local` with `adjustFontFallback: "Arial"`: Next measures each file and writes a metric-matched fallback, so the swap does not move the layout. Google's metrics list knows none of the three, so `next/font/google` printed "Failed to find font override values" and swapped them unmatched: the landing headline jumped when the fonts arrived (E1). Total: about 110 KB, two preloaded.
+- No other font is loaded.
 
-Marketing steps (fluid): `text-display-1` (hero, up to 216 px), `text-display-2` (sections), `text-display-3` (cards), `text-display-4`, `text-lead`, `text-sub`. Pair display steps with `display-tight` (900, `wdth` 82 %).
+Marketing steps (fluid): `text-display-1` (hero), `text-display-2` (sections), `text-display-3` (cards), `text-lead`.
 
-App steps (fixed, never under 13 px), derived from the board, intake phone and quote card in C:
+App steps (fixed, never under 13 px):
 
-| Utility           | Size / line height | Use                                          |
-| ----------------- | ------------------ | -------------------------------------------- |
-| `text-app-hero`   | 32 / 0.95          | a single key figure (total, status flip)     |
-| `text-app-figure` | 24 / 1             | totals, big numbers                          |
-| `text-app-title`  | 20 / 1.05          | screen and card titles (display face)        |
-| `text-app-field`  | 17 / 1.3           | input values, buttons (≥ 16 px, no iOS zoom) |
-| `text-app-body`   | 16 / 1.4           | default text                                 |
-| `text-app-label`  | 14 / 1.25          | field labels, chips                          |
-| `text-app-meta`   | 13 / 1.25          | timestamps, captions                         |
+| Utility           | Size / line height | Use                                    |
+| ----------------- | ------------------ | -------------------------------------- |
+| `text-app-hero`   | 44 / 1.02          | the sign-in screens' title, one figure |
+| `text-app-figure` | 32 / 1             | totals, big numbers (display face)     |
+| `text-app-title`  | 26 / 1.08          | screen and card titles (display face)  |
+| `text-app-field`  | 17 / 1.35          | input values (≥ 16 px, no iOS zoom)    |
+| `text-app-body`   | 16 / 1.5           | default text                           |
+| `text-app-label`  | 15 / 1.3           | field labels, badges                   |
+| `text-app-meta`   | 13 / 1.35          | timestamps, captions; the minimum      |
 
-`numeric` utility = tabular figures; `display-plate` = condensed plate lettering.
+`numeric` = tabular figures.
 
 ### Space, radii, borders, elevation, layers
 
-- Spacing: Tailwind's 4 px scale plus `gut` (page gutter, fluid 16–48 px), `section` (64–128 px), `tap` 44 px and `tap-lg` 52 px (minimum targets), and the app rhythm `app-xs/sm/md/lg/xl/2xl` = 4/8/12/16/24/32 px. `max-w-page` = 1440 px.
-- Radii: `chip` 3 px, `control` 4 px, `panel` 8 px, `bezel` 16 px, `screen` 30 px, `device` 38 px. Nothing is pill-shaped except avatars.
-- Borders (`--border-*`): hair 1 px (dividers), control 2 px, panel 3 px, rule 4 px (section rules).
-- Elevation: flat. `shadow-hairline` (chat bubble), `shadow-lifted` (floating note, popover, toast), `shadow-device` (phone). Cards get borders, not shadows.
-- z-index (`z-*`): base 0, raised 1 (in-flow content over a decorative image), label 3, overlay 6, card 7, board 10, skip 11, sticky 40, popover 50, toast 60.
+- Spacing: Tailwind's 4 px scale plus `gut` (page gutter, fluid 20–40 px), `section` (80–144 px), `tap` 44 px and `tap-lg` 56 px, and the app rhythm `app-xs/sm/md/lg/xl/2xl` = 4/8/12/16/24/32 px. `max-w-page` = 1280 px.
+- Radii: `plate` 8 px, `control` 14 px (fields), `panel` 20 px (cards, dialogs, menus), `pill` (buttons, badges, nav marks, avatars).
+- Borders: 1 px dividers, 1.5 px badges, 2 px controls and panels.
+- Elevation: `shadow-offset` / `shadow-offset-lg` (an ink offset, for cards that stand on the page: plans, the board), `shadow-lifted` (what floats: menus, toasts). The primary button carries a 3 px ink offset that closes to 1 px when pressed.
+- z-index (`z-*`): base 0, raised 1, label 3, overlay 6, card 7, board 10, skip 11, sticky 40, popover 50, toast 60, loader 70.
 
 ## Motion
 
-What exists, and the rules for anything new:
+- **Two curves.** `ease-standard` = `cubic-bezier(0.16, 1, 0.3, 1)` for what enters (fast out, soft landing); `ease-in` for what leaves.
+- **Durations:** `instant` 100 ms, `fast` 160 ms (hover, press), `base` 240 ms (bars, fades), `slow` 400 ms (reveals), `drop` 460 ms (a toast or bubble dropping in), `land` 620 ms (a section landing).
+- **Drops, not glides.** `animate-drop-in` falls a little, overshoots by a few pixels and settles; `drop-seq` staggers a group by `--i` (140 ms). Sections of the landing land the same way as they enter (`Reveal.tsx`); what is already on screen at load stays as painted.
+- **No frame loop while still.** The hero's physics runs only while a body moves, then sleeps, and stops off screen; nothing else asks for frames. `tests/e2e/idle-frames.spec.ts` checks the pile, the answer, the board and the page below.
+- **Reduced motion:** global CSS clamps transitions and animations to 1 ms; the hero is a still poster that tells its three acts; the landing's sections do not wait to appear; the loader does not run; `/design` samples stay still.
 
-- **One easing family.** CSS uses `ease-standard` = `cubic-bezier(0.65, 0, 0.35, 1)` (cubic in-out). JS uses the same curve (`easeInOut` in `src/features/brake-story/timeline.ts`) and smoothstep (`k²(3−2k)`) inside CSS `calc()`.
-- **Durations:** `--duration-instant` 100 ms, `fast` 160 ms (hover, press), `base` 240 ms (bars sliding in/out), `slow` 400 ms (larger reveals). Nothing longer for UI.
-- **Scroll-scrubbed and reversible.** The story, the board track, the hero type and the kanban are driven by scroll progress, not time. A scroll tracker (`track` in `src/features/brake-story/scroll.ts`) and Lenis write progress into CSS variables (`--story-p`, `--card-t`, `--h1`, `--s`, `--d`, `--pos`); CSS derives every opacity, `font-stretch` and transform from them with `clamp()`. Scrolling up plays everything backwards exactly.
-- **No frame loop while still.** Progress updates on scroll events, never in a loop; Lenis's frames run only while it glides (a wheel or an in-page link), then stop. Only the live 3D asks for frames while still, for its idle drift, and only while it is on screen (an `IntersectionObserver` stops it). `tests/e2e/idle-frames.spec.ts` checks every other loop; it runs the 3D in its test mode, which draws on demand, so the drift's own loop was measured on a production build instead (F1-I: 60 frames a second with the 3D on screen, none off it). Battery matters most on phones, where nothing runs at all while the page is still.
-- **Critically damped springs** for the 3D: parts and camera use `maath` `damp3/dampQ` (smooth time 0.16 s, camera ×1.2), glow uses exponential damping; no overshoot, no bounce.
-- **Stagger by progress, not by delay:** items start at `base + i × step` of progress (0.05–0.08 for photo slots and shots, 0.02–0.03 for quote lines), each ramping over about 1/12 of the scroll.
-- **Reduced motion:** with `prefers-reduced-motion: reduce` the 3D story renders a static list of stills and cards in their final state, the mobile bar stops sliding, global CSS clamps transitions/animations to 1 ms, and `/design` samples stay still. Weak GPUs get the same stills.
+### Landing
+
+- **The hero in three acts** (`src/features/landing/Hero.tsx`, on a sticky 280 svh track): the customers' questions and missed calls fall and pile up (a small XPBD solver, `physics.ts`); past 15 % of the track a heavy «Ya está.» falls through the copy's shelf, hits the pile or the floor and sweeps everything off while bone grows from the impact; past 45 % the shop's board rises under the headline, and the customer's car moves one column into «Listo» and gets its «Ya está». Scrolling back undoes each act.
+- **The still poster is the default markup:** without scripts and with reduced motion the hero shows the hand-placed pile with «Ya está.» on top, and the board below with the car already in «Listo». The live class is added only by the script, once the fonts are ready.
+- **The headline's weight is fixed** (800). It used to follow the pile's height, counted only from bodies asleep, so it stepped seconds after the pile looked still (E1).
+- Bubbles and the board's columns are `aria-hidden`; the board has a caption that says it is sample data.
+
+### Loader
+
+`src/features/landing/loader.ts`: five options (La pila, La placa, La pizarra, Doble check, La persiana) for Guillermo to choose from. Dev and previews only (`NEXT_PUBLIC_VERCEL_ENV` not `production`); production renders nothing until one is chosen. An inline script builds it before the hero paints, outside React (on the `<html>` element, so hydration never sees it); it lasts until the fonts are ready and its point has landed (1 s), starts leaving by 1.2 s and is gone by 1.5 s (a CSS animation caps it too), never traps focus (`aria-hidden`, `pointer-events: none`), shows once per visit (`sessionStorage`), and never runs without scripts or with reduced motion. A corner selector switches and replays (`localStorage`, `?loader=<id>`, «Repetir»). Automated browsers get no loader unless the address asks for one.
 
 ## Confirmations and feedback
 
@@ -158,7 +110,7 @@ What exists, and the rules for anything new:
 Guillermo's rule (F1-H2): where each message goes, by what it is.
 
 - **A field's problem stays at the field.** A missing or invalid value shows under its field (`text-danger`, `aria-invalid`, `aria-describedby`), never as a toast: whether the browser caught it or the server refused that one field ("Toño Ibáñez ya es parte del taller."). A refusal that names a field the person cannot see (a hidden `shopId`) is a toast. `refusalToast(state, fields)` in `src/lib/answer.ts` decides.
-- **Every other answer to something the person asked for is a toast** (`src/components/ui/toast.tsx`): success and failure; an expired or used code, a new code sent; rate limits and "busy"; a changed role or membership; the new version; no connection. Its variant follows the answer: `success`, `info`, `warning` or `error`, each with its icon (Lucide `CircleCheck`, `Info`, `TriangleAlert`, `CircleAlert`) and colour. A refusal's variant is its `tone` (`ActionResult`, set by `Refusal` or `toneOf`): error unless it says warning or info.
+- **Every other answer to something the person asked for is a toast** (`src/components/ui/toast.tsx`): success and failure; an expired or used code, a new code sent; rate limits and "busy"; a changed role or membership; the new version; no connection. Its variant follows the answer: `success`, `info`, `warning` or `error`, each with its Phosphor icon (`CheckCircle`, `Info`, `Warning`, `WarningOctagon`) and colour. A refusal's variant is its `tone` (`ActionResult`, set by `Refusal` or `toneOf`): error unless it says warning or info.
 - **Closing.** Success and info close on their own after 5 s, held while hovered or focused. Error and warning stay until the person closes them or a later answer replaces them (each form's answers share an id: «Otro código» replaces «Ese código ya se usó» with «Le mandamos otro código.»). A later answer that is only a field's problem takes the form's earlier toast away (`ToastGone`): the field speaks alone.
 - **One toast per answer.** The same id (by default, the same text) replaces, never stacks.
 - **Place.** The top, under the shell's sticky header (`--toast-top` in `globals.css`, set by `.top-bar`; `0.5rem` from the top where there is none), the same spot at every width: on phones the keyboard never covers it, the black bar stays readable, and no toast covers a primary action (below).
@@ -174,48 +126,55 @@ All variants are on `/design` ("Avisos").
 
 ## Two surfaces, same tokens
 
-**Marketing** (`(marketing)` layout, `.landing` scope, `src/features/landing/landing.css`): C as it is. Bold display type, fluid steps, hazard tape, the floor, scroll stories. Class names inside the scope are plain (no prefix); buttons, plates, fields and money in the landing's device frames come from `src/components/ui` and `src/components/domain`, never from landing-only copies.
+**Marketing** (`(marketing)` layout, `.landing` scope, `src/features/landing/landing.css`): the poster. Fluid display steps, vermilion grounds, bubbles, the board on sample data. Class names inside the scope are plain (no prefix); buttons, plates, badges and money come from `src/components/ui` and `src/components/domain`, never from landing-only copies. `/privacidad` is a reading page in the same scope, under a vermilion top bar.
 
-**App** (`.surface-app` scope): light paper, dense, one-handed, legible in sunlight.
+**App** (`.surface-app` scope): bone paper, dense, one-handed, legible in sunlight.
 
 - Base text `text-app-body`, tabular figures on by default, every `button/a/input/select/textarea` at least 44 px tall.
-- Primary action bottom-reachable, full width on phones, `tap-lg` tall (C's "Guardar y avisar" button).
-- Cards: white, 2–3 px ink border, `rounded-control`/`rounded-panel`, padding `app-md`/`app-lg`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
-- Labels above fields, `text-app-label` semibold; values `text-app-field` bold when read-only.
-- No fluid type in the app; no hero-scale display type except `text-app-hero` for one figure per screen.
-- Sign-in and first run (`AuthFrame` + `board/KeyBoard.tsx`): the shop's key board, one scene for the whole journey. A pegboard (dot texture, a lamp's light) with numbered hooks; car keys hang on rings with tags (Ñ plate from `src/lib/sample.ts`, car, status chip). Per step: `/entrar` the day's keys at opening time (one tag flips Diagnóstico → Listo); code: a tag stamped digit by digit; name: a blank staff tag filling in; `/registro`'s Su taller: the new shop's sign painted live over empty hooks; an invitation: the inviting shop's sign, still, with the role offered; `/elegir-taller`: one key per shop, and the keys are the buttons, each with the shop's whole name. Phones get a lower band: a smaller wordmark, no sign over the board, 2–3 keys; there the chooser lists the shops as whole-name buttons on the tag instead of keys. Keys sway once on arrival and on hover; reduced motion leaves the board still. The form hangs on a white tag below, its title with no label above it. The only place the wordmark goes large inside the app.
+- One primary (vermilion) action per screen, full width on phones, `tap-lg` tall; secondary actions in ink, paper or as links.
+- Cards: white, 2 px ink border, `rounded-panel`, padding `app-lg`/`app-xl`. Lists: rows separated by `border-subtle` hairlines, `min-h-tap`.
+- Labels above fields, `text-app-label` bold; values `text-app-field`.
+- No fluid type in the app; display type only for titles, figures and buttons.
+- **Sign-in and first run** (`AuthFrame` + `AuthScene`): on wide screens an ink panel on the left (sticky) with the wordmark and a short scene of bubbles for the step, dropping in once: `/entrar` the customers' questions and the shop's «Ya está.»; the code step an email card with six boxes and «Ya casi está.»; the name step «¿Con quién hablo?» and «Con <name>.»; Su taller the new shop's board card, its name typed live; the chooser, the default; an expired or refused link and the no-shop page, the questions without the answer (`aviso`). On the right the form on a white card with a 2 px ink border, its `text-app-hero` title and one line under it. On phones the ink panel is a slim 64 px band with the wordmark, and the shop's name on the screens that open or join one; the scene is not shown. The chooser (`ShopChooser`) lists each shop as a whole-name button.
 - Plates: every plate on screen comes from `src/lib/sample.ts` and carries Ñ; `tests/unit/plates.test.ts` fails on a plate-shaped string without Ñ anywhere else in `src/`.
-- Shell (`/app` layout): a sticky ink header (wordmark, shop name or the shop switcher when there are several, the person's yellow initials button with name, role and "Cerrar sesión"), a 6 px hazard edge, a left rail on wide screens. Sections appear in the nav only once they exist; the phone bar at the thumb appears with the second section.
-- Titles stand alone: no uppercase label above a page's title that repeats it or the header; where something adds information, it goes beside the title (the date on the home board). Inner pages start with their way back (`BackLink`: «‹ Inicio», «‹ Ajustes», «‹ Equipo»).
-- Pages outside the shell (404, the error screens) carry the product's ink strip with the wordmark and the hazard tape (`StrayFrame`); the 404 offers «Ir al inicio» and «Entrar a su taller», an error «Intentar de nuevo» and «Ir al inicio». `global-error` has no stylesheet: it draws with the token mirror (`src/lib/tokens.ts`) and the same fonts (`src/lib/fonts.ts`).
-- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed is yellow, and the sixth digit sends the code. "Otro código" counts down a minute after each send.
+- **Shell** (`/app` layout): a sticky paper header with a 2 px ink rule (`top-bar`): the wordmark, the shop's name or the shop switcher, the person's ink avatar with their initials opening the account menu. A left rail on wide screens, a paper bar at the thumb on phones; the current item is an ink-bordered vermilion pill around its icon. Administración's tabs mark the current one with a vermilion underline.
+- Titles stand alone: no label above a page's title that repeats it; inner pages start with their way back (`BackLink`).
+- Pages outside the shell (404, the error screens) carry a paper strip with the wordmark (`StrayFrame`). `global-error` has no stylesheet: it draws with the token mirror (`src/lib/tokens.ts`) and the same fonts.
+- Codes are typed into six plate-style boxes over one real input (autofill and paste work); the box being typed carries a vermilion bar along its foot, and the sixth digit sends the code. "Otro código" counts down a minute after each send.
 
 ## Components
 
-`src/components/ui/` — shadcn (Tailwind v4, radix-ui), restyled to C. `components.json` points future `shadcn add` at the same paths.
+`src/components/ui/` — shadcn (Tailwind v4, radix-ui), restyled to E. `components.json` points future `shadcn add` at the same paths.
 
-| Component                            | When                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                             | `primary` (yellow, ink border): the one main action. `ink` (ink, yellow text): marketing CTAs (every landing CTA). `outline`: secondary. `ghost`: tertiary/inline. `destructive`: irreversible. Sizes `sm` 44, `md` 48, `lg` 56 px, `icon` 44 px.                                                                                                                                  |
-| `Input`, `Textarea`                  | Text entry. 2 px ink border, 48 px, `aria-invalid` turns the border red. Pair with `Label` and an error line in `text-danger`.                                                                                                                                                                                                                                                     |
-| `Label`                              | Every field.                                                                                                                                                                                                                                                                                                                                                                       |
-| `Select`                             | One of a short list (≤ 7). Highlighted option turns yellow like the board window.                                                                                                                                                                                                                                                                                                  |
-| `Checkbox`                           | Approving quote lines, multi-select. 24 px box, 44 px hit area, green when checked (C's approval box).                                                                                                                                                                                                                                                                             |
-| `Pagination`                         | A list in numbered pages (the history). Plain links, so it works before the scripts; the current page yellow; arrows that grey out at the ends; "…" for pages left out. On phones only the current page between the first and the last: one line of 44 px targets. Above the list, "Mostrando 11–20 de 134" and the rows per page (10, 20, 50) in a native select, in the address. |
-| `Toaster` + `toast()`, `AnswerToast` | An answer to something the person asked for, by the messages rule (above). `Toaster` once per surface.                                                                                                                                                                                                                                                                             |
-| `Notice`                             | A page's own state: an expired link, an empty list, no access.                                                                                                                                                                                                                                                                                                                     |
+| Component                            | When                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                             | Pills in the display face, extrabold. `primary` (vermilion, ink border and offset): the one main action. `ink`: secondary actions and the landing's calls to action. `outline` (paper): tertiary. `ghost`: inline, underlined on hover. `destructive` (crimson). Sizes `sm` 44, `md` 48, `lg` 56 px, `icon` 44 px. States: hover (pointer only), focus ring, pressed (the offset closes), disabled (sunken, muted), loading (`CircleNotch` and "…", `aria-busy`). |
+| `Input`, `Textarea`                  | 52 px, 2 px `border-field`, ink on hover and focus; `aria-invalid` turns it crimson on a soft crimson fill. Pair with `Label` and `FieldError`.                                                                                                                                                                                                                                                                                                                   |
+| `FieldError`                         | A field's problem: crimson, `WarningOctagon` and a hidden «Error:» before the words, its `id` for `aria-describedby`.                                                                                                                                                                                                                                                                                                                                             |
+| `Label`                              | Every field.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `Select`                             | One of a short list (≤ 7). The highlighted option turns sunken.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Checkbox`                           | 26 px box, 44 px hit area, ink when checked.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `Badge`                              | A small speech bubble with a tail: icon plus word. Tones `answer` (vermilion, «Ya está»), `late` (ink, «Atrasado»), `ok`, `wait`, `error`, `plain`.                                                                                                                                                                                                                                                                                                               |
+| `Pagination`                         | A list in numbered pages. Plain links, so it works before the scripts; the current page in ink; on phones only the current page between the first and the last.                                                                                                                                                                                                                                                                                                   |
+| `Toaster` + `toast()`, `AnswerToast` | An answer to something the person asked for, by the messages rule (below). Drops in under the header with its icon and colour.                                                                                                                                                                                                                                                                                                                                    |
+| `Notice`                             | A page's own state: an expired link, an empty list, no access.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ConfirmDialog`                      | Every sensitive action (below).                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Wordmark`                           | The product's name in the poster face, black weight; size from the caller.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `StrayFrame`, `BackLink`             | Pages outside the shell; the way back.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+Patterns on `/design` without a component of their own yet: tables (white panel, paper header row, hairline rows), tabs (vermilion underline), the account menu (`menuPanel`, `menuRow` in `PersonMenu.tsx`), empty states (dashed panel, one icon, one line, one action), the page header (title in `text-app-hero`, one line, the action on the right).
 
 `src/components/domain/` — the shop's vocabulary:
 
-| Component        | Props                                                                                                | Notes                                                                                     |
-| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `PlateBadge`     | `plate`, `size` sm/md/lg, `digit`                                                                    | Costa Rican plate. Accepts Ñ. `digit` highlights the last digit (revisión técnica month). |
-| `OrderStateChip` | `state` (6 ids), `size`                                                                              | Colour + icon + word. "En reparación" puts a solid label plate over the hazard stripes.   |
-| `Money`          | `centimos`, `struck`                                                                                 | Uses `formatColones`.                                                                     |
-| `QuoteLine`      | `label`, `centimos`, `urgency` urgente/pronto/puede-esperar, `decision` pendiente/aprobado/rechazado | Use inside a `<ul>`.                                                                      |
-| `BoardCard`      | `plate`, `vehicle`, `state`, `time`, `late`, `mine`                                                  | Late cards go red; the customer's own order is yellow.                                    |
+| Component        | Props                                                                                                | Notes                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PlateBadge`     | `plate`, `size` sm/md/lg, `digit`                                                                    | Costa Rican plate in the mono face. Accepts Ñ. `digit` puts the last digit on vermilion (revisión técnica month). |
+| `OrderStateChip` | `state` (6 ids), `size`                                                                              | A bubble-tailed pill: colour, icon and word.                                                                      |
+| `Money`          | `centimos`, `struck`                                                                                 | Uses `formatColones`.                                                                                             |
+| `QuoteLine`      | `label`, `centimos`, `urgency` urgente/pronto/puede-esperar, `decision` pendiente/aprobado/rechazado | Use inside a `<ul>`.                                                                                              |
+| `BoardCard`      | `plate`, `vehicle`, `state`, `time`, `late`, `mine`                                                  | A late card says «Atrasado» on an ink badge; the person's own order gets a vermilion offset.                      |
 
-Icons: **Lucide** (`lucide-react`) only, `strokeWidth` 2.5 at 16–20 px, `aria-hidden` when next to text. No emoji as icons.
+Icons: **Phosphor** (`@phosphor-icons/react/dist/ssr`) only, `weight="bold"` (or `fill` for the current nav item and error marks), 16–24 px, `aria-hidden` next to text. No emoji as icons.
 
 ### Money
 
@@ -230,21 +189,21 @@ Icons: **Lucide** (`lucide-react`) only, `strokeWidth` 2.5 at 16–20 px, `aria-
 - Every text pair from the table above; new pairs get added to `CONTRAST_PAIRS` in `src/lib/contrast.ts` (the test checks them).
 - Focus: 3 px solid `focus` outline, 2–3 px offset, on every interactive element; `focus-inverse` on ink.
 - Targets ≥ 44 × 44 px (`min-h-tap`, `size-tap`); checkbox hit areas extend with an inset pseudo-element.
-- **Nothing that receives taps ever moves.** A tappable element is a static box (never transformed or animated) that covers everything it shows; what moves inside it is decorative and has `pointer-events: none` (the chooser keys swing inside a still button).
+- **Nothing that receives taps ever moves.** A tappable element is a static box (never transformed or animated) that covers everything it shows; what moves inside it is decorative and has `pointer-events: none` (the sign-in scene's bubbles never take a tap).
 - **Hover only for real pointers.** Every hover effect sits under `@media (hover: hover) and (pointer: fine)`: Tailwind's `hover:` does this; custom CSS must wrap its `:hover` (`tests/unit/hover.test.ts` fails otherwise). iOS applies `:hover` on a tap, and a tap whose hover moves or changes things can lose its click. Touch gets instant pressed feedback instead (`active:` colour or shadow, never movement).
-- State never by colour alone: chips carry icon and word; late cards say "Atrasado".
+- State never by colour alone: chips and badges carry icon and word; late cards say «Atrasado»; a field's error has an icon and the word «Error».
 - Inputs: visible label, `aria-invalid` + `aria-describedby` error text, `inputMode` for numbers.
 - `lang="es-CR"`, usted, plain words. Decorative layers `aria-hidden`.
 - Respect `prefers-reduced-motion` (see Motion).
 
 ## Anti-slop list
 
-Never: purple or blue gradients · glassmorphism or backdrop blur · cards with a coloured left-border accent · pill badges everywhere · the default centred hero with a gradient blob · a three-column icon feature grid · default font pairs (Inter + anything) · fake testimonials, logos or invented stats · marketing filler ("revolucione su taller") · emoji as icons · drop shadows on flat cards · rounded-2xl everything.
+Never: purple or blue gradients · glassmorphism or backdrop blur · cards with a coloured left-border accent · vermilion as a large background inside the app · the default centred hero with a gradient blob · a three-column icon feature grid · default font pairs (Inter + anything) · fake testimonials, logos or invented stats · marketing filler ("revolucione su taller") · emoji as icons · soft drop shadows (only the ink offset and `shadow-lifted`).
 
 ## Adding a component
 
 1. Check `/design`; extend an existing component before adding one.
-2. shadcn primitive: `pnpm dlx shadcn@latest add <name>`, then restyle: ink borders, `rounded-control`, tokens only, `min-h-tap`, `focus-visible:outline-3 outline-focus`.
+2. shadcn primitive: `pnpm dlx shadcn@latest add <name>`, then restyle: 2 px ink or field borders, `rounded-control`/`rounded-panel`/`rounded-pill`, tokens only, `min-h-tap`, `focus-visible:outline-3 outline-focus`, Phosphor icons.
 3. Domain component: `src/components/domain/<name>.tsx`, server component unless it needs state, props in the shop's language, Spanish (usted) copy.
-4. Add it with every state (default, hover, focus, disabled, invalid, checked…) to `src/app/design/Guide.tsx`.
+4. Add it with every state (default, hover, focus, pressed, disabled, loading, invalid, checked…) to `src/app/design/Guide.tsx`.
 5. Run `pnpm test` (tokens and contrast), `pnpm lint`, `pnpm typecheck`; check `/design` at 1440 and 390 px; update the visual baseline (Linux, Docker).

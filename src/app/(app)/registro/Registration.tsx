@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { brand, waLink } from "@/lib/brand";
 import { maskEmail } from "@/lib/email-mask";
@@ -71,7 +72,7 @@ function Unusable({
 }) {
   const u = UNUSABLE[problem];
   return (
-    <AuthFrame scene={{ step: "entrar" }} title={u.title}>
+    <AuthFrame scene={{ step: "aviso" }} title={u.title}>
       <Notice tone="warning" className="mb-5">
         {u.say(shopName)}
       </Notice>
@@ -135,7 +136,11 @@ export async function Registration({
               <b className="text-ink">{offer.shopName}</b>
               {another ? ", otro taller aparte de lo que ya tiene" : ""}.
               Primero entre {another ? "con su cuenta, " : ""}con el correo de
-              la invitación: <b className="break-all text-ink">{masked}</b>.
+              la invitación:{" "}
+              <b className="text-ink">
+                <Email address={masked} />
+              </b>
+              .
             </p>
             <Steps
               labels={
@@ -151,9 +156,8 @@ export async function Registration({
         <CodeOffer formToken={newFormToken()} token={token!} next={next} />
         <GoogleSignIn next={path} />
         <p className="mt-4 text-app-label text-ink-muted">
-          Con Google, use la cuenta de{" "}
-          <span className="break-all">{masked}</span>. ¿Prefiere otro correo?
-          Pídale a {operator} que le mande la invitación a ese.
+          Con Google, use la cuenta de <Email address={masked} />. ¿Prefiere
+          otro correo? Pídale a {operator} que le mande la invitación a ese.
         </p>
       </AuthFrame>
     );
@@ -177,7 +181,7 @@ export async function Registration({
     const theirs = maskEmail(offer.email);
     return (
       <AuthFrame
-        scene={{ step: "entrar" }}
+        scene={{ step: "aviso" }}
         title="Esta invitación es para otro correo"
       >
         <Notice tone="warning" className="mb-5">
@@ -188,13 +192,19 @@ export async function Registration({
         <div className="grid gap-3">
           <form action={SIGN_OUT} method="post" className="min-w-0">
             <input type="hidden" name="next" value={path} />
-            <Button type="submit" size="lg" className="w-full min-w-0">
-              <span className="min-w-0 truncate">Entrar con {theirs}</span>
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full min-w-0 py-2 text-balance whitespace-normal"
+            >
+              <span className="min-w-0">
+                Entrar con <Email address={theirs} />
+              </span>
             </Button>
           </form>
           <p className="text-app-label text-ink-muted">
-            Esto cierra la sesión. Al entrar con {theirs}, usted vuelve a esta
-            invitación.
+            Esto cierra la sesión. Al entrar con <Email address={theirs} />,
+            usted vuelve a esta invitación.
           </p>
           <Button asChild variant="ghost" size="sm">
             <a href={shops.length ? "/app" : "/sin-taller"}>
@@ -272,7 +282,7 @@ export async function Registration({
 // Without a link and without an open invitation: the page for people without a shop says what else there is.
 function NoInvitation() {
   return (
-    <AuthFrame scene={{ step: "entrar" }} title="No tiene invitaciones">
+    <AuthFrame scene={{ step: "aviso" }} title="No tiene invitaciones">
       <Notice className="mb-5">
         Esta cuenta no tiene una invitación abierta para abrir un taller.
       </Notice>

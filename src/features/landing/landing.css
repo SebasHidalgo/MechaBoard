@@ -363,8 +363,9 @@
       font-size: 0.9375rem;
       font-weight: 700;
       line-height: 1.2;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
     .hb-who {
       font-size: 0.8125rem;
@@ -404,7 +405,7 @@
     }
     .hero.is-live:not([data-act="1"]) .hero-calm {
       transform: scale(1);
-      transition: transform 760ms var(--ease-standard);
+      transition: transform var(--duration-land) var(--ease-standard);
     }
     .hero.is-live .hero-poster {
       height: 100%;
@@ -435,12 +436,22 @@
         opacity var(--duration-base) var(--ease-in),
         visibility 0s var(--duration-base);
     }
+    /* Hidden, it is lifted over the call to action: it must not take its taps. */
     .hero.is-live .hero-tag {
       opacity: 0;
       transform: translateY(-3rem);
+      pointer-events: none;
+      transition:
+        opacity var(--duration-base) var(--ease-in),
+        transform var(--duration-base) var(--ease-in);
     }
     .hero.is-live[data-act="2"] .hero-tag {
-      animation: hero-land var(--duration-land) var(--ease-standard) 260ms both;
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      transition:
+        opacity var(--duration-base) var(--ease-standard) 260ms,
+        transform var(--duration-land) var(--ease-standard) 260ms;
     }
     .hero.is-live .hero-board {
       position: absolute;
@@ -468,13 +479,17 @@
         transform var(--duration-land) var(--ease-standard),
         opacity var(--duration-base) var(--ease-standard);
     }
-    /* The customer's car starts one column back, then moves to «Listo» and gets its answer. */
+    /* The car starts one column back, moves to «Listo» and gets its answer; leaving act 3 it resets once the board is gone. */
     .hero.is-live .hb-mover {
       transform: translateX(calc(-100% - var(--hb-gap)));
+      transition: transform 0s var(--duration-slow);
     }
     .hero.is-live .hb-yes {
       opacity: 0;
       transform: scale(0.4);
+      transition:
+        opacity 0s var(--duration-slow),
+        transform 0s var(--duration-slow);
     }
     .hero.is-live[data-act="3"] .hb-mover {
       transform: none;
@@ -1286,7 +1301,8 @@
       font-size: 1.0625rem;
       line-height: 1.6;
     }
-    .legal h2 + :is(p, ul) {
+    .legal h2 + :is(p, ul),
+    .legal :is(p, ul) + :is(p, ul) {
       margin-top: 0.75rem;
     }
     .legal ul {
@@ -1335,24 +1351,6 @@
         animation: none;
       }
     }
-  }
-}
-
-@keyframes hero-land {
-  0% {
-    opacity: 0;
-    transform: translateY(-3.5rem);
-  }
-  55% {
-    opacity: 1;
-    transform: translateY(0.375rem);
-  }
-  78% {
-    transform: translateY(-0.125rem);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
   }
 }
 

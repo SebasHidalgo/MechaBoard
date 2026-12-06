@@ -84,11 +84,11 @@
   --text-app-field: 1.0625rem;
   --text-app-field--line-height: 1.35;
   --text-app-title: 1.625rem;
-  --text-app-title--line-height: 1;
+  --text-app-title--line-height: 1.08;
   --text-app-figure: 2rem;
   --text-app-figure--line-height: 1;
   --text-app-hero: 2.75rem;
-  --text-app-hero--line-height: 0.95;
+  --text-app-hero--line-height: 1.02;
 
   /* ---- spacing ---- */
   --spacing-gut: clamp(1.25rem, 4vw, 2.5rem);
@@ -143,7 +143,7 @@
   --z-index-toast: 60;
   --z-index-loader: 70;
 
-  /* Dialogs: a sheet rises on phones, a dialog drops in on wider screens; toasts drop and settle. */
+  /* Dialogs: a sheet rises on phones, a dialog settles in place on wider screens; toasts drop and settle. */
   --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
   --animate-fade-out: fade-out var(--duration-fast) var(--ease-in);
   --animate-sheet-in: sheet-in var(--duration-slow) var(--ease-standard);
@@ -176,7 +176,7 @@
   @keyframes dialog-in {
     from {
       opacity: 0;
-      translate: 0 -1.5rem;
+      scale: 0.96;
     }
   }
   @keyframes dialog-out {
@@ -315,6 +315,13 @@
 /* Toasts land under a shell's sticky top bar (header h-16 plus its 2px rule), at the top elsewhere. */
 :root {
   --toast-top: 0.5rem;
+  --toast-left: 0px;
+}
+/* Wide sign-in screens centre them over the form, beside the ink panel (AuthFrame's 5fr and 6fr). */
+@media (width >= 64rem) {
+  :root:has([data-auth-frame]) {
+    --toast-left: calc(100% * 5 / 11);
+  }
 }
 :root:has(.top-bar) {
   --toast-top: calc(4rem + 2px + 0.5rem);

@@ -60,8 +60,8 @@ export default async function Page({
       title="¿En cuál taller entra?"
       lead={
         <p>
-          Toque el taller. Ya adentro, puede cambiar de taller tocando su nombre en la barra de
-          arriba.
+          Toque el taller. Ya adentro, puede cambiar de taller tocando su nombre
+          en la barra de arriba.
         </p>
       }
     >

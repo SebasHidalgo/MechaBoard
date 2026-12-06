@@ -1,5 +1,5 @@
 // The customer's side of the day: questions and missed calls, never testimonials.
-export type Bubble = {
+type Bubble = {
   text: string;
   call?: boolean;
   // Hand-placed still pile: [left %, row from the floor, degrees]; p for phones, d for desktop.

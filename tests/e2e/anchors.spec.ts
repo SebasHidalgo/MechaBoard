@@ -101,7 +101,7 @@ test("a page that grows after it loads still lands its links", async ({
   });
   // Past any debounce on the page's measurements.
   await page.waitForTimeout(600);
-  await page.locator('a[href="#demo"]').first().click();
+  await page.locator('a[href="#demo"]:visible').first().click();
   await expect
     .poll(
       () =>

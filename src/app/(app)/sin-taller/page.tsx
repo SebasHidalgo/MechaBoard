@@ -145,7 +145,7 @@ export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
   const account = user.email ? maskEmail(user.email) : null;
   return (
     <AuthFrame
-      scene={{ step: "entrar" }}
+      scene={{ step: "aviso" }}
       title={
         removed
           ? "Ya no forma parte de ese taller"

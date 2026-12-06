@@ -3,7 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { ERROR_COPY } from "@/lib/error-copy";
-import { display, text } from "@/lib/fonts";
+import { atkinson, bigShoulders } from "@/lib/fonts";
 import { color, radius } from "@/lib/tokens";
 
 // Nothing from the root layout (any of it may be what failed): token-mirror styles, the system's fonts.
@@ -26,7 +26,7 @@ export default function GlobalError({
     padding: "0 1.5rem",
     border: `2px solid ${color.ink}`,
     borderRadius: radius.pill,
-    fontFamily: display.style.fontFamily,
+    fontFamily: bigShoulders.style.fontFamily,
     fontSize: "1.1875rem",
     fontWeight: 800,
     color: color.ink,
@@ -49,7 +49,7 @@ export default function GlobalError({
           boxSizing: "border-box",
           background: color.surface,
           color: color.ink,
-          fontFamily: `${text.style.fontFamily}, system-ui, sans-serif`,
+          fontFamily: `${atkinson.style.fontFamily}, system-ui, sans-serif`,
           lineHeight: 1.5,
         }}
       >
@@ -67,7 +67,7 @@ export default function GlobalError({
           <h1
             style={{
               margin: 0,
-              fontFamily: display.style.fontFamily,
+              fontFamily: bigShoulders.style.fontFamily,
               fontSize: "2.5rem",
               fontWeight: 800,
               lineHeight: 0.95,

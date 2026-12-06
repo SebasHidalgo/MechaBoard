@@ -233,7 +233,10 @@ export function Demo({
                 </label>
                 <label>
                   <span>
-                    WhatsApp <small className="font-normal">(8 dígitos)</small>
+                    WhatsApp{" "}
+                    <small className="text-app-meta font-normal text-ink-muted">
+                      (8 dígitos)
+                    </small>
                   </span>
                   <input
                     name="whatsapp"

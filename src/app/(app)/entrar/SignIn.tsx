@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
 import { GoogleSignIn } from "../GoogleSignIn";
 import { requestCode } from "../actions";
+import { FieldError } from "@/components/ui/field-error";
 
 // The email step; the code then opens on its own page (/entrar/codigo).
 export function SignIn({
@@ -108,14 +109,7 @@ export function SignIn({
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "email-error" : undefined}
           />
-          {error && (
-            <p
-              id="email-error"
-              className="text-app-label font-semibold text-danger"
-            >
-              {error}
-            </p>
-          )}
+          {error && <FieldError id="email-error">{error}</FieldError>}
         </div>
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}

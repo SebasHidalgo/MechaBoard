@@ -12,7 +12,7 @@ export function Reveal() {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           const el = e.target as HTMLElement;
-          el.style.setProperty("--reveal-delay", `${k++ * 90}ms`);
+          el.style.setProperty("--reveal-delay", `${Math.min(k++, 3) * 90}ms`);
           el.dataset.revealed = "go";
           io.unobserve(el);
         }

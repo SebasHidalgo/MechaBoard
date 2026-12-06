@@ -74,7 +74,7 @@ export function CodeField({
         {scripts && (
           <div
             aria-hidden="true"
-            className="grid grid-cols-6 gap-1.5 rounded-control peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus sm:gap-2"
+            className="grid grid-cols-6 gap-1.5 rounded-control peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:gap-2"
           >
             {Array.from({ length: 6 }, (_, i) => (
               <span
@@ -89,7 +89,7 @@ export function CodeField({
                       : "border-border-field bg-surface-raised",
                   focused &&
                     i === Math.min(digits.length, 5) &&
-                    "border-border-strong bg-accent text-accent-ink",
+                    "border-border-strong bg-surface-raised shadow-[inset_0_-6px_0_var(--color-accent)]",
                 )}
               >
                 {digits[i] ?? ""}
@@ -99,9 +99,11 @@ export function CodeField({
         )}
       </div>
       {error ? (
-        <FieldError id="code-error">{error}</FieldError>
+        <FieldError id="code-error" className="mt-1.5">
+          {error}
+        </FieldError>
       ) : (
-        <p id="code-hint" className="text-app-label text-ink-muted">
+        <p id="code-hint" className="mt-1.5 text-app-label text-ink-muted">
           {hint}
         </p>
       )}

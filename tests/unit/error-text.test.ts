@@ -81,8 +81,7 @@ const isCopy = (n: ts.Node) =>
   (ts.isStringLiteralLike(n) || ts.isRegularExpressionLiteral(n)) &&
   PROSE.test(n.text);
 // Text that is not ours and carries no code: the exact literal, and why it is matched.
-const ALLOWED_TEXT: Record<string, string> = {
-};
+const ALLOWED_TEXT: Record<string, string> = {};
 // Copy compared with something, tested against it, or switched on.
 function decidesByCopy(n: ts.Node): boolean {
   if (!isCopy(n)) return false;

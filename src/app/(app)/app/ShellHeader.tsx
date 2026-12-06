@@ -21,10 +21,7 @@ export function ShellHeader({
   return (
     <header className="top-bar sticky top-0 z-sticky border-b-2 border-border-strong bg-surface-paper">
       <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 lg:px-8">
-        <Link
-          href="/app"
-          className="hidden items-center sm:inline-flex"
-        >
+        <Link href="/app" className="hidden items-center sm:inline-flex">
           <Wordmark className="text-[1.625rem]" />
         </Link>
         <span

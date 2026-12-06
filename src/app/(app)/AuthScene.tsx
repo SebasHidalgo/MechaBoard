@@ -13,7 +13,8 @@ export type Scene =
   | { step: "codigo" }
   | { step: "nombre"; name: string }
   | { step: "crear"; name: string; where: string; still?: boolean }
-  | { step: "elegir" };
+  | { step: "elegir" }
+  | { step: "aviso" };
 
 const BUBBLE =
   "bubble-tail w-fit max-w-full rounded-[1.75rem] border-2 px-6 py-3.5 font-display text-[2rem] leading-[1.05] font-bold [--tail-border:2px] [--tail-inset:1.5rem] [--tail-size:1rem] drop-seq";
@@ -28,7 +29,7 @@ export function AuthScene({ scene }: { scene: Scene }) {
       return (
         <div className="flex max-w-lg flex-col gap-8">
           <div
-            className="drop-seq w-fit rounded-panel border-2 border-border-strong bg-surface-paper px-6 py-5 text-ink shadow-[5px_6px_0_var(--color-border-inverse)]"
+            className="w-fit drop-seq rounded-panel border-2 border-border-strong bg-surface-paper px-6 py-5 text-ink shadow-[5px_6px_0_var(--color-border-inverse)]"
             style={order(0)}
           >
             <p className="flex items-center gap-2 text-app-label font-bold text-ink-muted">
@@ -78,9 +79,9 @@ export function AuthScene({ scene }: { scene: Scene }) {
             <p className="mt-1 font-display text-[2.25rem] leading-none font-extrabold break-words">
               {scene.name.trim() || "Su taller"}
             </p>
-            <p className="mt-1 min-h-6 text-app-body text-ink-muted">
-              {scene.where}
-            </p>
+            {scene.where && (
+              <p className="mt-1 text-app-body text-ink-muted">{scene.where}</p>
+            )}
             <div className="mt-4 grid grid-cols-5 gap-2">
               {Array.from({ length: 5 }, (_, i) => (
                 <span
@@ -102,7 +103,7 @@ export function AuthScene({ scene }: { scene: Scene }) {
             ¿Ya está mi carro?
           </p>
           <p
-            className="drop-seq flex w-fit items-center gap-2.5 rounded-pill border-2 border-ink-inverse px-5 py-2.5 font-display text-[1.5rem] leading-none font-bold text-ink-inverse"
+            className="flex w-fit drop-seq items-center gap-2.5 rounded-pill border-2 border-ink-inverse px-5 py-2.5 font-display text-[1.5rem] leading-none font-bold text-ink-inverse"
             style={order(1)}
           >
             <PhoneX weight="fill" className="size-6" />
@@ -115,13 +116,15 @@ export function AuthScene({ scene }: { scene: Scene }) {
             />
             ¿Me lo tienen para hoy?
           </p>
-          <p
-            className={cn(ANSWER, "flex items-center gap-3")}
-            style={order(3)}
-          >
-            Ya está.
-            <Checks weight="bold" className="size-8" />
-          </p>
+          {scene.step !== "aviso" && (
+            <p
+              className={cn(ANSWER, "flex items-center gap-3")}
+              style={order(3)}
+            >
+              Ya está.
+              <Checks weight="bold" className="size-8" />
+            </p>
+          )}
         </div>
       );
   }

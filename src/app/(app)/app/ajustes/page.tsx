@@ -40,15 +40,13 @@ export default async function Page() {
     <div className="mx-auto grid max-w-2xl gap-8">
       <ShopShown shopId={ctx.shopId} />
       <header>
-        <h1 className="font-display text-app-hero font-extrabold">
-          Ajustes
-        </h1>
+        <h1 className="font-display text-app-hero font-extrabold">Ajustes</h1>
         <p className="mt-2 text-ink-muted">
           Los datos del taller, quién trabaja en él y lo que no tiene vuelta
           atrás. Sus datos personales están en{" "}
           <Link
             href="/app/perfil"
-            className="py-2.5 font-semibold text-ink underline underline-offset-4"
+            className="py-3 font-semibold text-ink underline underline-offset-4"
           >
             Mi perfil
           </Link>

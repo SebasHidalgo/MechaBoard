@@ -45,32 +45,25 @@ export const toast = {
   dismiss: store.dismiss,
 };
 
-// Icon, word and colour together: an answer never rests on colour alone, and never on vermilion.
-const LOOK: Record<
-  ToastVariant,
-  { Icon: Icon; word: string; card: string; icon: string }
-> = {
+// Icon and colour together, never vermilion; the words say the rest.
+const LOOK: Record<ToastVariant, { Icon: Icon; card: string; icon: string }> = {
   success: {
     Icon: CheckCircle,
-    word: "Listo",
     card: "border-border-strong bg-surface-paper text-ink",
     icon: "text-success",
   },
   info: {
     Icon: Info,
-    word: "Aviso",
     card: "border-border-strong bg-surface-paper text-ink",
     icon: "text-ink",
   },
   warning: {
     Icon: Warning,
-    word: "Atención",
     card: "border-warning bg-warning-soft text-ink",
     icon: "text-warning",
   },
   error: {
     Icon: WarningOctagon,
-    word: "Error",
     card: "border-danger bg-danger-soft text-ink",
     icon: "text-danger",
   },
@@ -78,7 +71,7 @@ const LOOK: Record<
 
 // The same spot at every width: the top, under a shell's top bar (--toast-top, globals.css), where no keyboard covers it.
 const REGION =
-  "pointer-events-none fixed inset-x-0 top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
+  "pointer-events-none fixed right-0 left-(--toast-left) top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
 const CLOSE =
   "grid size-tap shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
 
@@ -117,19 +110,7 @@ function ToastCard({
         weight="bold"
         className={cn("mt-3 size-5.5 shrink-0", look.icon)}
       />
-      <p className="min-w-0 flex-1 py-2 font-semibold">
-        {text && (
-          <span
-            className={cn(
-              "block text-app-meta font-bold tracking-[0.08em] uppercase",
-              look.icon,
-            )}
-          >
-            {look.word}
-          </span>
-        )}
-        {text}
-      </p>
+      <p className="min-w-0 flex-1 py-2.5 font-semibold">{text}</p>
       {action}
       {close}
     </div>

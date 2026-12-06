@@ -22,7 +22,7 @@ export type Body = {
   touch: boolean;
 };
 
-export type Box = { x0: number; y0: number; x1: number; y1: number };
+type Box = { x0: number; y0: number; x1: number; y1: number };
 
 type Contact = {
   a: Body;

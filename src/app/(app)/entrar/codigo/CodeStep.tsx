@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -98,14 +99,20 @@ export function CodeStep({
         fromInvitation ? (
           <p id="code-lead">
             Le mandamos un código de 6 dígitos a{" "}
-            <b className="break-all text-ink">{email}</b>, el correo de la
-            invitación. Vence en 10 minutos.
+            <b className="text-ink">
+              <Email address={email} />
+            </b>
+            , el correo de la invitación. Vence en 10 minutos.
           </p>
         ) : (
           <p id="code-lead">
             Si su correo está registrado en {brand.name}, le mandamos un código
-            de 6 dígitos a <b className="break-all text-ink">{email}</b>. Revise
-            también la carpeta de correo no deseado. Vence en 10 minutos.
+            de 6 dígitos a{" "}
+            <b className="text-ink">
+              <Email address={email} />
+            </b>
+            . Revise también la carpeta de correo no deseado. Vence en 10
+            minutos.
           </p>
         )
       }

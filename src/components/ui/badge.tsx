@@ -11,7 +11,7 @@ const TONES = {
   error: "border-danger bg-danger-soft text-danger",
 } as const;
 
-export type BadgeTone = keyof typeof TONES;
+type BadgeTone = keyof typeof TONES;
 
 // A small speech bubble with a tail: icon plus word, so state never rests on colour.
 export function Badge({

@@ -26,10 +26,7 @@ function Section({
 }) {
   return (
     <section aria-labelledby={id} className="grid gap-3">
-      <h2
-        id={id}
-        className="font-display text-app-title font-extrabold"
-      >
+      <h2 id={id} className="font-display text-app-title font-extrabold">
         {title}
       </h2>
       {children.length ? (

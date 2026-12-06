@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SessionGuard } from "@/components/session-guard";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
-import { display, mono, text } from "@/lib/fonts";
+import { atkinson, atkinsonMono, bigShoulders } from "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="es-CR"
-      className={`${display.variable} ${text.variable} ${mono.variable} h-full antialiased`}
+      className={`${bigShoulders.variable} ${atkinson.variable} ${atkinsonMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink">
         {children}
