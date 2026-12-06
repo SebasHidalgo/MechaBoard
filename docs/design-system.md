@@ -88,6 +88,7 @@ App steps (fixed, never under 13 px):
 
 - **The hero in three acts** (`src/features/landing/Hero.tsx`, on a sticky 280 svh track): the customers' questions and missed calls fall and pile up (a small XPBD solver, `physics.ts`); past 15 % of the track a heavy «Ya está.» falls through the copy's shelf, hits the pile or the floor and sweeps everything off while bone grows from the impact; past 45 % the shop's board rises under the headline, and the customer's car moves one column into «Listo» and gets its «Ya está». Scrolling back undoes each act.
 - **The still poster is the default markup:** without scripts and with reduced motion the hero shows the hand-placed pile with «Ya está.» on top, and the board below with the car already in «Listo». The live class is added only by the script, once the fonts are ready.
+- **Every bubble rests in the pile** (E2). On desktop the line and the action are a column with no top face, out to the right edge: its top used to be the stage's top edge, an invisible ledge under the nav where bubbles slept. A sleeping bubble must reach the floor through bubbles that touch; one whose support moved off wakes and falls. `tests/unit/hero-pile.test.ts` plays Hero's own spawn, a drag or a tap and the sweep over many seeds at 390 and 1440 px.
 - **The headline's weight is fixed** (800). It used to follow the pile's height, counted only from bodies asleep, so it stepped seconds after the pile looked still (E1).
 - Bubbles and the board's columns are `aria-hidden`; the board has a caption that says it is sample data.
 

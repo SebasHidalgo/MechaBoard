@@ -20,9 +20,58 @@ export type Body = {
   ghost: boolean;
   heavy: boolean;
   touch: boolean;
+  grounded: boolean;
 };
 
-type Box = { x0: number; y0: number; x1: number; y1: number };
+// A column from above the stage down to y1: no top face, so nothing can rest on it (E2: bubbles slept on a top at y 0).
+type Shelf = { x0: number; x1: number; y1: number };
+
+export type Rand = () => number;
+
+// The copy column the noise cannot cover, from x0 to x1 and down to y1.
+export function shelf(x0: number, x1: number, y1: number): Shelf {
+  return { x0, x1, y1 };
+}
+
+// A bubble enters above the stage, left of the shelf, falling.
+export function place(
+  b: Body,
+  w: number,
+  h: number,
+  width: number,
+  over: Shelf | undefined,
+  rand: Rand,
+) {
+  const half = w / 2 + 4;
+  const right = over ? Math.max(half + 1, over.x0 - half) : width - half;
+  b.x = half + rand() * Math.max(1, right - half);
+  b.y = -h - rand() * 60;
+  b.a = (rand() - 0.5) * 0.35;
+  b.vx = (rand() - 0.5) * 120;
+  b.vy = 260 + rand() * 200;
+  b.w = rand() - 0.5;
+  b.alive = true;
+  b.ghost = false;
+}
+
+// The answer's sweep: the bubble stops colliding and flies off, away from the impact at x.
+export function fling(world: World, b: Body, x: number, rand: Rand) {
+  b.ghost = true;
+  world.wake(b);
+  const dir = Math.sign(b.x - x) || 1;
+  b.vx += dir * (260 + rand() * 520);
+  b.vy = -(320 + rand() * 560);
+  b.w += (rand() - 0.5) * 12;
+}
+
+// A swept bubble is gone once it has left the stage.
+export function gone(b: Body, width: number, height: number) {
+  const half = b.hl + b.r;
+  return (
+    b.ghost &&
+    (b.y - half > height + 40 || b.x < -2 * half || b.x > width + 2 * half)
+  );
+}
 
 type Contact = {
   a: Body;
@@ -81,6 +130,7 @@ export function makeBody(w: number, h: number, density = 1): Body {
     ghost: false,
     heavy: density > 1,
     touch: false,
+    grounded: false,
   };
 }
 
@@ -98,7 +148,7 @@ let cby = 0;
 
 export class World {
   bodies: Body[] = [];
-  boxes: Box[] = [];
+  shelves: Shelf[] = [];
   width = 0;
   floor = 0;
   onImpact: ((b: Body) => void) | null = null;
@@ -106,6 +156,8 @@ export class World {
   private live: Body[] = [];
   private pool: Contact[] = [];
   private n = 0;
+  private ticks = 0;
+  private stack: Body[] = [];
 
   wake(b: Body) {
     b.asleep = false;
@@ -171,6 +223,35 @@ export class World {
         }
       } else b.still = 0;
     }
+    if (++this.ticks % 6 === 0) this.ground(live);
+  }
+
+  // Every sleeper reaches the floor through bodies that touch; one whose support moved off wakes and falls (E2).
+  private ground(live: Body[]) {
+    let sleepers = false;
+    for (const b of live) sleepers ||= b.asleep;
+    if (!sleepers) return;
+    const stack = this.stack;
+    stack.length = 0;
+    for (const b of live) {
+      b.grounded =
+        !b.ghost &&
+        b.y + Math.abs(Math.sin(b.a)) * b.hl + b.r >= this.floor - 2;
+      if (b.grounded) stack.push(b);
+    }
+    while (stack.length) {
+      const s = stack.pop()!;
+      for (const o of live)
+        if (!o.grounded && !o.ghost && near(s, o)) {
+          o.grounded = true;
+          stack.push(o);
+        }
+    }
+    for (const b of live)
+      if (b.asleep && !b.grounded) {
+        this.wake(b);
+        this.disturb();
+      }
   }
 
   private add(
@@ -269,20 +350,21 @@ export class World {
       this.add(b, null, 1, 0, ox + b.r, oy, 0, 0, ex + b.r - this.width);
     // The heavy answer falls through the copy column's shelf: it has to reach the pile.
     if (b.heavy) return;
-    for (const box of this.boxes) {
+    for (const box of this.shelves) {
       const qx = Math.min(Math.max(ex, box.x0), box.x1);
-      const qy = Math.min(Math.max(ey, box.y0), box.y1);
+      const qy = Math.min(ey, box.y1);
       let dx = qx - ex;
       let dy = qy - ey;
       let d = Math.hypot(dx, dy);
       if (d >= b.r) continue;
+      // Inside it (dragged in): out by the nearest side or the foot, never toward a wall it reaches.
       if (d < 1e-6) {
-        const up = ey - box.y0;
         const left = ex - box.x0;
-        const right = box.x1 - ex;
-        const m = Math.min(up, left, right);
-        dx = m === up ? 0 : m === left ? -1 : 1;
-        dy = m === up ? -1 : 0;
+        const right = box.x1 < this.width ? box.x1 - ex : Infinity;
+        const down = box.y1 - ey;
+        const m = Math.min(left, right, down);
+        dx = m === down ? 0 : m === left ? -1 : 1;
+        dy = m === down ? 1 : 0;
         d = -m;
         this.add(
           b,
@@ -614,6 +696,27 @@ function closest(
   cay = p1y + d1y * s;
   cbx = p2x + d2x * t;
   cby = p2y + d2y * t;
+}
+
+// Two capsules within 2 px of each other.
+function near(s: Body, o: Body) {
+  const reach = s.hl + s.r + o.hl + o.r + 2;
+  if (Math.abs(o.x - s.x) > reach || Math.abs(o.y - s.y) > reach) return false;
+  const sx = Math.cos(s.a) * s.hl;
+  const sy = Math.sin(s.a) * s.hl;
+  const ox = Math.cos(o.a) * o.hl;
+  const oy = Math.sin(o.a) * o.hl;
+  closest(
+    s.x - sx,
+    s.y - sy,
+    s.x + sx,
+    s.y + sy,
+    o.x - ox,
+    o.y - oy,
+    o.x + ox,
+    o.y + oy,
+  );
+  return Math.hypot(cbx - cax, cby - cay) <= s.r + o.r + 2;
 }
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);

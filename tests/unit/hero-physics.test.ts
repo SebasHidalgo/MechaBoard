@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { World, makeBody, type Body } from "@/features/landing/physics";
+import { World, makeBody, shelf, type Body } from "@/features/landing/physics";
 
 const STEP = 1 / 600;
 
-// A world like the desktop hero: 1440 × 900, the copy column a shelf that reaches the top.
+// A world like the desktop hero: 1440 × 900, the copy column a shelf down to 420.
 function hero() {
   const world = new World();
   world.width = 1440;
   world.floor = 876;
-  world.boxes = [{ x0: 1032, y0: 0, x1: 1408, y1: 420 }];
+  world.shelves = [shelf(1032, 1408, 420)];
   return world;
 }
 
