@@ -45,12 +45,12 @@ export default async function Page({
     return (
       <div className="max-w-xl">
         <PageHead title="¿La manda a este correo?" />
-        <div className="grid gap-5 rounded-panel border-3 border-border-strong bg-surface-raised p-5 sm:p-6">
+        <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-6">
           <div>
             <p className="text-app-label font-bold tracking-[0.12em] text-ink-muted uppercase">
               Correo
             </p>
-            <p className="mt-1 font-display text-app-figure font-black break-all">
+            <p className="mt-1 font-display text-app-figure font-extrabold break-all">
               {draft.email}
             </p>
           </div>

@@ -1,4 +1,5 @@
-import { ClockIcon } from "lucide-react";
+import { Clock } from "@phosphor-icons/react/dist/ssr";
+import { Badge } from "@/components/ui/badge";
 import type { OrderState } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 import { OrderStateChip } from "./order-state-chip";
@@ -26,26 +27,27 @@ export function BoardCard({
     <article
       data-late={late || undefined}
       className={cn(
-        "grid gap-2 rounded-control border-2 border-border-strong bg-surface-raised p-3 text-ink",
-        mine && "bg-accent",
-        late && "border-danger bg-danger text-danger-ink",
+        "grid gap-2 rounded-[1.125rem] border-2 border-border-strong bg-surface-raised px-3.5 pt-3 pb-4 text-ink",
+        mine && "shadow-[4px_5px_0_var(--color-accent)]",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <PlateBadge plate={plate} size="sm" />
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 numeric text-app-label font-semibold",
-            !late && "text-ink-muted",
-          )}
-        >
-          <ClockIcon aria-hidden="true" className="size-4" strokeWidth={2.5} />
-          {late ? `Atrasado · ${time}` : time}
+        <span className="inline-flex items-center gap-1 numeric text-app-label font-bold text-ink-muted">
+          <Clock aria-hidden="true" weight="bold" className="size-4" />
+          {time}
         </span>
       </div>
-      <p className="truncate text-app-body font-semibold">{vehicle}</p>
-      <OrderStateChip state={state} size="sm" className="justify-self-start" />
+      <p className="truncate text-app-field font-bold">{vehicle}</p>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 pt-1">
+        <OrderStateChip state={state} size="sm" />
+        {late && (
+          <Badge tone="late" icon={Clock} size="sm">
+            Atrasado
+          </Badge>
+        )}
+      </div>
     </article>
   );
 }

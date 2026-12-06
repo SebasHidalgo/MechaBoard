@@ -145,7 +145,7 @@ export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
   const account = user.email ? maskEmail(user.email) : null;
   return (
     <AuthFrame
-      scene={{ step: "entrar" }}
+      scene={{ step: "aviso" }}
       title={
         removed
           ? "Ya no forma parte de ese taller"
@@ -163,7 +163,7 @@ export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
         </Notice>
       )}
       <section className="grid gap-1.5">
-        <h2 className="font-display text-app-title font-black">
+        <h2 className="font-display text-app-title font-extrabold">
           ¿Le invitaron a un taller?
         </h2>
         <p className="text-ink-muted">
@@ -172,7 +172,7 @@ export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
         </p>
       </section>
       <section className="mt-5 grid gap-1.5">
-        <h2 className="font-display text-app-title font-black">
+        <h2 className="font-display text-app-title font-extrabold">
           ¿Quiere {brand.name} para su taller?
         </h2>
         <p className="text-ink-muted">

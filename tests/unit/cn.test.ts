@@ -29,7 +29,7 @@ describe("every Button keeps its text colour", () => {
         // A colour class (text-<token>) survives the merge with the size class.
         expect(
           cls.some((c) =>
-            /^text-(ink|accent|primary-foreground|danger-ink)$/.test(c),
+            /^text-(ink|ink-inverse|accent-ink|danger-ink)$/.test(c),
           ),
         ).toBe(true);
       });

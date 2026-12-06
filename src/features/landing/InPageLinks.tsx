@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { currentLenis } from "@/features/brake-story/scroll";
 
 // Where a target's top belongs: at its scroll margin.
 const destination = (t: HTMLElement) =>
   t.getBoundingClientRect().top +
   scrollY -
   (parseFloat(getComputedStyle(t).scrollMarginTop) || 0);
-
-const reducedMotion = () =>
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // The settle step still waiting for this jump's motion to end, if any. Only the latest jump may settle.
 let pending: (() => void) | null = null;
@@ -21,47 +17,32 @@ function cancelSettle() {
 
 function jump(target: HTMLElement) {
   cancelSettle();
-  const reduced = reducedMotion();
-  const lenis = currentLenis();
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Land again once motion stops, in case layout above the target moved on the way.
   const settle = () => {
     if (pending !== settle && !reduced) return;
     pending = null;
     const y = destination(target);
-    if (Math.abs(y - scrollY) > 2) {
-      if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
-      else scrollTo({ top: y, behavior: "instant" });
-    }
+    if (Math.abs(y - scrollY) > 2) scrollTo({ top: y, behavior: "instant" });
   };
   const moves = Math.abs(destination(target) - scrollY) > 2;
-  if (lenis) {
-    // Through Lenis: a native jump mid-glide is dragged back to Lenis's old target.
-    if (moves && !reduced) pending = settle;
-    lenis.scrollTo(destination(target), {
-      immediate: reduced,
-      force: true,
-      onComplete: settle,
-    });
-    if (reduced) settle();
-  } else {
-    // Always called: it also cancels a phone's momentum scroll, which would carry the page past the target.
-    scrollTo({
-      top: destination(target),
-      behavior: reduced ? "instant" : "smooth",
-    });
-    if (reduced) settle();
-    // Only a jump that moves gets a scrollend; a listener left waiting would pull a later scroll back here.
-    else if (moves) {
-      pending = settle;
-      addEventListener("scrollend", settle, { once: true, passive: true });
-    }
+  // Always called: it also cancels a phone's momentum scroll, which would carry the page past the target.
+  scrollTo({
+    top: destination(target),
+    behavior: reduced ? "instant" : "smooth",
+  });
+  if (reduced) settle();
+  // Only a jump that moves gets a scrollend; a listener left waiting would pull a later scroll back here.
+  else if (moves) {
+    pending = settle;
+    addEventListener("scrollend", settle, { once: true, passive: true });
   }
   // Keyboard and screen-reader users continue from the target.
   if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.focus({ preventScroll: true });
 }
 
-// Every same-page #link on the marketing pages: one click lands, on desktop (Lenis) and touch alike.
+// Every same-page #link on the marketing pages: one click lands, mouse and touch alike.
 export function InPageLinks() {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {

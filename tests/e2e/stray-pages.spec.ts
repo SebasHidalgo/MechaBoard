@@ -26,7 +26,10 @@ test("the privacy notice has a 44 px way back to the start", async ({
   page,
 }) => {
   await page.goto("/privacidad");
-  const back = page.getByRole("link", { name: "← Volver al inicio" });
+  const back = page.getByRole("link", {
+    name: "Volver al inicio",
+    exact: true,
+  });
   await expect(back).toHaveAttribute("href", "/");
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
@@ -41,11 +44,11 @@ test("signing in: no label over the title, and on a phone the form starts high",
   await expect(page.getByText("Entrar", { exact: true })).toHaveCount(0);
   const width = page.viewportSize()!.width;
   if (width >= 1024) {
-    await expect(page.getByText("Abierto · 7:00 a. m.")).toBeVisible();
+    await expect(page.getByText("Llamada perdida (3)")).toBeVisible();
     return;
   }
-  // A lower band without the opening sign: the button clears an open keyboard.
-  await expect(page.getByText("Abierto · 7:00 a. m.")).toBeHidden();
+  // A slim band without the scene: the button clears an open keyboard.
+  await expect(page.getByText("Llamada perdida (3)")).toBeHidden();
   const band = (await page.getByRole("banner").boundingBox())!;
   expect(band.height).toBeLessThanOrEqual(260);
 });

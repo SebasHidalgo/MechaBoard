@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -13,8 +14,9 @@ import { RoleFormChoice } from "../RoleFormChoice";
 import { SignOutButton } from "../SignOutButton";
 import { Steps } from "./Steps";
 import { saveRegistrationName } from "./actions";
+import { FieldError } from "@/components/ui/field-error";
 
-// Sus datos: the name the invitation brought, to keep or correct; the board's staff tag fills in.
+// Sus datos: the name the invitation brought, to keep or correct; the scene's answer fills in.
 export function TheirDetails({
   formToken,
   token,
@@ -75,14 +77,7 @@ export function TheirDetails({
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? "name-error" : undefined}
           />
-          {nameError && (
-            <p
-              id="name-error"
-              className="text-app-label font-semibold text-danger"
-            >
-              {nameError}
-            </p>
-          )}
+          {nameError && <FieldError id="name-error">{nameError}</FieldError>}
         </div>
         <RoleFormChoice
           options={["Dueño · Mecánico", "Dueña · Mecánica"]}
@@ -95,8 +90,8 @@ export function TheirDetails({
           Seguir
         </Button>
       </form>
-      <p className="mt-4 text-app-label break-all text-ink-muted">
-        Entró como {email}.
+      <p className="mt-4 text-app-label text-ink-muted">
+        Entró como <Email address={email} />.
       </p>
       <SignOutButton />
     </AuthFrame>

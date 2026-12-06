@@ -6,11 +6,6 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 
 - **Profiles only through a `SECURITY DEFINER` function.** A team link carries no address, so the database cannot tell a profile made on the way to a link from one a server bug made for anyone signed in (`app_self` holds `INSERT` on `profiles`). Why it waits: since F1-M Auth's hook refuses an account with no invitation and the daily job deletes a named account with no shop after 90 days, so a stray profile gives nothing lasting; the rule (a function taking the link's hash or finding a shop invitation for the verified address, `app_self` losing `INSERT`) goes with F2's first bootstrap change, which touches the same functions.
 
-## F0 polish (the landing page, when the hero loop is re-rendered)
-
-- **Brake-capture frame tolerance.** `tools/brake-capture/story.mjs` accepts `--story-p` within 0.00006 of the applied progress; a regression test that the capture never repeats a frame is pending. Why it waits: only the capture tooling; no shop or person is affected.
-- **3D story verdict gate.** On a first visit the live 3D can start before the deferred GPU probe stores its verdict; a gate keeping 3D off until a verdict exists, with a test for a weak renderer. Why it waits: landing-page work, nothing in the app.
-
 ## F6 (production)
 
 - **Data-subject requests.** Access, rectification and deletion requests arrive by email and are handled by hand in Supabase; a record of each request and its answer. A deletion by hand runs `SELECT app.forget_auth_log(<id>, <address>)` before deleting the account in the dashboard, so `/privacidad`'s promise (the account's own entries in Auth's log go with it) holds for it too. Why it waits: needed once real people's data is in production, together with the legal review.

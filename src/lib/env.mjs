@@ -183,7 +183,6 @@ export const appSchema = z.object({
   APP_URL: opt(httpUrl),
   IP_HASH_SALT: opt(z.string().min(32, "must be at least 32 characters")),
   ENABLE_DEV_ROUTES: opt(flag),
-  NEXT_PUBLIC_BRAKE_TEST: opt(flag),
   PILOT_FAKE: opt(flag),
   PILOT_FAKE_LOG: opt(z.string()),
   NEXT_DIST_DIR: opt(z.string()),
@@ -221,7 +220,6 @@ export const scriptSchema = z.object({
   GOOGLE_OAUTH_CLIENT_SECRET: opt(z.string().min(10, "looks too short")),
   RESEND_SMTP_KEY: opt(prefixed("re_", "a Resend API key")),
   APP_EMAIL_FROM: opt(z.email({ error: "must be an email address" })),
-  BLENDER_BIN: opt(z.string()),
   // In .env.local: the hosted file's path when it lives outside the repo (tools/hosted/hosted.mjs).
   HOSTED_ENV_FILE: opt(z.string()),
   // Set by Git for Windows' shell; its window gives a program no terminal to type the ref in.
@@ -251,7 +249,7 @@ export const testSchema = z.object({
 export function appEnv(source = process.env) {
   const extra = [];
   const production = source.VERCEL_ENV === "production";
-  for (const test of ["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])
+  for (const test of ["NEXT_PUBLIC_ANALYTICS_TEST"])
     if (source[test] === "1" && production)
       extra.push(`  ${test}: not allowed when VERCEL_ENV=production`);
   // A production build stops here instead of shipping without them; previews and this machine never need them.

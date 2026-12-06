@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
+import { FieldError } from "@/components/ui/field-error";
 
 export type ShopField = "name" | "province" | "canton" | "phone";
 export const SHOP_FIELDS: readonly ShopField[] = [
@@ -66,12 +67,12 @@ export function ShopFields({
           aria-invalid={error("name") ? true : undefined}
           aria-describedby={error("name") ? "name-error" : undefined}
         />
-        <FieldError id="name-error" text={error("name")} />
+        <ShopFieldError id="name-error" text={error("name")} />
       </div>
 
       <fieldset className="grid gap-1.5">
         <legend className="sr-only">Dónde está el taller</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-3">
           <Picker
             id="province"
             label="Provincia"
@@ -115,7 +116,7 @@ export function ShopFields({
             ))}
           </Picker>
         </div>
-        <FieldError id="canton-error" text={error("canton")} />
+        <ShopFieldError id="canton-error" text={error("canton")} />
       </fieldset>
 
       <div className="grid gap-1.5">
@@ -137,7 +138,7 @@ export function ShopFields({
           aria-invalid={error("phone") ? true : undefined}
           aria-describedby={error("phone") ? "phone-error" : undefined}
         />
-        <FieldError id="phone-error" text={error("phone")} />
+        <ShopFieldError id="phone-error" text={error("phone")} />
       </div>
     </>
   );
@@ -187,9 +188,9 @@ function Picker({
         >
           {children}
         </select>
-        <ChevronDown
+        <CaretDown
           aria-hidden="true"
-          strokeWidth={2.5}
+          weight="bold"
           className="pointer-events-none absolute top-1/2 right-2.5 size-5 -translate-y-1/2"
         />
       </div>
@@ -197,11 +198,6 @@ function Picker({
   );
 }
 
-function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} className="text-app-label font-semibold text-danger">
-      {text}
-    </p>
-  );
+function ShopFieldError({ id, text }: { id: string; text?: string }) {
+  return text ? <FieldError id={id}>{text}</FieldError> : null;
 }

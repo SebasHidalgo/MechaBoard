@@ -17,7 +17,6 @@ process.env.PILOT_FAKE_LOG ??= join(
   `mechaboard-pilot-fake-${Date.now()}.jsonl`,
 );
 const testEnv = {
-  NEXT_PUBLIC_BRAKE_TEST: "1",
   // PostHog runs as in production, its relay answering locally (src/app/senal).
   NEXT_PUBLIC_ANALYTICS_TEST: "1",
   NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e-placeholder",
@@ -32,7 +31,7 @@ const testEnv = {
 };
 // CI: main's runs after a merge get the fast set; pull requests, manual runs and local runs, everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
-const HEAVY = /(story-overlap|visual)\.spec/;
+const HEAVY = /visual\.spec/;
 // Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §10).
 const COPY = /@copy/;
 
@@ -82,7 +81,7 @@ export default defineConfig({
           },
         ]
       : []),
-    // The touch story, the form and in-page links on the iOS engine.
+    // The hero, the form and in-page links on the iOS engine.
     ...(full
       ? [
           {
@@ -90,7 +89,7 @@ export default defineConfig({
             // One page at a time: under parallel load WebKit's renderer failed to allocate a 3x
             // screen bitmap (Skia fatal error) and crashed, closing the page mid-test.
             workers: 1,
-            testMatch: /(touch-story|pilot-form|anchors)\.spec/,
+            testMatch: /(hero|pilot-form|anchors)\.spec/,
             grepInvert: COPY,
             use: { ...devices["iPhone 15"], launchOptions: {} },
           },

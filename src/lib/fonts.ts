@@ -1,21 +1,31 @@
-import { Anybody, Barlow } from "next/font/google";
+import localFont from "next/font/local";
 
-// One instance of each font: the root layout and global-error both use these.
+// Self-hosted, so Next derives each metric-matched fallback from the file itself (Google's metrics list lacks all three): docs/design-system.md, "Type".
 
-// Display: wdth drives the kinetic type and plate lettering; fallback stacks live in the tokens.
-export const anybody = Anybody({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-anybody",
+// Display: tall poster face; its opsz axis gives the Display cut at large sizes.
+export const bigShoulders = localFont({
+  src: "./fonts/big-shoulders.woff2",
+  weight: "100 900",
+  variable: "--font-big-shoulders",
   display: "swap",
-  adjustFontFallback: true,
+  adjustFontFallback: "Arial",
 });
 
-// Text: grotesk drawn from highway signs; reads well in sunlight.
-export const barlow = Barlow({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-barlow",
+// Text: letters that never read as each other, in sunlight and in a hurry.
+export const atkinson = localFont({
+  src: "./fonts/atkinson-next.woff2",
+  weight: "200 800",
+  variable: "--font-atkinson",
   display: "swap",
-  adjustFontFallback: true,
+  adjustFontFallback: "Arial",
+});
+
+// Plates, colones and codes: even figures, a slashed zero that never reads as O.
+export const atkinsonMono = localFont({
+  src: "./fonts/atkinson-mono.woff2",
+  weight: "200 800",
+  variable: "--font-atkinson-mono",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: "Arial",
 });

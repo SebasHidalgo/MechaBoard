@@ -1,19 +1,35 @@
 "use client";
 
+import {
+  ArrowRight,
+  CaretDown,
+  Check,
+  Checks,
+  CircleNotch,
+  Clock,
+  GearSix,
+  House,
+  Plus,
+  ShieldCheck,
+  SignOut,
+  Storefront,
+  User,
+  UsersThree,
+  WarningOctagon,
+  X,
+} from "@phosphor-icons/react/dist/ssr";
 import { useState, useSyncExternalStore } from "react";
-import { ArrowRightIcon, PlusIcon } from "lucide-react";
+import { menuPanel, menuRow } from "@/app/(app)/PersonMenu";
 import { BoardCard } from "@/components/domain/board-card";
 import { Money } from "@/components/domain/money";
-import {
-  ORDER_STATE_META,
-  OrderStateChip,
-} from "@/components/domain/order-state-chip";
+import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
-import { board } from "@/lib/sample";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,43 +42,108 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Notice } from "@/components/ui/notice";
-import { Toaster, toast } from "@/components/ui/toast";
-import { STALE_VERSION } from "@/lib/stale-action";
 import { Textarea } from "@/components/ui/textarea";
+import { Toaster, toast } from "@/components/ui/toast";
+import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
+import { board } from "@/lib/sample";
+import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
+import { cn } from "@/lib/utils";
 
 const SWATCHES = [
-  ["surface", "Superficie (página)"],
-  ["surface-raised", "Superficie elevada (tarjetas, campos)"],
-  ["surface-sunken", "Superficie hundida (piso)"],
-  ["surface-inverse", "Superficie invertida (tinta)"],
-  ["surface-chat", "Chat entrante"],
-  ["surface-chat-out", "Chat saliente"],
-  ["ink", "Tinta"],
-  ["ink-muted", "Tinta secundaria"],
-  ["accent", "Amarillo de seguridad"],
-  ["border-subtle", "Borde divisor"],
-  ["success", "Éxito"],
-  ["danger", "Peligro"],
-  ["heat", "Calor (solo 3D y decoración)"],
+  [
+    "Superficies",
+    [
+      ["surface", "Hueso: el fondo de la app"],
+      ["surface-paper", "Papel: barras, menús, hojas"],
+      ["surface-raised", "Blanco: tarjetas y campos"],
+      ["surface-sunken", "Hundida: presionado, filas"],
+      ["surface-inverse", "Tinta: botón ink, avatar"],
+    ],
+  ],
+  [
+    "Tinta",
+    [
+      ["ink", "Texto principal"],
+      ["ink-muted", "Texto secundario"],
+      ["ink-inverse", "Texto sobre tinta"],
+    ],
+  ],
+  [
+    "Bermellón (acento)",
+    [
+      ["accent", "Acción principal, «Ya está»"],
+      ["accent-hover", "Encima (puntero)"],
+      ["accent-press", "Presionado"],
+    ],
+  ],
+  [
+    "Respuestas",
+    [
+      ["success", "Éxito"],
+      ["success-soft", "Fondo de éxito"],
+      ["warning", "Atención"],
+      ["warning-soft", "Fondo de atención"],
+      ["danger", "Error (carmesí)"],
+      ["danger-soft", "Fondo de error"],
+    ],
+  ],
+  [
+    "Bordes",
+    [
+      ["border-strong", "Marco: botones, tarjetas"],
+      ["border-field", "Campos (≥ 3:1)"],
+      ["border-subtle", "Divisores"],
+    ],
+  ],
 ] as const;
 
-const TYPE = [
-  ["text-display-1", "¿Ya está?", "Display 1 · portada"],
-  ["text-display-2", "Una pizarra", "Display 2 · secciones"],
-  ["text-display-3", "Cotización", "Display 3 · tarjetas"],
-  ["text-display-4", "Revisión técnica", "Display 4"],
+const DISPLAY = [
+  ["text-display-1", "¿Ya está?", "display-1 · portada del sitio"],
+  [
+    "text-display-2",
+    "Así camina una orden.",
+    "display-2 · secciones del sitio",
+  ],
+  [
+    "text-display-3",
+    "Pague según su taller.",
+    "display-3 · tarjetas del sitio",
+  ],
 ] as const;
 
 const APP_TYPE = [
-  ["text-app-hero", "₡104.412", "app-hero · 32 px"],
-  ["text-app-figure", "₡124.752", "app-figure · 24 px"],
-  ["text-app-title", "Orden OT-0142", "app-title · 20 px"],
+  ["text-app-hero", "Entre a su taller", "app-hero · 44 px · display"],
+  ["text-app-figure", "₡104.412", "app-figure · 32 px · display"],
+  ["text-app-title", "Orden OT-0142", "app-title · 26 px · display"],
   ["text-app-field", "128 450 km", "app-field · 17 px"],
   ["text-app-body", "Pastillas delanteras al 10 %.", "app-body · 16 px"],
-  ["text-app-label", "Kilometraje", "app-label · 14 px"],
-  ["text-app-meta", "08:31 · hace 5 min", "app-meta · 13 px"],
+  ["text-app-label", "Kilometraje", "app-label · 15 px"],
+  ["text-app-meta", "08:31 · hace 5 min", "app-meta · 13 px, el mínimo"],
+] as const;
+
+const VERMILION_YES = [
+  "El botón principal de cada pantalla (uno solo).",
+  "La insignia «Ya está» y el estado Listo.",
+  "La marca de lo actual: la pestaña, el ítem de navegación.",
+  "El último dígito de la placa, cuando importa el mes.",
+  "En el sitio público, el fondo del cartel y de Costa Rica.",
+];
+
+const VERMILION_NO = [
+  "Fondos grandes dentro de la app: se usa todo el día.",
+  "Errores: el error es carmesí, con ícono y palabra.",
+  "Texto sobre hueso o blanco: no llega a 4,5:1.",
+  "Dos acciones bermellón en la misma pantalla.",
+];
+
+const SHADOWS = ["lifted", "offset", "offset-lg"] as const;
+
+const TEAM = [
+  ["Rodrigo Céspedes", "Dueño", "Desde marzo"],
+  ["Patricia Quesada", "Administración", "Desde abril"],
+  ["Jonathan Araya", "Mecánico", "Desde ayer"],
 ] as const;
 
 function ConfirmDemo() {
@@ -171,15 +252,15 @@ function Contrast() {
       )
     : [];
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[36rem] numeric text-app-label">
+    <div>
+      <table className="w-full numeric text-app-label">
         <thead>
           <tr className="border-b-2 border-border-strong text-left">
             <th className="py-2 pr-3">Muestra</th>
             <th className="py-2 pr-3">Primer plano</th>
             <th className="py-2 pr-3">Fondo</th>
             <th className="py-2 pr-3 text-right">Razón</th>
-            <th className="py-2 text-right">Mínimo AA</th>
+            <th className="py-2 text-right max-sm:hidden">Mínimo AA</th>
           </tr>
         </thead>
         <tbody>
@@ -187,24 +268,65 @@ function Contrast() {
             <tr key={fg + bg} className="border-b border-border-subtle">
               <td className="py-1.5 pr-3">
                 <span
-                  className="inline-grid min-h-8 min-w-12 place-items-center rounded-chip border border-border-subtle px-2 font-bold"
+                  className="inline-grid min-h-8 min-w-12 place-items-center rounded-pill border border-border-subtle px-2 font-bold"
                   style={{ background: `var(${bg})`, color: `var(${fg})` }}
                 >
                   Aa
                 </span>
               </td>
-              <td className="py-1.5 pr-3">{fg.replace("--color-", "")}</td>
-              <td className="py-1.5 pr-3">{bg.replace("--color-", "")}</td>
-              <td className="py-1.5 pr-3 text-right font-bold">
-                {r.toFixed(2)}:1
+              <td className="py-1.5 pr-3 [overflow-wrap:anywhere]">
+                {fg.replace("--color-", "")}
               </td>
-              <td className="py-1.5 text-right">
-                {r >= min ? `≥ ${min} ✓` : `< ${min} ✗`}
+              <td className="py-1.5 pr-3 [overflow-wrap:anywhere]">
+                {bg.replace("--color-", "")}
+              </td>
+              <td className="py-1.5 text-right font-bold whitespace-nowrap sm:pr-3">
+                {r.toFixed(2)}:1
+                <span className="ml-1 sm:hidden">
+                  <Verdict ok={r >= min} />
+                </span>
+              </td>
+              <td className="py-1.5 text-right max-sm:hidden">
+                {r >= min ? "≥" : "<"} {min} <Verdict ok={r >= min} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+// An icon, not ✓ or ✗: the fonts lack those glyphs, and each system's fallback has its own width.
+function Verdict({ ok }: { ok: boolean }) {
+  const Mark = ok ? Check : X;
+  return (
+    <>
+      <Mark
+        aria-hidden
+        weight="bold"
+        className="inline size-[1em] align-[-0.125em]"
+      />
+      <span className="sr-only">{ok ? "cumple" : "no cumple"}</span>
+    </>
+  );
+}
+
+function Sub({ children }: { children: React.ReactNode }) {
+  return <h3 className="mt-10 mb-4 text-app-title font-bold">{children}</h3>;
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-6 max-w-2xl text-app-body text-ink-muted">{children}</p>
+  );
+}
+
+function Row({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <code className="w-28 text-app-meta text-ink-muted">{name}</code>
+      {children}
     </div>
   );
 }
@@ -218,50 +340,86 @@ export function Guide() {
           Ruta de desarrollo
         </p>
         <h1 className="mt-2 display-tight text-display-2">Sistema de diseño</h1>
-        <p className="mt-4 max-w-2xl text-sub text-ink-muted">
-          Tokens, tipografía, colores con su contraste, componentes en todos sus
-          estados y movimiento. Todo sale de <code>src/app/globals.css</code>.
+        <p className="mt-4 max-w-2xl text-lead text-ink-muted">
+          Dirección E, «¿Ya está?». Un cartel bermellón en el sitio; adentro,
+          una app tranquila sobre hueso donde el bermellón solo marca lo que
+          importa. Todo sale de <code>src/app/globals.css</code>.
         </p>
-        <div className="mt-8 h-3 hazard" aria-hidden="true" />
       </header>
 
       <Section id="color" title="Color">
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
-          {SWATCHES.map(([name, label]) => (
-            <li key={name} className="grid gap-2">
-              <span
-                className="h-16 rounded-control border-2 border-border-strong"
-                style={{ background: `var(--color-${name})` }}
+        {SWATCHES.map(([group, list]) => (
+          <div key={group} className="mb-8">
+            <p className="mb-3 text-app-label font-bold">{group}</p>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-4">
+              {list.map(([name, label]) => (
+                <li key={name} className="grid gap-2">
+                  <span
+                    className="h-14 rounded-control border-2 border-border-strong"
+                    style={{ background: `var(--color-${name})` }}
+                  />
+                  <span className="text-app-label font-bold">{label}</span>
+                  <code className="text-app-meta text-ink-muted">
+                    --color-{name}
+                  </code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <Sub>Dónde va el bermellón</Sub>
+        <div className="grid max-w-4xl gap-4 md:grid-cols-2">
+          <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-app-lg">
+            <p className="mb-3 flex items-center gap-2 font-bold">
+              <Checks weight="bold" aria-hidden="true" className="size-5" />
+              Sí
+            </p>
+            <ul className="grid gap-2 text-app-body">
+              {VERMILION_YES.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-app-lg">
+            <p className="mb-3 flex items-center gap-2 font-bold text-danger">
+              <WarningOctagon
+                weight="fill"
+                aria-hidden="true"
+                className="size-5"
               />
-              <span className="text-app-label font-bold">{label}</span>
-              <code className="text-app-meta text-ink-muted">
-                --color-{name}
-              </code>
-            </li>
-          ))}
-        </ul>
-        <h3 className="mt-10 mb-4 text-app-title font-bold">
-          Contraste (WCAG AA, calculado en vivo)
-        </h3>
+              No
+            </p>
+            <ul className="grid gap-2 text-app-body">
+              {VERMILION_NO.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <Sub>Contraste (WCAG AA, calculado en vivo)</Sub>
         <Contrast />
       </Section>
 
       <Section id="tipo" title="Tipografía">
-        <p className="mb-6 max-w-2xl text-app-body text-ink-muted">
-          Anybody (eje de ancho) para display y placas. Barlow para texto. El
-          sitio usa pasos fluidos; la app usa pasos fijos, nunca menos de 13 px.
-        </p>
+        <Note>
+          Big Shoulders para títulos, botones y cifras grandes: alta y
+          condensada, de cartel. Atkinson Hyperlegible Next para todo el texto:
+          letras que no se confunden con sol ni con prisa. Atkinson Hyperlegible
+          Mono para placas, colones y códigos. Nada baja de 13 px.
+        </Note>
         <div className="grid gap-6">
-          {TYPE.map(([cls, sample, note]) => (
+          {DISPLAY.map(([cls, sample, note]) => (
             <div key={cls} className="grid gap-1">
               <span className="text-app-meta text-ink-muted">{note}</span>
-              <span className={`display-tight ${cls}`}>{sample}</span>
+              <span className={`font-display font-extrabold ${cls}`}>
+                {sample}
+              </span>
             </div>
           ))}
         </div>
-        <div className="surface-app mt-10 grid gap-3 rounded-panel border-3 border-border-strong bg-surface-raised p-app-lg">
-          <p className="text-app-label font-bold tracking-wider uppercase">
-            Superficie app (.surface-app)
+        <div className="surface-app mt-10 grid gap-3 rounded-panel border-2 border-border-strong bg-surface-raised p-app-lg">
+          <p className="text-app-label font-bold">
+            Pasos de la app (.surface-app)
           </p>
           {APP_TYPE.map(([cls, sample, note]) => (
             <div
@@ -269,89 +427,206 @@ export function Guide() {
               className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-border-subtle pb-2"
             >
               <span
-                className={`${cls} ${cls.includes("hero") || cls.includes("figure") || cls.includes("title") ? "font-display font-black" : ""}`}
+                className={cn(
+                  cls,
+                  note.includes("display") && "font-display font-extrabold",
+                )}
               >
                 {sample}
               </span>
               <code className="text-app-meta text-ink-muted">{note}</code>
             </div>
           ))}
+          <p className="plate-text text-app-field">
+            BÑT-482 · ₡104.412 · 048213
+          </p>
         </div>
       </Section>
 
+      <Section id="espacio" title="Espacio, radios y elevación">
+        <div className="flex flex-wrap items-end gap-4">
+          {[
+            "app-xs",
+            "app-sm",
+            "app-md",
+            "app-lg",
+            "app-xl",
+            "app-2xl",
+            "tap",
+            "tap-lg",
+          ].map((s) => (
+            <div key={s} className="grid justify-items-start gap-1">
+              <span
+                className="block rounded-[0.25rem] bg-surface-inverse"
+                style={{
+                  width: `var(--spacing-${s})`,
+                  height: `var(--spacing-${s})`,
+                }}
+              />
+              <code className="text-app-meta text-ink-muted">{s}</code>
+            </div>
+          ))}
+        </div>
+        <Note>
+          Toda área que se toca mide al menos 44 px (tap); las acciones
+          principales en el teléfono, 56 px (tap-lg).
+        </Note>
+        <div className="flex flex-wrap gap-4">
+          {["plate", "control", "panel", "pill"].map((r) => (
+            <div
+              key={r}
+              className="grid h-20 w-28 place-items-center border-2 border-border-strong bg-surface-raised text-app-meta"
+              style={{ borderRadius: `var(--radius-${r})` }}
+            >
+              {r}
+            </div>
+          ))}
+        </div>
+        <div className="mt-8 flex flex-wrap gap-6">
+          {SHADOWS.map((s) => (
+            <div
+              key={s}
+              className="grid h-20 w-36 place-items-center rounded-panel border-2 border-border-strong bg-surface-raised text-app-meta"
+              style={{ boxShadow: `var(--shadow-${s})` }}
+            >
+              shadow-{s}
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section id="movimiento" title="Movimiento">
+        <Note>
+          Las cosas caen y aterrizan; no se deslizan ni brillan. Una curva
+          (ease-standard) para lo que entra y ease-in para lo que sale. Con
+          movimiento reducido, todo queda quieto en su estado final.
+        </Note>
+        <div className="grid max-w-2xl gap-4">
+          {(["fast", "base", "slow", "drop", "land"] as const).map((d) => (
+            <div key={d} className="grid gap-1">
+              <code className="text-app-meta text-ink-muted">
+                --duration-{d}
+              </code>
+              <div className="relative h-10 rounded-control border-2 border-border-strong bg-surface-raised">
+                <span
+                  className="motion-sample absolute inset-y-1 left-1 w-8 rounded-pill border-[1.5px] border-border-strong bg-accent"
+                  style={{
+                    animationDuration: `calc(var(--duration-${d}) * 4)`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+          <div className="flex gap-3">
+            {["¿Ya está?", "Ya está."].map((t, i) => (
+              <span
+                key={t}
+                className="drop-seq rounded-pill border-2 border-border-strong bg-surface-paper px-4 py-2 font-bold"
+                style={{ "--i": i } as React.CSSProperties}
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+        <style>{`
+          @keyframes ds-slide { from { left: 0.25rem } to { left: calc(100% - 2.25rem) } }
+          .motion-sample { animation: ds-slide 1s var(--ease-standard) infinite alternate; }
+          @media (prefers-reduced-motion: reduce) { .motion-sample { animation: none; } }
+        `}</style>
+      </Section>
+
       <Section id="botones" title="Botones">
+        <Note>
+          Píldoras con letra de cartel. Una sola acción principal (bermellón)
+          por pantalla; las demás en tinta, papel o como enlace. Al presionar,
+          la sombra se cierra: el botón aterriza, no se mueve.
+        </Note>
         <div className="grid gap-6">
           {(["primary", "ink", "outline", "ghost", "destructive"] as const).map(
             (v) => (
-              <div key={v} className="flex flex-wrap items-center gap-3">
-                <code className="w-28 text-app-meta text-ink-muted">{v}</code>
+              <Row key={v} name={v}>
                 <Button variant={v}>Guardar y avisar</Button>
                 <Button variant={v} size="sm">
-                  <PlusIcon aria-hidden="true" /> Orden
+                  <Plus aria-hidden="true" /> Orden
                 </Button>
                 <Button variant={v} size="lg">
-                  Pedir una demo <ArrowRightIcon aria-hidden="true" />
+                  Entrar <ArrowRight aria-hidden="true" />
                 </Button>
                 <Button variant={v} size="icon" aria-label="Agregar">
-                  <PlusIcon aria-hidden="true" />
+                  <Plus aria-hidden="true" />
                 </Button>
                 <Button variant={v} disabled>
                   Deshabilitado
                 </Button>
-              </div>
+              </Row>
             ),
           )}
-          <div className="flex flex-wrap items-center gap-3">
-            <code className="w-28 text-app-meta text-ink-muted">foco</code>
-            <Button
-              data-demo-focus
-              className="outline-3 outline-offset-3 outline-focus"
-            >
-              Con foco visible
+          <Row name="estados">
+            <Button className="outline-3 outline-offset-3 outline-focus">
+              Con foco
             </Button>
-            <div className="surface-inverse rounded-panel p-4">
-              <Button
-                variant="primary"
-                className="outline-3 outline-offset-3 outline-focus"
-              >
+            <Button className="bg-accent-hover">Encima</Button>
+            <Button className="bg-accent-press shadow-[0_1px_0_var(--color-ink)]">
+              Presionado
+            </Button>
+            <Button disabled aria-busy="true">
+              <CircleNotch aria-hidden="true" className="animate-spin" />
+              Guardando…
+            </Button>
+          </Row>
+          <Row name="sobre tinta">
+            <div className="rounded-panel bg-surface-inverse p-4">
+              <Button className="outline-3 outline-offset-3 outline-focus-inverse">
                 Foco sobre tinta
               </Button>
             </div>
-          </div>
+          </Row>
         </div>
       </Section>
 
       <Section id="campos" title="Campos">
-        <div className="grid max-w-3xl gap-6 sm:grid-cols-2">
+        <Note>
+          Etiqueta siempre visible arriba. El problema de un campo va en el
+          campo: borde carmesí, ícono y la palabra «Error», nunca solo color.
+        </Note>
+        <div className="grid max-w-3xl items-start gap-6 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="d-name">Nombre del cliente</Label>
             <Input id="d-name" placeholder="Carlos Mora" />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="d-km">Kilometraje</Label>
-            <Input id="d-km" defaultValue="128 450" inputMode="numeric" />
+            <Input
+              id="d-km"
+              defaultValue="128 450"
+              inputMode="numeric"
+              className="border-ink"
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="d-wa">WhatsApp</Label>
             <Input
               id="d-wa"
-              defaultValue="8888-88"
+              defaultValue="2222-3333"
               aria-invalid="true"
               aria-describedby="d-wa-err"
             />
-            <p
-              id="d-wa-err"
-              className="text-app-label font-semibold text-danger"
-            >
-              Revise el número: son 8 dígitos.
-            </p>
+            <FieldError id="d-wa-err">
+              Ese número es fijo: escriba un celular.
+            </FieldError>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="d-off">Placa (bloqueada)</Label>
-            <Input id="d-off" defaultValue="BÑT-482" disabled />
+            <Input
+              id="d-off"
+              defaultValue="BÑT-482"
+              disabled
+              className="plate-text"
+            />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="d-sel">Mecánicos en el taller</Label>
+            <Label htmlFor="d-sel">Mecánicos</Label>
             <Select defaultValue="3a5">
               <SelectTrigger id="d-sel">
                 <SelectValue placeholder="Elija una opción" />
@@ -370,9 +645,13 @@ export function Guide() {
             </Select>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="d-sel2">Método de pago</Label>
+            <Label htmlFor="d-sel2">Forma de pago</Label>
             <Select>
-              <SelectTrigger id="d-sel2" aria-invalid="true">
+              <SelectTrigger
+                id="d-sel2"
+                aria-invalid="true"
+                aria-describedby="d-sel2-err"
+              >
                 <SelectValue placeholder="Elija una opción" />
               </SelectTrigger>
               <SelectContent>
@@ -381,36 +660,282 @@ export function Guide() {
                 <SelectItem value="efectivo">Efectivo</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError id="d-sel2-err">Elija cómo pagó.</FieldError>
           </div>
           <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor="d-notes">Notas del diagnóstico</Label>
+            <Label htmlFor="d-notes">Lo que encontró</Label>
             <Textarea
               id="d-notes"
-              defaultValue="Discos rayados. Chilla al frenar."
+              defaultValue="Pastillas delanteras al 10 % y discos rayados."
             />
           </div>
-          <div className="grid gap-4 sm:col-span-2">
-            <div className="flex min-h-tap items-center gap-3">
+          <div className="grid gap-3 sm:col-span-2">
+            <div className="flex items-center gap-3">
               <Checkbox
                 id="d-c1"
                 checked={checked}
                 onCheckedChange={(v) => setChecked(v === true)}
               />
-              <Label htmlFor="d-c1">Pastillas de freno delanteras</Label>
+              <Label htmlFor="d-c1">Avisarle al cliente por WhatsApp</Label>
             </div>
-            <div className="flex min-h-tap items-center gap-3">
+            <div className="flex items-center gap-3">
               <Checkbox id="d-c2" />
-              <Label htmlFor="d-c2">Alineado y balanceo</Label>
+              <Label htmlFor="d-c2">Guardar las fotos en la orden</Label>
             </div>
-            <div className="flex min-h-tap items-center gap-3">
-              <Checkbox id="d-c3" aria-invalid="true" />
-              <Label htmlFor="d-c3">Acepto la cotización (requerido)</Label>
+            <div className="grid gap-1">
+              <div className="flex items-center gap-3">
+                <Checkbox
+                  id="d-c3"
+                  aria-invalid="true"
+                  aria-describedby="d-c3-err"
+                />
+                <Label htmlFor="d-c3">Acepto el aviso de privacidad</Label>
+              </div>
+              <FieldError id="d-c3-err">
+                Acepte el aviso para seguir.
+              </FieldError>
             </div>
-            <div className="flex min-h-tap items-center gap-3">
+            <div className="flex items-center gap-3">
               <Checkbox id="d-c4" disabled defaultChecked />
               <Label htmlFor="d-c4">Revisión incluida (bloqueada)</Label>
             </div>
           </div>
+        </div>
+      </Section>
+
+      <Section id="insignias" title="Insignias y estados">
+        <Note>
+          Burbujitas con cola: ícono y palabra juntos, así el estado nunca
+          descansa solo en el color.
+        </Note>
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge tone="answer" icon={Checks}>
+            Ya está
+          </Badge>
+          <Badge tone="late" icon={Clock}>
+            Atrasado
+          </Badge>
+          <Badge tone="ok">Aprobado</Badge>
+          <Badge tone="wait">Esperando</Badge>
+          <Badge tone="error" icon={WarningOctagon}>
+            Rechazado
+          </Badge>
+          <Badge tone="plain" size="sm">
+            Dueño
+          </Badge>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {ORDER_STATES.map((s) => (
+            <OrderStateChip key={s} state={s} />
+          ))}
+        </div>
+      </Section>
+
+      <Section id="tarjetas" title="Tarjetas">
+        <div className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <BoardCard
+            plate="BÑT-482"
+            vehicle="Toyota Hilux 2015"
+            state="reparacion"
+            time="7 h"
+            mine
+          />
+          <BoardCard
+            plate={board[2].plate}
+            vehicle="Suzuki Vitara 2008"
+            state="diagnostico"
+            time="2 días"
+            late
+          />
+          <BoardCard
+            plate={board[3].plate}
+            vehicle="Nissan Frontier 2017"
+            state="listo"
+            time="1 h"
+          />
+        </div>
+        <div className="mt-6 max-w-md rounded-panel border-2 border-border-strong bg-surface-raised p-app-xl">
+          <p className="font-display text-app-title font-extrabold">
+            Taller El Pistón
+          </p>
+          <p className="mt-1 text-app-body text-ink-muted">
+            Desamparados, San José · 3 personas
+          </p>
+          <Button variant="outline" size="sm" className="mt-4">
+            Ver el equipo
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="tablas" title="Tablas">
+        <div className="max-w-3xl overflow-x-auto rounded-panel border-2 border-border-strong bg-surface-raised">
+          <table className="w-full min-w-[30rem] text-app-body">
+            <thead>
+              <tr className="border-b-2 border-border-strong bg-surface-paper text-left text-app-label">
+                <th scope="col" className="px-4 py-3">
+                  Persona
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Rol
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Desde
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {TEAM.map(([name, role, since]) => (
+                <tr
+                  key={name}
+                  className="border-b border-border-subtle last:border-b-0"
+                >
+                  <td className="px-4 py-3 font-bold">{name}</td>
+                  <td className="px-4 py-3">
+                    <Badge tone="plain" size="sm" tail={false}>
+                      {role}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-right numeric text-ink-muted">
+                    {since}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Section id="navegacion" title="Encabezado, navegación y pestañas">
+        <div className="max-w-3xl overflow-hidden rounded-panel border-2 border-border-strong bg-surface">
+          <div className="flex min-h-16 items-center gap-3 border-b-2 border-border-strong bg-surface-paper px-4">
+            <Wordmark className="text-[1.625rem]" />
+            <span className="ml-auto inline-flex min-h-tap items-center gap-1.5 rounded-pill border-[1.5px] border-border-strong bg-surface-raised px-3 text-app-label font-bold">
+              <Storefront
+                aria-hidden="true"
+                weight="bold"
+                className="size-4.5"
+              />
+              Taller El Pistón
+              <CaretDown aria-hidden="true" weight="bold" className="size-4" />
+            </span>
+            <span className="grid size-tap place-items-center rounded-pill bg-surface-inverse text-app-label font-bold text-ink-inverse">
+              RC
+            </span>
+          </div>
+          <nav
+            aria-label="Pestañas de ejemplo"
+            className="border-b-2 border-border-subtle bg-surface-paper"
+          >
+            <ul className="flex">
+              {["Equipo", "Invitaciones", "Historial"].map((t, i) => (
+                <li key={t} className="flex-1">
+                  <a
+                    href="#navegacion"
+                    aria-current={i === 0 ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-tap-lg items-center justify-center border-b-4 text-app-label font-bold",
+                      i === 0
+                        ? "border-accent text-ink"
+                        : "border-transparent text-ink-muted",
+                    )}
+                  >
+                    {t}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="flex flex-wrap items-end justify-between gap-4 p-app-xl">
+            <div>
+              <h3 className="font-display text-app-hero leading-none font-extrabold">
+                Equipo
+              </h3>
+              <p className="mt-2 text-app-body text-ink-muted">
+                Quién entra a Taller El Pistón y con qué rol.
+              </p>
+            </div>
+            <Button size="sm">
+              <Plus aria-hidden="true" /> Invitar
+            </Button>
+          </div>
+          <ul className="flex border-t-2 border-border-strong bg-surface-paper">
+            {[
+              ["Inicio", House, true],
+              ["Equipo", UsersThree, false],
+              ["Ajustes", GearSix, false],
+            ].map(([label, Icon, current]) => {
+              const Glyph = Icon as typeof House;
+              return (
+                <li
+                  key={label as string}
+                  className="flex flex-1 flex-col items-center gap-0.5 py-2 text-app-meta font-bold"
+                >
+                  <span
+                    className={cn(
+                      "grid h-8 w-14 place-items-center rounded-pill border-[1.5px]",
+                      current
+                        ? "border-border-strong bg-accent"
+                        : "border-transparent",
+                    )}
+                  >
+                    <Glyph
+                      aria-hidden="true"
+                      weight={current ? "fill" : "bold"}
+                      className="size-5.5"
+                    />
+                  </span>
+                  {label as string}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </Section>
+
+      <Section id="menu" title="Menú de cuenta">
+        <div className={cn(menuPanel, "animate-none")}>
+          <div className="border-b border-border-subtle px-3 pt-2 pb-3">
+            <p className="font-bold">Rodrigo Céspedes</p>
+            <p className="text-app-label text-ink-muted">
+              Dueño · Taller El Pistón
+            </p>
+          </div>
+          <ul className="mt-2 grid gap-1">
+            {[
+              ["Su perfil", User],
+              ["Seguridad", ShieldCheck],
+              ["Salir", SignOut],
+            ].map(([label, Icon]) => {
+              const Glyph = Icon as typeof User;
+              return (
+                <li key={label as string}>
+                  <a href="#menu" className={menuRow}>
+                    <Glyph
+                      aria-hidden="true"
+                      weight="bold"
+                      className="size-5"
+                    />
+                    {label as string}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </Section>
+
+      <Section id="vacios" title="Estados vacíos">
+        <div className="grid max-w-md justify-items-start gap-3 rounded-panel border-2 border-dashed border-border-field bg-surface-paper p-app-xl">
+          <span className="grid size-12 place-items-center rounded-pill border-2 border-border-strong bg-surface-raised">
+            <UsersThree aria-hidden="true" weight="bold" className="size-6" />
+          </span>
+          <p className="font-display text-app-title font-extrabold">
+            Todavía no hay nadie más
+          </p>
+          <p className="text-app-body text-ink-muted">
+            Invite a su gente: cada quien entra con su correo.
+          </p>
+          <Button size="sm">Invitar a alguien</Button>
         </div>
       </Section>
 
@@ -490,7 +1015,7 @@ export function Guide() {
           teléfono, diálogo centrado en pantallas anchas, con fondo oscuro. Esc,
           el fondo y «Cancelar» lo cierran; el foco vuelve al botón que lo
           abrió. La variante destructiva se distingue por el borde, la etiqueta
-          y el botón rojo.
+          y el botón carmesí.
         </p>
         <ConfirmDemo />
         <p className="mt-3 max-w-prose text-app-label text-ink-muted">
@@ -500,32 +1025,17 @@ export function Guide() {
       </Section>
 
       <Section id="dominio" title="Componentes del taller">
-        <h3 className="mb-4 text-app-title font-bold">Placa</h3>
+        <Sub>Placa</Sub>
         <div className="flex flex-wrap items-end gap-6">
           <PlateBadge plate="BÑT-482" size="lg" />
           <PlateBadge plate="BÑT-482" digit />
           <PlateBadge plate={board[2].plate} size="sm" />
         </div>
-
-        <h3 className="mt-10 mb-4 text-app-title font-bold">
-          Estado de la orden
-        </h3>
-        <div className="flex flex-wrap gap-3">
-          {ORDER_STATES.map((s) => (
-            <OrderStateChip key={s} state={s} />
-          ))}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3">
-          {ORDER_STATES.map((s) => (
-            <OrderStateChip key={s} state={s} size="sm" />
-          ))}
-        </div>
-
-        <h3 className="mt-10 mb-4 text-app-title font-bold">Dinero</h3>
+        <Sub>Dinero</Sub>
         <div className="flex flex-wrap items-baseline gap-6">
           <Money
             centimos={10_441_200}
-            className="font-display text-app-hero font-black"
+            className="font-display text-app-hero font-extrabold"
           />
           <Money centimos={10_441_250} className="text-app-figure font-bold" />
           <Money centimos={-150_000} className="text-app-body" />
@@ -535,11 +1045,8 @@ export function Guide() {
             className="text-app-body text-ink-muted"
           />
         </div>
-
-        <h3 className="mt-10 mb-4 text-app-title font-bold">
-          Línea de cotización
-        </h3>
-        <ul className="surface-app max-w-xl rounded-panel border-3 border-border-strong bg-surface-raised px-app-lg py-app-sm">
+        <Sub>Línea de cotización</Sub>
+        <ul className="surface-app max-w-xl rounded-panel border-2 border-border-strong bg-surface-raised px-app-lg py-app-sm">
           <QuoteLine
             label="Pastillas de freno delanteras"
             centimos={3_850_000}
@@ -564,107 +1071,9 @@ export function Guide() {
             decision="rechazado"
           />
         </ul>
-
-        <h3 className="mt-10 mb-4 text-app-title font-bold">
-          Tarjeta de la pizarra
-        </h3>
-        <div className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <BoardCard
-            plate="BÑT-482"
-            vehicle="Toyota Hilux 2016"
-            state="reparacion"
-            time="7 h"
-            mine
-          />
-          <BoardCard
-            plate={board[2].plate}
-            vehicle="Hyundai Accent 2012"
-            state="aprobacion"
-            time="2 días"
-            late
-          />
-          <BoardCard
-            plate={board[3].plate}
-            vehicle="Nissan Frontier 2019"
-            state="listo"
-            time="1 h"
-          />
-        </div>
-      </Section>
-
-      <Section id="espacio" title="Espacio, bordes, radios">
-        <div className="flex flex-wrap items-end gap-4">
-          {[
-            "app-xs",
-            "app-sm",
-            "app-md",
-            "app-lg",
-            "app-xl",
-            "app-2xl",
-            "tap",
-            "tap-lg",
-          ].map((s) => (
-            <div key={s} className="grid justify-items-start gap-1">
-              <span
-                className="block bg-accent outline-2 outline-border-strong"
-                style={{
-                  width: `var(--spacing-${s})`,
-                  height: `var(--spacing-${s})`,
-                }}
-              />
-              <code className="text-app-meta text-ink-muted">{s}</code>
-            </div>
-          ))}
-        </div>
-        <div className="mt-8 flex flex-wrap gap-4">
-          {["chip", "control", "panel", "bezel"].map((r) => (
-            <div
-              key={r}
-              className="grid size-24 place-items-center border-3 border-border-strong bg-surface-raised text-app-meta"
-              style={{ borderRadius: `var(--radius-${r})` }}
-            >
-              {r}
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <Section id="movimiento" title="Movimiento">
-        <p className="mb-6 max-w-2xl text-app-body text-ink-muted">
-          Una sola curva (ease-standard), tres duraciones. Con movimiento
-          reducido, las muestras quedan quietas en su estado final.
-        </p>
-        <div className="grid max-w-2xl gap-4">
-          {(["fast", "base", "slow"] as const).map((d) => (
-            <div key={d} className="grid gap-1">
-              <code className="text-app-meta text-ink-muted">
-                --duration-{d}
-              </code>
-              <div className="relative h-10 rounded-control border-2 border-border-strong bg-surface-raised">
-                <span
-                  className="motion-sample absolute inset-y-1 left-1 w-8 rounded-chip bg-accent outline-2 outline-border-strong"
-                  style={{
-                    animationDuration: `calc(var(--duration-${d}) * 6)`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-          <div className="motion-tape h-6 hazard" aria-hidden="true" />
-        </div>
-        <style>{`
-          @keyframes ds-slide { from { left: 0.25rem } to { left: calc(100% - 2.25rem) } }
-          @keyframes ds-tape { to { background-position: 80px 0 } }
-          .motion-sample { animation: ds-slide 1s var(--ease-standard) infinite alternate; }
-          .motion-tape { animation: ds-tape 2s linear infinite; }
-          @media (prefers-reduced-motion: reduce) {
-            .motion-sample, .motion-tape { animation: none; }
-          }
-        `}</style>
       </Section>
       <p className="text-app-meta text-ink-muted">
-        {Object.keys(ORDER_STATE_META).length} estados · tokens en
-        src/app/globals.css · guía en docs/design-system.md
+        Tokens en src/app/globals.css · guía en docs/design-system.md
       </p>
     </main>
   );

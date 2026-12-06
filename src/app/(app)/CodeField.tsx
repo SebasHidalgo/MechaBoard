@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +68,7 @@ export function CodeField({
           className={
             scripts
               ? "peer absolute inset-0 z-raised size-full cursor-text opacity-0"
-              : "h-16 w-full rounded-control border-3 border-border-strong bg-surface-raised px-4 display-plate numeric text-[2.25rem] tracking-[0.3em]"
+              : "h-16 w-full rounded-control border-2 border-border-strong bg-surface-raised px-4 plate-text text-[2rem] tracking-[0.3em] aria-invalid:border-danger aria-invalid:bg-danger-soft"
           }
         />
         {scripts && (
@@ -79,12 +80,16 @@ export function CodeField({
               <span
                 key={i}
                 className={cn(
-                  "grid h-16 place-items-center rounded-control border-3 bg-surface-raised display-plate numeric text-[2.25rem] leading-none transition-colors duration-(--duration-fast) ease-standard",
+                  "grid h-16 place-items-center rounded-control border-2 plate-text text-[2rem] leading-none transition-[background-color,border-color] duration-(--duration-fast) ease-standard",
                   // Back to normal as soon as the person types again.
-                  error && !digits ? "border-danger" : "border-border-strong",
+                  error && !digits
+                    ? "border-danger bg-danger-soft"
+                    : i < digits.length
+                      ? "border-border-strong bg-surface-raised"
+                      : "border-border-field bg-surface-raised",
                   focused &&
                     i === Math.min(digits.length, 5) &&
-                    "bg-accent text-accent-ink",
+                    "border-border-strong bg-surface-raised shadow-[inset_0_-6px_0_var(--color-accent)]",
                 )}
               >
                 {digits[i] ?? ""}
@@ -94,11 +99,11 @@ export function CodeField({
         )}
       </div>
       {error ? (
-        <p id="code-error" className="text-app-label font-semibold text-danger">
+        <FieldError id="code-error" className="mt-1.5">
           {error}
-        </p>
+        </FieldError>
       ) : (
-        <p id="code-hint" className="text-app-label text-ink-muted">
+        <p id="code-hint" className="mt-1.5 text-app-label text-ink-muted">
           {hint}
         </p>
       )}

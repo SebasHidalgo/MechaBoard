@@ -38,7 +38,7 @@ export function PageHead({
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-display text-app-hero font-black text-balance font-stretch-88%">
+        <h1 className="font-display text-app-hero font-extrabold text-balance">
           {title}
         </h1>
         {lead && <p className="mt-2 max-w-prose text-ink-muted">{lead}</p>}
@@ -49,7 +49,7 @@ export function PageHead({
 }
 
 export const listClass =
-  "divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised";
+  "divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised";
 
 const CHIP = {
   success: "border-success bg-success text-success-ink",
@@ -67,7 +67,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-chip border-2 px-2 py-0.5 text-app-meta font-bold whitespace-nowrap",
+        "inline-flex items-center rounded-pill border-2 px-2 py-0.5 text-app-meta font-bold whitespace-nowrap",
         CHIP[tone],
       )}
     >

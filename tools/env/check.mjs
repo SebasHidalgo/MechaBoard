@@ -70,7 +70,6 @@ const docs = new Set(
 // docs/environment.md's "On Vercel" table: every app variable but this machine's and the tests', production's marked required.
 const LOCAL_ONLY = new Set([
   "ENABLE_DEV_ROUTES",
-  "NEXT_PUBLIC_BRAKE_TEST",
   "NEXT_PUBLIC_ANALYTICS_TEST",
   "PILOT_FAKE",
   "PILOT_FAKE_LOG",

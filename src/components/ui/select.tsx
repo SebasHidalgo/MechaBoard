@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { CaretDown, Check } from "@phosphor-icons/react/dist/ssr";
 import { Select as SelectPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
@@ -19,14 +19,14 @@ function SelectTrigger({
       data-slot="select-trigger"
       className={cn(
         fieldClass,
-        "flex min-h-12 cursor-pointer items-center justify-between gap-2 text-left data-placeholder:text-ink-muted",
+        "flex min-h-13 cursor-pointer items-center justify-between gap-2 text-left data-placeholder:text-ink-muted",
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon className="size-5 shrink-0" strokeWidth={2.5} />
+        <CaretDown className="size-5 shrink-0" weight="bold" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -44,7 +44,7 @@ function SelectContent({
         data-slot="select-content"
         position={position}
         className={cn(
-          "relative z-popover max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto rounded-control border-2 border-border-strong bg-popover text-popover-foreground shadow-lifted",
+          "relative z-popover max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto rounded-control border-2 border-border-strong bg-popover text-popover-foreground shadow-lifted data-[state=open]:animate-pop-in",
           position === "popper" && "translate-y-1",
           className,
         )}
@@ -82,7 +82,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-tap cursor-pointer items-center rounded-chip py-2 pr-10 pl-3 text-app-field outline-none select-none data-disabled:pointer-events-none data-disabled:text-ink-muted data-highlighted:bg-accent data-highlighted:text-accent-foreground",
+        "relative flex min-h-tap cursor-pointer items-center rounded-[0.625rem] py-2 pr-10 pl-3 text-app-field outline-none select-none data-disabled:pointer-events-none data-disabled:text-ink-muted data-highlighted:bg-surface-sunken data-[state=checked]:font-bold",
         className,
       )}
       {...props}
@@ -90,7 +90,7 @@ function SelectItem({
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
       <span className="absolute right-3 flex size-5 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="size-5" strokeWidth={3} />
+          <Check className="size-5" weight="bold" />
         </SelectPrimitive.ItemIndicator>
       </span>
     </SelectPrimitive.Item>

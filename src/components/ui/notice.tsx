@@ -1,25 +1,37 @@
 import {
-  CircleAlert,
-  CircleCheck,
+  CheckCircle,
   Info,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+  Warning,
+  WarningOctagon,
+} from "@phosphor-icons/react/dist/ssr";
+import type { Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 // A page's own state, not an answer to an action: an expired link, an empty list (docs/design-system.md, "Messages").
 const TONES: Record<
   "info" | "success" | "warning" | "danger",
-  { Icon: LucideIcon; box: string; icon: string }
+  { Icon: Icon; box: string; icon: string }
 > = {
-  info: { Icon: Info, box: "border-border-strong", icon: "text-ink" },
-  success: { Icon: CircleCheck, box: "border-success", icon: "text-success" },
-  warning: {
-    Icon: TriangleAlert,
-    box: "border-border-strong",
+  info: {
+    Icon: Info,
+    box: "border-border-strong bg-surface-paper",
     icon: "text-ink",
   },
-  danger: { Icon: CircleAlert, box: "border-danger", icon: "text-danger" },
+  success: {
+    Icon: CheckCircle,
+    box: "border-success bg-success-soft",
+    icon: "text-success",
+  },
+  warning: {
+    Icon: Warning,
+    box: "border-warning bg-warning-soft",
+    icon: "text-warning",
+  },
+  danger: {
+    Icon: WarningOctagon,
+    box: "border-danger bg-danger-soft",
+    icon: "text-danger",
+  },
 };
 
 export function Notice({
@@ -42,19 +54,21 @@ export function Notice({
       id={id}
       data-notice={tone}
       className={cn(
-        "flex items-start gap-3 rounded-control border-2 bg-surface-raised p-3",
+        "flex items-start gap-3 rounded-control border-2 px-4 py-3.5",
         t.box,
         className,
       )}
     >
       <t.Icon
         aria-hidden="true"
-        strokeWidth={2.5}
-        className={cn("mt-0.5 size-5 shrink-0", t.icon)}
+        weight="bold"
+        className={cn("mt-0.5 size-5.5 shrink-0", t.icon)}
       />
       <div className="min-w-0 flex-1">
         {title && <p className="font-bold">{title}</p>}
-        <div className={title ? "text-ink-muted" : undefined}>{children}</div>
+        <div className={title ? "mt-0.5 text-ink-muted" : undefined}>
+          {children}
+        </div>
       </div>
     </div>
   );

@@ -50,7 +50,7 @@ export default async function Page({
       <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app/ajustes/equipo">Equipo</BackLink>
-        <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
+        <h1 className="mt-3 font-display text-app-hero font-extrabold">
           Historial
         </h1>
         <p className="mt-2 text-ink-muted">
@@ -79,8 +79,8 @@ export default async function Page({
 
 function Refused() {
   return (
-    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-      <h1 className="font-display text-app-hero font-black font-stretch-88%">
+    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-5">
+      <h1 className="font-display text-app-hero font-extrabold">
         El historial es para el rol Dueño
       </h1>
       <Notice tone="warning">

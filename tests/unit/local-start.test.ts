@@ -12,9 +12,14 @@ const stack = {
 
 describe("fillLocal", () => {
   it("adds every missing address and keeps the other lines", () => {
-    const r = fillLocal("RESEND_API_KEY=re_x\nBLENDER_BIN=C:/b.exe\n", stack);
+    const r = fillLocal(
+      "RESEND_API_KEY=re_x\nHOSTED_ENV_FILE=C:/h.env\n",
+      stack,
+    );
     expect(r.added).toEqual(Object.keys(stack));
-    expect(r.text).toMatch(/^RESEND_API_KEY=re_x\nBLENDER_BIN=C:\/b\.exe\n/);
+    expect(r.text).toMatch(
+      /^RESEND_API_KEY=re_x\nHOSTED_ENV_FILE=C:\/h\.env\n/,
+    );
     for (const [k, v] of Object.entries(stack))
       expect(r.text).toContain(`${k}=${v}`);
   });

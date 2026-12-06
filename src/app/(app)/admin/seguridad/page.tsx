@@ -63,7 +63,7 @@ export default async function Page({
       }
     >
       {factors.length > 0 && (
-        <ul className="mb-5 divide-y-2 divide-border-subtle rounded-control border-3 border-border-strong">
+        <ul className="mb-5 divide-y-2 divide-border-subtle rounded-control border-2 border-border-strong">
           {factors.map((f) => (
             <li key={f.id} className="px-4 py-3">
               <p className="font-bold">{f.name || "App autenticadora"}</p>

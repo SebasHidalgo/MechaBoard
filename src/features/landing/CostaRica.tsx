@@ -1,157 +1,70 @@
-"use client";
-
-import { useState } from "react";
-import { colones, IVA, order, payment, quote, totals } from "@/lib/sample";
-import { brand } from "@/lib/brand";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { colones, IVA, order, payment, quote } from "@/lib/sample";
 
-const MONTHS = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "setiembre",
-  "octubre",
+const pads = quote[0];
+
+// One piece per item: what the shop actually sees for SINPE, IVA and the plate.
+const ITEMS = [
+  {
+    title: "SINPE Móvil con referencia",
+    text: "El pago queda en la orden con su número de referencia. Usted lo confirma al verlo en su cuenta y, con un toque, le manda la confirmación al cliente por WhatsApp.",
+    art: (
+      <span className="art">
+        <span className="art-label">SINPE Móvil</span>
+        <span className="art-mono numeric">
+          Ref. {payment.reference.match(/.{1,4}/g)?.join(" ")}
+        </span>
+        <span className="art-mono numeric">{colones(payment.amount)}</span>
+      </span>
+    ),
+  },
+  {
+    title: "IVA 13 % en cada línea",
+    text: "Cada trabajo lleva su impuesto. El cliente aprueba unos y deja otros, y el total se ajusta solo.",
+    art: (
+      <span className="art">
+        <span className="art-label">{pads.label}</span>
+        <span className="art-mono numeric">{colones(pads.price)}</span>
+        <span className="art-mono numeric">
+          + IVA {colones(pads.price * IVA)}
+        </span>
+      </span>
+    ),
+  },
+  {
+    title: "Revisión técnica por placa",
+    text: "El último dígito de la placa dice el mes de la revisión. Los recordatorios llegan en una fase siguiente, después del lanzamiento.",
+    art: (
+      <span className="art">
+        <span className="art-label">Placa</span>
+        <PlateBadge plate={order.plate} digit />
+        <span className="art-note">El último dígito marca el mes</span>
+      </span>
+    ),
+  },
 ];
-// Light vehicles: 1 → enero … 9 → setiembre, 0 → octubre.
-const monthFor = (d: number) => MONTHS[d === 0 ? 9 : d - 1];
-const t = totals(quote);
-const full = totals(quote.map((q) => ({ ...q, checked: true })));
 
 export function CostaRica() {
-  const [digit, setDigit] = useState(Number(order.plate.slice(-1)));
-  const plate = `${order.plate.slice(0, -1)}${digit}`;
-
   return (
-    <section id="costa-rica" className="cr" aria-labelledby="cr-title">
+    <section id="costa-rica" className="sec cr" aria-labelledby="cr-title">
       <div className="wrap">
-        <h2 id="cr-title" className="h2">
-          Colones, SINPE, IVA y revisión técnica.
-          <br />
-          Pensado desde aquí.
+        <h2 id="cr-title" className="h2" data-reveal>
+          <span>Colones, SINPE, IVA y revisión técnica.</span>{" "}
+          <span>Pensado desde aquí.</span>
         </h2>
-        <p className="sub mt-3">Así va a funcionar en su taller.</p>
+        <p className="lead" data-reveal>
+          Así va a funcionar en su taller.
+        </p>
+        <ul className="cr-list">
+          {ITEMS.map((item) => (
+            <li key={item.title} className="cr-item" data-reveal>
+              {item.art}
+              <h3 className="h3">{item.title}</h3>
+              <p>{item.text}</p>
+            </li>
+          ))}
+        </ul>
       </div>
-
-      <ol className="wrap bays">
-        <li className="bay-row">
-          <p className="bay-n">01</p>
-          <div>
-            <h3 className="h3">SINPE Móvil con referencia</h3>
-            <p className="sub mt-2">
-              El pago queda en la orden con su número de referencia. Usted lo
-              confirma al verlo en su cuenta y, con un toque, le manda la
-              confirmación al cliente por WhatsApp.
-            </p>
-          </div>
-          <div className="bay-demo">
-            <p
-              className="ref tabular-nums"
-              aria-label={`Referencia ${payment.reference}`}
-            >
-              {payment.reference.match(/.{1,4}/g)?.map((g, i) => (
-                <span key={i}>{g}</span>
-              ))}
-            </p>
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 font-semibold">
-              <span className="tabular-nums">{colones(payment.amount)}</span>
-              <span className="stamp">Recibido por el taller</span>
-            </p>
-          </div>
-        </li>
-
-        <li className="bay-row">
-          <p className="bay-n">02</p>
-          <div>
-            <h3 className="h3">IVA 13 % en cada línea</h3>
-            <p className="sub mt-2">
-              Cada trabajo lleva su impuesto. El cliente aprueba unos y deja
-              otros, y el total se ajusta solo.
-            </p>
-          </div>
-          <table className="bay-demo iva">
-            <thead>
-              <tr>
-                <th scope="col">Trabajo</th>
-                <th scope="col">Precio</th>
-                <th scope="col">IVA</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quote.map((q) => (
-                <tr key={q.id} data-off={q.checked ? undefined : ""}>
-                  <td>
-                    {q.label}
-                    {!q.checked && <span className="later">Después</span>}
-                  </td>
-                  <td className="tabular-nums">{colones(q.price)}</td>
-                  <td className="tabular-nums">
-                    {colones(Math.round(q.price * IVA))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="was">
-                <th scope="row">Cotizado ({quote.length} trabajos)</th>
-                <td colSpan={2} className="tabular-nums">
-                  <s>{colones(full.total)}</s>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  Aprobado ({t.count} de {quote.length}), con IVA
-                </th>
-                <td colSpan={2} className="tabular-nums">
-                  {colones(t.total)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </li>
-
-        <li className="bay-row">
-          <p className="bay-n">03</p>
-          <div>
-            <h3 className="h3">Revisión técnica por placa</h3>
-            <p className="sub mt-2">
-              El último dígito de la placa dice el mes. {brand.name} le recuerda
-              a usted antes; con un toque le escribe al cliente por WhatsApp, y
-              el carro vuelve a su taller.
-            </p>
-          </div>
-          <div className="bay-demo">
-            <div className="flex flex-wrap items-center gap-4">
-              <PlateBadge plate={plate} size="lg" digit />
-              <p className="month" aria-live="polite">
-                <small>Revisión en</small>
-                {monthFor(digit)}
-              </p>
-            </div>
-            <fieldset className="mt-4">
-              <legend className="text-[0.9375rem] font-semibold">
-                Pruebe con el último dígito de su placa
-              </legend>
-              <div className="digits">
-                {Array.from({ length: 10 }, (_, d) => (d + 1) % 10).map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={d === digit}
-                    onClick={() => setDigit(d)}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          </div>
-        </li>
-      </ol>
     </section>
   );
 }

@@ -60,3 +60,15 @@ test("a success that timed out before the scripts arrive does not come back", as
   release();
   await neverBack(page);
 });
+
+test("with reduced motion, the seed still reads for its 5 s, then hides", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { seed, release } = await withScriptsHeld(page);
+  await page.waitForTimeout(3_500);
+  await expect(seed).toBeVisible();
+  await expect(seed).toBeHidden({ timeout: 3_000 });
+  release();
+  await neverBack(page);
+});

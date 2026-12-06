@@ -101,7 +101,7 @@ test("a page that grows after it loads still lands its links", async ({
   });
   // Past any debounce on the page's measurements.
   await page.waitForTimeout(600);
-  await page.locator('a[href="#demo"]').first().click();
+  await page.locator('a[href="#demo"]:visible').first().click();
   await expect
     .poll(
       () =>
@@ -113,6 +113,28 @@ test("a page that grows after it loads still lands its links", async ({
       { timeout: 4000 },
     )
     .toBeLessThanOrEqual(4);
+});
+
+test("an address with a section lands on it, and stays there when the hero grows to its track", async ({
+  page,
+}) => {
+  // No scroll anchoring here, as in WebKit: the page must keep the reader in place itself.
+  await page.addInitScript(() => {
+    const off = () => {
+      if (!document.documentElement) return false;
+      document.documentElement.style.overflowAnchor = "none";
+      return true;
+    };
+    if (off()) return;
+    const mo = new MutationObserver(() => off() && mo.disconnect());
+    mo.observe(document, { childList: true });
+  });
+  await page.goto("/#precios");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(".hero.is-live")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const last = await offset(page, "precios");
+  expect(Math.abs(last.top - last.expected)).toBeLessThanOrEqual(4);
 });
 
 // Resolves once scrollY has not changed for 200 ms (or after 3 s).

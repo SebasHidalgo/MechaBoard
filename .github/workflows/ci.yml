@@ -13,8 +13,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Compiles in the inert e2e hook; CI builds are never deployed.
-  NEXT_PUBLIC_BRAKE_TEST: "1"
   # PostHog runs in the e2e build, and its relay answers locally: nothing leaves CI.
   NEXT_PUBLIC_ANALYTICS_TEST: "1"
   NEXT_PUBLIC_POSTHOG_KEY: phc_ci-placeholder
@@ -84,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Pull requests and manual runs: WebKit, the overlap matrix and visuals too; main's pushes, the fast set.
+      # Pull requests and manual runs: WebKit and visuals too; main's pushes, the fast set.
       E2E_FULL: ${{ github.event_name != 'push' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7

@@ -141,20 +141,12 @@ export const board: BoardRow[] = [
   },
 ];
 
-// Invented sample values for the payment and the reminders.
+// Invented sample values for the payment.
 export const payment = {
   method: "SINPE Móvil",
   reference: "2026112300418722",
   amount: 104412,
   at: "16:05",
-};
-
-export const reminders = {
-  nextServiceKm: 133450,
-  nextServiceMonth: "marzo 2027",
-  // Revisión técnica calendar: last plate digit 2 → February.
-  inspectionMonth: "febrero",
-  plateDigit: "2",
 };
 
 export const plans = [

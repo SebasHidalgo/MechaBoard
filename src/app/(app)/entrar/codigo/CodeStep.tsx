@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, RotateCw } from "lucide-react";
+import { ArrowClockwise, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -76,7 +77,7 @@ export function CodeStep({
             }
           : null;
   const verify = useRef<HTMLButtonElement>(null);
-  // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
+  // React empties the form after each answer, so the boxes start over; `sends` restarts the wait.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
   if (code.for !== state)
     setCode({
@@ -92,20 +93,26 @@ export function CodeStep({
 
   return (
     <AuthFrame
-      scene={{ step: "codigo", digits: code.digits }}
+      scene={{ step: "codigo" }}
       title="Revise su correo"
       lead={
         fromInvitation ? (
           <p id="code-lead">
             Le mandamos un código de 6 dígitos a{" "}
-            <b className="break-all text-ink">{email}</b>, el correo de la
-            invitación. Vence en 10 minutos.
+            <b className="text-ink">
+              <Email address={email} />
+            </b>
+            , el correo de la invitación. Vence en 10 minutos.
           </p>
         ) : (
           <p id="code-lead">
             Si su correo está registrado en {brand.name}, le mandamos un código
-            de 6 dígitos a <b className="break-all text-ink">{email}</b>. Revise
-            también la carpeta de correo no deseado. Vence en 10 minutos.
+            de 6 dígitos a{" "}
+            <b className="text-ink">
+              <Email address={email} />
+            </b>
+            . Revise también la carpeta de correo no deseado. Vence en 10
+            minutos.
           </p>
         )
       }
@@ -162,7 +169,7 @@ export function CodeStep({
             className="px-2"
             disabled={pending}
           >
-            <ArrowLeft aria-hidden="true" strokeWidth={2.5} />
+            <ArrowLeft aria-hidden="true" weight="bold" />
             Usar otro correo
           </Button>
         </div>
@@ -200,7 +207,7 @@ function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
       className="px-2"
       disabled={pending || left > 0}
     >
-      <RotateCw aria-hidden="true" strokeWidth={2.5} />
+      <ArrowClockwise aria-hidden="true" weight="bold" />
       {left > 0 ? (
         <span>
           Otro código{" "}

@@ -167,7 +167,7 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   );
 });
 
-test("the offer hangs on the key board, and says how the person will appear without assuming", async ({
+test("the offer names the shop in the ink band, and says how the person will appear without assuming", async ({
   browser,
 }) => {
   test.setTimeout(150_000);
@@ -194,9 +194,12 @@ test("the offer hangs on the key board, and says how the person will appear with
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Entrar a Taller Ñ Tablero",
   );
-  // The board's sign carries the shop, as on every other sign-in screen.
+  // On phones the ink band carries the shop's name; the wide screen's scene repeats it.
   await expect(
-    page.locator("header").getByText("Taller Ñ Tablero"),
+    page
+      .locator("header")
+      .getByText("Taller Ñ Tablero")
+      .filter({ visible: true }),
   ).toBeVisible();
   await expect(page.getByRole("main")).toContainText(
     "En el taller aparecerá como Sofía Tablero.",

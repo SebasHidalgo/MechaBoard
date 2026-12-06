@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SessionGuard } from "@/components/session-guard";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
-import { anybody, barlow } from "@/lib/fonts";
+import { atkinson, atkinsonMono, bigShoulders } from "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,11 +13,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The brake story's GPU probe stamps data-gl on <html> before hydration.
     <html
       lang="es-CR"
-      className={`${anybody.variable} ${barlow.variable} h-full antialiased`}
-      suppressHydrationWarning
+      className={`${bigShoulders.variable} ${atkinson.variable} ${atkinsonMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink">
         {children}

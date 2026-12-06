@@ -103,7 +103,7 @@ describe("app environment", () => {
     );
   });
 
-  it.each(["NEXT_PUBLIC_BRAKE_TEST", "NEXT_PUBLIC_ANALYTICS_TEST"])(
+  it.each(["NEXT_PUBLIC_ANALYTICS_TEST"])(
     "refuses the e2e switch %s on a production deploy, allows it elsewhere",
     (test) => {
       const hook = { ...vercel, [test]: "1" };

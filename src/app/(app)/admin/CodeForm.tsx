@@ -12,7 +12,7 @@ import { AuthFrame } from "../AuthFrame";
 import { CodeField } from "../CodeField";
 import { confirmFactor, verifyFactor } from "./factor-actions";
 
-// A new app's QR and its first code, or the code on the way in: the board stamps the digits as they come.
+// A new app's QR and its first code, or the code on the way in, typed into six boxes.
 export function CodeForm(
   props:
     | { mode: "enrol"; qr: string; secret: string }
@@ -36,7 +36,7 @@ export function CodeForm(
   const enrol = props.mode === "enrol";
   return (
     <AuthFrame
-      scene={{ step: "codigo", digits: code.digits }}
+      scene={{ step: "codigo" }}
       title={enrol ? "Escanee el código" : "Su código de seguridad"}
       lead={
         <p id="factor-lead">
@@ -59,7 +59,7 @@ export function CodeForm(
             width={208}
             height={208}
             unoptimized
-            className="rounded-control border-3 border-border-strong bg-surface-raised p-2"
+            className="rounded-control border-2 border-border-strong bg-surface-raised p-2"
           />
           <p className="text-center text-app-label text-ink-muted">
             ¿No puede escanearlo? Escriba esta clave en la app:

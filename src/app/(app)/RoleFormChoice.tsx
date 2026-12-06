@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { cn } from "@/lib/utils";
+import { FieldError } from "@/components/ui/field-error";
 
 // Uncontrolled: a tap before the scripts arrive is what gets sent; CSS (has-checked) draws it.
 export function RoleFormChoice({
@@ -36,7 +37,7 @@ export function RoleFormChoice({
           {hint}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2 min-[420px]:grid-cols-2">
         {items.map((o) => (
           <label
             key={o.value}
@@ -57,14 +58,7 @@ export function RoleFormChoice({
           </label>
         ))}
       </div>
-      {error && (
-        <p
-          id={`${id}-error`}
-          className="text-app-label font-semibold text-danger"
-        >
-          {error}
-        </p>
-      )}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </fieldset>
   );
 }

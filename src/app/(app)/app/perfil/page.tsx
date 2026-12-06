@@ -23,7 +23,7 @@ export default async function Page() {
       <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app">Inicio</BackLink>
-        <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
+        <h1 className="mt-3 font-display text-app-hero font-extrabold">
           Mi perfil
         </h1>
       </header>

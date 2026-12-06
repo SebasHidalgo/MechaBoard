@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { Wordmark } from "@/components/ui/wordmark";
 import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
@@ -16,21 +18,21 @@ export const metadata: Metadata = {
 export default function Privacidad() {
   return (
     <>
+      <header className="legal-top">
+        <div className="wrap">
+          <Link href="/" className="inline-flex min-h-tap items-center">
+            <Wordmark className="text-[1.75rem]" />
+          </Link>
+          <Link href="/" className="link">
+            <CaretLeft weight="bold" aria-hidden="true" />
+            Volver al inicio
+          </Link>
+        </div>
+      </header>
       <main className="legal">
         <div className="wrap">
-          <Link href="/" className="wordmark">
-            {brand.name}
-          </Link>
-          <p>
-            <Link
-              href="/"
-              className="mt-3 inline-flex min-h-tap items-center font-semibold underline underline-offset-4"
-            >
-              ← Volver al inicio
-            </Link>
-          </p>
-          <h1 className="h2 mt-6">Aviso de privacidad</h1>
-          <p className="sub">
+          <h1>Aviso de privacidad</h1>
+          <p className="lead">
             Qué datos recogen el formulario «Quiero ser taller piloto» y la
             aplicación, qué registran el sitio y la aplicación cuando usted los
             usa, para qué los usamos y cómo puede consultarlos, corregirlos o

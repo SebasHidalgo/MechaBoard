@@ -1,7 +1,7 @@
-import { Check } from "lucide-react";
+import { Check } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 
-// Where the person is in opening their shop: done in ink, the current one yellow, the rest blank.
+// Where the person is in opening their shop: done in ink, the current one vermilion, the rest blank.
 export function Steps({
   labels,
   current,
@@ -37,15 +37,15 @@ export function Steps({
             />
             <span
               className={cn(
-                "flex items-center gap-1 text-app-meta sm:text-app-label",
+                "flex items-center gap-1 text-app-meta whitespace-nowrap sm:text-app-label",
                 now ? "font-bold text-ink" : "text-ink-muted",
               )}
             >
               {done && (
                 <Check
                   aria-hidden="true"
-                  strokeWidth={2.5}
-                  className="size-4"
+                  weight="bold"
+                  className="size-4 max-[399px]:hidden"
                 />
               )}
               {i + 1}. {label}

@@ -17,7 +17,7 @@ import {
 import { Steps } from "./Steps";
 import { openRegisteredShop } from "./actions";
 
-// Su taller: the sign is painted live over empty hooks as the name and the canton are typed.
+// Su taller: the scene's board card takes the name and the canton as they are typed.
 export function OpenShop({
   formToken,
   token,

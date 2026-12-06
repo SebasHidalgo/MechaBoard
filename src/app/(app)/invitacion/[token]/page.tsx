@@ -124,7 +124,7 @@ export default async function Page({
       </AuthFrame>
     );
   return (
-    <AuthFrame scene={{ step: "entrar" }} title={said?.title ?? ""}>
+    <AuthFrame scene={{ step: "aviso" }} title={said?.title ?? ""}>
       <Notice tone="warning" className="mb-5">
         {said?.message}
       </Notice>

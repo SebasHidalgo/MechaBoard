@@ -9,6 +9,7 @@ import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { RoleFormChoice } from "../RoleFormChoice";
 import { acceptPendingAction } from "./actions";
+import { FieldError } from "@/components/ui/field-error";
 
 // A team invitation found by the person's address: their name first when they have none yet.
 export function JoinShop({
@@ -61,12 +62,7 @@ export function JoinShop({
                 aria-describedby={nameError ? "name-error" : undefined}
               />
               {nameError && (
-                <p
-                  id="name-error"
-                  className="text-app-label font-semibold text-danger"
-                >
-                  {nameError}
-                </p>
+                <FieldError id="name-error">{nameError}</FieldError>
               )}
             </div>
             {options && (
