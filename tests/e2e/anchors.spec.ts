@@ -120,9 +120,14 @@ test("an address with a section lands on it, and stays there when the hero grows
 }) => {
   // No scroll anchoring here, as in WebKit: the page must keep the reader in place itself.
   await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
+    const off = () => {
+      if (!document.documentElement) return false;
       document.documentElement.style.overflowAnchor = "none";
-    });
+      return true;
+    };
+    if (off()) return;
+    const mo = new MutationObserver(() => off() && mo.disconnect());
+    mo.observe(document, { childList: true });
   });
   await page.goto("/#precios");
   await page.waitForLoadState("networkidle");

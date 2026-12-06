@@ -2,7 +2,7 @@ import "server-only";
 import { brand } from "@/lib/brand";
 import { color } from "@/lib/tokens";
 
-// The app's emails share one look: the sign-in code email's card, yellow band and Arial.
+// The app's emails share one look: the sign-in code email's card, vermilion band and Arial.
 
 export const esc = (s: string) =>
   s.replace(
@@ -59,9 +59,9 @@ export function mailPage(title: string, content: string) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: ${color.surface}">
       <tr>
         <td align="center" style="padding: 24px 12px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 480px; background: ${color.surfaceRaised}; border: 2px solid ${color.ink}; border-radius: 10px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 480px; background: ${color.surfaceRaised}; border: 2px solid ${color.ink}; border-radius: 20px">
             <tr>
-              <td style="height: 12px; background: ${color.accent}; border-bottom: 2px solid ${color.ink}; border-radius: 8px 8px 0 0; font-size: 0; line-height: 0">&nbsp;</td>
+              <td style="height: 12px; background: ${color.accent}; border-bottom: 2px solid ${color.ink}; border-radius: 18px 18px 0 0; font-size: 0; line-height: 0">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding: 28px 28px 8px; ${FONT} color: ${color.ink}">

@@ -168,6 +168,8 @@ test("reduced motion turned on mid-visit stops the pile and brings the still pos
   await expect(page.locator(".hero.is-live")).toHaveCount(0);
   await expect(page.locator(".hero")).toHaveAttribute("data-act", "3");
   await expect(page.locator(".bub--answer")).toBeVisible();
+  // Some frames later, so a loop still running would have placed it again.
+  await page.waitForTimeout(250);
   // Placed by the poster's own layout, not where the physics last left it.
   expect(
     await page

@@ -90,8 +90,8 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
     ...Object.keys(localStorage),
     ...Object.keys(sessionStorage),
   ]);
-  // The app's own keys only (the 3D story's settings); PostHog keeps everything in the page's memory.
-  expect(stored.filter((k) => !k.startsWith("mechaboard."))).toEqual([]);
+  // PostHog keeps everything in the page's memory; the loader's keys exist only off production (tests/unit/loader.test.ts).
+  expect(stored.filter((k) => !k.startsWith("mb-loader"))).toEqual([]);
 });
 
 test("each batch is posted once, straight to the relay", async ({ page }) => {
