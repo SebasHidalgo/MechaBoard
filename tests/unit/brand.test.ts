@@ -9,6 +9,13 @@ describe("brand", () => {
     expect(brand.name).toBe("MechaBoard");
     expect(brand.tagline.length).toBeGreaterThan(0);
   });
+  // E2: «más carros que vuelven» suggested reminders, which are not built; the tagline promises the one-tap notice.
+  it("promises only what the pilot keeps", () => {
+    expect(brand.tagline).toBe(
+      "Menos llamadas de “¿ya está mi carro?”: el aviso al cliente sale con un toque.",
+    );
+    expect(brand.tagline).not.toMatch(/vuelven|recordatorio/i);
+  });
   it("has a contact email and a wa.me number in international form", () => {
     expect(brand.email).toMatch(/^[^@\s]+@[^@\s]+\.[a-z]+$/);
     expect(brand.whatsapp.wa).toMatch(/^506[5-8]\d{7}$/);

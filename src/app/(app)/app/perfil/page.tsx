@@ -8,7 +8,6 @@ import { ProfileForm } from "./ProfileForm";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
-  title: "Mi perfil",
   robots: { index: false },
 };
 export const instant = false;

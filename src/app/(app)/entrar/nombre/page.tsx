@@ -9,7 +9,6 @@ import { nameStepElsewhere } from "@/server/modules/invitations/accept";
 import { NameForm } from "./NameForm";
 
 export const metadata: Metadata = {
-  title: "Su nombre",
   robots: { index: false },
 };
 export const instant = false;

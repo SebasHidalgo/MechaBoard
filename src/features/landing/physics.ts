@@ -26,7 +26,7 @@ export type Body = {
 // A column from above the stage down to y1: no top face, so nothing can rest on it (E2: bubbles slept on a top at y 0).
 type Shelf = { x0: number; x1: number; y1: number };
 
-export type Rand = () => number;
+type Rand = () => number;
 
 // The copy column the noise cannot cover, from x0 to x1 and down to y1.
 export function shelf(x0: number, x1: number, y1: number): Shelf {

@@ -4,6 +4,8 @@ Direction E · «¿Ya está?». The customer's question piles up on a vermilion 
 
 Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`), every token and every component in its states. Tokens: `src/app/globals.css`. TS mirror for what draws without the stylesheet (`global-error`, the emails): `src/lib/tokens.ts`.
 
+Icons and share image: `node tools/brand/images.mjs` draws the mark (the answer's vermilion bubble with an ink M) from `src/lib/tokens.ts` into `src/app/icon.svg`, `favicon.ico` (16, 32, 48), `apple-icon.png` (on bone), `public/icons/` (192, 512, maskable) and the landing's `opengraph-image.png`. Run it after changing the mark, a colour, the fonts or the tagline, and update `opengraph-image.alt.txt` if the picture changes. The browser bar is paper in the app and vermilion on the landing (`viewport.themeColor`). Every page's tab title is the product's name alone.
+
 ## Principles
 
 1. **The answer is the product.** «Ya está.» is the one loud thing: it is heavy, vermilion and lands. Everything else stays quiet so it can be heard.

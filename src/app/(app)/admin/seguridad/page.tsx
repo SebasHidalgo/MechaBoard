@@ -14,7 +14,6 @@ import { date } from "../(panel)/parts";
 import { EnrolButton } from "./EnrolButton";
 
 export const metadata: Metadata = {
-  title: "Su seguridad",
   robots: { index: false, follow: false },
 };
 export const instant = false;

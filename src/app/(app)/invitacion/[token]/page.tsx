@@ -30,7 +30,6 @@ import { NameFirst } from "../../Detour";
 import { acceptAction } from "../actions";
 
 export const metadata: Metadata = {
-  title: "Invitación",
   robots: { index: false },
 };
 export const instant = false;

@@ -12,7 +12,6 @@ import { Detour } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 
 export const metadata: Metadata = {
-  title: "Elegir taller",
   robots: { index: false },
 };
 export const instant = false;

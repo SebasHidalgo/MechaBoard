@@ -16,7 +16,6 @@ import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
-  title: "Equipo",
   robots: { index: false },
 };
 export const instant = false;

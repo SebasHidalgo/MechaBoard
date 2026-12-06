@@ -9,7 +9,6 @@ import { PersonMenu } from "../../PersonMenu";
 import { AdminNav } from "./AdminNav";
 
 export const metadata: Metadata = {
-  title: "Administración",
   robots: { index: false, follow: false },
 };
 export const instant = false;

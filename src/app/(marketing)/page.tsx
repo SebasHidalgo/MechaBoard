@@ -24,7 +24,6 @@ const description =
   "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y avisos al cliente con un toque.";
 
 export const metadata: Metadata = {
-  title: `${brand.name} · ${brand.tagline}`,
   description,
   alternates: { canonical: "/" },
   openGraph: {

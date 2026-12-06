@@ -4,7 +4,6 @@ import { nextParam } from "@/server/auth/rules";
 import { Registration } from "../Registration";
 
 export const metadata: Metadata = {
-  title: "Abra su taller",
   robots: { index: false, follow: false },
 };
 export const instant = false;
