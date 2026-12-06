@@ -77,19 +77,28 @@ export function HistoryList({
     return <Notice>Todavía no hay nada que contar.</Notice>;
   const days = Map.groupBy(events, (e) => dayOf.format(e.createdAt));
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {[...days].map(([day, list]) => (
-        <section key={day} className="grid gap-2">
-          <Day className="text-app-label font-bold text-ink-muted first-letter:uppercase">
-            {day}
-          </Day>
-          <ol className="grid divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised">
+        <section key={day} className="grid gap-2.5">
+          <div className="flex items-center gap-3">
+            <Day className="text-app-label font-bold text-ink-muted first-letter:uppercase">
+              {day}
+            </Day>
+            <span
+              aria-hidden="true"
+              className="h-0.5 flex-1 bg-border-subtle"
+            />
+          </div>
+          <ol className="grid divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
             {list.map((e) => (
-              <li key={e.id} className="flex items-baseline gap-3 px-4 py-3">
-                <span className="w-16 shrink-0 numeric text-app-meta font-semibold text-ink-muted">
+              <li
+                key={e.id}
+                className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-3 px-4 py-3"
+              >
+                <span className="justify-self-start rounded-pill border-[1.5px] border-border-subtle bg-surface-paper px-2 py-0.5 numeric text-app-meta font-bold whitespace-nowrap text-ink-muted">
                   {hourOf.format(e.createdAt)}
                 </span>
-                <span className="min-w-0">{describeEvent(e)}</span>
+                <span className="min-w-0 break-words">{describeEvent(e)}</span>
               </li>
             ))}
           </ol>

@@ -12,7 +12,6 @@ import {
   Plus,
   ShieldCheck,
   SignOut,
-  Storefront,
   User,
   UsersThree,
   WarningOctagon,
@@ -42,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
@@ -807,16 +807,44 @@ export function Guide() {
 
       <Section id="navegacion" title="Encabezado, navegación y pestañas">
         <div className="max-w-3xl overflow-hidden rounded-panel border-2 border-border-strong bg-surface">
-          <div className="flex min-h-16 items-center gap-3 border-b-2 border-border-strong bg-surface-paper px-4">
+          <div className="flex min-h-16 items-center gap-4 border-b-2 border-border-strong bg-surface-paper px-4">
             <Wordmark className="text-[1.625rem]" />
-            <span className="ml-auto inline-flex min-h-tap items-center gap-1.5 rounded-pill border-[1.5px] border-border-strong bg-surface-raised px-3 text-app-label font-bold">
-              <Storefront
-                aria-hidden="true"
-                weight="bold"
-                className="size-4.5"
-              />
-              Taller El Pistón
-              <CaretDown aria-hidden="true" weight="bold" className="size-4" />
+            <span aria-hidden="true" className="h-8 w-0.5 bg-border-subtle" />
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="grid min-w-0 leading-tight">
+                <span className="truncate text-app-field font-bold">
+                  Taller El Pistón
+                </span>
+                <span className="text-app-meta font-semibold text-ink-muted">
+                  Dueño
+                </span>
+              </span>
+              <CaretDown aria-hidden="true" weight="bold" className="size-5" />
+            </span>
+            <span className="ml-auto flex items-center gap-1">
+              {(
+                [
+                  ["Inicio", House, true],
+                  ["Ajustes", GearSix, false],
+                ] as const
+              ).map(([label, Glyph, current]) => (
+                <span
+                  key={label}
+                  className={cn(
+                    "flex min-h-tap items-center gap-2 rounded-pill border-2 pr-4 pl-3 font-bold",
+                    current
+                      ? "border-border-strong bg-accent"
+                      : "border-transparent",
+                  )}
+                >
+                  <Glyph
+                    aria-hidden="true"
+                    weight={current ? "fill" : "bold"}
+                    className="size-5"
+                  />
+                  {label}
+                </span>
+              ))}
             </span>
             <span className="grid size-tap place-items-center rounded-pill bg-surface-inverse text-app-label font-bold text-ink-inverse">
               RC
@@ -845,23 +873,17 @@ export function Guide() {
               ))}
             </ul>
           </nav>
-          <div className="flex flex-wrap items-end justify-between gap-4 p-app-xl">
-            <div>
-              <h3 className="font-display text-app-hero leading-none font-extrabold">
-                Equipo
-              </h3>
-              <p className="mt-2 text-app-body text-ink-muted">
-                Quién entra a Taller El Pistón y con qué rol.
-              </p>
-            </div>
-            <Button size="sm">
-              <Plus aria-hidden="true" /> Invitar
-            </Button>
+          <div className="p-app-xl">
+            <PageHeader
+              back={{ href: "#navegacion", label: "Ajustes" }}
+              title="Equipo"
+              lead="Quién entra a Taller El Pistón y con qué rol."
+              aside={<Button size="sm">Invitar</Button>}
+            />
           </div>
           <ul className="flex border-t-2 border-border-strong bg-surface-paper">
             {[
               ["Inicio", House, true],
-              ["Equipo", UsersThree, false],
               ["Ajustes", GearSix, false],
             ].map(([label, Icon, current]) => {
               const Glyph = Icon as typeof House;

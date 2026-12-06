@@ -6,7 +6,7 @@ import { buttonVariants } from "./button";
 
 type Pages = { page: number; pages: number; href: (page: number) => string };
 
-// Phones: first, current, last, 2 px apart: one line of 44 px targets down to a 344 px screen.
+// Phones: first, current, last, 2 px apart: one line of 44 px targets down to a 344 px screen. The current page in ink.
 export function Pagination({ label, ...at }: Pages & { label: string }) {
   if (at.pages <= 1) return null;
   return (
@@ -54,7 +54,7 @@ function Row({
               aria-label={`Página ${item}`}
               className={cn(
                 buttonVariants({
-                  variant: item === at.page ? "primary" : "outline",
+                  variant: item === at.page ? "ink" : "outline",
                   size: "icon",
                 }),
                 "numeric",

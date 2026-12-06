@@ -138,7 +138,7 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4 sm:flex-row sm:justify-end">
             <Dialog.Close asChild>
               <Button
                 type="button"

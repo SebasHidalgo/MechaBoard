@@ -94,7 +94,7 @@ export function InvitePanel({
       </fieldset>
       <form
         action={submit}
-        className="flex flex-wrap items-end gap-2"
+        className="grid gap-3"
         onSubmit={() => setCopied(false)}
       >
         <input type="hidden" name="formToken" value={formToken} />
@@ -130,7 +130,7 @@ export function InvitePanel({
             )}
           </label>
         )}
-        <label className="grid min-w-40 flex-1 gap-1.5 text-app-label font-semibold">
+        <label className="grid gap-1.5 text-app-label font-semibold">
           Rol de la persona invitada
           <span className="relative block">
             <select
@@ -151,12 +151,12 @@ export function InvitePanel({
             <Chevron />
           </span>
         </label>
-        {/* Under the role on phones, before the button; under the row on wider screens. */}
+        {/* Under the role, before the button. */}
         {owner && (
           <Notice
             id="invite-owner-warning"
             tone="warning"
-            className="basis-full text-app-label sm:order-last"
+            className="text-app-label"
           >
             Con el rol Dueño se puede hacer todo lo que usted hace, incluso
             traspasar el taller.
@@ -166,7 +166,8 @@ export function InvitePanel({
           type="submit"
           disabled={pending}
           aria-busy={pending || undefined}
-          className="min-h-tap w-full sm:w-auto"
+          size="lg"
+          className="w-full"
         >
           {mode === "email" ? (
             <Envelope aria-hidden="true" weight="bold" />
@@ -199,7 +200,7 @@ export function InvitePanel({
             onFocus={(e) => e.currentTarget.select()}
             className={cn(fieldClass, "min-h-tap text-app-label")}
           />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <Button asChild variant="ink">
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(message)}`}

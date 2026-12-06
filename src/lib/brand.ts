@@ -1,6 +1,7 @@
 export const brand = {
   name: "MechaBoard",
-  tagline: "Menos llamadas de “¿ya está mi carro?”: el aviso al cliente sale con un toque.",
+  tagline:
+    "Menos llamadas de “¿ya está mi carro?”: el aviso al cliente sale con un toque.",
   // Data controller under Ley 8968, and the public contact.
   controller: { name: "Guillermo Hidalgo", firstName: "Guillermo" },
   email: "contacto@mechaboard.com",

@@ -10,6 +10,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Email } from "@/components/ui/email";
+import { initials } from "@/lib/initials";
 import { SIGN_OUT } from "@/shared/paths";
 
 export const menuPanel =
@@ -18,13 +20,6 @@ export const menuRow =
   "flex min-h-tap w-full cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-left font-bold transition-colors duration-(--duration-fast) ease-standard hover:bg-surface active:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
 const ICONS = { perfil: User, seguridad: ShieldCheck };
-
-function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toLocaleUpperCase(
-    "es",
-  );
-}
 
 // The person's menu, the app's and Administración's alike: a native disclosure (docs/forms.md), so it opens without scripts.
 export function PersonMenu({
@@ -84,12 +79,12 @@ export function PersonMenu({
         onClick={onPanelClick}
       >
         <div className="border-b-[1.5px] border-border-subtle px-3 pt-2 pb-3">
-          <p className="truncate font-display text-app-title font-extrabold">
+          <p className="font-display text-app-title font-extrabold break-words">
             {person.name}
           </p>
           {person.email && (
-            <p className="truncate text-app-label text-ink-muted">
-              {person.email}
+            <p className="mt-0.5 text-app-label text-ink-muted">
+              <Email address={person.email} />
             </p>
           )}
           <p className="mt-2 text-app-label">{place}</p>

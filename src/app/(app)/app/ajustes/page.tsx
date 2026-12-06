@@ -12,15 +12,14 @@ import { HandOver } from "./equipo/_components/HandOver";
 import { LeaveShop } from "./equipo/_components/LeaveShop";
 import { ShopDetails } from "./ShopDetails";
 import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
+import { cn } from "@/lib/utils";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
   robots: { index: false },
 };
 export const instant = false;
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 // Every role gets this page; each section shows by permission. Own settings: "Mi perfil".
 export default async function Page() {
@@ -36,158 +35,212 @@ export default async function Page() {
     team?.members.filter((m) => m.profileId !== ctx.profileId) ?? [];
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-8">
+    <div className="grid gap-2">
       <ShopShown shopId={ctx.shopId} />
-      <header>
-        <h1 className="font-display text-app-hero font-extrabold">Ajustes</h1>
-        <p className="mt-2 text-ink-muted">
-          Los datos del taller, quién trabaja en él y lo que no tiene vuelta
-          atrás. Sus datos personales están en{" "}
-          <Link
-            href="/app/perfil"
-            className="py-3 font-semibold text-ink underline underline-offset-4"
-          >
-            Mi perfil
-          </Link>
-          .
-        </p>
-      </header>
-
-      <section
-        aria-labelledby="details-title"
-        className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6"
-      >
-        <h2
-          id="details-title"
-          className="font-display text-app-title font-extrabold"
-        >
-          Datos del taller
-        </h2>
-        {can(role, { action: "editShop" }) ? (
-          <ShopDetails
-            shopId={ctx.shopId}
-            initial={{
-              name: shop.name,
-              province,
-              canton: shop.canton,
-              phone: shop.phone,
-            }}
-          />
-        ) : (
+      <PageHeader
+        title="Ajustes"
+        lead={
           <>
-            <dl className="grid gap-3">
-              {[
-                ["Nombre", shop.name],
-                ["Ubicación", cantonLabel(shop.canton)],
-                ["Teléfono", shop.phone],
-              ].map(([term, value]) => (
-                <div key={term} className="grid gap-0.5">
-                  <dt className="text-app-label font-semibold text-ink-muted">
-                    {term}
-                  </dt>
-                  <dd className={term === "Teléfono" ? "numeric" : undefined}>
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <Notice>
-              Solo quienes tienen el rol Dueño o Administración pueden cambiar
-              estos datos.
-            </Notice>
-          </>
-        )}
-      </section>
-
-      {team && (
-        <section aria-labelledby="team-title">
-          <Link
-            href="/app/ajustes/equipo"
-            className="group flex min-h-11 items-center gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus sm:p-6"
-          >
-            <span className="grid flex-1 gap-1">
-              <h2
-                id="team-title"
-                className="font-display text-app-title font-extrabold"
-              >
-                Equipo
-              </h2>
-              <span className="numeric text-ink-muted">
-                {plural(team.members.length, "persona", "personas")} ·{" "}
-                {plural(
-                  team.invitations.length,
-                  "invitación pendiente",
-                  "invitaciones pendientes",
-                )}
-              </span>
-            </span>
-            <CaretRight
-              aria-hidden="true"
-              weight="bold"
-              className="size-6 shrink-0 transition-transform duration-(--duration-fast) group-hover:translate-x-0.5"
-            />
-          </Link>
-        </section>
-      )}
-
-      <section
-        aria-labelledby="danger-title"
-        className="overflow-hidden rounded-panel border-2 border-danger bg-surface-raised"
-      >
-        <div className="grid gap-6 p-4 sm:p-6">
-          <div className="grid gap-1">
-            <h2
-              id="danger-title"
-              className="font-display text-app-title font-extrabold text-danger"
+            Los datos del taller, quién trabaja en él y lo que no tiene vuelta
+            atrás. Sus datos personales están en{" "}
+            <Link
+              href="/app/perfil"
+              className="py-3 font-semibold text-ink underline underline-offset-4"
             >
-              Zona delicada
-            </h2>
-            <p className="text-app-label text-ink-muted">
-              Lo que se hace aquí cambia quién manda en el taller o su lugar en
-              él. Siempre se le pregunta antes.
-            </p>
-          </div>
-          {role === "owner" && (
-            <div className="grid gap-3 border-t-2 border-border-subtle pt-5">
-              <h3 className="font-bold">Traspasar el taller</h3>
-              <p className="text-app-label text-ink-muted">
-                Otra persona pasa a tener el rol Dueño y usted se queda con un
-                rol menor.
-              </p>
-              <HandOver
+              Mi perfil
+            </Link>
+            .
+          </>
+        }
+      />
+
+      <div className="divide-y-2 divide-border-subtle">
+        <Row
+          id="details-title"
+          title="Datos del taller"
+          note="El nombre, la ubicación y el teléfono del taller."
+        >
+          <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6">
+            {can(role, { action: "editShop" }) ? (
+              <ShopDetails
                 shopId={ctx.shopId}
-                members={others.map((m) => ({
-                  membershipId: m.id,
-                  name: m.name,
-                  owner: roleLabel("owner", m.roleForm).toLowerCase(),
-                }))}
-                stayOptions={ROLES.filter((r) =>
-                  can(role, {
-                    action: "handOver",
-                    target: "mechanic",
-                    stayAs: r,
-                  }),
-                ).map((r) => ({
-                  value: r,
-                  label: roleLabel(r, person.roleForm),
-                }))}
+                initial={{
+                  name: shop.name,
+                  province,
+                  canton: shop.canton,
+                  phone: shop.phone,
+                }}
+              />
+            ) : (
+              <div className="grid gap-5">
+                <dl className="grid gap-4 sm:grid-cols-3">
+                  {[
+                    ["Nombre", shop.name],
+                    ["Ubicación", cantonLabel(shop.canton)],
+                    ["Teléfono", shop.phone],
+                  ].map(([term, value]) => (
+                    <div key={term} className="grid content-start gap-0.5">
+                      <dt className="text-app-label font-semibold text-ink-muted">
+                        {term}
+                      </dt>
+                      <dd
+                        className={
+                          term === "Teléfono"
+                            ? "numeric font-semibold"
+                            : "font-semibold break-words"
+                        }
+                      >
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <Notice>
+                  Solo quienes tienen el rol Dueño o Administración pueden
+                  cambiar estos datos.
+                </Notice>
+              </div>
+            )}
+          </div>
+        </Row>
+
+        {team && (
+          <Row
+            id="team-title"
+            title="Equipo"
+            note="Quién trabaja en el taller, con qué rol, y las invitaciones pendientes."
+          >
+            <div className="grid overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+              <dl className="grid grid-cols-2 divide-x-2 divide-border-subtle">
+                {[
+                  [team.members.length, "persona", "personas"],
+                  [
+                    team.invitations.length,
+                    "invitación pendiente",
+                    "invitaciones pendientes",
+                  ],
+                ].map(([n, one, many]) => (
+                  <div
+                    key={many}
+                    className="flex flex-col-reverse gap-1 px-4 py-4 sm:px-6"
+                  >
+                    <dt className="text-app-label font-semibold text-ink-muted">
+                      {n === 1 ? one : many}
+                    </dt>
+                    <dd className="font-display numeric text-app-figure font-extrabold">
+                      {n}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <Link
+                href="/app/ajustes/equipo"
+                className="group flex min-h-tap-lg items-center justify-between gap-3 border-t-2 border-border-strong bg-surface-paper px-4 font-display text-[1.1875rem] font-extrabold transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:px-6"
+              >
+                Ver el equipo
+                <CaretRight
+                  aria-hidden="true"
+                  weight="bold"
+                  className="size-5 shrink-0"
+                />
+              </Link>
+            </div>
+          </Row>
+        )}
+
+        <Row
+          id="danger-title"
+          title="Zona delicada"
+          danger
+          note="Lo que se hace aquí cambia quién manda en el taller o su lugar en él. Siempre se le pregunta antes."
+        >
+          <div className="divide-y-2 divide-border-subtle rounded-panel border-2 border-danger bg-surface-raised">
+            {role === "owner" && (
+              <div className="grid gap-4 p-4 sm:p-6">
+                <div className="grid gap-1">
+                  <h3 className="font-display text-[1.25rem] leading-tight font-extrabold">
+                    Traspasar el taller
+                  </h3>
+                  <p className="text-app-label text-ink-muted">
+                    Otra persona pasa a tener el rol Dueño y usted se queda con
+                    un rol menor.
+                  </p>
+                </div>
+                <HandOver
+                  shopId={ctx.shopId}
+                  members={others.map((m) => ({
+                    membershipId: m.id,
+                    name: m.name,
+                    owner: roleLabel("owner", m.roleForm).toLowerCase(),
+                  }))}
+                  stayOptions={ROLES.filter((r) =>
+                    can(role, {
+                      action: "handOver",
+                      target: "mechanic",
+                      stayAs: r,
+                    }),
+                  ).map((r) => ({
+                    value: r,
+                    label: roleLabel(r, person.roleForm),
+                  }))}
+                />
+              </div>
+            )}
+            <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
+              <div className="grid gap-1">
+                <h3 className="font-display text-[1.25rem] leading-tight font-extrabold">
+                  Dejar este taller
+                </h3>
+                <p className="text-app-label text-ink-muted">
+                  Deja de ver sus órdenes y su equipo. Para volver, necesita una
+                  invitación nueva.
+                </p>
+              </div>
+              <LeaveShop
+                lastOwner={role === "owner" && team?.owners === 1}
+                feminine={person.roleForm === "feminine"}
+                shopId={ctx.shopId}
               />
             </div>
-          )}
-          <div className="grid gap-3 border-t-2 border-border-subtle pt-5">
-            <h3 className="font-bold">Dejar este taller</h3>
-            <p className="text-app-label text-ink-muted">
-              Deja de ver sus órdenes y su equipo. Para volver, necesita una
-              invitación nueva.
-            </p>
-            <LeaveShop
-              lastOwner={role === "owner" && team?.owners === 1}
-              feminine={person.roleForm === "feminine"}
-              shopId={ctx.shopId}
-            />
           </div>
-        </div>
-      </section>
+        </Row>
+      </div>
     </div>
+  );
+}
+
+// One setting: its name and what it is about on the left from 1024 px, above on narrower screens.
+function Row({
+  id,
+  title,
+  note,
+  danger = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  note: string;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid gap-4 py-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10 lg:py-10"
+    >
+      <div className="grid content-start gap-1.5">
+        <h2
+          id={id}
+          className={cn(
+            "font-display text-app-title font-extrabold",
+            danger && "text-danger",
+          )}
+        >
+          {title}
+        </h2>
+        <p className="max-w-[48ch] text-app-label text-ink-muted">{note}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { BackLink } from "@/components/ui/back-link";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { requireShopSession } from "@/server/auth/session";
@@ -45,37 +45,38 @@ export default async function Page({
   const href = (n: number) =>
     `${HERE}?pagina=${n}${size === SIZES[0] ? "" : `&mostrar=${size}`}`;
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6">
+    <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      <header>
-        <BackLink href="/app/ajustes/equipo">Equipo</BackLink>
-        <h1 className="mt-3 font-display text-app-hero font-extrabold">
-          Historial
-        </h1>
-        <p className="mt-2 text-ink-muted">
-          Cada cambio en el equipo, cada invitación y cada cambio en los datos
-          del taller, del más reciente al más antiguo.
-        </p>
-      </header>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-y-2 border-border-subtle py-3">
-        {page.total > 0 && (
-          <p className="numeric" aria-live="polite">
-            Mostrando {page.first}–{page.last} de {page.total}
-          </p>
-        )}
-        <PageSize size={size} sizes={SIZES} action={HERE} />
-      </div>
-      <HistoryList events={page.events} Day="h2" />
-      <Pagination
-        label="Páginas del historial"
-        page={page.page}
-        pages={page.pages}
-        href={href}
+      <PageHeader
+        back={{ href: "/app/ajustes/equipo", label: "Equipo" }}
+        title="Historial"
+        lead="Cada cambio en el equipo, cada invitación y cada cambio en los datos del taller, del más reciente al más antiguo."
       />
+      <div className="mx-auto grid w-full max-w-4xl gap-6">
+        <HistoryList events={page.events} Day="h2" />
+        {/* The list's way around in one bar (a rule on phones, so the pages keep their 44 px): where it is, the pages, how many per page. */}
+        <div className="grid items-center gap-x-4 gap-y-3 border-t-2 border-border-strong pt-4 sm:grid-cols-[1fr_auto] sm:rounded-panel sm:border-2 sm:bg-surface-paper sm:p-3 sm:px-4 lg:grid-cols-[1fr_auto_1fr]">
+          {page.total > 0 && (
+            <p className="numeric font-semibold" aria-live="polite">
+              Mostrando {page.first}–{page.last} de {page.total}
+            </p>
+          )}
+          <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end lg:col-start-3">
+            <PageSize size={size} sizes={SIZES} action={HERE} />
+          </div>
+          <div className="empty:hidden sm:col-span-2 sm:justify-self-center lg:col-span-1 lg:col-start-2 lg:row-start-1">
+            <Pagination
+              label="Páginas del historial"
+              page={page.page}
+              pages={page.pages}
+              href={href}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
-
 function Refused() {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-5">
