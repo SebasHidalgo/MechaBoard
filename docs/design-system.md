@@ -93,7 +93,7 @@ App steps (fixed, never under 13 px):
 
 ### Loader
 
-`src/features/landing/loader.ts`: five options (La pila, La placa, La pizarra, Doble check, La persiana) for Guillermo to choose from. Dev and previews only (`NEXT_PUBLIC_VERCEL_ENV` not `production`); production renders nothing until one is chosen. An inline script builds it before the hero paints, outside React (on the `<html>` element, so hydration never sees it); it lasts until the fonts are ready and its point has landed (1 s), starts leaving by 1.2 s and is gone by 1.5 s (a CSS animation caps it too), never traps focus (`aria-hidden`, `pointer-events: none`), shows once per visit (`sessionStorage`), and never runs without scripts or with reduced motion. A corner selector switches and replays (`localStorage`, `?loader=<id>`, «Repetir»). Automated browsers get no loader unless the address asks for one.
+`src/features/landing/loader.ts`: «La persiana», on every environment, production included. The shop's metal shutter, its «Abierto» sign swinging on its wire, rises and shows the page. An inline script builds it before the hero paints, outside React (on the `<html>` element, so hydration never sees it); it lasts until the fonts are ready and the sign has settled (1 s), starts rising by 1.2 s and is gone by 1.5 s (a CSS animation caps it too), never traps focus (`aria-hidden`, `pointer-events: none`), shows once per visit (the `mb-persiana` key in `sessionStorage`, named on `/privacidad`), and never runs without scripts or with reduced motion. Automated browsers get none; `tests/e2e/loader.spec.ts` stands in for a person.
 
 ## Confirmations and feedback
 

@@ -1,23 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { loaderScript } from "../../src/features/landing/loader";
+import { LOADER_KEY, loaderScript } from "../../src/features/landing/loader";
 
 describe("the landing's loader script", () => {
-  it("is never rendered on production", () => {
-    expect(loaderScript("production")).toBeNull();
+  const script = loaderScript();
+
+  it("is «La persiana», on every environment, production included", () => {
+    expect(script).toContain("ldr-slats");
+    expect(script).toContain("ldr-sign");
+    expect(script).toContain("Abierto");
   });
 
-  it.each(["preview", "development", undefined])(
-    "is rendered on %s, with the five options",
-    (env) => {
-      const script = loaderScript(env);
-      expect(script).toContain("mb-loader");
-      for (const id of ["pila", "placa", "pizarra", "check", "persiana"])
-        expect(script).toContain(`"${id}"`);
-    },
-  );
+  it("remembers the visit in sessionStorage under the key /privacidad names", () => {
+    expect(LOADER_KEY).toBe("mb-persiana");
+    expect(script).toContain(`"${LOADER_KEY}"`);
+    expect(script).toContain("sessionStorage");
+  });
+
+  it("has no selector, no replay, no address choice and no other option", () => {
+    for (const gone of [
+      "ldr-pick",
+      "Repetir",
+      "loader=",
+      '"loader"',
+      "localStorage",
+      "mb-loader",
+      "pila",
+      "placa",
+      "pizarra",
+      "ldr-chat",
+    ])
+      expect(script).not.toContain(gone);
+  });
 
   it("never closes its own script tag", () => {
-    expect(loaderScript("preview")).not.toMatch(/<\/script/i);
-    expect(loaderScript("preview")).not.toContain("</");
+    expect(script).not.toMatch(/<\/script/i);
+    expect(script).not.toContain("</");
   });
 });

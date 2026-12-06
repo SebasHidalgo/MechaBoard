@@ -3,6 +3,7 @@ import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Footer } from "@/features/landing/Footer";
+import { LOADER_KEY } from "@/features/landing/loader";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
@@ -270,7 +271,7 @@ export default function Privacidad() {
             <a href={`mailto:${brand.email}`}>{brand.email}</a>.
           </p>
 
-          <h2>Cookies</h2>
+          <h2>Cookies y lo que guarda su navegador</h2>
           <p>El sitio guarda estas cookies en su navegador, y ninguna otra:</p>
           <ul>
             <li>
@@ -312,6 +313,13 @@ export default function Privacidad() {
               dato suyo y dura una hora.
             </li>
           </ul>
+          <p>
+            Además, la página de inicio guarda en su navegador{" "}
+            <code>{LOADER_KEY}</code>: recuerda, solo mientras la pestaña está
+            abierta (sessionStorage), que ya vio la animación de carga de la
+            página de inicio, para no repetirla en la misma visita. No guarda
+            ningún dato suyo y se borra al cerrar la pestaña.
+          </p>
           <p>
             Sentry y PostHog no usan cookies ni guardan nada en su navegador.
           </p>

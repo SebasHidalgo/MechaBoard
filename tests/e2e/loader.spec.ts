@@ -1,19 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The landing's loader (src/features/landing/loader.ts): dev and previews only; production is the unit test's.
+// The landing's loader, «La persiana» (src/features/landing/loader.ts), as production serves it.
 
-type Watched = { seen: boolean; added: number; gone: number };
+type Watched = { seen: boolean; sign: string; added: number; gone: number };
 
-// Records whether an overlay was ever mounted, when it came, and when the last one left.
+// Records whether the shutter was ever mounted, what its sign said, when it came and when it left.
 const watch = (page: Page) =>
   page.addInitScript(() => {
     const w = window as unknown as { __ldr: Watched };
-    w.__ldr = { seen: false, added: 0, gone: 0 };
+    w.__ldr = { seen: false, sign: "", added: 0, gone: 0 };
     new MutationObserver((records) => {
       for (const r of records) {
         for (const n of r.addedNodes)
           if ((n as Element).classList?.contains("ldr")) {
             w.__ldr.seen = true;
+            w.__ldr.sign = (n as Element).textContent ?? "";
             w.__ldr.added = performance.now();
           }
         for (const n of r.removedNodes)
@@ -23,10 +24,18 @@ const watch = (page: Page) =>
     }).observe(document, { childList: true, subtree: true });
   });
 
-const seen = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __ldr: Watched }).__ldr.seen);
+const watched = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __ldr: Watched }).__ldr);
 
-test("a loader the address asks for hides nothing from readers, takes no clicks, and leaves by about 1.5 s", async ({
+// Automated browsers get no loader; this one stands in for a person.
+const asPerson = (page: Page) =>
+  page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "webdriver", {
+      get: () => false,
+    }),
+  );
+
+test("a visit gets «La persiana» once: it hides nothing from readers, takes no clicks, and leaves by about 1.5 s", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -35,43 +44,53 @@ test("a loader the address asks for hides nothing from readers, takes no clicks,
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
+  await asPerson(page);
   await watch(page);
-  await page.goto("/?loader=pila", { waitUntil: "commit" });
+  await page.goto("/", { waitUntil: "commit" });
   const overlay = page.locator(".ldr");
   await expect(overlay).toHaveAttribute("aria-hidden", "true");
   await expect(overlay).toHaveCSS("pointer-events", "none");
   await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-  const { added, gone } = await page.evaluate(
-    () => (window as unknown as { __ldr: Watched }).__ldr,
-  );
+  const first = await watched(page);
+  expect(first.sign).toBe("Abierto");
   // Its cap (1.2 s) plus its exit (0.35 s), counted from its own start, not the server's answer.
-  expect(gone - added).toBeLessThan(1_650);
+  expect(first.gone - first.added).toBeLessThan(1_650);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Production builds report hydration failures only as numbered React errors.
   const hydration = /hydrat|react\.dev\/errors\/(418|423|425)/i;
   expect(errors.filter((e) => hydration.test(e))).toEqual([]);
   expect(thrown).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([
+    "mb-persiana",
+  ]);
+
+  await page.reload();
+  expect((await watched(page)).seen).toBe(false);
 });
 
-test("unasked, it plays once per visit", async ({ page }) => {
-  // Automated browsers skip it unless asked; this one stands in for a person.
-  await page.addInitScript(() =>
-    Object.defineProperty(Navigator.prototype, "webdriver", {
-      get: () => false,
-    }),
-  );
+test("there is no selector, no replay and no address that asks for a loader", async ({
+  page,
+}) => {
+  await asPerson(page);
   await watch(page);
   await page.goto("/");
-  expect(await seen(page)).toBe(true);
-  await page.reload();
-  expect(await seen(page)).toBe(false);
+  await page.goto("/?loader=pila");
+  expect((await watched(page)).seen).toBe(false);
+  await expect(page.locator(".ldr-pick")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Repetir" })).toHaveCount(0);
+  await expect(page.getByLabel("Carga")).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
-test("with reduced motion, nothing covers the page", async ({ page }) => {
+test("with reduced motion, nothing covers the page and nothing is kept", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await asPerson(page);
   await watch(page);
-  await page.goto("/?loader=pila");
-  expect(await seen(page)).toBe(false);
+  await page.goto("/");
+  expect((await watched(page)).seen).toBe(false);
+  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([]);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
@@ -80,7 +99,7 @@ test("without scripts, there is no loader and the page reads", async ({
 }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto("/?loader=pila");
+  await page.goto("/");
   await expect(page.locator(".ldr")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await context.close();

@@ -241,6 +241,13 @@ Two migrations and one bootstrap version, all expand only: nothing production's 
 
 **Turning the hook off** (if sign-ups break): dashboard **Authentication → Hooks → Before User Created → Disable hook** takes effect at once; then `enabled: false` under `hooks.before_user_created` in `supabase/auth/config.json` and `pnpm auth:sync --apply` through a PR, so the repository says what the project does. With the hook off, the server's own checks still decide who gets a code or a link ("Sign-in codes"); only the public API's gap reopens, and the daily job's 30-day cleanup of accounts with only an address covers what slips through.
 
+### E2's database change (privacy notice 1.9)
+
+One migration, expand only: `20261208100000_privacy_version_1_9` lets a pilot request cite `/privacidad`'s version 1.9 (it names the landing's loader key), keeping every earlier one; production's code cites 1.8 until the merge. No bootstrap version, no Auth change.
+
+1. **From `e2-app`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge**, then on production: the pilot form once (its request cites 1.9).
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
