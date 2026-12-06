@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-const live = '[data-brake-story="live"]';
-
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -19,12 +17,12 @@ test.describe("reduced motion", () => {
     });
   });
 
-  test("stills render from the server with no layout shift", async ({
+  test("the still poster renders from the server with no layout shift", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.locator('[data-brake-story="still"]')).toBeVisible();
-    await expect(page.locator(live)).toBeHidden();
+    await expect(page.locator(".bub--answer")).toBeVisible();
+    await expect(page.locator(".hero.is-live")).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("load");
     const cls = await page.evaluate(
@@ -70,10 +68,7 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("sticky CTA never covers a control or a story still", async ({
-  page,
-  isMobile,
-}) => {
+test("sticky CTA never covers a control", async ({ page, isMobile }) => {
   test.skip(!isMobile, "the bar only exists on phones");
   test.setTimeout(90_000);
   await page.goto("/");
@@ -87,9 +82,9 @@ test("sticky CTA never covers a control or a story still", async ({
       if (bar.dataset.shown !== "true") continue;
       const b = bar.getBoundingClientRect();
       for (const n of document.querySelectorAll<HTMLElement>(
-        "a[href], button, input, select, textarea, [data-brake-story='still'] > ol > li > img",
+        "a[href], button, input, select, textarea",
       )) {
-        if (bar.contains(n) || n.closest("[inert]")) continue;
+        if (bar.contains(n)) continue;
         const r = n.getBoundingClientRect();
         const style = getComputedStyle(n);
         if (!r.width || style.visibility === "hidden") continue;

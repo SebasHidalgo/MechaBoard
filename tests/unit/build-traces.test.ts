@@ -53,7 +53,7 @@ describe("the build's function traces", () => {
         "../../../../../node_modules/zod/index.js",
         "../../../../../src/lib/env.mjs",
         "../../../../../docs/deploy.md",
-        "../../../../../public/brake-story/studio.hdr",
+        "../../../../../public/brand/google-g.svg",
       ],
       "senal/errores": ["../../../chunks/ssr/abc123.js"],
     });
@@ -62,7 +62,7 @@ describe("the build's function traces", () => {
         fn: "server/app/auth/taller/route.js",
         files: [
           "docs/deploy.md",
-          "public/brake-story/studio.hdr",
+          "public/brand/google-g.svg",
           "src/lib/env.mjs",
         ],
       },

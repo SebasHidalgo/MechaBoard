@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, RotateCw } from "lucide-react";
+import { ArrowClockwise, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
@@ -92,7 +92,7 @@ export function CodeStep({
 
   return (
     <AuthFrame
-      scene={{ step: "codigo", digits: code.digits }}
+      scene={{ step: "codigo" }}
       title="Revise su correo"
       lead={
         fromInvitation ? (
@@ -162,7 +162,7 @@ export function CodeStep({
             className="px-2"
             disabled={pending}
           >
-            <ArrowLeft aria-hidden="true" strokeWidth={2.5} />
+            <ArrowLeft aria-hidden="true" weight="bold" />
             Usar otro correo
           </Button>
         </div>
@@ -200,7 +200,7 @@ function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
       className="px-2"
       disabled={pending || left > 0}
     >
-      <RotateCw aria-hidden="true" strokeWidth={2.5} />
+      <ArrowClockwise aria-hidden="true" weight="bold" />
       {left > 0 ? (
         <span>
           Otro código{" "}

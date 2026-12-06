@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -187,9 +187,9 @@ function Picker({
         >
           {children}
         </select>
-        <ChevronDown
+        <CaretDown
           aria-hidden="true"
-          strokeWidth={2.5}
+          weight="bold"
           className="pointer-events-none absolute top-1/2 right-2.5 size-5 -translate-y-1/2"
         />
       </div>

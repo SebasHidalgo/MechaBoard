@@ -26,7 +26,7 @@ export function AdminNav({ variant }: { variant: "rail" | "tabs" }) {
     return (
       <nav
         aria-label="Secciones"
-        className="border-b-2 border-border-subtle bg-surface-raised lg:hidden"
+        className="border-b-2 border-border-subtle bg-surface-paper lg:hidden"
       >
         <ul className="flex">
           {SECTIONS.map(({ href, label }) => {
@@ -39,7 +39,7 @@ export function AdminNav({ variant }: { variant: "rail" | "tabs" }) {
                   className={cn(
                     "flex min-h-tap-lg items-center justify-center border-b-4 px-1 text-app-label font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus",
                     current
-                      ? "border-border-strong text-ink"
+                      ? "border-accent text-ink"
                       : "border-transparent text-ink-muted",
                   )}
                 >
@@ -62,10 +62,10 @@ export function AdminNav({ variant }: { variant: "rail" | "tabs" }) {
                 href={href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex min-h-tap items-center rounded-control border-2 px-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                  "flex min-h-tap items-center rounded-pill border-[1.5px] px-4 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
                   current
                     ? "border-border-strong bg-accent text-accent-ink"
-                    : "border-transparent hover:bg-surface-sunken",
+                    : "border-transparent hover:bg-surface-sunken active:bg-surface-sunken",
                 )}
               >
                 {label}

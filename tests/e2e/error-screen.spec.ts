@@ -54,9 +54,9 @@ test("when everything fails, the global error screen stands alone with its code"
     );
     return { first, loaded };
   });
-  expect(face.first).toMatch(/Anybody/);
+  expect(face.first).toMatch(/Big Shoulders/);
   expect(face.loaded).toBe(true);
-  await expect(page.locator("main")).toHaveCSS("border-top-left-radius", "8px");
+  await expect(page.locator("main")).toHaveCSS("border-top-left-radius", "20px");
   // Under `next dev` the error overlay covers the page, so the clicks go to the buttons directly.
   const asked = page.waitForRequest(
     (r) =>

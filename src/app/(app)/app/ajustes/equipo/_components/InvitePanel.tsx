@@ -1,6 +1,12 @@
 "use client";
 
-import { Check, Copy, Link2, Mail, MessageCircle } from "lucide-react";
+import {
+  ChatCircle,
+  Check,
+  Copy,
+  Envelope,
+  LinkSimple,
+} from "@phosphor-icons/react/dist/ssr";
 import { useActionState, useRef, useState } from "react";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -52,8 +58,8 @@ export function InvitePanel({
       ? `Invitación enviada a ${answer.sent}.`
       : null;
   const modes = [
-    { value: "email", label: "Por correo", Icon: Mail },
-    { value: "link", label: "Por enlace", Icon: Link2 },
+    { value: "email", label: "Por correo", Icon: Envelope },
+    { value: "link", label: "Por enlace", Icon: LinkSimple },
   ] as const;
   return (
     <div className="grid gap-3">
@@ -81,7 +87,7 @@ export function InvitePanel({
               onChange={() => setMode(m.value)}
               className="absolute inset-0 cursor-pointer appearance-none opacity-0"
             />
-            <m.Icon aria-hidden="true" strokeWidth={2.5} className="size-5" />
+            <m.Icon aria-hidden="true" weight="bold" className="size-5" />
             {m.label}
           </label>
         ))}
@@ -163,9 +169,9 @@ export function InvitePanel({
           className="min-h-tap w-full sm:w-auto"
         >
           {mode === "email" ? (
-            <Mail aria-hidden="true" strokeWidth={2.5} />
+            <Envelope aria-hidden="true" weight="bold" />
           ) : (
-            <Link2 aria-hidden="true" strokeWidth={2.5} />
+            <LinkSimple aria-hidden="true" weight="bold" />
           )}
           {mode === "email"
             ? pending
@@ -179,7 +185,7 @@ export function InvitePanel({
       {link && mode === "link" && (
         <div
           role="status"
-          className="grid gap-3 rounded-control border-3 border-border-strong bg-accent p-3"
+          className="grid gap-3 rounded-control border-2 border-border-strong bg-accent p-3"
         >
           <p className="text-app-label font-semibold">
             Enlace listo para {issued}. Se muestra una sola vez, sirve para una
@@ -200,7 +206,7 @@ export function InvitePanel({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <MessageCircle aria-hidden="true" strokeWidth={2.5} />
+                <ChatCircle aria-hidden="true" weight="bold" />
                 Enviar por WhatsApp
               </a>
             </Button>
@@ -227,9 +233,9 @@ export function InvitePanel({
               }}
             >
               {copied ? (
-                <Check aria-hidden="true" strokeWidth={2.5} />
+                <Check aria-hidden="true" weight="bold" />
               ) : (
-                <Copy aria-hidden="true" strokeWidth={2.5} />
+                <Copy aria-hidden="true" weight="bold" />
               )}
               {copied ? "Enlace copiado" : "Copiar enlace"}
             </Button>

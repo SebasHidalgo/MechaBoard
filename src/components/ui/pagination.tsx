@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { CaretLeft, CaretRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { pageItems, type PageItem } from "@/lib/pages";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ function Row({
     <ul className={cn("items-center", className)}>
       <li>
         <Arrow {...at} to={at.page - 1} name="Página anterior">
-          <ChevronLeftIcon strokeWidth={2.5} aria-hidden="true" />
+          <CaretLeft weight="bold" aria-hidden="true" />
         </Arrow>
       </li>
       {items.map((item, i) =>
@@ -68,7 +68,7 @@ function Row({
       )}
       <li>
         <Arrow {...at} to={at.page + 1} name="Página siguiente">
-          <ChevronRightIcon strokeWidth={2.5} aria-hidden="true" />
+          <CaretRight weight="bold" aria-hidden="true" />
         </Arrow>
       </li>
     </ul>
@@ -90,7 +90,7 @@ function Arrow({
         aria-hidden="true"
         className={cn(
           arrow,
-          "cursor-default text-ink-muted hover:no-underline active:translate-y-0",
+          "cursor-default text-ink-muted hover:no-underline active:bg-transparent",
         )}
       >
         {children}

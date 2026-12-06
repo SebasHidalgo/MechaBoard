@@ -41,7 +41,7 @@ export default async function Page() {
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <h1
               id="board-title"
-              className="font-display text-app-hero font-black font-stretch-88%"
+              className="font-display text-app-hero font-extrabold"
             >
               La pizarra
             </h1>
@@ -49,9 +49,9 @@ export default async function Page() {
               {today.format(new Date())}
             </p>
           </div>
-          <div className="mt-5 overflow-hidden rounded-panel border-3 border-border-strong bg-surface-raised">
+          <div className="mt-5 overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
             <div className="flex items-baseline justify-between gap-3 border-b-3 border-border-strong px-4 py-3">
-              <p className="font-display text-app-title font-black font-stretch-125%">
+              <p className="font-display text-app-title font-extrabold">
                 Pizarra
               </p>
               <p className="truncate text-app-label text-ink-muted">
@@ -70,7 +70,7 @@ export default async function Page() {
                   className="flex min-h-48 w-[42%] shrink-0 snap-start flex-col gap-2 border-r-2 border-border-subtle p-2.5 last:border-r-0 sm:w-[30%] xl:w-auto"
                 >
                   <OrderStateChip state={state} size="sm" />
-                  <span className="grid flex-1 place-items-center rounded-chip border-2 border-dashed border-border-subtle text-app-meta font-bold text-ink-muted">
+                  <span className="grid flex-1 place-items-center rounded-pill border-2 border-dashed border-border-subtle text-app-meta font-bold text-ink-muted">
                     Libre
                   </span>
                 </li>
@@ -85,7 +85,7 @@ export default async function Page() {
 
         <aside
           aria-labelledby="shop-title"
-          className="overflow-hidden rounded-panel border-3 border-border-strong bg-surface-inverse lg:max-w-md"
+          className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-inverse lg:max-w-md"
         >
           <div className="surface-inverse px-5 pt-4 pb-4">
             <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
@@ -93,13 +93,11 @@ export default async function Page() {
             </p>
             <h2
               id="shop-title"
-              className="mt-1 font-display text-app-figure font-black break-words text-accent font-stretch-92%"
+              className="mt-1 font-display text-app-figure font-extrabold break-words text-ink-inverse"
             >
               {shop.name}
             </h2>
           </div>
-          {/* Phones already have the header's tape; the card keeps it on wide screens. */}
-          <div className="hidden h-2 hazard lg:block" aria-hidden="true" />
           <dl className="grid gap-3 bg-surface-raised p-5">
             <div>
               <dt className="text-app-label text-ink-muted">Dónde</dt>

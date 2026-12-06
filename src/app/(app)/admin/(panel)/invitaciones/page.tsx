@@ -28,7 +28,7 @@ function Section({
     <section aria-labelledby={id} className="grid gap-3">
       <h2
         id={id}
-        className="font-display text-app-title font-black font-stretch-88%"
+        className="font-display text-app-title font-extrabold"
       >
         {title}
       </h2>

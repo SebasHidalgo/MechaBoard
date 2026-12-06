@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { CircleNotch } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { useCallback, useRef } from "react";
 import { useAction } from "@/lib/use-action";
@@ -113,22 +113,22 @@ export function ConfirmDialog({
             heading.focus();
           }}
           className={cn(
-            "surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-4 overflow-y-auto rounded-t-bezel border-3 bg-surface-raised px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
+            "surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-4 overflow-y-auto rounded-t-panel border-2 bg-surface-paper px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
             // Centred by layout, never a transform: the animations touch only opacity and scale.
-            "sm:inset-0 sm:m-auto sm:h-fit sm:w-[min(28rem,calc(100vw-2rem))] sm:rounded-panel sm:p-6 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
+            "sm:inset-0 sm:m-auto sm:h-fit sm:w-[min(28rem,calc(100vw-2rem))] sm:rounded-panel sm:p-7 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in",
             destructive ? "border-danger" : "border-border-strong",
           )}
         >
           <div className="grid gap-2">
             <p
               className={cn(
-                "text-app-label font-bold tracking-[0.14em] uppercase",
+                "text-app-meta font-bold tracking-[0.12em] uppercase",
                 destructive ? "text-danger" : "text-ink-muted",
               )}
             >
               {blocked ? "No se puede" : eyebrow}
             </p>
-            <Dialog.Title className="font-display text-app-title font-black text-balance font-stretch-88%">
+            <Dialog.Title className="font-display text-app-title font-extrabold text-balance">
               {title}
             </Dialog.Title>
             {(blocked || description) && (
@@ -165,9 +165,9 @@ export function ConfirmDialog({
                 )}
               >
                 {pending && (
-                  <LoaderCircle
+                  <CircleNotch
                     aria-hidden="true"
-                    strokeWidth={2.5}
+                    weight="bold"
                     className="animate-spin motion-reduce:animate-none"
                   />
                 )}

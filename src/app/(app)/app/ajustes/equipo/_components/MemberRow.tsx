@@ -51,7 +51,7 @@ export function MemberRow({
     >
       <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
-          <p className="truncate font-display text-app-title font-black font-stretch-88%">
+          <p className="truncate font-display text-app-title font-extrabold">
             {name}
             {self && (
               <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">

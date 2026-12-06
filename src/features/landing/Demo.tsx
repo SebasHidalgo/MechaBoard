@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { requestPilot } from "@/app/(marketing)/actions";
-import { CircleCheck } from "lucide-react";
+import { CheckCircle, Checks } from "@phosphor-icons/react/dist/ssr";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -27,7 +27,7 @@ import {
   type FieldErrors,
 } from "@/lib/pilot";
 import type { ActionResult } from "@/shared/result";
-import { useScrub } from "./useScrub";
+import { CTA } from "./copy";
 
 // The form's own word on a field; before it has one, the server's from a send made before the scripts.
 function Err({
@@ -100,18 +100,12 @@ export function Demo({
   }, []);
   const before = (name: keyof FieldErrors) =>
     took ? null : errorsBefore[name];
-  // The answer to the hero's question opens up as it arrives.
-  const ref = useScrub<HTMLElement>(
-    (el, p) => el.style.setProperty("--d", Math.min(1, p * 1.6).toFixed(4)),
-    { start: "top bottom", end: "center center" },
-  );
-
   const refused = refusalToast(state, PILOT_FIELDS);
   // Before the scripts, a refused form is the server's page: it fills in what was sent.
   const sentValues = state?.ok === false ? state.values : undefined;
 
   return (
-    <section ref={ref} className="demo" aria-labelledby="demo-title">
+    <section className="demo" aria-labelledby="demo-title">
       {refused ? (
         <AnswerToast {...refused} id="piloto" stamp={state} />
       ) : (
@@ -126,15 +120,22 @@ export function Demo({
         />
       )}
       <div className="wrap">
-        <h2 id="demo-title" className="answer">
-          Ya está.
-        </h2>
         <div className="demo-grid">
-          <p className="sub max-w-120">
-            {brand.name} se está construyendo junto con talleres piloto. Si
-            quiere probarlo con los carros de su taller y decirnos qué le falta,
-            déjenos sus datos.
-          </p>
+          <div className="demo-head" data-reveal>
+            <h2 id="demo-title" className="answer">
+              Ya está.
+              <Checks
+                weight="bold"
+                aria-hidden="true"
+                className="answer-checks"
+              />
+            </h2>
+            <p className="lead">
+              {brand.name} se está construyendo junto con talleres piloto. Si
+              quiere probarlo con los carros de su taller y decirnos qué le
+              falta, déjenos sus datos.
+            </p>
+          </div>
           {sent ? (
             <div ref={panel} tabIndex={-1} className="done">
               <DoneLabel />
@@ -294,13 +295,8 @@ export function Demo({
                     before={before("consentimiento")}
                   />
                 </div>
-                <Button
-                  type="submit"
-                  variant="ink"
-                  size="lg"
-                  disabled={pending}
-                >
-                  {pending ? "Enviando…" : "Quiero ser taller piloto"}
+                <Button type="submit" size="lg" disabled={pending}>
+                  {pending ? "Enviando…" : CTA}
                 </Button>
               </form>
             </>
@@ -311,11 +307,11 @@ export function Demo({
   );
 }
 
-// The board's "Listo": green, its check, and the word.
+// The board's "Listo": its check and the word, in the success tone.
 export function DoneLabel() {
   return (
-    <p className="mb-3 inline-flex items-center gap-2 rounded-chip bg-success px-2.5 py-1 text-app-label font-bold text-success-ink">
-      <CircleCheck aria-hidden="true" strokeWidth={2.5} className="size-5" />
+    <p className="mb-3 inline-flex min-h-7.5 items-center gap-1.5 rounded-pill border-[1.5px] border-success bg-success-soft px-3 text-app-label font-bold text-success">
+      <CheckCircle aria-hidden="true" weight="bold" className="size-5" />
       Listo
     </p>
   );

@@ -52,7 +52,7 @@ export default async function Page() {
       <ShopShown shopId={ctx.shopId} />
       <header>
         <BackLink href="/app/ajustes">Ajustes</BackLink>
-        <h1 className="mt-3 font-display text-app-hero font-black font-stretch-88%">
+        <h1 className="mt-3 font-display text-app-hero font-extrabold">
           Equipo
         </h1>
         <p className="mt-2 text-ink-muted">
@@ -64,13 +64,13 @@ export default async function Page() {
       <section aria-labelledby="members-title" className="grid gap-3">
         <h2
           id="members-title"
-          className="font-display text-app-title font-black font-stretch-88%"
+          className="font-display text-app-title font-extrabold"
         >
           Personas
         </h2>
         <ul
           aria-labelledby="members-title"
-          className="divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised"
+          className="divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised"
         >
           {team.members.map((m) => {
             const self = m.profileId === me.profileId;
@@ -115,11 +115,11 @@ export default async function Page() {
       {inviteOptions.length > 0 && (
         <section
           aria-labelledby="invite-title"
-          className="grid gap-3 rounded-panel border-3 border-border-strong bg-surface-sunken p-4"
+          className="grid gap-3 rounded-panel border-2 border-border-strong bg-surface-sunken p-4"
         >
           <h2
             id="invite-title"
-            className="font-display text-app-title font-black font-stretch-88%"
+            className="font-display text-app-title font-extrabold"
           >
             Invitar a alguien
           </h2>
@@ -140,14 +140,14 @@ export default async function Page() {
       <section aria-labelledby="pending-title" className="grid gap-3">
         <h2
           id="pending-title"
-          className="font-display text-app-title font-black font-stretch-88%"
+          className="font-display text-app-title font-extrabold"
         >
           Invitaciones pendientes
         </h2>
         {team.invitations.length === 0 ? (
           <Notice>No hay invitaciones esperando respuesta.</Notice>
         ) : (
-          <ul className="divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised">
+          <ul className="divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised">
             {team.invitations.map((i) => (
               <InvitationRow
                 key={i.id}
@@ -172,7 +172,7 @@ export default async function Page() {
         <section aria-labelledby="history-title" className="grid gap-3">
           <h2
             id="history-title"
-            className="font-display text-app-title font-black font-stretch-88%"
+            className="font-display text-app-title font-extrabold"
           >
             Historial
           </h2>
@@ -193,8 +193,8 @@ export default async function Page() {
 // Reception and mechanics: no team. Leaving the shop is in Ajustes, for every role.
 function Refused() {
   return (
-    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-5">
-      <h1 className="font-display text-app-hero font-black font-stretch-88%">
+    <div className="mx-auto grid max-w-md gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-5">
+      <h1 className="font-display text-app-hero font-extrabold">
         Esta sección es para los roles Dueño y Administración
       </h1>
       <Notice tone="warning">

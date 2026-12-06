@@ -39,7 +39,7 @@ export const button = (
   text: string,
 ) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 20px">
                   <tr>
-                    <td style="background: ${color.accent}; border: 2px solid ${color.ink}; border-radius: 4px">
+                    <td style="background: ${color.accent}; border: 2px solid ${color.ink}; border-radius: 9999px">
                       <a href="${esc(link)}" style="display: inline-block; padding: 14px 22px; ${FONT} font-size: 17px; font-weight: 700; color: ${color.ink}; text-decoration: none">${esc(text)}</a>
                     </td>
                   </tr>

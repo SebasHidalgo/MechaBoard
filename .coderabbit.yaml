@@ -28,7 +28,6 @@ reviews:
         - Money is integer céntimos, formatted only through src/lib/money.ts.
         - Tests live only under tests/ (tests/unit for Vitest, tests/e2e for Playwright).
         - Deliberate decisions, do not flag:
-          - ffmpeg-static's install script is skipped (CI would download ~70 MB per run); tools/brake-capture/loop.mjs fetches the binary on demand.
           - Dev routes (/dev, /design) are gated at request time in src/proxy.ts, never on Vercel production.
-          - Touch devices get no 3D: the live 3D story is desktop only (fine pointer, hover, ≥1024 px); phones and tablets get stills and a video loop.
+          - The landing's hero physics sleeps when every bubble rests and stops off screen; reduced motion gets a still poster.
           - The pilot form drops only honeypot submissions silently; the rate limit refuses visibly; every drop is logged without personal data.

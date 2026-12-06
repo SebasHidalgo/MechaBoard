@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 
 // Where the person is in opening their shop: done in ink, the current one yellow, the rest blank.
@@ -44,7 +44,7 @@ export function Steps({
               {done && (
                 <Check
                   aria-hidden="true"
-                  strokeWidth={2.5}
+                  weight="bold"
                   className="size-4"
                 />
               )}

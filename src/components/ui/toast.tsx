@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  CircleAlert,
-  CircleCheck,
+  CheckCircle,
   Info,
-  TriangleAlert,
+  Warning,
+  WarningOctagon,
   X,
-  type LucideIcon,
-} from "lucide-react";
+} from "@phosphor-icons/react/dist/ssr";
+import type { Icon } from "@phosphor-icons/react";
 import {
   useEffect,
   useId,
@@ -45,28 +45,33 @@ export const toast = {
   dismiss: store.dismiss,
 };
 
+// Icon, word and colour together: an answer never rests on colour alone, and never on vermilion.
 const LOOK: Record<
   ToastVariant,
-  { Icon: LucideIcon; card: string; icon: string }
+  { Icon: Icon; word: string; card: string; icon: string }
 > = {
   success: {
-    Icon: CircleCheck,
-    card: "border-border-strong bg-surface-raised text-ink",
+    Icon: CheckCircle,
+    word: "Listo",
+    card: "border-border-strong bg-surface-paper text-ink",
     icon: "text-success",
   },
   info: {
     Icon: Info,
-    card: "border-border-strong bg-surface-raised text-ink",
+    word: "Aviso",
+    card: "border-border-strong bg-surface-paper text-ink",
     icon: "text-ink",
   },
   warning: {
-    Icon: TriangleAlert,
-    card: "border-border-strong bg-warning text-warning-ink",
-    icon: "text-warning-ink",
+    Icon: Warning,
+    word: "Atención",
+    card: "border-warning bg-warning-soft text-ink",
+    icon: "text-warning",
   },
   error: {
-    Icon: CircleAlert,
-    card: "border-danger bg-surface-raised text-ink",
+    Icon: WarningOctagon,
+    word: "Error",
+    card: "border-danger bg-danger-soft text-ink",
     icon: "text-danger",
   },
 };
@@ -75,7 +80,7 @@ const LOOK: Record<
 const REGION =
   "pointer-events-none fixed inset-x-0 top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
 const CLOSE =
-  "grid size-tap shrink-0 cursor-pointer place-items-center rounded-control focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
+  "grid size-tap shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
 
 function ToastCard({
   variant,
@@ -102,17 +107,29 @@ function ToastCard({
       onFocus={hold?.pause}
       onBlur={hold?.resume}
       className={cn(
-        "pointer-events-auto flex w-full items-start gap-2 rounded-control border-2 py-1 pr-1 pl-3 font-sans text-app-body shadow-lifted",
+        "pointer-events-auto flex w-full animate-drop-in items-start gap-3 rounded-panel border-2 py-1.5 pr-1.5 pl-4 font-sans text-app-body shadow-lifted",
         look.card,
         className,
       )}
     >
       <look.Icon
         aria-hidden="true"
-        strokeWidth={2.5}
-        className={cn("mt-3 size-5 shrink-0", look.icon)}
+        weight="bold"
+        className={cn("mt-3 size-5.5 shrink-0", look.icon)}
       />
-      <p className="min-w-0 flex-1 py-2.5 font-semibold">{text}</p>
+      <p className="min-w-0 flex-1 py-2 font-semibold">
+        {text && (
+          <span
+            className={cn(
+              "block text-app-meta font-bold tracking-[0.08em] uppercase",
+              look.icon,
+            )}
+          >
+            {look.word}
+          </span>
+        )}
+        {text}
+      </p>
       {action}
       {close}
     </div>
@@ -140,7 +157,7 @@ function StoreToast({ toast: t }: { toast: Toast }) {
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={t.action.run}
-            className="min-h-tap shrink-0 cursor-pointer self-center rounded-control border-2 border-border-strong bg-surface-raised px-3 font-bold whitespace-nowrap text-ink focus-visible:outline-3 focus-visible:outline-focus"
+            className="min-h-tap shrink-0 cursor-pointer self-center rounded-pill border-2 border-border-strong bg-surface-raised px-4 font-display text-[1.0625rem] font-extrabold whitespace-nowrap text-ink hover:bg-surface focus-visible:outline-3 focus-visible:outline-focus"
           >
             {t.action.label}
           </button>
@@ -155,7 +172,7 @@ function StoreToast({ toast: t }: { toast: Toast }) {
           onClick={() => store.dismiss(t.id)}
           className={CLOSE}
         >
-          <X aria-hidden="true" strokeWidth={2.5} className="size-5" />
+          <X aria-hidden="true" weight="bold" className="size-5" />
         </button>
       }
     />
@@ -224,7 +241,7 @@ function SeedToast({
                 "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-[-3px] peer-focus-visible:outline-focus",
               )}
             >
-              <X strokeWidth={2.5} className="size-5" />
+              <X weight="bold" className="size-5" />
             </label>
           </>
         }

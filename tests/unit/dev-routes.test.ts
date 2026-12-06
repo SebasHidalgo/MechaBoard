@@ -22,7 +22,7 @@ describe("dev routes", () => {
 
   it("match only the dev paths", () => {
     expect(isDevRoute("/dev")).toBe(true);
-    expect(isDevRoute("/dev/brake-story/compare")).toBe(true);
+    expect(isDevRoute("/dev/error-global")).toBe(true);
     expect(isDevRoute("/design")).toBe(true);
     expect(isDevRoute("/designs")).toBe(false);
     expect(isDevRoute("/")).toBe(false);

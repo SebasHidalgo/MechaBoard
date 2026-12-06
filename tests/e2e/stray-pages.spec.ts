@@ -26,7 +26,10 @@ test("the privacy notice has a 44 px way back to the start", async ({
   page,
 }) => {
   await page.goto("/privacidad");
-  const back = page.getByRole("link", { name: "← Volver al inicio" });
+  const back = page.getByRole("link", {
+    name: "Volver al inicio",
+    exact: true,
+  });
   await expect(back).toHaveAttribute("href", "/");
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });

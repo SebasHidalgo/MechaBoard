@@ -6,7 +6,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
     <input
       type={type}
       data-slot="input"
-      className={cn(fieldClass, "min-h-12", className)}
+      className={cn(fieldClass, "min-h-13", className)}
       {...props}
     />
   );

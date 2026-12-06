@@ -4,9 +4,12 @@ import { CostaRica } from "@/features/landing/CostaRica";
 import { Demo } from "@/features/landing/Demo";
 import { Footer } from "@/features/landing/Footer";
 import { Hero } from "@/features/landing/Hero";
+import { HeroBoard } from "@/features/landing/HeroBoard";
+import { loaderScript } from "@/features/landing/loader";
 import { MobileCta } from "@/features/landing/MobileCta";
 import { Pricing } from "@/features/landing/Pricing";
-import { Product } from "@/features/landing/Product";
+import { Reveal } from "@/features/landing/Reveal";
+import { ShopSees } from "@/features/landing/ShopSees";
 import { Story } from "@/features/landing/Story";
 import { brand } from "@/lib/brand";
 import { PILOT_FIELDS } from "@/lib/pilot";
@@ -18,7 +21,7 @@ import {
 } from "./PilotForm";
 
 const description =
-  "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y recordatorios para que el cliente vuelva.";
+  "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y avisos al cliente con un toque.";
 
 export const metadata: Metadata = {
   title: `${brand.name} · ${brand.tagline}`,
@@ -35,9 +38,13 @@ export const metadata: Metadata = {
 export default function Page({ searchParams }: PageProps<"/">) {
   return (
     <main>
-      <Hero />
+      {/* Dev and previews only, until Guillermo picks one; it runs before the hero paints. */}
+      {process.env.NEXT_PUBLIC_VERCEL_ENV !== "production" && (
+        <script dangerouslySetInnerHTML={{ __html: loaderScript() }} />
+      )}
+      <Hero board={<HeroBoard />} />
       <Story />
-      <Product />
+      <ShopSees />
       <CostaRica />
       <Pricing />
       {/* Static, so links land on it and typing is never replaced; the token streams in. */}
@@ -68,6 +75,8 @@ export default function Page({ searchParams }: PageProps<"/">) {
       </Suspense>
       <Footer />
       <MobileCta />
+      {/* Last, so it runs once every section above has hydrated. */}
+      <Reveal />
     </main>
   );
 }

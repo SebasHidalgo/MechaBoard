@@ -1,139 +1,134 @@
 @import "tailwindcss";
 
-/* The brake story's live 3D: mouse, wide screen, motion allowed, a real GPU. Mirrors LIVE_3D in brake-story/env.ts. */
-@custom-variant live3d {
-  @media (hover: hover) and (pointer: fine) and (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-    html:not([data-gl="weak"]) & {
-      @slot;
-    }
-  }
-}
-/* ---- MechaBoard design tokens: the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
+/* ---- MechaBoard design tokens (direction E, «¿Ya está?»): the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
 @theme static {
   /* ---- colour: surfaces ---- */
-  --color-surface: #f5f4ef;
+  --color-surface: #efe7d8;
   --color-surface-raised: #ffffff;
-  --color-surface-sunken: #e7e5dc;
-  --color-surface-inverse: #0d0d0b;
-  --color-surface-inverse-hover: #2e2d29;
-  --color-surface-chat: #eae6dd;
-  --color-surface-chat-out: #d9f2cc;
-  --color-device: #2b2a26;
+  --color-surface-paper: #fbf8f2;
+  --color-surface-sunken: #e5dbc8;
+  --color-surface-inverse: #15110e;
+  --color-surface-inverse-hover: #2e2621;
 
   /* ---- colour: ink ---- */
-  --color-ink: #0d0d0b;
-  --color-ink-muted: #46453f;
-  --color-ink-inverse: #f5f4ef;
-  --color-ink-inverse-muted: #b9b7ad;
-  --color-ink-receipt: #1a5fb4;
+  --color-ink: #15110e;
+  --color-ink-muted: #4a4039;
+  --color-ink-inverse: #efe7d8;
+  --color-ink-inverse-muted: #b5a998;
 
-  /* ---- colour: accent (safety yellow; never text on light surfaces) ---- */
-  --color-accent: #ffd000;
-  --color-accent-ink: #0d0d0b;
-  --color-heat: #ff4a12;
+  /* ---- colour: accent (signal vermilion; ink text only, never a large app background) ---- */
+  --color-accent: #ff4a1c;
+  --color-accent-hover: #ff6a42;
+  --color-accent-press: #e8401a;
+  --color-accent-ink: #15110e;
 
   /* ---- colour: borders ---- */
-  --color-border-strong: #0d0d0b;
-  --color-border-subtle: #c9c6b9;
-  --color-border-inverse: #33322e;
+  --color-border-strong: #15110e;
+  --color-border-field: #7a6e63;
+  --color-border-subtle: #d3c7b2;
+  --color-border-inverse: #4a3f37;
 
-  /* ---- colour: feedback ---- */
-  --color-success: #0b7a3a;
+  /* ---- colour: feedback (never vermilion) ---- */
+  --color-success: #1d5e3f;
   --color-success-ink: #ffffff;
-  --color-warning: #ffd000;
-  --color-warning-ink: #0d0d0b;
-  --color-danger: #c4122f;
+  --color-success-soft: #e2efe6;
+  --color-warning: #7a4f00;
+  --color-warning-ink: #ffffff;
+  --color-warning-soft: #f6e7c8;
+  --color-danger: #a1122e;
   --color-danger-ink: #ffffff;
-  --color-focus: #0d0d0b;
-  --color-focus-inverse: #ffd000;
+  --color-danger-soft: #f8e3e6;
+  --color-focus: #15110e;
+  --color-focus-inverse: #ff4a1c;
 
   /* ---- colour: order states (fill + ink) ---- */
   --color-state-recibido: #ffffff;
-  --color-state-recibido-ink: #0d0d0b;
-  --color-state-diagnostico: #e7e5dc;
-  --color-state-diagnostico-ink: #0d0d0b;
-  --color-state-aprobacion: #ffd000;
-  --color-state-aprobacion-ink: #0d0d0b;
-  --color-state-reparacion: #ffffff;
-  --color-state-reparacion-ink: #0d0d0b;
-  --color-state-listo: #0b7a3a;
-  --color-state-listo-ink: #ffffff;
-  --color-state-entregado: #0d0d0b;
-  --color-state-entregado-ink: #f5f4ef;
+  --color-state-recibido-ink: #15110e;
+  --color-state-diagnostico: #fbf8f2;
+  --color-state-diagnostico-ink: #15110e;
+  --color-state-aprobacion: #f6e7c8;
+  --color-state-aprobacion-ink: #15110e;
+  --color-state-reparacion: #e5dbc8;
+  --color-state-reparacion-ink: #15110e;
+  --color-state-listo: #ff4a1c;
+  --color-state-listo-ink: #15110e;
+  --color-state-entregado: #15110e;
+  --color-state-entregado-ink: #efe7d8;
 
   /* ---- type ---- */
-  --font-display: var(--font-anybody), "Arial Narrow", Arial, sans-serif;
+  --font-display: var(--font-big-shoulders), "Arial Narrow", Arial, sans-serif;
   --font-sans:
-    var(--font-barlow), ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+    var(--font-atkinson), ui-sans-serif, system-ui, "Segoe UI", Arial,
+    sans-serif;
+  --font-mono:
+    var(--font-atkinson-mono), ui-monospace, "Cascadia Mono", Consolas,
+    monospace;
 
   /* marketing: fluid display steps */
-  --text-display-1: clamp(3rem, 12.4vw, 13.5rem);
-  --text-display-1--line-height: 0.86;
-  --text-display-2: clamp(2.4rem, 6vw, 5.5rem);
-  --text-display-2--line-height: 0.92;
-  --text-display-3: clamp(1.6rem, 2.8vw, 2.6rem);
-  --text-display-3--line-height: 0.95;
-  --text-display-4: clamp(1.4rem, 2.2vw, 2rem);
-  --text-display-4--line-height: 1;
-  --text-lead: clamp(1.4rem, 2.3vw, 2.1rem);
-  --text-lead--line-height: 1.08;
-  --text-sub: clamp(1.0625rem, 1.3vw, 1.25rem);
-  --text-sub--line-height: 1.4;
+  --text-display-1: clamp(4.25rem, 15vw, 13.5rem);
+  --text-display-1--line-height: 0.84;
+  --text-display-2: clamp(3rem, 7.4vw, 6rem);
+  --text-display-2--line-height: 0.94;
+  --text-display-3: clamp(1.75rem, 2.8vw, 2.5rem);
+  --text-display-3--line-height: 1;
+  --text-lead: clamp(1.125rem, 1.6vw, 1.375rem);
+  --text-lead--line-height: 1.45;
 
   /* app: fixed steps, nothing under 13px */
   --text-app-meta: 0.8125rem;
-  --text-app-meta--line-height: 1.25;
-  --text-app-label: 0.875rem;
-  --text-app-label--line-height: 1.25;
+  --text-app-meta--line-height: 1.35;
+  --text-app-label: 0.9375rem;
+  --text-app-label--line-height: 1.3;
   --text-app-body: 1rem;
-  --text-app-body--line-height: 1.4;
+  --text-app-body--line-height: 1.5;
   --text-app-field: 1.0625rem;
-  --text-app-field--line-height: 1.3;
-  --text-app-title: 1.25rem;
-  --text-app-title--line-height: 1.05;
-  --text-app-figure: 1.5rem;
+  --text-app-field--line-height: 1.35;
+  --text-app-title: 1.625rem;
+  --text-app-title--line-height: 1;
+  --text-app-figure: 2rem;
   --text-app-figure--line-height: 1;
-  --text-app-hero: 2rem;
+  --text-app-hero: 2.75rem;
   --text-app-hero--line-height: 0.95;
 
   /* ---- spacing ---- */
-  --spacing-gut: clamp(1rem, 4vw, 3rem);
+  --spacing-gut: clamp(1.25rem, 4vw, 2.5rem);
   --spacing-tap: 2.75rem;
-  --spacing-tap-lg: 3.25rem;
+  --spacing-tap-lg: 3.5rem;
   --spacing-app-xs: 0.25rem;
   --spacing-app-sm: 0.5rem;
   --spacing-app-md: 0.75rem;
   --spacing-app-lg: 1rem;
   --spacing-app-xl: 1.5rem;
   --spacing-app-2xl: 2rem;
-  --spacing-section: clamp(4rem, 10vw, 8rem);
-  --container-page: 90rem;
+  --spacing-section: clamp(5rem, 11vw, 9rem);
+  --container-page: 80rem;
 
-  /* ---- radii (square-ish) ---- */
-  --radius-chip: 3px;
-  --radius-control: 4px;
-  --radius-panel: 0.5rem;
-  --radius-bezel: 1rem;
-  --radius-screen: 1.9rem;
-  --radius-device: 2.4rem;
+  /* ---- radii: pills for actions and badges, soft corners for fields and cards ---- */
+  --radius-plate: 0.5rem;
+  --radius-control: 0.875rem;
+  --radius-panel: 1.25rem;
+  --radius-pill: 9999px;
 
   /* ---- borders ---- */
   --border-hair: 1px;
+  --border-badge: 1.5px;
   --border-control: 2px;
-  --border-panel: 3px;
-  --border-rule: 4px;
+  --border-panel: 2px;
 
-  /* ---- elevation: flat by default; shadows only for objects ---- */
-  --shadow-hairline: 0 1px 0 rgb(0 0 0 / 0.1);
-  --shadow-lifted: 0 10px 20px -14px rgb(0 0 0 / 0.5);
-  --shadow-device: 0 30px 50px -30px rgb(0 0 0 / 0.5);
+  /* ---- elevation: flat; a lift for what floats, a baked ink offset for bubbles ---- */
+  --shadow-lifted: 0 14px 22px -12px rgb(21 17 14 / 0.45);
+  --shadow-offset: 3px 4px 0 var(--color-ink);
+  --shadow-offset-lg: 5px 6px 0 var(--color-ink);
 
-  /* ---- motion: one easing family ---- */
-  --ease-standard: cubic-bezier(0.65, 0, 0.35, 1);
+  /* ---- motion: things land, they don't fade ---- */
+  --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
   --duration-instant: 100ms;
   --duration-fast: 160ms;
   --duration-base: 240ms;
   --duration-slow: 400ms;
+  --duration-drop: 460ms;
+  --duration-land: 620ms;
 
   /* ---- z-index layers ---- */
   --z-index-base: 0;
@@ -146,23 +141,17 @@
   --z-index-sticky: 40;
   --z-index-popover: 50;
   --z-index-toast: 60;
+  --z-index-loader: 70;
 
-  /* ---- patterns ---- */
-  --pattern-hazard: repeating-linear-gradient(
-    -45deg,
-    var(--color-ink) 0 14px,
-    var(--color-accent) 14px 28px
-  );
-  /* One period of the 45° stripes: tiles at this size repeat without a seam. */
-  --pattern-hazard-size: calc(28px * sqrt(2));
-
-  /* Dialogs: a sheet slides up on phones, a dialog fades and scales on wider screens. */
+  /* Dialogs: a sheet rises on phones, a dialog drops in on wider screens; toasts drop and settle. */
   --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
-  --animate-fade-out: fade-out var(--duration-fast) var(--ease-standard);
+  --animate-fade-out: fade-out var(--duration-fast) var(--ease-in);
   --animate-sheet-in: sheet-in var(--duration-slow) var(--ease-standard);
-  --animate-sheet-out: sheet-out var(--duration-base) var(--ease-standard);
-  --animate-dialog-in: dialog-in var(--duration-base) var(--ease-standard);
-  --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-standard);
+  --animate-sheet-out: sheet-out var(--duration-base) var(--ease-in);
+  --animate-dialog-in: dialog-in var(--duration-slow) var(--ease-standard);
+  --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in);
+  --animate-drop-in: drop-in var(--duration-drop) var(--ease-standard) both;
+  --animate-pop-in: pop-in var(--duration-base) var(--ease-standard) both;
   @keyframes fade-in {
     from {
       opacity: 0;
@@ -183,17 +172,43 @@
       transform: translateY(100%);
     }
   }
-  /* Scale and opacity only: the dialog is centred by layout, never by a transform. */
+  /* Translate, scale and opacity only: the dialog is centred by layout, never by a transform. */
   @keyframes dialog-in {
     from {
       opacity: 0;
-      scale: 0.96;
+      translate: 0 -1.5rem;
     }
   }
   @keyframes dialog-out {
     to {
       opacity: 0;
-      scale: 0.96;
+      scale: 0.97;
+    }
+  }
+  @keyframes drop-in {
+    0% {
+      opacity: 0;
+      translate: 0 -120%;
+    }
+    55% {
+      opacity: 1;
+      translate: 0 6%;
+    }
+    78% {
+      translate: 0 -2%;
+    }
+    100% {
+      translate: 0 0;
+    }
+  }
+  @keyframes pop-in {
+    0% {
+      opacity: 0;
+      translate: 0 -0.5rem;
+    }
+    70% {
+      opacity: 1;
+      translate: 0 0.125rem;
     }
   }
 }
@@ -205,20 +220,20 @@
   --foreground: var(--color-ink);
   --card: var(--color-surface-raised);
   --card-foreground: var(--color-ink);
-  --popover: var(--color-surface-raised);
+  --popover: var(--color-surface-paper);
   --popover-foreground: var(--color-ink);
   --primary: var(--color-accent);
   --primary-foreground: var(--color-accent-ink);
-  --secondary: var(--color-surface-raised);
+  --secondary: var(--color-surface-paper);
   --secondary-foreground: var(--color-ink);
   --muted: var(--color-surface-sunken);
   --muted-foreground: var(--color-ink-muted);
-  --accent: var(--color-accent);
-  --accent-foreground: var(--color-accent-ink);
+  --accent: var(--color-surface-sunken);
+  --accent-foreground: var(--color-ink);
   --destructive: var(--color-danger);
   --destructive-foreground: var(--color-danger-ink);
   --border: var(--color-border-subtle);
-  --input: var(--color-border-strong);
+  --input: var(--color-border-field);
   --ring: var(--color-focus);
 }
 
@@ -248,13 +263,14 @@
     background: var(--color-surface);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
   }
   * {
     border-color: var(--color-border-subtle);
   }
   ::selection {
-    background: var(--color-accent);
-    color: var(--color-accent-ink);
+    background: var(--color-ink);
+    color: var(--color-ink-inverse);
   }
   :focus-visible {
     outline: 3px solid var(--color-focus);
@@ -276,7 +292,7 @@
   }
 }
 
-/* App surface: dense, sunlight-legible, one-handed. */
+/* App surface: calm bone, ink, vermilion only as an accent. */
 @layer components {
   .surface-app {
     background: var(--color-surface);
@@ -296,33 +312,28 @@
   }
 }
 
-/* Toasts land under a shell's sticky top bar (header h-16 plus the hazard strip h-1.5), at the top elsewhere. */
+/* Toasts land under a shell's sticky top bar (header h-16 plus its 2px rule), at the top elsewhere. */
 :root {
   --toast-top: 0.5rem;
 }
 :root:has(.top-bar) {
-  --toast-top: calc(4rem + 0.375rem + 0.5rem);
+  --toast-top: calc(4rem + 2px + 0.5rem);
 }
 
-@utility hazard {
-  background: var(--pattern-hazard);
-  background-size: var(--pattern-hazard-size) var(--pattern-hazard-size);
-}
 @utility numeric {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
 @utility display-tight {
   font-family: var(--font-display);
-  font-weight: 900;
-  font-stretch: 82%;
-  letter-spacing: -0.025em;
-}
-@utility display-plate {
-  font-family: var(--font-display);
   font-weight: 800;
-  font-stretch: 70%;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.005em;
+}
+@utility plate-text {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 
 /* A toast the server rendered (no scripts yet): success and info hide after 5 s, held while hovered or focused. */
@@ -345,126 +356,41 @@
   }
 }
 
-/* The key board (sign-in screens); reduced motion (above) leaves every piece at rest. */
-@layer components {
-  .pegboard {
-    /* Ink focus rings on the light board, even inside the ink wall (.surface-inverse). */
-    --color-focus: var(--color-ink);
-    background-color: var(--color-surface-sunken);
-    background-image:
-      radial-gradient(
-        ellipse 120% 70% at 50% -10%,
-        color-mix(in oklab, var(--color-surface-raised) 70%, transparent),
-        transparent 70%
-      ),
-      radial-gradient(
-        circle,
-        color-mix(in oklab, var(--color-ink) 30%, transparent) 1.6px,
-        transparent 2.2px
-      );
-    background-size:
-      100% 100%,
-      1.25rem 1.25rem;
-    box-shadow: inset 0 2px 0 var(--color-surface-raised);
-  }
-  .key-swing {
-    transform-origin: 50% 0;
-    animation: key-sway 1.9s var(--ease-standard) both;
-    animation-delay: calc(var(--i, 0) * 130ms);
-  }
-  /* Not on touch: iOS hovers on a tap, and an animation under the finger can lose the click. */
-  @media (hover: hover) and (pointer: fine) {
-    .key-hang:hover .key-nudge {
-      animation: key-nudge 0.9s var(--ease-standard);
-    }
-  }
-  .key-nudge {
-    transform-origin: 50% 0;
-  }
-  .tag-flip {
-    transform-style: preserve-3d;
-    animation: tag-flip 0.7s var(--ease-standard) 2.2s both;
-  }
-  .tag-face {
-    backface-visibility: hidden;
-  }
-  .tag-back {
-    position: absolute;
-    inset: 0;
-    transform: rotateY(180deg);
-  }
-  .stamp-in {
-    animation: stamp-in 0.24s var(--ease-standard) both;
-  }
-  .paint-caret::after {
+/* A badge is a small speech bubble: its tail takes the badge's own fill and border colour. */
+@utility bubble-tail {
+  position: relative;
+  &::after {
     content: "";
-    display: inline-block;
-    width: 0.12em;
-    height: 0.8em;
-    margin-left: 0.06em;
-    background: var(--color-accent);
-    vertical-align: -0.05em;
-  }
-  /* The brush blinks only while someone is typing the name. */
-  :root:has(#name:focus) .paint-caret::after {
-    animation: caret-blink 1.1s steps(1) infinite;
-  }
-}
-@keyframes key-sway {
-  0% {
-    transform: rotate(7deg);
-  }
-  28% {
-    transform: rotate(-4.5deg);
-  }
-  52% {
-    transform: rotate(2.5deg);
-  }
-  74% {
-    transform: rotate(-1deg);
-  }
-  100% {
-    transform: rotate(0deg);
+    position: absolute;
+    left: var(--tail-inset, 0.625rem);
+    bottom: calc(var(--tail-size, 0.5625rem) * -0.66);
+    width: var(--tail-size, 0.5625rem);
+    height: var(--tail-size, 0.5625rem);
+    background: inherit;
+    border-left: var(--tail-border, var(--border-badge)) solid;
+    border-bottom: var(--tail-border, var(--border-badge)) solid;
+    border-color: inherit;
+    border-bottom-left-radius: 2px;
+    transform: skewY(-35deg);
   }
 }
-@keyframes key-nudge {
-  0%,
-  100% {
-    rotate: 0deg;
-  }
-  30% {
-    rotate: 4deg;
-  }
-  62% {
-    rotate: -2deg;
-  }
-}
-@keyframes tag-flip {
-  to {
-    transform: rotateY(180deg);
+/* The tail on the right: the shop's side of the conversation. */
+@utility bubble-tail-end {
+  &::after {
+    left: auto;
+    right: var(--tail-inset, 0.625rem);
+    border-left: 0;
+    border-right: var(--tail-border, var(--border-badge)) solid;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 2px;
+    transform: skewY(35deg);
   }
 }
-@keyframes stamp-in {
-  0% {
-    opacity: 0;
-    transform: scale(1.7) rotate(-6deg);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(0.92) rotate(1deg);
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-  }
-}
-@keyframes caret-blink {
-  50% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .key-swing,
-  .tag-flip {
+/* Arrival in order: each piece drops after the one before; reduced motion shows them at once. */
+@utility drop-seq {
+  animation: var(--animate-drop-in);
+  animation-delay: calc(var(--i, 0) * 140ms + 120ms);
+  @media (prefers-reduced-motion: reduce) {
     animation-delay: 0s;
   }
 }

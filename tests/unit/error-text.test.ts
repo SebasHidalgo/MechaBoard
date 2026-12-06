@@ -82,8 +82,6 @@ const isCopy = (n: ts.Node) =>
   PROSE.test(n.text);
 // Text that is not ours and carries no code: the exact literal, and why it is matched.
 const ALLOWED_TEXT: Record<string, string> = {
-  "THREE.Clock: This module has been deprecated":
-    "a three.js console notice the brake story drops; three.js gives it no code",
 };
 // Copy compared with something, tested against it, or switched on.
 function decidesByCopy(n: ts.Node): boolean {

@@ -1,6 +1,10 @@
-import { KeyBoard, type Scene } from "./board/KeyBoard";
+import { Wordmark } from "@/components/ui/wordmark";
+import { brand } from "@/lib/brand";
+import { AuthScene, type Scene } from "./AuthScene";
 
-// Sign-in and first-run screens: the key board (board/KeyBoard.tsx) and the form on a tag.
+export type { Scene };
+
+// Sign-in and first-run screens: the shop's answer on an ink panel (AuthScene.tsx) and the form on a white card.
 export function AuthFrame({
   scene,
   title,
@@ -13,20 +17,38 @@ export function AuthFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid min-h-svh grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] lg:grid-rows-1">
-      <KeyBoard scene={scene} />
-      <main className="relative flex flex-col px-4 pb-10 sm:px-8 lg:justify-center lg:py-16">
-        <article className="relative mx-auto mt-5 w-full max-w-md rounded-panel border-3 border-border-strong bg-surface-raised px-5 pt-12 pb-6 sm:px-7">
-          {/* The tag's punched hole. */}
-          <span
-            aria-hidden="true"
-            className="absolute top-3 left-1/2 size-4 -translate-x-1/2 rounded-full border-3 border-border-strong bg-surface"
-          />
-          <h1 className="font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
+    <div className="grid min-h-svh grid-rows-[auto_1fr] bg-surface lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-1">
+      <div className="surface-inverse flex flex-col lg:sticky lg:top-0 lg:h-svh">
+        <div className="flex h-16 items-center px-5 sm:px-8 lg:h-auto lg:px-12 lg:pt-10 xl:px-16">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- leaving a person's pages loads a new document (docs/tenancy.md) */}
+          <a href="/" className="inline-flex min-h-tap items-center">
+            <Wordmark className="text-[1.75rem] text-ink-inverse lg:text-[2.25rem]" />
+          </a>
+        </div>
+        <div
+          aria-hidden="true"
+          className="hidden flex-1 flex-col justify-center px-12 lg:flex xl:px-16"
+        >
+          <AuthScene scene={scene} />
+        </div>
+        <p
+          aria-hidden="true"
+          className="hidden max-w-md px-12 pb-12 font-display text-[1.75rem] leading-[1.05] font-bold text-balance text-ink-inverse lg:block xl:px-16"
+        >
+          {brand.tagline}
+        </p>
+      </div>
+      <main className="flex flex-col px-4 pt-6 pb-12 sm:px-8 sm:pt-10 lg:justify-center lg:px-12 lg:py-16">
+        <article className="mx-auto w-full max-w-[29rem] rounded-panel border-2 border-border-strong bg-surface-raised px-5 pt-7 pb-6 sm:px-9 sm:pt-10 sm:pb-9">
+          <h1 className="font-display text-app-hero font-extrabold text-balance">
             {title}
           </h1>
-          {lead && <div className="mt-3 text-ink-muted">{lead}</div>}
-          <div className="mt-6">{children}</div>
+          {lead && (
+            <div className="mt-3 text-app-field text-pretty text-ink-muted">
+              {lead}
+            </div>
+          )}
+          <div className="mt-7">{children}</div>
         </article>
       </main>
     </div>

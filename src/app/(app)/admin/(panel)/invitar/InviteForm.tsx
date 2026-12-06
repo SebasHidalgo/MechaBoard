@@ -76,7 +76,7 @@ export function InviteForm({
     <form
       action={action}
       noValidate
-      className="grid gap-5 rounded-panel border-3 border-border-strong bg-surface-raised p-5 sm:p-6"
+      className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-6"
     >
       {refused ? (
         <AnswerToast {...refused} id="invitar" stamp={state} />

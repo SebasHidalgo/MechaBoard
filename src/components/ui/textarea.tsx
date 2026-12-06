@@ -5,7 +5,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return (
     <textarea
       data-slot="textarea"
-      className={cn(fieldClass, "min-h-28 py-2.5 leading-snug", className)}
+      className={cn(fieldClass, "min-h-28 py-3 leading-snug", className)}
       {...props}
     />
   );

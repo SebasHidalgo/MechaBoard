@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { CaretDown, Check } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Popover } from "radix-ui";
-import { brand } from "@/lib/brand";
+import { Wordmark } from "@/components/ui/wordmark";
 import { PersonMenu, menuPanel as panel, menuRow as row } from "../PersonMenu";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
@@ -19,22 +19,22 @@ export function ShellHeader({
   person: { name: string; email?: string };
 }) {
   return (
-    <header className="surface-inverse top-bar sticky top-0 z-sticky">
+    <header className="top-bar sticky top-0 z-sticky border-b-2 border-border-strong bg-surface-paper">
       <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 lg:px-8">
         <Link
           href="/app"
-          className="hidden items-center font-display text-[1.5rem] leading-none font-black text-accent font-stretch-125% sm:inline-flex"
+          className="hidden items-center sm:inline-flex"
         >
-          {brand.name}
+          <Wordmark className="text-[1.625rem]" />
         </Link>
         <span
           aria-hidden="true"
-          className="hidden h-7 w-0.5 bg-border-inverse sm:block"
+          className="hidden h-8 w-0.5 bg-border-subtle sm:block"
         />
         {shops.length > 1 ? (
           <ShopSwitcher active={active} shops={shops} />
         ) : (
-          <p className="min-w-0 truncate font-display text-app-title font-black font-stretch-88%">
+          <p className="min-w-0 truncate text-app-field font-bold">
             {active.shopName}
           </p>
         )}
@@ -49,7 +49,6 @@ export function ShellHeader({
           links={[{ href: "/app/perfil", label: "Mi perfil", icon: "perfil" }]}
         />
       </div>
-      <div className="h-1.5 hazard" aria-hidden="true" />
     </header>
   );
 }
@@ -59,21 +58,21 @@ function ShopSwitcher({ active, shops }: { active: Shop; shops: Shop[] }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={`Taller: ${active.shopName}. Cambiar de taller`}
-        className="flex min-h-tap min-w-0 cursor-pointer items-center gap-1.5 rounded-control px-1 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="flex min-h-tap min-w-0 cursor-pointer items-center gap-1.5 rounded-pill px-2 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
-        <span className="truncate font-display text-app-title font-black font-stretch-88%">
+        <span className="truncate text-app-field font-bold">
           {active.shopName}
         </span>
-        <ChevronDown
+        <CaretDown
           aria-hidden="true"
-          strokeWidth={2.5}
-          className="size-5 shrink-0 text-accent"
+          weight="bold"
+          className="size-5 shrink-0"
         />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"
-          sideOffset={18}
+          sideOffset={12}
           collisionPadding={16}
           className={panel}
         >
@@ -101,7 +100,7 @@ function ShopSwitcher({ active, shops }: { active: Shop; shops: Shop[] }) {
                       {current && (
                         <Check
                           aria-hidden="true"
-                          strokeWidth={3}
+                          weight="bold"
                           className="size-5 shrink-0"
                         />
                       )}

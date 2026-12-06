@@ -1,4 +1,4 @@
-import { CheckIcon, MinusIcon } from "lucide-react";
+import { Check, Minus } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 import { Money } from "./money";
 
@@ -8,15 +8,15 @@ type Decision = "pendiente" | "aprobado" | "rechazado";
 const URGENCY: Record<Urgency, { label: string; className: string }> = {
   urgente: {
     label: "Urgente",
-    className: "border-danger bg-danger text-danger-ink",
+    className: "border-danger bg-danger-soft text-danger",
   },
   pronto: {
     label: "Pronto",
-    className: "border-border-strong bg-warning text-warning-ink",
+    className: "border-warning bg-warning-soft text-ink",
   },
   "puede-esperar": {
     label: "Puede esperar",
-    className: "border-ink-muted bg-surface-raised text-ink-muted",
+    className: "border-border-field bg-surface-paper text-ink-muted",
   },
 };
 
@@ -56,7 +56,7 @@ export function QuoteLine({
       <span className="flex items-center gap-2">
         <span
           className={cn(
-            "inline-flex min-h-6 items-center rounded-chip border-[1.5px] px-1.5 text-app-meta font-bold tracking-wide uppercase",
+            "inline-flex min-h-6.5 items-center rounded-pill border-[1.5px] px-2.5 text-app-meta font-bold",
             u.className,
           )}
         >
@@ -71,13 +71,13 @@ export function QuoteLine({
       >
         {decision === "aprobado" && (
           <>
-            <CheckIcon aria-hidden="true" className="size-4" strokeWidth={3} />
+            <Check aria-hidden="true" weight="bold" className="size-4" />
             Aprobado
           </>
         )}
         {decision === "rechazado" && (
           <>
-            <MinusIcon aria-hidden="true" className="size-4" strokeWidth={3} />
+            <Minus aria-hidden="true" weight="bold" className="size-4" />
             Después
           </>
         )}

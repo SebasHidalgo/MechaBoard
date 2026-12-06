@@ -83,7 +83,7 @@ export function HistoryList({
           <Day className="text-app-label font-bold text-ink-muted first-letter:uppercase">
             {day}
           </Day>
-          <ol className="grid divide-y-2 divide-border-subtle rounded-panel border-3 border-border-strong bg-surface-raised">
+          <ol className="grid divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised">
             {list.map((e) => (
               <li key={e.id} className="flex items-baseline gap-3 px-4 py-3">
                 <span className="w-16 shrink-0 numeric text-app-meta font-semibold text-ink-muted">

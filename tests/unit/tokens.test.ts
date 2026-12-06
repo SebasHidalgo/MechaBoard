@@ -9,9 +9,8 @@ const TOKENS_CSS = "app/globals.css";
 
 const ALLOW: Record<string, string> = {
   [TOKENS_CSS]: "the token source",
-  "lib/tokens.ts": "TS mirror of the tokens for three.js",
-  "features/brake-story/look.ts": "three.js material colours, not UI",
-  "features/brake-story/BrakeScene.tsx": "three.js light and material colours",
+  "lib/tokens.ts":
+    "TS mirror of the tokens for what draws without the stylesheet",
 };
 
 const RULES: [string, RegExp][] = [

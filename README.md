@@ -8,7 +8,6 @@ Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, error
 - Node 24.
 - pnpm 10: `corepack enable` once (Corepack ships with Node 24); pnpm then follows `packageManager` in `package.json`. On Windows, run it from a terminal opened as administrator: it writes pnpm's launcher into Node's folder.
 - Docker Desktop, running: the local Supabase stack and the test database.
-- Blender only to rebuild the 3D brake model (`pnpm brake:build`).
 
 ## Quick start (local services only)
 
@@ -90,7 +89,6 @@ It runs as written in PowerShell and in macOS or Linux shells. In Git Bash, star
 | `pnpm db:deploy:hosted`       | The same against the hosted database, from `.env.hosted`, after you type the project ref, in PowerShell; `--rolled-back <migration>` unlocks a migration whose check stopped a deploy; `--runtime-password` gives the app's role a new password and shows its `DATABASE_URL` once (`docs/deploy.md` §5) |
 | `pnpm db:seed`                | Sample data into the local stack; refuses any other host                                                                                                                                                                                                                                                |
 | `pnpm auth:sync`              | Diffs `supabase/auth/` against the hosted Auth settings, from `.env.hosted` after you type the project ref; `--apply` writes them                                                                                                                                                                       |
-| `pnpm brake:build`            | Rebuilds the 3D brake model in Blender (`BLENDER_BIN`); then `pnpm brake:optimize`                                                                                                                                                                                                                      |
 
 Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a working directory with a lowercase drive letter (VS Code's terminal opens in `c:`), Vitest loads its runner under two file URLs (`c:` and `C:`) and every test fails with `Cannot read properties of undefined (reading 'config')`; pnpm starts scripts from `C:`.
 

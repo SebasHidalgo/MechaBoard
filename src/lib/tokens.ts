@@ -1,28 +1,19 @@
-// TS mirror of src/app/globals.css for non-CSS consumers (three.js, canvas). Kept in sync by tests/unit/tokens.test.ts.
+// TS mirror of src/app/globals.css for what draws without the stylesheet (global-error, emails). Kept in sync by tests/unit/tokens.test.ts.
 export const color = {
-  surface: "#f5f4ef",
+  surface: "#efe7d8",
   surfaceRaised: "#ffffff",
-  surfaceSunken: "#e7e5dc",
-  surfaceInverse: "#0d0d0b",
-  ink: "#0d0d0b",
-  inkMuted: "#46453f",
-  accent: "#ffd000",
-  heat: "#ff4a12",
-  success: "#0b7a3a",
-  danger: "#c4122f",
+  surfacePaper: "#fbf8f2",
+  ink: "#15110e",
+  inkMuted: "#4a4039",
+  accent: "#ff4a1c",
+  danger: "#a1122e",
 } as const;
 
-// The corners global-error draws without the stylesheet (it may be what failed).
+// The corners global-error and the emails draw without the stylesheet.
 export const radius = {
-  control: "4px",
-  panel: "0.5rem",
-} as const;
-
-// three.js material colours for the landing's 3D look.
-export const material = {
-  glow: color.heat,
-  // The part under discussion glows in C's yellow, never a salmon red.
-  highlight: color.accent,
+  control: "0.875rem",
+  panel: "1.25rem",
+  pill: "9999px",
 } as const;
 
 export const ORDER_STATES = [

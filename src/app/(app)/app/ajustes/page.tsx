@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { CaretRight } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -40,7 +40,7 @@ export default async function Page() {
     <div className="mx-auto grid max-w-2xl gap-8">
       <ShopShown shopId={ctx.shopId} />
       <header>
-        <h1 className="font-display text-app-hero font-black font-stretch-88%">
+        <h1 className="font-display text-app-hero font-extrabold">
           Ajustes
         </h1>
         <p className="mt-2 text-ink-muted">
@@ -58,11 +58,11 @@ export default async function Page() {
 
       <section
         aria-labelledby="details-title"
-        className="grid gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-4 sm:p-6"
+        className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6"
       >
         <h2
           id="details-title"
-          className="font-display text-app-title font-black font-stretch-88%"
+          className="font-display text-app-title font-extrabold"
         >
           Datos del taller
         </h2>
@@ -106,12 +106,12 @@ export default async function Page() {
         <section aria-labelledby="team-title">
           <Link
             href="/app/ajustes/equipo"
-            className="group flex min-h-11 items-center gap-4 rounded-panel border-3 border-border-strong bg-surface-raised p-4 transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus sm:p-6"
+            className="group flex min-h-11 items-center gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus sm:p-6"
           >
             <span className="grid flex-1 gap-1">
               <h2
                 id="team-title"
-                className="font-display text-app-title font-black font-stretch-88%"
+                className="font-display text-app-title font-extrabold"
               >
                 Equipo
               </h2>
@@ -124,9 +124,9 @@ export default async function Page() {
                 )}
               </span>
             </span>
-            <ChevronRight
+            <CaretRight
               aria-hidden="true"
-              strokeWidth={2.5}
+              weight="bold"
               className="size-6 shrink-0 transition-transform duration-(--duration-fast) group-hover:translate-x-0.5"
             />
           </Link>
@@ -135,14 +135,13 @@ export default async function Page() {
 
       <section
         aria-labelledby="danger-title"
-        className="overflow-hidden rounded-panel border-3 border-danger bg-surface-raised"
+        className="overflow-hidden rounded-panel border-2 border-danger bg-surface-raised"
       >
-        <div aria-hidden="true" className="h-1.5 hazard" />
         <div className="grid gap-6 p-4 sm:p-6">
           <div className="grid gap-1">
             <h2
               id="danger-title"
-              className="font-display text-app-title font-black text-danger font-stretch-88%"
+              className="font-display text-app-title font-extrabold text-danger"
             >
               Zona delicada
             </h2>

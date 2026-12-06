@@ -26,12 +26,8 @@ export default function ErrorPage({
   }, [error]);
   return (
     <StrayFrame>
-      <article className="relative w-full max-w-md rounded-panel border-3 border-danger bg-surface-raised px-5 pt-12 pb-6 sm:px-7">
-        <span
-          aria-hidden="true"
-          className="absolute top-3 left-1/2 size-4 -translate-x-1/2 rounded-full border-3 border-danger bg-surface"
-        />
-        <h1 className="font-display text-app-hero font-black tracking-tight text-balance font-stretch-88%">
+      <article className="w-full max-w-md rounded-panel border-2 border-danger bg-surface-raised px-6 pt-7 pb-6 sm:px-8 sm:pt-9 sm:pb-8">
+        <h1 className="font-display text-app-hero font-extrabold text-balance">
           {ERROR_COPY.title}
         </h1>
         <p className="mt-3 text-ink-muted">{ERROR_COPY.lead(!!error.digest)}</p>

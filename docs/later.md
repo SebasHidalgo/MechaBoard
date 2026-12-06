@@ -8,7 +8,6 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 
 ## F0 polish (the landing page, when the hero loop is re-rendered)
 
-- **Brake-capture frame tolerance.** `tools/brake-capture/story.mjs` accepts `--story-p` within 0.00006 of the applied progress; a regression test that the capture never repeats a frame is pending. Why it waits: only the capture tooling; no shop or person is affected.
 - **3D story verdict gate.** On a first visit the live 3D can start before the deferred GPU probe stores its verdict; a gate keeping 3D off until a verdict exists, with a test for a weak renderer. Why it waits: landing-page work, nothing in the app.
 
 ## F6 (production)

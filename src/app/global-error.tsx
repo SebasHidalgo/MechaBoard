@@ -3,7 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { ERROR_COPY } from "@/lib/error-copy";
-import { anybody, barlow } from "@/lib/fonts";
+import { display, text } from "@/lib/fonts";
 import { color, radius } from "@/lib/tokens";
 
 // Nothing from the root layout (any of it may be what failed): token-mirror styles, the system's fonts.
@@ -23,11 +23,12 @@ export default function GlobalError({
     alignItems: "center",
     justifyContent: "center",
     minHeight: "3rem",
-    padding: "0 1.25rem",
+    padding: "0 1.5rem",
     border: `2px solid ${color.ink}`,
-    borderRadius: radius.control,
-    font: "inherit",
-    fontWeight: 700,
+    borderRadius: radius.pill,
+    fontFamily: display.style.fontFamily,
+    fontSize: "1.1875rem",
+    fontWeight: 800,
     color: color.ink,
     textDecoration: "none",
     cursor: "pointer",
@@ -48,7 +49,7 @@ export default function GlobalError({
           boxSizing: "border-box",
           background: color.surface,
           color: color.ink,
-          fontFamily: `${barlow.style.fontFamily}, system-ui, sans-serif`,
+          fontFamily: `${text.style.fontFamily}, system-ui, sans-serif`,
           lineHeight: 1.5,
         }}
       >
@@ -57,21 +58,19 @@ export default function GlobalError({
             width: "100%",
             maxWidth: "28rem",
             background: color.surfaceRaised,
-            border: `3px solid ${color.danger}`,
+            border: `2px solid ${color.danger}`,
             borderRadius: radius.panel,
-            padding: "1.5rem",
+            padding: "1.75rem",
             boxSizing: "border-box",
           }}
         >
           <h1
             style={{
               margin: 0,
-              fontFamily: anybody.style.fontFamily,
-              fontSize: "2rem",
-              fontWeight: 900,
-              fontStretch: "88%",
-              lineHeight: 1,
-              letterSpacing: "-0.01em",
+              fontFamily: display.style.fontFamily,
+              fontSize: "2.5rem",
+              fontWeight: 800,
+              lineHeight: 0.95,
             }}
           >
             {ERROR_COPY.title}
@@ -93,7 +92,7 @@ export default function GlobalError({
               {ERROR_COPY.retry}
             </button>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a fresh document, whatever broke this one */}
-            <a href="/" style={{ ...button, background: color.surfaceRaised }}>
+            <a href="/" style={{ ...button, background: color.surfacePaper }}>
               {ERROR_COPY.home}
             </a>
           </div>

@@ -187,7 +187,7 @@ function Contrast() {
             <tr key={fg + bg} className="border-b border-border-subtle">
               <td className="py-1.5 pr-3">
                 <span
-                  className="inline-grid min-h-8 min-w-12 place-items-center rounded-chip border border-border-subtle px-2 font-bold"
+                  className="inline-grid min-h-8 min-w-12 place-items-center rounded-pill border border-border-subtle px-2 font-bold"
                   style={{ background: `var(${bg})`, color: `var(${fg})` }}
                 >
                   Aa
@@ -259,7 +259,7 @@ export function Guide() {
             </div>
           ))}
         </div>
-        <div className="surface-app mt-10 grid gap-3 rounded-panel border-3 border-border-strong bg-surface-raised p-app-lg">
+        <div className="surface-app mt-10 grid gap-3 rounded-panel border-2 border-border-strong bg-surface-raised p-app-lg">
           <p className="text-app-label font-bold tracking-wider uppercase">
             Superficie app (.surface-app)
           </p>
@@ -525,7 +525,7 @@ export function Guide() {
         <div className="flex flex-wrap items-baseline gap-6">
           <Money
             centimos={10_441_200}
-            className="font-display text-app-hero font-black"
+            className="font-display text-app-hero font-extrabold"
           />
           <Money centimos={10_441_250} className="text-app-figure font-bold" />
           <Money centimos={-150_000} className="text-app-body" />
@@ -539,7 +539,7 @@ export function Guide() {
         <h3 className="mt-10 mb-4 text-app-title font-bold">
           Línea de cotización
         </h3>
-        <ul className="surface-app max-w-xl rounded-panel border-3 border-border-strong bg-surface-raised px-app-lg py-app-sm">
+        <ul className="surface-app max-w-xl rounded-panel border-2 border-border-strong bg-surface-raised px-app-lg py-app-sm">
           <QuoteLine
             label="Pastillas de freno delanteras"
             centimos={3_850_000}
@@ -620,7 +620,7 @@ export function Guide() {
           {["chip", "control", "panel", "bezel"].map((r) => (
             <div
               key={r}
-              className="grid size-24 place-items-center border-3 border-border-strong bg-surface-raised text-app-meta"
+              className="grid size-24 place-items-center border-2 border-border-strong bg-surface-raised text-app-meta"
               style={{ borderRadius: `var(--radius-${r})` }}
             >
               {r}
@@ -642,7 +642,7 @@ export function Guide() {
               </code>
               <div className="relative h-10 rounded-control border-2 border-border-strong bg-surface-raised">
                 <span
-                  className="motion-sample absolute inset-y-1 left-1 w-8 rounded-chip bg-accent outline-2 outline-border-strong"
+                  className="motion-sample absolute inset-y-1 left-1 w-8 rounded-pill bg-accent outline-2 outline-border-strong"
                   style={{
                     animationDuration: `calc(var(--duration-${d}) * 6)`,
                   }}

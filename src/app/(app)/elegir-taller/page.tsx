@@ -7,7 +7,7 @@ import { currentUser } from "@/server/auth/session";
 import { profileOf } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { AuthFrame } from "../AuthFrame";
-import { ChooserList } from "../board/ChooserKeys";
+import { ShopChooser } from "./ShopChooser";
 import { Detour } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 
@@ -56,20 +56,16 @@ export default async function Page({
   }));
   return (
     <AuthFrame
-      scene={{ step: "elegir", next, shops: choices }}
+      scene={{ step: "elegir" }}
       title="¿En cuál taller entra?"
       lead={
         <p>
-          <span className="lg:hidden">Toque el taller.</span>
-          <span className="max-lg:hidden">
-            Tome la llave del taller en el tablero.
-          </span>{" "}
-          Ya adentro, puede cambiar de taller tocando su nombre en la barra de
+          Toque el taller. Ya adentro, puede cambiar de taller tocando su nombre en la barra de
           arriba.
         </p>
       }
     >
-      <ChooserList shops={choices} next={next} />
+      <ShopChooser shops={choices} next={next} />
       <SignOutButton />
     </AuthFrame>
   );
