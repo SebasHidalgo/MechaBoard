@@ -88,8 +88,24 @@ test.describe("live", () => {
 
   test("a visit that lands mid-track starts at its act", async ({ page }) => {
     await scrollHero(page, 0.7);
+    await expect.poll(() => act(page)).toBe("3");
+    const y = await page.evaluate(() => scrollY);
+    // The place a reload restores, set by hand before the hero goes live: WebKit under test often restores the top.
+    await page.addInitScript((y) => {
+      history.scrollRestoration = "manual";
+      document.addEventListener("DOMContentLoaded", () => {
+        scrollTo({ top: y, behavior: "instant" });
+        (window as unknown as { early: boolean }).early =
+          !document.querySelector(".hero.is-live");
+      });
+    }, y);
     await page.reload();
     await expect(page.locator(".hero.is-live")).toBeAttached();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { early: boolean }).early,
+      ),
+    ).toBe(true);
     await expect.poll(() => act(page)).toBe("3");
   });
 });

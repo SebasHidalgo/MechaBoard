@@ -3,6 +3,7 @@
 import {
   ArrowRight,
   CaretDown,
+  Check,
   Checks,
   CircleNotch,
   Clock,
@@ -15,6 +16,7 @@ import {
   User,
   UsersThree,
   WarningOctagon,
+  X,
 } from "@phosphor-icons/react/dist/ssr";
 import { useState, useSyncExternalStore } from "react";
 import { menuPanel, menuRow } from "@/app/(app)/PersonMenu";
@@ -280,16 +282,33 @@ function Contrast() {
               </td>
               <td className="py-1.5 text-right font-bold whitespace-nowrap sm:pr-3">
                 {r.toFixed(2)}:1
-                <span className="sm:hidden">{r >= min ? " ✓" : " ✗"}</span>
+                <span className="ml-1 sm:hidden">
+                  <Verdict ok={r >= min} />
+                </span>
               </td>
               <td className="py-1.5 text-right max-sm:hidden">
-                {r >= min ? `≥ ${min} ✓` : `< ${min} ✗`}
+                {r >= min ? "≥" : "<"} {min} <Verdict ok={r >= min} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+// An icon, not ✓ or ✗: the fonts lack those glyphs, and each system's fallback has its own width.
+function Verdict({ ok }: { ok: boolean }) {
+  const Mark = ok ? Check : X;
+  return (
+    <>
+      <Mark
+        aria-hidden
+        weight="bold"
+        className="inline size-[1em] align-[-0.125em]"
+      />
+      <span className="sr-only">{ok ? "cumple" : "no cumple"}</span>
+    </>
   );
 }
 
