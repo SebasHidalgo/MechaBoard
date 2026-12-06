@@ -14,7 +14,7 @@ import { saveName } from "../../actions";
 import { brand } from "@/lib/brand";
 import { FieldError } from "@/components/ui/field-error";
 
-// First sign-in: the board's blank name tag fills in as the person types.
+// First sign-in: the scene's «Con <name>.» fills in as the person types.
 export function NameForm({
   formToken,
   next,
@@ -22,7 +22,7 @@ export function NameForm({
   formToken: string;
   next: string;
 }) {
-  // Only the board's tag; the field keeps its own value.
+  // Only the scene's answer; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
   const [state, action, pending] = useActionState(staleSafe(saveName), null);

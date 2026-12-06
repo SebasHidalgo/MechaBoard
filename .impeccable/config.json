@@ -2,6 +2,13 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-06T17:10:59.716Z",
+        "reason": "Claude: the sign-in email (supabase/auth/templates/code.html) needs an email-safe system font; web fonts do not load reliably in mail clients"
+      }
+    ]
   }
 }

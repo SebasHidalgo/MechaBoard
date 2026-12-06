@@ -12,7 +12,7 @@ import { AuthFrame } from "../AuthFrame";
 import { CodeField } from "../CodeField";
 import { confirmFactor, verifyFactor } from "./factor-actions";
 
-// A new app's QR and its first code, or the code on the way in: the board stamps the digits as they come.
+// A new app's QR and its first code, or the code on the way in, typed into six boxes.
 export function CodeForm(
   props:
     | { mode: "enrol"; qr: string; secret: string }

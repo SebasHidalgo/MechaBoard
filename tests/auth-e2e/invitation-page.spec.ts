@@ -167,7 +167,7 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   );
 });
 
-test("the offer hangs on the key board, and says how the person will appear without assuming", async ({
+test("the offer names the shop in the ink band, and says how the person will appear without assuming", async ({
   browser,
 }) => {
   test.setTimeout(150_000);

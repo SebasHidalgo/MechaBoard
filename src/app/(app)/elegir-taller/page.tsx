@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// One key per shop on the board, or a list on phones; both post to /auth/taller.
+// One whole-name button per shop; each posts to /auth/taller.
 export default async function Page({
   searchParams,
 }: PageProps<"/elegir-taller">) {

@@ -36,12 +36,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page({ searchParams }: PageProps<"/">) {
+  const loader = loaderScript(process.env.NEXT_PUBLIC_VERCEL_ENV);
   return (
     <main>
       {/* Dev and previews only, until Guillermo picks one; it runs before the hero paints. */}
-      {process.env.NEXT_PUBLIC_VERCEL_ENV !== "production" && (
-        <script dangerouslySetInnerHTML={{ __html: loaderScript() }} />
-      )}
+      {loader && <script dangerouslySetInnerHTML={{ __html: loader }} />}
       <Hero board={<HeroBoard />} />
       <Story />
       <ShopSees />

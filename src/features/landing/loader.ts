@@ -109,7 +109,7 @@ function boot(
   const CAP = 1200;
   const params = new URLSearchParams(location.search);
   const asked = params.get("loader");
-  if (asked && (asked === "ninguna" || markup[asked]))
+  if (asked && (asked === "ninguna" || Object.hasOwn(markup, asked)))
     localStorage.setItem(KEY, asked);
   // Automated runs see the page as it is unless they ask for a loader.
   if (navigator.webdriver && !asked) return;
@@ -123,7 +123,7 @@ function boot(
   const play = (id: string, replay: boolean) => {
     current?.remove();
     current = null;
-    if (still || !markup[id]) return;
+    if (still || !Object.hasOwn(markup, id)) return;
     const el = document.createElement("div");
     el.className = "ldr ldr--" + id;
     el.setAttribute("aria-hidden", "true");
@@ -188,8 +188,10 @@ function boot(
   else pick();
 }
 
-// The inline script's text: the boot function and its data.
-export function loaderScript() {
+// The inline script's text, never on production; "<" escaped so its data cannot end the script tag.
+export function loaderScript(env: string | undefined): string | null {
+  if (env === "production") return null;
   const options = LOADERS.map((l) => [l.id, l.name, l.line]);
-  return `(${boot.toString()})(${JSON.stringify(MARKUP)},${JSON.stringify(options)},${JSON.stringify(CSS)})`;
+  const data = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c");
+  return `(${boot.toString()})(${data(MARKUP)},${data(options)},${data(CSS)})`;
 }

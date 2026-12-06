@@ -77,7 +77,7 @@ export function CodeStep({
             }
           : null;
   const verify = useRef<HTMLButtonElement>(null);
-  // React empties the form after each answer, so the board starts over; `sends` restarts the wait.
+  // React empties the form after each answer, so the boxes start over; `sends` restarts the wait.
   const [code, setCode] = useState({ for: state, digits: "", sends: 0 });
   if (code.for !== state)
     setCode({

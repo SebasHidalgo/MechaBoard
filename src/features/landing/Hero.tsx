@@ -37,7 +37,8 @@ export function Hero({ board }: { board: React.ReactNode }) {
   const headline = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduce.matches) return;
     const sec = section.current!;
     const st = stage.current!;
     const box = pile.current!;
@@ -46,10 +47,37 @@ export function Hero({ board }: { board: React.ReactNode }) {
     const h1 = headline.current!;
     let cancelled = false;
     let cleanup = () => {};
+    // The hero's height changes what follows: a reader already below stays put where the browser has no scroll anchoring.
+    const keepBelow = (change: () => void) => {
+      const below = sec.nextElementSibling;
+      const read = () => below?.getBoundingClientRect().top ?? 0;
+      const past = sec.getBoundingClientRect().bottom <= 0;
+      const was = read();
+      change();
+      if (past) scrollBy({ top: read() - was, behavior: "instant" });
+    };
+    // Reduced motion turned on mid-visit: the physics stops and the still poster returns.
+    const still = () => {
+      if (!reduce.matches || cancelled) return;
+      cancelled = true;
+      cleanup();
+      keepBelow(() => {
+        sec.classList.remove("is-live");
+        sec.dataset.act = "3";
+        for (const el of box.querySelectorAll<HTMLElement>(".bub")) {
+          el.style.transform = "";
+          el.style.visibility = "";
+        }
+        for (const p of ["width", "height", "left", "top"] as const)
+          disc.style[p] = "";
+        st.style.removeProperty("--board-top");
+      });
+    };
+    reduce.addEventListener("change", still);
 
     document.fonts.ready.then(() => {
       if (cancelled) return;
-      sec.classList.add("is-live");
+      keepBelow(() => sec.classList.add("is-live"));
       const world = new World();
       let W = 0;
       let H = 0;
@@ -430,6 +458,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      reduce.removeEventListener("change", still);
       cleanup();
     };
   }, []);

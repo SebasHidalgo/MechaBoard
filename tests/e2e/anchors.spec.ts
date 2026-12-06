@@ -115,6 +115,23 @@ test("a page that grows after it loads still lands its links", async ({
     .toBeLessThanOrEqual(4);
 });
 
+test("an address with a section lands on it, and stays there when the hero grows to its track", async ({
+  page,
+}) => {
+  // No scroll anchoring here, as in WebKit: the page must keep the reader in place itself.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.overflowAnchor = "none";
+    });
+  });
+  await page.goto("/#precios");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(".hero.is-live")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const last = await offset(page, "precios");
+  expect(Math.abs(last.top - last.expected)).toBeLessThanOrEqual(4);
+});
+
 // Resolves once scrollY has not changed for 200 ms (or after 3 s).
 const scrollStopped = (page: Page) =>
   page.evaluate(

@@ -287,7 +287,7 @@
     }
     /* A toast's timer is not motion: it keeps its five seconds. */
     .toast-timer {
-      animation-duration: 5s !important;
+      animation-duration: 1ms, 5s !important;
     }
   }
 }
@@ -345,8 +345,11 @@
 
 /* A toast the server rendered (no scripts yet): success and info hide after 5 s, held while hovered or focused. */
 @layer components {
+  /* It drops in like every toast; one animation list, since a utility's animation would replace the timer. */
   .toast-timer {
-    animation: toast-hide 5s steps(1, end) forwards;
+    animation:
+      var(--animate-drop-in),
+      toast-hide 5s steps(1, end) forwards;
   }
   .toast-timer:focus-within {
     animation-play-state: paused;

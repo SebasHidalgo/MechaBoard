@@ -16,7 +16,7 @@ import { Steps } from "./Steps";
 import { saveRegistrationName } from "./actions";
 import { FieldError } from "@/components/ui/field-error";
 
-// Sus datos: the name the invitation brought, to keep or correct; the board's staff tag fills in.
+// Sus datos: the name the invitation brought, to keep or correct; the scene's answer fills in.
 export function TheirDetails({
   formToken,
   token,

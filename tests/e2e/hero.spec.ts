@@ -158,6 +158,25 @@ test.describe("reduced motion", () => {
   });
 });
 
+test("reduced motion turned on mid-visit stops the pile and brings the still poster back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".hero.is-live")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator(".hero.is-live")).toHaveCount(0);
+  await expect(page.locator(".hero")).toHaveAttribute("data-act", "3");
+  await expect(page.locator(".bub--answer")).toBeVisible();
+  // Placed by the poster's own layout, not where the physics last left it.
+  expect(
+    await page
+      .locator(".bub--q")
+      .first()
+      .evaluate((el) => (el as HTMLElement).style.transform),
+  ).toBe("");
+});
+
 test("the bubbles and the board's columns are hidden from screen readers", async ({
   page,
 }) => {

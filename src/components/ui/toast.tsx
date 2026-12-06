@@ -100,9 +100,9 @@ function ToastCard({
       onFocus={hold?.pause}
       onBlur={hold?.resume}
       className={cn(
-        "pointer-events-auto flex w-full animate-drop-in items-start gap-3 rounded-panel border-2 py-1.5 pr-1.5 pl-4 font-sans text-app-body shadow-lifted",
+        "pointer-events-auto flex w-full items-start gap-3 rounded-panel border-2 py-1.5 pr-1.5 pl-4 font-sans text-app-body shadow-lifted",
         look.card,
-        className,
+        className ?? "animate-drop-in",
       )}
     >
       <look.Icon
