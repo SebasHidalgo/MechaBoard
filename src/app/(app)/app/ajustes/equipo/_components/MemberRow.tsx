@@ -56,14 +56,14 @@ export function MemberRow({
           <span
             aria-hidden="true"
             className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-pill border-2 border-border-strong font-display text-[1.0625rem] font-extrabold",
+              "grid size-11 shrink-0 place-items-center rounded-pill border-2 border-border-strong font-display text-app-field font-extrabold",
               self ? "bg-surface-inverse text-ink-inverse" : "bg-surface-paper",
             )}
           >
             {initials(name)}
           </span>
           <div className="min-w-0 pt-0.5">
-            <p className="font-display text-[1.3125rem] leading-tight font-extrabold break-words">
+            <p className="font-display text-app-heading font-extrabold break-words">
               {name}
               {self && (
                 <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">

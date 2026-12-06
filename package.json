@@ -18,6 +18,7 @@
     "e2e": "playwright test",
     "knip": "knip && knip --production",
     "env:check": "node tools/env/check.mjs",
+    "brand:images": "node tools/brand/images.mjs",
     "local:account": "node tools/local/account.mjs",
     "local:start": "node tools/local/start.mjs",
     "local:stop": "node tools/local/stop.mjs",

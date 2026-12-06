@@ -117,6 +117,7 @@ const APP_TYPE = [
   ["text-app-hero", "Entre a su taller", "app-hero · 44 px · display"],
   ["text-app-figure", "₡104.412", "app-figure · 32 px · display"],
   ["text-app-title", "Orden OT-0142", "app-title · 26 px · display"],
+  ["text-app-heading", "Traspasar el taller", "app-heading · 20 px · display"],
   ["text-app-field", "128 450 km", "app-field · 17 px"],
   ["text-app-body", "Pastillas delanteras al 10 %.", "app-body · 16 px"],
   ["text-app-label", "Kilometraje", "app-label · 15 px"],

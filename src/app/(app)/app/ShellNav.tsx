@@ -34,7 +34,7 @@ function useSections(items: NavItem[]) {
 export function TopNav({ items }: { items: NavItem[] }) {
   const nav = useSections(items);
   return (
-    <nav aria-label="Secciones" className="ml-auto hidden md:block">
+    <nav aria-label="Secciones" className="hidden md:block">
       <ul className="flex items-center gap-1">
         {nav.map(({ href, label, Icon, current }) => (
           <li key={href}>

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { RouteAnnouncer } from "@/components/route-announcer";
 import { SessionGuard } from "@/components/session-guard";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink">
         {children}
         <SessionGuard />
+        <RouteAnnouncer />
       </body>
     </html>
   );

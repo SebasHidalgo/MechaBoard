@@ -95,7 +95,7 @@ export function InvitationRow({
             </Button>
           </div>
         )}
-      </div>{" "}
+      </div>
       {email && (
         <ConfirmDialog
           open={resending}

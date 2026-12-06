@@ -36,17 +36,22 @@ export function ShellHeader({
         ) : (
           <ShopName shop={active} />
         )}
-        <TopNav items={nav} />
-        <PersonMenu
-          person={person}
-          place={
-            <>
-              <span className="font-bold">{active.roleLabel}</span>
-              <span className="text-ink-muted"> en {active.shopName}</span>
-            </>
-          }
-          links={[{ href: "/app/perfil", label: "Mi perfil", icon: "perfil" }]}
-        />
+        {/* The sections sit beside the avatar: the menu's own auto margin has no space left to take. */}
+        <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-4">
+          <TopNav items={nav} />
+          <PersonMenu
+            person={person}
+            place={
+              <>
+                <span className="font-bold">{active.roleLabel}</span>
+                <span className="text-ink-muted"> en {active.shopName}</span>
+              </>
+            }
+            links={[
+              { href: "/app/perfil", label: "Mi perfil", icon: "perfil" },
+            ]}
+          />
+        </div>
       </div>
     </header>
   );

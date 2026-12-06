@@ -1,4 +1,4 @@
-// Draws the tab icons, the phone icons and the share image from the tokens: node tools/brand/images.mjs
+// Draws the tab icons, the phone icons and the share image from the tokens: pnpm brand:images
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";

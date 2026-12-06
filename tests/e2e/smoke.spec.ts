@@ -24,6 +24,19 @@ test("the tab says the product's name on every page", async ({ page }) => {
   );
 });
 
+// E2: the title never changes, so a move inside the app is read out by the new page's h1.
+test("a screen reader hears where a link led", async ({ page }) => {
+  await page.goto("/privacidad");
+  const said = page.locator("[data-route-announcer]");
+  await expect(said).toHaveText("");
+  await page
+    .getByRole("link", { name: "Volver al inicio", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(said).toHaveAttribute("aria-live", "assertive");
+  await expect(said).toHaveText(/¿Ya está\s*mi carro\?/);
+});
+
 // E2: the head points at E's icons, and every one of them is served.
 test("the browser and the phone find E's icons", async ({ page, request }) => {
   await page.goto("/");

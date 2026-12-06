@@ -28,7 +28,7 @@ export default async function Page() {
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:grid-cols-1 lg:justify-items-center lg:p-6 lg:text-center">
           <span
             aria-hidden="true"
-            className="grid size-16 place-items-center rounded-full bg-surface-inverse font-display text-[1.75rem] font-extrabold text-ink-inverse lg:size-24 lg:text-[2.5rem]"
+            className="grid size-16 place-items-center rounded-full bg-surface-inverse font-display text-app-title font-extrabold text-ink-inverse lg:size-24 lg:text-app-hero"
           >
             {initials(name)}
           </span>

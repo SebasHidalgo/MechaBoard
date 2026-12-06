@@ -129,7 +129,7 @@ export default async function Page() {
         {inviteOptions.length > 0 && (
           <section
             aria-labelledby="invite-title"
-            className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:sticky lg:top-24 lg:col-start-2 lg:row-span-3 lg:row-start-1"
+            className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:col-start-2 lg:row-span-3 lg:row-start-1"
           >
             <div className="surface-inverse bg-surface-inverse px-5 py-4">
               <h2

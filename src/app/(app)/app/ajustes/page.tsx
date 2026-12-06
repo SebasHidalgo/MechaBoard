@@ -135,7 +135,7 @@ export default async function Page() {
               </dl>
               <Link
                 href="/app/ajustes/equipo"
-                className="group flex min-h-tap-lg items-center justify-between gap-3 border-t-2 border-border-strong bg-surface-paper px-4 font-display text-[1.1875rem] font-extrabold transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:px-6"
+                className="group flex min-h-tap-lg items-center justify-between gap-3 border-t-2 border-border-strong bg-surface-paper px-4 font-display text-app-heading font-extrabold transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:px-6"
               >
                 Ver el equipo
                 <CaretRight
@@ -158,7 +158,7 @@ export default async function Page() {
             {role === "owner" && (
               <div className="grid gap-4 p-4 sm:p-6">
                 <div className="grid gap-1">
-                  <h3 className="font-display text-[1.25rem] leading-tight font-extrabold">
+                  <h3 className="font-display text-app-heading font-extrabold">
                     Traspasar el taller
                   </h3>
                   <p className="text-app-label text-ink-muted">
@@ -188,7 +188,7 @@ export default async function Page() {
             )}
             <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
               <div className="grid gap-1">
-                <h3 className="font-display text-[1.25rem] leading-tight font-extrabold">
+                <h3 className="font-display text-app-heading font-extrabold">
                   Dejar este taller
                 </h3>
                 <p className="text-app-label text-ink-muted">

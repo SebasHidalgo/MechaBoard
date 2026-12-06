@@ -1,8 +1,7 @@
 "use client";
 
-import { CaretRight } from "@phosphor-icons/react/dist/ssr";
+import { CaretRight, Storefront } from "@phosphor-icons/react/dist/ssr";
 import { useEffect, useState } from "react";
-import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
@@ -46,11 +45,11 @@ export function ShopChooser({ shops, next }: { shops: Shop[]; next: string }) {
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "grid size-12 shrink-0 place-items-center rounded-control border-2 border-border-strong font-display text-[1.25rem] font-extrabold",
+                    "grid size-12 shrink-0 place-items-center rounded-control border-2 border-border-strong",
                     entering ? "bg-accent" : "bg-surface-paper",
                   )}
                 >
-                  {initials(s.shopName)}
+                  <Storefront weight="bold" className="size-6" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-app-title leading-tight font-extrabold [overflow-wrap:anywhere]">
