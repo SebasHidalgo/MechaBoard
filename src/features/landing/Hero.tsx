@@ -187,6 +187,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
         queue = [];
         world.disturb();
         drag = null;
+        world.held = null;
         box.classList.remove("is-grabbing");
         for (const b of qBodies) if (b.alive) fling(world, b, ix, Math.random);
         const r = Math.hypot(W, H) * 1.05;
@@ -358,6 +359,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
           tx: px,
           ty: py,
         };
+        world.held = b;
         box.classList.add("is-grabbing");
         wakeAll();
         kick();
@@ -369,6 +371,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
       const onUp = (e: PointerEvent) => {
         if (drag && e.pointerId === drag.id) {
           drag = null;
+          world.held = null;
           box.classList.remove("is-grabbing");
           kick();
           return;
