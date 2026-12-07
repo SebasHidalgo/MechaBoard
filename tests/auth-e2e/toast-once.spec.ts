@@ -1,0 +1,156 @@
+import type { Page } from "@playwright/test";
+import pg from "pg";
+import { countToasts, neverAgain } from "../support/toasts";
+import { registerShop, signUp } from "../support/auth";
+import { totp } from "../support/totp";
+import { test } from "../support/test";
+
+// A toast belongs to the one answer that produced it: navigation, Back, Forward and a reload never bring it back.
+
+const sections = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("link", { name, exact: true })
+    .first()
+    .click();
+
+test.describe.serial("a shop's toasts show once", () => {
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage(test.info().project.use);
+    await countToasts(page);
+  });
+  test.afterAll(() => page.context().close());
+
+  const settings = () => sections(page, "Ajustes");
+  const team = () => page.getByRole("link", { name: "Ver el equipo" }).click();
+
+  test("the new shop's welcome", async () => {
+    test.setTimeout(120_000);
+    await registerShop(
+      page,
+      `aviso-una-vez+${Date.now()}@mechaboard.test`,
+      "Begoña Núñez",
+      "Taller Ñ Avisos",
+    );
+    await neverAgain(page, /quedó creado/, {
+      away: settings,
+      back: () => sections(page, "Inicio"),
+      here: /\/app$/,
+    });
+  });
+
+  test("the shop's details, saved in Ajustes", async () => {
+    await page.goto("/app/ajustes");
+    await page.getByLabel(/Teléfono del taller/).fill("2551-1111");
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await neverAgain(page, /Datos del taller guardados/, {
+      away: team,
+      back: settings,
+      here: /\/app\/ajustes$/,
+    });
+  });
+
+  test("an invitation link, made in Equipo", async () => {
+    await page.goto("/app/ajustes/equipo");
+    await page.getByRole("radio", { name: "Por enlace" }).check();
+    await page.getByRole("button", { name: "Crear enlace" }).click();
+    await neverAgain(page, /Enlace de invitación creado/, {
+      away: settings,
+      back: team,
+      here: /\/app\/ajustes\/equipo$/,
+    });
+  });
+
+  test("an invitation by email, sent from Equipo", async () => {
+    await page.goto("/app/ajustes/equipo");
+    await page
+      .getByLabel("Correo de la persona")
+      .fill(`invitada+${Date.now()}@mechaboard.test`);
+    await page.getByRole("button", { name: "Enviar invitación" }).click();
+    await neverAgain(page, /Invitación enviada a/, {
+      away: settings,
+      back: team,
+      here: /\/app\/ajustes\/equipo$/,
+    });
+  });
+
+  test("a refusal: an invitation whose email did not go out", async () => {
+    await page.goto("/app/ajustes/equipo");
+    await page
+      .getByLabel("Correo de la persona")
+      .fill(`no-llega+${Date.now()}@mechaboard.test`);
+    await page.getByRole("button", { name: "Enviar invitación" }).click();
+    await neverAgain(page, /el correo no salió/, {
+      away: settings,
+      back: team,
+      here: /\/app\/ajustes\/equipo$/,
+      kind: "alert",
+    });
+  });
+
+  test("the profile, saved in Mi perfil", async () => {
+    await page.goto("/app/perfil");
+    await page.getByLabel(/^Teléfono/).fill("8888-2222");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await neverAgain(page, /Cambios guardados/, {
+      away: settings,
+      back: () => page.getByRole("link", { name: "Mi perfil" }).first().click(),
+      here: /\/app\/perfil$/,
+    });
+  });
+});
+
+test.describe.serial("Administración's toasts show once", () => {
+  const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage(test.info().project.use);
+    await countToasts(page);
+  });
+  test.afterAll(async () => {
+    await page.context().close();
+    await db.end();
+  });
+
+  test("an authenticator app set up, from its ?aviso=", async () => {
+    test.setTimeout(120_000);
+    const admin = `admin-aviso+${Date.now()}@mechaboard.test`;
+    await signUp(page, admin, "Guillermo Ñ");
+    await db.query(
+      "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
+      [admin],
+    );
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Configurar mi app" }).click();
+    const secret = (await page.locator("code").innerText()).replace(/\s/g, "");
+    await page.getByLabel("Código").fill(totp(secret));
+    await neverAgain(page, /su app autenticadora quedó configurada/, {
+      away: () =>
+        page.getByRole("link", { name: "Ir a Administración" }).click(),
+      back: async () => {
+        await page.getByLabel(/Su cuenta/).click();
+        await page.getByRole("link", { name: "Seguridad" }).click();
+      },
+      here: /\/admin\/seguridad$/,
+    });
+  });
+
+  test("an invitation sent, from its ?aviso=", async () => {
+    await page.goto("/admin/invitar");
+    await page.getByLabel("Nombre de la persona").fill("Ana Muñoz");
+    await page
+      .getByLabel("Nombre del taller")
+      .fill(`Taller Aviso ${Date.now()}`);
+    await page
+      .getByLabel("Correo")
+      .fill(`invitado-aviso+${Date.now()}@mechaboard.test`);
+    await page.getByRole("button", { name: "Revisar y mandar" }).click();
+    await page.getByRole("button", { name: "Mandarla" }).click();
+    await neverAgain(page, /^Invitación mandada\.$/, {
+      away: () => sections(page, "Talleres"),
+      back: () => sections(page, "Invitaciones"),
+      here: /\/admin\/invitaciones$/,
+    });
+  });
+});
