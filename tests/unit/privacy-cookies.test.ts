@@ -3,7 +3,6 @@ import { join, relative } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Privacidad from "@/app/(marketing)/privacidad/page";
-import { LOADER_KEY } from "@/features/landing/loader";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { ENROL_COOKIE } from "@/server/auth/enrolment";
@@ -65,25 +64,22 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.9", () => {
+  it("is version 1.10", () => {
     expect(PRIVACY).toEqual({
-      version: "1.9",
-      date: "6 de diciembre de 2026",
+      version: "1.10",
+      date: "7 de diciembre de 2026",
     });
   });
 
-  // E2: the landing's loader keeps one key for the visit; any other use of the browser's storage needs this page first.
-  it("only the loader uses the browser's storage, and the page names its key", () => {
-    const users = walk(SRC)
-      .filter((f) =>
-        /\b(sessionStorage|localStorage)\s*[.[]/.test(readFileSync(f, "utf8")),
-      )
-      .map((f) => relative(SRC, f).replaceAll("\\", "/"));
-    expect(users).toEqual(["features/landing/loader.ts"]);
-    expect(html).toContain(LOADER_KEY);
-    expect(html).toContain(
-      "solo mientras la pestaña está abierta (sessionStorage), que ya vio la animación de carga de la página de inicio, para no repetirla en la misma visita. No guarda ningún dato suyo y se borra al cerrar la pestaña.",
+  // E3: the loader remembers nothing; any use of the browser's storage needs this page first.
+  it("nothing uses the browser's storage, and the page names no key in it", () => {
+    const users = walk(SRC).filter((f) =>
+      /(sessionStorage|localStorage|indexedDB)/.test(readFileSync(f, "utf8")),
     );
+    expect(users).toEqual([]);
+    expect(html).not.toContain("sessionStorage");
+    expect(html).not.toContain("mb-persiana");
+    expect(html).not.toContain("animación de carga");
   });
 
   // F1-M: named accounts without a shop, Auth's own log, the team link's ten minutes, and the daily job's hour.

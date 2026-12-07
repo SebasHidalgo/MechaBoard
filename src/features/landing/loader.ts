@@ -1,5 +1,4 @@
-// The landing's loader, «La persiana» (docs/design-system.md, "Loader"); /privacidad names its key.
-export const LOADER_KEY = "mb-persiana";
+// The landing's loader, «La persiana» (docs/design-system.md, "Loader"): every full load of the page, nothing remembered.
 
 const MARKUP = `<div class="ldr-slats"></div><span class="ldr-sign">Abierto</span><span class="ldr-bar"></span>`;
 
@@ -15,19 +14,13 @@ const CSS = `
 `;
 
 // Self-contained: it runs as an inline script before the page paints, outside React, so the page hydrates untouched.
-function boot(markup: string, css: string, key: string) {
+function boot(markup: string, css: string) {
   // The sign has swung by 0.9 s; the shutter starts rising by 1.2 s and is gone 0.3 s later.
   const MIN = 1000;
   const CAP = 1200;
   // Automated runs see the page as it is.
   if (navigator.webdriver) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try {
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
-  } catch {
-    return;
-  }
   const style = document.createElement("style");
   style.textContent = css;
   document.head.appendChild(style);
@@ -48,8 +41,8 @@ function boot(markup: string, css: string, key: string) {
   });
 }
 
-// The inline script's text; "<" escaped so its data cannot end the script tag.
+// The inline script's text; "<" escaped so its data cannot end the script tag. React never runs it after a soft move.
 export function loaderScript(): string {
   const data = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c");
-  return `(${boot.toString()})(${data(MARKUP)},${data(CSS)},${data(LOADER_KEY)})`;
+  return `(${boot.toString()})(${data(MARKUP)},${data(CSS)})`;
 }

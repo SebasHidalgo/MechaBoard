@@ -97,7 +97,7 @@ App steps (fixed, never under 13 px):
 
 ### Loader
 
-`src/features/landing/loader.ts`: «La persiana», on every environment, production included. The shop's metal shutter, its «Abierto» sign swinging on its wire, rises and shows the page. An inline script builds it before the hero paints, outside React (on the `<html>` element, so hydration never sees it); it lasts until the fonts are ready and the sign has settled (1 s), starts rising by 1.2 s and is gone by 1.5 s (a CSS animation caps it too), never traps focus (`aria-hidden`, `pointer-events: none`), shows once per visit (the `mb-persiana` key in `sessionStorage`, named on `/privacidad`), and never runs without scripts or with reduced motion. Automated browsers get none; `tests/e2e/loader.spec.ts` stands in for a person.
+`src/features/landing/loader.ts`: «La persiana», on every environment, production included. The shop's metal shutter, its «Abierto» sign swinging on its wire, rises and shows the page. An inline script builds it before the hero paints, outside React (on the `<html>` element, so hydration never sees it); it lasts until the fonts are ready and the sign has settled (1 s), starts rising by 1.2 s and is gone by 1.5 s (a CSS animation caps it too), never traps focus (`aria-hidden`, `pointer-events: none`), shows on every full load and reload of `/` and remembers nothing (E3; React never runs the inline script again after a move inside the site, so a link back to `/` gets none, and no other page has it), and never runs without scripts or with reduced motion. Automated browsers get none; `tests/e2e/loader.spec.ts` stands in for a person.
 
 ## Confirmations and feedback
 

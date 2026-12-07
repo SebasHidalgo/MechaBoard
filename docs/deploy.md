@@ -248,6 +248,13 @@ One migration, expand only: `20261208100000_privacy_version_1_9` lets a pilot re
 1. **From `e2-app`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
 2. **Merge**, then on production: the pilot form once (its request cites 1.9).
 
+### E3's database change (privacy notice 1.10)
+
+One migration, expand only: `20261209100000_privacy_version_1_10` lets a pilot request cite `/privacidad`'s version 1.10 (the landing's loader no longer keeps anything in the browser, so its note is gone), keeping every earlier one; production's code cites 1.9 until the merge. No bootstrap version, no Auth change.
+
+1. **From `e3-admin`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge**, then on production: the pilot form once (its request cites 1.10).
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
