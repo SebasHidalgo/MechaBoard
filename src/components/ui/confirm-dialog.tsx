@@ -4,6 +4,7 @@ import { CircleNotch } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { useCallback, useRef } from "react";
 import { useAction } from "@/lib/use-action";
+import { withEmails } from "./email";
 import { isToastEvent } from "./toast";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/shared/result";
@@ -128,12 +129,12 @@ export function ConfirmDialog({
             >
               {blocked ? "No se puede" : eyebrow}
             </p>
-            <Dialog.Title className="font-display text-app-title font-extrabold text-balance">
-              {title}
+            <Dialog.Title className="font-display text-app-title font-extrabold text-balance wrap-break-word">
+              {withEmails(title)}
             </Dialog.Title>
             {(blocked || description) && (
-              <Dialog.Description className="text-ink-muted">
-                {blocked ?? description}
+              <Dialog.Description className="wrap-break-word text-ink-muted">
+                {withEmails(blocked ?? description)}
               </Dialog.Description>
             )}
             {!blocked && children}

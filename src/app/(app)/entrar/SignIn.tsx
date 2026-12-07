@@ -60,6 +60,7 @@ export function SignIn({
           variant="warning"
           text="Su código venció. Escriba su correo y le mandamos otro."
           id="entrar"
+          from={["codigo"]}
         />
       )}
       {googleFailed && (
@@ -67,6 +68,7 @@ export function SignIn({
           variant="error"
           text="No pudimos entrar con Google. Intente de nuevo o use su correo."
           id="entrar"
+          from={["error"]}
         />
       )}
       {noAccount && (
@@ -74,6 +76,7 @@ export function SignIn({
           variant="warning"
           text={`No encontramos una cuenta de ${brand.name} para este correo. ${brand.name} funciona por invitación: si le invitaron, entre con el enlace de su invitación.`}
           id="entrar"
+          from={["error"]}
         />
       )}
       {noInvitation && (
@@ -81,6 +84,7 @@ export function SignIn({
           variant="warning"
           text="No encontramos una invitación para ese correo de Google. Entre con el correo de su invitación, o pida que le inviten a este."
           id="entrar"
+          from={["error"]}
         />
       )}
       {refused ? (

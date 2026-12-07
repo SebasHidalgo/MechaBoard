@@ -123,7 +123,12 @@ export function CodeStep({
         </Notice>
       )}
       {answer ? (
-        <AnswerToast {...answer} id="codigo" stamp={state ?? answer.text} />
+        <AnswerToast
+          {...answer}
+          id="codigo"
+          stamp={state ?? answer.text}
+          from={state ? undefined : ["codigo", "reenviado"]}
+        />
       ) : (
         failed && <ToastGone id="codigo" stamp={state} />
       )}

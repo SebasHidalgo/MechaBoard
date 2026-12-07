@@ -64,7 +64,9 @@ it("counts and pages from one snapshot, whatever lands between them", async () =
   expect(page).toMatchObject({ total: 11, pages: 2, first: 11, last: 11 });
   expect(page.events).toHaveLength(1);
   // The change did land: the next read shows it.
-  expect(await listMembershipEvents(asOwner, { page: 2 })).toMatchObject({
+  expect(
+    await listMembershipEvents(asOwner, { page: 2, size: 10 }),
+  ).toMatchObject({
     total: 12,
     last: 12,
   });

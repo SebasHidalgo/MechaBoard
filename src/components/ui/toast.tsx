@@ -25,6 +25,7 @@ import {
   type ToastSpec,
   type ToastVariant,
 } from "@/lib/toast-store";
+import { withEmails } from "./email";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
@@ -110,7 +111,9 @@ function ToastCard({
         weight="bold"
         className={cn("mt-3 size-5.5 shrink-0", look.icon)}
       />
-      <p className="min-w-0 flex-1 py-2.5 font-semibold">{text}</p>
+      <p className="min-w-0 flex-1 py-2.5 font-semibold wrap-break-word">
+        {withEmails(text)}
+      </p>
       {action}
       {close}
     </div>
@@ -233,29 +236,60 @@ function SeedToast({
 
 const RELOAD = { label: "Recargar", run: () => window.location.reload() };
 
-/** An answer as a toast: the server renders it; once the scripts run, the store shows it. `stamp` marks each new answer. */
+/** An answer as a toast: the server renders it; once the scripts run, the store shows it. `stamp` marks each new answer; `from`, the address's parameters that carried it. */
 export function AnswerToast({
   variant,
   text,
   id,
   reload = false,
   stamp,
-}: Omit<ToastSpec, "action"> & { reload?: boolean; stamp?: unknown }) {
+  from,
+}: Omit<ToastSpec, "action"> & {
+  reload?: boolean;
+  stamp?: unknown;
+  from?: readonly string[];
+}) {
   const hydrated = useHydrated();
   const seed = useRef<HTMLElement>(null);
+  const fresh = useOnce([stamp, variant, text, id, reload]);
   useEffect(() => {
+    if (!fresh()) return;
+    if (from) forget(from);
     // The server's toast, closed or timed out before the scripts arrived, stays gone.
     if (settled(seed.current)) return;
     store.push({ variant, text, id, ...(reload && { action: RELOAD }) });
-  }, [stamp, variant, text, id, reload]);
+  }, [fresh, from, stamp, variant, text, id, reload]);
   if (hydrated) return null;
   return <SeedToast ref={seed} variant={variant} text={text} />;
 }
 
 /** A form's later answer that is only a field's problem: the form's earlier toast goes (docs/design-system.md). */
 export function ToastGone({ id, stamp }: { id: string; stamp: unknown }) {
-  useEffect(() => toast.dismiss(id), [id, stamp]);
+  const fresh = useOnce([id, stamp]);
+  useEffect(() => {
+    if (fresh()) toast.dismiss(id);
+  }, [fresh, id, stamp]);
   return null;
+}
+
+// True once per answer: a page the router hid and shows again re-runs its effects (docs/design-system.md, "Messages").
+function useOnce(answer: unknown[]) {
+  const done = useRef<unknown[] | null>(null);
+  return () => {
+    const same =
+      done.current?.length === answer.length &&
+      done.current.every((v, i) => Object.is(v, answer[i]));
+    done.current = answer;
+    return !same;
+  };
+}
+
+// The address drops an answer once it has shown: neither a reload nor Back shows it again.
+function forget(params: readonly string[]) {
+  const url = new URL(window.location.href);
+  for (const p of params) url.searchParams.delete(p);
+  if (url.href !== window.location.href)
+    window.history.replaceState(null, "", url);
 }
 
 function settled(seed: HTMLElement | null) {

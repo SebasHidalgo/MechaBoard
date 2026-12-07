@@ -1,7 +1,13 @@
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { toast } from "../support/toasts";
+import { PILOT_SENT_COOKIE } from "../../src/lib/pilot";
+import {
+  countToasts,
+  neverAgain,
+  onceFromAddress,
+  toast,
+} from "../support/toasts";
 
 // PILOT_FAKE=1 (playwright.config.ts) writes saves, emails and drops to PILOT_FAKE_LOG instead.
 
@@ -11,7 +17,7 @@ const NEXT_STEP = "Le escribimos por WhatsApp en un máximo de 2 días hábiles.
 const INVITE_STEP =
   "Si su taller entra al piloto, le mandamos por correo la invitación para abrirlo.";
 const sentToast = (page: Page) =>
-  toast(page, "status", /^Recibimos su solicitud.$/);
+  toast(page, "status", /^Recibimos su solicitud\.$/);
 const panel = (page: Page) => page.locator("#demo").getByText(NEXT_STEP);
 async function expectSent(page: Page) {
   await expect(sentToast(page)).toBeVisible();
@@ -89,6 +95,52 @@ test("consent error, then the box, then send again: saved and emailed", async ({
   await expectSent(page);
   await expect(page.locator("#demo .done")).toBeFocused();
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
+});
+
+test("the answer's toast shows once: never again by link, Back, Forward or a reload", async ({
+  page,
+}) => {
+  await countToasts(page);
+  const form = await openForm(page, randomIp());
+  await fill(form);
+  await sendToServer(form);
+  await neverAgain(page, /^Recibimos su solicitud\.$/, {
+    away: () =>
+      page
+        .locator("footer")
+        .getByRole("link", { name: "Aviso de privacidad" })
+        .click(),
+    back: () => page.getByRole("link", { name: "Volver al inicio" }).click(),
+    here: /\/(#demo)?$/,
+  });
+});
+
+test("an answer before the scripts shows once: the address forgets it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await countToasts(page);
+  await onceFromAddress(
+    page,
+    "/?piloto=fallo#demo",
+    /No pudimos enviar su solicitud/,
+    {
+      param: "piloto",
+      kind: "alert",
+    },
+  );
+  await context.addCookies([
+    { name: PILOT_SENT_COOKIE, value: "1", url: baseURL! },
+  ]);
+  await onceFromAddress(
+    page,
+    "/?enviado=1#demo",
+    /^Recibimos su solicitud\.$/,
+    {
+      param: "enviado",
+    },
+  );
 });
 
 test("an autofill-speed send is saved", async ({ page }) => {
