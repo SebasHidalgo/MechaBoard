@@ -109,6 +109,7 @@ export default async function Page({
             text={failed}
             id="invitacion"
             stamp={formToken}
+            from={["error", "codigo"]}
           />
         )}
         <ActionForm action={acceptAction} className="grid gap-3">

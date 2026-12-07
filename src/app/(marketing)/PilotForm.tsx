@@ -33,7 +33,7 @@ export async function PilotRefused({
       : Object.keys(fieldsFromCodes(campos)).length
         ? RETYPE
         : null;
-  return said && <AnswerToast {...said} id="piloto" />;
+  return said && <AnswerToast {...said} id="piloto" from={["piloto"]} />;
 }
 
 // The answer to a send made before the scripts (a toast), and the form's place taken (landing.css).
@@ -47,7 +47,12 @@ export async function PilotSent({
   if (enviado !== "1" || !(await cookies()).has(PILOT_SENT_COOKIE)) return null;
   return (
     <div className="done sent-before">
-      <AnswerToast variant="success" text={SUCCESS} id="piloto" />
+      <AnswerToast
+        variant="success"
+        text={SUCCESS}
+        id="piloto"
+        from={["enviado"]}
+      />
       <DoneLabel />
       <p className="h3">{NEXT_STEP}</p>
       <p className="mt-3">{INVITE_STEP}</p>

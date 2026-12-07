@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Email, withEmails } from "@/components/ui/email";
 import { AnswerToast } from "@/components/ui/toast";
 
-// Guillermo's address that ran out of the toast (E4).
+// The address Guillermo invited when it ran out of the toast (E4).
 const LONG = "sebas.hidalgo2004+pruebaaaaaaaaaaaaaaaaaaaaaa@gmail.com";
 const BROKEN =
   "sebas<wbr/>.hidalgo2004<wbr/>+pruebaaaaaaaaaaaaaaaaaaaaaa<wbr/>@gmail<wbr/>.com";

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
-import { countToasts, neverAgain } from "../support/toasts";
-import { registerShop, signUp } from "../support/auth";
+import { countToasts, neverAgain, onceFromAddress } from "../support/toasts";
+import { createAccount, named, registerShop, signUp } from "../support/auth";
 import { totp } from "../support/totp";
 import { test } from "../support/test";
 
@@ -22,6 +22,7 @@ test.describe.serial("a shop's toasts show once", () => {
   });
   test.afterAll(() => page.context().close());
 
+  let link = "";
   const settings = () => sections(page, "Ajustes");
   const team = () => page.getByRole("link", { name: "Ver el equipo" }).click();
 
@@ -55,6 +56,8 @@ test.describe.serial("a shop's toasts show once", () => {
     await page.goto("/app/ajustes/equipo");
     await page.getByRole("radio", { name: "Por enlace" }).check();
     await page.getByRole("button", { name: "Crear enlace" }).click();
+    link = new URL(await page.getByLabel("Enlace de invitación").inputValue())
+      .pathname;
     await neverAgain(page, /Enlace de invitación creado/, {
       away: settings,
       back: team,
@@ -87,6 +90,29 @@ test.describe.serial("a shop's toasts show once", () => {
       here: /\/app\/ajustes\/equipo$/,
       kind: "alert",
     });
+  });
+
+  test("a refused acceptance, from the invitation page's ?error=", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const other = await browser.newPage(test.info().project.use);
+    await countToasts(other);
+    await signUp(
+      other,
+      `acepta-aviso+${Date.now()}@mechaboard.test`,
+      "Toño Ibáñez",
+    );
+    await onceFromAddress(
+      other,
+      `${link}?error=busy`,
+      /ocupado con otro cambio/,
+      {
+        param: "error",
+        kind: "alert",
+      },
+    );
+    await other.context().close();
   });
 
   test("the profile, saved in Mi perfil", async () => {
@@ -152,5 +178,46 @@ test.describe.serial("Administración's toasts show once", () => {
       back: () => sections(page, "Invitaciones"),
       here: /\/admin\/invitaciones$/,
     });
+  });
+});
+
+test.describe("an answer the address carried shows once", () => {
+  test.beforeEach(({ page }) => countToasts(page));
+
+  test("sign-in: a code that ran out, and Google", async ({ page }) => {
+    await onceFromAddress(page, "/entrar?codigo=vencido", /Su código venció/, {
+      param: "codigo",
+      kind: "alert",
+    });
+    await onceFromAddress(
+      page,
+      "/entrar?error=google",
+      /No pudimos entrar con Google/,
+      { param: "error", kind: "alert" },
+    );
+  });
+
+  test("the code step: a code sent again, and one already used", async ({
+    page,
+  }) => {
+    const email = `codigo-aviso+${Date.now()}@mechaboard.test`;
+    await createAccount(email);
+    await named(email, "Código Ñandú");
+    await page.goto("/entrar");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByRole("button", { name: "Enviarme un código" }).click();
+    await page.waitForURL(/\/entrar\/codigo$/);
+    await onceFromAddress(
+      page,
+      "/entrar/codigo?reenviado=1",
+      /le mandamos otro código/,
+      { param: "reenviado" },
+    );
+    await onceFromAddress(
+      page,
+      "/entrar/codigo?codigo=usado",
+      /Ese código ya se usó/,
+      { param: "codigo", kind: "alert" },
+    );
   });
 });

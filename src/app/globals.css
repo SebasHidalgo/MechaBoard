@@ -318,6 +318,7 @@
 :root {
   --toast-top: 0.5rem;
   --toast-left: 0px;
+  --top-bar: calc(4rem + 2px);
 }
 /* Wide sign-in screens centre them over the form, beside the ink panel (AuthFrame's 5fr and 6fr). */
 @media (width >= 64rem) {
@@ -326,11 +327,10 @@
   }
 }
 :root:has(.top-bar) {
-  --top-bar: calc(4rem + 2px);
   --toast-top: calc(var(--top-bar) + 0.5rem);
 }
-/* A section link (#cerradas) lands just under the sticky top bar, never behind it. */
-:root:has(.top-bar) [id] {
+/* A section link (#cerradas) lands just under the shell's sticky top bar; only the shell's own page, never one the router keeps hidden. */
+.top-bar ~ main [id] {
   scroll-margin-top: var(--top-bar);
 }
 

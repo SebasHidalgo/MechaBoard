@@ -236,23 +236,29 @@ function SeedToast({
 
 const RELOAD = { label: "Recargar", run: () => window.location.reload() };
 
-/** An answer as a toast: the server renders it; once the scripts run, the store shows it. `stamp` marks each new answer. */
+/** An answer as a toast: the server renders it; once the scripts run, the store shows it. `stamp` marks each new answer; `from`, the address's parameters that carried it. */
 export function AnswerToast({
   variant,
   text,
   id,
   reload = false,
   stamp,
-}: Omit<ToastSpec, "action"> & { reload?: boolean; stamp?: unknown }) {
+  from,
+}: Omit<ToastSpec, "action"> & {
+  reload?: boolean;
+  stamp?: unknown;
+  from?: readonly string[];
+}) {
   const hydrated = useHydrated();
   const seed = useRef<HTMLElement>(null);
   const fresh = useOnce([stamp, variant, text, id, reload]);
   useEffect(() => {
     if (!fresh()) return;
+    if (from) forget(from);
     // The server's toast, closed or timed out before the scripts arrived, stays gone.
     if (settled(seed.current)) return;
     store.push({ variant, text, id, ...(reload && { action: RELOAD }) });
-  }, [fresh, stamp, variant, text, id, reload]);
+  }, [fresh, from, stamp, variant, text, id, reload]);
   if (hydrated) return null;
   return <SeedToast ref={seed} variant={variant} text={text} />;
 }
@@ -276,6 +282,14 @@ function useOnce(answer: unknown[]) {
     done.current = answer;
     return !same;
   };
+}
+
+// The address drops an answer once it has shown: neither a reload nor Back shows it again.
+function forget(params: readonly string[]) {
+  const url = new URL(window.location.href);
+  for (const p of params) url.searchParams.delete(p);
+  if (url.href !== window.location.href)
+    window.history.replaceState(null, "", url);
 }
 
 function settled(seed: HTMLElement | null) {

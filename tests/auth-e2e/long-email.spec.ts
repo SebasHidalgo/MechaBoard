@@ -5,7 +5,7 @@ import { registerShop, signUp } from "../support/auth";
 import { totp } from "../support/totp";
 import { expect, test } from "../support/test";
 
-// Guillermo's address that ran out of the toast's bubble (E4); it wraps inside every narrow box.
+// The address Guillermo invited when it ran out of the toast's bubble (E4); it wraps inside every narrow box.
 const LONG = "sebas.hidalgo2004+pruebaaaaaaaaaaaaaaaaaaaaaa@gmail.com";
 const WIDTHS = [360, 1440];
 

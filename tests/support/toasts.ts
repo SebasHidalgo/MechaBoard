@@ -19,31 +19,30 @@ export const toast = (
 // Every toast card that enters the page, so one that comes back and closes again still counts.
 export async function countToasts(page: Page) {
   await page.addInitScript(() => {
-    const seen: string[] = [];
+    const seen: Element[] = [];
     Object.assign(window, { seenToasts: seen });
     new MutationObserver((changes) => {
       for (const c of changes)
         for (const n of c.addedNodes)
           if (n instanceof Element && n.closest("[data-toaster]"))
             for (const card of [n, ...n.querySelectorAll("*")])
-              if (card.matches("[data-variant]")) {
-                const at = seen.push("") - 1;
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => (seen[at] = card.textContent!)),
-                );
-              }
+              if (card.matches("[data-variant]")) seen.push(card);
     }).observe(document, { childList: true, subtree: true });
   });
 }
-type Seen = { seenToasts: string[] };
+type Seen = { seenToasts: Element[] };
+// Read when asked: a card's text lands a frame after the card, and a gone card keeps it.
 const seen = (page: Page) =>
-  page.evaluate(() => (window as unknown as Seen).seenToasts);
+  page.evaluate(() =>
+    (window as unknown as Seen).seenToasts.map((c) => c.textContent ?? ""),
+  );
 const forget = (page: Page) =>
   page.evaluate(() => void ((window as unknown as Seen).seenToasts.length = 0));
 
-// Past the effects of a page just shown: two frames and a moment.
-const settled = (page: Page) =>
-  page.evaluate(
+// Past the effects of a page just shown: the scripts running (the region comes with them), two frames and a moment.
+const settled = async (page: Page) => {
+  await page.locator("[data-toaster]").waitFor({ state: "attached" });
+  await page.evaluate(
     () =>
       new Promise((done) =>
         requestAnimationFrame(() =>
@@ -51,6 +50,39 @@ const settled = (page: Page) =>
         ),
       ),
   );
+};
+
+const none = async (page: Page, said: RegExp, how: string) => {
+  await settled(page);
+  expect(
+    (await seen(page)).filter((t) => said.test(t)),
+    how,
+  ).toEqual([]);
+};
+
+// An answer the address carried (?codigo=vencido): it shows, the address forgets it, and neither a reload nor Back brings it back.
+export async function onceFromAddress(
+  page: Page,
+  url: string,
+  said: RegExp,
+  { param, kind = "status" }: { param: string; kind?: "status" | "alert" },
+) {
+  await page.goto(url);
+  const answer = toast(page, kind, said);
+  await expect(answer).toBeVisible();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.has(param), {
+      message: `the address forgets ?${param}=`,
+    })
+    .toBe(false);
+  await answer.getByRole("button", { name: "Cerrar aviso" }).click();
+  await forget(page);
+  await page.reload();
+  await none(page, said, "a reload");
+  await page.goto("about:blank");
+  await page.goBack();
+  await none(page, said, "Back from another page");
+}
 
 type Trip = {
   away: () => Promise<void>;
@@ -70,13 +102,6 @@ export async function neverAgain(
   await answer.getByRole("button", { name: "Cerrar aviso" }).click();
   await expect(answer).toHaveCount(0);
   await forget(page);
-  const none = async (how: string) => {
-    await settled(page);
-    expect(
-      (await seen(page)).filter((t) => said.test(t)),
-      how,
-    ).toEqual([]);
-  };
   const leave = async () => {
     await away();
     await expect(page).not.toHaveURL(here);
@@ -85,20 +110,20 @@ export async function neverAgain(
   await leave();
   await back();
   await expect(page).toHaveURL(here);
-  await none("back by link");
+  await none(page, said, "back by link");
 
   await leave();
   await page.goBack();
   await expect(page).toHaveURL(here);
-  await none("back with Back");
+  await none(page, said, "back with Back");
 
   await page.goForward();
   await expect(page).not.toHaveURL(here);
   await page.goBack();
   await expect(page).toHaveURL(here);
-  await none("Forward, then Back");
+  await none(page, said, "Forward, then Back");
 
   await page.reload();
   await expect(page).toHaveURL(here);
-  await none("a reload");
+  await none(page, said, "a reload");
 }
