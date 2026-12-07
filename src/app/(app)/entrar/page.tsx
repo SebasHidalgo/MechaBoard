@@ -7,6 +7,7 @@ import { newFormToken } from "@/server/actions/once";
 import { SignIn } from "./SignIn";
 
 export const metadata: Metadata = {
+  title: "Entrar",
   robots: { index: false, follow: false },
 };
 

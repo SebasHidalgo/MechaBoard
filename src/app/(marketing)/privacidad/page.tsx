@@ -10,6 +10,7 @@ import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 export const metadata: Metadata = {
+  title: "Privacidad",
   description: `Qué datos recogen el formulario de talleres piloto y la aplicación de ${brand.name}, para qué y cómo ejercer sus derechos.`,
   alternates: { canonical: "/privacidad" },
 };

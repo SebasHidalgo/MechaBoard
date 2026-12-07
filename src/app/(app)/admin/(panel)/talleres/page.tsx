@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
@@ -5,6 +6,10 @@ import { Notice } from "@/components/ui/notice";
 import { adminSession } from "@/server/modules/admin/access";
 import { listShops } from "@/server/modules/admin/invitations";
 import { PageHead, date, listClass } from "../parts";
+
+export const metadata: Metadata = {
+  title: "Talleres",
+};
 
 export const instant = false;
 

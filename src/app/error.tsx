@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { StrayCard, StrayFrame } from "@/components/ui/stray-frame";
-import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
+import { ERROR_COPY, ERROR_TITLE, ESCALATE_DIGEST } from "@/lib/error-copy";
 
 // Shows Next's digest (the code in the server's log line), never the error itself.
 export default function ErrorPage({
@@ -27,6 +27,7 @@ export default function ErrorPage({
   }, [error]);
   return (
     <StrayFrame>
+      <title>{ERROR_TITLE}</title>
       <StrayCard
         danger
         mark={<WarningOctagon weight="bold" className="size-20 md:size-24" />}

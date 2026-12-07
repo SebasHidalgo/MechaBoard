@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,10 @@ import { MECHANICS } from "@/lib/pilot";
 import { adminSession } from "@/server/modules/admin/access";
 import { listPilotRequests } from "@/server/modules/admin/invitations";
 import { Chip, PageHead, day, listClass } from "./parts";
+
+export const metadata: Metadata = {
+  title: "Solicitudes",
+};
 
 export const instant = false;
 

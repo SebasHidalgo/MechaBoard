@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Notice } from "@/components/ui/notice";
 import { adminSession } from "@/server/modules/admin/access";
@@ -6,6 +7,10 @@ import {
   adminLog,
 } from "@/server/modules/admin/invitations";
 import { PageHead, listClass, stamp } from "../parts";
+
+export const metadata: Metadata = {
+  title: "Registro",
+};
 
 export const instant = false;
 

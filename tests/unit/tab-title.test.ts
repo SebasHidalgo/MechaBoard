@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
 
-// E2: the browser tab says «MechaBoard» on every page; descriptions and h1s keep the words search reads.
+// E3: the landing's tab says «MechaBoard»; every other page its section first, then the name.
 const APP = join(__dirname, "../../src/app");
 const files = readdirSync(APP, { recursive: true })
   .map(String)
@@ -23,31 +23,94 @@ function metadataOf(text: string) {
   return null;
 }
 
+// Each page's own title, before the root's " · MechaBoard"; the landing has none, so it is the name alone.
+const TITLES: Record<string, string> = {
+  "(marketing)/privacidad/page.tsx": "Privacidad",
+  "(app)/entrar/page.tsx": "Entrar",
+  "(app)/entrar/codigo/page.tsx": "Código de entrada",
+  "(app)/entrar/nombre/page.tsx": "Su nombre",
+  "(app)/registro/page.tsx": "Abrir su taller",
+  "(app)/registro/[token]/page.tsx": "Abrir su taller",
+  "(app)/invitacion/[token]/page.tsx": "Invitación",
+  "(app)/sin-taller/page.tsx": "Sin taller",
+  "(app)/elegir-taller/page.tsx": "Elegir taller",
+  "(app)/app/page.tsx": "Inicio",
+  "(app)/app/ajustes/page.tsx": "Ajustes",
+  "(app)/app/ajustes/equipo/page.tsx": "Equipo",
+  "(app)/app/ajustes/equipo/historial/page.tsx": "Historial",
+  "(app)/app/perfil/page.tsx": "Mi perfil",
+  "(app)/admin/(panel)/page.tsx": "Solicitudes",
+  "(app)/admin/(panel)/invitaciones/page.tsx": "Invitaciones",
+  "(app)/admin/(panel)/invitar/page.tsx": "Invitar",
+  "(app)/admin/(panel)/talleres/page.tsx": "Talleres",
+  "(app)/admin/(panel)/registro/page.tsx": "Registro",
+  "(app)/admin/seguridad/page.tsx": "Seguridad",
+  "(app)/admin/verificar/page.tsx": "Código de seguridad",
+  "design/page.tsx": "Sistema de diseño",
+  "not-found.tsx": "Página no encontrada",
+};
+// Pages that only throw, to show the error page and its own title.
+const THROWS = ["dev/error/page.tsx", "dev/error-global/page.tsx"];
+const LANDING = "(marketing)/page.tsx";
+const titleOf = (f: string) =>
+  metadataOf(readFileSync(join(APP, f), "utf8"))?.match(
+    /^\s{2}title: "([^"]+)",$/m,
+  )?.[1];
+
 describe("the tab's title", () => {
   it("finds a page's own title in a sample", () => {
     const sample =
       'export const metadata: Metadata = {\n  title: "Ajustes",\n  openGraph: { title: "x" },\n};';
-    expect(metadataOf(sample)).toMatch(/^\s{2}title:/m);
+    expect(metadataOf(sample)).toMatch(/^\s{2}title: "Ajustes",$/m);
   });
 
-  it("is the product's name, with no template", () => {
+  it("is the product's name by default, and a section's name before it", () => {
     const root = metadataOf(readFileSync(join(APP, "layout.tsx"), "utf8"));
-    expect(root).toMatch(/^\s{2}title: brand\.name,$/m);
+    expect(root).toMatch(/^\s{4}default: brand\.name,$/m);
+    expect(root).toMatch(/^\s{4}template: `%s · \$\{brand\.name\}`,$/m);
     expect(brand.name).toBe("MechaBoard");
   });
 
-  it("is never set by a page or a layout below the root", () => {
-    const own = files
-      .filter((f) => f !== "layout.tsx")
-      .filter((f) => {
-        const m = metadataOf(readFileSync(join(APP, f), "utf8"));
-        return m !== null && /^\s{2}title:/m.test(m);
-      });
-    expect(own).toEqual([]);
+  it("is the name alone on the landing", () => {
+    expect(metadataOf(readFileSync(join(APP, LANDING), "utf8"))).not.toMatch(
+      /^\s{2}title:/m,
+    );
+  });
+
+  it("is each page's section, short", () => {
+    for (const [file, title] of Object.entries(TITLES)) {
+      expect(titleOf(file), file).toBe(title);
+      expect(title.length, file).toBeLessThanOrEqual(22);
+    }
+  });
+
+  it("is set for every page there is, and never by a layout below the root", () => {
+    const pages = files.filter((f) => /(^|\/)(page|not-found)\.tsx$/.test(f));
+    expect(
+      pages.filter((f) => f !== LANDING && !THROWS.includes(f)).sort(),
+    ).toEqual(Object.keys(TITLES).sort());
+    const layouts = files
+      .filter((f) => /(^|\/)layout\.tsx$/.test(f) && f !== "layout.tsx")
+      .filter((f) =>
+        /^\s{2}title:/m.test(
+          metadataOf(readFileSync(join(APP, f), "utf8")) ?? "",
+        ),
+      );
+    expect(layouts).toEqual([]);
+  });
+
+  it("says «Error» on the error pages, which cannot export metadata", () => {
+    for (const f of ["error.tsx", "global-error.tsx"])
+      expect(readFileSync(join(APP, f), "utf8"), f).toContain(
+        "<title>{ERROR_TITLE}</title>",
+      );
+    expect(
+      readFileSync(join(__dirname, "../../src/lib/error-copy.ts"), "utf8"),
+    ).toMatch(/ERROR_TITLE = `Error · \$\{brand\.name\}`/);
   });
 
   it("leaves the landing its description and its question as the h1", () => {
-    const landing = readFileSync(join(APP, "(marketing)/page.tsx"), "utf8");
+    const landing = readFileSync(join(APP, LANDING), "utf8");
     expect(metadataOf(landing)).toMatch(/^\s{2}description,/m);
     const hero = readFileSync(
       join(__dirname, "../../src/features/landing/Hero.tsx"),

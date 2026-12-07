@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { StrayCard, StrayFrame } from "@/components/ui/stray-frame";
 
 export const metadata: Metadata = {
+  title: "Página no encontrada",
   robots: { index: false },
 };
 

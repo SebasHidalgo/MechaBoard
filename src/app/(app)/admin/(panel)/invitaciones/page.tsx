@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,10 @@ import {
 } from "@/server/modules/admin/invitations";
 import { Chip, PageHead, day, listClass } from "../parts";
 import { PendingRow } from "./PendingRow";
+
+export const metadata: Metadata = {
+  title: "Invitaciones",
+};
 
 export const instant = false;
 

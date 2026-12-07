@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -17,6 +18,10 @@ import { DRAFT_COOKIE } from "@/server/auth/rules";
 import { draftKey, readDraft } from "../../draft";
 import { PageHead, day } from "../parts";
 import { type Draft, InviteForm } from "./InviteForm";
+
+export const metadata: Metadata = {
+  title: "Invitar",
+};
 
 export const instant = false;
 
