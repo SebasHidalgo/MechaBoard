@@ -105,12 +105,17 @@ jobs:
           retention-days: 7
 
   # Email-code sign-in on a production build against a local Supabase stack (Mailpit catches the code).
-  auth-e2e:
+  auth-e2e-shard:
+    name: auth-e2e shard ${{ matrix.shard }}
     needs: checks
     if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # 126 tests on one worker, after a build and the stack's start (docs/deploy.md §10).
-    timeout-minutes: 30
+    # A third of the tests on one worker, after a build and the stack's start (docs/deploy.md §10).
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -124,10 +129,19 @@ jobs:
           browsers: chromium webkit
       # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
       - run: node tools/auth/local-stack.mjs
-      - run: pnpm exec playwright test -c playwright.auth.config.ts
+      - run: pnpm exec playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: auth-e2e-traces
+          name: auth-e2e-traces-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # The required check, under its old name: green only when checks passed and every shard did, or a docs-only change skipped them.
+  auth-e2e:
+    needs: [checks, auth-e2e-shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.checks.result }}" = success && { test "${{ needs.checks.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }
