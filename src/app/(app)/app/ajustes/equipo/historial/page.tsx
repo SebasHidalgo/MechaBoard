@@ -11,15 +11,15 @@ import { HistoryList } from "../history";
 import { PageSize } from "./PageSize";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
+import { HISTORY_CAP, HISTORY_SIZES, historySize } from "@/shared/history";
 
 export const metadata: Metadata = {
+  title: "Historial",
   robots: { index: false },
 };
 export const instant = false;
 
 const HERE = "/app/ajustes/equipo/historial";
-// Rows per page, from the address (?mostrar=); anything else is the first.
-const SIZES = [10, 20, 50] as const;
 const one = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
 
@@ -37,13 +37,13 @@ export default async function Page({
       </>
     );
   const params = await searchParams;
-  const size = SIZES.find((n) => String(n) === one(params.mostrar)) ?? SIZES[0];
+  const size = historySize(params.mostrar);
   const page = await listMembershipEvents(ctx, {
     page: Number.parseInt(one(params.pagina) ?? "1", 10),
     size,
   });
   const href = (n: number) =>
-    `${HERE}?pagina=${n}${size === SIZES[0] ? "" : `&mostrar=${size}`}`;
+    `${HERE}?pagina=${n}${size === HISTORY_SIZES[0] ? "" : `&mostrar=${size}`}`;
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -52,26 +52,32 @@ export default async function Page({
         title="Historial"
         lead="Cada cambio en el equipo, cada invitación y cada cambio en los datos del taller, del más reciente al más antiguo."
       />
-      <div className="mx-auto grid w-full max-w-4xl gap-6">
-        <HistoryList events={page.events} Day="h2" />
-        {/* The list's way around in one bar (a rule on phones, so the pages keep their 44 px): where it is, the pages, how many per page. */}
-        <div className="grid items-center gap-x-4 gap-y-3 border-t-2 border-border-strong pt-4 sm:grid-cols-[1fr_auto] sm:rounded-panel sm:border-2 sm:bg-surface-paper sm:p-3 sm:px-4 lg:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto grid w-full max-w-4xl gap-5">
+        {/* Where the list is and how many per page, above it: in view on arrival (E3). */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b-2 border-border-subtle pb-4 sm:rounded-panel sm:border-2 sm:border-border-strong sm:bg-surface-paper sm:p-3 sm:pl-4">
           {page.total > 0 && (
-            <p className="numeric font-semibold" aria-live="polite">
+            <p className="self-center numeric font-semibold" aria-live="polite">
               Mostrando {page.first}–{page.last} de {page.total}
             </p>
           )}
-          <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end lg:col-start-3">
-            <PageSize size={size} sizes={SIZES} action={HERE} />
+          <div className="ml-auto">
+            <PageSize size={size} sizes={HISTORY_SIZES} action={HERE} />
           </div>
-          <div className="empty:hidden sm:col-span-2 sm:justify-self-center lg:col-span-1 lg:col-start-2 lg:row-start-1">
-            <Pagination
-              label="Páginas del historial"
-              page={page.page}
-              pages={page.pages}
-              href={href}
-            />
-          </div>
+        </div>
+        {page.capped && (
+          <Notice>
+            «Todos» muestra los {HISTORY_CAP} registros más recientes. Para ver
+            los anteriores, elija 20 por página.
+          </Notice>
+        )}
+        <HistoryList events={page.events} Day="h2" />
+        <div className="flex justify-center empty:hidden">
+          <Pagination
+            label="Páginas del historial"
+            page={page.page}
+            pages={page.pages}
+            href={href}
+          />
         </div>
       </div>
     </div>

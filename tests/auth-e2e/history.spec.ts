@@ -3,7 +3,7 @@ import pg from "pg";
 import { registerShop } from "../support/auth";
 import { expect, test } from "../support/test";
 
-// 10 rows by default, 20 or 50 on request; page and size live in ?pagina= and ?mostrar=.
+// E3: 5 rows by default; 10, 15, 20 or «Todos» on request; page and size live in ?pagina= and ?mostrar=.
 
 const HERE = "/app/ajustes/equipo/historial";
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -25,6 +25,7 @@ async function ownerWithHistory(page: Page) {
      SELECT $1, $2, 'shop.updated', 'phone' FROM generate_series(1, 133)`,
     [rows[0].shop_id, rows[0].profile_id],
   );
+  return rows[0].shop_id as string;
 }
 
 const showing = (page: Page, text: string) =>
@@ -66,14 +67,30 @@ async function oneLineOfTargets(page: Page) {
   ).toBe(true);
 }
 
+// E2 moved the size and the range under the list, out of the first view, and no test looked: on arrival both are in view (E3).
+async function inFirstView(page: Page) {
+  const height = page.viewportSize()!.height;
+  for (const target of [
+    page.getByLabel("Registros por página"),
+    page.getByText(/^Mostrando \d+–\d+ de \d+$/),
+  ]) {
+    const box = (await target.boundingBox())!;
+    expect(box.y + box.height, "in view without scrolling").toBeLessThanOrEqual(
+      height,
+    );
+  }
+}
+
 test("numbered pages, the rows per page, and a page past the end", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await ownerWithHistory(page);
   await page.goto(HERE);
-  await showing(page, "Mostrando 1–10 de 134");
-  await expect(page.getByRole("main").locator("ol > li")).toHaveCount(10);
+  await showing(page, "Mostrando 1–5 de 134");
+  await inFirstView(page);
+  await expect(page.getByLabel("Registros por página")).toHaveValue("5");
+  await expect(page.getByRole("main").locator("ol > li")).toHaveCount(5);
   await expect(
     pages(page).getByRole("link", { name: "Página 1", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -86,38 +103,67 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   // Next, then the last page.
   await pages(page).getByRole("link", { name: "Página siguiente" }).click();
   await expect(page).toHaveURL(/\?pagina=2$/);
-  await showing(page, "Mostrando 11–20 de 134");
+  await showing(page, "Mostrando 6–10 de 134");
   await pages(page)
-    .getByRole("link", { name: "Página 14", exact: true })
+    .getByRole("link", { name: "Página 27", exact: true })
     .click();
   await showing(page, "Mostrando 131–134 de 134");
   await expect(
     pages(page).getByRole("link", { name: "Página siguiente" }),
   ).toHaveCount(0);
 
-  // Rows per page: applied at once, from page 1; no button with scripts.
+  // Rows per page: each size applied at once, from page 1; no button with scripts.
   await expect(page.getByRole("button", { name: "Mostrar" })).toHaveCount(0);
-  await page.getByLabel("Registros por página").selectOption("50");
-  await expect(page).toHaveURL(/\?mostrar=50$/);
-  await showing(page, "Mostrando 1–50 de 134");
+  await expect(
+    page.getByLabel("Registros por página").locator("option"),
+  ).toHaveText(["5", "10", "15", "20", "Todos"]);
+  for (const [size, range] of [
+    ["10", "Mostrando 1–10 de 134"],
+    ["15", "Mostrando 1–15 de 134"],
+    ["20", "Mostrando 1–20 de 134"],
+    ["5", "Mostrando 1–5 de 134"],
+  ]) {
+    await page.getByLabel("Registros por página").selectOption(size);
+    await expect(page).toHaveURL(new RegExp(`\\?mostrar=${size}$`));
+    await showing(page, range);
+    await expect(page.getByRole("main").locator("ol > li")).toHaveCount(
+      Number(size),
+    );
+  }
+  await page.getByLabel("Registros por página").selectOption("15");
+  await showing(page, "Mostrando 1–15 de 134");
   await pages(page)
     .getByRole("link", { name: "Página 2", exact: true })
     .click();
-  await expect(page).toHaveURL(/\?pagina=2&mostrar=50$/);
-  await showing(page, "Mostrando 51–100 de 134");
+  await expect(page).toHaveURL(/\?pagina=2&mostrar=15$/);
+  await showing(page, "Mostrando 16–30 de 134");
 
-  // A page past the end is the last; below 1 the first; a size not offered is 10.
+  // «Todos»: every record on one page, no page numbers, no notice under the cap.
+  await page
+    .getByLabel("Registros por página")
+    .selectOption({ label: "Todos" });
+  await expect(page).toHaveURL(/\?mostrar=todos$/);
+  await showing(page, "Mostrando 1–134 de 134");
+  await expect(page.getByRole("main").locator("ol > li")).toHaveCount(134);
+  await expect(pages(page)).toHaveCount(0);
+  await expect(page.getByText(/«Todos» muestra los/)).toHaveCount(0);
+
+  // A page past the end is the last; below 1 the first; a size not offered is 5.
   await page.goto(`${HERE}?pagina=99&mostrar=20`);
   await showing(page, "Mostrando 121–134 de 134");
   await page.goto(`${HERE}?pagina=-2`);
-  await showing(page, "Mostrando 1–10 de 134");
-  await page.goto(`${HERE}?mostrar=7`);
-  await showing(page, "Mostrando 1–10 de 134");
+  await showing(page, "Mostrando 1–5 de 134");
+  for (const size of ["7", "50", "TODOS", "todos&mostrar=10"]) {
+    await page.goto(`${HERE}?mostrar=${size}`);
+    await showing(page, "Mostrando 1–5 de 134");
+    await expect(page.getByLabel("Registros por página")).toHaveValue("5");
+  }
 
   // On the smallest phone still in use, from a page in the middle (both ellipses).
   await page.setViewportSize({ width: 375, height: 667 });
-  await page.goto(`${HERE}?pagina=7`);
+  await page.goto(`${HERE}?pagina=7&mostrar=10`);
   await showing(page, "Mostrando 61–70 de 134");
+  await inFirstView(page);
   await oneLineOfTargets(page);
   await page.screenshot({
     path: test.info().outputPath("historial-375-pagina-7.png"),
@@ -131,13 +177,39 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   // Without the page's scripts: the numbers are links, the size a GET form with its button.
   await page.route(scripts, (r) => r.abort());
   await page.goto(`${HERE}?pagina=3`);
-  await showing(page, "Mostrando 21–30 de 134");
+  await showing(page, "Mostrando 11–15 de 134");
   await pages(page).getByRole("link", { name: "Página siguiente" }).click();
-  await showing(page, "Mostrando 31–40 de 134");
+  await showing(page, "Mostrando 16–20 de 134");
   await page.getByLabel("Registros por página").selectOption("20");
   await page.getByRole("button", { name: "Mostrar" }).click();
   await expect(page).toHaveURL(/\?mostrar=20$/);
   await showing(page, "Mostrando 1–20 de 134");
+  await page
+    .getByLabel("Registros por página")
+    .selectOption({ label: "Todos" });
+  await page.getByRole("button", { name: "Mostrar" }).click();
+  await expect(page).toHaveURL(/\?mostrar=todos$/);
+  await showing(page, "Mostrando 1–134 de 134");
+});
+
+// «Todos» stops at its cap (src/shared/history.ts), and the page says so.
+test("«Todos» past its cap shows the newest and says how to see the rest", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const shopId = await ownerWithHistory(page);
+  await db.query(
+    `INSERT INTO membership_events (shop_id, action, detail)
+     SELECT $1, 'shop.updated', 'name' FROM generate_series(1, 1000)`,
+    [shopId],
+  );
+  await page.goto(`${HERE}?mostrar=todos`);
+  await showing(page, "Mostrando 1–1000 de 1134");
+  await expect(page.getByRole("main")).toContainText(
+    "«Todos» muestra los 1000 registros más recientes. Para ver los anteriores, elija 20 por página.",
+  );
+  await expect(page.getByRole("main").locator("ol > li")).toHaveCount(1000);
+  await expect(pages(page)).toHaveCount(0);
 });
 
 // On Chromium for Windows and Linux, an arrow on the closed select changes the size at once.
@@ -152,8 +224,8 @@ test("choosing the size with the keyboard keeps the focus", async ({
   const select = page.getByLabel("Registros por página");
   await select.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(page).toHaveURL(/\?mostrar=20$/);
-  await showing(page, "Mostrando 1–20 de 134");
+  await expect(page).toHaveURL(/\?mostrar=10$/);
+  await showing(page, "Mostrando 1–10 de 134");
   await expect(select).toBeFocused();
-  await expect(select).toHaveValue("20");
+  await expect(select).toHaveValue("10");
 });

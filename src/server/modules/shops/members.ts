@@ -18,6 +18,7 @@ import {
   type Role,
 } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
+import { HISTORY_CAP } from "@/shared/history";
 
 // The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
@@ -398,15 +399,19 @@ export function handOverShop(
 export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
 export function listMembershipEvents(
   ctx: ShopContext,
-  { page = 1, size = 10 }: { page?: number; size?: number } = {},
+  { page = 1, size = 10 }: { page?: number; size?: number | "todos" } = {},
 ) {
   return withShop(
     ctx,
     async (db, me) => {
       assertCan(me.role, { action: "readAudit" });
-      const take = Math.min(Math.max(1, Math.trunc(size) || 10), 100);
       const total = await db.membershipEvent.count();
-      const pages = Math.max(1, Math.ceil(total / take));
+      // «Todos»: one page, never past the cap.
+      const all = size === "todos";
+      const take = all
+        ? HISTORY_CAP
+        : Math.min(Math.max(1, Math.trunc(size) || 10), 100);
+      const pages = all ? 1 : Math.max(1, Math.ceil(total / take));
       const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
       const rows = await db.membershipEvent.findMany({
         orderBy: { seq: "desc" },
@@ -448,6 +453,7 @@ export function listMembershipEvents(
         // Which records this page shows, counted from the newest: "Mostrando 11–20 de 134".
         first,
         last: rows.length ? first + rows.length - 1 : 0,
+        capped: all && total > HISTORY_CAP,
       };
     },
     // The count and the page from one snapshot: a change landing between them never splits them.
