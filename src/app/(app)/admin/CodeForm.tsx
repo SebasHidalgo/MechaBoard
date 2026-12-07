@@ -4,18 +4,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { useActionState, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { brand } from "@/lib/brand";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { AuthFrame } from "../AuthFrame";
+import { HowItWorks } from "./(panel)/parts";
 import { CodeField } from "../CodeField";
 import { confirmFactor, verifyFactor } from "./factor-actions";
 
 // A new app's QR and its first code, or the code on the way in, typed into six boxes.
 export function CodeForm(
   props:
-    | { mode: "enrol"; qr: string; secret: string }
+    | { mode: "enrol"; qr: string; secret: string; framed?: boolean }
     | { mode: "check"; next: string },
 ) {
   const [state, action, pending] = useActionState(
@@ -34,18 +36,12 @@ export function CodeForm(
   );
   const send = useRef<HTMLButtonElement>(null);
   const enrol = props.mode === "enrol";
-  return (
-    <AuthFrame
-      scene={{ step: "codigo" }}
-      title={enrol ? "Escanee el código" : "Su código de seguridad"}
-      lead={
-        <p id="factor-lead">
-          {enrol
-            ? "Abra su app autenticadora, agregue una cuenta y escanee este código. Después escriba los 6 dígitos que le muestra."
-            : `Escriba los 6 dígitos que le muestra su app autenticadora para ${brand.name}.`}
-        </p>
-      }
-    >
+  const title = enrol ? "Escanee el código" : "Su código de seguridad";
+  const leadText = enrol
+    ? "Abra su app autenticadora, agregue una cuenta y escanee este código. Después escriba los 6 dígitos que le muestra."
+    : `Escriba los 6 dígitos que le muestra su app autenticadora para ${brand.name}.`;
+  const body = (
+    <>
       {refused ? (
         <AnswerToast {...refused} id="factor" stamp={state} />
       ) : (
@@ -106,6 +102,38 @@ export function CodeForm(
           ¿No tiene esa app a mano? Use el código de su app de respaldo.
         </p>
       )}
+    </>
+  );
+  // Another app, added from inside Administración: its frame's page head and one card.
+  if (props.mode === "enrol" && props.framed)
+    return (
+      <div className="grid gap-8 md:gap-10">
+        <PageHeader
+          back={{ href: "/admin/seguridad", label: "Seguridad" }}
+          title={title}
+          lead={<span id="factor-lead">{leadText}</span>}
+        />
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-6">
+            <div className="mx-auto max-w-md">{body}</div>
+          </div>
+          <HowItWorks
+            lines={[
+              "Sirve la app del celular o la de su gestor de contraseñas.",
+              "La app nueva cuenta desde que confirma su primer código.",
+              "Después, en Seguridad, puede quitar la que ya no use.",
+            ]}
+          />
+        </div>
+      </div>
+    );
+  return (
+    <AuthFrame
+      scene={{ step: "codigo" }}
+      title={title}
+      lead={<p id="factor-lead">{leadText}</p>}
+    >
+      {body}
     </AuthFrame>
   );
 }

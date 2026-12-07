@@ -138,6 +138,7 @@ describe("which actions carry a one-time token", () => {
       startEnrolment: null,
       confirmFactor: null,
       verifyFactor: null,
+      removeFactor: null,
       updateShopAction: null,
       saveProfileAction: null,
       inviteAction: "invite",

@@ -1,0 +1,128 @@
+"use client";
+
+import {
+  ClipboardText,
+  EnvelopeSimple,
+  GearSix,
+  House,
+  ListChecks,
+  Storefront,
+} from "@phosphor-icons/react/dist/ssr";
+import type { Icon } from "@phosphor-icons/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+// Icons by name: a server component cannot hand over a component.
+const ICONS = {
+  home: House,
+  settings: GearSix,
+  requests: ClipboardText,
+  invitations: EnvelopeSimple,
+  shops: Storefront,
+  log: ListChecks,
+} satisfies Record<string, Icon>;
+
+// `exact`: current only on itself (a frame's first page); `also`: other pages it holds (Invitar under Invitaciones).
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: keyof typeof ICONS;
+  exact?: boolean;
+  also?: string[];
+};
+
+// The width from which the sections sit in the top bar; below it, the tab bar.
+type From = "md" | "lg";
+const TOP = { md: "hidden md:block", lg: "hidden lg:block" };
+const BAR = { md: "md:hidden", lg: "lg:hidden" };
+
+function useSections(items: NavItem[]) {
+  const path = usePathname();
+  return items.map((item) => ({
+    ...item,
+    Icon: ICONS[item.icon],
+    current: item.exact
+      ? path === item.href
+      : path === item.href ||
+        path.startsWith(`${item.href}/`) ||
+        !!item.also?.includes(path),
+  }));
+}
+
+// From `from`: the sections as pills in the top bar, the current one vermilion.
+export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
+  const nav = useSections(items);
+  return (
+    <nav aria-label="Secciones" className={TOP[from]}>
+      <ul className="flex items-center gap-1">
+        {nav.map(({ href, label, Icon, current }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "flex min-h-tap items-center gap-2 rounded-pill border-2 pr-4 pl-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                current
+                  ? "border-border-strong bg-accent text-accent-ink"
+                  : "border-transparent hover:bg-surface-sunken active:bg-surface-sunken",
+              )}
+            >
+              <Icon
+                aria-hidden="true"
+                weight={current ? "fill" : "bold"}
+                className="size-5"
+              />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+// Below `from`: the sections at the thumb, always in view, only with two sections or more.
+export function TabBar({ items, from }: { items: NavItem[]; from: From }) {
+  const nav = useSections(items);
+  if (nav.length < 2) return null;
+  return (
+    <nav
+      aria-label="Secciones"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-sticky border-t-2 border-border-strong bg-surface-paper pb-[env(safe-area-inset-bottom)]",
+        BAR[from],
+      )}
+    >
+      <ul
+        className={cn("mx-auto flex", nav.length > 2 ? "max-w-xl" : "max-w-md")}
+      >
+        {nav.map(({ href, label, Icon, current }) => (
+          <li key={href} className="min-w-0 flex-1">
+            <Link
+              href={href}
+              aria-current={current ? "page" : undefined}
+              className="group flex min-h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-app-meta font-bold text-ink focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus"
+            >
+              <span
+                className={cn(
+                  "grid h-8 w-14 place-items-center rounded-pill border-[1.5px] group-active:bg-surface-sunken",
+                  current
+                    ? "border-border-strong bg-accent group-active:bg-accent-press"
+                    : "border-transparent",
+                )}
+              >
+                <Icon
+                  aria-hidden="true"
+                  weight={current ? "fill" : "bold"}
+                  className="size-5.5"
+                />
+              </span>
+              <span className="max-w-full truncate">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

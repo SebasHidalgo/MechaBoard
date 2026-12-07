@@ -5,7 +5,7 @@ import { Detour } from "../Detour";
 import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
-import { TabBar, type NavItem } from "./ShellNav";
+import { TabBar, type NavItem } from "../SectionNav";
 import { AnonymousAnalytics } from "./AnonymousAnalytics";
 
 // Reads the session per request.
@@ -50,7 +50,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     roleLabel: roleLabel(m.role, s.person.roleForm),
   });
   const items: NavItem[] = [
-    { href: "/app", label: "Inicio", icon: "home" },
+    { href: "/app", label: "Inicio", icon: "home", exact: true },
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
   ];
   return (
@@ -67,7 +67,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
         <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
         {children}
       </main>
-      <TabBar items={items} />
+      <TabBar items={items} from="md" />
     </div>
   );
 }

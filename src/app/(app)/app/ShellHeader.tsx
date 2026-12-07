@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Popover } from "radix-ui";
 import { Wordmark } from "@/components/ui/wordmark";
 import { PersonMenu, menuPanel as panel, menuRow as row } from "../PersonMenu";
-import { TopNav, type NavItem } from "./ShellNav";
+import { TopNav, type NavItem } from "../SectionNav";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
@@ -38,7 +38,7 @@ export function ShellHeader({
         )}
         {/* The sections sit beside the avatar: the menu's own auto margin has no space left to take. */}
         <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-4">
-          <TopNav items={nav} />
+          <TopNav items={nav} from="md" />
           <PersonMenu
             person={person}
             place={
