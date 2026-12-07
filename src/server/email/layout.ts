@@ -30,7 +30,7 @@ export const small = (lines: string[], end = 24) =>
     .join("\n                ");
 
 // A link or an address, escaped, that may wrap before a slash, dot, "@" or sign, never inside a word.
-export const breakable = (text: string) =>
+const breakable = (text: string) =>
   text
     .split(/(?=[@.?#&=])|(?<=[^/])(?=\/)/)
     .map(esc)

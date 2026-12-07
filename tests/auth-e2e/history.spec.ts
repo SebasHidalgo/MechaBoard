@@ -132,9 +132,7 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   }
   await page.getByLabel("Registros por página").selectOption("15");
   await showing(page, "Mostrando 1–15 de 134");
-  await pages(page)
-    .getByRole("link", { name: "Página 2", exact: true })
-    .click();
+  await pages(page).getByRole("link", { name: "Página siguiente" }).click();
   await expect(page).toHaveURL(/\?pagina=2&mostrar=15$/);
   await showing(page, "Mostrando 16–30 de 134");
 

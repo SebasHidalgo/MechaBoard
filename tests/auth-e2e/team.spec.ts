@@ -656,10 +656,10 @@ test.describe.serial("the team page", () => {
     await expect(
       owner.getByRole("heading", { name: "Historial" }),
     ).toBeVisible();
+    await expect(owner.getByRole("main")).toContainText(/Mostrando 1–5 de \d+/);
+    // E3: five rows by default; the older removal is there with more per page.
+    await owner.goto("/app/ajustes/equipo/historial?mostrar=20");
     await expect(owner.getByRole("main")).toContainText("quitó");
-    expect(
-      await owner.getByRole("main").getByRole("listitem").count(),
-    ).toBeGreaterThan(3);
     await shot(owner, "historial-completo");
     await otherPage.goto("/app/ajustes/equipo/historial");
     await expect(
