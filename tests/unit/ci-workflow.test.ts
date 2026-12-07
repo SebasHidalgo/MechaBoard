@@ -107,12 +107,21 @@ describe("the CI workflow", () => {
   it("gathers the shards in the auth-e2e check", () => {
     const gate = job("auth-e2e");
     expect(gate).toMatch(/\n {4}needs: \[checks, auth-e2e-shard\]\n/);
-    expect(gate).toMatch(/\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/);
-    expect(gate).toContain('test "${{ needs.checks.result }}" = success');
-    expect(gate).toContain('test "${{ needs.checks.outputs.code }}" = false');
+    // Even in a cancelled run it reports, red: a required check left skipped would pass.
+    expect(gate).toMatch(/\n {4}if: always\(\)\n/);
     expect(gate).toContain(
-      'test "${{ needs.auth-e2e-shard.result }}" = success',
+      '\n      - run: test "${{ needs.checks.result }}" = success && { test "${{ needs.checks.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }\n',
     );
+  });
+
+  // A job's check is named by its id unless it says otherwise: a renamed required check never reports.
+  it("names no job but the shards, whose own checks are not required", () => {
+    const named = [
+      ...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/\n {2}([a-z0-9-]+):\n/g),
+    ]
+      .map((m) => m[1])
+      .filter((name) => /\n {4}name: /.test(job(name)));
+    expect(named).toEqual(["auth-e2e-shard"]);
   });
 
   // Required checks (docs/deploy.md) must be jobs that always report, or a PR waits forever; a shard reports under its own name.

@@ -57,15 +57,14 @@ test.describe.serial("an invitation link shows once", () => {
     await expect(page).not.toHaveURL(equipo);
     await page.goBack();
     await gone("back with Back");
+    // The page that hid one link still shows the next.
+    await makeLink();
   });
 
+  // A reload never kept the panel; this guards it stays so.
   test("with a reload", async () => {
     await makeLink();
     await page.reload();
     await gone("a reload");
-  });
-
-  test("a new link still shows after one was hidden", async () => {
-    await makeLink();
   });
 });

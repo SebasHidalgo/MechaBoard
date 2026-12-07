@@ -137,10 +137,10 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The required check, under its old name: green only when checks passed and every shard did, or a docs-only change skipped them.
+  # The required check, under its old name: green only when checks and every shard passed, or a docs-only change skipped them; red even in a cancelled run.
   auth-e2e:
     needs: [checks, auth-e2e-shard]
-    if: ${{ !cancelled() }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
