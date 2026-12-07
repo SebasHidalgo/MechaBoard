@@ -7,7 +7,7 @@ import {
   Envelope,
   LinkSimple,
 } from "@phosphor-icons/react/dist/ssr";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -47,7 +47,10 @@ export function InvitePanel({
     "";
   const [picked, setPicked] = useState(kept);
   const owner = picked === "owner";
-  const link = answer?.link;
+  // Shown once: Equipo left behind is only hidden, so its link goes when the page does (docs/design-system.md, "Messages").
+  const [left, setLeft] = useState<string>();
+  useEffect(() => () => setLeft(answer?.link), [answer?.link]);
+  const link = answer?.link === left ? undefined : answer?.link;
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} con el rol ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   const refused = refusalToast(state, ["email", "role"]);

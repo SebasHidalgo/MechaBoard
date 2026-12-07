@@ -19,7 +19,7 @@ const job = (name: string) => {
   const next = ci.slice(start + 1).search(/\n {2}[a-z0-9-]+:\n/);
   return next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
 };
-const HEAVY = ["db", "e2e", "auth-e2e"];
+const HEAVY = ["db", "e2e", "auth-e2e-shard"];
 
 describe("the CI workflow", () => {
   it("runs on pull requests, and on pushes to main only", () => {
@@ -53,7 +53,7 @@ describe("the CI workflow", () => {
     );
   });
 
-  it.each(["e2e", "auth-e2e"])(
+  it.each(["e2e", "auth-e2e-shard"])(
     "%s installs its browsers through the cached action",
     (name) => {
       expect(job(name)).toMatch(
@@ -91,7 +91,31 @@ describe("the CI workflow", () => {
     });
   });
 
-  // Required checks (docs/deploy.md) must be jobs that always report, or a PR waits forever.
+  // The sign-in e2e runs in parallel shards, each with its own stack (docs/deploy.md §10).
+  it("shards the sign-in e2e, every shard running to its end", () => {
+    const shards = job("auth-e2e-shard");
+    expect(shards).toMatch(
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/,
+    );
+    expect(shards).toContain(
+      "playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}",
+    );
+    expect(shards).toMatch(/name: auth-e2e-traces-\$\{\{ matrix\.shard \}\}/);
+  });
+
+  // The required check keeps its name: it passes only when checks passed and every shard did, or a docs-only change skipped them.
+  it("gathers the shards in the auth-e2e check", () => {
+    const gate = job("auth-e2e");
+    expect(gate).toMatch(/\n {4}needs: \[checks, auth-e2e-shard\]\n/);
+    expect(gate).toMatch(/\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/);
+    expect(gate).toContain('test "${{ needs.checks.result }}" = success');
+    expect(gate).toContain('test "${{ needs.checks.outputs.code }}" = false');
+    expect(gate).toContain(
+      'test "${{ needs.auth-e2e-shard.result }}" = success',
+    );
+  });
+
+  // Required checks (docs/deploy.md) must be jobs that always report, or a PR waits forever; a shard reports under its own name.
   it("names in docs/deploy.md exactly the jobs the workflow runs, as required checks", () => {
     const deploy = readFileSync("docs/deploy.md", "utf8");
     const listed = deploy
@@ -100,7 +124,9 @@ describe("the CI workflow", () => {
       .map((n) => n.replaceAll("`", ""));
     const jobs = [
       ...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/\n {2}([a-z0-9-]+):\n/g),
-    ].map((m) => m[1]);
+    ]
+      .map((m) => m[1])
+      .filter((name) => !job(name).includes("\n    strategy:\n"));
     expect(listed.sort()).toEqual(jobs.sort());
   });
 });

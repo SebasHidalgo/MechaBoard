@@ -62,6 +62,18 @@ export function signInSaying(error: string, next: string | null | undefined) {
   return `/entrar?${q}`;
 }
 
+// Google's account was not the invitation's: a shop invitation's page takes the person back and names the address it is for.
+export function wrongGoogleAccount(
+  error: "sin-invitacion" | "sin-cuenta",
+  next: string | null | undefined,
+) {
+  const url = new URL(safeNext(next), "http://same.origin");
+  if (!/^\/registro\/[^/]+$/.test(url.pathname))
+    return signInSaying(error, next);
+  url.searchParams.set("error", "otro-correo");
+  return `${url.pathname}${url.search}`;
+}
+
 // Where to go once a step is done: `next`, but never that same step again.
 export function nextAfter(next: string | null | undefined, step: string) {
   const to = safeNext(next);

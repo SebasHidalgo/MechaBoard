@@ -4,8 +4,8 @@ import {
   ADMIN_COOKIE,
   SHOP_COOKIE,
   refusedByHook,
-  safeNext,
   signInSaying,
+  wrongGoogleAccount,
 } from "@/server/auth/rules";
 import {
   currentUser,
@@ -28,10 +28,9 @@ export async function GET(request: NextRequest) {
   // Auth's hook refused the account (docs/tenancy.md, "Sign-in codes"): the page says why; anything else, that Google failed.
   if (!code)
     return to(
-      signInSaying(
-        refusedByHook(url.searchParams) ? "sin-invitacion" : "google",
-        next,
-      ),
+      refusedByHook(url.searchParams)
+        ? wrongGoogleAccount("sin-invitacion", next)
+        : signInSaying("google", next),
     );
   const fail = to(signInSaying("google", next));
   const supabase = await supabaseServer();
@@ -43,11 +42,7 @@ export async function GET(request: NextRequest) {
   // Google makes an account on its own: one with no profile and no open invitation goes at once.
   if (!teamLink && (await deleteEmptyAccount(user.id))) {
     await supabase.auth.signOut({ scope: "local" });
-    const back = new URLSearchParams({ error: "sin-cuenta" });
-    const was = safeNext(next);
-    // A team's link comes back here; a shop invitation's own page sends its code, and /entrar's note says so.
-    if (was !== "/app" && !was.startsWith("/registro/")) back.set("next", was);
-    return to(`/entrar?${back}`);
+    return to(wrongGoogleAccount("sin-cuenta", next));
   }
   await recordSignIn(user, teamLink);
   await track(

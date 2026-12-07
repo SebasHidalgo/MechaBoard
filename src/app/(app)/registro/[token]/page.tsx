@@ -16,5 +16,11 @@ export default async function Page({
 }: PageProps<"/registro/[token]">) {
   await connection();
   const [{ token }, query] = await Promise.all([params, searchParams]);
-  return <Registration token={token} next={nextParam(query.next)} />;
+  return (
+    <Registration
+      token={token}
+      next={nextParam(query.next)}
+      otherGoogle={query.error === "otro-correo"}
+    />
+  );
 }
