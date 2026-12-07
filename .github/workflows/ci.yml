@@ -95,12 +95,6 @@ jobs:
       - uses: ./.github/actions/browsers
         with:
           browsers: chromium${{ env.E2E_FULL && ' webkit' || '' }}
-      # Next's build cache: by dependencies and sources, falling back to the same dependencies only.
-      - uses: actions/cache@v6
-        with:
-          path: .next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json', 'postcss.config.*') }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
       - run: pnpm e2e
       - uses: actions/upload-artifact@v7
@@ -128,12 +122,6 @@ jobs:
       - uses: ./.github/actions/browsers
         with:
           browsers: chromium webkit
-      # The build Playwright's server makes, in its own folder (.next-auth-e2e), keeps its cache too.
-      - uses: actions/cache@v6
-        with:
-          path: .next-auth-e2e/cache
-          key: next-auth-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json', 'postcss.config.*') }}
-          restore-keys: next-auth-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
       - run: node tools/auth/local-stack.mjs
       - run: pnpm exec playwright test -c playwright.auth.config.ts

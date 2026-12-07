@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
+  // Builds start cold: a restored Turbopack cache served stale Tailwind CSS (docs/deploy.md §10).
+  experimental: { turbopackFileSystemCacheForBuild: false },
   // The team page moved into Ajustes (F1-E4); old links and bookmarks follow it (308).
   async redirects() {
     return [
