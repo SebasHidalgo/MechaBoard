@@ -14,7 +14,9 @@ describe("where a toast lands", () => {
   it("the token is 0.5rem by default and clears the top bar where a shell has one", () => {
     const css = read("src/app/globals.css");
     expect(css).toMatch(/--toast-top:\s*0\.5rem/);
-    expect(css).toMatch(/:root:has\(\.top-bar\)\s*\{\s*--toast-top:/);
+    expect(css).toMatch(
+      /:root:has\(\.top-bar\)\s*\{\s*--top-bar:\s*calc\(4rem \+ 2px\);\s*--toast-top:\s*calc\(var\(--top-bar\) \+ 0\.5rem\);/,
+    );
   });
 
   it.each([

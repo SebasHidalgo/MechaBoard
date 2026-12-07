@@ -326,7 +326,12 @@
   }
 }
 :root:has(.top-bar) {
-  --toast-top: calc(4rem + 2px + 0.5rem);
+  --top-bar: calc(4rem + 2px);
+  --toast-top: calc(var(--top-bar) + 0.5rem);
+}
+/* A section link (#cerradas) lands just under the sticky top bar, never behind it. */
+:root:has(.top-bar) [id] {
+  scroll-margin-top: var(--top-bar);
 }
 
 @utility numeric {

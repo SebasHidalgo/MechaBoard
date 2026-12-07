@@ -18,7 +18,7 @@ import {
   type Role,
 } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
-import { HISTORY_CAP } from "@/shared/history";
+import { HISTORY_CAP, HISTORY_SIZES } from "@/shared/history";
 
 // The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
@@ -399,7 +399,10 @@ export function handOverShop(
 export type HistoryPage = Awaited<ReturnType<typeof listMembershipEvents>>;
 export function listMembershipEvents(
   ctx: ShopContext,
-  { page = 1, size = 10 }: { page?: number; size?: number | "todos" } = {},
+  {
+    page = 1,
+    size = HISTORY_SIZES[0],
+  }: { page?: number; size?: number | "todos" } = {},
 ) {
   return withShop(
     ctx,

@@ -63,23 +63,24 @@ const order = async (shopId: string) =>
   ).rows.map((r) => r.id as string);
 
 describe("the history's numbered pages", () => {
-  it("gives page 1 of 10 by default, with the shop's total and how many pages", async () => {
+  // E4: the screen's default, 5.
+  it("gives page 1 of 5 by default, with the shop's total and how many pages", async () => {
     const page = await listMembershipEvents(asOwner);
     expect(page).toMatchObject({
       page: 1,
-      size: 10,
+      size: 5,
       total: TOTAL,
-      pages: 5,
+      pages: 10,
       first: 1,
-      last: 10,
+      last: 5,
     });
     expect(page.events.map((e) => e.id)).toEqual(
-      (await order(asOwner.shopId)).slice(0, 10),
+      (await order(asOwner.shopId)).slice(0, 5),
     );
     expect(page.events[0].action).toBe("invitation.created");
   });
 
-  it.each([10, 20, 50])(
+  it.each([5, 10, 15, 20])(
     "pages of %i add up to the whole history, in order, without a gap or a repeat",
     async (size) => {
       const first = await listMembershipEvents(asOwner, { size });
@@ -95,16 +96,16 @@ describe("the history's numbered pages", () => {
     },
   );
 
-  it("says which records a page shows: 11–20 of the total", async () => {
+  it("says which records a page shows: 6–10 of the total", async () => {
     const page = await listMembershipEvents(asOwner, { page: 2 });
-    expect([page.first, page.last, page.total]).toEqual([11, 20, TOTAL]);
-    const last = await listMembershipEvents(asOwner, { page: 5 });
-    expect([last.first, last.last]).toEqual([41, TOTAL]);
+    expect([page.first, page.last, page.total]).toEqual([6, 10, TOTAL]);
+    const last = await listMembershipEvents(asOwner, { page: 10 });
+    expect([last.first, last.last]).toEqual([46, TOTAL]);
     expect(last.events.at(-1)?.action).toBe("member.added");
   });
 
   it("a page past the end is the last one; one below 1 is the first", async () => {
-    expect((await listMembershipEvents(asOwner, { page: 99 })).page).toBe(5);
+    expect((await listMembershipEvents(asOwner, { page: 99 })).page).toBe(10);
     for (const page of [0, -3, Number.NaN])
       expect((await listMembershipEvents(asOwner, { page })).page).toBe(1);
   });
