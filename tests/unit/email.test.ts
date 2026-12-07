@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PilotRecord } from "@/server/modules/pilot/submit";
 
@@ -134,5 +136,58 @@ describe("every email the app sends", () => {
     expect(all).toContain("m•••@gmail.com");
     expect(all).not.toContain("marta.nunez");
     expect(all).not.toContain("/registro/");
+  });
+});
+
+// E3: a long link or address wraps at its punctuation; `break-all` cut them anywhere, words included.
+describe("long links and addresses in the emails", () => {
+  const link = "https://www.mechaboard.com/registro/abc-DEF_123";
+  const all = async () => {
+    real();
+    await sendInvitationEmail({
+      to: "nandu@example.com",
+      shopName: "Taller Ñ",
+      roleLabel: "mecánico",
+      inviterName: "Ñandú",
+      link: "https://www.mechaboard.com/invitacion/abc",
+      expiresAt: new Date(),
+    });
+    await sendShopInvitationEmail({
+      to: "marta.nunez@gmail.com",
+      personName: "Marta Ñúñez",
+      shopName: "Taller Ñandú",
+      link,
+      expiresAt: new Date(),
+    });
+    await sendShopInvitationNotice({
+      to: "guillermo@example.com",
+      invitee: "marta.nunez@gmail.com",
+      shopName: "Taller Ñandú",
+      resent: true,
+    });
+    return sent.map((m) => String(m.html));
+  };
+
+  it("never use break-all, in the app's emails or the code email", async () => {
+    for (const html of await all()) expect(html).not.toMatch(/break-all/);
+    const code = readFileSync(
+      join(__dirname, "../../supabase/auth/templates/code.html"),
+      "utf8",
+    );
+    expect(code).not.toMatch(/break-all/);
+  });
+
+  it("break a link after its scheme and before each slash, dot or sign, and keep it whole in its href", async () => {
+    const [, shop] = await all();
+    expect(shop).toContain(
+      ">https:<wbr>//www<wbr>.mechaboard<wbr>.com<wbr>/registro<wbr>/abc-DEF_123</a>",
+    );
+    expect(shop).toContain(`href="${link}"`);
+    expect(shop).toContain("overflow-wrap: anywhere");
+  });
+
+  it("break an address before its @ and its dots", async () => {
+    const [, shop] = await all();
+    expect(shop).toContain("marta<wbr>.nunez<wbr>@gmail<wbr>.com");
   });
 });

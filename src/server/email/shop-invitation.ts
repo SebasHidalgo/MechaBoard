@@ -10,7 +10,7 @@ import {
   longDay,
   mailPage,
   small,
-  strong,
+  strongAddress,
 } from "./layout";
 import { sendMail } from "./send";
 
@@ -50,7 +50,7 @@ export function sendShopInvitationEmail(m: ShopInvitationMail) {
       lead(`${esc(hello)}: ${esc(said)}`),
       button(m.link, another ? "Abrir mi otro taller" : "Abrir mi taller"),
       lead(
-        `Entre con este mismo correo, ${strong(m.to)}: con otro, la invitación no sirve.`,
+        `Entre con este mismo correo, ${strongAddress(m.to)}: con otro, la invitación no sirve.`,
       ),
       linkLine(m.link),
       small([
