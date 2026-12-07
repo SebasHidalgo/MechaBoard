@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { RouteAnnouncer } from "@/components/route-announcer";
 import { SessionGuard } from "@/components/session-guard";
 import { appUrl } from "@/lib/app-url";
 import { brand } from "@/lib/brand";
@@ -9,7 +8,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),
-  title: brand.name,
+  title: {
+    default: brand.name,
+    template: `%s · ${brand.name}`,
+  },
   description: brand.tagline,
 };
 
@@ -25,7 +27,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink">
         {children}
         <SessionGuard />
-        <RouteAnnouncer />
       </body>
     </html>
   );

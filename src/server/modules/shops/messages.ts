@@ -37,7 +37,9 @@ export const ACCOUNT_BUSY =
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 
 // A row the page still shows changed: the page renders again as it is now, and its dialog closes.
-export const rowChanged = (e: unknown) => e instanceof RowChangedError;
+export const rowChanged = (e: unknown) =>
+  e instanceof RowChangedError ||
+  (e instanceof AdminInvitationError && e.reason === "changed");
 
 const MEANWHILE = "mientras usted tenía esto abierto";
 // What the row is now, in the words of the toast that closes its dialog.

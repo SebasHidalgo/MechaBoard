@@ -165,7 +165,7 @@ function run<S extends z.ZodType, T>(
           kind,
           reason: e.options.reason ?? "refused",
         });
-        if (e.options.changed) revalidate();
+        if (e.options.changed || e.options.rowChanged) revalidate();
         const to = spec.refused && !(await withScripts()) && spec.refused(e);
         if (to) redirect(to);
         return {
@@ -173,6 +173,7 @@ function run<S extends z.ZodType, T>(
           error: e.message,
           ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
           ...(e.options.tone && { tone: e.options.tone }),
+          ...(e.options.rowChanged && { rowChanged: true as const }),
           values,
         };
       }

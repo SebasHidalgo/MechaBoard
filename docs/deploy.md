@@ -248,6 +248,13 @@ One migration, expand only: `20261208100000_privacy_version_1_9` lets a pilot re
 1. **From `e2-app`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
 2. **Merge**, then on production: the pilot form once (its request cites 1.9).
 
+### E3's database change (privacy notice 1.10)
+
+One migration, expand only: `20261209100000_privacy_version_1_10` lets a pilot request cite `/privacidad`'s version 1.10 (the landing's loader no longer keeps anything in the browser, so its note is gone), keeping every earlier one; production's code cites 1.9 until the merge. No bootstrap version, no Auth change.
+
+1. **From `e3-admin`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge**, then on production: the pilot form once (its request cites 1.10).
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -280,7 +287,7 @@ Since F1-K anyone may ask for a code (R2, option B), and every request reaches A
 
 Administración asks for a code from an authenticator app (amendments 2 and 3): the server checks the session's assurance level, and the database checks it again (`app.is_admin()`, `docs/tenancy.md`, "The platform operator").
 
-- **Enrolling:** signed in as a listed admin, `/admin` sends you to `/admin/seguridad` → «Configurar mi app»: scan the QR (or type the key under it) in an authenticator app on your phone, then type the 6 digits it shows. Then «Agregar otra app» for a backup, for example in a password manager; the page keeps asking for it until there are two. From then on, each new session asks for a code on the way into `/admin` (`/admin/verificar`).
+- **Enrolling:** signed in as a listed admin, `/admin` sends you to `/admin/seguridad` → «Configurar mi app»: scan the QR (or type the key under it) in an authenticator app on your phone, then type the 6 digits it shows. Then «Agregar otra app» for a backup, for example in a password manager; the page keeps asking for it until there are two. From then on, each new session asks for a code on the way into `/admin` (`/admin/verificar`). To change phones, «Agregar otra app» with the new one, then «Quitar» on the old one in Seguridad (from the account menu); the last app cannot be removed from the app.
 - **Recovery** (a lost phone and no backup): Supabase → **Authentication → Users** → the account → **Remove MFA factors** (in the user's details, its danger zone). The account loses its factors, the next visit to `/admin` asks to enrol again, and its sessions keep their assurance level only until they renew. Only the project's owner can do this, from Supabase, never from the app.
 
 ## 7. Vercel

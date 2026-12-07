@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
@@ -73,11 +74,7 @@ export function InviteForm({
     </div>
   );
   return (
-    <form
-      action={action}
-      noValidate
-      className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-6"
-    >
+    <form action={action} noValidate className="grid gap-5">
       {refused ? (
         <AnswerToast {...refused} id="invitar" stamp={state} />
       ) : (
@@ -93,7 +90,9 @@ export function InviteForm({
           {owners.length === 1 ? (
             <div>
               <p className="text-app-label text-ink-muted">Para</p>
-              <p className="font-bold break-all">{owners[0]}</p>
+              <p className="font-bold">
+                <Email address={owners[0]} />
+              </p>
               <input type="hidden" name="email" value={owners[0]} />
             </div>
           ) : (
@@ -118,7 +117,9 @@ export function InviteForm({
                     disabled={pending}
                     className="size-5 accent-accent"
                   />
-                  <span className="min-w-0 break-all">{o}</span>
+                  <span className="min-w-0">
+                    <Email address={o} />
+                  </span>
                 </label>
               ))}
             </fieldset>

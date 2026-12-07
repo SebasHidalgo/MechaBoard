@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { World, makeBody, shelf, type Body } from "@/features/landing/physics";
+import {
+  World,
+  makeBody,
+  pull,
+  shelf,
+  type Body,
+} from "@/features/landing/physics";
 
 const STEP = 1 / 600;
 
@@ -71,5 +77,57 @@ describe("the hero's heavy answer", () => {
     world.bodies.push(b);
     run(world, 2);
     expect(hits).toBe(0);
+  });
+});
+
+// E3: a bubble held still against the pile stayed asleep in the hand and stopped following the pointer.
+describe("a bubble held in the hand", () => {
+  // As Hero's frame does while a pointer holds it: the pull, then a disturbed world, every step.
+  function hold(
+    world: World,
+    b: Body,
+    tx: number,
+    ty: number,
+    seconds: number,
+  ) {
+    for (let t = 0; t < seconds; t += STEP) {
+      pull(b, 0, 0, tx, ty);
+      world.disturb();
+      world.step(STEP);
+      if (b.asleep) return false;
+    }
+    return true;
+  }
+
+  it("never sleeps while held against the pile, and follows the pointer after", () => {
+    const world = hero();
+    const below = makeBody(200, 48);
+    below.alive = true;
+    below.x = 400;
+    below.y = world.floor - 24;
+    const held = makeBody(200, 48);
+    held.alive = true;
+    held.x = 400;
+    held.y = world.floor - 72;
+    world.bodies.push(below, held);
+    run(world, 1);
+    world.held = held;
+    expect(hold(world, held, 400, world.floor - 70, 4)).toBe(true);
+    expect(hold(world, held, 700, 300, 1)).toBe(true);
+    expect(Math.hypot(held.x - 700, held.y - 300)).toBeLessThan(20);
+  });
+
+  it("wakes when taken from a sleeping pile", () => {
+    const world = hero();
+    const b = makeBody(200, 48);
+    b.alive = true;
+    b.x = 400;
+    b.y = world.floor - 24;
+    world.bodies.push(b);
+    run(world, 12);
+    expect(b.asleep).toBe(true);
+    world.held = b;
+    world.step(STEP);
+    expect(b.asleep).toBe(false);
   });
 });

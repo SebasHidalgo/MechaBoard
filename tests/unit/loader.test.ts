@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOADER_KEY, loaderScript } from "../../src/features/landing/loader";
+import { loaderScript } from "../../src/features/landing/loader";
 
 describe("the landing's loader script", () => {
   const script = loaderScript();
@@ -10,10 +10,15 @@ describe("the landing's loader script", () => {
     expect(script).toContain("Abierto");
   });
 
-  it("remembers the visit in sessionStorage under the key /privacidad names", () => {
-    expect(LOADER_KEY).toBe("mb-persiana");
-    expect(script).toContain(`"${LOADER_KEY}"`);
-    expect(script).toContain("sessionStorage");
+  // E3: it plays on every load of the page, so it remembers nothing.
+  it("keeps nothing in the browser", () => {
+    for (const gone of [
+      "sessionStorage",
+      "localStorage",
+      "mb-persiana",
+      "cookie",
+    ])
+      expect(script).not.toContain(gone);
   });
 
   it("has no selector, no replay, no address choice and no other option", () => {

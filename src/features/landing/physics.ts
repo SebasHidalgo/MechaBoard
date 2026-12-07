@@ -153,6 +153,8 @@ export class World {
   floor = 0;
   onImpact: ((b: Body) => void) | null = null;
   quiet = 0;
+  // The body a pointer holds: it never sleeps in the hand (E3).
+  held: Body | null = null;
   private live: Body[] = [];
   private pool: Contact[] = [];
   private n = 0;
@@ -178,6 +180,7 @@ export class World {
     const live = this.live;
     live.length = 0;
     for (const b of this.bodies) if (b.alive) live.push(b);
+    if (this.held?.asleep) this.wake(this.held);
     for (const b of live) {
       b.touch = false;
       if (b.asleep) continue;
@@ -212,7 +215,7 @@ export class World {
     this.quiet += h;
     const k = this.quiet > 1.2 ? 4 : 1;
     for (const b of live) {
-      if (b.asleep || b.ghost) continue;
+      if (b.asleep || b.ghost || b === this.held) continue;
       const slow =
         Math.hypot(b.vx, b.vy) < SLEEP_V * k && Math.abs(b.w) < SLEEP_W * k;
       if ((slow && b.touch) || this.quiet > 8) {

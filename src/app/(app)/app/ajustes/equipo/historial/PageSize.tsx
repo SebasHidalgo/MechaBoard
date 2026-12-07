@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { HistorySize } from "@/shared/history";
 import { Chevron } from "../_components/Chevron";
 import { selectClass } from "../_components/styles";
 
@@ -16,8 +17,8 @@ export function PageSize({
   sizes,
   action,
 }: {
-  size: number;
-  sizes: readonly number[];
+  size: HistorySize;
+  sizes: readonly HistorySize[];
   action: string;
 }) {
   const router = useRouter();
@@ -30,10 +31,10 @@ export function PageSize({
   const [shown, setShown] = useState({ for: size, value: String(size) });
   if (shown.for !== size) setShown({ for: size, value: String(size) });
   return (
-    <form method="get" action={action} className="flex items-end gap-2">
-      <label className="grid gap-1.5 text-app-label font-semibold">
+    <form method="get" action={action} className="flex items-center gap-2">
+      <label className="flex items-center gap-3 text-app-label font-semibold">
         Registros por página
-        <span className="relative block w-24">
+        <span className="relative block w-28">
           <select
             name="mostrar"
             value={shown.value}
@@ -46,7 +47,7 @@ export function PageSize({
           >
             {sizes.map((n) => (
               <option key={n} value={n}>
-                {n}
+                {n === "todos" ? "Todos" : n}
               </option>
             ))}
           </select>

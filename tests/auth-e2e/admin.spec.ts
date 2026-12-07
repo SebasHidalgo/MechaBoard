@@ -361,11 +361,66 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await other.getByLabel(/Su cuenta/).click();
   await menu.getByRole("link", { name: "Seguridad" }).click();
   await expect(other).toHaveURL(/\/admin\/seguridad$/);
-  // Seguridad has no menu of its own: back to the panel for the other entry.
-  await other.goto("/admin");
+  // E3: Seguridad sits in Administración's frame, its menu included.
   await other.getByLabel(/Su cuenta/).click();
   await menu.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(other).toHaveURL(/\/entrar$/);
+});
+
+test("an authenticator app is removed from Seguridad, never the last one", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const admin = `admin-quitar+${stamp()}@mechaboard.test`;
+  await signUp(page, admin, "Guillermo Ñ");
+  await listAdmin(admin);
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Configurar mi app" }).click();
+  await scanAndConfirm(page);
+  const apps = page.getByRole("list", { name: "Sus apps autenticadoras" });
+  await expect(apps.getByRole("listitem")).toHaveCount(1);
+  await expect(apps.getByRole("button", { name: "Quitar" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Agregar otra app" }).click();
+  await scanAndConfirm(page);
+  await expect(apps.getByRole("button", { name: "Quitar" })).toHaveCount(2);
+
+  // Two tabs left open with both apps, while the first removes one.
+  const row = (p: Page, name: string) =>
+    p
+      .getByRole("list", { name: "Sus apps autenticadoras" })
+      .getByRole("listitem")
+      .filter({ hasText: name });
+  const [gone, last] = [
+    await page.context().newPage(),
+    await page.context().newPage(),
+  ];
+  for (const tab of [gone, last]) await tab.goto("/admin/seguridad");
+  await row(page, "Respaldo").getByRole("button", { name: "Quitar" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Le queda la otra app.");
+  await page.getByRole("button", { name: "Sí, quitarla" }).click();
+  await expect(toast(page, "status", "App quitada.")).toBeVisible();
+  await expect(apps.getByRole("listitem")).toHaveCount(1);
+  await expect(apps.getByRole("button", { name: "Quitar" })).toHaveCount(0);
+  expect(await factors(admin)).toBe(1);
+
+  // The server refuses the app already gone, and the last one; each tab catches up.
+  for (const [tab, name, said, tone] of [
+    [gone, "Respaldo", "Esa app ya no está en su cuenta.", "info"],
+    [last, "Celular", "Es su única app", "warning"],
+  ] as const) {
+    // The tab in front, as a person would have it: a hidden tab never ends the sheet's closing animation.
+    await tab.bringToFront();
+    await row(tab, name).getByRole("button", { name: "Quitar" }).click();
+    await tab.getByRole("button", { name: "Sí, quitarla" }).click();
+    await expect(
+      toast(tab, tone === "info" ? "status" : "alert", said, tone),
+    ).toBeVisible();
+    await expect(tab.getByRole("dialog")).toHaveCount(0);
+    await expect(row(tab, "Respaldo")).toHaveCount(0);
+    await expect(tab.getByRole("button", { name: "Quitar" })).toHaveCount(0);
+    await tab.close();
+  }
+  expect(await factors(admin)).toBe(1);
 });
 
 test("an invitation whose email does not go out says so, and can be retried", async ({

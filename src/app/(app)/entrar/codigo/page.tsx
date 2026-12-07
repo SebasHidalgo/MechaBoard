@@ -16,6 +16,7 @@ import { newFormToken } from "@/server/actions/once";
 import { CodeStep } from "./CodeStep";
 
 export const metadata: Metadata = {
+  title: "Código de entrada",
   robots: { index: false, follow: false },
 };
 export const instant = false;

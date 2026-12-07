@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { brand } from "@/lib/brand";
-import { Refusal, sessionAction } from "@/server/actions/build";
+import { Refusal, adminAction, sessionAction } from "@/server/actions/build";
 import {
   ENROL_COOKIE,
   enrolCookie,
@@ -17,6 +17,7 @@ import {
   checkFactor,
   enrolFactor,
   ownFactors,
+  unenrolFactor,
 } from "@/server/auth/mfa";
 import { adminListed } from "@/server/modules/admin/access";
 
@@ -103,5 +104,31 @@ export const verifyFactor = sessionAction(
     const check = await checkAnyFactor(c);
     if (check !== "ok") refuse(check);
     redirect(next && /^\/admin(\/[a-z-]*)?$/.test(next) ? next : "/admin");
+  },
+);
+
+const gone = () =>
+  new Refusal("Esa app ya no está en su cuenta.", {
+    rowChanged: true,
+    tone: "info",
+  });
+
+// An app removed, never the last: Administración always asks for a code (E3). adminAction wants this session's second factor.
+export const removeFactor = adminAction(
+  {
+    path: "/admin/seguridad",
+    schema: z.object({ factorId: z.uuid() }),
+    revalidate: [["/admin/seguridad"]],
+  },
+  async ({ factorId }) => {
+    const { verified } = await ownFactors();
+    if (!verified.some((f) => f.id === factorId)) throw gone();
+    if (verified.length < 2)
+      throw new Refusal(
+        "Es su única app: Administración siempre pide un código. Agregue otra antes de quitar esta.",
+        { rowChanged: true, tone: "warning" },
+      );
+    if ((await unenrolFactor(factorId)) === "gone") throw gone();
+    return { removed: factorId };
   },
 );

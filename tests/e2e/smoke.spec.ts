@@ -11,30 +11,41 @@ test("landing loads", async ({ page }) => {
   );
 });
 
-// E2: «MechaBoard» in the tab on every page, the landing's description unchanged.
-test("the tab says the product's name on every page", async ({ page }) => {
-  for (const path of ["/privacidad", "/entrar", "/no-existe"]) {
+// E3: «MechaBoard» on the landing; every other page its section first.
+test("each tab says where it is", async ({ page }) => {
+  for (const [path, title] of [
+    ["/privacidad", `Privacidad · ${brand.name}`],
+    ["/entrar", `Entrar · ${brand.name}`],
+    ["/no-existe", `Página no encontrada · ${brand.name}`],
+    ["/dev/error", `Error · ${brand.name}`],
+  ]) {
     await page.goto(path);
-    await expect(page).toHaveTitle(brand.name);
+    await expect(page, path).toHaveTitle(title);
   }
   await page.goto("/");
+  await expect(page).toHaveTitle(brand.name);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
     /Software para talleres mecánicos en Costa Rica/,
   );
 });
 
-// E2: the title never changes, so a move inside the app is read out by the new page's h1.
+// E3: each page has its own title, so Next's own announcer always has something new to read after a move inside the site.
 test("a screen reader hears where a link led", async ({ page }) => {
   await page.goto("/privacidad");
-  const said = page.locator("[data-route-announcer]");
+  const said = page.locator("next-route-announcer #__next-route-announcer__");
+  await expect(said).toHaveAttribute("aria-live", "assertive");
   await expect(said).toHaveText("");
   await page
     .getByRole("link", { name: "Volver al inicio", exact: true })
     .click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(said).toHaveAttribute("aria-live", "assertive");
-  await expect(said).toHaveText(/¿Ya está\s*mi carro\?/);
+  // Next reads the new title, or the h1 while the new title is not in the head yet.
+  await expect(said).toHaveText(
+    new RegExp(`^(${brand.name}|¿Ya está\\s*mi carro\\?)$`),
+  );
+  // One voice: the app's own announcer, which read the h1 while every title was the same, is gone.
+  await expect(page.locator("[data-route-announcer]")).toHaveCount(0);
 });
 
 // E2: the head points at E's icons, and every one of them is served.

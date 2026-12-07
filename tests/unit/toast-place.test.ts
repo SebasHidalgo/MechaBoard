@@ -19,7 +19,7 @@ describe("where a toast lands", () => {
 
   it.each([
     "src/app/(app)/app/ShellHeader.tsx",
-    "src/app/(app)/admin/(panel)/layout.tsx",
+    "src/app/(app)/admin/AdminFrame.tsx",
   ])("%s marks its sticky header as the top bar", (file) => {
     expect(read(file)).toMatch(/<header className="[^"]*\btop-bar\b/);
   });

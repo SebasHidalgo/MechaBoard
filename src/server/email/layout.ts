@@ -29,10 +29,17 @@ export const small = (lines: string[], end = 24) =>
     )
     .join("\n                ");
 
-// The link in full, for a mail app that shows no button.
+// A link or an address, escaped, that may wrap before a slash, dot, "@" or sign, never inside a word.
+const breakable = (text: string) =>
+  text
+    .split(/(?=[@.?#&=])|(?<=[^/])(?=\/)/)
+    .map(esc)
+    .join("<wbr>");
+
+// The link in full, for a mail app that shows no button; only a run longer than the line (the token) breaks inside.
 export const linkLine = (link: string) =>
   `${small(["Si el botón no abre, copie este enlace:"], 6)}
-                <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5; word-break: break-all"><a href="${esc(link)}" style="color: ${color.ink}">${esc(link)}</a></p>`;
+                <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5; word-wrap: break-word; overflow-wrap: anywhere"><a href="${esc(link)}" style="color: ${color.ink}">${breakable(link)}</a></p>`;
 
 export const button = (
   link: string,
@@ -83,3 +90,5 @@ export const lead = (html: string) =>
   `<p style="margin: 0 0 20px; font-size: 16px; line-height: 1.5; color: ${color.inkMuted}">${html}</p>`;
 export const strong = (text: string) =>
   `<b style="color: ${color.ink}">${esc(text)}</b>`;
+export const strongAddress = (address: string) =>
+  `<b style="color: ${color.ink}">${breakable(address)}</b>`;

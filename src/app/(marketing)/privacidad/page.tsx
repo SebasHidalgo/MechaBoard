@@ -3,7 +3,6 @@ import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Footer } from "@/features/landing/Footer";
-import { LOADER_KEY } from "@/features/landing/loader";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
@@ -11,6 +10,7 @@ import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 export const metadata: Metadata = {
+  title: "Privacidad",
   description: `Qué datos recogen el formulario de talleres piloto y la aplicación de ${brand.name}, para qué y cómo ejercer sus derechos.`,
   alternates: { canonical: "/privacidad" },
 };
@@ -312,13 +312,6 @@ export default function Privacidad() {
               dato suyo y dura una hora.
             </li>
           </ul>
-          <p>
-            Además, la página de inicio guarda en su navegador{" "}
-            <code>{LOADER_KEY}</code>: recuerda, solo mientras la pestaña está
-            abierta (sessionStorage), que ya vio la animación de carga de la
-            página de inicio, para no repetirla en la misma visita. No guarda
-            ningún dato suyo y se borra al cerrar la pestaña.
-          </p>
           <p>
             Sentry y PostHog no usan cookies ni guardan nada en su navegador.
           </p>

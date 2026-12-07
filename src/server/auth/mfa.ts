@@ -39,6 +39,15 @@ export async function enrolFactor(name: string) {
   return { factorId: data.id, uri: data.totp.uri };
 }
 
+// One of the person's apps gone; Auth itself refuses a confirmed one without this session's second factor.
+export async function unenrolFactor(factorId: string) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase.auth.mfa.unenroll({ factorId });
+  if (error?.code === "mfa_factor_not_found") return "gone";
+  if (error) throw error;
+  return "removed";
+}
+
 export type CodeCheck = "ok" | "wrong_code" | "too_many" | "expired";
 
 const checkOf = (code: string | undefined): CodeCheck => {

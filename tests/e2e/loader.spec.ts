@@ -24,6 +24,8 @@ const watch = (page: Page) =>
     }).observe(document, { childList: true, subtree: true });
   });
 
+const context = (page: Page) => page.context().cookies();
+
 const watched = (page: Page) =>
   page.evaluate(() => (window as unknown as { __ldr: Watched }).__ldr);
 
@@ -35,7 +37,13 @@ const asPerson = (page: Page) =>
     }),
   );
 
-test("a visit gets «La persiana» once: it hides nothing from readers, takes no clicks, and leaves by about 1.5 s", async ({
+const stored = (page: Page) =>
+  page.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+
+test("every load of / gets «La persiana»: it hides nothing from readers, takes no clicks, and leaves by about 1.5 s", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -60,12 +68,36 @@ test("a visit gets «La persiana» once: it hides nothing from readers, takes no
   const hydration = /hydrat|react\.dev\/errors\/(418|423|425)/i;
   expect(errors.filter((e) => hydration.test(e))).toEqual([]);
   expect(thrown).toEqual([]);
-  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([
-    "mb-persiana",
-  ]);
+  // E3: nothing is remembered, so a reload plays it again.
+  expect(await stored(page)).toEqual([]);
+  expect(await context(page)).toEqual([]);
 
   await page.reload();
+  await expect(overlay).toHaveCount(0, { timeout: 5_000 });
+  expect((await watched(page)).seen).toBe(true);
+  expect(await stored(page)).toEqual([]);
+});
+
+test("a link inside the site back to / gets no shutter", async ({ page }) => {
+  await asPerson(page);
+  await watch(page);
+  await page.goto("/privacidad");
+  await page
+    .getByRole("link", { name: "Volver al inicio", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect((await watched(page)).seen).toBe(false);
+});
+
+test("no other page gets it", async ({ page }) => {
+  await asPerson(page);
+  await watch(page);
+  for (const path of ["/privacidad", "/entrar", "/app"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect((await watched(page)).seen, path).toBe(false);
+  }
 });
 
 test("there is no selector, no replay and no address that asks for a loader", async ({
@@ -73,9 +105,9 @@ test("there is no selector, no replay and no address that asks for a loader", as
 }) => {
   await asPerson(page);
   await watch(page);
-  await page.goto("/");
+  // E3: the address changes nothing; the one shutter plays as on any load.
   await page.goto("/?loader=pila");
-  expect((await watched(page)).seen).toBe(false);
+  expect((await watched(page)).sign).toBe("Abierto");
   await expect(page.locator(".ldr-pick")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Repetir" })).toHaveCount(0);
   await expect(page.getByLabel("Carga")).toHaveCount(0);
@@ -90,7 +122,7 @@ test("with reduced motion, nothing covers the page and nothing is kept", async (
   await watch(page);
   await page.goto("/");
   expect((await watched(page)).seen).toBe(false);
-  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([]);
+  expect(await stored(page)).toEqual([]);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 

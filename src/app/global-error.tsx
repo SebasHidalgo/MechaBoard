@@ -3,7 +3,7 @@
 import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
-import { ERROR_COPY } from "@/lib/error-copy";
+import { ERROR_COPY, ERROR_TITLE } from "@/lib/error-copy";
 import { atkinson, bigShoulders } from "@/lib/fonts";
 import { color, radius } from "@/lib/tokens";
 
@@ -37,7 +37,7 @@ export default function GlobalError({
   return (
     <html lang="es-CR">
       <head>
-        <title>{ERROR_COPY.title}</title>
+        <title>{ERROR_TITLE}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
       <body

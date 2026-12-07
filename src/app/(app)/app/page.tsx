@@ -14,6 +14,7 @@ import { shopDetails } from "@/server/modules/shops/admin";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
+  title: "Inicio",
   robots: { index: false },
 };
 export const instant = false;

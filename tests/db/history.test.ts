@@ -9,6 +9,7 @@ import {
   inviteMember,
   listMembershipEvents,
 } from "@/server/modules/shops/members";
+import { HISTORY_CAP } from "@/shared/history";
 
 // Counted and paged through RLS; the global sequence behind the order stays on the server (#22).
 
@@ -106,6 +107,49 @@ describe("the history's numbered pages", () => {
     expect((await listMembershipEvents(asOwner, { page: 99 })).page).toBe(5);
     for (const page of [0, -3, Number.NaN])
       expect((await listMembershipEvents(asOwner, { page })).page).toBe(1);
+  });
+
+  // E3: «Todos» is one page with every record, up to the cap.
+  it("«Todos» shows the whole history on one page, in order", async () => {
+    const all = await listMembershipEvents(asOwner, { size: "todos", page: 3 });
+    expect(all).toMatchObject({
+      page: 1,
+      pages: 1,
+      total: TOTAL,
+      first: 1,
+      last: TOTAL,
+      capped: false,
+    });
+    expect(all.events.map((e) => e.id)).toEqual(await order(asOwner.shopId));
+  });
+
+  it("«Todos» stops at the cap, the newest first, and says so", async () => {
+    const id = randomUUID();
+    profiles.push(id);
+    await ensureProfile(id, "Ñ dueña muchos");
+    const s = await shopWithOwner(id, {
+      name: "Taller Ñ Muchos",
+      canton: "103",
+      phone: "2222-5555",
+    });
+    shops.push(s.id);
+    await owner.query(
+      `INSERT INTO membership_events (shop_id, actor_id, action, detail)
+       SELECT $1, $2, 'shop.updated', 'phone' FROM generate_series(1, $3::int)`,
+      [s.id, id, HISTORY_CAP],
+    );
+    const many = { profileId: id, shopId: s.id, role: "owner" } as const;
+    const all = await listMembershipEvents(many, { size: "todos" });
+    expect(all).toMatchObject({
+      pages: 1,
+      total: HISTORY_CAP + 1,
+      first: 1,
+      last: HISTORY_CAP,
+      capped: true,
+    });
+    expect(all.events.map((e) => e.id)).toEqual(
+      (await order(s.id)).slice(0, HISTORY_CAP),
+    );
   });
 
   it("is for owners only", async () => {

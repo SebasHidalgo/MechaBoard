@@ -10,5 +10,8 @@ export const ERROR_COPY = {
   home: "Ir al inicio",
 } as const;
 
+// The tab's title on both: they cannot export metadata, so React's <title> sets it.
+export const ERROR_TITLE = `Error · ${brand.name}`;
+
 // /dev/error-global's digest: error.tsx passes it on, so the e2e reaches the global screen.
 export const ESCALATE_DIGEST = "mechaboard-global-error";

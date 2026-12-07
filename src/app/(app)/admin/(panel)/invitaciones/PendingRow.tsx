@@ -1,11 +1,14 @@
 "use client";
 
+import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Email } from "@/components/ui/email";
 import { fields } from "@/lib/use-action";
 import { resendInvitationAction, revokeInvitationAction } from "../../actions";
-import { Chip } from "../parts";
+import { INVITATION_GRID, Who, actionsClass, rowClass } from "../parts";
 
 // An open invitation: its email again with a new link, or annulled; each confirmed first.
 export function PendingRow({
@@ -28,21 +31,22 @@ export function PendingRow({
   const [resending, setResending] = useState(false);
   const [revoking, setRevoking] = useState(false);
   return (
-    <li className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto] lg:items-center lg:gap-6">
-      <div className="min-w-0">
-        <p className="truncate font-bold">{shopName}</p>
-        <p className="truncate text-app-label text-ink-muted">{personName}</p>
-      </div>
+    <li className={rowClass(INVITATION_GRID)}>
+      <Who shopName={shopName} personName={personName} />
       <div className="min-w-0 text-app-label">
-        <p className="break-all">{email}</p>
+        <p>
+          <Email address={email} />
+        </p>
         <p className="text-ink-muted">{detail}</p>
         {failed && (
           <p className="mt-1.5">
-            <Chip tone="danger">No se pudo enviar</Chip>
+            <Badge tone="error" size="sm" tail={false} icon={WarningOctagon}>
+              No se pudo enviar
+            </Badge>
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2 lg:justify-end">
+      <div className={actionsClass}>
         <Button
           type="button"
           variant="outline"

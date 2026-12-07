@@ -1,40 +1,60 @@
 "use client";
 
-import { GearSix, House } from "@phosphor-icons/react/dist/ssr";
+import {
+  ClipboardText,
+  EnvelopeSimple,
+  GearSix,
+  House,
+  ListChecks,
+  Storefront,
+} from "@phosphor-icons/react/dist/ssr";
 import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 // Icons by name: a server component cannot hand over a component.
+const ICONS = {
+  home: House,
+  settings: GearSix,
+  requests: ClipboardText,
+  invitations: EnvelopeSimple,
+  shops: Storefront,
+  log: ListChecks,
+} satisfies Record<string, Icon>;
+
+// `exact`: current only on itself (a frame's first page); `also`: other pages it holds (Invitar under Invitaciones).
 export type NavItem = {
   href: string;
   label: string;
-  icon: "home" | "settings";
+  icon: keyof typeof ICONS;
+  exact?: boolean;
+  also?: string[];
 };
-const ICONS: Record<NavItem["icon"], Icon> = {
-  home: House,
-  settings: GearSix,
-};
+
+// The width from which the sections sit in the top bar; below it, the tab bar.
+type From = "md" | "lg";
+const TOP = { md: "hidden md:block", lg: "hidden lg:block" };
+const BAR = { md: "md:hidden", lg: "lg:hidden" };
 
 function useSections(items: NavItem[]) {
   const path = usePathname();
   return items.map((item) => ({
     ...item,
     Icon: ICONS[item.icon],
-    // A section stays current on its inner pages (Ajustes → Equipo); Inicio only on itself.
-    current:
-      item.href === "/app"
-        ? path === item.href
-        : path === item.href || path.startsWith(`${item.href}/`),
+    current: item.exact
+      ? path === item.href
+      : path === item.href ||
+        path.startsWith(`${item.href}/`) ||
+        !!item.also?.includes(path),
   }));
 }
 
-// From 768 px: the sections as pills in the top bar, the current one vermilion.
-export function TopNav({ items }: { items: NavItem[] }) {
+// From `from`: the sections as pills in the top bar, the current one vermilion.
+export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
   const nav = useSections(items);
   return (
-    <nav aria-label="Secciones" className="hidden md:block">
+    <nav aria-label="Secciones" className={TOP[from]}>
       <ul className="flex items-center gap-1">
         {nav.map(({ href, label, Icon, current }) => (
           <li key={href}>
@@ -62,22 +82,27 @@ export function TopNav({ items }: { items: NavItem[] }) {
   );
 }
 
-// Phones: the sections at the thumb, always in view, only with two sections or more.
-export function TabBar({ items }: { items: NavItem[] }) {
+// Below `from`: the sections at the thumb, always in view, only with two sections or more.
+export function TabBar({ items, from }: { items: NavItem[]; from: From }) {
   const nav = useSections(items);
   if (nav.length < 2) return null;
   return (
     <nav
       aria-label="Secciones"
-      className="fixed inset-x-0 bottom-0 z-sticky border-t-2 border-border-strong bg-surface-paper pb-[env(safe-area-inset-bottom)] md:hidden"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-sticky border-t-2 border-border-strong bg-surface-paper pb-[env(safe-area-inset-bottom)]",
+        BAR[from],
+      )}
     >
-      <ul className="mx-auto flex max-w-md">
+      <ul
+        className={cn("mx-auto flex", nav.length > 2 ? "max-w-xl" : "max-w-md")}
+      >
         {nav.map(({ href, label, Icon, current }) => (
-          <li key={href} className="flex-1">
+          <li key={href} className="min-w-0 flex-1">
             <Link
               href={href}
               aria-current={current ? "page" : undefined}
-              className="group flex min-h-16 flex-col items-center justify-center gap-0.5 text-app-meta font-bold text-ink focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus"
+              className="group flex min-h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-app-meta font-bold text-ink focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus"
             >
               <span
                 className={cn(
@@ -93,7 +118,7 @@ export function TabBar({ items }: { items: NavItem[] }) {
                   className="size-5.5"
                 />
               </span>
-              {label}
+              <span className="max-w-full truncate">{label}</span>
             </Link>
           </li>
         ))}

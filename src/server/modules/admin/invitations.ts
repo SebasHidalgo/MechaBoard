@@ -226,6 +226,14 @@ export type AdminInvitation = {
   emailAt: Date | null;
 };
 
+// How many rows each of Administración's lists shows, newest first; a page at its cap says so.
+export const ADMIN_LISTS = {
+  invitations: 300,
+  requests: 300,
+  shops: 500,
+  log: 200,
+} as const;
+
 export async function listShopInvitations(ctx: OperatorContext) {
   const rows = await withOperator(
     ctx,
@@ -242,7 +250,7 @@ export async function listShopInvitations(ctx: OperatorContext) {
         WHERE invitation_id = i.id ORDER BY sent_at DESC, id DESC LIMIT 1
       ) e ON true
       ORDER BY i.created_at DESC
-      LIMIT 300`,
+      LIMIT ${ADMIN_LISTS.invitations}`,
   );
   const now = Date.now();
   return {
@@ -277,7 +285,7 @@ export const listPilotRequests = (ctx: OperatorContext) =>
              EXISTS (SELECT 1 FROM shop_invitations i WHERE i.pilot_request_id = r.id) AS invited
       FROM pilot_requests r
       ORDER BY r.created_at DESC
-      LIMIT 300`,
+      LIMIT ${ADMIN_LISTS.requests}`,
   );
 
 // One request, to fill an invitation's names from it.
@@ -327,7 +335,7 @@ export const listShops = (ctx: OperatorContext) =>
       { id: string; name: string; createdAt: Date; ownerEmails: string[] }[]
     >`SELECT id, name, created_at AS "createdAt", owner_emails AS "ownerEmails"
       FROM app.admin_shops()
-      LIMIT 500`,
+      LIMIT ${ADMIN_LISTS.shops}`,
   );
 
 // «Invitarle a otro taller»: the shop's name and its owners' addresses, from its row in Talleres.
@@ -369,7 +377,7 @@ export const adminLog = (ctx: OperatorContext) =>
              e.invitation_id AS "invitationId", e.shop_name AS "shopName", e.email_masked AS "emailMasked",
              i.email, (e.invitation_id IS NOT NULL AND i.id IS NULL) AS "invitationGone"
       FROM admin_events e LEFT JOIN shop_invitations i ON i.id = e.invitation_id
-      ORDER BY e.seq DESC LIMIT 200`;
+      ORDER BY e.seq DESC LIMIT ${ADMIN_LISTS.log}`;
     const ids = [
       ...new Set(events.flatMap((e) => (e.actorId ? [e.actorId] : []))),
     ];

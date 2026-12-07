@@ -24,6 +24,7 @@ import { SignOutButton } from "../SignOutButton";
 import { JoinShop } from "./JoinShop";
 
 export const metadata: Metadata = {
+  title: "Sin taller",
   robots: { index: false, follow: false },
 };
 export const instant = false;
