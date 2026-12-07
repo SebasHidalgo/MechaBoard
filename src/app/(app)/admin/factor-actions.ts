@@ -107,6 +107,12 @@ export const verifyFactor = sessionAction(
   },
 );
 
+const gone = () =>
+  new Refusal("Esa app ya no está en su cuenta.", {
+    rowChanged: true,
+    tone: "info",
+  });
+
 // An app removed, never the last: Administración always asks for a code (E3). adminAction wants this session's second factor.
 export const removeFactor = adminAction(
   {
@@ -116,17 +122,13 @@ export const removeFactor = adminAction(
   },
   async ({ factorId }) => {
     const { verified } = await ownFactors();
-    if (!verified.some((f) => f.id === factorId))
-      throw new Refusal("Esa app ya no está en su cuenta.", {
-        rowChanged: true,
-        tone: "warning",
-      });
+    if (!verified.some((f) => f.id === factorId)) throw gone();
     if (verified.length < 2)
       throw new Refusal(
         "Es su única app: Administración siempre pide un código. Agregue otra antes de quitar esta.",
         { rowChanged: true, tone: "warning" },
       );
-    await unenrolFactor(factorId);
+    if ((await unenrolFactor(factorId)) === "gone") throw gone();
     return { removed: factorId };
   },
 );

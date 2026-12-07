@@ -129,7 +129,7 @@ export function Empty({
 export function Facts({
   items,
 }: {
-  items: { value: number; label: string }[];
+  items: { value: number; label: string; cap?: number }[];
 }) {
   return (
     <dl className="flex overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
@@ -142,7 +142,7 @@ export function Facts({
             {f.label}
           </dt>
           <dd className="font-display numeric text-app-title leading-none font-extrabold">
-            {f.value}
+            {f.cap && f.value >= f.cap ? `${f.cap}+` : f.value}
           </dd>
         </div>
       ))}

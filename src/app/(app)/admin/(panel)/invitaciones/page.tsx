@@ -10,10 +10,12 @@ import { connection } from "next/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { newFormToken } from "@/server/actions/once";
 import { adminSession } from "@/server/modules/admin/access";
 import {
+  ADMIN_LISTS,
   type AdminInvitation,
   listShopInvitations,
 } from "@/server/modules/admin/invitations";
@@ -86,11 +88,32 @@ export default async function Page() {
           </Button>
         }
       />
-      {none && (
+      {none ? (
         <Empty icon={EnvelopeSimple}>
           Todavía no hay invitaciones. Invite desde una solicitud o con
           «Invitar».
         </Empty>
+      ) : (
+        <Lists pending={pending} accepted={accepted} closed={closed} />
+      )}
+    </div>
+  );
+}
+
+// The three lists, with the newest invitations up to the page's cap.
+function Lists({
+  pending,
+  accepted,
+  closed,
+}: Awaited<ReturnType<typeof listShopInvitations>>) {
+  const capped =
+    pending.length + accepted.length + closed.length >= ADMIN_LISTS.invitations;
+  return (
+    <>
+      {capped && (
+        <Notice>
+          Se muestran las {ADMIN_LISTS.invitations} invitaciones más recientes.
+        </Notice>
       )}
       <Section id="pendientes" title="Pendientes" empty="Ninguna pendiente.">
         {pending.map((i) => (
@@ -169,6 +192,6 @@ export default async function Page() {
           </li>
         ))}
       </Section>
-    </div>
+    </>
   );
 }

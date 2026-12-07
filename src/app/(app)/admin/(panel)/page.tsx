@@ -13,7 +13,10 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MECHANICS } from "@/lib/pilot";
 import { adminSession } from "@/server/modules/admin/access";
-import { listPilotRequests } from "@/server/modules/admin/invitations";
+import {
+  ADMIN_LISTS,
+  listPilotRequests,
+} from "@/server/modules/admin/invitations";
 import { Empty, Facts, Table, actionsClass, day, rowClass } from "./parts";
 
 export const metadata: Metadata = {
@@ -44,7 +47,11 @@ export default async function Page() {
           <Facts
             items={[
               { value: fresh, label: fresh === 1 ? "nueva" : "nuevas" },
-              { value: requests.length, label: "en total" },
+              {
+                value: requests.length,
+                label: "en total",
+                cap: ADMIN_LISTS.requests,
+              },
             ]}
           />
         }

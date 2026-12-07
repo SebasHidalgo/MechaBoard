@@ -184,6 +184,8 @@ describe("long links and addresses in the emails", () => {
     );
     expect(shop).toContain(`href="${link}"`);
     expect(shop).toContain("overflow-wrap: anywhere");
+    // A client that ignores "anywhere" still wraps the token, long and without a break.
+    expect(shop).toContain("word-wrap: break-word");
   });
 
   it("break an address before its @ and its dots", async () => {

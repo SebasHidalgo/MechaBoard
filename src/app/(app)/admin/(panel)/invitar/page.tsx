@@ -96,15 +96,10 @@ export default async function Page({
           >
             <input type="hidden" name="formToken" value={newFormToken()} />
             <input type="hidden" name="draft" value={draftKey(kept)} />
-            <Button type="submit" size="lg" className="w-full sm:order-2">
+            <Button type="submit" size="lg" className="w-full">
               Mandarla
             </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              className="w-full sm:order-1"
-            >
+            <Button asChild variant="outline" size="lg" className="w-full">
               <Link href="/admin/invitar?corregir=1">Corregir</Link>
             </Button>
           </ActionForm>

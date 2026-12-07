@@ -9,7 +9,11 @@ import {
 import { mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { RowChangedError } from "@/server/modules/shops/members";
-import { describeError, toneOf } from "@/server/modules/shops/messages";
+import {
+  describeError,
+  rowChanged,
+  toneOf,
+} from "@/server/modules/shops/messages";
 
 // What the person reads when their access to the shop changed, one message per case.
 describe("describeError", () => {
@@ -130,6 +134,11 @@ describe("describeError", () => {
       expect(toneOf(new AdminInvitationError(reason))).toBe(tone);
     },
   );
+
+  it("closes the dialog when an admin's invitation changed in another tab, and only then", () => {
+    expect(rowChanged(new AdminInvitationError("changed"))).toBe(true);
+    expect(rowChanged(new AdminInvitationError("open"))).toBe(false);
+  });
 
   it("does not blame the person's access for a guard's refusal, which is a bug", () => {
     // Nothing explains it: the action builder logs it as a failure with an id.

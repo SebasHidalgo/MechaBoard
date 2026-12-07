@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { PageHeader } from "@/components/ui/page-header";
 import { adminSession } from "@/server/modules/admin/access";
-import { listShops } from "@/server/modules/admin/invitations";
+import { ADMIN_LISTS, listShops } from "@/server/modules/admin/invitations";
 import { Empty, Facts, Table, actionsClass, date, rowClass } from "../parts";
 
 export const metadata: Metadata = {
@@ -34,6 +34,7 @@ export default async function Page() {
               {
                 value: shops.length,
                 label: shops.length === 1 ? "taller" : "talleres",
+                cap: ADMIN_LISTS.shops,
               },
             ]}
           />

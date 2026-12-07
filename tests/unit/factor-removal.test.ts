@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   aal: "aal2",
   verified: [] as { id: string; name: string; createdAt: Date }[],
   removed: [] as string[],
+  goneMeanwhile: false,
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "127.0.0.1:3000" }),
@@ -30,7 +31,9 @@ vi.mock("@/server/auth/mfa", async (original) => ({
   ...(await original<typeof import("@/server/auth/mfa")>()),
   ownFactors: async () => ({ verified: state.verified, unverified: [] }),
   unenrolFactor: async (id: string) => {
+    if (state.goneMeanwhile) return "gone";
     state.removed.push(id);
+    return "removed";
   },
 }));
 
@@ -44,6 +47,7 @@ afterEach(() => {
   state.aal = "aal2";
   state.verified = [];
   state.removed.length = 0;
+  state.goneMeanwhile = false;
 });
 
 async function remove(factorId: string) {
@@ -80,6 +84,17 @@ describe("removing an authenticator app", () => {
       rowChanged: true,
     });
     expect(state.removed).toEqual([]);
+  });
+
+  it("an app another tab removed in the same instant is said, never an unexpected error", async () => {
+    state.verified = [app(A, "Celular"), app(B, "Respaldo")];
+    state.goneMeanwhile = true;
+    expect(await remove(B)).toMatchObject({
+      ok: false,
+      rowChanged: true,
+      error: "Esa app ya no está en su cuenta.",
+      tone: "info",
+    });
   });
 
   it("only with this session's second factor", async () => {

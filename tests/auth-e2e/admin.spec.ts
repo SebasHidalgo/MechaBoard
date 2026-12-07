@@ -404,15 +404,17 @@ test("an authenticator app is removed from Seguridad, never the last one", async
   expect(await factors(admin)).toBe(1);
 
   // The server refuses the app already gone, and the last one; each tab catches up.
-  for (const [tab, name, said] of [
-    [gone, "Respaldo", "Esa app ya no está en su cuenta."],
-    [last, "Celular", "Es su única app"],
+  for (const [tab, name, said, tone] of [
+    [gone, "Respaldo", "Esa app ya no está en su cuenta.", "info"],
+    [last, "Celular", "Es su única app", "warning"],
   ] as const) {
     // The tab in front, as a person would have it: a hidden tab never ends the sheet's closing animation.
     await tab.bringToFront();
     await row(tab, name).getByRole("button", { name: "Quitar" }).click();
     await tab.getByRole("button", { name: "Sí, quitarla" }).click();
-    await expect(toast(tab, "alert", said, "warning")).toBeVisible();
+    await expect(
+      toast(tab, tone === "info" ? "status" : "alert", said, tone),
+    ).toBeVisible();
     await expect(tab.getByRole("dialog")).toHaveCount(0);
     await expect(row(tab, "Respaldo")).toHaveCount(0);
     await expect(tab.getByRole("button", { name: "Quitar" })).toHaveCount(0);

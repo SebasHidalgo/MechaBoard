@@ -39,7 +39,7 @@ const breakable = (text: string) =>
 // The link in full, for a mail app that shows no button; only a run longer than the line (the token) breaks inside.
 export const linkLine = (link: string) =>
   `${small(["Si el botón no abre, copie este enlace:"], 6)}
-                <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere"><a href="${esc(link)}" style="color: ${color.ink}">${breakable(link)}</a></p>`;
+                <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5; word-wrap: break-word; overflow-wrap: anywhere"><a href="${esc(link)}" style="color: ${color.ink}">${breakable(link)}</a></p>`;
 
 export const button = (
   link: string,

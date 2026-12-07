@@ -5,8 +5,9 @@ import { Email } from "@/components/ui/email";
 import { PageHeader } from "@/components/ui/page-header";
 import { adminSession } from "@/server/modules/admin/access";
 import {
-  type AdminLogEntry,
+  ADMIN_LISTS,
   adminLog,
+  type AdminLogEntry,
 } from "@/server/modules/admin/invitations";
 import { Empty, Facts, hour, longDay } from "../parts";
 
@@ -75,6 +76,7 @@ export default async function Page() {
               {
                 value: log.length,
                 label: log.length === 1 ? "anotación" : "anotaciones",
+                cap: ADMIN_LISTS.log,
               },
             ]}
           />

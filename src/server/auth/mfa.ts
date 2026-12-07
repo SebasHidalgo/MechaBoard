@@ -43,7 +43,9 @@ export async function enrolFactor(name: string) {
 export async function unenrolFactor(factorId: string) {
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.mfa.unenroll({ factorId });
+  if (error?.code === "mfa_factor_not_found") return "gone";
   if (error) throw error;
+  return "removed";
 }
 
 export type CodeCheck = "ok" | "wrong_code" | "too_many" | "expired";
