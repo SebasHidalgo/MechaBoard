@@ -7,7 +7,7 @@ import { requireShopSession } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
 import { ROLES, can } from "@/shared/permissions";
 import { listMembershipEvents, listTeam } from "@/server/modules/shops/members";
-import { BackLink } from "@/components/ui/back-link";
+import { PageHeader } from "@/components/ui/page-header";
 import { HistoryList } from "./history";
 import { InvitationRow } from "./_components/InvitationRow";
 import { InvitePanel } from "./_components/InvitePanel";
@@ -16,7 +16,6 @@ import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
-  title: "Equipo",
   robots: { index: false },
 };
 export const instant = false;
@@ -48,148 +47,195 @@ export default async function Page() {
     .map((r) => ({ value: r, label: roleName(r) }));
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-8">
+    <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      <header>
-        <BackLink href="/app/ajustes">Ajustes</BackLink>
-        <h1 className="mt-3 font-display text-app-hero font-extrabold">
-          Equipo
-        </h1>
-        <p className="mt-2 text-ink-muted">
-          <span className="numeric">{team.members.length}</span>{" "}
-          {team.members.length === 1 ? "persona" : "personas"} en el taller.
-        </p>
-      </header>
+      <PageHeader
+        back={{ href: "/app/ajustes", label: "Ajustes" }}
+        title="Equipo"
+        lead={
+          <>
+            <span className="numeric">{team.members.length}</span>{" "}
+            {team.members.length === 1 ? "persona" : "personas"} en el taller.
+          </>
+        }
+      />
 
-      <section aria-labelledby="members-title" className="grid gap-3">
-        <h2
-          id="members-title"
-          className="font-display text-app-title font-extrabold"
-        >
-          Personas
-        </h2>
-        <ul
-          aria-labelledby="members-title"
-          className="divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised"
-        >
-          {team.members.map((m) => {
-            const self = m.profileId === me.profileId;
-            // A sole owner cannot step down (the shop would lose its owner): no select at all.
-            const soleOwner = self && me.role === "owner" && team.owners === 1;
-            const options = soleOwner
-              ? []
-              : ROLES.filter(
-                  (r) =>
-                    r !== m.role &&
-                    can(me.role, {
-                      action: "changeRole",
-                      target: m.role,
-                      to: r,
-                      self,
-                    }),
-                ).map((r) => ({ value: r, label: roleLabel(r, m.roleForm) }));
-            const canRemove = can(me.role, {
-              action: "removeMember",
-              target: m.role,
-              self,
-            });
-            return (
-              <MemberRow
-                key={m.id}
-                shopId={ctx.shopId}
-                membershipId={m.id}
-                name={m.name}
-                role={m.role}
-                roleLabel={roleLabel(m.role, m.roleForm)}
-                options={options}
-                canRemove={canRemove}
-                self={self}
-                phone={m.phone}
-                email={m.email}
-              />
-            );
-          })}
-        </ul>
-      </section>
-
-      {inviteOptions.length > 0 && (
-        <section
-          aria-labelledby="invite-title"
-          className="grid gap-3 rounded-panel border-2 border-border-strong bg-surface-sunken p-4"
-        >
-          <h2
-            id="invite-title"
-            className="font-display text-app-title font-extrabold"
-          >
-            Invitar a alguien
-          </h2>
-          <p className="text-app-label text-ink-muted">
-            Por correo, solo esa persona puede aceptar. Por enlace, usted lo
-            manda por WhatsApp y la primera persona que lo abra entra con el rol
-            que usted eligió.
-          </p>
-          <InvitePanel
-            formToken={newFormToken()}
-            options={inviteOptions}
-            shopName={active.shopName}
-            shopId={ctx.shopId}
+      {/* Wide screens: the lists on the left, inviting beside them; phones read them in this order. */}
+      <div className="grid items-start gap-8 md:gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_auto_1fr]">
+        <section aria-labelledby="members-title" className="grid min-w-0 gap-3">
+          <Head
+            id="members-title"
+            title="Personas"
+            count={team.members.length}
           />
+          <div className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+            <div
+              aria-hidden="true"
+              className="hidden border-b-2 border-border-strong bg-surface-paper px-4 py-2.5 text-app-meta font-bold tracking-[0.12em] text-ink-muted uppercase md:grid md:grid-cols-[minmax(0,1fr)_13rem_5.5rem] md:gap-4"
+            >
+              <span>Persona</span>
+              <span>Rol</span>
+              <span />
+            </div>
+            <ul
+              aria-labelledby="members-title"
+              className="divide-y-2 divide-border-subtle"
+            >
+              {team.members.map((m) => {
+                const self = m.profileId === me.profileId;
+                // A sole owner cannot step down (the shop would lose its owner): no select at all.
+                const soleOwner =
+                  self && me.role === "owner" && team.owners === 1;
+                const options = soleOwner
+                  ? []
+                  : ROLES.filter(
+                      (r) =>
+                        r !== m.role &&
+                        can(me.role, {
+                          action: "changeRole",
+                          target: m.role,
+                          to: r,
+                          self,
+                        }),
+                    ).map((r) => ({
+                      value: r,
+                      label: roleLabel(r, m.roleForm),
+                    }));
+                const canRemove = can(me.role, {
+                  action: "removeMember",
+                  target: m.role,
+                  self,
+                });
+                return (
+                  <MemberRow
+                    key={m.id}
+                    shopId={ctx.shopId}
+                    membershipId={m.id}
+                    name={m.name}
+                    role={m.role}
+                    roleLabel={roleLabel(m.role, m.roleForm)}
+                    options={options}
+                    canRemove={canRemove}
+                    self={self}
+                    phone={m.phone}
+                    email={m.email}
+                  />
+                );
+              })}
+            </ul>
+          </div>
         </section>
-      )}
 
-      <section aria-labelledby="pending-title" className="grid gap-3">
-        <h2
-          id="pending-title"
-          className="font-display text-app-title font-extrabold"
-        >
-          Invitaciones pendientes
-        </h2>
-        {team.invitations.length === 0 ? (
-          <Notice>No hay invitaciones esperando respuesta.</Notice>
-        ) : (
-          <ul className="divide-y-2 divide-border-subtle rounded-panel border-2 border-border-strong bg-surface-raised">
-            {team.invitations.map((i) => (
-              <InvitationRow
-                key={i.id}
-                formToken={newFormToken()}
-                shopId={ctx.shopId}
-                invitationId={i.id}
-                roleLabel={roleName(i.role)}
-                email={i.email}
-                emailFailed={i.emailFailed}
-                detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
-                canRevoke={can(me.role, {
-                  action: "revokeInvitation",
-                  role: i.role,
-                })}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {events && (
-        <section aria-labelledby="history-title" className="grid gap-3">
-          <h2
-            id="history-title"
-            className="font-display text-app-title font-extrabold"
+        {inviteOptions.length > 0 && (
+          <section
+            aria-labelledby="invite-title"
+            className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:col-start-2 lg:row-span-3 lg:row-start-1"
           >
-            Historial
-          </h2>
-          <HistoryList events={events.events} Day="h3" />
-          {events.total > events.events.length && (
-            <Button asChild variant="outline" className="justify-self-start">
-              <Link href="/app/ajustes/equipo/historial">
-                Ver todo el historial
-              </Link>
-            </Button>
+            <div className="surface-inverse bg-surface-inverse px-5 py-4">
+              <h2
+                id="invite-title"
+                className="font-display text-app-title font-extrabold text-ink-inverse"
+              >
+                Invitar a alguien
+              </h2>
+            </div>
+            <div className="grid gap-4 p-5">
+              <p className="text-app-label text-ink-muted">
+                Por correo, solo esa persona puede aceptar. Por enlace, usted lo
+                manda por WhatsApp y la primera persona que lo abra entra con el
+                rol que usted eligió.
+              </p>
+              <InvitePanel
+                formToken={newFormToken()}
+                options={inviteOptions}
+                shopName={active.shopName}
+                shopId={ctx.shopId}
+              />
+            </div>
+          </section>
+        )}
+
+        <section aria-labelledby="pending-title" className="grid min-w-0 gap-3">
+          <Head
+            id="pending-title"
+            title="Invitaciones pendientes"
+            count={team.invitations.length}
+          />
+          {team.invitations.length === 0 ? (
+            <Notice>No hay invitaciones esperando respuesta.</Notice>
+          ) : (
+            <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+              {team.invitations.map((i) => (
+                <InvitationRow
+                  key={i.id}
+                  formToken={newFormToken()}
+                  shopId={ctx.shopId}
+                  invitationId={i.id}
+                  roleLabel={roleName(i.role)}
+                  email={i.email}
+                  emailFailed={i.emailFailed}
+                  detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
+                  canRevoke={can(me.role, {
+                    action: "revokeInvitation",
+                    role: i.role,
+                  })}
+                />
+              ))}
+            </ul>
           )}
         </section>
-      )}
+
+        {events && (
+          <section
+            aria-labelledby="history-title"
+            className="grid min-w-0 gap-3"
+          >
+            <Head id="history-title" title="Historial" />
+            <HistoryList events={events.events} Day="h3" />
+            {events.total > events.events.length && (
+              <Button
+                asChild
+                variant="outline"
+                className="w-full sm:w-auto sm:justify-self-start"
+              >
+                <Link href="/app/ajustes/equipo/historial">
+                  Ver todo el historial
+                </Link>
+              </Button>
+            )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }
 
+// A list's heading, with how many it holds.
+function Head({
+  id,
+  title,
+  count,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <h2 id={id} className="font-display text-app-title font-extrabold">
+        {title}
+      </h2>
+      {count !== undefined && (
+        <span
+          aria-hidden="true"
+          className="grid h-7 min-w-7 place-items-center rounded-pill border-2 border-border-strong bg-surface-paper px-2 numeric text-app-label font-bold"
+        >
+          {count}
+        </span>
+      )}
+    </div>
+  );
+}
 // Reception and mechanics: no team. Leaving the shop is in Ajustes, for every role.
 function Refused() {
   return (

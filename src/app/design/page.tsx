@@ -5,7 +5,6 @@ import { devRoutesEnabled } from "@/lib/dev-routes";
 import { Guide } from "./Guide";
 
 export const metadata: Metadata = {
-  title: "Dev · sistema de diseño",
   robots: { index: false, follow: false },
 };
 

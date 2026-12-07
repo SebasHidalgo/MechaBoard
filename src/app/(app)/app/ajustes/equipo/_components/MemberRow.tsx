@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Email } from "@/components/ui/email";
+import { initials } from "@/lib/initials";
 import { fields } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/shared/permissions";
@@ -44,52 +46,60 @@ export function MemberRow({
     <li
       data-leaving={gone || undefined}
       className={cn(
-        "grid grid-rows-[1fr] p-4",
+        "grid grid-rows-[1fr] px-4 py-3.5",
         leaving,
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
-      <div className="grid gap-3 overflow-hidden sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-        <div className="min-w-0">
-          <p className="truncate font-display text-app-title font-extrabold">
-            {name}
-            {self && (
-              <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">
-                (usted)
-              </span>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 overflow-hidden md:grid-cols-[minmax(0,1fr)_13rem_5.5rem] md:gap-x-4">
+        <div className="col-span-2 flex min-w-0 items-start gap-3 md:col-span-1">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "grid size-11 shrink-0 place-items-center rounded-pill border-2 border-border-strong font-display text-app-field font-extrabold",
+              self ? "bg-surface-inverse text-ink-inverse" : "bg-surface-paper",
             )}
-          </p>
-          {options.length === 0 && (
-            <p className="mt-1 text-app-label font-semibold text-ink-muted">
-              {roleLabel}
+          >
+            {initials(name)}
+          </span>
+          <div className="min-w-0 pt-0.5">
+            <p className="font-display text-app-heading font-extrabold break-words">
+              {name}
+              {self && (
+                <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">
+                  (usted)
+                </span>
+              )}
             </p>
-          )}
-          {(phone || email) && (
-            <p className="mt-1 flex flex-wrap gap-x-3 text-app-label text-ink-muted">
-              {phone && <span className="numeric">{phone}</span>}
-              {email && <span className="min-w-0 break-all">{email}</span>}
-            </p>
-          )}
+            {(phone || email) && (
+              <p className="mt-1 grid gap-0.5 text-app-label text-ink-muted">
+                {phone && <span className="numeric">{phone}</span>}
+                {email && <Email address={email} />}
+              </p>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {options.length > 0 && (
-            <span className="relative block">
-              <select
-                aria-label={`Rol de ${name}`}
-                value={chosen ?? role}
-                onChange={(e) => setChosen(e.target.value as Role)}
-                className={selectClass}
-              >
-                <option value={role}>{roleLabel}</option>
-                {options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <Chevron />
-            </span>
-          )}
+        {options.length > 0 ? (
+          <span className="relative block min-w-0">
+            <select
+              aria-label={`Rol de ${name}`}
+              value={chosen ?? role}
+              onChange={(e) => setChosen(e.target.value as Role)}
+              className={cn(selectClass, "w-full")}
+            >
+              <option value={role}>{roleLabel}</option>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <Chevron />
+          </span>
+        ) : (
+          <p className="text-app-label font-bold md:px-1">{roleLabel}</p>
+        )}
+        <div className="justify-self-end">
           {canRemove && (
             <Button
               type="button"
@@ -97,14 +107,13 @@ export function MemberRow({
               size="sm"
               aria-label={`Quitar a ${name} del taller`}
               onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-              className="px-2 text-danger"
+              className="px-3 text-danger"
             >
               Quitar
             </Button>
           )}
         </div>
       </div>
-
       <ConfirmDialog
         open={chosen !== null}
         // Cancelling puts the select back where it was.

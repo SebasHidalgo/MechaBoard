@@ -6,7 +6,6 @@ import { Detour } from "../../Detour";
 import { CodeForm } from "../CodeForm";
 
 export const metadata: Metadata = {
-  title: "Su código de seguridad",
   robots: { index: false, follow: false },
 };
 export const instant = false;

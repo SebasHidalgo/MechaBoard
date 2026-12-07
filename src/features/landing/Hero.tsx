@@ -7,7 +7,17 @@ import { Wordmark } from "@/components/ui/wordmark";
 import { brand } from "@/lib/brand";
 import { bubbles, PHONE_COUNT } from "./bubbles";
 import { CTA, LINE } from "./copy";
-import { bump, makeBody, pull, World, type Body } from "./physics";
+import {
+  bump,
+  fling,
+  gone,
+  makeBody,
+  place,
+  pull,
+  shelf,
+  World,
+  type Body,
+} from "./physics";
 import { cn } from "@/lib/utils";
 
 const STEP = 1 / 600;
@@ -103,7 +113,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
         phone = W < 720;
         world.width = W;
         world.floor = H - (phone ? 14 : 24);
-        world.boxes = [];
+        world.shelves = [];
         const s = st.getBoundingClientRect();
         // Act three's board rises to just under the question and the action, never over them.
         const under = Math.max(
@@ -114,18 +124,16 @@ export function Hero({ board }: { board: React.ReactNode }) {
           "--board-top",
           `${Math.round(under - s.top + 16)}px`,
         );
-        // On desktop the line and the action are a shelf the noise cannot cover.
+        // On desktop the line and the action are a column the noise cannot cover, out to the right edge.
         if (!phone) {
           let x0 = Infinity;
           let y1 = -Infinity;
-          let x1 = -Infinity;
           for (const el of Array.from(act.children)) {
             const r = el.getBoundingClientRect();
             x0 = Math.min(x0, r.left - s.left - 8);
-            x1 = Math.max(x1, r.right - s.left + 8);
             y1 = Math.max(y1, r.bottom - s.top + 8);
           }
-          if (x1 > x0 && y1 > 0) world.boxes.push({ x0, y0: 0, x1, y1 });
+          if (x0 < W && y1 > 0) world.shelves.push(shelf(x0, W, y1));
         }
       };
 
@@ -163,17 +171,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
       const spawn = (i: number) => {
         const b = qBodies[i];
         const [w, h] = size.get(b)!;
-        const half = w / 2 + 4;
-        const shelf = world.boxes[0];
-        const right = shelf ? Math.max(half + 1, shelf.x0 - half) : W - half;
-        b.x = half + Math.random() * Math.max(1, right - half);
-        b.y = -h - Math.random() * 60;
-        b.a = (Math.random() - 0.5) * 0.35;
-        b.vx = (Math.random() - 0.5) * 120;
-        b.vy = 260 + Math.random() * 200;
-        b.w = Math.random() - 0.5;
-        b.alive = true;
-        b.ghost = false;
+        place(b, w, h, W, world.shelves[0], Math.random);
         world.wake(b);
         world.disturb();
         render(b);
@@ -190,15 +188,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
         world.disturb();
         drag = null;
         box.classList.remove("is-grabbing");
-        for (const b of qBodies) {
-          if (!b.alive) continue;
-          b.ghost = true;
-          world.wake(b);
-          const dir = Math.sign(b.x - ix) || 1;
-          b.vx += dir * (260 + Math.random() * 520);
-          b.vy = -(320 + Math.random() * 560);
-          b.w += (Math.random() - 0.5) * 12;
-        }
+        for (const b of qBodies) if (b.alive) fling(world, b, ix, Math.random);
         const r = Math.hypot(W, H) * 1.05;
         disc.style.width = disc.style.height = `${2 * r}px`;
         disc.style.left = `${ix - r}px`;
@@ -282,8 +272,7 @@ export function Hero({ board }: { board: React.ReactNode }) {
         for (const b of world.bodies) {
           if (!b.alive || b.asleep) continue;
           render(b);
-          const [w] = size.get(b)!;
-          if (b.ghost && (b.y - w / 2 > H + 40 || b.x < -w || b.x > W + w)) {
+          if (gone(b, W, H)) {
             hide(b);
             if (mode === "noise" && b !== aBody) queue.push(qBodies.indexOf(b));
           }

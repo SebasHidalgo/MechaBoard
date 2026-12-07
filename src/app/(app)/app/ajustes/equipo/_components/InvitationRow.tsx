@@ -1,8 +1,10 @@
 "use client";
 
+import { Envelope, LinkSimple } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Email } from "@/components/ui/email";
 import { fields } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { resendAction, revokeAction } from "../actions";
@@ -35,28 +37,43 @@ export function InvitationRow({
     <li
       data-leaving={gone || undefined}
       className={cn(
-        "grid grid-rows-[1fr] p-3",
+        "grid grid-rows-[1fr] px-4 py-3.5",
         leaving,
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden">
-        <div className="min-w-0">
-          <p className="font-bold">
-            {roleLabel}
-            {email && (
-              <span className="font-normal text-ink-muted"> · {email}</span>
+      <div className="grid gap-3 overflow-hidden md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-11 shrink-0 place-items-center rounded-pill border-2 border-dashed border-border-field bg-surface-paper"
+          >
+            {email ? (
+              <Envelope weight="bold" className="size-5" />
+            ) : (
+              <LinkSimple weight="bold" className="size-5" />
             )}
-          </p>
-          {emailFailed && (
-            <p className="text-app-label font-semibold text-danger">
-              No se pudo enviar
+          </span>
+          <div className="min-w-0 pt-0.5">
+            <p className="font-bold">
+              {roleLabel}
+              {email && (
+                <span className="font-normal text-ink-muted">
+                  {" "}
+                  · <Email address={email} />
+                </span>
+              )}
             </p>
-          )}
-          <p className="text-app-label text-ink-muted">{detail}</p>
+            {emailFailed && (
+              <p className="text-app-label font-semibold text-danger">
+                No se pudo enviar
+              </p>
+            )}
+            <p className="text-app-label text-ink-muted">{detail}</p>
+          </div>
         </div>
         {canRevoke && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2 pl-14 md:pl-0">
             {email && (
               <Button
                 type="button"
@@ -72,7 +89,7 @@ export function InvitationRow({
               variant="ghost"
               size="sm"
               onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
-              className="px-2 text-danger"
+              className="px-3 text-danger"
             >
               Revocar
             </Button>

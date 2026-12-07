@@ -16,6 +16,7 @@ const twMerge = extendTailwindMerge({
             "app-label",
             "app-body",
             "app-field",
+            "app-heading",
             "app-title",
             "app-figure",
             "app-hero",

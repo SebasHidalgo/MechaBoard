@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,7 +67,9 @@ export function ProfileForm({
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={errors.name ? "name-error" : undefined}
           />
-          <FieldError id="name-error" text={errors.name} />
+          {errors.name && (
+            <FieldError id="name-error">{errors.name}</FieldError>
+          )}
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="phone">
@@ -85,7 +88,9 @@ export function ProfileForm({
             aria-invalid={errors.phone ? true : undefined}
             aria-describedby={errors.phone ? "phone-error" : undefined}
           />
-          <FieldError id="phone-error" text={errors.phone} />
+          {errors.phone && (
+            <FieldError id="phone-error">{errors.phone}</FieldError>
+          )}
         </div>
         {options ? (
           <RoleFormChoice
@@ -118,14 +123,5 @@ export function ProfileForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} className="text-app-label font-semibold text-danger">
-      {text}
-    </p>
   );
 }

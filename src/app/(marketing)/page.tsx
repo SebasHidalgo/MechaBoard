@@ -24,7 +24,6 @@ const description =
   "Software para talleres mecánicos en Costa Rica: ingreso con fotos, pizarra de órdenes, cotización con IVA aprobada desde WhatsApp y avisos al cliente con un toque.";
 
 export const metadata: Metadata = {
-  title: `${brand.name} · ${brand.tagline}`,
   description,
   alternates: { canonical: "/" },
   openGraph: {
@@ -36,11 +35,10 @@ export const metadata: Metadata = {
 };
 
 export default function Page({ searchParams }: PageProps<"/">) {
-  const loader = loaderScript(process.env.NEXT_PUBLIC_VERCEL_ENV);
   return (
     <main>
-      {/* Dev and previews only, until Guillermo picks one; it runs before the hero paints. */}
-      {loader && <script dangerouslySetInnerHTML={{ __html: loader }} />}
+      {/* It runs before the hero paints. */}
+      <script dangerouslySetInnerHTML={{ __html: loaderScript() }} />
       <Hero board={<HeroBoard />} />
       <Story />
       <ShopSees />

@@ -1,9 +1,11 @@
+import { Car } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import {
   ORDER_STATE_META,
   OrderStateChip,
 } from "@/components/domain/order-state-chip";
+import { PageHeader } from "@/components/ui/page-header";
 import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
@@ -12,7 +14,6 @@ import { shopDetails } from "@/server/modules/shops/admin";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
-  title: "Su taller",
   robots: { index: false },
 };
 export const instant = false;
@@ -28,94 +29,106 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Home: the order board as on the landing, empty and honest about it.
+// Home: the order board as on the landing, empty and honest about it, then the shop's own facts.
 export default async function Page() {
   await connection();
   const { ctx, person } = await requireShopSession();
   const shop = await shopDetails(ctx);
+  const facts = [
+    ["Dónde", cantonLabel(shop.canton)],
+    ["Teléfono", shop.phone],
+    ["Usted es", roleLabel(ctx.role, person.roleForm)],
+  ] as const;
   return (
-    <>
+    <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      <div className="grid gap-8">
-        <section aria-labelledby="board-title" className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h1
-              id="board-title"
-              className="font-display text-app-hero font-extrabold"
-            >
-              La pizarra
-            </h1>
-            <p className="text-app-label font-semibold text-ink-muted first-letter:uppercase">
-              {today.format(new Date())}
-            </p>
-          </div>
-          <div className="mt-5 overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
-            <div className="flex items-baseline justify-between gap-3 border-b-3 border-border-strong px-4 py-3">
-              <p className="font-display text-app-title font-extrabold">
-                Pizarra
-              </p>
-              <p className="truncate text-app-label text-ink-muted">
-                {shop.name} · hoy
-              </p>
-            </div>
-            {/* Phones scroll the columns sideways; the keyboard reaches them too. */}
-            <ol
-              aria-label="Columnas de la pizarra, sin carros"
-              tabIndex={0}
-              className="flex snap-x overflow-x-auto focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus xl:grid xl:grid-cols-6"
-            >
-              {STATES.map((state) => (
-                <li
-                  key={state}
-                  className="flex min-h-48 w-[42%] shrink-0 snap-start flex-col gap-2 border-r-2 border-border-subtle p-2.5 last:border-r-0 sm:w-[30%] xl:w-auto"
-                >
-                  <OrderStateChip state={state} size="sm" />
-                  <span className="grid flex-1 place-items-center rounded-pill border-2 border-dashed border-border-subtle text-app-meta font-bold text-ink-muted">
-                    Libre
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <p className="mt-3 max-w-[60ch] text-app-label text-ink-muted">
-            Todavía no hay carros en la pizarra: recibir carros llega en la
-            próxima etapa de {brand.name}.
+      <PageHeader
+        title="La pizarra"
+        aside={
+          <p className="text-app-label font-bold text-ink-muted first-letter:uppercase">
+            {today.format(new Date())}
           </p>
-        </section>
+        }
+      />
 
-        <aside
-          aria-labelledby="shop-title"
-          className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-inverse lg:max-w-md"
+      <section
+        aria-label="Pizarra"
+        className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border-strong bg-surface-paper px-4 py-3 sm:px-5">
+          <p className="font-display text-app-title font-extrabold">Pizarra</p>
+          <p className="min-w-0 text-app-label break-words text-ink-muted">
+            {shop.name} · hoy
+          </p>
+        </div>
+        {/* Every column with its count: one list on phones, three across from 768 px, where the longest state fits. */}
+        <ol
+          aria-label="Columnas de la pizarra, sin carros"
+          className="grid gap-0.5 border-b-2 border-border-subtle bg-border-subtle md:grid-cols-3"
         >
-          <div className="surface-inverse px-5 pt-4 pb-4">
-            <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
-              Su taller
-            </p>
-            <h2
-              id="shop-title"
-              className="mt-1 font-display text-app-figure font-extrabold break-words text-ink-inverse"
+          {STATES.map((state) => (
+            <li
+              key={state}
+              className="flex min-h-tap-lg items-center justify-between gap-3 bg-surface-raised px-4 py-2.5 sm:px-5"
             >
-              {shop.name}
-            </h2>
-          </div>
-          <dl className="grid gap-3 bg-surface-raised p-5">
-            <div>
-              <dt className="text-app-label text-ink-muted">Dónde</dt>
-              <dd className="font-semibold">{cantonLabel(shop.canton)}</dd>
-            </div>
-            <div>
-              <dt className="text-app-label text-ink-muted">Teléfono</dt>
-              <dd className="numeric font-semibold">{shop.phone}</dd>
-            </div>
-            <div>
-              <dt className="text-app-label text-ink-muted">Usted es</dt>
-              <dd className="font-semibold">
-                {roleLabel(ctx.role, person.roleForm)}
+              <OrderStateChip state={state} size="sm" />
+              <span className="font-display numeric text-app-title font-extrabold text-ink-muted">
+                0
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="grid justify-items-center gap-3 px-6 py-12 text-center sm:py-16">
+          <span
+            aria-hidden="true"
+            className="grid size-14 place-items-center rounded-pill border-2 border-dashed border-border-field bg-surface-paper"
+          >
+            <Car weight="bold" className="size-7 text-ink-muted" />
+          </span>
+          <p className="font-display text-app-title font-extrabold text-balance">
+            Todavía no hay carros en la pizarra
+          </p>
+          <p className="max-w-[44ch] text-ink-muted">
+            Recibir carros llega en la próxima etapa de {brand.name}.
+          </p>
+        </div>
+      </section>
+
+      <aside
+        aria-labelledby="shop-title"
+        className="grid overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised md:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]"
+      >
+        <div className="surface-inverse bg-surface-inverse px-5 py-4">
+          <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
+            Su taller
+          </p>
+          <h2
+            id="shop-title"
+            className="mt-1 font-display text-app-title font-extrabold break-words text-ink-inverse"
+          >
+            {shop.name}
+          </h2>
+        </div>
+        <dl className="grid sm:grid-cols-3">
+          {facts.map(([term, value]) => (
+            <div
+              key={term}
+              className="grid content-center gap-0.5 border-t-2 border-border-subtle px-5 py-4 first:border-t-0 sm:border-t-0 sm:border-l-2 sm:first:border-l-0 md:first:border-l-2"
+            >
+              <dt className="text-app-label text-ink-muted">{term}</dt>
+              <dd
+                className={
+                  term === "Teléfono"
+                    ? "numeric font-semibold"
+                    : "font-semibold break-words"
+                }
+              >
+                {value}
               </dd>
             </div>
-          </dl>
-        </aside>
-      </div>
-    </>
+          ))}
+        </dl>
+      </aside>
+    </div>
   );
 }

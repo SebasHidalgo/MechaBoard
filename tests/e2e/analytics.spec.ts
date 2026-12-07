@@ -90,8 +90,8 @@ test("page views reach the relay with no cookie, nothing stored and nothing pers
     ...Object.keys(localStorage),
     ...Object.keys(sessionStorage),
   ]);
-  // PostHog keeps everything in the page's memory; the loader's keys exist only off production (tests/unit/loader.test.ts).
-  expect(stored.filter((k) => !k.startsWith("mb-loader"))).toEqual([]);
+  // PostHog keeps everything in the page's memory; the one key is the loader's visit, named on /privacidad.
+  expect(stored).toEqual(["mb-persiana"]);
 });
 
 test("each batch is posted once, straight to the relay", async ({ page }) => {

@@ -5,7 +5,7 @@ import { Detour } from "../Detour";
 import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
 import { ShellHeader } from "./ShellHeader";
-import { ShellNav, type NavItem } from "./ShellNav";
+import { TabBar, type NavItem } from "./ShellNav";
 import { AnonymousAnalytics } from "./AnonymousAnalytics";
 
 // Reads the session per request.
@@ -60,14 +60,14 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
         active={shop(s.active)}
         shops={s.memberships.map(shop)}
         person={s.person}
+        nav={items}
       />
-      <div className="mx-auto flex w-full max-w-page flex-1">
-        <ShellNav items={items} />
-        <main className="min-w-0 flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-10 lg:pb-12">
-          <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
-          {children}
-        </main>
-      </div>
+      {/* One centred column at every width; phones keep room for the tab bar. */}
+      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:pt-10 md:pb-16 lg:px-8">
+        <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
+        {children}
+      </main>
+      <TabBar items={items} />
     </div>
   );
 }

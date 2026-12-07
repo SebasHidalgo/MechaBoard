@@ -1,10 +1,11 @@
 "use client";
 
+import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { StrayFrame } from "@/components/ui/stray-frame";
+import { StrayCard, StrayFrame } from "@/components/ui/stray-frame";
 import { ERROR_COPY, ESCALATE_DIGEST } from "@/lib/error-copy";
 
 // Shows Next's digest (the code in the server's log line), never the error itself.
@@ -26,25 +27,28 @@ export default function ErrorPage({
   }, [error]);
   return (
     <StrayFrame>
-      <article className="w-full max-w-md rounded-panel border-2 border-danger bg-surface-raised px-6 pt-7 pb-6 sm:px-8 sm:pt-9 sm:pb-8">
-        <h1 className="font-display text-app-hero font-extrabold text-balance">
-          {ERROR_COPY.title}
-        </h1>
-        <p className="mt-3 text-ink-muted">{ERROR_COPY.lead(!!error.digest)}</p>
+      <StrayCard
+        danger
+        mark={<WarningOctagon weight="bold" className="size-20 md:size-24" />}
+        title={ERROR_COPY.title}
+        actions={
+          <>
+            <Button type="button" size="lg" onClick={retry}>
+              {ERROR_COPY.retry}
+            </Button>
+            <Button asChild variant="outline" size="lg">
+              <Link href="/">{ERROR_COPY.home}</Link>
+            </Button>
+          </>
+        }
+      >
+        <p>{ERROR_COPY.lead(!!error.digest)}</p>
         {error.digest && (
-          <p className="mt-3 text-app-label font-semibold">
+          <p className="text-app-label font-semibold text-ink">
             {ERROR_COPY.code} <span className="numeric">{error.digest}</span>
           </p>
         )}
-        <div className="mt-6 grid gap-2">
-          <Button type="button" size="lg" onClick={retry}>
-            {ERROR_COPY.retry}
-          </Button>
-          <Button asChild variant="outline" size="lg">
-            <Link href="/">{ERROR_COPY.home}</Link>
-          </Button>
-        </div>
-      </article>
+      </StrayCard>
     </StrayFrame>
   );
 }

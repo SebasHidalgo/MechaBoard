@@ -21,7 +21,7 @@ function useChosen() {
 export function ShopChooser({ shops, next }: { shops: Shop[]; next: string }) {
   const [chosen, setChosen] = useChosen();
   return (
-    <ul className="grid gap-3">
+    <ul className="divide-y-2 divide-border-subtle border-y-2 border-border-subtle">
       {shops.map((s) => {
         const entering = chosen === s.shopId;
         return (
@@ -38,18 +38,18 @@ export function ShopChooser({ shops, next }: { shops: Shop[]; next: string }) {
                 disabled={chosen !== null && !entering}
                 aria-busy={entering || undefined}
                 className={cn(
-                  "flex min-h-tap-lg w-full cursor-pointer touch-manipulation items-center gap-3.5 rounded-control border-2 border-border-strong bg-surface-raised px-4 py-3 text-left text-ink transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-surface-sunken disabled:cursor-default disabled:opacity-50",
+                  "flex min-h-tap-lg w-full cursor-pointer touch-manipulation items-center gap-4 rounded-control px-2 py-3.5 text-left text-ink transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-paper focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken disabled:cursor-default disabled:opacity-50",
                   entering && "bg-surface-paper",
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "grid size-11 shrink-0 place-items-center rounded-pill border-[1.5px] border-border-strong",
+                    "grid size-12 shrink-0 place-items-center rounded-control border-2 border-border-strong",
                     entering ? "bg-accent" : "bg-surface-paper",
                   )}
                 >
-                  <Storefront weight="bold" className="size-5.5" />
+                  <Storefront weight="bold" className="size-6" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-app-title leading-tight font-extrabold [overflow-wrap:anywhere]">

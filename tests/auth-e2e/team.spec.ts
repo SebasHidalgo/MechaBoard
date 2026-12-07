@@ -100,7 +100,7 @@ test.describe.serial("the team page", () => {
       owner.getByRole("button", { name: "Salir del taller" }),
     ).toBeVisible();
     await shot(owner, "ajustes-dueno");
-    await owner.getByRole("link", { name: /^Equipo/ }).click();
+    await owner.getByRole("link", { name: "Ver el equipo" }).click();
     await expect(owner).toHaveURL(/\/app\/ajustes\/equipo$/);
     await expect(owner.getByRole("heading", { name: "Equipo" })).toBeVisible();
     // The team page has no hand-over or leaving any more, and leads back to Ajustes.

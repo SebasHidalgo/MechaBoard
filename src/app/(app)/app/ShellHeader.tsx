@@ -5,22 +5,25 @@ import Link from "next/link";
 import { Popover } from "radix-ui";
 import { Wordmark } from "@/components/ui/wordmark";
 import { PersonMenu, menuPanel as panel, menuRow as row } from "../PersonMenu";
+import { TopNav, type NavItem } from "./ShellNav";
 
 type Shop = { shopId: string; shopName: string; roleLabel: string };
 
-// The app's top bar: whose shop this is, the way to another shop, and the person's menu.
+// The app's top bar: whose shop this is and the person's role in it, the sections from 768 px, and the person's menu.
 export function ShellHeader({
   active,
   shops,
   person,
+  nav,
 }: {
   active: Shop;
   shops: Shop[];
   person: { name: string; email?: string };
+  nav: NavItem[];
 }) {
   return (
     <header className="top-bar sticky top-0 z-sticky border-b-2 border-border-strong bg-surface-paper">
-      <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6 md:gap-4 lg:px-8">
         <Link href="/app" className="hidden items-center sm:inline-flex">
           <Wordmark className="text-[1.625rem]" />
         </Link>
@@ -31,22 +34,38 @@ export function ShellHeader({
         {shops.length > 1 ? (
           <ShopSwitcher active={active} shops={shops} />
         ) : (
-          <p className="min-w-0 truncate text-app-field font-bold">
-            {active.shopName}
-          </p>
+          <ShopName shop={active} />
         )}
-        <PersonMenu
-          person={person}
-          place={
-            <>
-              <span className="font-bold">{active.roleLabel}</span>
-              <span className="text-ink-muted"> en {active.shopName}</span>
-            </>
-          }
-          links={[{ href: "/app/perfil", label: "Mi perfil", icon: "perfil" }]}
-        />
+        {/* The sections sit beside the avatar: the menu's own auto margin has no space left to take. */}
+        <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-4">
+          <TopNav items={nav} />
+          <PersonMenu
+            person={person}
+            place={
+              <>
+                <span className="font-bold">{active.roleLabel}</span>
+                <span className="text-ink-muted"> en {active.shopName}</span>
+              </>
+            }
+            links={[
+              { href: "/app/perfil", label: "Mi perfil", icon: "perfil" },
+            ]}
+          />
+        </div>
       </div>
     </header>
+  );
+}
+
+// The shop's name over the person's role in it; in the bar a long name ends in "…", the menu and Inicio show it whole.
+function ShopName({ shop }: { shop: Shop }) {
+  return (
+    <span className="grid min-w-0 text-left leading-tight">
+      <span className="truncate text-app-field font-bold">{shop.shopName}</span>
+      <span className="truncate text-app-meta font-semibold text-ink-muted">
+        {shop.roleLabel}
+      </span>
+    </span>
   );
 }
 
@@ -55,11 +74,9 @@ function ShopSwitcher({ active, shops }: { active: Shop; shops: Shop[] }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={`Taller: ${active.shopName}. Cambiar de taller`}
-        className="flex min-h-tap min-w-0 cursor-pointer items-center gap-1.5 rounded-pill px-2 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="-ml-2 flex min-h-tap min-w-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-surface-sunken"
       >
-        <span className="truncate text-app-field font-bold">
-          {active.shopName}
-        </span>
+        <ShopName shop={active} />
         <CaretDown
           aria-hidden="true"
           weight="bold"
@@ -89,7 +106,7 @@ function ShopSwitcher({ active, shops }: { active: Shop; shops: Shop[] }) {
                       className={row}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate">{s.shopName}</span>
+                        <span className="block break-words">{s.shopName}</span>
                         <span className="block text-app-meta font-normal text-ink-muted">
                           {s.roleLabel}
                         </span>

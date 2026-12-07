@@ -241,6 +241,13 @@ Two migrations and one bootstrap version, all expand only: nothing production's 
 
 **Turning the hook off** (if sign-ups break): dashboard **Authentication → Hooks → Before User Created → Disable hook** takes effect at once; then `enabled: false` under `hooks.before_user_created` in `supabase/auth/config.json` and `pnpm auth:sync --apply` through a PR, so the repository says what the project does. With the hook off, the server's own checks still decide who gets a code or a link ("Sign-in codes"); only the public API's gap reopens, and the daily job's 30-day cleanup of accounts with only an address covers what slips through.
 
+### E2's database change (privacy notice 1.9)
+
+One migration, expand only: `20261208100000_privacy_version_1_9` lets a pilot request cite `/privacidad`'s version 1.9 (it names the landing's loader key), keeping every earlier one; production's code cites 1.8 until the merge. No bootstrap version, no Auth change.
+
+1. **From `e2-app`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge**, then on production: the pilot form once (its request cites 1.9).
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -348,7 +355,7 @@ What runs (`.github/workflows/ci.yml`, guarded by `tests/unit/ci-workflow.test.t
 - **The full e2e set on pull requests** (WebKit, the visual baselines); `main`'s run after a merge uses the fast set.
 - **Wording on one engine.** A test whose every assertion is wording (no behavior, layout, focus, accessibility or no-scripts path) carries the tag `@copy`, and every WebKit project in `playwright.config.ts` and `playwright.auth.config.ts` skips it (`grepInvert`); Chromium runs it. Since F1-H3: the «Dueña» wording and the code email's text.
 - **Time limits:** `checks` 15, `db` 10, `e2e` 20 and `auth-e2e` 30 minutes. A job that reaches its limit is cancelled and bills the whole time; both e2e jobs list each test as it ends, so the log shows where it stopped.
-- **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers and the system packages apt installs for them (`.github/actions/browsers`: by runner image, Playwright's exact version and the browsers named; WebKit's packages once stalled a run until the job's limit, so the install has 5 minutes and one retry), and Next's build caches for `pnpm build` and the auth e2e's own build (by the lockfile and the sources, falling back only to the same lockfile).
+- **Caches:** the pnpm store (by `pnpm-lock.yaml`), Playwright's browsers and the system packages apt installs for them (`.github/actions/browsers`: by runner image, Playwright's exact version and the browsers named; WebKit's packages once stalled a run until the job's limit, so the install has 5 minutes and one retry). No Next build cache: every build starts cold (`experimental.turbopackFileSystemCacheForBuild: false` in `next.config.ts`). In E2 a build that restored `main`'s Turbopack cache served the old Tailwind CSS, without a token just added to `globals.css`. Vercel's build cache holds nothing that could go stale either, for the same reason.
 
 What it costs, in minutes billed (each job rounded up), from the jobs' own times. Before: the ten green runs before this change. After: R3-C's own pull requests, #14 and #15 (`checks` 2, `db` 2, `e2e` 13 and 9, `auth-e2e` 9 and 9; the first `e2e` filled the caches under their new keys).
 
