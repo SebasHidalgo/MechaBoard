@@ -28,7 +28,13 @@ export type Attempt =
   | { action: "changeRole"; target: Role; to: Role; self?: boolean }
   | { action: "removeMember"; target: Role; self?: boolean }
   | { action: "leave" }
-  | { action: "handOver"; target: Role; stayAs: Role };
+  | { action: "handOver"; target: Role; stayAs: Role }
+  // Customers and vehicles (R12, docs/f2.md): changing an owner is an edit.
+  | { action: "editCustomers" }
+  | { action: "viewCustomerContacts" }
+  | { action: "viewFullIdNumber" }
+  | { action: "readCustomerTrail" }
+  | { action: "eraseCustomer" };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -55,6 +61,14 @@ export function can(actor: Role, a: Attempt): boolean {
       return true;
     case "handOver":
       return actor === "owner" && a.stayAs !== "owner";
+    case "editCustomers":
+    case "viewCustomerContacts":
+      return actor !== "mechanic";
+    case "viewFullIdNumber":
+    case "readCustomerTrail":
+      return actor === "owner" || actor === "admin";
+    case "eraseCustomer":
+      return actor === "owner";
   }
 }
 

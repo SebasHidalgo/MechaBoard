@@ -24,7 +24,7 @@ const { openShop } = await import("@/server/modules/registration/invitation");
 const { acceptInvitation } =
   await import("@/server/modules/invitations/accept");
 const { inviteMember } = await import("@/server/modules/shops/members");
-const { ensureProfile } = await import("@/server/modules/people/profile");
+const { newProfile } = await import("./support/profiles");
 
 const owner = new pg.Pool({
   connectionString: process.env.DIRECT_URL,
@@ -144,7 +144,7 @@ describe("withSelf", () => {
     const tokens: string[] = [];
     for (const n of [1, 2]) {
       const host = randomUUID();
-      await ensureProfile(host, `Ñ anfitriona ${n}`);
+      await newProfile(host, `Ñ anfitriona ${n}`);
       const s = await shopWithOwner(host, {
         name: `Taller Ñ Anfitrión ${n}`,
         canton: "103",
@@ -209,7 +209,7 @@ describe("withSelf", () => {
   it("an acceptance waits on a held invitation no longer than the lock timeout", async () => {
     const invited = await inviteMember(ctxA, "mechanic");
     const person = randomUUID();
-    await ensureProfile(person, "Ñ invitado esperando");
+    await newProfile(person, "Ñ invitado esperando");
     await held(
       "SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE",
       [invited.id],

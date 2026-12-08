@@ -3,6 +3,21 @@ column public.code_requests.created_at: app_job SELECT
 column public.code_requests.email_hash: app_guest INSERT
 column public.code_requests.id: app_job SELECT
 column public.code_requests.ip_hash: app_guest INSERT
+column public.customers.contact_name: app_user INSERT, UPDATE
+column public.customers.contact_phone: app_user INSERT, UPDATE
+column public.customers.created_at: app_user SELECT
+column public.customers.email: app_user INSERT, UPDATE
+column public.customers.erased_at: app_user SELECT, UPDATE
+column public.customers.has_whatsapp: app_user INSERT, SELECT, UPDATE
+column public.customers.id: app_user SELECT
+column public.customers.id_number: app_user INSERT, UPDATE
+column public.customers.id_type: app_user INSERT, UPDATE
+column public.customers.kind: app_user INSERT, SELECT, UPDATE
+column public.customers.name: app_user INSERT, SELECT, UPDATE
+column public.customers.notes: app_user INSERT, UPDATE
+column public.customers.phone: app_user INSERT, UPDATE
+column public.customers.shop_id: app_user INSERT, SELECT
+column public.customers.updated_at: app_user SELECT
 column public.form_submissions.answer: app_form SELECT, UPDATE
 column public.form_submissions.expires_at: app_form SELECT
 column public.form_submissions.key: app_form INSERT, SELECT
@@ -60,13 +75,16 @@ column public.pilot_requests.shop: app_operator SELECT
 column public.pilot_requests.shop: app_pilot INSERT
 column public.pilot_requests.whatsapp: app_operator SELECT
 column public.pilot_requests.whatsapp: app_pilot INSERT
+column public.profiles.email: app_onboarding INSERT
 column public.profiles.email: app_self INSERT, SELECT, UPDATE
-column public.profiles.id: app_onboarding SELECT
+column public.profiles.id: app_onboarding INSERT, SELECT
 column public.profiles.id: app_self INSERT, SELECT
 column public.profiles.id: app_user SELECT
+column public.profiles.name: app_onboarding INSERT
 column public.profiles.name: app_self INSERT, SELECT, UPDATE
 column public.profiles.name: app_user SELECT
 column public.profiles.phone: app_self SELECT, UPDATE
+column public.profiles.role_form: app_onboarding INSERT
 column public.profiles.role_form: app_self INSERT, SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
 column public.profiles.updated_at: app_onboarding UPDATE
@@ -110,6 +128,20 @@ column public.shops.phone: app_onboarding INSERT
 column public.shops.phone: app_user UPDATE
 column public.shops.updated_at: app_onboarding INSERT, UPDATE
 column public.shops.updated_at: app_user UPDATE
+column public.vehicles.color: app_user INSERT, UPDATE
+column public.vehicles.customer_id: app_user INSERT, UPDATE
+column public.vehicles.engine: app_user INSERT, UPDATE
+column public.vehicles.fuel: app_user INSERT, UPDATE
+column public.vehicles.kind: app_user INSERT, UPDATE
+column public.vehicles.make_id: app_user INSERT, UPDATE
+column public.vehicles.make_other: app_user INSERT, UPDATE
+column public.vehicles.model_id: app_user INSERT, UPDATE
+column public.vehicles.model_other: app_user INSERT, UPDATE
+column public.vehicles.no_plate: app_user INSERT, UPDATE
+column public.vehicles.plate: app_user INSERT, UPDATE
+column public.vehicles.shop_id: app_user INSERT
+column public.vehicles.vin: app_user INSERT, UPDATE
+column public.vehicles.year: app_user INSERT, UPDATE
 function app.aal(): app_operator EXECUTE
 function app.accept_email_invitation(uuid): app_self EXECUTE
 function app.accept_invitation(text,text): app_self EXECUTE
@@ -121,7 +153,10 @@ function app.admin_shops(): app_operator EXECUTE
 function app.allow_signup(text,text): app_guest EXECUTE
 function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
+function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
+function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
+function app.customer_contacts(uuid[]): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
@@ -129,6 +164,7 @@ function app.has_owner(uuid): app_onboarding EXECUTE
 function app.has_owner(uuid): app_user EXECUTE
 function app.hold_shop(uuid): app_onboarding EXECUTE
 function app.hold_shop(uuid): app_user EXECUTE
+function app.id_number_key(id_type,text): app_user EXECUTE
 function app.invitation_emails_per_hour(): app_user EXECUTE
 function app.invitation_offer(text): app_self EXECUTE
 function app.invitations_open_per_shop(): app_user EXECUTE
@@ -139,8 +175,10 @@ function app.job_kind(): app_job EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
+function app.phone_e164(text): app_user EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE
 function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
+function app.plate_key(text,boolean): app_user EXECUTE
 function app.profile_id(): app_onboarding EXECUTE
 function app.profile_id(): app_operator EXECUTE
 function app.profile_id(): app_self EXECUTE
@@ -155,6 +193,7 @@ function app.shop_invitation_offer(text): app_guest EXECUTE
 function app.shop_invitation_offer(text): app_self EXECUTE
 function app.shop_invitations_per_day(): app_operator EXECUTE
 function app.sign_in_allowed(text): app_guest EXECUTE
+function app.strip_separators(text): app_user EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
 schema app: app_form USAGE
@@ -177,6 +216,7 @@ schema public: app_self USAGE
 schema public: app_user USAGE
 table public.admin_events: app_operator SELECT
 table public.code_requests: app_job DELETE
+table public.customer_events: app_user SELECT
 table public.form_submissions: app_form DELETE
 table public.invitation_emails: app_user SELECT
 table public.invitations: app_user SELECT
@@ -187,3 +227,7 @@ table public.shop_invitation_emails: app_operator SELECT
 table public.shop_invitations: app_job DELETE
 table public.shop_invitations: app_operator SELECT
 table public.shops: app_user SELECT
+table public.vehicle_makes: app_user SELECT
+table public.vehicle_models: app_user SELECT
+table public.vehicle_owners: app_user SELECT
+table public.vehicles: app_user SELECT

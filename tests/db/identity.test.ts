@@ -6,6 +6,9 @@ import {
   profileOf,
   recordSignIn,
 } from "@/server/modules/people/profile";
+import { cleanUp } from "./support/contexts";
+import { teamInvitation } from "./support/invitations";
+import { newProfile } from "./support/profiles";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
@@ -20,7 +23,9 @@ vi.mock("@/server/auth/mfa", () => ({
 // Sign-in and onboarding run before any shop context: these narrow functions are all they get.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 afterAll(() => owner.end());
+afterAll(cleanUp);
 const created: string[] = [];
+const openLink = async () => (await teamInvitation(null)).hash;
 afterAll(async () => {
   await owner.query("DELETE FROM shops WHERE id = ANY($1)", [created]);
   await owner.query("DELETE FROM profiles WHERE name LIKE 'Ñ prueba %'");
@@ -35,10 +40,11 @@ describe("a person's own memberships", () => {
     expect(await membershipsOf(seed.profiles[4].id)).toEqual([]);
   });
 
-  it("ensureProfile never overwrites an existing name", async () => {
+  it("ensureProfile makes one on the way to a team link, and never overwrites its name", async () => {
     const id = randomUUID();
-    await ensureProfile(id, "Ñ prueba primera");
-    await ensureProfile(id, "Ñ prueba segunda");
+    const link = await openLink();
+    await ensureProfile(id, "Ñ prueba primera", null, link);
+    await ensureProfile(id, "Ñ prueba segunda", null, link);
     const r = await owner.query("SELECT name FROM profiles WHERE id = $1", [
       id,
     ]);
@@ -53,7 +59,7 @@ describe("a person's own memberships", () => {
         email: `largo+${id}@example.com`,
         name: `Ñ prueba ${"x".repeat(120)}`,
       },
-      true,
+      await openLink(),
     );
     expect(await profileOf(id)).toBeNull();
   });
@@ -62,10 +68,21 @@ describe("a person's own memberships", () => {
     const id = randomUUID();
     const user = { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
     await recordSignIn(user);
-    await recordSignIn(user, false);
+    await recordSignIn(user, null);
     expect(await profileOf(id)).toBeNull();
-    await recordSignIn(user, true);
+    await recordSignIn(user, await openLink());
     expect(await profileOf(id)).toMatchObject({ name: "Ñ Google" });
+  });
+
+  it("the database makes no profile without an invitation, whatever the server asks", async () => {
+    const id = randomUUID();
+    await expect(
+      ensureProfile(id, "Ñ prueba sin invitación", null, null),
+    ).rejects.toThrow(/profile_not_allowed/);
+    await expect(
+      ensureProfile(id, "Ñ prueba sin invitación", null, "f".repeat(64)),
+    ).rejects.toThrow(/profile_not_allowed/);
+    expect(await profileOf(id)).toBeNull();
   });
 });
 
@@ -82,7 +99,7 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
 
   it("with several shops and none chosen: the chooser, carrying next", async () => {
     const id = randomUUID();
-    await ensureProfile(id, "Ñ prueba varios");
+    await newProfile(id, "Ñ prueba varios");
     const shops = [];
     for (const name of ["Taller Ñ Varios Uno", "Taller Ñ Varios Dos"]) {
       const s = await shopWithOwner(id, {
@@ -131,7 +148,7 @@ describe("where a sign-in lands (the OAuth callback and the code step)", () => {
       await destinationAfterSignIn({ id: seed.profiles[4].id }, "/sin-taller"),
     ).toBe("/sin-taller");
     const id = randomUUID();
-    await ensureProfile(id, "Ñ prueba paso");
+    await newProfile(id, "Ñ prueba paso");
     for (const name of ["Taller Ñ Paso Uno", "Taller Ñ Paso Dos"])
       created.push(
         (
@@ -171,7 +188,7 @@ describe("where an admin's sign-in lands", () => {
       "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())",
       [id, `admin-${id}@prueba.cr`],
     );
-    await ensureProfile(id, "Ñ prueba admin");
+    await newProfile(id, "Ñ prueba admin");
     await owner.query("INSERT INTO platform_admins (profile_id) VALUES ($1)", [
       id,
     ]);
@@ -232,7 +249,7 @@ describe("a profile's fields", () => {
     ["an address with spaces around it", "email", " n@example.com"],
   ])("refuses %s", async (_, column, value) => {
     const id = randomUUID();
-    await ensureProfile(id, "Ñ prueba campos");
+    await newProfile(id, "Ñ prueba campos");
     const c = await runtime.connect();
     try {
       await c.query("BEGIN");

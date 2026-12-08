@@ -81,7 +81,29 @@ export class InviteEmailError extends Error {
   }
 }
 
-// What a refusal means to the app; the codes left out (MB006, MB007, MB010) would be a bug and stay the database's (retired: MB004, MB009).
+// A customer with that phone or identification is already in the shop: «Usar ese cliente» (R2).
+export class DuplicateCustomerError extends Error {
+  name = "DuplicateCustomerError";
+  constructor(
+    public field: "phone" | "idNumber",
+    // Who has it; unknown when another request wrote it meanwhile.
+    public existing?: { id: string; name: string | null },
+  ) {
+    super(field);
+  }
+}
+// A vehicle with that plate is already in the shop.
+export class DuplicatePlateError extends Error {
+  name = "DuplicatePlateError";
+  constructor(public existing?: string) {
+    super("plate");
+  }
+}
+// An erased customer never changes, and gets no vehicle (amendment 3).
+export class CustomerErasedError extends Error {
+  name = "CustomerErasedError";
+}
+// What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
   MB002: () => new ForbiddenError("self_raise"),
@@ -108,6 +130,11 @@ const REFUSALS: Record<string, () => Error> = {
   // The server asks first; only an account or a profile made meanwhile meets these.
   MB024: () => new AdminInvitationError("kind"),
   MB025: () => new AdminOnlyError("admin_only"),
+  // The server checks the role first (assertCan); only a forged request meets these.
+  MB028: () => new ForbiddenError("customer_erase_not_allowed"),
+  MB030: () => new ForbiddenError("customer_contacts_not_allowed"),
+  // The server checks first (liveCustomer); only an erasure meanwhile meets this.
+  MB029: () => new CustomerErasedError("customer_erased"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),
@@ -119,6 +146,11 @@ const UNIQUE: Record<string, () => Error> = {
     new InvitationError("already_member"),
   // Two invitations to one address at once: one open invitation per address and shop.
   invitations_open_email_key: () => new InviteEmailError("pending"),
+  // The server looks first; only a customer or a vehicle written meanwhile meets these.
+  customers_shop_id_phone_key: () => new DuplicateCustomerError("phone"),
+  customers_shop_id_id_type_id_number_key: () =>
+    new DuplicateCustomerError("idNumber"),
+  vehicles_shop_id_no_plate_plate_key: () => new DuplicatePlateError(),
 };
 // Foreign keys the app relies on.
 const FOREIGN: Record<string, () => Error> = {

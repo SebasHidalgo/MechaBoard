@@ -63,7 +63,7 @@ const { openRegisteredShop } = await import("@/app/(app)/registro/actions");
 const { updateShopAction } = await import("@/app/(app)/app/ajustes/actions");
 const team = await import("@/app/(app)/app/ajustes/equipo/actions");
 const { saveProfileAction } = await import("@/app/(app)/app/perfil/actions");
-const { ensureProfile } = await import("@/server/modules/people/profile");
+const { newProfile } = await import("./support/profiles");
 const { shopWithOwner } = await import("../support/shops");
 const { inviteMember } = await import("@/server/modules/shops/members");
 const { STALE_PAGE } = await import("@/server/actions/build");
@@ -85,7 +85,7 @@ beforeEach(() => {
 async function person(name: string) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name);
+  await newProfile(id, name);
   return id;
 }
 

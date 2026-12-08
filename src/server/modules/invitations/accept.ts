@@ -46,19 +46,20 @@ export const acceptInvitation = (
     accountEmail ? normalizeEmail(accountEmail) : null,
   );
 
-// Whether `next` is a team link this account could still take: the only way to a profile before a shop (R2).
-export async function leadsToTeamLink(
+// The hash of the team link `next` leads to, if this account could still take it: the only way to a profile before a shop (R2).
+export async function usableTeamLink(
   user: { id: string; email?: string | null },
   next?: string,
 ) {
   const path = new URL(safeNext(next), "http://same.origin").pathname;
   const m = /^\/invitacion\/([^/]+)$/.exec(path);
-  if (!m) return false;
+  if (!m) return null;
+  const linkHash = hashToken(decodeURIComponent(m[1]));
   try {
-    const offer = await invitationByToken(user.id, decodeURIComponent(m[1]));
-    return boundTo(offer.email, user.email);
+    const offer = await invitationOffer(user.id, linkHash);
+    return boundTo(offer.email, user.email) ? linkHash : null;
   } catch (e) {
-    if (e instanceof InvitationError) return false;
+    if (e instanceof InvitationError) return null;
     throw e;
   }
 }
@@ -69,7 +70,7 @@ export async function nameStepElsewhere(
   next?: string,
   remembered?: string,
 ) {
-  if (!(await profileExists(user.id)) && (await leadsToTeamLink(user, next)))
+  if (!(await profileExists(user.id)) && (await usableTeamLink(user, next)))
     return null;
   const to = safeNext(next);
   if (to.startsWith("/invitacion/")) return to;

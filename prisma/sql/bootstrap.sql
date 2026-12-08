@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261207100000', true);
+SELECT set_config('app.bootstrap_version', '20261210100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -593,6 +593,7 @@ CREATE POLICY membership_events_owner ON public.membership_events
 
 -- 8. A person before any shop (as app_self): their own profile, memberships and those shops' names.
 GRANT SELECT (id, name, phone, role_form, email) ON public.profiles TO app_self;
+-- Until F2-C (docs/f2.md): production's code before F2-B inserts its own profile; today's goes through app.create_profile.
 GRANT INSERT (id, name, role_form, email) ON public.profiles TO app_self;
 GRANT UPDATE (name, phone, role_form, email, updated_at) ON public.profiles TO app_self;
 GRANT SELECT (shop_id, profile_id, role) ON public.memberships TO app_self;
@@ -674,6 +675,11 @@ GRANT SELECT (token_hash, status) ON public.invitation_emails TO app_onboarding;
 GRANT SELECT (code) ON public.cantons TO app_onboarding;
 -- The caller's profile row, to lock it (FOR UPDATE needs an UPDATE grant): never to change it.
 GRANT SELECT (id), UPDATE (updated_at) ON public.profiles TO app_onboarding;
+GRANT INSERT (id, name, role_form, email) ON public.profiles TO app_onboarding;
+DROP POLICY IF EXISTS profiles_onboarding_create ON public.profiles;
+CREATE POLICY profiles_onboarding_create ON public.profiles
+  FOR INSERT TO app_onboarding
+  WITH CHECK (id = (SELECT app.profile_id()));
 DROP POLICY IF EXISTS profiles_onboarding_own ON public.profiles;
 CREATE POLICY profiles_onboarding_own ON public.profiles
   FOR SELECT TO app_onboarding
@@ -1017,6 +1023,46 @@ BEGIN
     shop := i.shop_id;
   END IF;
   RETURN NEXT;
+END
+$$;
+
+-- A profile only on the way to an invitation: an open team link, or an open one for the verified address.
+CREATE OR REPLACE FUNCTION app.create_profile(link_hash text, person_name text, form public.role_form)
+  RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  me uuid := app.profile_id();
+  address text;
+  n integer;
+BEGIN
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'no_person' USING ERRCODE = 'MB011';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = me) THEN
+    RETURN false;
+  END IF;
+  address := app.verified_email();
+  IF NOT (
+    (link_hash IS NOT NULL AND link_hash ~ '^[0-9a-f]{64}$' AND EXISTS (
+      SELECT 1 FROM public.invitations i
+      WHERE i.token_hash = link_hash AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+        AND i.expires_at > now() AND (i.email IS NULL OR i.email = address)))
+    OR (address IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.invitations i
+      WHERE i.email = address AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+        AND i.superseded_at IS NULL AND i.expires_at > now()))
+    OR (address IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.shop_invitations s
+      WHERE s.email = address AND s.used_at IS NULL AND s.revoked_at IS NULL AND s.expires_at > now()))
+  ) THEN
+    RAISE EXCEPTION 'profile_not_allowed' USING ERRCODE = 'MB027';
+  END IF;
+  INSERT INTO public.profiles (id, name, role_form, email)
+  VALUES (me, btrim(person_name, E' \t\r\n'), form, address)
+  ON CONFLICT (id) DO NOTHING;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n > 0;
 END
 $$;
 
@@ -1638,6 +1684,334 @@ CREATE OR REPLACE FUNCTION app.before_user_created(event jsonb) RETURNS jsonb
       'message', 'Las cuentas se crean solo por invitación: entre con el enlace de su invitación.')) END
   FROM e $$;
 
+-- 16. Customers and vehicles (as app_user, docs/f2.md): the guards normalize, date and hold R12; the logs write the rest.
+
+-- The normalizers, twins of src/lib/normalize.ts (tests/db/normalize-parity.test.ts): null when the input is no value.
+CREATE OR REPLACE FUNCTION app.strip_separators(input text) RETURNS text
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT translate(input, E' \t\r\n' || chr(160) || '().-', '') $$;
+CREATE OR REPLACE FUNCTION app.plate_key(input text, no_plate boolean) RETURNS text
+  LANGUAGE plpgsql IMMUTABLE SET search_path = ''
+  AS $$
+DECLARE
+  s text := app.strip_separators(input);
+BEGIN
+  IF s IS NULL OR s !~ '^[A-Za-zÑñ0-9]+$' THEN RETURN NULL; END IF;
+  -- Ñ by hand: upper() follows the database's locale, which may know only ASCII.
+  s := upper(translate(s, 'ñ', 'Ñ'));
+  IF no_plate THEN
+    RETURN CASE WHEN s ~ '^[A-ZÑ0-9]{1,20}$' THEN s END;
+  END IF;
+  RETURN CASE WHEN s ~ '^[A-ZÑ0-9]{1,10}$' AND s ~ '[0-9]' THEN s END;
+END
+$$;
+CREATE OR REPLACE FUNCTION app.phone_e164(input text) RETURNS text
+  LANGUAGE plpgsql IMMUTABLE SET search_path = ''
+  AS $$
+DECLARE
+  s text := app.strip_separators(input);
+  d text;
+BEGIN
+  IF s IS NULL THEN RETURN NULL; END IF;
+  d := CASE WHEN left(s, 1) = '+' THEN substr(s, 2)
+            WHEN left(s, 2) = '00' THEN substr(s, 3)
+            WHEN s ~ '^[0-9]{8}$' THEN '506' || s
+            WHEN s ~ '^506[0-9]{8}$' THEN s END;
+  IF d IS NULL OR d !~ '^[1-9][0-9]{7,14}$' THEN RETURN NULL; END IF;
+  IF left(d, 3) = '506' AND d !~ '^506[2-8][0-9]{7}$' THEN RETURN NULL; END IF;
+  RETURN '+' || d;
+END
+$$;
+CREATE OR REPLACE FUNCTION app.id_number_key(kind public.id_type, input text) RETURNS text
+  LANGUAGE plpgsql IMMUTABLE SET search_path = ''
+  AS $$
+DECLARE
+  t text := btrim(input, E' \t\r\n' || chr(160));
+  m text[];
+  k text := app.strip_separators(input);
+BEGIN
+  IF input IS NULL OR kind IS NULL THEN RETURN NULL; END IF;
+  IF kind = 'cedula_fisica' THEN
+    -- Written in groups (1-234-567), a física keeps its zeros: province, then two groups of four.
+    m := regexp_match(t, '^(0?[0-9])[ -]([0-9]{1,4})[ -]([0-9]{1,4})$');
+    IF m IS NOT NULL THEN
+      k := right(m[1], 1) || lpad(m[2], 4, '0') || lpad(m[3], 4, '0');
+    ELSIF k ~ '^0[0-9]{9}$' THEN
+      k := substr(k, 2);
+    END IF;
+  ELSIF kind = 'passport' THEN
+    k := CASE WHEN k ~ '^[A-Za-z0-9]+$' THEN upper(k) ELSE '' END;
+  END IF;
+  RETURN CASE WHEN k ~ CASE kind
+      WHEN 'cedula_fisica' THEN '^[1-9][0-9]{8}$'
+      WHEN 'cedula_juridica' THEN '^[1-9][0-9]{9}$'
+      WHEN 'dimex' THEN '^[1-9][0-9]{10,11}$'
+      WHEN 'nite' THEN '^[1-9][0-9]{9}$'
+      ELSE '^[A-Z0-9]{3,20}$' END
+    THEN k END;
+END
+$$;
+
+-- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
+GRANT SELECT (id, shop_id, kind, name, has_whatsapp, created_at, updated_at, erased_at) ON public.customers TO app_user;
+GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
+  ON public.customers TO app_user;
+GRANT UPDATE (kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
+  ON public.customers TO app_user;
+GRANT SELECT ON public.vehicles TO app_user;
+GRANT INSERT (shop_id, customer_id, plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, vin,
+              fuel, engine) ON public.vehicles TO app_user;
+GRANT UPDATE (customer_id, plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, vin, fuel,
+              engine) ON public.vehicles TO app_user;
+GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models TO app_user;
+
+DROP POLICY IF EXISTS customers_members ON public.customers;
+CREATE POLICY customers_members ON public.customers
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+DROP POLICY IF EXISTS customers_writers_add ON public.customers;
+CREATE POLICY customers_writers_add ON public.customers
+  FOR INSERT TO app_user
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+DROP POLICY IF EXISTS customers_writers_change ON public.customers;
+CREATE POLICY customers_writers_change ON public.customers
+  FOR UPDATE TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+DROP POLICY IF EXISTS vehicles_members ON public.vehicles;
+CREATE POLICY vehicles_members ON public.vehicles
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+DROP POLICY IF EXISTS vehicles_writers_add ON public.vehicles;
+CREATE POLICY vehicles_writers_add ON public.vehicles
+  FOR INSERT TO app_user
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+DROP POLICY IF EXISTS vehicles_writers_change ON public.vehicles;
+CREATE POLICY vehicles_writers_change ON public.vehicles
+  FOR UPDATE TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+DROP POLICY IF EXISTS vehicle_owners_members ON public.vehicle_owners;
+CREATE POLICY vehicle_owners_members ON public.vehicle_owners
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+-- The trail, as the team's: owners and admins.
+DROP POLICY IF EXISTS customer_events_managers ON public.customer_events;
+CREATE POLICY customer_events_managers ON public.customer_events
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'));
+-- The catalog is everyone's and no shop's: read-only, changed only by a migration.
+DROP POLICY IF EXISTS vehicle_makes_read ON public.vehicle_makes;
+CREATE POLICY vehicle_makes_read ON public.vehicle_makes
+  FOR SELECT TO app_user
+  USING (true);
+DROP POLICY IF EXISTS vehicle_models_read ON public.vehicle_models;
+CREATE POLICY vehicle_models_read ON public.vehicle_models
+  FOR SELECT TO app_user
+  USING (true);
+
+-- app_user's one way to a customer's contacts: owners and admins in full, reception with the id's last four, never a mechanic.
+CREATE OR REPLACE FUNCTION app.customer_contacts(ids uuid[])
+  RETURNS TABLE (customer uuid, phone text, email text, id_type public.id_type, id_number text, id_last4 text,
+                 contact_name text, contact_phone text, notes text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.phone, c.email, c.id_type,
+           CASE WHEN acting IN ('owner', 'admin') THEN c.id_number END,
+           right(c.id_number, 4), c.contact_name, c.contact_phone, c.notes
+    FROM public.customers c
+    WHERE c.shop_id = app.shop_id() AND c.id = ANY (ids) AND c.erased_at IS NULL;
+END
+$$;
+-- Who already has a phone or an identification in this shop, for «Usar ese cliente» (R2); same refusal.
+CREATE OR REPLACE FUNCTION app.customer_conflicts(phone_input text, id_kind public.id_type, id_input text,
+                                                  except_customer uuid)
+  RETURNS TABLE (field text, customer uuid, name text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+  p text := app.phone_e164(phone_input);
+  n text := app.id_number_key(id_kind, id_input);
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT 'phone'::text, c.id, c.name FROM public.customers c
+    WHERE p IS NOT NULL AND c.shop_id = app.shop_id() AND c.phone = p
+      AND c.id IS DISTINCT FROM except_customer
+    UNION ALL
+    SELECT 'id_number'::text, c.id, c.name FROM public.customers c
+    WHERE n IS NOT NULL AND c.shop_id = app.shop_id() AND c.id_type = id_kind AND c.id_number = n
+      AND c.id IS DISTINCT FROM except_customer;
+END
+$$;
+
+-- As the caller: normalizes, dates, and lets only an owner erase; an erased customer never changes (amendment 3).
+CREATE OR REPLACE FUNCTION app.customers_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.erased_at IS NOT NULL THEN
+      RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+    END IF;
+    NEW.created_at := OLD.created_at;
+    NEW.updated_at := now();
+    IF NEW.erased_at IS NOT NULL THEN
+      IF current_user = 'app_user' AND app.actor_role() IS DISTINCT FROM 'owner' THEN
+        RAISE EXCEPTION 'customer_erase_not_allowed' USING ERRCODE = 'MB028';
+      END IF;
+      -- Every personal column goes; receptions' copies join this list when F2-F adds them (docs/f2.md).
+      NEW.erased_at := now();
+      NEW.name := NULL;
+      NEW.phone := NULL;
+      NEW.has_whatsapp := false;
+      NEW.email := NULL;
+      NEW.id_type := NULL;
+      NEW.id_number := NULL;
+      NEW.contact_name := NULL;
+      NEW.contact_phone := NULL;
+      NEW.notes := NULL;
+      RETURN NEW;
+    END IF;
+  ELSE
+    NEW.created_at := now();
+    NEW.updated_at := now();
+  END IF;
+  NEW.phone := coalesce(app.phone_e164(NEW.phone), NEW.phone);
+  NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
+  NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
+  NEW.email := lower(btrim(NEW.email, E' \t\r\n'));
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER customers_guard BEFORE INSERT OR UPDATE ON public.customers
+  FOR EACH ROW EXECUTE FUNCTION app.customers_guard();
+
+-- The trail: who created, changed (field names only) or erased a customer.
+CREATE OR REPLACE FUNCTION app.customers_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  changed text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
+    VALUES (NEW.shop_id, app.profile_id(), 'customer.created', NEW.id);
+  ELSIF NEW.erased_at IS NOT NULL THEN
+    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
+    VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
+  ELSE
+    changed := concat_ws(',',
+      CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
+      CASE WHEN NEW.name IS DISTINCT FROM OLD.name THEN 'name' END,
+      CASE WHEN NEW.phone IS DISTINCT FROM OLD.phone THEN 'phone' END,
+      CASE WHEN NEW.has_whatsapp IS DISTINCT FROM OLD.has_whatsapp THEN 'has_whatsapp' END,
+      CASE WHEN NEW.email IS DISTINCT FROM OLD.email THEN 'email' END,
+      CASE WHEN (NEW.id_type, NEW.id_number) IS DISTINCT FROM (OLD.id_type, OLD.id_number) THEN 'id' END,
+      CASE WHEN NEW.contact_name IS DISTINCT FROM OLD.contact_name THEN 'contact_name' END,
+      CASE WHEN NEW.contact_phone IS DISTINCT FROM OLD.contact_phone THEN 'contact_phone' END,
+      CASE WHEN NEW.notes IS DISTINCT FROM OLD.notes THEN 'notes' END);
+    IF changed <> '' THEN
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, detail)
+      VALUES (NEW.shop_id, app.profile_id(), 'customer.updated', NEW.id, changed);
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER customers_log AFTER INSERT OR UPDATE ON public.customers
+  FOR EACH ROW EXECUTE FUNCTION app.customers_log();
+
+-- As the caller: normalizes, dates, holds the year by the database's clock, and gives no vehicle to an erased customer.
+CREATE OR REPLACE FUNCTION app.vehicles_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.created_at := now();
+  ELSE
+    NEW.created_at := OLD.created_at;
+  END IF;
+  NEW.updated_at := now();
+  NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
+  NEW.vin := app.strip_separators(NEW.vin);
+  -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
+  IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
+  IF NEW.year > extract(year FROM now())::int + 1 THEN
+    RAISE EXCEPTION 'vehicles_year' USING ERRCODE = 'check_violation', CONSTRAINT = 'vehicles_year';
+  END IF;
+  IF (TG_OP = 'INSERT' OR NEW.customer_id IS DISTINCT FROM OLD.customer_id)
+     AND EXISTS (SELECT 1 FROM public.customers c
+                 WHERE c.shop_id = NEW.shop_id AND c.id = NEW.customer_id AND c.erased_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER vehicles_guard BEFORE INSERT OR UPDATE ON public.vehicles
+  FOR EACH ROW EXECUTE FUNCTION app.vehicles_guard();
+
+-- The owners' history (R7), the trail, and «Otra» or «Otro» counted for the catalog, with no shop or person.
+CREATE OR REPLACE FUNCTION app.vehicles_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  changed text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.vehicle_owners (shop_id, vehicle_id, customer_id, from_at)
+    VALUES (NEW.shop_id, NEW.id, NEW.customer_id, now());
+    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
+    VALUES (NEW.shop_id, app.profile_id(), 'vehicle.created', NEW.customer_id, NEW.id);
+  ELSE
+    IF NEW.customer_id IS DISTINCT FROM OLD.customer_id THEN
+      UPDATE public.vehicle_owners SET to_at = now()
+      WHERE shop_id = NEW.shop_id AND vehicle_id = NEW.id AND to_at IS NULL;
+      INSERT INTO public.vehicle_owners (shop_id, vehicle_id, customer_id, from_at)
+      VALUES (NEW.shop_id, NEW.id, NEW.customer_id, now());
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
+      VALUES (NEW.shop_id, app.profile_id(), 'vehicle.owner_changed', NEW.customer_id, NEW.id);
+    END IF;
+    changed := concat_ws(',',
+      CASE WHEN (NEW.plate, NEW.no_plate) IS DISTINCT FROM (OLD.plate, OLD.no_plate) THEN 'plate' END,
+      CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
+      CASE WHEN (NEW.make_id, NEW.make_other) IS DISTINCT FROM (OLD.make_id, OLD.make_other) THEN 'make' END,
+      CASE WHEN (NEW.model_id, NEW.model_other) IS DISTINCT FROM (OLD.model_id, OLD.model_other) THEN 'model' END,
+      CASE WHEN NEW.year IS DISTINCT FROM OLD.year THEN 'year' END,
+      CASE WHEN NEW.color IS DISTINCT FROM OLD.color THEN 'color' END,
+      CASE WHEN NEW.vin IS DISTINCT FROM OLD.vin THEN 'vin' END,
+      CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+      CASE WHEN NEW.engine IS DISTINCT FROM OLD.engine THEN 'engine' END);
+    IF changed <> '' THEN
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, detail)
+      VALUES (NEW.shop_id, app.profile_id(), 'vehicle.updated', NEW.customer_id, NEW.id, changed);
+    END IF;
+  END IF;
+  IF (NEW.make_other IS NOT NULL OR NEW.model_other IS NOT NULL)
+     AND (TG_OP = 'INSERT' OR (NEW.make_id, NEW.make_other, NEW.model_other)
+                              IS DISTINCT FROM (OLD.make_id, OLD.make_other, OLD.model_other)) THEN
+    INSERT INTO public.vehicle_catalog_misses (key, make_id, make_other, model_other)
+    VALUES (concat_ws('|', coalesce(NEW.make_id, ''), lower(coalesce(NEW.make_other, '')),
+                      lower(coalesce(NEW.model_other, ''))),
+            NEW.make_id, NEW.make_other, NEW.model_other)
+    ON CONFLICT (key) DO UPDATE SET seen = public.vehicle_catalog_misses.seen + 1, last_seen_at = now();
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER vehicles_log AFTER INSERT OR UPDATE ON public.vehicles
+  FOR EACH ROW EXECUTE FUNCTION app.vehicles_log();
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
@@ -1646,6 +2020,7 @@ ALTER FUNCTION app.create_shop(text, text, text, text) OWNER TO app_onboarding;
 ALTER FUNCTION app.shop_invitation_offer(text) OWNER TO app_onboarding;
 ALTER FUNCTION app.pending_invitations() OWNER TO app_onboarding;
 ALTER FUNCTION app.accept_email_invitation(uuid) OWNER TO app_onboarding;
+ALTER FUNCTION app.create_profile(text, text, public.role_form) OWNER TO app_onboarding;
 REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
 -- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
@@ -1658,7 +2033,8 @@ GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role)
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
-  app.accept_email_invitation(uuid), app.was_removed(), app.admin_listed() TO app_self;
+  app.accept_email_invitation(uuid), app.create_profile(text, text, public.role_form), app.was_removed(),
+  app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
   app.sign_in_allowed(text), app.allow_signup(text, text) TO app_guest;
 -- Auth's role runs the hook and nothing else of ours (its grants on auth's own tables are Supabase's).
@@ -1674,10 +2050,15 @@ GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
   app.prune_auth_log() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
+-- Customers and vehicles (section 16): the guards' normalizers run as the writer, and the two ways to contacts.
+GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
+  app.id_number_key(public.id_type, text), app.customer_contacts(uuid[]),
+  app.customer_conflicts(text, public.id_type, text, uuid) TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
-  app.accept_email_invitation(uuid), app.verified_email() TO app_onboarding;
+  app.accept_email_invitation(uuid), app.create_profile(text, text, public.role_form), app.verified_email()
+  TO app_onboarding;
 -- The membership guard runs as whoever writes a membership, joining a shop too; Postgres wants both even for an insert.
 GRANT EXECUTE ON FUNCTION app.hold_shop(uuid), app.has_owner(uuid) TO app_onboarding;
 

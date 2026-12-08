@@ -167,6 +167,24 @@ describe("db:check-rls", () => {
       false,
     ],
     [
+      "app_user can write the owners' history",
+      ["GRANT UPDATE ON public.vehicle_owners TO app_user"],
+      /app_user can write vehicle_owners/,
+      false,
+    ],
+    [
+      "app_user can write the catalog",
+      ["GRANT INSERT ON public.vehicle_models TO app_user"],
+      /app_user can write vehicle_models/,
+      false,
+    ],
+    [
+      "app_user can reach the collected «Otra» entries",
+      ["GRANT DELETE ON public.vehicle_catalog_misses TO app_user"],
+      /app_user can write vehicle_catalog_misses/,
+      false,
+    ],
+    [
       "app_operator can write the admin's log",
       ["GRANT INSERT ON public.admin_events TO app_operator"],
       /app_operator can write admin_events; only the triggers may/,
@@ -462,6 +480,19 @@ describe("db:check-rls", () => {
         ),
       ).toContainEqual(
         `app_user can read profiles.${column}; contacts go through app.member_contacts().`,
+      );
+    },
+  );
+
+  it.each(["phone", "id_number", "notes"])(
+    "fails when app_user can read a customer's %s (R12)",
+    async (column) => {
+      expect(
+        await problemsAfter(
+          `GRANT SELECT (${column}) ON public.customers TO app_user`,
+        ),
+      ).toContainEqual(
+        `app_user can read customers.${column}; contacts go through app.customer_contacts().`,
       );
     },
   );

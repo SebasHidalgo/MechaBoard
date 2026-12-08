@@ -118,6 +118,40 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     }
   }
 
+  it("the customer functions answer nothing about shop B's customers", async () => {
+    const {
+      rows: [b],
+    } = await owner.query(
+      "SELECT phone, id_number FROM customers WHERE id = $1",
+      [shopB.customer],
+    );
+    await asAppUser(A, async (c) => {
+      const contacts = await c.query(
+        "SELECT * FROM app.customer_contacts($1::uuid[])",
+        [[shopB.customer]],
+      );
+      const conflicts = await c.query(
+        "SELECT * FROM app.customer_conflicts($1, 'cedula_fisica', $2, NULL)",
+        [b.phone, b.id_number],
+      );
+      expect([contacts.rows, conflicts.rows]).toEqual([[], []]);
+    });
+    await asAppUser(
+      B,
+      async (c) => {
+        const conflicts = await c.query(
+          "SELECT field FROM app.customer_conflicts($1, 'cedula_fisica', $2, NULL) ORDER BY field",
+          [b.phone, b.id_number],
+        );
+        expect(conflicts.rows).toEqual([
+          { field: "id_number" },
+          { field: "phone" },
+        ]);
+      },
+      ownerB,
+    );
+  });
+
   it("reads, updates and deletes nothing of shop B", async () => {
     await asAppUser(A, async (c) => {
       const read = await c.query(
@@ -324,9 +358,34 @@ const shopB = {
   address: `aislada+${randomUUID()}@example.com`,
   // The trail rows this file causes, by the database's clock (the host's may drift from it).
   since: "",
+  // A customer and a vehicle of B's; the vehicle's owner row and both trail rows follow from them.
+  customer: randomUUID(),
+  vehicle: randomUUID(),
+  // A's own, so a pointer case fails on its one foreign key across shops.
+  customerA: randomUUID(),
+  vehicleA: randomUUID(),
 };
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
+  await owner.query(
+    `INSERT INTO customers (id, shop_id, kind, name, phone, id_type, id_number)
+     VALUES ($1, $2, 'person', 'Cliente Ñ de B', '+5068' || lpad((floor(random() * 10000000))::int::text, 7, '0'),
+             'cedula_fisica', '1' || lpad((floor(random() * 100000000))::int::text, 8, '0'))`,
+    [shopB.customer, B],
+  );
+  await owner.query(
+    "INSERT INTO vehicles (id, shop_id, customer_id, plate) VALUES ($1, $2, $3, $4)",
+    [shopB.vehicle, B, shopB.customer, `ÑB${Date.now() % 10_000_000}`],
+  );
+  await owner.query(
+    `INSERT INTO customers (id, shop_id, kind, name, phone)
+     VALUES ($1, $2, 'person', 'Cliente Ñ de A', '+5068' || lpad((floor(random() * 10000000))::int::text, 7, '0'))`,
+    [shopB.customerA, A],
+  );
+  await owner.query(
+    "INSERT INTO vehicles (id, shop_id, customer_id, plate) VALUES ($1, $2, $3, $4)",
+    [shopB.vehicleA, A, shopB.customerA, `ÑA${Date.now() % 10_000_000}`],
+  );
   await owner.query(
     `INSERT INTO invitations (id, shop_id, role, email, token_hash, invited_by, expires_at)
      VALUES ($1, $2, 'mechanic', $5, $3, $4, now() + interval '7 days')`,
@@ -338,6 +397,12 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  await owner.query("DELETE FROM vehicles WHERE id = ANY($1)", [
+    [shopB.vehicle, shopB.vehicleA],
+  ]);
+  await owner.query("DELETE FROM customers WHERE id = ANY($1)", [
+    [shopB.customer, shopB.customerA],
+  ]);
   await owner.query("DELETE FROM invitations WHERE id = $1", [
     shopB.invitation,
   ]);
@@ -348,12 +413,23 @@ afterAll(async () => {
 });
 
 type ShopTable = {
-  model: "membership" | "invitation" | "invitationEmail" | "membershipEvent";
+  model:
+    | "membership"
+    | "invitation"
+    | "invitationEmail"
+    | "membershipEvent"
+    | "customer"
+    | "vehicle"
+    | "vehicleOwner"
+    | "customerEvent";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
+  // A column app_user may update, so the probe meets RLS rather than a missing grant.
+  writable?: string;
 };
 const SHOP_TABLES: Record<string, ShopTable> = {
   memberships: {
+    writable: "role",
     model: "membership",
     insertForB: () => ({
       sql: "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
@@ -361,6 +437,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     }),
   },
   invitations: {
+    writable: "revoked_at",
     model: "invitation",
     insertForB: () => ({
       sql: `INSERT INTO invitations (shop_id, role, token_hash, invited_by)
@@ -379,6 +456,36 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     model: "membershipEvent",
     insertForB: () => ({
       sql: "INSERT INTO membership_events (shop_id, action) VALUES ($1, 'member.added')",
+      params: [B],
+    }),
+  },
+  customers: {
+    writable: "name",
+    model: "customer",
+    insertForB: () => ({
+      sql: "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Intrusa Ñ', '+50688887777')",
+      params: [B],
+    }),
+  },
+  vehicles: {
+    writable: "year",
+    model: "vehicle",
+    insertForB: () => ({
+      sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑÑ777')",
+      params: [B, shopB.customer],
+    }),
+  },
+  vehicle_owners: {
+    model: "vehicleOwner",
+    insertForB: () => ({
+      sql: "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id) VALUES ($1, $2, $3)",
+      params: [B, shopB.vehicle, shopB.customer],
+    }),
+  },
+  customer_events: {
+    model: "customerEvent",
+    insertForB: () => ({
+      sql: "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'customer.created')",
       params: [B],
     }),
   },
@@ -437,9 +544,10 @@ describe("every shop's table", () => {
           `SELECT 1 FROM ${table} WHERE shop_id = $1`,
           [B],
         );
+        const column = spec.writable ?? "shop_id";
         const changed = await attempt(
           c,
-          `UPDATE ${table} SET shop_id = shop_id WHERE shop_id = $1`,
+          `UPDATE ${table} SET ${column} = ${column} WHERE shop_id = $1`,
           [B],
         );
         const removed = await attempt(
@@ -451,7 +559,7 @@ describe("every shop's table", () => {
         const added = await attempt(c, sql, params);
         expect({ seen, changed, removed, added }).toEqual({
           seen: 0,
-          changed: changed === "refused" ? "refused" : 0,
+          changed: spec.writable ? 0 : "refused",
           removed: removed === "refused" ? "refused" : 0,
           added: "refused",
         });
@@ -462,23 +570,47 @@ describe("every shop's table", () => {
     });
 
     it("through the data layer, acting as shop A: B's rows are not there", async () => {
+      // The shop column only: app_user reads no customer's contacts (docs/f2.md, R12).
       const rows = await withShop(ctxA, (db) =>
         (
           db[spec.model] as unknown as {
             findMany: (a: object) => Promise<{ shopId: string }[]>;
           }
-        ).findMany({}),
+        ).findMany({ select: { shopId: true } }),
       );
       expect(rows.every((r) => r.shopId === A)).toBe(true);
     });
   });
 });
 
+// A closed owner's row: an open one would meet the one-open-row unique key before its foreign keys.
+const CLOSED_OWNER = `INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id, from_at, to_at)
+  VALUES ($1, $2, $3, now() - interval '2 days', now() - interval '1 day')`;
 // Foreign keys skip row security, so each pairs shop_id: refused here even on the owner connection.
 const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "invitation_emails → invitations": () => ({
     sql: "INSERT INTO invitation_emails (shop_id, invitation_id, token_hash) VALUES ($1, $2, $3)",
     params: [A, shopB.invitation, randomUUID()],
+  }),
+  "vehicles → customers": () => ({
+    sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑA777')",
+    params: [A, shopB.customer],
+  }),
+  "vehicle_owners → vehicles": () => ({
+    sql: CLOSED_OWNER,
+    params: [A, shopB.vehicle, shopB.customerA],
+  }),
+  "vehicle_owners → customers": () => ({
+    sql: CLOSED_OWNER,
+    params: [A, shopB.vehicleA, shopB.customer],
+  }),
+  "customer_events → customers": () => ({
+    sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",
+    params: [A, shopB.customer],
+  }),
+  "customer_events → vehicles": () => ({
+    sql: "INSERT INTO customer_events (shop_id, action, vehicle_id) VALUES ($1, 'vehicle.created', $2)",
+    params: [A, shopB.vehicle],
   }),
 };
 

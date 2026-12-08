@@ -7,10 +7,11 @@ import {
   acceptInvitation,
   hashToken,
   invitationByToken,
-  leadsToTeamLink,
   nameStepElsewhere,
+  usableTeamLink,
 } from "@/server/modules/invitations/accept";
-import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
+import { recordSignIn } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
@@ -42,7 +43,7 @@ afterAll(async () => {
 async function person(name: string, email?: string) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name, null, email ?? null);
+  await newProfile(id, name, null, email ?? null);
   return id;
 }
 
@@ -295,12 +296,12 @@ describe("Google's name on the way to a team link (R2)", () => {
     const s = await shop();
     const { token } = await inviteMember(s.asOwner, "mechanic");
     const dead = google();
-    await recordSignIn(dead, await leadsToTeamLink(dead, "/invitacion/abc"));
+    await recordSignIn(dead, await usableTeamLink(dead, "/invitacion/abc"));
     expect(await named(dead.id)).toBe(0);
     const live = google();
     await recordSignIn(
       live,
-      await leadsToTeamLink(live, `/invitacion/${token}`),
+      await usableTeamLink(live, `/invitacion/${token}`),
     );
     expect(await named(live.id)).toBe(1);
   });
@@ -313,7 +314,7 @@ describe("Google's name on the way to a team link (R2)", () => {
       `otra+${randomUUID()}@example.com`,
     );
     const other = google();
-    expect(await leadsToTeamLink(other, `/invitacion/${token}`)).toBe(false);
+    expect(await usableTeamLink(other, `/invitacion/${token}`)).toBeNull();
   });
 
   it("asks the name only on the way to a live team link; anyone else goes on, never typing it for nothing", async () => {
@@ -326,7 +327,7 @@ describe("Google's name on the way to a team link (R2)", () => {
     expect(await nameStepElsewhere(fresh, "/invitacion/abc")).toBe(
       "/invitacion/abc",
     );
-    await ensureProfile(fresh.id, "Ñ Con Nombre");
+    await newProfile(fresh.id, "Ñ Con Nombre");
     expect(await nameStepElsewhere(fresh, link)).toBe(link);
   });
 });
@@ -527,9 +528,9 @@ describe("an invitation by email", () => {
       const id = randomUUID();
       profiles.push(id);
       const address = `codigo+${randomUUID()}@example.com`;
-      // The code sign-in, then the name step, as the app runs them.
+      // The code sign-in, then the profile the name step leaves, with the verified address.
       await recordSignIn({ id, email: address });
-      await ensureProfile(id, "Ñ Código", null, address);
+      await newProfile(id, "Ñ Código", null, address);
       expect(await refused(id, address.toUpperCase())).toEqual({
         error: expect.objectContaining({
           reason: "already_member",
@@ -545,7 +546,11 @@ describe("an invitation by email", () => {
       profiles.push(id);
       const address = `google+${randomUUID()}@gmail.com`;
       // Google gives the name: on the way to a usable team link, the callback creates the profile.
-      await recordSignIn({ id, email: address, name: "Ñ Google" }, true);
+      const { token } = await inviteMember((await shop()).asOwner, "mechanic");
+      await recordSignIn(
+        { id, email: address, name: "Ñ Google" },
+        hashToken(token),
+      );
       expect(await refused(id, address)).toEqual({
         error: expect.objectContaining({
           reason: "already_member",

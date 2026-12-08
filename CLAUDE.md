@@ -16,6 +16,7 @@
 
 ## Documentation
 
+- F2's source of truth is `docs/f2.md`: every F2 prompt reads it first, works from its checklist and ticks it.
 - Someone who clones the repo sets up development and deploys a new environment from the docs alone.
 - A change that adds, renames or removes an environment variable, an external service, a setup step or a script updates `.env.example`, `docs/environment.md`, `README.md` and/or `docs/deploy.md` in the same commit.
 - `pnpm env:check` (CI) enforces the variable part: every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/environment.md`, and nothing listed there is unread.
@@ -41,8 +42,8 @@
 - A verification step that checks a server refusal or a log uses a case the screen cannot block by itself (a second tab, a second account, a page left open while the other changes), never one the interface already prevents before calling the server.
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
 - The hosted project is reached only through `pnpm db:deploy:hosted` and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §5).
-- CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (hero, form, in-page links) and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. Minutes are counted: about 60 a code push; the budget is in `docs/deploy.md` §10.
-- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it in three parallel shards on every pull request push and on `main` after a merge (about 14 min each). Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
+- CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (hero, form, in-page links) and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. Minutes are counted: about 53 a code push, and 53 for a merge's run on `main` (PR #33); the budget is in `docs/deploy.md` §10.
+- Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it in three parallel shards on every pull request push and on `main` after a merge (10 to 14 min each, PR #33). Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
 - Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
 
 ## Testing and pushing

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -6,6 +6,9 @@ import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
   AdminOnlyError,
+  CustomerErasedError,
+  DuplicateCustomerError,
+  DuplicatePlateError,
   InviteLimitError,
   LastOwnerError,
   NotMemberError,
@@ -16,7 +19,7 @@ import {
 import { CodeLimitError, mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
-import { ensureProfile } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import {
@@ -51,7 +54,7 @@ afterAll(async () => {
 async function newPerson(name: string) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name);
+  await newProfile(id, name);
   return id;
 }
 
@@ -95,6 +98,15 @@ async function invitation(s: Shop, by: Role = "owner") {
     [s.shopId, randomUUID(), s.people[by]],
   );
   return id as string;
+}
+
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+async function customer(s: Shop, phone = mobile()) {
+  const { rows } = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Cliente Ñ', $2) RETURNING id",
+    [s.shopId, phone],
+  );
+  return rows[0].id as string;
 }
 
 // `as` runs it as a member of the shop; `ctx`, in another context's role (the admin's, a person's).
@@ -463,6 +475,54 @@ const CASES: Case[] = [
     }),
     becomes: AdminOnlyError,
   },
+  {
+    code: "MB027",
+    raised: "profile_not_allowed",
+    // The server asks for a profile only on the way to an invitation it has checked.
+    statement: async () => ({
+      sql: "SELECT app.create_profile(NULL, 'Ñ Sin invitación', NULL)",
+      params: [],
+      ctx: { role: "app_self", person: await account(mail()) },
+    }),
+    becomes: null,
+  },
+  {
+    code: "MB028",
+    raised: "customer_erase_not_allowed",
+    statement: async (s) => ({
+      sql: "UPDATE customers SET erased_at = now() WHERE id = $1",
+      params: [await customer(s)],
+      as: "admin",
+    }),
+    becomes: ForbiddenError,
+  },
+  {
+    code: "MB029",
+    raised: "customer_erased",
+    statement: async (s) => {
+      const id = await customer(s);
+      await owner.query(
+        "UPDATE customers SET erased_at = now() WHERE id = $1",
+        [id],
+      );
+      return {
+        sql: "UPDATE customers SET name = 'Vuelve Ñ' WHERE id = $1",
+        params: [id],
+        as: "reception",
+      };
+    },
+    becomes: CustomerErasedError,
+  },
+  {
+    code: "MB030",
+    raised: "customer_contacts_not_allowed",
+    statement: async (s) => ({
+      sql: "SELECT * FROM app.customer_contacts($1::uuid[])",
+      params: [[await customer(s)]],
+      as: "mechanic",
+    }),
+    becomes: ForbiddenError,
+  },
 ];
 
 describe("database refusals, by code", () => {
@@ -519,6 +579,44 @@ describe("database refusals, by code", () => {
     });
     expect(e).toBeInstanceOf(InvitationError);
     expect(e).toMatchObject({ reason: "shop_gone" });
+  });
+
+  it("a repeated phone, identification or plate is the form's duplicate, with its field", async () => {
+    const s = await shop();
+    const phone = mobile();
+    await customer(s, phone);
+    await owner.query(
+      "INSERT INTO customers (shop_id, kind, name, phone, id_type, id_number) VALUES ($1, 'person', 'Con cédula Ñ', $2, 'cedula_fisica', '109870654')",
+      [s.shopId, mobile()],
+    );
+    const vehicleOf = await customer(s);
+    await owner.query(
+      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑRR123')",
+      [s.shopId, vehicleOf],
+    );
+    const again = (sql: string, params: unknown[]) =>
+      mapped(s, { sql, params, as: "reception" });
+    const byPhone = await again(
+      "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Otra Ñ', $2)",
+      [s.shopId, phone],
+    );
+    const byId = await again(
+      "INSERT INTO customers (shop_id, kind, name, phone, id_type, id_number) VALUES ($1, 'person', 'Otra Ñ', $2, 'cedula_fisica', '1-0987-0654')",
+      [s.shopId, mobile()],
+    );
+    for (const [e, field] of [
+      [byPhone, "phone"],
+      [byId, "idNumber"],
+    ] as const) {
+      expect(e).toBeInstanceOf(DuplicateCustomerError);
+      expect(e).toMatchObject({ field });
+    }
+    expect(
+      await again(
+        "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ñrr-123')",
+        [s.shopId, vehicleOf],
+      ),
+    ).toBeInstanceOf(DuplicatePlateError);
   });
 
   it("any other error passes through unchanged", () => {

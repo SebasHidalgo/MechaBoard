@@ -255,6 +255,24 @@ One migration, expand only: `20261209100000_privacy_version_1_10` lets a pilot r
 1. **From `e3-admin`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
 2. **Merge**, then on production: the pilot form once (its request cites 1.10).
 
+### F2-B's database changes (customers, vehicles, the catalog, profiles through a function)
+
+Two migrations and one bootstrap version, all expand only: nothing production's current code uses is removed (`app_self` keeps its own `INSERT` on `profiles` until F2-C, the two steps above), so one pull request, deployed from its branch before the merge.
+
+- **The first migration** (`20261210100000_customers_vehicles`) adds the shop tables `customers`, `vehicles`, `vehicle_owners` and `customer_events`, the global catalog `vehicle_makes` and `vehicle_models`, and `vehicle_catalog_misses` (`docs/f2.md`, "The data model"). New tables only: it checks no existing row.
+- **The second** (`20261210110000_vehicle_catalog`) loads the catalog (`docs/f2.md`, "The catalog").
+- **The bootstrap** (`20261210100000`) adds those tables' grants, policies, guard and log triggers, the normalization functions, `app.customer_contacts` and `app.customer_conflicts` for `app_user`, and `app.create_profile` for `app_self` (owned by `app_onboarding`); `db:check-rls` now also holds customers' contact columns and the new read-only tables.
+- **Production's current code on the new schema:** works as before; nothing reaches the new tables until the merge. After the merge, the name step and Google's callback create a profile through `app.create_profile`, which only the deploy adds: deploy first, then merge.
+
+1. **From `f2b-datos`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge**, then on production, once Vercel shows **Ready**, each way a new person gets a profile, each in a private window with an address that has no account yet:
+   - a team link from Equipo, signed in with the emailed code: it asks the name and joins the shop;
+   - another team link, with «Continuar con Google» and a Google account never used here: the same;
+   - an invitation by email from Equipo: open its link, enter the code, and close the window when it asks the name; then sign in at `/entrar` with that address: `/sin-taller` shows the invitation, asks the name and joins;
+   - a shop invitation from Administración: its link asks the name at `/registro` and opens the shop.
+
+   If one of them stops, send Claude the screen and the time.
+
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 
 ## 6. Auth settings
@@ -346,6 +364,8 @@ The sender's name comes from `src/lib/brand.ts`, never from `APP_EMAIL_FROM` (a 
 - [ ] On the deployed URL: the landing loads, `/design` answers 404 on production, a code sign-in reaches the Resend account's own address, Google sign-in works for a test user.
 - [ ] Domain (§8): `mechaboard.com` redirects to `www`; a test email to `contacto@<domain>` arrives in the Resend inbox, and a reply goes out from it. This item stays open until Resend grants Inboxes access; nothing else waits on it.
 - [ ] Resend Pro before the pilot: the free plan's 100 emails a day count received mail too, and are shared with the sign-in codes and the invitations.
+- [ ] Supabase Pro before the first pilot: the free plan pauses a project after a week without activity, and its 1 GB of Storage holds about 400 receptions with photos (`docs/f2.md`, amendment 7).
+- [ ] A lawyer reviews F2's texts before the first pilot with F2: the processing contract, `/privacidad`'s new section on the shops' customers, the customer's notice and the retention periods (`docs/f2.md`, R13 to R16).
 - [ ] Sentry (§11): US organization, IP storage off and the geo rule in place, the four variables on Production and Preview (the token **Sensitive**), the alert `Errores de producción`, and production's console test error arrived by email.
 - [ ] PostHog (§12): US region, client IP discarded, `NEXT_PUBLIC_POSTHOG_KEY` on Production only, and two page views seen in **Activity** with no cookie or storage in the browser.
 - [ ] The daily job (§13): `CRON_SECRET` on Production, **Sensitive**; **Schedules → Cron Jobs** lists `/cron/retencion`; its **Run** answers 200 with a `job.pilot_retention` line; Sentry → **Crons** shows `pilot-retention`, and its alert exists.
@@ -375,7 +395,7 @@ What it costs, in minutes billed (each job rounded up), from the jobs' own times
 
 A docs-only push to a pull request that also changes code still runs everything: the checks answer for the whole pull request's head, and a skip would report as passed a head that was never tested. Since F1-H2 the sign-in e2e is larger (about 136 tests), and both e2e sets grew in F1-I: PR #23's last run took `checks` 2, `db` 2, `e2e` 17 and `auth-e2e` 22 minutes, so a code push costs about 43, and its merge's run on `main` took 34 (the fast e2e set, 10). 3,000 minutes then hold about 69 code pushes, or about 61 with a merge every 6 pushes (6 × 43 + 34 = 292 minutes for each 6).
 
-By E4 the sign-in e2e was the bottleneck: PR #32's run took 30 minutes from start to end, `auth-e2e` alone 27.6 (about 23 of them the tests, on one worker; the rest the browsers, the stack's start and the build), `e2e` 11.3, `checks` 2.4 and `db` 2.3, billed 3 + 28 + 12 + 3 = 46 minutes; its merge's run on `main` took 32.5 minutes and billed 45. In three shards (F2-A) each shard carries its own fixed 4 to 5 minutes (browsers, stack, build) and about a third of the tests. Estimated from #32's per-test times: a pull request's run takes about 16 minutes from start to end and bills about 3 (`checks`) + 3 (`db`) + 12 (`e2e`) + 3 × 13 or 14 (the shards) + 1 (the gathering job) ≈ 60 minutes a code push, and about 58 a merge on `main` (its `e2e` is the fast set). 3,000 minutes then hold about 50 code pushes, or about 43 with a merge every 6 pushes (6 × 60 + 58 = 418 minutes for each 6). Playwright splits by number of tests, not by time, so one shard can run longer than the others; each shard's limit leaves room for that. A fourth shard would save about 2 more minutes of waiting for about 6 more billed; `e2e` is not sharded, since at about 11 minutes it no longer sets the time. Push when a piece of work is done and tested locally, not after every fix.
+By E4 the sign-in e2e was the bottleneck: PR #32's run took 30 minutes from start to end, `auth-e2e` alone 27.6 (about 23 of them the tests, on one worker; the rest the browsers, the stack's start and the build), `e2e` 11.3, `checks` 2.4 and `db` 2.3, billed 3 + 28 + 12 + 3 = 46 minutes; its merge's run on `main` took 32.5 minutes and billed 45. In three shards (F2-A) each shard carries its own fixed 4 to 5 minutes (browsers, stack, build) and about a third of the tests. Measured on PR #33, which brought them: its last run took about 16 minutes from start to end and billed 3 (`checks`) + 3 (`db`) + 11 (`e2e`) + 10, 11 and 14 (the shards) + 1 (the gathering job) = 53 minutes a code push; its merge's run on `main` also took about 16 minutes and billed 3 + 3 + 8 (the fast e2e set) + 12, 13 and 13 + 1 = 53. 3,000 minutes then hold about 56 code pushes, or about 48 with a merge every 6 pushes (6 × 53 + 53 = 371 minutes for each 6). Playwright splits by number of tests, not by time, so one shard can run longer than the others; each shard's limit leaves room for that. A fourth shard would save about 2 more minutes of waiting for about 6 more billed; `e2e` is not sharded, since at about 11 minutes it no longer sets the time. Push when a piece of work is done and tested locally, not after every fix.
 
 When GitHub refuses jobs ("recent account payments have failed or your spending limit needs to be increased", every job failing in a second or two with no steps):
 

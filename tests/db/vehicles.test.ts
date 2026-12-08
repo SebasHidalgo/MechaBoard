@@ -1,0 +1,493 @@
+import { randomInt, randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as } from "./support/contexts";
+import { teamShop } from "./support/team";
+
+// The vehicles table's own rules, its owners' history and the catalog's misses (docs/f2.md, "The data model").
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+let shop: Awaited<ReturnType<typeof teamShop>>;
+let other: Awaited<ReturnType<typeof teamShop>>;
+// A make of this run's own, so the catalog's seed never decides a test.
+const make = `zz-prueba-${randomUUID().slice(0, 8)}`;
+const otherMake = `${make}-b`;
+let ana: string;
+let beto: string;
+let erased: string;
+// The «Otra» makes this file types, to take out of the shared collection afterwards (lower case).
+const typedMakes: string[] = [];
+
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+const plate = () => `ZZ${randomInt(10_000_000)}`;
+async function customer(shopId: string, name: string) {
+  const { rows } = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
+    [shopId, name, mobile()],
+  );
+  return rows[0].id as string;
+}
+
+beforeAll(async () => {
+  shop = await teamShop("vehículos");
+  other = await teamShop("vehículos vecino");
+  await owner.query(
+    `INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false), ($3, $4, true, true)`,
+    [make, `Marca ${make}`, otherMake, `Marca ${otherMake}`],
+  );
+  await owner.query(
+    `INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, $2, 'Hilux Ñ', 'pickup_suv'), ($3, $4, 'Otra Ñ', NULL)`,
+    [`${make}-hilux`, make, `${otherMake}-otra`, otherMake],
+  );
+  ana = await customer(shop.shopId, "Ana Ñúñez");
+  beto = await customer(shop.shopId, "Beto Ñ");
+  erased = await customer(shop.shopId, "Borrada Ñ");
+  await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+    erased,
+  ]);
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.query(
+    "DELETE FROM vehicle_catalog_misses WHERE make_id = ANY($1) OR lower(make_other) = ANY($2)",
+    [[make, otherMake], typedMakes],
+  );
+  await owner.query("DELETE FROM vehicle_models WHERE make_id = ANY($1)", [
+    [make, otherMake],
+  ]);
+  await owner.query("DELETE FROM vehicle_makes WHERE id = ANY($1)", [
+    [make, otherMake],
+  ]);
+  await owner.end();
+});
+
+type Row = Record<string, unknown>;
+async function insert(fields: Row, shopId = shop.shopId) {
+  const row: Row = {
+    shop_id: shopId,
+    customer_id: shopId === shop.shopId ? ana : undefined,
+    plate: plate(),
+    ...fields,
+  };
+  const cols = Object.keys(row).filter((k) => row[k] !== undefined);
+  const { rows } = await owner.query(
+    `INSERT INTO vehicles (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`,
+    cols.map((c) => row[c]),
+  );
+  return rows[0] as Row;
+}
+const refusal = (p: Promise<unknown>) =>
+  p.then(
+    () => "accepted",
+    (e: { code?: string; constraint?: string }) =>
+      [e.code, e.constraint].filter(Boolean).join(" "),
+  );
+const nextYear = new Date().getFullYear() + 1;
+
+describe("what a vehicle row may hold", () => {
+  it.each([
+    ["a plate of separators only", { plate: "--" }, "23514 vehicles_plate"],
+    ["a plate without a digit", { plate: "ABCDEF" }, "23514 vehicles_plate"],
+    [
+      "a plate past ten characters",
+      { plate: "12345678901" },
+      "23514 vehicles_plate",
+    ],
+    ["a plate with a symbol", { plate: "AB$123" }, "23514 vehicles_plate"],
+    [
+      "a free identifier past twenty",
+      { plate: "A".repeat(21), no_plate: true },
+      "23514 vehicles_plate",
+    ],
+    ["a year before 1950", { year: 1949 }, "23514 vehicles_year"],
+    ["a year after next year", { year: nextYear + 1 }, "23514 vehicles_year"],
+    ["a VIN with an O", { vin: "JTDBR32E720O12345" }, "23514 vehicles_vin"],
+    ["a VIN of sixteen", { vin: "JTDBR32E72012345" }, "23514 vehicles_vin"],
+    ["an engine past 40", { engine: "2".repeat(41) }, "23514 vehicles_engine"],
+    ["an empty engine", { engine: "" }, "23514 vehicles_engine"],
+    [
+      "a make from the list and «Otra» at once",
+      { make_id: make, make_other: "Mahindra" },
+      "23514 vehicles_make",
+    ],
+    [
+      "a model with no make",
+      { model_id: `${make}-hilux` },
+      "23514 vehicles_model",
+    ],
+    [
+      "a model from the list and «Otro» at once",
+      { make_id: make, model_id: `${make}-hilux`, model_other: "Hilux X" },
+      "23514 vehicles_model",
+    ],
+    [
+      "«Otro» with no make at all",
+      { model_other: "Scorpio" },
+      "23514 vehicles_model",
+    ],
+    ["«Otra» past 60", { make_other: "M".repeat(61) }, "23514 vehicles_make"],
+    [
+      "a model of another make",
+      { make_id: make, model_id: `${otherMake}-otra` },
+      "23503 vehicles_make_id_model_id_fkey",
+    ],
+    [
+      "a make not in the catalog",
+      { make_id: "zz-ninguna" },
+      "23503 vehicles_make_id_fkey",
+    ],
+    ["a kind not on the list", { kind: "bus" }, "22P02"],
+  ] as [string, Row, string][])("refuses %s", async (_, fields, expected) => {
+    expect(await refusal(insert(fields))).toBe(expected);
+  });
+
+  it("takes next year, a car by default, and a model from its make", async () => {
+    const r = await insert({
+      year: nextYear,
+      make_id: make,
+      model_id: `${make}-hilux`,
+      vin: "jtdbr32e720 012345",
+    });
+    expect(r).toMatchObject({
+      year: nextYear,
+      kind: "car",
+      vin: "JTDBR32E720012345",
+    });
+  });
+
+  it("stores the plate normalized, and a free identifier marked as such", async () => {
+    const digits = String(randomInt(100, 999));
+    expect((await insert({ plate: `bñr-${digits}` })).plate).toBe(
+      `BÑR${digits}`,
+    );
+    expect(
+      (await insert({ plate: `temporal ${digits}`, no_plate: true })).plate,
+    ).toBe(`TEMPORAL${digits}`);
+  });
+});
+
+describe("one vehicle per plate in a shop (R5)", () => {
+  it("the same plate twice is refused, however it is written", async () => {
+    const digits = String(randomInt(100, 999));
+    await insert({ plate: `BÑR ${digits}` });
+    expect(await refusal(insert({ plate: `bñr-${digits}` }))).toBe(
+      "23505 vehicles_shop_id_no_plate_plate_key",
+    );
+  });
+
+  it("another shop may have the same plate", async () => {
+    const p = plate();
+    await insert({ plate: p });
+    const neighbour = await customer(other.shopId, "Vecina Ñ");
+    expect(
+      await refusal(insert({ plate: p, customer_id: neighbour }, other.shopId)),
+    ).toBe("accepted");
+  });
+});
+
+describe("an erased customer gets no vehicle (MB029)", () => {
+  it("not a new one", async () => {
+    expect(await refusal(insert({ customer_id: erased }))).toBe("MB029");
+  });
+
+  it("nor an existing one, by a change of owner", async () => {
+    const v = await insert({});
+    expect(
+      await refusal(
+        owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+          v.id,
+          erased,
+        ]),
+      ),
+    ).toBe("MB029");
+  });
+});
+
+// How many parameters a statement takes: its highest $n.
+const placeholders = (sql: string) =>
+  Math.max(0, ...[...sql.matchAll(/\$(\d)/g)].map((m) => Number(m[1])));
+// One statement as the owner, always rolled back: its refusal, or "accepted".
+async function refusalInside(sql: string, params: unknown[]) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    return await refusal(c.query(sql, params));
+  } finally {
+    await c.query("ROLLBACK");
+    c.release();
+  }
+}
+
+describe("what the history, the trail and the collection may hold", () => {
+  const missKey = () => `zz-clave-${randomUUID()}`;
+  it.each([
+    [
+      "an owner's row that closes before it opens",
+      "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id, from_at, to_at) VALUES ($1, $2, $3, now(), now() - interval '1 day')",
+      "23514 vehicle_owners_dates",
+    ],
+    [
+      "a second open owner for one vehicle",
+      "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id) VALUES ($1, $2, $3)",
+      "23505 vehicle_owners_open_key",
+    ],
+    [
+      "a trail action outside customers, vehicles and receptions",
+      "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'member.added')",
+      "23514 customer_events_action",
+    ],
+    [
+      "a trail detail that holds a value, not field names",
+      "INSERT INTO customer_events (shop_id, action, detail) VALUES ($1, 'customer.updated', 'phone=+50688881234')",
+      "23514 customer_events_detail",
+    ],
+  ])("refuses %s", async (_, sql, expected) => {
+    const v = await insert({});
+    const params = [shop.shopId, v.id, ana].slice(0, placeholders(sql));
+    expect(await refusalInside(sql, params)).toBe(expected);
+  });
+
+  it.each([
+    [
+      "a miss with a make from the list and «Otra» at once",
+      "INSERT INTO vehicle_catalog_misses (key, make_id, make_other, model_other) VALUES ($1, $2, 'Mahindra', 'Scorpio')",
+      "23514 vehicle_catalog_misses_make",
+    ],
+    [
+      "a miss with no make at all",
+      "INSERT INTO vehicle_catalog_misses (key, model_other) VALUES ($1, 'Scorpio')",
+      "23514 vehicle_catalog_misses_make",
+    ],
+    [
+      "a miss where nothing was missed",
+      "INSERT INTO vehicle_catalog_misses (key, make_id) VALUES ($1, $2)",
+      "23514 vehicle_catalog_misses_missing",
+    ],
+    [
+      "a miss seen no times",
+      "INSERT INTO vehicle_catalog_misses (key, make_other, seen) VALUES ($1, 'Mahindra', 0)",
+      "23514 vehicle_catalog_misses_seen",
+    ],
+    [
+      "the same miss twice",
+      "INSERT INTO vehicle_catalog_misses (key, make_other) VALUES ($1, 'Mahindra'), ($1, 'MAHINDRA')",
+      "23505 vehicle_catalog_misses_key_key",
+    ],
+  ])("refuses %s", async (_, sql, expected) => {
+    const params = [missKey(), make].slice(0, placeholders(sql));
+    expect(await refusalInside(sql, params)).toBe(expected);
+  });
+});
+
+describe("the owners' history (R7)", () => {
+  const ctx = () => ({
+    person: shop.ctx.reception.profileId,
+    shop: shop.shopId,
+  });
+  const history = async (vehicle: unknown) =>
+    (
+      await owner.query(
+        `SELECT customer_id, from_at, to_at FROM vehicle_owners WHERE vehicle_id = $1 ORDER BY from_at, to_at NULLS LAST`,
+        [vehicle],
+      )
+    ).rows as { customer_id: string; from_at: Date; to_at: Date | null }[];
+
+  it("a new vehicle opens its owner's row; a change closes it and opens the next", async () => {
+    const made = (await as(
+      "app_user",
+      ctx(),
+      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, $3) RETURNING id",
+      [shop.shopId, ana, plate()],
+    )) as Row[];
+    const id = made[0].id;
+    expect(await history(id)).toEqual([
+      { customer_id: ana, from_at: expect.any(Date), to_at: null },
+    ]);
+    await as(
+      "app_user",
+      ctx(),
+      "UPDATE vehicles SET customer_id = $2 WHERE id = $1",
+      [id, beto],
+    );
+    const [first, second] = await history(id);
+    expect(first).toMatchObject({ customer_id: ana });
+    expect(first.to_at).toEqual(second.from_at);
+    expect(second).toMatchObject({ customer_id: beto, to_at: null });
+    const { rows } = await owner.query(
+      "SELECT action, customer_id, actor_id FROM customer_events WHERE vehicle_id = $1 ORDER BY seq",
+      [id],
+    );
+    expect(rows).toEqual([
+      { action: "vehicle.created", customer_id: ana, actor_id: ctx().person },
+      {
+        action: "vehicle.owner_changed",
+        customer_id: beto,
+        actor_id: ctx().person,
+      },
+    ]);
+  });
+
+  it("a write that keeps the owner adds nothing to the history", async () => {
+    const v = await insert({});
+    await owner.query(
+      "UPDATE vehicles SET customer_id = customer_id, year = 2015 WHERE id = $1",
+      [v.id],
+    );
+    expect(await history(v.id)).toHaveLength(1);
+    const { rows } = await owner.query(
+      "SELECT action, detail FROM customer_events WHERE vehicle_id = $1 ORDER BY seq",
+      [v.id],
+    );
+    expect(rows).toEqual([
+      { action: "vehicle.created", detail: null },
+      { action: "vehicle.updated", detail: "year" },
+    ]);
+  });
+
+  it("only the database writes it: the app reads it and changes nothing", async () => {
+    const v = await insert({});
+    const c = { person: shop.ctx.owner.profileId, shop: shop.shopId };
+    expect(
+      await as(
+        "app_user",
+        c,
+        "SELECT customer_id FROM vehicle_owners WHERE vehicle_id = $1",
+        [v.id],
+      ),
+    ).toEqual([{ customer_id: ana }]);
+    expect(
+      await as(
+        "app_user",
+        c,
+        "UPDATE vehicle_owners SET to_at = now() WHERE vehicle_id = $1",
+        [v.id],
+      ),
+    ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        c,
+        "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id) VALUES ($1, $2, $3)",
+        [shop.shopId, v.id, beto],
+      ),
+    ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        c,
+        "DELETE FROM vehicle_owners WHERE vehicle_id = $1",
+        [v.id],
+      ),
+    ).toBe("42501");
+  });
+
+  it("dates a change itself, whatever the write says", async () => {
+    const v = await insert({});
+    const { rows } = await owner.query(
+      "UPDATE vehicles SET year = 2010, updated_at = '2000-01-01' WHERE id = $1 RETURNING updated_at, now() AS now",
+      [v.id],
+    );
+    expect(rows[0].updated_at).toEqual(rows[0].now);
+  });
+});
+
+describe("«Otra» and «Otro» are collected for the catalog (amendment 9)", () => {
+  it("counts each make or model the catalog missed, whatever the case, with no shop or person", async () => {
+    const word = `Mahindra ${randomUUID().slice(0, 6)}`;
+    typedMakes.push(word.toLowerCase());
+    await insert({ make_other: word, model_other: "Scorpio" });
+    await insert({ make_other: word.toUpperCase(), model_other: "scorpio" });
+    await insert({ make_id: make, model_other: `Land ${word}` });
+    const { rows } = await owner.query(
+      `SELECT make_id, make_other, model_other, seen FROM vehicle_catalog_misses
+       WHERE lower(make_other) = lower($1) OR model_other = $2 ORDER BY seen DESC`,
+      [word, `Land ${word}`],
+    );
+    expect(rows).toEqual([
+      { make_id: null, make_other: word, model_other: "Scorpio", seen: 2 },
+      { make_id: make, make_other: null, model_other: `Land ${word}`, seen: 1 },
+    ]);
+  });
+
+  it("no app role reads or writes the collection", async () => {
+    const c = { person: shop.ctx.owner.profileId, shop: shop.shopId };
+    expect(
+      await as("app_user", c, "SELECT 1 FROM vehicle_catalog_misses LIMIT 1"),
+    ).toBe("42501");
+  });
+});
+
+describe("the catalog (vehicle_makes, vehicle_models)", () => {
+  it("every member reads it, and no one in the app changes it", async () => {
+    const c = { person: shop.ctx.mechanic.profileId, shop: shop.shopId };
+    expect(
+      await as(
+        "app_user",
+        c,
+        "SELECT name FROM vehicle_models WHERE make_id = $1",
+        [make],
+      ),
+    ).toEqual([{ name: "Hilux Ñ" }]);
+    expect(
+      await as(
+        "app_user",
+        c,
+        "INSERT INTO vehicle_makes (id, name) VALUES ('zz-x', 'X')",
+      ),
+    ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        c,
+        "UPDATE vehicle_models SET name = 'X' WHERE make_id = $1",
+        [make],
+      ),
+    ).toBe("42501");
+    expect(
+      await as("app_user", c, "DELETE FROM vehicle_makes WHERE id = $1", [
+        make,
+      ]),
+    ).toBe("42501");
+  });
+
+  it.each([
+    [
+      "a make id that is no slug",
+      "INSERT INTO vehicle_makes (id, name, cars) VALUES ('Zz X', 'Zz X', true)",
+      "23514 vehicle_makes_id",
+    ],
+    [
+      "a make that is neither car nor motorcycle",
+      "INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ('zz-nada', 'Zz Nada', false, false)",
+      "23514 vehicle_makes_kind",
+    ],
+    [
+      "a make named like another",
+      `INSERT INTO vehicle_makes (id, name, cars) VALUES ('zz-copia', 'Marca ${make}', true)`,
+      "23505 vehicle_makes_name_key",
+    ],
+    [
+      "a model named like another of its make",
+      `INSERT INTO vehicle_models (id, make_id, name) VALUES ('${make}-copia', '${make}', 'Hilux Ñ')`,
+      "23505 vehicle_models_make_id_name_key",
+    ],
+    [
+      "a make named with a space at its edge",
+      "INSERT INTO vehicle_makes (id, name, cars) VALUES ('zz-borde', ' Zz Borde', true)",
+      "23514 vehicle_makes_name",
+    ],
+    [
+      "a model id that is no slug",
+      `INSERT INTO vehicle_models (id, make_id, name) VALUES ('${make}_Mal', '${make}', 'Mal Ñ')`,
+      "23514 vehicle_models_id",
+    ],
+    [
+      "a model with a name past 60",
+      `INSERT INTO vehicle_models (id, make_id, name) VALUES ('${make}-largo', '${make}', repeat('x', 61))`,
+      "23514 vehicle_models_name",
+    ],
+  ])("refuses %s", async (_, sql, expected) => {
+    expect(await refusal(owner.query(sql))).toBe(expected);
+  });
+});

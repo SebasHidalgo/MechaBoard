@@ -81,7 +81,7 @@ export const saveRegistrationName = sessionAction(
   async ({ name, roleForm, token: t, next: to }, user): Promise<never> => {
     const offer = await shopOffer(user.id, t ?? null);
     if (offer.ok && offer.mine)
-      await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
+      await ensureProfile(user.id, name, roleForm ?? null, null);
     redirect(pathOf(t, to));
   },
 );

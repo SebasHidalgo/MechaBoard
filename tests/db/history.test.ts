@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
-import { ensureProfile } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
@@ -31,8 +31,8 @@ beforeAll(async () => {
   const ownerId = randomUUID();
   const adminId = randomUUID();
   profiles.push(ownerId, adminId);
-  await ensureProfile(ownerId, "Ñ dueña historial");
-  await ensureProfile(adminId, "Ñ admin historial");
+  await newProfile(ownerId, "Ñ dueña historial");
+  await newProfile(adminId, "Ñ admin historial");
   const s = await shopWithOwner(ownerId, {
     name: "Taller Ñ Historial",
     canton: "103",
@@ -127,7 +127,7 @@ describe("the history's numbered pages", () => {
   it("«Todos» stops at the cap, the newest first, and says so", async () => {
     const id = randomUUID();
     profiles.push(id);
-    await ensureProfile(id, "Ñ dueña muchos");
+    await newProfile(id, "Ñ dueña muchos");
     const s = await shopWithOwner(id, {
       name: "Taller Ñ Muchos",
       canton: "103",
@@ -165,7 +165,7 @@ describe("another shop's activity", () => {
     );
     const otherId = randomUUID();
     profiles.push(otherId);
-    await ensureProfile(otherId, "Ñ dueño de al lado");
+    await newProfile(otherId, "Ñ dueño de al lado");
     const s = await shopWithOwner(otherId, {
       name: "Taller Ñ Vecino",
       canton: "103",
