@@ -1,9 +1,15 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { countToasts, neverAgain, onceFromAddress } from "../support/toasts";
-import { createAccount, named, registerShop, signUp } from "../support/auth";
+import {
+  createAccount,
+  named,
+  registerShop,
+  shopInvitationLink,
+  signUp,
+} from "../support/auth";
 import { totp } from "../support/totp";
-import { test } from "../support/test";
+import { expect, test } from "../support/test";
 
 // A toast belongs to the one answer that produced it: navigation, Back, Forward and a reload never bring it back.
 
@@ -194,6 +200,28 @@ test.describe("an answer the address carried shows once", () => {
       "/entrar?error=google",
       /No pudimos entrar con Google/,
       { param: "error", kind: "alert" },
+    );
+  });
+
+  test("a shop invitation's page: Google with another account", async ({
+    page,
+  }) => {
+    const link = await shopInvitationLink(
+      `abre-otro-google+${Date.now()}@mechaboard.test`,
+      "Taller Ñ Google",
+    );
+    await onceFromAddress(
+      page,
+      `${link}?error=otro-correo`,
+      /^La invitación es para otro correo: a•••@mechaboard\.test\. Entre con la cuenta de Google de ese correo o pida el código\.$/,
+      { param: "error", kind: "alert" },
+    );
+    // The way back stays: the invitation's code and Google.
+    await expect(
+      page.getByRole("button", { name: "Continuar con Google" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /^Abra su taller en /,
     );
   });
 

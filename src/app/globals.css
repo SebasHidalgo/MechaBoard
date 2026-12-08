@@ -322,11 +322,14 @@
 }
 /* Wide sign-in screens centre them over the form, beside the ink panel (AuthFrame's 5fr and 6fr). */
 @media (width >= 64rem) {
-  :root:has([data-auth-frame]) {
+  :root:has(
+    [data-auth-frame]:not([style*="display: none"], [style*="display: none"] *)
+  ) {
     --toast-left: calc(100% * 5 / 11);
   }
 }
-:root:has(.top-bar) {
+/* Only the page shown counts: one the router keeps sits under an inline display: none (docs/design-system.md, Place). */
+:root:has(.top-bar:not([style*="display: none"], [style*="display: none"] *)) {
   --toast-top: calc(var(--top-bar) + 0.5rem);
 }
 /* A section link (#cerradas) lands just under the shell's sticky top bar; only the shell's own page, never one the router keeps hidden. */

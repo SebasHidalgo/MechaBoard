@@ -141,11 +141,21 @@ describe("a Google sign-in that finds no MechaBoard account", () => {
     expect(await left(id)).toBe(0);
   });
 
-  // /entrar makes no account, so its note sends the person back to the invitation's own page (R6).
-  it("from a shop invitation for another address, says to use the invitation's link", async () => {
+  // Back to the invitation's own page, which names the address it is for and sends its code there.
+  it("from a shop invitation for another address, goes back to that invitation's page", async () => {
     await googleAccount();
     expect((await land("/registro/abc")).headers.get("location")).toBe(
-      "/entrar?error=sin-cuenta",
+      "/registro/abc?error=otro-correo",
+    );
+    await googleAccount();
+    expect(
+      (await land("/registro/abc?next=%2Fapp%2Fperfil")).headers.get(
+        "location",
+      ),
+    ).toBe("/registro/abc?next=%2Fapp%2Fperfil&error=otro-correo");
+    await googleAccount();
+    expect((await land("/registro")).headers.get("location")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Fregistro",
     );
   });
 
@@ -195,6 +205,22 @@ describe("Auth's answer without a code", () => {
         "error=access_denied&error_description=Las+cuentas+se+crean+solo+por+invitaci%C3%B3n%3A+entre+con+el+enlace+de+su+invitaci%C3%B3n.",
       ),
     ).toBe("/entrar?error=sin-invitacion");
+  });
+
+  it("the hook's refusal from a shop invitation's page goes back to that page, which says the invitation is for another email", async () => {
+    expect(
+      await land(
+        "error=access_denied&error_code=unknown&next=%2Fregistro%2Fabc%3Fnext%3D%252Fapp",
+      ),
+    ).toBe("/registro/abc?next=%2Fapp&error=otro-correo");
+    expect(
+      await land("error=access_denied&error_code=unknown&next=%2Fregistro"),
+    ).toBe("/entrar?error=sin-invitacion&next=%2Fregistro");
+    expect(
+      await land(
+        "error=access_denied&error_code=unknown&next=%2Fregistro%2Fabc%2F..%2F..%2Fapp%2Fperfil",
+      ),
+    ).toBe("/entrar?error=sin-invitacion&next=%2Fapp%2Fperfil");
   });
 
   it("a cancel at Google, or any other failure, says Google failed and keeps the page the person was going to", async () => {

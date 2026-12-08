@@ -16,7 +16,16 @@ describe("where a toast lands", () => {
     expect(css).toMatch(/--toast-top:\s*0\.5rem/);
     expect(css).toMatch(/--top-bar:\s*calc\(4rem \+ 2px\);/);
     expect(css).toMatch(
-      /:root:has\(\.top-bar\)\s*\{\s*--toast-top:\s*calc\(var\(--top-bar\) \+ 0\.5rem\);/,
+      /:root:has\(\.top-bar:not\(\[style\*="display: none"\], \[style\*="display: none"\] \*\)\)\s*\{\s*--toast-top:\s*calc\(var\(--top-bar\) \+ 0\.5rem\);/,
+    );
+  });
+
+  it("a page the router keeps hidden moves no toast", () => {
+    const css = read("src/app/globals.css");
+    expect(css).not.toMatch(/:root:has\(\.top-bar\)/);
+    expect(css).not.toMatch(/:root:has\(\[data-auth-frame\]\)/);
+    expect(css).toMatch(
+      /:root:has\(\s*\[data-auth-frame\]:not\(\[style\*="display: none"\], \[style\*="display: none"\] \*\)\s*\)/,
     );
   });
 

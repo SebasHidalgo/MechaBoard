@@ -6,6 +6,7 @@ import {
   requestOrigin,
   sameOrigin,
   shopCreatedLanding,
+  wrongGoogleAccount,
 } from "@/server/auth/rules";
 
 describe("shopCreatedLanding: the new shop's welcome, on the app page the person was going to", () => {
@@ -21,6 +22,39 @@ describe("shopCreatedLanding: the new shop's welcome, on the app page the person
   ])("%s → %s", (next, out) =>
     expect(shopCreatedLanding(next, "s1")).toBe(out),
   );
+});
+
+describe("wrongGoogleAccount: back to a shop invitation's own page, nowhere else", () => {
+  it.each([
+    ["/registro/abc", "/registro/abc?error=otro-correo"],
+    ["/registro/abc#arriba", "/registro/abc?error=otro-correo"],
+    ["/registro/abc?error=google", "/registro/abc?error=otro-correo"],
+    [
+      "/registro/abc?next=//evil.example",
+      "/registro/abc?next=%2F%2Fevil.example&error=otro-correo",
+    ],
+    ["/registro/abc%2F..", "/registro/abc%2F..?error=otro-correo"],
+    ["/registro/abc/", "/entrar?error=sin-invitacion"],
+    ["/registro", "/entrar?error=sin-invitacion&next=%2Fregistro"],
+    [
+      "/registro/%2e%2e/%2e%2e/app/perfil",
+      "/entrar?error=sin-invitacion&next=%2Fapp%2Fperfil",
+    ],
+    ["//evil.example/registro/abc", "/entrar?error=sin-invitacion"],
+    ["https://evil.example/registro/abc", "/entrar?error=sin-invitacion"],
+    [null, "/entrar?error=sin-invitacion"],
+  ])("%s goes to %s", (next, to) => {
+    expect(wrongGoogleAccount("sin-invitacion", next)).toBe(to);
+  });
+
+  it("keeps a team link's way back for an account Google made and the callback deleted", () => {
+    expect(wrongGoogleAccount("sin-cuenta", "/invitacion/abc")).toBe(
+      "/entrar?error=sin-cuenta&next=%2Finvitacion%2Fabc",
+    );
+    expect(wrongGoogleAccount("sin-cuenta", "/registro/abc")).toBe(
+      "/registro/abc?error=otro-correo",
+    );
+  });
 });
 
 describe("safeNext: only same-origin paths after sign-in", () => {

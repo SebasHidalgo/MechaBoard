@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
+import { AnswerToast } from "@/components/ui/toast";
 import { Notice } from "@/components/ui/notice";
 import { brand, waLink } from "@/lib/brand";
 import { maskEmail } from "@/lib/email-mask";
@@ -95,10 +96,13 @@ function Unusable({
 export async function Registration({
   token,
   next,
+  otherGoogle = false,
 }: {
   token: string | null;
   // Where the person was going before the invitation: the new shop opens there.
   next: string | null;
+  // Back from Google with an account not the invitation's (/auth/callback).
+  otherGoogle?: boolean;
 }) {
   const path =
     (token ? `/registro/${encodeURIComponent(token)}` : "/registro") +
@@ -153,6 +157,14 @@ export async function Registration({
           </>
         }
       >
+        {otherGoogle && (
+          <AnswerToast
+            variant="warning"
+            text={`La invitación es para otro correo: ${masked}. Entre con la cuenta de Google de ese correo o pida el código.`}
+            id="registro"
+            from={["error"]}
+          />
+        )}
         <CodeOffer formToken={newFormToken()} token={token!} next={next} />
         <GoogleSignIn next={path} />
         <p className="mt-4 text-app-label text-ink-muted">
