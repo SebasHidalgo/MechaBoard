@@ -118,6 +118,40 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
     }
   }
 
+  it("the customer functions answer nothing about shop B's customers", async () => {
+    const {
+      rows: [b],
+    } = await owner.query(
+      "SELECT phone, id_number FROM customers WHERE id = $1",
+      [shopB.customer],
+    );
+    await asAppUser(A, async (c) => {
+      const contacts = await c.query(
+        "SELECT * FROM app.customer_contacts($1::uuid[])",
+        [[shopB.customer]],
+      );
+      const conflicts = await c.query(
+        "SELECT * FROM app.customer_conflicts($1, 'cedula_fisica', $2, NULL)",
+        [b.phone, b.id_number],
+      );
+      expect([contacts.rows, conflicts.rows]).toEqual([[], []]);
+    });
+    await asAppUser(
+      B,
+      async (c) => {
+        const conflicts = await c.query(
+          "SELECT field FROM app.customer_conflicts($1, 'cedula_fisica', $2, NULL) ORDER BY field",
+          [b.phone, b.id_number],
+        );
+        expect(conflicts.rows).toEqual([
+          { field: "id_number" },
+          { field: "phone" },
+        ]);
+      },
+      ownerB,
+    );
+  });
+
   it("reads, updates and deletes nothing of shop B", async () => {
     await asAppUser(A, async (c) => {
       const read = await c.query(
@@ -334,8 +368,9 @@ const shopB = {
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
   await owner.query(
-    `INSERT INTO customers (id, shop_id, kind, name, phone)
-     VALUES ($1, $2, 'person', 'Cliente Ñ de B', '+5068' || lpad((floor(random() * 10000000))::int::text, 7, '0'))`,
+    `INSERT INTO customers (id, shop_id, kind, name, phone, id_type, id_number)
+     VALUES ($1, $2, 'person', 'Cliente Ñ de B', '+5068' || lpad((floor(random() * 10000000))::int::text, 7, '0'),
+             'cedula_fisica', '1' || lpad((floor(random() * 100000000))::int::text, 8, '0'))`,
     [shopB.customer, B],
   );
   await owner.query(
@@ -389,9 +424,12 @@ type ShopTable = {
     | "customerEvent";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
+  // A column app_user may update, so the probe meets RLS rather than a missing grant.
+  writable?: string;
 };
 const SHOP_TABLES: Record<string, ShopTable> = {
   memberships: {
+    writable: "role",
     model: "membership",
     insertForB: () => ({
       sql: "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
@@ -399,6 +437,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     }),
   },
   invitations: {
+    writable: "revoked_at",
     model: "invitation",
     insertForB: () => ({
       sql: `INSERT INTO invitations (shop_id, role, token_hash, invited_by)
@@ -421,6 +460,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     }),
   },
   customers: {
+    writable: "name",
     model: "customer",
     insertForB: () => ({
       sql: "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Intrusa Ñ', '+50688887777')",
@@ -428,6 +468,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     }),
   },
   vehicles: {
+    writable: "year",
     model: "vehicle",
     insertForB: () => ({
       sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑÑ777')",
@@ -503,9 +544,10 @@ describe("every shop's table", () => {
           `SELECT 1 FROM ${table} WHERE shop_id = $1`,
           [B],
         );
+        const column = spec.writable ?? "shop_id";
         const changed = await attempt(
           c,
-          `UPDATE ${table} SET shop_id = shop_id WHERE shop_id = $1`,
+          `UPDATE ${table} SET ${column} = ${column} WHERE shop_id = $1`,
           [B],
         );
         const removed = await attempt(
@@ -517,7 +559,7 @@ describe("every shop's table", () => {
         const added = await attempt(c, sql, params);
         expect({ seen, changed, removed, added }).toEqual({
           seen: 0,
-          changed: changed === "refused" ? "refused" : 0,
+          changed: spec.writable ? 0 : "refused",
           removed: removed === "refused" ? "refused" : 0,
           added: "refused",
         });

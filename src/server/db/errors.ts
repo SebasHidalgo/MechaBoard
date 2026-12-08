@@ -100,7 +100,7 @@ export class DuplicatePlateError extends Error {
   }
 }
 // An erased customer never changes, and gets no vehicle (amendment 3).
-class CustomerErasedError extends Error {
+export class CustomerErasedError extends Error {
   name = "CustomerErasedError";
 }
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027) would be a bug and stay the database's (retired: MB004, MB009).
@@ -132,8 +132,9 @@ const REFUSALS: Record<string, () => Error> = {
   MB025: () => new AdminOnlyError("admin_only"),
   // The server checks the role first (assertCan); only a forged request meets these.
   MB028: () => new ForbiddenError("customer_erase_not_allowed"),
-  MB029: () => new CustomerErasedError("customer_erased"),
   MB030: () => new ForbiddenError("customer_contacts_not_allowed"),
+  // The server checks first (liveCustomer); only an erasure meanwhile meets this.
+  MB029: () => new CustomerErasedError("customer_erased"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

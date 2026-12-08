@@ -3,13 +3,20 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { IdType } from "@/lib/customers";
 import {
+  CustomerErasedError,
   DuplicateCustomerError,
   withShop,
   type ShopContext,
 } from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
-import { NotFoundError } from "./errors";
-import { customerSchema, type CustomerInput } from "./schemas";
+import { fieldError, NotFoundError } from "./errors";
+import {
+  customerEditSchema,
+  customerSchema,
+  fitsKind,
+  type CustomerEditInput,
+  type CustomerInput,
+} from "./schemas";
 
 // A shop's customers (docs/f2.md): each function checks R12 with the role withShop read, and the database again.
 
@@ -36,6 +43,8 @@ type ContactRow = {
 };
 
 const uuid = z.uuid();
+// The trail's newest; paging comes with its screen (docs/f2.md).
+const TRAIL_CAP = 200;
 
 // Through app.customer_contacts(), the one way to them; its answer already hides what the role may not see.
 async function contactsOf(
@@ -82,6 +91,17 @@ async function refuseRepeats(
     );
 }
 
+// This shop's customer, still with their data: an erased one changes no more (the database's MB029).
+export async function liveCustomer(db: Prisma.TransactionClient, id: string) {
+  if (!uuid.safeParse(id).success) throw new NotFoundError("customer");
+  const c = await db.customer.findFirst({
+    where: { id },
+    select: { erasedAt: true },
+  });
+  if (!c) throw new NotFoundError("customer");
+  if (c.erasedAt) throw new CustomerErasedError("customer_erased");
+}
+
 export async function createCustomer(ctx: ShopContext, input: CustomerInput) {
   const data = customerSchema.parse(input);
   return withShop(ctx, async (db, me) => {
@@ -125,31 +145,78 @@ export async function customerById(ctx: ShopContext, id: string) {
   });
 }
 
-// The whole form: a field left out is cleared.
+// The whole form: a field left out is cleared, but for the identification (customerEditSchema).
 export async function updateCustomer(
   ctx: ShopContext,
   id: string,
-  input: CustomerInput,
+  input: CustomerEditInput,
 ) {
-  const data = customerSchema.parse(input);
-  if (!uuid.safeParse(id).success) throw new NotFoundError("customer");
+  const { keepsId, ...data } = customerEditSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
-    await refuseRepeats(db, data, id);
-    const { count } = await db.customer.updateMany({ where: { id }, data });
-    if (!count) throw new NotFoundError("customer");
+    await liveCustomer(db, id);
+    if (keepsId) {
+      const stored = (await contactsOf(db, [id], false)).get(id);
+      if (!fitsKind(data.kind, stored?.idType ?? null))
+        throw fieldError("idType");
+    }
+    await refuseRepeats(
+      db,
+      {
+        phone: data.phone,
+        idType: data.idType ?? null,
+        idNumber: data.idNumber ?? null,
+      },
+      id,
+    );
+    await db.customer.updateMany({ where: { id }, data });
+  });
+}
+
+/** What happened to a customer and their vehicles, newest first: field names, never values (R12: owners and admins). */
+export async function customerTrail(ctx: ShopContext, customerId: string) {
+  if (!uuid.safeParse(customerId).success) return [];
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "readCustomerTrail" });
+    const rows = await db.customerEvent.findMany({
+      where: { customerId },
+      orderBy: { seq: "desc" },
+      take: TRAIL_CAP,
+      select: {
+        id: true,
+        action: true,
+        detail: true,
+        vehicleId: true,
+        createdAt: true,
+        actorId: true,
+      },
+    });
+    const ids = [...new Set(rows.map((e) => e.actorId))].filter(
+      (a): a is string => a !== null,
+    );
+    const people = new Map(
+      (
+        await db.profile.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        })
+      ).map((p) => [p.id, p.name]),
+    );
+    return rows.map(({ actorId, ...e }) => ({
+      ...e,
+      actorName: (actorId && people.get(actorId)) ?? null,
+    }));
   });
 }
 
 // The database clears every personal column and keeps the row, so the history stays (amendment 3).
 export async function eraseCustomer(ctx: ShopContext, id: string) {
-  if (!uuid.safeParse(id).success) throw new NotFoundError("customer");
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "eraseCustomer" });
-    const { count } = await db.customer.updateMany({
+    await liveCustomer(db, id);
+    await db.customer.updateMany({
       where: { id },
       data: { erasedAt: new Date() },
     });
-    if (!count) throw new NotFoundError("customer");
   });
 }

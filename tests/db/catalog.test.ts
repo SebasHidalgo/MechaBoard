@@ -67,6 +67,15 @@ describe("the vehicle catalog", () => {
     ).toEqual([]);
   });
 
+  it("gives a motorcycles-only make no car, pickup or truck", async () => {
+    expect(
+      await rows(
+        `SELECT v.id FROM vehicle_models v JOIN vehicle_makes m ON m.id = v.make_id
+         WHERE m.${OURS} AND NOT m.cars AND v.kind NOT IN ('motorcycle', 'other')`,
+      ),
+    ).toEqual([]);
+  });
+
   it("names nothing twice, whatever the letter case", async () => {
     expect(
       await rows(

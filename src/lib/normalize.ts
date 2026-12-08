@@ -1,6 +1,6 @@
 import type { IdType } from "./customers";
 
-// Each rule here is the database's too (app.plate_key, app.phone_e164, app.id_number_key; tests/db/normalize-parity.test.ts).
+// Each rule here is the database's too (app.plate_key, app.phone_e164, app.id_number_key, vehicles_guard's VIN; tests/db/normalize-parity.test.ts).
 
 const SEPARATORS = /[ \t\r\n ().-]/g;
 const EDGES = /^[ \t\r\n ]+|[ \t\r\n ]+$/g;
@@ -62,4 +62,10 @@ export function idNumberKey(type: IdType, input: string): string | null {
         ? ascii(strip(input))
         : strip(input);
   return ID_SHAPES[type].test(k) ? k : null;
+}
+
+/** A VIN as stored (17 letters and digits, no I, O or Q), or null. */
+export function vinKey(input: string): string | null {
+  const k = ascii(strip(input));
+  return /^[A-HJ-NPR-Z0-9]{17}$/.test(k) ? k : null;
 }

@@ -14,6 +14,7 @@ export {
   AdminInvitationError,
   AdminOnlyError,
   BusyError,
+  CustomerErasedError,
   DuplicateCustomerError,
   DuplicatePlateError,
   INVITATION_PROBLEMS,

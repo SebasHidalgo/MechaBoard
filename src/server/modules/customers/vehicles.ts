@@ -3,20 +3,31 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { DuplicatePlateError, withShop, type ShopContext } from "@/server/db";
 import { assertCan } from "@/shared/permissions";
-import { NotFoundError } from "./errors";
+import { liveCustomer } from "./customers";
+import { fieldError, NotFoundError } from "./errors";
 import { vehicleSchema, type VehicleInput } from "./schemas";
 
 // A shop's vehicles (docs/f2.md); the database keeps the owners' history and the trail.
 
 const uuid = z.uuid();
 
-async function assertCustomer(db: Prisma.TransactionClient, id: string) {
-  if (!uuid.safeParse(id).success) throw new NotFoundError("customer");
-  const c = await db.customer.findFirst({
-    where: { id },
+// The make and its model as the catalog has them; the foreign keys hold the same.
+async function checkCatalog(
+  db: Prisma.TransactionClient,
+  v: { makeId: string | null; modelId: string | null },
+) {
+  if (!v.makeId) return;
+  const make = await db.vehicleMake.findUnique({
+    where: { id: v.makeId },
     select: { id: true },
   });
-  if (!c) throw new NotFoundError("customer");
+  if (!make) throw fieldError("makeId");
+  if (!v.modelId) return;
+  const model = await db.vehicleModel.findFirst({
+    where: { id: v.modelId, makeId: v.makeId },
+    select: { id: true },
+  });
+  if (!model) throw fieldError("modelId");
 }
 
 // The vehicle that already has this plate, so the form can offer it.
@@ -43,7 +54,8 @@ export async function createVehicle(
   const data = vehicleSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
-    await assertCustomer(db, input.customerId);
+    await liveCustomer(db, input.customerId);
+    await checkCatalog(db, data);
     await refuseRepeat(db, data, null);
     return db.vehicle.create({
       data: { ...data, shopId: ctx.shopId, customerId: input.customerId },
@@ -99,6 +111,7 @@ export async function updateVehicle(
   if (!uuid.safeParse(id).success) throw new NotFoundError("vehicle");
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
+    await checkCatalog(db, data);
     await refuseRepeat(db, data, id);
     const { count } = await db.vehicle.updateMany({ where: { id }, data });
     if (!count) throw new NotFoundError("vehicle");
@@ -114,7 +127,7 @@ export async function changeVehicleOwner(
   if (!uuid.safeParse(id).success) throw new NotFoundError("vehicle");
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
-    await assertCustomer(db, customerId);
+    await liveCustomer(db, customerId);
     const { count } = await db.vehicle.updateMany({
       where: { id },
       data: { customerId },

@@ -1,11 +1,12 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { idNumberKey, phoneE164, plateKey } from "@/lib/normalize";
+import { idNumberKey, phoneE164, plateKey, vinKey } from "@/lib/normalize";
 import {
   FREE_PLATES,
   ID_NUMBERS,
   PHONES,
   PLATES,
+  VINS,
 } from "../support/normalize-cases";
 
 // The server and the database normalize alike (docs/f2.md, "Normalization"): one answer per input.
@@ -42,6 +43,16 @@ describe("the database's normalizers answer as the server's", () => {
         typed,
       ]),
     ).toBe(idNumberKey(type, typed));
+  });
+
+  // vehicles_guard normalizes it, then the vehicles_vin CHECK takes it or refuses it.
+  it.each(VINS)("VIN %j", async (typed) => {
+    expect(
+      await sql(
+        "SELECT CASE WHEN v ~ '^[A-HJ-NPR-Z0-9]{17}$' THEN v END AS k FROM (SELECT upper(app.strip_separators($1)) AS v) s",
+        [typed],
+      ),
+    ).toBe(vinKey(typed));
   });
 
   it("an empty value is no value on both sides", async () => {

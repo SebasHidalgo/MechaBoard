@@ -88,3 +88,20 @@ export const ID_NUMBERS: [
   ["passport", "straße1", null],
   ["passport", "A".repeat(21), null],
 ];
+
+export const VINS: [typed: string, stored: string | null][] = [
+  ["1hgcm82633a004352", "1HGCM82633A004352"],
+  ["1HG-CM826 33A.004352", "1HGCM82633A004352"],
+  ["  JTDBR32E720012345 ", "JTDBR32E720012345"],
+  ["(JTDBR32E7)20012345", "JTDBR32E720012345"],
+  ["1HGCM82633A00435", null],
+  ["1HGCM82633A0043521", null],
+  ["1HGCM82633A00435O", null],
+  ["1HGCM82633A00435I", null],
+  ["1HGCM82633A00435Q", null],
+  ["1HGCM82633A0043_2", null],
+  ["1hgcm82633a0043ß", null],
+  // A vertical tab is no separator, on either side.
+  ["1HGCM82633A004352", null],
+  ["", null],
+];

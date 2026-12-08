@@ -3,12 +3,13 @@ import { z } from "zod";
 import {
   CUSTOMER_KINDS,
   ID_TYPES,
+  type IdType,
   LIMITS,
   VEHICLE_COLORS,
   VEHICLE_FUELS,
   VEHICLE_KINDS,
 } from "@/lib/customers";
-import { idNumberKey, phoneE164, plateKey } from "@/lib/normalize";
+import { idNumberKey, phoneE164, plateKey, vinKey } from "@/lib/normalize";
 
 // What the server takes for a customer or a vehicle: each table's own limits, never stricter (docs/tenancy.md).
 
@@ -37,43 +38,64 @@ const optionalPhone = z
   .refine((v) => !v?.trim() || phoneE164(v) !== null)
   .transform((v) => (v?.trim() ? phoneE164(v) : null));
 
-export const customerSchema = z
-  .object({
-    kind: z.enum(CUSTOMER_KINDS),
-    name: required(LIMITS.name),
-    phone,
-    hasWhatsapp: z.boolean().default(false),
-    email: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .refine(
-        (v) => !v || (chars(v) <= LIMITS.email && /^[^@\s]+@[^@\s]+$/.test(v)),
-      )
-      .nullish()
-      .transform((v) => v || null),
-    idType: z
-      .enum(ID_TYPES)
-      .nullish()
-      .transform((v) => v ?? null),
-    idNumber: z.string().nullish(),
-    contactName: optional(LIMITS.name),
-    contactPhone: optionalPhone,
-    notes: optional(LIMITS.notes),
-  })
-  .transform((c, ctx) => {
-    const idNumber =
-      c.idType && c.idNumber ? idNumberKey(c.idType, c.idNumber) : null;
-    if ((c.idType && !idNumber) || (!c.idType && c.idNumber?.trim()))
-      ctx.addIssue({ code: "custom", path: ["idNumber"] });
-    // A company is known by its cédula jurídica, and only a company has one (R3).
-    if ((c.kind === "company") !== (c.idType === "cedula_juridica"))
-      ctx.addIssue({ code: "custom", path: ["idType"] });
-    if (c.kind === "person" && (c.contactName || c.contactPhone))
-      ctx.addIssue({ code: "custom", path: ["contactName"] });
-    return { ...c, idNumber };
-  });
+const customerFields = z.object({
+  kind: z.enum(CUSTOMER_KINDS),
+  name: required(LIMITS.name),
+  phone,
+  hasWhatsapp: z.boolean().default(false),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine(
+      (v) => !v || (chars(v) <= LIMITS.email && /^[^@\s]+@[^@\s]+$/.test(v)),
+    )
+    .nullish()
+    .transform((v) => v || null),
+  idType: z.enum(ID_TYPES).nullish(),
+  idNumber: z.string().nullish(),
+  contactName: optional(LIMITS.name),
+  contactPhone: optionalPhone,
+  notes: optional(LIMITS.notes),
+});
+type CustomerFields = z.output<typeof customerFields>;
+
+// A company is known by its cédula jurídica, and only a company has one (R3).
+export const fitsKind = (kind: CustomerFields["kind"], idType: IdType | null) =>
+  (kind === "company") === (idType === "cedula_juridica");
+
+function identification(c: CustomerFields, ctx: z.RefinementCtx) {
+  const idType = c.idType ?? null;
+  const idNumber =
+    idType && c.idNumber ? idNumberKey(idType, c.idNumber) : null;
+  if ((idType && !idNumber) || (!idType && c.idNumber?.trim()))
+    ctx.addIssue({ code: "custom", path: ["idNumber"] });
+  if (!fitsKind(c.kind, idType))
+    ctx.addIssue({ code: "custom", path: ["idType"] });
+  return { idType, idNumber };
+}
+
+function contact(c: CustomerFields, ctx: z.RefinementCtx) {
+  if (c.kind === "person" && (c.contactName || c.contactPhone))
+    ctx.addIssue({ code: "custom", path: ["contactName"] });
+}
+
+export const customerSchema = customerFields.transform((c, ctx) => {
+  contact(c, ctx);
+  return { ...c, ...identification(c, ctx) };
+});
 export type CustomerInput = z.input<typeof customerSchema>;
+
+// Reception never holds the whole number: an edit that leaves both identification fields out keeps the stored one.
+export const customerEditSchema = customerFields.transform((c, ctx) => {
+  contact(c, ctx);
+  const keepsId = c.idType === undefined && c.idNumber === undefined;
+  const id = keepsId
+    ? { idType: undefined, idNumber: undefined }
+    : identification(c, ctx);
+  return { ...c, ...id, keepsId };
+});
+export type CustomerEditInput = z.input<typeof customerEditSchema>;
 
 const catalogId = z
   .string()
@@ -104,10 +126,9 @@ export const vehicleSchema = z
       .transform((v) => v ?? null),
     vin: z
       .string()
-      .transform((v) => v.replace(/[\s.-]/g, "").toUpperCase())
-      .refine((v) => !v || /^[A-HJ-NPR-Z0-9]{17}$/.test(v))
       .nullish()
-      .transform((v) => v || null),
+      .refine((v) => !v?.trim() || vinKey(v) !== null)
+      .transform((v) => (v?.trim() ? vinKey(v) : null)),
     fuel: z
       .enum(VEHICLE_FUELS)
       .nullish()

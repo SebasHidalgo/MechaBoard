@@ -265,7 +265,13 @@ Two migrations and one bootstrap version, all expand only: nothing production's 
 - **Production's current code on the new schema:** works as before; nothing reaches the new tables until the merge. After the merge, the name step and Google's callback create a profile through `app.create_profile`, which only the deploy adds: deploy first, then merge.
 
 1. **From `f2b-datos`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
-2. **Merge**, then on production, once Vercel shows **Ready**: a team link from Equipo, opened in a private window and signed in with an address that has no account yet, still asks the name and joins the shop.
+2. **Merge**, then on production, once Vercel shows **Ready**, each way a new person gets a profile, each in a private window with an address that has no account yet:
+   - a team link from Equipo, signed in with the emailed code: it asks the name and joins the shop;
+   - another team link, with «Continuar con Google» and a Google account never used here: the same;
+   - an invitation by email from Equipo: open its link, enter the code, and close the window when it asks the name; then sign in at `/entrar` with that address: `/sin-taller` shows the invitation, asks the name and joins;
+   - a shop invitation from Administración: its link asks the name at `/registro` and opens the shop.
+
+   If one of them stops, send Claude the screen and the time.
 
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 

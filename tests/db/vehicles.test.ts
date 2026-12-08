@@ -15,6 +15,8 @@ const otherMake = `${make}-b`;
 let ana: string;
 let beto: string;
 let erased: string;
+// The «Otra» makes this file types, to take out of the shared collection afterwards (lower case).
+const typedMakes: string[] = [];
 
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 const plate = () => `ZZ${randomInt(10_000_000)}`;
@@ -48,8 +50,8 @@ afterAll(async () => {
   await shop.cleanUp();
   await other.cleanUp();
   await owner.query(
-    "DELETE FROM vehicle_catalog_misses WHERE make_id = ANY($1)",
-    [[make, otherMake]],
+    "DELETE FROM vehicle_catalog_misses WHERE make_id = ANY($1) OR lower(make_other) = ANY($2)",
+    [[make, otherMake], typedMakes],
   );
   await owner.query("DELETE FROM vehicle_models WHERE make_id = ANY($1)", [
     [make, otherMake],
@@ -202,6 +204,82 @@ describe("an erased customer gets no vehicle (MB029)", () => {
   });
 });
 
+// How many parameters a statement takes: its highest $n.
+const placeholders = (sql: string) =>
+  Math.max(0, ...[...sql.matchAll(/\$(\d)/g)].map((m) => Number(m[1])));
+// One statement as the owner, always rolled back: its refusal, or "accepted".
+async function refusalInside(sql: string, params: unknown[]) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    return await refusal(c.query(sql, params));
+  } finally {
+    await c.query("ROLLBACK");
+    c.release();
+  }
+}
+
+describe("what the history, the trail and the collection may hold", () => {
+  const missKey = () => `zz-clave-${randomUUID()}`;
+  it.each([
+    [
+      "an owner's row that closes before it opens",
+      "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id, from_at, to_at) VALUES ($1, $2, $3, now(), now() - interval '1 day')",
+      "23514 vehicle_owners_dates",
+    ],
+    [
+      "a second open owner for one vehicle",
+      "INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id) VALUES ($1, $2, $3)",
+      "23505 vehicle_owners_open_key",
+    ],
+    [
+      "a trail action outside customers, vehicles and receptions",
+      "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'member.added')",
+      "23514 customer_events_action",
+    ],
+    [
+      "a trail detail that holds a value, not field names",
+      "INSERT INTO customer_events (shop_id, action, detail) VALUES ($1, 'customer.updated', 'phone=+50688881234')",
+      "23514 customer_events_detail",
+    ],
+  ])("refuses %s", async (_, sql, expected) => {
+    const v = await insert({});
+    const params = [shop.shopId, v.id, ana].slice(0, placeholders(sql));
+    expect(await refusalInside(sql, params)).toBe(expected);
+  });
+
+  it.each([
+    [
+      "a miss with a make from the list and «Otra» at once",
+      "INSERT INTO vehicle_catalog_misses (key, make_id, make_other, model_other) VALUES ($1, $2, 'Mahindra', 'Scorpio')",
+      "23514 vehicle_catalog_misses_make",
+    ],
+    [
+      "a miss with no make at all",
+      "INSERT INTO vehicle_catalog_misses (key, model_other) VALUES ($1, 'Scorpio')",
+      "23514 vehicle_catalog_misses_make",
+    ],
+    [
+      "a miss where nothing was missed",
+      "INSERT INTO vehicle_catalog_misses (key, make_id) VALUES ($1, $2)",
+      "23514 vehicle_catalog_misses_missing",
+    ],
+    [
+      "a miss seen no times",
+      "INSERT INTO vehicle_catalog_misses (key, make_other, seen) VALUES ($1, 'Mahindra', 0)",
+      "23514 vehicle_catalog_misses_seen",
+    ],
+    [
+      "the same miss twice",
+      "INSERT INTO vehicle_catalog_misses (key, make_other) VALUES ($1, 'Mahindra'), ($1, 'MAHINDRA')",
+      "23505 vehicle_catalog_misses_key_key",
+    ],
+  ])("refuses %s", async (_, sql, expected) => {
+    const params = [missKey(), make].slice(0, placeholders(sql));
+    expect(await refusalInside(sql, params)).toBe(expected);
+  });
+});
+
 describe("the owners' history (R7)", () => {
   const ctx = () => ({
     person: shop.ctx.reception.profileId,
@@ -317,6 +395,7 @@ describe("the owners' history (R7)", () => {
 describe("«Otra» and «Otro» are collected for the catalog (amendment 9)", () => {
   it("counts each make or model the catalog missed, whatever the case, with no shop or person", async () => {
     const word = `Mahindra ${randomUUID().slice(0, 6)}`;
+    typedMakes.push(word.toLowerCase());
     await insert({ make_other: word, model_other: "Scorpio" });
     await insert({ make_other: word.toUpperCase(), model_other: "scorpio" });
     await insert({ make_id: make, model_other: `Land ${word}` });
@@ -392,6 +471,16 @@ describe("the catalog (vehicle_makes, vehicle_models)", () => {
       "a model named like another of its make",
       `INSERT INTO vehicle_models (id, make_id, name) VALUES ('${make}-copia', '${make}', 'Hilux Ñ')`,
       "23505 vehicle_models_make_id_name_key",
+    ],
+    [
+      "a make named with a space at its edge",
+      "INSERT INTO vehicle_makes (id, name, cars) VALUES ('zz-borde', ' Zz Borde', true)",
+      "23514 vehicle_makes_name",
+    ],
+    [
+      "a model id that is no slug",
+      `INSERT INTO vehicle_models (id, make_id, name) VALUES ('${make}_Mal', '${make}', 'Mal Ñ')`,
+      "23514 vehicle_models_id",
     ],
     [
       "a model with a name past 60",

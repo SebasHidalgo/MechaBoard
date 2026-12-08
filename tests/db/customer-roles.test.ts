@@ -1,9 +1,11 @@
 import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { DuplicateCustomerError, DuplicatePlateError } from "@/server/db";
 import {
   createCustomer,
   customerById,
+  customerTrail,
   eraseCustomer,
   updateCustomer,
 } from "@/server/modules/customers/customers";
@@ -28,6 +30,7 @@ let vehicle: string;
 
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
+const juridica = () => `3101${String(randomInt(1_000_000)).padStart(6, "0")}`;
 const plate = () => `RR${randomInt(10_000_000)}`;
 const sqlAs = (role: Role, sql: string, params: unknown[] = []) =>
   as(
@@ -100,6 +103,106 @@ describe("through the server", () => {
       idNumber: null,
       idLast4: known.id_number.slice(-4),
     });
+  });
+
+  it("an edit that leaves the identification out keeps it: reception never holds the whole number", async () => {
+    const fisicaNumber = fisica();
+    const juridicaNumber = juridica();
+    const p = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Persona con cédula",
+      phone: mobile(),
+      idType: "cedula_fisica",
+      idNumber: fisicaNumber,
+    });
+    const c = await createCustomer(shop.ctx.owner, {
+      kind: "company",
+      name: "Transportes Ñandú S.A.",
+      phone: mobile(),
+      idType: "cedula_juridica",
+      idNumber: juridicaNumber,
+    });
+    await updateCustomer(shop.ctx.reception, p.id, {
+      kind: "person",
+      name: "Persona editada",
+      phone: mobile(),
+    });
+    await updateCustomer(shop.ctx.reception, c.id, {
+      kind: "company",
+      name: "Transportes Ñandú",
+      phone: mobile(),
+    });
+    expect((await customerById(shop.ctx.owner, p.id))?.contacts).toMatchObject({
+      idType: "cedula_fisica",
+      idNumber: fisicaNumber,
+    });
+    expect((await customerById(shop.ctx.owner, c.id))?.contacts).toMatchObject({
+      idType: "cedula_juridica",
+      idNumber: juridicaNumber,
+    });
+    await updateCustomer(shop.ctx.reception, p.id, {
+      kind: "person",
+      name: "Persona sin cédula",
+      phone: mobile(),
+      idType: null,
+      idNumber: null,
+    });
+    expect((await customerById(shop.ctx.owner, p.id))?.contacts).toMatchObject({
+      idType: null,
+      idNumber: null,
+    });
+  });
+
+  it("a kind the kept identification does not fit is refused at the field", async () => {
+    const p = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Persona que no es empresa",
+      phone: mobile(),
+      idType: "cedula_fisica",
+      idNumber: fisica(),
+    });
+    const e = await updateCustomer(shop.ctx.reception, p.id, {
+      kind: "company",
+      name: "Ahora empresa",
+      phone: mobile(),
+    }).catch((e: unknown) => e);
+    expect(e).toBeInstanceOf(ZodError);
+    expect((e as ZodError).issues.map((i) => i.path)).toEqual([["idType"]]);
+  });
+
+  it("a make or model the catalog lacks, or another make's model, is refused at its field", async () => {
+    const ctx = shop.ctx.reception;
+    const paths = (p: Promise<unknown>) =>
+      p.then(
+        () => [],
+        (e: unknown) =>
+          e instanceof ZodError ? e.issues.map((i) => i.path) : e,
+      );
+    const customerId = known.id;
+    expect(
+      await paths(
+        createVehicle(ctx, { customerId, plate: plate(), makeId: "zz-no-hay" }),
+      ),
+    ).toEqual([["makeId"]]);
+    expect(
+      await paths(
+        createVehicle(ctx, {
+          customerId,
+          plate: plate(),
+          makeId: "toyota",
+          modelId: "honda-xr150l",
+        }),
+      ),
+    ).toEqual([["modelId"]]);
+    expect(
+      await paths(
+        updateVehicle(ctx, vehicle, {
+          plate: plate(),
+          makeId: "toyota",
+          modelId: "toyota-no-hay",
+        }),
+      ),
+    ).toEqual([["modelId"]]);
   });
 
   it("a mechanic reads only the name: no contact at all", async () => {
@@ -179,6 +282,26 @@ describe("through the server", () => {
       id: vehicle,
       owner: { id: known.id, name: "Begoña Núñez" },
     });
+  });
+
+  it("owners and admins read a customer's trail, oldest last; reception and mechanics are refused", async () => {
+    for (const role of ["owner", "admin"] as const) {
+      const trail = await customerTrail(shop.ctx[role], known.id);
+      expect(trail.at(-1)).toEqual({
+        id: expect.any(String),
+        action: "customer.created",
+        detail: null,
+        vehicleId: null,
+        createdAt: expect.any(Date),
+        actorName: "Ñ owner R12",
+      });
+      expect(trail.map((e) => e.action)).toContain("vehicle.created");
+    }
+    for (const role of ["reception", "mechanic"] as const)
+      await expect(
+        customerTrail(shop.ctx[role], known.id),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await customerTrail(other.ctx.owner, known.id)).toEqual([]);
   });
 
   it("only an owner erases a customer", async () => {
@@ -272,6 +395,31 @@ describe("through the server", () => {
     expect(await refusedBy(changeVehicleOwner(ctx, vehicle, known.id))).toBe(
       "NotFoundError",
     );
+    expect(
+      await refusedBy(
+        updateVehicle(ctx, vehicle, { plate: plate(), year: 2001 }),
+      ),
+    ).toBe("NotFoundError");
+    expect(await refusedBy(eraseCustomer(ctx, known.id))).toBe("NotFoundError");
+  });
+
+  it("a shop's vehicle never goes to another shop's customer", async () => {
+    const ctx = other.ctx.owner;
+    const mine = await createCustomer(ctx, {
+      kind: "person",
+      name: "Cliente del vecino",
+      phone: mobile(),
+    });
+    const v = await createVehicle(ctx, { customerId: mine.id, plate: plate() });
+    expect(
+      await refusedBy(
+        createVehicle(ctx, { customerId: known.id, plate: plate() }),
+      ),
+    ).toBe("NotFoundError");
+    expect(await refusedBy(changeVehicleOwner(ctx, v.id, known.id))).toBe(
+      "NotFoundError",
+    );
+    expect((await vehicleById(ctx, v.id))?.owner.id).toBe(mine.id);
   });
 });
 
@@ -408,6 +556,11 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
         await sqlAs(role, "DELETE FROM customers WHERE id = $1", [id]),
       ).toBe("42501");
     expect(await sqlAs("owner", erase, [id])).toHaveLength(1);
+    expect(
+      await sqlAs("owner", "SELECT * FROM app.customer_contacts($1::uuid[])", [
+        [id],
+      ]),
+    ).toEqual([]);
   });
 
   it("owners and admins read the trail; reception and mechanics see none of it", async () => {

@@ -16,6 +16,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await shop.cleanUp();
   await other.cleanUp();
+  await owner.query(
+    "DELETE FROM vehicle_catalog_misses WHERE make_other = 'Marca Rara'",
+  );
   await owner.end();
 });
 
