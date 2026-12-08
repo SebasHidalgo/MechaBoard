@@ -4,7 +4,7 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 
 ## F2 (the first shop features)
 
-- **Profiles only through a `SECURITY DEFINER` function.** A team link carries no address, so the database cannot tell a profile made on the way to a link from one a server bug made for anyone signed in (`app_self` holds `INSERT` on `profiles`). Why it waits: since F1-M Auth's hook refuses an account with no invitation and the daily job deletes a named account with no shop after 90 days, so a stray profile gives nothing lasting; the rule (a function taking the link's hash or finding a shop invitation for the verified address, `app_self` losing `INSERT`) goes with F2's first bootstrap change, which touches the same functions.
+- **Profiles only through a `SECURITY DEFINER` function.** A team link carries no address, so the database cannot tell a profile made on the way to a link from one a server bug made for anyone signed in (`app_self` holds `INSERT` on `profiles`). Why it waits: since F1-M Auth's hook refuses an account with no invitation and the daily job deletes a named account with no shop after 90 days, so a stray profile gives nothing lasting. Half done in F2-B: `app.create_profile` takes the link's hash or finds an open invitation for the verified address, and the code makes profiles only through it; F2-C takes `app_self`'s `INSERT` away, after F2-B's merge (`docs/deploy.md` §5's two steps, `docs/f2.md`).
 
 ## F6 (production)
 
