@@ -153,6 +153,31 @@ describe("through the server", () => {
     });
   });
 
+  it("an edit that sends one identification field without the other is refused, and the identification stays", async () => {
+    const number = fisica();
+    const p = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Persona a medias",
+      phone: mobile(),
+      idType: "cedula_fisica",
+      idNumber: number,
+    });
+    for (const half of [{ idNumber: "" }, { idType: null }] as const) {
+      const e = await updateCustomer(shop.ctx.reception, p.id, {
+        kind: "person",
+        name: "Persona a medias",
+        phone: mobile(),
+        ...half,
+      }).catch((e: unknown) => e);
+      expect(e).toBeInstanceOf(ZodError);
+      expect((e as ZodError).issues.map((i) => i.path)).toEqual([["idNumber"]]);
+    }
+    expect((await customerById(shop.ctx.owner, p.id))?.contacts).toMatchObject({
+      idType: "cedula_fisica",
+      idNumber: number,
+    });
+  });
+
   it("a kind the kept identification does not fit is refused at the field", async () => {
     const p = await createCustomer(shop.ctx.owner, {
       kind: "person",
@@ -293,6 +318,7 @@ describe("through the server", () => {
         detail: null,
         vehicleId: null,
         createdAt: expect.any(Date),
+        actorId: shop.ctx.owner.profileId,
         actorName: "Ñ owner R12",
       });
       expect(trail.map((e) => e.action)).toContain("vehicle.created");

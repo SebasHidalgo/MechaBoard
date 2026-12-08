@@ -157,8 +157,8 @@ export async function updateCustomer(
     await liveCustomer(db, id);
     if (keepsId) {
       const stored = (await contactsOf(db, [id], false)).get(id);
-      if (!fitsKind(data.kind, stored?.idType ?? null))
-        throw fieldError("idType");
+      if (!stored) throw new CustomerErasedError("customer_erased");
+      if (!fitsKind(data.kind, stored.idType)) throw fieldError("idType");
     }
     await refuseRepeats(
       db,
@@ -202,9 +202,10 @@ export async function customerTrail(ctx: ShopContext, customerId: string) {
         })
       ).map((p) => [p.id, p.name]),
     );
-    return rows.map(({ actorId, ...e }) => ({
+    // The id stays: a name is shown only for current members, so it tells one who left from a change outside the app.
+    return rows.map((e) => ({
       ...e,
-      actorName: (actorId && people.get(actorId)) ?? null,
+      actorName: (e.actorId && people.get(e.actorId)) ?? null,
     }));
   });
 }

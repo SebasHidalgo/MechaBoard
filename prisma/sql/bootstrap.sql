@@ -1944,7 +1944,9 @@ BEGIN
   END IF;
   NEW.updated_at := now();
   NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
-  NEW.vin := upper(app.strip_separators(NEW.vin));
+  NEW.vin := app.strip_separators(NEW.vin);
+  -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
+  IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
   IF NEW.year > extract(year FROM now())::int + 1 THEN
     RAISE EXCEPTION 'vehicles_year' USING ERRCODE = 'check_violation', CONSTRAINT = 'vehicles_year';
   END IF;

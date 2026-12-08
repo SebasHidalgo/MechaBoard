@@ -101,7 +101,9 @@ export const VINS: [typed: string, stored: string | null][] = [
   ["1HGCM82633A00435Q", null],
   ["1HGCM82633A0043_2", null],
   ["1hgcm82633a0043ß", null],
+  // The database's upper() knows more letters than ASCII: ſ would become S.
+  ["1HGCM82633A00435ſ", null],
   // A vertical tab is no separator, on either side.
-  ["1HGCM82633A004352", null],
+  ["1HGCM82633A004\v352", null],
   ["", null],
 ];

@@ -86,10 +86,12 @@ export const customerSchema = customerFields.transform((c, ctx) => {
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
-// Reception never holds the whole number: an edit that leaves both identification fields out keeps the stored one.
+// Reception never holds the whole number: an edit that leaves both identification fields out keeps the stored one, and one alone is refused.
 export const customerEditSchema = customerFields.transform((c, ctx) => {
   contact(c, ctx);
   const keepsId = c.idType === undefined && c.idNumber === undefined;
+  if (!keepsId && (c.idType === undefined || c.idNumber === undefined))
+    ctx.addIssue({ code: "custom", path: ["idNumber"] });
   const id = keepsId
     ? { idType: undefined, idNumber: undefined }
     : identification(c, ctx);
