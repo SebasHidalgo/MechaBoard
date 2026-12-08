@@ -33,7 +33,7 @@ import { logFailure } from "@/server/log";
 import { track } from "@/server/analytics";
 import {
   allowSignUpFrom,
-  leadsToTeamLink,
+  usableTeamLink,
 } from "@/server/modules/invitations/accept";
 import { ensureProfile, recordSignIn } from "@/server/modules/people/profile";
 import { membershipsOf } from "@/server/modules/shops/create";
@@ -229,8 +229,8 @@ export const saveName = sessionAction(
   },
   async ({ name, roleForm, next }, user): Promise<never> => {
     // Only on the way to a team link; without an invitation an account keeps only its address (R2).
-    if (await leadsToTeamLink(user, next))
-      await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
+    const link = await usableTeamLink(user, next);
+    if (link) await ensureProfile(user.id, name, roleForm ?? null, link);
     // An unusable link's page says why, without the name.
     else if (safeNext(next).startsWith("/invitacion/"))
       redirect(safeNext(next));

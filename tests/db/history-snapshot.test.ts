@@ -21,7 +21,7 @@ let between: (() => Promise<unknown>) | undefined;
     },
   },
 });
-const { ensureProfile } = await import("@/server/modules/people/profile");
+const { newProfile } = await import("./support/profiles");
 const { shopWithOwner } = await import("../support/shops");
 const { inviteMember, listMembershipEvents } =
   await import("@/server/modules/shops/members");
@@ -40,7 +40,7 @@ afterAll(async () => {
 beforeAll(async () => {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, "Ñ dueña instantánea");
+  await newProfile(id, "Ñ dueña instantánea");
   shopId = (
     await shopWithOwner(id, {
       name: "Taller Ñ Instantánea",

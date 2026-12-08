@@ -114,6 +114,23 @@ describe("the actions", () => {
     expect(can("admin", { action: "readAudit" })).toBe(false);
   });
 
+  it("customers and vehicles follow R12 (docs/f2.md)", () => {
+    const by = (a: Parameters<typeof can>[1]) => ROLES.filter((r) => can(r, a));
+    expect(by({ action: "editCustomers" })).toEqual([
+      "owner",
+      "admin",
+      "reception",
+    ]);
+    expect(by({ action: "viewCustomerContacts" })).toEqual([
+      "owner",
+      "admin",
+      "reception",
+    ]);
+    expect(by({ action: "viewFullIdNumber" })).toEqual(["owner", "admin"]);
+    expect(by({ action: "readCustomerTrail" })).toEqual(["owner", "admin"]);
+    expect(by({ action: "eraseCustomer" })).toEqual(["owner"]);
+  });
+
   it("assertCan refuses with ForbiddenError", () => {
     expect(() => assertCan("mechanic", { action: "editShop" })).toThrow(
       ForbiddenError,

@@ -76,19 +76,17 @@ export const profileOf = (person: string): Promise<OwnProfile | null> =>
       )[0] ?? null,
   );
 
-// Never overwrites an existing profile.
+// Only on the way to an invitation, with the verified address; never overwrites an existing profile (app.create_profile).
 export const insertProfile = (p: {
   id: string;
   name: string;
   roleForm: RoleForm | null;
-  email: string | null;
+  linkHash: string | null;
 }) =>
   withSelf(
     p.id,
     (tx) => tx.$executeRaw`
-      INSERT INTO profiles (id, name, role_form, email)
-      VALUES (${p.id}::uuid, ${p.name}, ${p.roleForm}::"role_form", ${p.email})
-      ON CONFLICT (id) DO NOTHING`,
+      SELECT app.create_profile(${p.linkHash}, ${p.name}, ${p.roleForm}::"role_form")`,
   );
 
 export const setProfileEmail = (person: string, email: string) =>

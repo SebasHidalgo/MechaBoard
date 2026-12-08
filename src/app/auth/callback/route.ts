@@ -13,7 +13,7 @@ import {
   markAdmin,
 } from "@/server/auth/session";
 import { supabaseServer } from "@/server/auth/supabase";
-import { leadsToTeamLink } from "@/server/modules/invitations/accept";
+import { usableTeamLink } from "@/server/modules/invitations/accept";
 import { recordSignIn } from "@/server/modules/people/profile";
 import { deleteEmptyAccount } from "@/server/modules/registration/retention";
 
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   if (error) return fail;
   const user = await currentUser();
   if (!user) return fail;
-  const teamLink = await leadsToTeamLink(user, next);
+  const teamLink = await usableTeamLink(user, next);
   // Google makes an account on its own: one with no profile and no open invitation goes at once.
   if (!teamLink && (await deleteEmptyAccount(user.id))) {
     await supabase.auth.signOut({ scope: "local" });

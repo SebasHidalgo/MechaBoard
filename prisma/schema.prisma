@@ -145,19 +145,23 @@ enum Role {
 
 // A taller.
 model Shop {
-  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
   // An official canton's code (cantons).
-  canton      String
-  phone       String
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  memberships Membership[]
-  invitations Invitation[]
-  events      MembershipEvent[]
-  emails      InvitationEmail[]
-  place       Canton            @relation(fields: [canton], references: [code])
-  invitation  ShopInvitation?
+  canton         String
+  phone          String
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships    Membership[]
+  invitations    Invitation[]
+  events         MembershipEvent[]
+  emails         InvitationEmail[]
+  place          Canton            @relation(fields: [canton], references: [code])
+  invitation     ShopInvitation?
+  customers      Customer[]
+  vehicles       Vehicle[]
+  vehicleOwners  VehicleOwner[]
+  customerEvents CustomerEvent[]
 
   @@index([canton])
   @@map("shops")
@@ -304,6 +308,206 @@ model MembershipEvent {
   // Whether a person's last way out of a shop was a removal (app.was_removed).
   @@index([subjectId, seq])
   @@map("membership_events")
+}
+
+// ---- F2: customers and vehicles (docs/f2.md, "The data model"); their rules are the migration's and the bootstrap's. ----
+
+enum CustomerKind {
+  person
+  company
+
+  @@map("customer_kind")
+}
+
+enum IdType {
+  cedula_fisica
+  cedula_juridica
+  dimex
+  nite
+  passport
+
+  @@map("id_type")
+}
+
+enum VehicleKind {
+  car
+  pickup_suv
+  motorcycle
+  truck
+  other
+
+  @@map("vehicle_kind")
+}
+
+enum VehicleFuel {
+  gasoline
+  diesel
+  hybrid
+  electric
+  lpg
+
+  @@map("vehicle_fuel")
+}
+
+enum VehicleColor {
+  white
+  black
+  gray
+  silver
+  red
+  blue
+  green
+  beige
+  brown
+  yellow
+  orange
+  other
+
+  @@map("vehicle_color")
+}
+
+// A shop's customer. app_user never reads its contact columns: app.customer_contacts() does, by role.
+model Customer {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId       String          @map("shop_id") @db.Uuid
+  kind         CustomerKind    @default(person)
+  // Null only once erased (customers_erased).
+  name         String?
+  // E.164, as the database normalizes it.
+  phone        String?
+  hasWhatsapp  Boolean         @default(false) @map("has_whatsapp")
+  email        String?
+  idType       IdType?         @map("id_type")
+  idNumber     String?         @map("id_number")
+  contactName  String?         @map("contact_name")
+  contactPhone String?         @map("contact_phone")
+  notes        String?
+  // Both the database's: Prisma sends neither.
+  createdAt    DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  erasedAt     DateTime?       @map("erased_at") @db.Timestamptz(6)
+  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicles     Vehicle[]
+  owned        VehicleOwner[]
+  events       CustomerEvent[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, phone])
+  @@unique([shopId, idType, idNumber])
+  @@map("customers")
+}
+
+// The catalog's makes: written only by migrations.
+model VehicleMake {
+  id          String               @id
+  name        String               @unique
+  cars        Boolean              @default(false)
+  motorcycles Boolean              @default(false)
+  models      VehicleModel[]
+  vehicles    Vehicle[]
+  misses      VehicleCatalogMiss[]
+
+  @@map("vehicle_makes")
+}
+
+model VehicleModel {
+  id       String       @id
+  makeId   String       @map("make_id")
+  name     String
+  kind     VehicleKind?
+  make     VehicleMake  @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicles Vehicle[]
+
+  @@unique([makeId, id])
+  @@unique([makeId, name])
+  @@map("vehicle_models")
+}
+
+model Vehicle {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId     String          @map("shop_id") @db.Uuid
+  customerId String          @map("customer_id") @db.Uuid
+  // Normalized by the database (BÑR482); a free identifier when noPlate.
+  plate      String
+  noPlate    Boolean         @default(false) @map("no_plate")
+  kind       VehicleKind     @default(car)
+  makeId     String?         @map("make_id")
+  makeOther  String?         @map("make_other")
+  modelId    String?         @map("model_id")
+  modelOther String?         @map("model_other")
+  year       Int?            @db.SmallInt
+  color      VehicleColor?
+  vin        String?
+  fuel       VehicleFuel?
+  engine     String?
+  createdAt  DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  shop       Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer   Customer        @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  make       VehicleMake?    @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  model      VehicleModel?   @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
+  owners     VehicleOwner[]
+  events     CustomerEvent[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, noPlate, plate])
+  @@index([shopId, customerId])
+  @@map("vehicles")
+}
+
+// Who owned a vehicle and when: written only by the database (vehicles_log).
+model VehicleOwner {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId     String    @map("shop_id") @db.Uuid
+  vehicleId  String    @map("vehicle_id") @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  fromAt     DateTime  @default(now()) @map("from_at") @db.Timestamptz(6)
+  toAt       DateTime? @map("to_at") @db.Timestamptz(6)
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicle    Vehicle   @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  customer   Customer  @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([vehicleId], map: "vehicle_owners_open_key", where: raw("to_at IS NULL"))
+  @@index([shopId, vehicleId])
+  @@index([shopId, customerId])
+  @@map("vehicle_owners")
+}
+
+// The trail of customers and vehicles: written only by the database's triggers, read by owners and admins.
+model CustomerEvent {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq        Int       @unique @default(autoincrement())
+  shopId     String    @map("shop_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId    String?   @map("actor_id") @db.Uuid
+  action     String
+  customerId String?   @map("customer_id") @db.Uuid
+  vehicleId  String?   @map("vehicle_id") @db.Uuid
+  // The fields a change touched, by name (name,notes): never a value.
+  detail     String?
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer   Customer? @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  vehicle    Vehicle?  @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, seq])
+  @@index([shopId, customerId])
+  @@index([shopId, vehicleId])
+  @@map("customer_events")
+}
+
+// «Otra» and «Otro» as first typed, counted by a lower-case key: no shop, no person.
+model VehicleCatalogMiss {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String       @unique
+  makeId      String?      @map("make_id")
+  makeOther   String?      @map("make_other")
+  modelOther  String?      @map("model_other")
+  seen        Int          @default(1)
+  firstSeenAt DateTime     @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt  DateTime     @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  make        VehicleMake? @relation(fields: [makeId], references: [id], onDelete: Cascade)
+
+  @@map("vehicle_catalog_misses")
 }
 
 // A one-time form token's submission (docs/forms.md): its key and sealed answer, never the token.

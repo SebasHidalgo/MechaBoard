@@ -30,30 +30,30 @@ const profileSchema = z.object({
   roleForm: roleFormSchema,
 });
 
-// Creates the profile on first sign-in; never overwrites what the person already has.
+// Creates the profile on the way to an invitation: a team link's hash, or none for one sent to the verified address.
 export async function ensureProfile(
   profileId: string,
   name: string,
-  roleForm: RoleForm | null = null,
-  email: string | null = null,
+  roleForm: RoleForm | null,
+  linkHash: string | null,
 ) {
   await insertProfile({
     id: profileId,
     name: storedName.parse(name),
     roleForm: roleFormSchema.parse(roleForm),
-    email: email ? normalizeEmail(email) : null,
+    linkHash,
   });
 }
 
 // Every sign-in; the stored address follows the verified one: email invitations find members by it.
 export async function recordSignIn(
   user: { id: string; email?: string; name?: string },
-  toTeamLink = false,
+  teamLink: string | null = null,
 ) {
-  // Google's name makes a profile only on the way to a usable team link (leadsToTeamLink); anyone else keeps only an address (R2).
+  // Google's name makes a profile only on the way to a usable team link (usableTeamLink); anyone else keeps only an address (R2).
   const name = storedName.safeParse(user.name);
-  if (name.success && toTeamLink && !(await profileExists(user.id)))
-    await ensureProfile(user.id, name.data, null, user.email ?? null);
+  if (name.success && teamLink && !(await profileExists(user.id)))
+    await ensureProfile(user.id, name.data, null, teamLink);
   if (user.email) await setProfileEmail(user.id, normalizeEmail(user.email));
 }
 

@@ -9,7 +9,7 @@ import {
   type Role,
 } from "@/shared/permissions";
 import { LastOwnerError, NotMemberError, RoleChangedError } from "@/server/db";
-import { ensureProfile } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import {
   changeRole,
@@ -50,7 +50,7 @@ async function fixture(roles: readonly Role[] = ROLES): Promise<Fixture> {
   ];
   profiles.push(...people.map((p) => p.id));
   for (const p of people)
-    await ensureProfile(p.id, `Ñ matriz ${p.side} ${p.role}`);
+    await newProfile(p.id, `Ñ matriz ${p.side} ${p.role}`);
   const {
     rows: [{ id: shopId }],
   } = await owner.query(

@@ -16,7 +16,7 @@ vi.mock("@/server/auth/mfa", () => ({
 }));
 const { GET } = await import("@/app/auth/destino/route");
 const taller = await import("@/app/auth/taller/route");
-const { ensureProfile } = await import("@/server/modules/people/profile");
+const { newProfile } = await import("./support/profiles");
 const { shopWithOwner } = await import("../support/shops");
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -34,7 +34,7 @@ beforeEach(() => {
 async function person(shopCount: number, withProfile = true) {
   const id = randomUUID();
   profiles.push(id);
-  if (withProfile) await ensureProfile(id, "Ñ destino");
+  if (withProfile) await newProfile(id, "Ñ destino");
   const owned: string[] = [];
   for (let i = 0; i < shopCount; i++) {
     const s = await shopWithOwner(id, {

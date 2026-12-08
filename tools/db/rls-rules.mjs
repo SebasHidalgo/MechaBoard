@@ -51,22 +51,43 @@ export const REQUIRED_TRIGGERS = [
   "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
   "code_requests.code_requests_guard",
+  "customers.customers_guard",
+  "customers.customers_log",
+  "vehicles.vehicles_guard",
+  "vehicles.vehicles_log",
 ];
 
-// No app role writes these: the trails are the triggers', the admins Supabase's SQL editor's.
+// No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the migrations'.
 const READ_ONLY_TABLES = [
   "admin_events",
+  "customer_events",
   "membership_events",
   "platform_admins",
+  "vehicle_catalog_misses",
+  "vehicle_makes",
+  "vehicle_models",
+  "vehicle_owners",
 ];
 
-// A person's contact columns, which app_user never reads.
-export const CONTACT_COLUMNS = ["phone", "email"];
+// The contact columns app_user never reads: a colleague's, and a customer's (docs/f2.md, R12).
+export const CONTACT_COLUMNS = {
+  profiles: ["phone", "email"],
+  customers: [
+    "phone",
+    "email",
+    "id_type",
+    "id_number",
+    "contact_name",
+    "contact_phone",
+    "notes",
+  ],
+};
 
 // The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
 const ONBOARDING = [
   "app.accept_email_invitation(invitation uuid)",
   "app.accept_invitation(link_hash text, account_email text)",
+  "app.create_profile(link_hash text, person_name text, form role_form)",
   "app.create_shop(link_hash text, shop_name text, shop_canton text, shop_phone text)",
   "app.invitation_offer(link_hash text)",
   "app.pending_invitations()",
@@ -79,6 +100,8 @@ export const DEFINER_FUNCTIONS = {
   // Nothing itself: it runs these only as one of its contexts' roles.
   mechaboard_runtime: [],
   app_user: [
+    "app.customer_conflicts(phone_input text, id_kind id_type, id_input text, except_customer uuid)",
+    "app.customer_contacts(ids uuid[])",
     "app.has_owner(shop uuid)",
     "app.hold_shop(shop uuid)",
     "app.is_member()",
@@ -428,20 +451,21 @@ export async function findProblems(db) {
   for (const f of loose.rows)
     problems.push(`${f.name} does not pin its search_path.`);
 
-  // A colleague's contacts reach app_user only through app.member_contacts() (#19).
-  if (present.has("app_user")) {
-    const contacts = await db.query(
-      `SELECT a.attname AS col FROM pg_attribute a
-       WHERE a.attrelid = 'public.profiles'::regclass AND a.attname = ANY($1)
-         AND has_column_privilege('app_user', a.attrelid, a.attnum, 'SELECT')
-       ORDER BY 1`,
-      [CONTACT_COLUMNS],
-    );
-    for (const c of contacts.rows)
-      problems.push(
-        `app_user can read profiles.${c.col}; contacts go through app.member_contacts().`,
+  // Contacts reach app_user only through app.member_contacts() (#19) and app.customer_contacts() (R12).
+  if (present.has("app_user"))
+    for (const [table, columns] of Object.entries(CONTACT_COLUMNS)) {
+      const contacts = await db.query(
+        `SELECT a.attname AS col FROM pg_attribute a
+         WHERE a.attrelid = to_regclass('public.' || $1) AND a.attname = ANY($2)
+           AND has_column_privilege('app_user', a.attrelid, a.attnum, 'SELECT')
+         ORDER BY 1`,
+        [table, columns],
       );
-  }
+      for (const c of contacts.rows)
+        problems.push(
+          `app_user can read ${table}.${c.col}; contacts go through app.${table === "profiles" ? "member" : "customer"}_contacts().`,
+        );
+    }
 
   // Our functions run only for the roles granted them, never for PUBLIC.
   const runners = await db.query(`

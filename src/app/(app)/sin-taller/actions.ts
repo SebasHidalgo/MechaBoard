@@ -44,7 +44,7 @@ export const acceptPendingAction = sessionAction(
           tone: "warning",
           changed: true,
         });
-      await ensureProfile(user.id, name, roleForm ?? null, user.email ?? null);
+      await ensureProfile(user.id, name, roleForm ?? null, null);
     }
     let shopId: string;
     try {

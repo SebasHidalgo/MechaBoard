@@ -36,13 +36,25 @@ const store = new AsyncLocalStorage<{ shopId: string }>();
 
 // Shop-scoped models and the column that names their shop. New shop-owned models are added here.
 type ShopModel =
-  "Shop" | "Membership" | "Invitation" | "InvitationEmail" | "MembershipEvent";
+  | "Shop"
+  | "Membership"
+  | "Invitation"
+  | "InvitationEmail"
+  | "MembershipEvent"
+  | "Customer"
+  | "Vehicle"
+  | "VehicleOwner"
+  | "CustomerEvent";
 const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
   Invitation: "shopId",
   InvitationEmail: "shopId",
   MembershipEvent: "shopId",
+  Customer: "shopId",
+  Vehicle: "shopId",
+  VehicleOwner: "shopId",
+  CustomerEvent: "shopId",
 } satisfies Record<ShopModel, string>;
 
 type Args = Record<string, unknown> & {

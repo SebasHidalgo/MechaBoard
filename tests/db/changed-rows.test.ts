@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ShopContext } from "@/server/db";
 import { hashToken } from "@/server/modules/invitations/accept";
-import { ensureProfile } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
@@ -29,7 +29,7 @@ afterAll(async () => {
 async function person(name: string, roleForm: "feminine" | null = null) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name, roleForm, null);
+  await newProfile(id, name, roleForm, null);
   return id;
 }
 

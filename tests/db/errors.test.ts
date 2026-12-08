@@ -16,7 +16,7 @@ import {
 import { CodeLimitError, mapDbError } from "@/server/db/errors";
 import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
-import { ensureProfile } from "@/server/modules/people/profile";
+import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import {
@@ -51,7 +51,7 @@ afterAll(async () => {
 async function newPerson(name: string) {
   const id = randomUUID();
   profiles.push(id);
-  await ensureProfile(id, name);
+  await newProfile(id, name);
   return id;
 }
 
