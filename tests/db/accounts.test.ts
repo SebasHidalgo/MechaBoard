@@ -362,7 +362,7 @@ describe("the daily cleanup and the orphan query", () => {
   });
 });
 
-// A profile with no Auth user owning a shop, inside the caller's open transaction; the shop's name.
+// A profile with no Auth user owning a shop, inside the caller's open transaction; the shop as the query names it.
 async function shopOfIn(c: pg.Client, person: string) {
   const name = `Taller Huérfano ${randomUUID()}`;
   await c.query("INSERT INTO profiles (id, name) VALUES ($1, 'Ñ Huérfana')", [
@@ -376,5 +376,5 @@ async function shopOfIn(c: pg.Client, person: string) {
     "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'owner')",
     [rows[0].id, person],
   );
-  return name;
+  return `${name} (${rows[0].id})`;
 }

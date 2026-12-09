@@ -10,7 +10,7 @@ import {
 } from "./support/contexts";
 import { teamInvitation } from "./support/invitations";
 
-// A profile only on the way to an invitation (docs/later.md's F2 item; docs/tenancy.md, "Contexts").
+// A profile only on the way to an invitation (docs/tenancy.md, "Who may make a profile" and "Contexts").
 
 const make = (person: string, link: string | null, name = "Ñ Persona") =>
   as(
@@ -47,6 +47,10 @@ describe("app_self makes no profile by itself", () => {
       ),
     ).toBe("42501");
     expect(await profile(me)).toBeUndefined();
+    const held = await owner.query(
+      "SELECT has_any_column_privilege('app_self', 'public.profiles', 'INSERT') AS insert",
+    );
+    expect(held.rows[0].insert).toBe(false);
   });
 
   it("is refused with no invitation at all", async () => {

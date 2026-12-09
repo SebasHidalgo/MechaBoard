@@ -593,8 +593,7 @@ CREATE POLICY membership_events_owner ON public.membership_events
 
 -- 8. A person before any shop (as app_self): their own profile, memberships and those shops' names.
 GRANT SELECT (id, name, phone, role_form, email) ON public.profiles TO app_self;
--- A profile comes only from app.create_profile (F2-C's follow-up, docs/f2.md): app_self inserts none itself.
-REVOKE INSERT ON public.profiles FROM app_self;
+-- No INSERT on profiles: a profile comes only from app.create_profile (F2-C's follow-up, docs/f2.md).
 GRANT UPDATE (name, phone, role_form, email, updated_at) ON public.profiles TO app_self;
 GRANT SELECT (shop_id, profile_id, role) ON public.memberships TO app_self;
 GRANT SELECT (id, name) ON public.shops TO app_self;
@@ -2049,7 +2048,8 @@ DECLARE
   acting public.role := app.actor_role();
   words text := app.search_key(query);
   whole text := replace(words, ' ', '');
-  digits text := CASE WHEN query ~ '^[0-9 +().-]+$' THEN regexp_replace(query, '[^0-9]', '', 'g') END;
+  digits text := CASE WHEN query ~ '^[0-9 +().-]+$'
+                      THEN regexp_replace(regexp_replace(query, '[^0-9]', '', 'g'), '^00([0-9]{9,})$', '\1') END;
   short boolean := char_length(whole) < 3;
 BEGIN
   IF char_length(query) > 120 THEN
@@ -2110,6 +2110,17 @@ CREATE OR REPLACE TRIGGER profiles_link AFTER INSERT OR UPDATE OF id ON public.p
 INSERT INTO app.accounts (id)
 SELECT p.id FROM public.profiles p WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id)
 ON CONFLICT (id) DO NOTHING;
+-- A profile whose Auth user went while these triggers were missing (a failed deploy's window) stops the run.
+DO $$
+DECLARE
+  lone integer;
+BEGIN
+  SELECT count(*) INTO lone FROM public.profiles p WHERE NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id);
+  IF lone > 0 THEN
+    RAISE EXCEPTION 'bootstrap: % profile(s) have no Auth user. Find them with docs/deploy.md''s orphan query (§5, "F2-C''s database changes"), clean them as it says, then deploy again; nothing was applied.', lone;
+  END IF;
+END
+$$;
 
 -- A profile takes its Auth user with it, and Auth's log of it.
 CREATE OR REPLACE FUNCTION app.profiles_account() RETURNS trigger
