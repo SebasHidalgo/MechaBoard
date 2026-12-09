@@ -10,7 +10,7 @@ import {
 } from "./support/contexts";
 import { teamInvitation } from "./support/invitations";
 
-// A profile only on the way to an invitation (docs/later.md's F2 item; docs/tenancy.md, "Contexts").
+// A profile only on the way to an invitation (docs/tenancy.md, "Who may make a profile" and "Contexts").
 
 const make = (person: string, link: string | null, name = "Ñ Persona") =>
   as(
@@ -36,9 +36,22 @@ afterAll(async () => {
 });
 
 describe("app_self makes no profile by itself", () => {
-  it.todo(
-    "cannot insert one directly: F2-C takes app_self's INSERT away (docs/f2.md)",
-  );
+  it("cannot insert one directly, even its own (F2-C's follow-up, docs/f2.md)", async () => {
+    const me = await fresh(address());
+    expect(
+      await as(
+        "app_self",
+        { person: me },
+        "INSERT INTO profiles (id, name) VALUES ($1, 'Ñ Sin Función')",
+        [me],
+      ),
+    ).toBe("42501");
+    expect(await profile(me)).toBeUndefined();
+    const held = await owner.query(
+      "SELECT has_any_column_privilege('app_self', 'public.profiles', 'INSERT') AS insert",
+    );
+    expect(held.rows[0].insert).toBe(false);
+  });
 
   it("is refused with no invitation at all", async () => {
     expect(await make(await fresh(address()), null)).toBe("MB027");

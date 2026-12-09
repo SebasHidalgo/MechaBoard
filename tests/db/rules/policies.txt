@@ -69,8 +69,6 @@ profiles.profiles_onboarding_lock: UPDATE to app_onboarding (permissive)
   check false
 profiles.profiles_onboarding_own: SELECT to app_onboarding (permissive)
   using (id = ( SELECT app.profile_id() AS profile_id))
-profiles.profiles_own_create: INSERT to app_self (permissive)
-  check (id = ( SELECT app.profile_id() AS profile_id))
 profiles.profiles_own_read: SELECT to app_self (permissive)
   using (id = ( SELECT app.profile_id() AS profile_id))
 profiles.profiles_own_update: UPDATE to app_self (permissive)
