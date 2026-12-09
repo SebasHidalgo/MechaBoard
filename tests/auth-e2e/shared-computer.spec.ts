@@ -86,6 +86,8 @@ const leave = (shop: string, profile: string) =>
 
 // The access token's hour is up, so the next request must renew it: with `refresh`, a token Auth refuses.
 async function hourLater(context: BrowserContext, refresh?: string) {
+  // The pages' own link prefetches first: one sent after the swap renews, fails and clears it before the check.
+  for (const p of context.pages()) await p.waitForLoadState("networkidle");
   const jar = await context.cookies();
   const parts = jar
     .filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
