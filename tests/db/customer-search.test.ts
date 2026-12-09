@@ -52,10 +52,11 @@ beforeAll(async () => {
   await person("begona", "Begoña Núñez Rojas", "8812-4471", [
     { plate: "BÑR-482", makeId: "hyundai", modelId: "hyundai-tucson" },
   ]);
-  await person("nunes", "Ricardo Nunes", "2290-1111");
-  await person("exact", "Ana Quesada", "2290-2222", [{ plate: "8812" }]);
+  await person("nunes", "Alberto Nunes", "2290-1111");
+  await person("exact", "Ximena Quesada", "2290-2222", [{ plate: "8812" }]);
   await person("prefix", "Pedro Cordero", "2290-3333", [{ plate: "881290" }]);
   await person("phone", "Rafael Ugalde", "6044-8812");
+  await person("ends88", "Olga Pérez", "2290-1288");
   await person("platename", "Laura Mena", "2290-4444", [{ plate: "ROJAS1" }]);
   await person("car", "Luis Vargas", "2290-5555", [
     { plate: "LV2020", makeOther: "Rojas Motors" },
@@ -85,7 +86,7 @@ describe("the proposal's cases", () => {
   it("nunez finds Begoña Núñez Rojas first, then a name a letter off", async () => {
     expect(names(await find("nunez"))).toEqual([
       "Begoña Núñez Rojas",
-      "Ricardo Nunes",
+      "Alberto Nunes",
     ]);
   });
 
@@ -154,11 +155,17 @@ describe("the order and the limits", () => {
     );
   });
 
-  it("under 3 characters only starts match: a plate's, or a name word's", async () => {
-    expect(names(await find("88"))).toEqual(["Ana Quesada", "Pedro Cordero"]);
+  it("under 3 characters only starts match: a plate's, a name word's or a vehicle word's, never a phone's", async () => {
+    expect(names(await find("88"))).toEqual([
+      "Pedro Cordero",
+      "Ximena Quesada",
+    ]);
     expect(names(await find("nu"))).toEqual([
+      "Alberto Nunes",
       "Begoña Núñez Rojas",
-      "Ricardo Nunes",
+    ]);
+    expect(await find("to")).toEqual([
+      expect.objectContaining({ customerId: who.toyota, matched: "vehicle" }),
     ]);
     expect(await find("ez")).toEqual([]);
   });
@@ -195,13 +202,16 @@ describe("R12: the phone only for the roles that see contacts", () => {
     "%s finds by the phone's ending",
     async (role) => {
       expect(names(await find("6044-8812", role))).toEqual(["Rafael Ugalde"]);
+      expect(names(await find("00506 6044 8812", role))).toEqual([
+        "Rafael Ugalde",
+      ]);
     },
   );
 
   it("a mechanic never finds by phone, through the server or by SQL", async () => {
     expect(await find("6044-8812", "mechanic")).toEqual([]);
     expect(names(await find("8812", "mechanic"))).toEqual([
-      "Ana Quesada",
+      "Ximena Quesada",
       "Pedro Cordero",
     ]);
     expect(await sql("mechanic", "60448812")).toEqual([]);
