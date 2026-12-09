@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261211100000', true);
+SELECT set_config('app.bootstrap_version', '20261212100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -593,8 +593,8 @@ CREATE POLICY membership_events_owner ON public.membership_events
 
 -- 8. A person before any shop (as app_self): their own profile, memberships and those shops' names.
 GRANT SELECT (id, name, phone, role_form, email) ON public.profiles TO app_self;
--- Until F2-C (docs/f2.md): production's code before F2-B inserts its own profile; today's goes through app.create_profile.
-GRANT INSERT (id, name, role_form, email) ON public.profiles TO app_self;
+-- A profile comes only from app.create_profile (F2-C's follow-up, docs/f2.md): app_self inserts none itself.
+REVOKE INSERT ON public.profiles FROM app_self;
 GRANT UPDATE (name, phone, role_form, email, updated_at) ON public.profiles TO app_self;
 GRANT SELECT (shop_id, profile_id, role) ON public.memberships TO app_self;
 GRANT SELECT (id, name) ON public.shops TO app_self;
@@ -603,9 +603,6 @@ CREATE POLICY profiles_own_read ON public.profiles
   FOR SELECT TO app_self
   USING (id = (SELECT app.profile_id()));
 DROP POLICY IF EXISTS profiles_own_create ON public.profiles;
-CREATE POLICY profiles_own_create ON public.profiles
-  FOR INSERT TO app_self
-  WITH CHECK (id = (SELECT app.profile_id()));
 DROP POLICY IF EXISTS profiles_own_update ON public.profiles;
 CREATE POLICY profiles_own_update ON public.profiles
   FOR UPDATE TO app_self

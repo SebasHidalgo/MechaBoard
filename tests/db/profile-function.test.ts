@@ -36,9 +36,18 @@ afterAll(async () => {
 });
 
 describe("app_self makes no profile by itself", () => {
-  it.todo(
-    "cannot insert one directly: F2-C takes app_self's INSERT away (docs/f2.md)",
-  );
+  it("cannot insert one directly, even its own (F2-C's follow-up, docs/f2.md)", async () => {
+    const me = await fresh(address());
+    expect(
+      await as(
+        "app_self",
+        { person: me },
+        "INSERT INTO profiles (id, name) VALUES ($1, 'Ñ Sin Función')",
+        [me],
+      ),
+    ).toBe("42501");
+    expect(await profile(me)).toBeUndefined();
+  });
 
   it("is refused with no invitation at all", async () => {
     expect(await make(await fresh(address()), null)).toBe("MB027");
