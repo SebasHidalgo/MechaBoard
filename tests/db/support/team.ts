@@ -10,11 +10,13 @@ const ROLES: Role[] = ["owner", "admin", "reception", "mechanic"];
 export async function teamShop(label: string) {
   const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
   const people = Object.fromEntries(ROLES.map((r) => [r, randomUUID()]));
-  for (const r of ROLES)
+  for (const r of ROLES) {
+    await db.query("INSERT INTO auth.users (id) VALUES ($1)", [people[r]]);
     await db.query("INSERT INTO profiles (id, name) VALUES ($1, $2)", [
       people[r],
       `Ñ ${r} ${label}`,
     ]);
+  }
   const { id: shopId } = await shopWithOwner(people.owner, {
     name: `Taller Ñ ${label}`,
     canton: "103",

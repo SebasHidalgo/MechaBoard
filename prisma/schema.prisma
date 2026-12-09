@@ -386,6 +386,9 @@ model Customer {
   createdAt    DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
   erasedAt     DateTime?       @map("erased_at") @db.Timestamptz(6)
+  // The search's copies (R11), the database's: the name without accents, the phone's digits (a contact).
+  searchName   String?         @map("search_name")
+  searchPhone  String?         @map("search_phone")
   shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
   vehicles     Vehicle[]
   owned        VehicleOwner[]
@@ -394,6 +397,8 @@ model Customer {
   @@unique([shopId, id])
   @@unique([shopId, phone])
   @@unique([shopId, idType, idNumber])
+  @@index([searchName(ops: raw("gin_trgm_ops"))], map: "customers_search_name_idx", type: Gin)
+  @@index([searchPhone(ops: raw("gin_trgm_ops"))], map: "customers_search_phone_idx", type: Gin)
   @@map("customers")
 }
 
@@ -424,34 +429,39 @@ model VehicleModel {
 }
 
 model Vehicle {
-  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId     String          @map("shop_id") @db.Uuid
-  customerId String          @map("customer_id") @db.Uuid
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId      String          @map("shop_id") @db.Uuid
+  customerId  String          @map("customer_id") @db.Uuid
   // Normalized by the database (BÑR482); a free identifier when noPlate.
-  plate      String
-  noPlate    Boolean         @default(false) @map("no_plate")
-  kind       VehicleKind     @default(car)
-  makeId     String?         @map("make_id")
-  makeOther  String?         @map("make_other")
-  modelId    String?         @map("model_id")
-  modelOther String?         @map("model_other")
-  year       Int?            @db.SmallInt
-  color      VehicleColor?
-  vin        String?
-  fuel       VehicleFuel?
-  engine     String?
-  createdAt  DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
-  shop       Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer   Customer        @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
-  make       VehicleMake?    @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  model      VehicleModel?   @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
-  owners     VehicleOwner[]
-  events     CustomerEvent[]
+  plate       String
+  noPlate     Boolean         @default(false) @map("no_plate")
+  kind        VehicleKind     @default(car)
+  makeId      String?         @map("make_id")
+  makeOther   String?         @map("make_other")
+  modelId     String?         @map("model_id")
+  modelOther  String?         @map("model_other")
+  year        Int?            @db.SmallInt
+  color       VehicleColor?
+  vin         String?
+  fuel        VehicleFuel?
+  engine      String?
+  createdAt   DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  // The search's copies (R11), the database's: the plate in one piece, the make and model's names.
+  searchPlate String?         @map("search_plate")
+  searchCar   String?         @map("search_car")
+  shop        Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer    Customer        @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  make        VehicleMake?    @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  model       VehicleModel?   @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
+  owners      VehicleOwner[]
+  events      CustomerEvent[]
 
   @@unique([shopId, id])
   @@unique([shopId, noPlate, plate])
   @@index([shopId, customerId])
+  @@index([searchPlate(ops: raw("gin_trgm_ops"))], map: "vehicles_search_plate_idx", type: Gin)
+  @@index([searchCar(ops: raw("gin_trgm_ops"))], map: "vehicles_search_car_idx", type: Gin)
   @@map("vehicles")
 }
 

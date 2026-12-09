@@ -156,6 +156,23 @@ To update:
 3. Through a pull request: its preview's **Logs** show a `db.tls` line with the new issuer. Merge, check production's the same way, and that `pnpm db:deploy:hosted` connects.
 4. Drop an old root only once Supabase no longer serves it.
 
+### Deleting an account
+
+An account is its Auth user and its profile together, and neither exists without the other (`docs/tenancy.md`, "Accounts"). There is one way to delete one by hand: Supabase → **SQL Editor**, with the address the person signs in with:
+
+```sql
+select app.delete_account('<correo>');
+```
+
+It answers `deleted <correo> (<id>): its Auth user and its profile, <n> memberships`. In one transaction it deletes the person's memberships, each the way any member leaves (the shop keeps its owner, and its Equipo history says «MechaBoard quitó del taller a alguien que ya no está»), their profile, their Administración listing if they had one, their Auth user with everything Auth keeps that follows it (identities, sessions, refresh tokens, factors), and Auth's log of them (`app.forget_auth_log`, "Accounts without a shop" in `docs/tenancy.md`), so `/privacidad`'s promise holds. An account that never gave its name (only an address) goes the same way. It refuses, deleting nothing:
+
+- **A shop's only owner:** `delete_account: <correo> is the only owner of «<taller>» (<id>). Make another member an owner first…` (`MB001`). The owner names another owner in Ajustes → Equipo, then you run it again. Nothing deletes a shop yet (`docs/later.md`).
+- **An address with no account** (`P0002`), or one that two accounts share (`P0003`: a profile whose stored address differs from its Auth user's; send Claude the line).
+
+Only the database's owner (`postgres`, as the SQL editor connects) may run it: no role of the app's, and neither `anon` nor `authenticated` (`tests/db/accounts.test.ts`).
+
+From the dashboard anyway, the database keeps both halves together: **Authentication → Users → Delete user** deletes the profile, its memberships and Auth's log with it (the Auth user's link in `app.accounts` goes with it, and the link's trigger takes the profile); **Table Editor → profiles**, deleting a row deletes its Auth user the same way. For a shop's only owner either is refused whole: the dashboard says `Database error deleting user` (or shows the error), **Logs → Postgres** shows `last_owner`, and nothing is deleted. Prefer the function: it says why, and only it forgets Auth's log of an account that has no profile.
+
 ### Moving production to the runtime role (R4)
 
 Once, for the change that moved the app off the owner's connection. Production and the previews share the database, so each step keeps production working; check it before the next one.
@@ -272,6 +289,58 @@ Two migrations and one bootstrap version, all expand only: nothing production's 
    - a shop invitation from Administración: its link asks the name at `/registro` and opens the shop.
 
    If one of them stops, send Claude the screen and the time.
+
+### F2-C's database changes (customer search, an account's two halves)
+
+Two migrations and one bootstrap version, all expand only: nothing production's current code uses is removed, so one pull request (`f2c-busqueda`), deployed from its branch before the merge. The profile function's second step is a separate follow-up after it (`f2b-datos-followup`, below).
+
+- **The first migration** (`20261211100000_customer_search`) enables `pg_trgm` and `unaccent` in schema `extensions` (it stops, changing nothing, if either is already enabled in another schema, and names it), and adds the search columns and their indexes (`docs/f2.md`, R11). New columns only: it checks no existing row.
+- **The second** (`20261211110000_account_halves`) links each profile to its Auth user: the table `app.accounts`, one row per profile, with a foreign key to `auth.users`, `ON DELETE CASCADE` (`docs/tenancy.md`, "Accounts", says why it is a table of its own in schema `app`). It first stops, changing nothing, if any profile has no Auth user, and says to run the query below.
+- **The bootstrap** (`20261211100000`) fills the search columns on every write and once for the rows already there, adds `app.search_customers` for `app_user`, the triggers that keep the two halves together (a new profile's link, the profile with its Auth user and the Auth user with its profile), `app.delete_account` ("Deleting an account", above), and the 90-day cleanup deleting through the profile.
+- **Production's current code on the new schema:** works as before. It makes a profile only through `app.create_profile`, for a signed-in account, whose Auth user exists; nothing calls the search until F2-D. From the deploy on, deleting either half in the dashboard deletes the other.
+
+1. **Accounts with one half only, before anything.** Supabase → **SQL Editor**, this query; it only reads:
+
+   ```sql
+   -- Accounts with one half only: read-only (docs/deploy.md §5, "F2-C's database changes").
+   select 'profile without Auth user' as half, p.id, p.email, p.created_at,
+          null::timestamptz as last_sign_in_at, 'orphan' as state,
+          (select string_agg(s.name, ', ' order by s.name)
+           from public.memberships m join public.shops s on s.id = m.shop_id
+           where m.profile_id = p.id and m.role = 'owner'
+             and not exists (select 1 from public.memberships o
+                             where o.shop_id = m.shop_id and o.role = 'owner' and o.profile_id <> p.id)) as only_owner_of
+   from public.profiles p
+   where not exists (select 1 from auth.users u where u.id = p.id)
+   union all
+   select 'Auth user without profile', u.id, u.email, u.created_at, u.last_sign_in_at,
+          case when app.invitation_waits_for(lower(btrim(u.email))) then 'recent: an invitation waits for it'
+               when coalesce(u.last_sign_in_at, u.created_at) > now() - interval '30 days'
+                 then 'recent: signed in within 30 days'
+               else 'orphan' end,
+          null
+   from auth.users u
+   where not exists (select 1 from public.profiles p where p.id = u.id)
+   order by half, created_at;
+   ```
+
+   No rows: go on. Otherwise, by its `half`:
+   - **`profile without Auth user`** (a user deleted in Authentication → Users): `delete from public.profiles where id = '<id>';` Its memberships go with it, each in its shop's history as a removal. If `only_owner_of` names a shop, that delete is refused (`last_owner`): the person can no longer sign in to hand it over, so make another member of that shop its owner first, `update public.memberships set role = 'owner' where shop_id = (select id from public.shops where name = '<taller>') and profile_id = '<id of the other member>';`, or, for a test shop with no one else in it, delete the shop, `delete from public.shops where name = '<taller>';` (everything of it goes). The deploy refuses to run while any such profile is left.
+   - **`Auth user without profile`**, `orphan`: an account whose profile was deleted by hand, or a sign-up nobody finished. After step 2, `select app.delete_account('<correo>');` (it forgets Auth's log of it too). `recent` ones are usually a sign-up in progress (an invitation's link made the account and the name step has not come yet); one whose profile you deleted by hand shows here too: delete it the same way. The daily job deletes the rest 30 days after their last sign-in.
+
+   Send Claude the rows if you are unsure about one.
+
+2. **From `f2c-busqueda`, before merging:** `pnpm db:deploy:hosted`. The last line is `db:check-rls: …` and counts 28 guard triggers. If it stops at `20261211110000_account_halves` (`P3018`, `account_halves: N profile(s) have no Auth user`), nothing of it was applied: clean them as in step 1, then `pnpm db:deploy:hosted --rolled-back 20261211110000_account_halves` and deploy again ("Deploying", above). If it stops at `20261211100000_customer_search` naming an extension in another schema, send Claude the line.
+3. **Merge**, and wait for production's deployment to be **Ready**. Then the follow-up below.
+
+### F2-C's follow-up (the profile function's second step)
+
+The pull request from `f2b-datos-followup` takes away what only the code before F2-B needed: `app_self`'s own `INSERT` on `profiles` and its policy `profiles_own_create` (bootstrap `20261212100000`, no migration). Since F2-B every new profile comes from `app.create_profile`, so no deployed code needs them once F2-C's merge is live. Its schema is checked against F2-C's code first (`pnpm db:test:main f2c-busqueda`, "Deploying", above).
+
+1. **Only once F2-C's merge shows Ready on production:** from `f2b-datos-followup`, `pnpm db:deploy:hosted`. The last line is `db:check-rls: …`. Send Claude the line if it stops.
+2. **Merge it**, then on production, once Vercel shows **Ready**: a team link from Equipo, in a private window with an address that has no account yet, signed in with the emailed code. It asks the name and joins the shop. If it stops, send Claude the screen and the time.
+
+A local stack started before F2-C holds the sample people's profiles without Auth users, so `pnpm local:start` stops at `20261211110000_account_halves`: `pnpm local:stop --reset`, then `pnpm local:start` (the sample data comes back, each person with an Auth user).
 
 `pnpm db:seed` loads sample data (Ñ names, fixed ids). Local and test databases only, never production.
 

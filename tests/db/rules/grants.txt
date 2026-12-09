@@ -187,6 +187,8 @@ function app.prune_auth_log(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE
+function app.search_customers(text,boolean): app_user EXECUTE
+function app.search_key(text): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE
 function app.shop_invitation_emails_per_hour(): app_operator EXECUTE
 function app.shop_invitation_offer(text): app_guest EXECUTE

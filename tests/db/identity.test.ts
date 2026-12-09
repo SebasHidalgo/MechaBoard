@@ -8,7 +8,7 @@ import {
 } from "@/server/modules/people/profile";
 import { cleanUp } from "./support/contexts";
 import { teamInvitation } from "./support/invitations";
-import { newProfile } from "./support/profiles";
+import { authUser, newProfile } from "./support/profiles";
 import { membershipsOf } from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
@@ -42,6 +42,7 @@ describe("a person's own memberships", () => {
 
   it("ensureProfile makes one on the way to a team link, and never overwrites its name", async () => {
     const id = randomUUID();
+    await authUser(id);
     const link = await openLink();
     await ensureProfile(id, "Ñ prueba primera", null, link);
     await ensureProfile(id, "Ñ prueba segunda", null, link);
@@ -67,6 +68,7 @@ describe("a person's own memberships", () => {
   it("a Google name makes a profile only on the way to a team invitation: anyone else keeps only an address (R2)", async () => {
     const id = randomUUID();
     const user = { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
+    await authUser(id, user.email);
     await recordSignIn(user);
     await recordSignIn(user, null);
     expect(await profileOf(id)).toBeNull();

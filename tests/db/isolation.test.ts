@@ -238,6 +238,10 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
   it("a member removed from a shop reaches nothing of it on their very next statement", async () => {
     const shop = randomUUID();
     const [boss, gone] = [randomUUID(), randomUUID()];
+    await owner.query("INSERT INTO auth.users (id) VALUES ($1), ($2)", [
+      boss,
+      gone,
+    ]);
     await owner.query(
       "INSERT INTO profiles (id, name) VALUES ($1, 'Ñ dueña'), ($2, 'Ñ mecánico')",
       [boss, gone],

@@ -11,7 +11,7 @@ import {
   usableTeamLink,
 } from "@/server/modules/invitations/accept";
 import { recordSignIn } from "@/server/modules/people/profile";
-import { newProfile } from "./support/profiles";
+import { authUser, newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError } from "@/shared/permissions";
 import {
@@ -37,6 +37,7 @@ const profiles: string[] = [];
 afterAll(async () => {
   await owner.query("DELETE FROM shops WHERE id = ANY($1)", [shops]);
   await owner.query("DELETE FROM profiles WHERE id = ANY($1)", [profiles]);
+  await owner.query("DELETE FROM auth.users WHERE id = ANY($1)", [profiles]);
   await owner.end();
 });
 
@@ -284,9 +285,10 @@ describe("an invitation link", () => {
 });
 
 describe("Google's name on the way to a team link (R2)", () => {
-  const google = () => {
+  const google = async () => {
     const id = randomUUID();
     profiles.push(id);
+    await authUser(id, `google+${id}@gmail.com`);
     return { id, email: `google+${id}@gmail.com`, name: "Ñ Google" };
   };
   const named = async (id: string) =>
@@ -295,10 +297,10 @@ describe("Google's name on the way to a team link (R2)", () => {
   it("makes a profile only for a link the person can still take", async () => {
     const s = await shop();
     const { token } = await inviteMember(s.asOwner, "mechanic");
-    const dead = google();
+    const dead = await google();
     await recordSignIn(dead, await usableTeamLink(dead, "/invitacion/abc"));
     expect(await named(dead.id)).toBe(0);
-    const live = google();
+    const live = await google();
     await recordSignIn(
       live,
       await usableTeamLink(live, `/invitacion/${token}`),
@@ -313,7 +315,7 @@ describe("Google's name on the way to a team link (R2)", () => {
       "mechanic",
       `otra+${randomUUID()}@example.com`,
     );
-    const other = google();
+    const other = await google();
     expect(await usableTeamLink(other, `/invitacion/${token}`)).toBeNull();
   });
 
@@ -321,7 +323,7 @@ describe("Google's name on the way to a team link (R2)", () => {
     const s = await shop();
     const { token } = await inviteMember(s.asOwner, "mechanic");
     const link = `/invitacion/${token}`;
-    const fresh = google();
+    const fresh = await google();
     expect(await nameStepElsewhere(fresh, link)).toBeNull();
     expect(await nameStepElsewhere(fresh)).toBe("/sin-taller");
     expect(await nameStepElsewhere(fresh, "/invitacion/abc")).toBe(
@@ -545,6 +547,7 @@ describe("an invitation by email", () => {
       const id = randomUUID();
       profiles.push(id);
       const address = `google+${randomUUID()}@gmail.com`;
+      await authUser(id, address);
       // Google gives the name: on the way to a usable team link, the callback creates the profile.
       const { token } = await inviteMember((await shop()).asOwner, "mechanic");
       await recordSignIn(
