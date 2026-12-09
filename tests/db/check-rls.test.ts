@@ -161,6 +161,18 @@ describe("db:check-rls", () => {
       false,
     ],
     [
+      "an Auth user's link no longer takes its profile",
+      ["ALTER TABLE app.accounts DISABLE TRIGGER accounts_profile"],
+      /Trigger app\.accounts\.accounts_profile is missing or disabled/,
+      false,
+    ],
+    [
+      "a role of the app holds the accounts' links",
+      ["GRANT DELETE ON app.accounts TO app_self"],
+      /app_self holds a privilege on table app\.accounts/,
+      false,
+    ],
+    [
       "app_user can write the trail",
       ["GRANT INSERT ON public.membership_events TO app_user"],
       /app_user can write membership_events/,

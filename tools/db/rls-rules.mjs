@@ -51,6 +51,9 @@ export const REQUIRED_TRIGGERS = [
   "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
   "code_requests.code_requests_guard",
+  "profiles.profiles_link",
+  "profiles.profiles_account",
+  "app.accounts.accounts_profile",
   "customers.customers_guard",
   "customers.customers_log",
   "vehicles.vehicles_guard",
@@ -80,6 +83,7 @@ export const CONTACT_COLUMNS = {
     "contact_name",
     "contact_phone",
     "notes",
+    "search_phone",
   ],
 };
 
@@ -107,6 +111,8 @@ export const DEFINER_FUNCTIONS = {
     "app.is_member()",
     "app.member_contacts()",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
+    "app.search_customers(query text, by_phone boolean)",
+    "app.search_key(input text)",
   ],
   app_self: [...ONBOARDING, "app.admin_listed()", "app.was_removed()"],
   app_onboarding: [
@@ -408,14 +414,32 @@ export async function findProblems(db) {
   for (const l of leaks.rows)
     problems.push(`${l.role} holds a privilege on ${l.object}.`);
 
+  // Tables in schema app (an account's link to its Auth user) are the owner's alone.
+  const links = await db.query(
+    `SELECT r.rolname AS role, 'app.' || c.relname AS name
+     FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     CROSS JOIN pg_roles r
+     WHERE n.nspname = 'app' AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND r.rolname = ANY($1)
+       AND (has_table_privilege(r.oid, c.oid, $2)
+            OR has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))
+     ORDER BY 1, 2`,
+    [
+      [...APP_ROLES, RUNTIME_ROLE, ...API_ROLES, AUTH_HOOK_ROLE],
+      version >= 170000 ? `${TABLE_PRIVS},MAINTAIN` : TABLE_PRIVS,
+    ],
+  );
+  for (const l of links.rows)
+    problems.push(`${l.role} holds a privilege on table ${l.name}.`);
+
   // The guards and the trail's writers are in place, and only they write the trail.
   const triggers = (
     await db.query(`
-      SELECT c.relname || '.' || t.tgname AS name
+      SELECT CASE WHEN n.nspname = 'app' THEN 'app.' ELSE '' END || c.relname || '.' || t.tgname AS name
       FROM pg_trigger t
       JOIN pg_class c ON c.oid = t.tgrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')`)
+      WHERE n.nspname IN ('public', 'app') AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')`)
   ).rows.map((r) => r.name);
   for (const t of REQUIRED_TRIGGERS)
     if (!triggers.includes(t))

@@ -143,7 +143,8 @@ describe("/auth/destino", () => {
     await person(0);
     const id = fake.user!.id;
     await db.query(
-      "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())",
+      `INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())
+       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, email_confirmed_at = now()`,
       [id, `destino-${id}@prueba.cr`],
     );
     await db.query("INSERT INTO platform_admins (profile_id) VALUES ($1)", [

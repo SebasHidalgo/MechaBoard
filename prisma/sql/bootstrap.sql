@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261210100000', true);
+SELECT set_config('app.bootstrap_version', '20261211100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1199,18 +1199,17 @@ BEGIN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
   FOR r IN
-    SELECT p.id, lower(btrim(COALESCE(u.email, p.email))) AS email
-    FROM public.profiles p LEFT JOIN auth.users u ON u.id = p.id
+    SELECT p.id
+    FROM public.profiles p JOIN auth.users u ON u.id = p.id
     WHERE NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.profile_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM public.platform_admins a WHERE a.profile_id = p.id)
       AND GREATEST(p.created_at, (SELECT max(e.created_at) FROM public.membership_events e
                                   WHERE e.subject_id = p.id AND e.action IN ('member.left', 'member.removed')))
           < now() - interval '90 days'
-      AND NOT app.invitation_waits_for(lower(btrim(COALESCE(u.email, p.email))))
+      AND NOT app.invitation_waits_for(lower(btrim(u.email)))
   LOOP
-    PERFORM app.forget_auth_log(r.id, r.email);
+    -- profiles_account (section 17) takes the Auth user and Auth's log of it with the profile.
     DELETE FROM public.profiles WHERE id = r.id;
-    DELETE FROM auth.users WHERE id = r.id;
     n := n + 1;
   END LOOP;
   RETURN n;
@@ -1751,6 +1750,11 @@ BEGIN
     THEN k END;
 END
 $$;
+-- The search's form of a text (R11): no accents, Ñ as N, lower-case words; as the owner, who may use extensions.
+CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
+  LANGUAGE sql IMMUTABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT nullif(btrim(regexp_replace(
+           lower(extensions.unaccent('extensions.unaccent'::regdictionary, input)), '[^a-z0-9]+', ' ', 'g')), '') $$;
 
 -- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
 GRANT SELECT (id, shop_id, kind, name, has_whatsapp, created_at, updated_at, erased_at) ON public.customers TO app_user;
@@ -1881,6 +1885,8 @@ BEGIN
       NEW.contact_name := NULL;
       NEW.contact_phone := NULL;
       NEW.notes := NULL;
+      NEW.search_name := NULL;
+      NEW.search_phone := NULL;
       RETURN NEW;
     END IF;
   ELSE
@@ -1891,6 +1897,9 @@ BEGIN
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
   NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
   NEW.email := lower(btrim(NEW.email, E' \t\r\n'));
+  -- The search's copies (R11), whatever the write sent.
+  NEW.search_name := app.search_key(NEW.name);
+  NEW.search_phone := nullif(regexp_replace(NEW.phone, '[^0-9]', '', 'g'), '');
   RETURN NEW;
 END
 $$;
@@ -1947,6 +1956,11 @@ BEGIN
   NEW.vin := app.strip_separators(NEW.vin);
   -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
   IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
+  -- The search's copies (R11): the plate in one piece, the make and model by their names.
+  NEW.search_plate := replace(app.search_key(NEW.plate), ' ', '');
+  NEW.search_car := app.search_key(concat_ws(' ',
+    coalesce((SELECT m.name FROM public.vehicle_makes m WHERE m.id = NEW.make_id), NEW.make_other),
+    coalesce((SELECT d.name FROM public.vehicle_models d WHERE d.id = NEW.model_id), NEW.model_other)));
   IF NEW.year > extract(year FROM now())::int + 1 THEN
     RAISE EXCEPTION 'vehicles_year' USING ERRCODE = 'check_violation', CONSTRAINT = 'vehicles_year';
   END IF;
@@ -2012,6 +2026,185 @@ $$;
 CREATE OR REPLACE TRIGGER vehicles_log AFTER INSERT OR UPDATE ON public.vehicles
   FOR EACH ROW EXECUTE FUNCTION app.vehicles_log();
 
+-- Rows written before the search's copies get them from the guards; a row already right is left alone.
+UPDATE public.customers c SET name = c.name
+WHERE c.erased_at IS NULL
+  AND (c.search_name IS DISTINCT FROM app.search_key(c.name)
+       OR c.search_phone IS DISTINCT FROM nullif(regexp_replace(c.phone, '[^0-9]', '', 'g'), ''));
+UPDATE public.vehicles v SET plate = v.plate
+WHERE v.search_plate IS DISTINCT FROM replace(app.search_key(v.plate), ' ', '')
+   OR v.search_car IS DISTINCT FROM app.search_key(concat_ws(' ',
+        coalesce((SELECT m.name FROM public.vehicle_makes m WHERE m.id = v.make_id), v.make_other),
+        coalesce((SELECT d.name FROM public.vehicle_models d WHERE d.id = v.model_id), v.model_other)));
+
+-- Loaded now, pg_trgm's threshold is a setting the search may set without a superuser (docs/f2.md, "Search").
+SELECT extensions.word_similarity('', '');
+
+-- R11's one box, inside the current shop; why each tier, threshold and setting is so: docs/f2.md, "Search".
+CREATE OR REPLACE FUNCTION app.search_customers(query text, by_phone boolean)
+  RETURNS TABLE (customer uuid, kind public.customer_kind, name text, matched text, vehicle uuid, plate text,
+                 no_plate boolean, score real)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = '' SET pg_trgm.word_similarity_threshold = 0.5 SET plan_cache_mode = force_custom_plan
+  AS $$
+DECLARE
+  shop uuid := app.shop_id();
+  acting public.role := app.actor_role();
+  words text := app.search_key(query);
+  whole text := replace(words, ' ', '');
+  digits text := CASE WHEN query ~ '^[0-9 +().-]+$'
+                      THEN regexp_replace(regexp_replace(query, '[^0-9]', '', 'g'), '^00([0-9]{9,})$', '\1') END;
+  short boolean := char_length(whole) < 3;
+BEGIN
+  IF char_length(query) > 120 THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
+  END IF;
+  IF shop IS NULL OR acting IS NULL OR whole IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+    WITH hits AS (
+      SELECT v.customer_id AS who, 1 AS tier, CASE WHEN v.search_plate = whole THEN 1 ELSE 0.9 END::real AS s,
+             'plate'::text AS how, v.id AS car
+      FROM public.vehicles v
+      WHERE v.shop_id = shop AND v.search_plate LIKE whole || '%'
+      UNION ALL
+      SELECT c.id, 2, 1::real, 'phone', NULL::uuid
+      FROM public.customers c
+      WHERE by_phone AND acting <> 'mechanic' AND char_length(digits) >= 3
+        AND c.shop_id = shop AND c.search_phone LIKE '%' || digits
+      UNION ALL
+      SELECT c.id, 3, CASE WHEN short THEN 1 ELSE extensions.word_similarity(words, c.search_name) END::real,
+             'name', NULL::uuid
+      FROM public.customers c
+      WHERE c.shop_id = shop
+        AND CASE WHEN short THEN ' ' || c.search_name LIKE '% ' || words || '%'
+                 ELSE words OPERATOR(extensions.<%) c.search_name END
+      UNION ALL
+      SELECT v.customer_id, 4, CASE WHEN short THEN 1 ELSE extensions.word_similarity(words, v.search_car) END::real,
+             'vehicle', v.id
+      FROM public.vehicles v
+      WHERE v.shop_id = shop
+        AND CASE WHEN short THEN ' ' || v.search_car LIKE '% ' || words || '%'
+                 ELSE words OPERATOR(extensions.<%) v.search_car END
+    ), best AS (
+      SELECT DISTINCT ON (h.who) h.* FROM hits h ORDER BY h.who, h.tier, h.s DESC, h.car
+    )
+    SELECT c.id, c.kind, c.name, b.how, b.car, v.plate, v.no_plate, b.s
+    FROM best b
+    JOIN public.customers c ON c.id = b.who AND c.shop_id = shop AND c.erased_at IS NULL
+    LEFT JOIN public.vehicles v ON v.id = b.car AND v.shop_id = shop
+    ORDER BY b.tier, b.s DESC, c.name, c.id
+    LIMIT 20;
+END
+$$;
+
+-- 17. Accounts: an Auth user and its profile, never one without the other (docs/tenancy.md, "Accounts").
+
+-- A profile's link to its Auth user, after RLS let the row in: the link's foreign key refuses a profile with none.
+CREATE OR REPLACE FUNCTION app.profiles_link() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  INSERT INTO app.accounts (id) VALUES (NEW.id) ON CONFLICT (id) DO NOTHING;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER profiles_link AFTER INSERT OR UPDATE OF id ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION app.profiles_link();
+-- A profile made between the migration and this trigger gets its link now.
+INSERT INTO app.accounts (id)
+SELECT p.id FROM public.profiles p WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id)
+ON CONFLICT (id) DO NOTHING;
+-- A profile whose Auth user went while these triggers were missing (a failed deploy's window) stops the run.
+DO $$
+DECLARE
+  lone integer;
+BEGIN
+  SELECT count(*) INTO lone FROM public.profiles p WHERE NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id);
+  IF lone > 0 THEN
+    RAISE EXCEPTION 'bootstrap: % profile(s) have no Auth user. Find them with docs/deploy.md''s orphan query (§5, "F2-C''s database changes"), clean them as it says, then deploy again; nothing was applied.', lone;
+  END IF;
+END
+$$;
+
+-- A profile takes its Auth user with it, and Auth's log of it.
+CREATE OR REPLACE FUNCTION app.profiles_account() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM app.forget_auth_log(OLD.id, COALESCE(
+    (SELECT lower(btrim(u.email)) FROM auth.users u WHERE u.id = OLD.id), lower(btrim(OLD.email))));
+  DELETE FROM auth.users u WHERE u.id = OLD.id;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER profiles_account AFTER DELETE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION app.profiles_account();
+
+-- An Auth user takes its profile, through its link; as the owner, so the memberships' guard never runs as Auth's role.
+CREATE OR REPLACE FUNCTION app.accounts_profile() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  DELETE FROM public.profiles p WHERE p.id = OLD.id;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER accounts_profile AFTER DELETE ON app.accounts
+  FOR EACH ROW EXECUTE FUNCTION app.accounts_profile();
+
+-- Deleting an account by hand, for the database's owner only (Supabase's SQL editor, docs/deploy.md §5).
+CREATE OR REPLACE FUNCTION app.delete_account(address text) RETURNS text
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  wanted text := lower(btrim(address));
+  found uuid[];
+  person uuid;
+  sole text;
+  left_shops integer;
+  had_profile integer;
+BEGIN
+  SELECT array_agg(DISTINCT a.id) INTO found FROM (
+    SELECT u.id FROM auth.users u WHERE lower(btrim(u.email)) = wanted
+    UNION SELECT p.id FROM public.profiles p WHERE lower(btrim(p.email)) = wanted) a;
+  IF found IS NULL THEN
+    RAISE EXCEPTION 'delete_account: no account has the address %; nothing was deleted.', wanted
+      USING ERRCODE = 'no_data_found';
+  END IF;
+  IF cardinality(found) > 1 THEN
+    RAISE EXCEPTION 'delete_account: % accounts have the address % (%); nothing was deleted.',
+      cardinality(found), wanted, array_to_string(found, ', ') USING ERRCODE = 'too_many_rows';
+  END IF;
+  person := found[1];
+  -- Its shops' rows first, in one order, as every membership change holds them.
+  PERFORM 1 FROM public.shops s
+  WHERE s.id IN (SELECT m.shop_id FROM public.memberships m WHERE m.profile_id = person)
+  ORDER BY s.id FOR UPDATE;
+  SELECT string_agg(format('«%s» (%s)', s.name, s.id), ', ' ORDER BY s.name) INTO sole
+  FROM public.memberships m JOIN public.shops s ON s.id = m.shop_id
+  WHERE m.profile_id = person AND m.role = 'owner'
+    AND NOT EXISTS (SELECT 1 FROM public.memberships o
+                    WHERE o.shop_id = m.shop_id AND o.role = 'owner' AND o.profile_id <> person);
+  IF sole IS NOT NULL THEN
+    RAISE EXCEPTION 'delete_account: % is the only owner of %. Make another member an owner first (Ajustes, Equipo), then run this again; nothing was deleted.',
+      wanted, sole USING ERRCODE = 'MB001';
+  END IF;
+  -- As any member who goes: the guard holds each shop's owner, the trail records member.removed.
+  DELETE FROM public.memberships m WHERE m.profile_id = person;
+  GET DIAGNOSTICS left_shops = ROW_COUNT;
+  DELETE FROM public.profiles p WHERE p.id = person;
+  GET DIAGNOSTICS had_profile = ROW_COUNT;
+  -- An account with only its address: no profile's trigger to take the Auth half.
+  IF had_profile = 0 THEN
+    PERFORM app.forget_auth_log(person, wanted);
+    DELETE FROM auth.users u WHERE u.id = person;
+  END IF;
+  RETURN format('deleted %s (%s): its Auth user%s, %s membership%s', wanted, person,
+    CASE WHEN had_profile > 0 THEN ' and its profile' ELSE '' END, left_shops,
+    CASE WHEN left_shops = 1 THEN '' ELSE 's' END);
+END
+$$;
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
@@ -2052,8 +2245,8 @@ GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.d
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Customers and vehicles (section 16): the guards' normalizers run as the writer, and the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
-  app.id_number_key(public.id_type, text), app.customer_contacts(uuid[]),
-  app.customer_conflicts(text, public.id_type, text, uuid) TO app_user;
+  app.id_number_key(public.id_type, text), app.search_key(text), app.customer_contacts(uuid[]),
+  app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean) TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

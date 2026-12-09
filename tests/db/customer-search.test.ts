@@ -1,0 +1,317 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ZodError } from "zod";
+import {
+  createCustomer,
+  eraseCustomer,
+} from "@/server/modules/customers/customers";
+import { searchCustomers } from "@/server/modules/customers/search";
+import { createVehicle } from "@/server/modules/customers/vehicles";
+import type { Role } from "@/shared/permissions";
+import { as, owner } from "./support/contexts";
+import { teamShop } from "./support/team";
+
+// R11's search (docs/f2.md): the database ranks, inside the current shop, and R12 holds the phone.
+
+const ROLES: Role[] = ["owner", "admin", "reception", "mechanic"];
+let shop: Awaited<ReturnType<typeof teamShop>>;
+let other: Awaited<ReturnType<typeof teamShop>>;
+const who: Record<string, string> = {};
+
+async function person(
+  key: string,
+  name: string,
+  phone: string,
+  vehicles: Record<string, unknown>[] = [],
+  at = shop,
+) {
+  const { id } = await createCustomer(at.ctx.owner, {
+    kind: "person",
+    name,
+    phone,
+  });
+  for (const v of vehicles)
+    await createVehicle(at.ctx.owner, { customerId: id, plate: "", ...v });
+  who[key] = id;
+  return id;
+}
+
+const names = (hits: { name: string | null }[]) => hits.map((h) => h.name);
+const find = (query: string, role: Role = "owner", at = shop) =>
+  searchCustomers(at.ctx[role], { query });
+const sql = (role: Role, query: string, byPhone = true) =>
+  as(
+    "app_user",
+    { person: shop.ctx[role].profileId, shop: shop.shopId },
+    "SELECT name, matched FROM app.search_customers($1, $2)",
+    [query, byPhone],
+  );
+
+beforeAll(async () => {
+  shop = await teamShop("Búsqueda");
+  other = await teamShop("Búsqueda vecina");
+  await person("begona", "Begoña Núñez Rojas", "8812-4471", [
+    { plate: "BÑR-482", makeId: "hyundai", modelId: "hyundai-tucson" },
+  ]);
+  await person("nunes", "Alberto Nunes", "2290-1111");
+  await person("exact", "Ximena Quesada", "2290-2222", [{ plate: "8812" }]);
+  await person("prefix", "Pedro Cordero", "2290-3333", [{ plate: "881290" }]);
+  await person("phone", "Rafael Ugalde", "6044-8812");
+  await person("ends88", "Olga Pérez", "2290-1288");
+  await person("platename", "Laura Mena", "2290-4444", [{ plate: "ROJAS1" }]);
+  await person("car", "Luis Vargas", "2290-5555", [
+    { plate: "LV2020", makeOther: "Rojas Motors" },
+  ]);
+  await person("toyota", "Mauricio Solano", "2290-6666", [
+    { plate: "742311", makeId: "toyota", modelId: "toyota-hilux" },
+  ]);
+  await person("n", "Marta Chaves", "2290-7777", [{ plate: "BNR 777" }]);
+  const gone = await person("erased", "Esteban Borrado", "2290-8888", [
+    { plate: "BORR01" },
+  ]);
+  await eraseCustomer(shop.ctx.owner, gone);
+  for (let i = 1; i <= 25; i++)
+    await person(
+      `z${i}`,
+      `Zúñiga Cliente ${i}`,
+      `7000-${String(i).padStart(4, "0")}`,
+    );
+  await person("neighbour", "Begoña Núñez Rojas", "8812-9999", [], other);
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+});
+
+describe("the proposal's cases", () => {
+  it("nunez finds Begoña Núñez Rojas first, then a name a letter off", async () => {
+    expect(names(await find("nunez"))).toEqual([
+      "Begoña Núñez Rojas",
+      "Alberto Nunes",
+    ]);
+  });
+
+  it("Bego finds Begoña by the start of her name", async () => {
+    expect(await find("Bego")).toEqual([
+      expect.objectContaining({ customerId: who.begona, matched: "name" }),
+    ]);
+  });
+
+  it("8812: the exact plate, then the plate starting so, then the phone ending so; never a phone starting so", async () => {
+    expect(await find("8812")).toEqual([
+      expect.objectContaining({
+        customerId: who.exact,
+        matched: "plate",
+        plate: "8812",
+      }),
+      expect.objectContaining({
+        customerId: who.prefix,
+        matched: "plate",
+        plate: "881290",
+      }),
+      expect.objectContaining({
+        customerId: who.phone,
+        matched: "phone",
+        vehicleId: null,
+      }),
+    ]);
+  });
+
+  it("bnr482 finds BÑR-482, and an Ñ typed finds a plate stored with N", async () => {
+    expect(await find("bnr482")).toEqual([
+      expect.objectContaining({
+        customerId: who.begona,
+        matched: "plate",
+        plate: "BÑR482",
+      }),
+    ]);
+    expect(await find("bñr-777")).toEqual([
+      expect.objectContaining({
+        customerId: who.n,
+        matched: "plate",
+        plate: "BNR777",
+      }),
+    ]);
+  });
+
+  it("Toyta finds the owner of a Toyota", async () => {
+    expect(await find("Toyta")).toEqual([
+      expect.objectContaining({
+        customerId: who.toyota,
+        matched: "vehicle",
+        plate: "742311",
+      }),
+    ]);
+  });
+});
+
+describe("the order and the limits", () => {
+  it("rojas: a plate starting so, then the name, then the vehicle", async () => {
+    expect((await find("rojas")).map((h) => [h.customerId, h.matched])).toEqual(
+      [
+        [who.platename, "plate"],
+        [who.begona, "name"],
+        [who.car, "vehicle"],
+      ],
+    );
+  });
+
+  it("under 3 characters only starts match: a plate's, a name word's or a vehicle word's, never a phone's", async () => {
+    expect(names(await find("88"))).toEqual([
+      "Pedro Cordero",
+      "Ximena Quesada",
+    ]);
+    expect(names(await find("nu"))).toEqual([
+      "Alberto Nunes",
+      "Begoña Núñez Rojas",
+    ]);
+    expect(await find("to")).toEqual([
+      expect.objectContaining({ customerId: who.toyota, matched: "vehicle" }),
+    ]);
+    expect(await find("ez")).toEqual([]);
+  });
+
+  it("returns 20 at most", async () => {
+    expect(await find("zuniga")).toHaveLength(20);
+  });
+
+  it("leaves an erased customer out, by plate and by phone", async () => {
+    expect(await find("BORR01")).toEqual([]);
+    expect(await find("2290-8888")).toEqual([]);
+  });
+
+  it("a query of separators only finds nothing", async () => {
+    expect(await find("-")).toEqual([]);
+    expect(await find(" . ")).toEqual([]);
+  });
+
+  it("the server takes 1 to 120 characters; the database refuses more", async () => {
+    await expect(find("   ")).rejects.toBeInstanceOf(ZodError);
+    await expect(find("a".repeat(121))).rejects.toBeInstanceOf(ZodError);
+    expect(await find(` ${"a".repeat(120)} `)).toEqual([]);
+    expect(await sql("owner", "a".repeat(121))).toBe("MB012");
+  });
+});
+
+describe("R12: the phone only for the roles that see contacts", () => {
+  it.each(ROLES)("%s finds by name and by plate", async (role) => {
+    expect(names(await find("Bego", role))).toEqual(["Begoña Núñez Rojas"]);
+    expect(names(await find("881290", role))).toEqual(["Pedro Cordero"]);
+  });
+
+  it.each(["owner", "admin", "reception"] as Role[])(
+    "%s finds by the phone's ending",
+    async (role) => {
+      expect(names(await find("6044-8812", role))).toEqual(["Rafael Ugalde"]);
+      expect(names(await find("00506 6044 8812", role))).toEqual([
+        "Rafael Ugalde",
+      ]);
+    },
+  );
+
+  it("a mechanic never finds by phone, through the server or by SQL", async () => {
+    expect(await find("6044-8812", "mechanic")).toEqual([]);
+    expect(names(await find("8812", "mechanic"))).toEqual([
+      "Ximena Quesada",
+      "Pedro Cordero",
+    ]);
+    expect(await sql("mechanic", "60448812")).toEqual([]);
+    expect(await sql("reception", "60448812")).toEqual([
+      { name: "Rafael Ugalde", matched: "phone" },
+    ]);
+    expect(await sql("owner", "60448812", false)).toEqual([]);
+  });
+});
+
+describe("isolation", () => {
+  it("sees only the current shop's customers", async () => {
+    expect((await find("nunez")).map((h) => h.customerId)).not.toContain(
+      who.neighbour,
+    );
+    expect(
+      (await find("nunez", "owner", other)).map((h) => h.customerId),
+    ).toEqual([who.neighbour]);
+  });
+
+  it("someone who is not a member of the shop finds nothing", async () => {
+    expect(
+      await as(
+        "app_user",
+        { person: other.ctx.owner.profileId, shop: shop.shopId },
+        "SELECT * FROM app.search_customers('nunez', true)",
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    "app_self",
+    "app_pilot",
+    "app_form",
+    "app_job",
+    "app_guest",
+    "app_operator",
+    "mechaboard_runtime",
+  ])("%s may not run it", async (role) => {
+    expect(
+      await as(
+        role,
+        { person: shop.ctx.owner.profileId, shop: shop.shopId },
+        "SELECT * FROM app.search_customers('nunez', true)",
+      ),
+    ).toBe("42501");
+  });
+});
+
+describe("speed", () => {
+  let big: Awaited<ReturnType<typeof teamShop>>;
+  beforeAll(async () => {
+    big = await teamShop("5000");
+    // 5,000 customers with a vehicle each, as the database's owner writes them: the guards fill the search columns.
+    await owner.query(
+      `WITH c AS (
+         INSERT INTO customers (shop_id, name, phone)
+         SELECT $1, (ARRAY['Begoña','José','María','Ángel','Óscar','Lucía','Íñigo','Sofía'])[1 + i % 8] || ' '
+                  || (ARRAY['Núñez','Rojas','Mora','Jiménez','Solís','Vargas','Chaves','Quesada','Ulate'])[1 + i % 9] || ' '
+                  || (ARRAY['Araya','Brenes','Calderón','Durán','Esquivel','Fallas','Gamboa'])[1 + i % 7] || ' ' || i,
+                '+5068' || lpad(i::text, 7, '0')
+         FROM generate_series(1, 5000) i
+         RETURNING id, phone)
+       INSERT INTO vehicles (shop_id, customer_id, plate, make_id)
+       SELECT $1, c.id, 'SP' || right(c.phone, 6), (ARRAY['toyota','hyundai',NULL])[1 + random(0, 2)]
+       FROM c`,
+      [big.shopId],
+    );
+    await owner.query("ANALYZE customers; ANALYZE vehicles");
+  }, 120_000);
+  afterAll(() => big.cleanUp());
+
+  it("answers in milliseconds at 5,000 customers", async () => {
+    const queries = [
+      "nunez",
+      "Bego",
+      "8812",
+      "SP0012",
+      "Toyta",
+      "ro",
+      "jimenez esquivel",
+      "0004321",
+    ];
+    const times: number[] = [];
+    for (let round = 0; round < 5; round++)
+      for (const q of queries) {
+        const t = performance.now();
+        const hits = await searchCustomers(big.ctx.reception, { query: q });
+        times.push(performance.now() - t);
+        expect(hits.length).toBeLessThanOrEqual(20);
+      }
+    times.sort((a, b) => a - b);
+    const median = times[Math.floor(times.length / 2)];
+    const p95 = times[Math.floor(times.length * 0.95)];
+    console.log(
+      `search at 5,000 customers: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${times.at(-1)!.toFixed(1)} ms (${times.length} searches)`,
+    );
+    expect(p95).toBeLessThan(500);
+    expect(
+      names(await searchCustomers(big.ctx.reception, { query: "0004321" })),
+    ).toEqual([expect.stringMatching(/ 4321$/)]);
+  }, 120_000);
+});

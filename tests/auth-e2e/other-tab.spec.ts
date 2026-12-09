@@ -1,6 +1,7 @@
 import type { Cookie, Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
+import { addAccount } from "../../tools/local/accounts.mjs";
 import { registerShop, signUp } from "../support/auth";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
@@ -50,6 +51,10 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
   // A person in the shop who never signs in here; she chose the feminine form.
   async function member(name: string, role = "mechanic") {
     const id = randomUUID();
+    const c = await db.connect();
+    await addAccount(c, `miembro-${id}@mechaboard.test`, undefined, id).finally(
+      () => c.release(),
+    );
     await db.query(
       "INSERT INTO profiles (id, name, role_form) VALUES ($1, $2, 'feminine')",
       [id, name],

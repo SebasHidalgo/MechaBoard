@@ -4,6 +4,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { inviteMember } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
+import { authUser } from "./support/profiles";
 
 // Only Supabase's exchange is stubbed: a person with a profile and a shop lands on this site.
 const claims = vi.hoisted(() => ({
@@ -53,11 +54,13 @@ describe("Google's name in the callback (R2)", () => {
   const people: string[] = [];
   afterAll(async () => {
     await db.query("DELETE FROM profiles WHERE id = ANY($1)", [people]);
+    await db.query("DELETE FROM auth.users WHERE id = ANY($1)", [people]);
     await db.end();
   });
   const signIn = async (next: string) => {
     const id = randomUUID();
     people.push(id);
+    await authUser(id, `google+${id}@gmail.com`);
     Object.assign(claims, {
       sub: id,
       email: `google+${id}@gmail.com`,

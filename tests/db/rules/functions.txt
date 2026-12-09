@@ -1,6 +1,7 @@
 app.aal() → text: sql, stable, invoker, search_path="", owner <owner>
 app.accept_email_invitation(uuid) → TABLE(problem text, shop uuid): plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.accept_invitation(text,text) → TABLE(problem text, shop uuid): plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
+app.accounts_profile() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.actor_role() → role: sql, stable, invoker, search_path="", owner <owner>
 app.admin_address_kind(text) → text: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.admin_listed() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
@@ -21,6 +22,7 @@ app.customer_contacts(uuid[]) → TABLE(customer uuid, phone text, email text, i
 app.customers_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.customers_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_abandoned_accounts() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.delete_account(text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.email_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.forget_auth_log(uuid,text) → void: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
@@ -56,10 +58,14 @@ app.pilot_requests_per_hour() → integer: sql, immutable, invoker, search_path=
 app.pilot_requests_since(text,timestamp with time zone) → integer: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.plate_key(text,boolean) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.profile_id() → uuid: sql, stable, invoker, search_path="", owner <owner>
+app.profiles_account() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.profiles_link() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.prune_auth_log() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.record_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_shop_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.search_customers(text,boolean) → TABLE(customer uuid, kind customer_kind, name text, matched text, vehicle uuid, plate text, no_plate boolean, score real): plpgsql, stable, SECURITY DEFINER, search_path="" pg_trgm.word_similarity_threshold=0.5 plan_cache_mode=force_custom_plan, owner <owner>
+app.search_key(text) → text: sql, immutable, SECURITY DEFINER, search_path="", owner <owner>
 app.shop_id() → uuid: sql, stable, invoker, search_path="", owner <owner>
 app.shop_invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.shop_invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

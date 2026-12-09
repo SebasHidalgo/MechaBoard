@@ -149,3 +149,7 @@ export const vehicleSchema = z
     return { ...v, plate: plate ?? "" };
   });
 export type VehicleInput = z.input<typeof vehicleSchema>;
+
+// The search box (R11): no longer than a name, as app.search_customers holds it.
+export const searchSchema = z.object({ query: required(LIMITS.name) });
+export type SearchInput = z.input<typeof searchSchema>;

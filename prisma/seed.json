@@ -16,26 +16,31 @@
   "profiles": [
     {
       "id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "email": "nandu.munoz@muestra.test",
       "name": "Ñandú Muñoz",
       "phone": "8123-4567"
     },
     {
       "id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "email": "inigo.pena@muestra.test",
       "name": "Íñigo Peña",
       "phone": "8123-4568"
     },
     {
       "id": "bbbbbbbb-0000-4000-8000-000000000001",
+      "email": "begona.nunez@muestra.test",
       "name": "Begoña Núñez",
       "phone": "8123-4569"
     },
     {
       "id": "bbbbbbbb-0000-4000-8000-000000000002",
+      "email": "tono.ibanez@muestra.test",
       "name": "Toño Ibáñez",
       "phone": null
     },
     {
       "id": "cccccccc-0000-4000-8000-000000000001",
+      "email": "nono.sintaller@muestra.test",
       "name": "Ñoño Sin Taller",
       "phone": null
     }

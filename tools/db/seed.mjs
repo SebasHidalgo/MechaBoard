@@ -6,6 +6,7 @@ import {
   parseEnv,
   scriptSchema,
 } from "../../src/lib/env.mjs";
+import { addAccount } from "../local/accounts.mjs";
 
 const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"]).DIRECT_URL;
 // Sample data never goes to the hosted project, not even through pnpm db:deploy:hosted.
@@ -21,12 +22,15 @@ for (const s of seed.shops)
        phone = EXCLUDED.phone, updated_at = now()`,
     [s.id, s.name, s.canton, s.phone],
   );
-for (const p of seed.profiles)
+// Each person's Auth user first: a profile never exists without it (docs/tenancy.md, "Accounts").
+for (const p of seed.profiles) {
+  await addAccount(c, p.email, undefined, p.id);
   await c.query(
     `INSERT INTO profiles (id, name, phone) VALUES ($1, $2, $3)
      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, updated_at = now()`,
     [p.id, p.name, p.phone],
   );
+}
 for (const m of seed.memberships)
   await c.query(
     `INSERT INTO memberships (id, shop_id, profile_id, role) VALUES ($1, $2, $3, $4)

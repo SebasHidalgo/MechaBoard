@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,6 +6,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
 import { pnpm } from "../../tools/pnpm.mjs";
+import { newProfile } from "./support/profiles";
 
 // bootstrap.sql runs as the deploy runs it (prisma db execute), on the local test database only.
 const url = process.env.DIRECT_URL!;
@@ -189,6 +191,32 @@ describe("bootstrap.sql", () => {
       await pool.query(
         "DELETE FROM app.bootstrap_runs WHERE version = '29991231000000'",
       );
+      await pool.query(`DROP TABLE IF EXISTS ${probe}`);
+    }
+  }, 60_000);
+
+  // A profile whose Auth user went while the link had no trigger (a failed deploy's window) is never left behind.
+  it("stops, applying nothing, while a profile has no Auth user", async () => {
+    const id = randomUUID();
+    await newProfile(id, "Ñ Sin Mitad");
+    await freshProbe();
+    await pool.query(
+      "ALTER TABLE app.accounts DISABLE TRIGGER accounts_profile",
+    );
+    try {
+      await pool.query("DELETE FROM auth.users WHERE id = $1", [id]);
+    } finally {
+      await pool.query(
+        "ALTER TABLE app.accounts ENABLE TRIGGER accounts_profile",
+      );
+    }
+    try {
+      const r = run(readFileSync("prisma/sql/bootstrap.sql", "utf8"));
+      expect(r.status).not.toBe(0);
+      expect(r.out).toMatch(/1 profile\(s\) have no Auth user/);
+      expect(await rls()).toBe(false);
+    } finally {
+      await pool.query("DELETE FROM profiles WHERE id = $1", [id]);
       await pool.query(`DROP TABLE IF EXISTS ${probe}`);
     }
   }, 60_000);

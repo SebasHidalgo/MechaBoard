@@ -43,6 +43,27 @@ CREATE TABLE IF NOT EXISTS auth.flow_state (
   authentication_method text,
   auth_code_issued_at timestamptz
 );
+-- The columns an account as Auth's sign-up writes it fills (tools/local/accounts.mjs, the seed).
+ALTER TABLE auth.users
+  ADD COLUMN IF NOT EXISTS instance_id uuid,
+  ADD COLUMN IF NOT EXISTS aud varchar(255),
+  ADD COLUMN IF NOT EXISTS role varchar(255),
+  ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb,
+  ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb,
+  ADD COLUMN IF NOT EXISTS confirmation_token varchar(255),
+  ADD COLUMN IF NOT EXISTS recovery_token varchar(255),
+  ADD COLUMN IF NOT EXISTS email_change_token_new varchar(255),
+  ADD COLUMN IF NOT EXISTS email_change varchar(255),
+  ADD COLUMN IF NOT EXISTS email_change_token_current varchar(255),
+  ADD COLUMN IF NOT EXISTS phone_change text,
+  ADD COLUMN IF NOT EXISTS phone_change_token varchar(255),
+  ADD COLUMN IF NOT EXISTS reauthentication_token varchar(255);
+ALTER TABLE auth.identities
+  ADD COLUMN IF NOT EXISTS provider_id text,
+  ADD COLUMN IF NOT EXISTS identity_data jsonb,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS identities_provider_id_provider_unique ON auth.identities (provider_id, provider);
 ALTER TABLE auth.users OWNER TO supabase_auth_admin;
 ALTER TABLE auth.audit_log_entries OWNER TO supabase_auth_admin;
 ALTER TABLE auth.flow_state OWNER TO supabase_auth_admin;

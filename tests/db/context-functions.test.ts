@@ -23,6 +23,10 @@ const hash = (token: string) =>
 async function person(email: string | null = null) {
   const id = randomUUID();
   profiles.push(id);
+  await owner.query("INSERT INTO auth.users (id, email) VALUES ($1, $2)", [
+    id,
+    email,
+  ]);
   await owner.query(
     "INSERT INTO profiles (id, name, email) VALUES ($1, 'Ñ funciones', $2)",
     [id, email],
