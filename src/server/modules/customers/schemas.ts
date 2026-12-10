@@ -64,14 +64,24 @@ type CustomerFields = z.output<typeof customerFields>;
 export const fitsKind = (kind: CustomerFields["kind"], idType: IdType | null) =>
   (kind === "company") === (idType === "cedula_juridica");
 
+/** The identification's problems by field, also for a form whose other fields failed first (zod skips this then). */
+export function idProblems(
+  kind: CustomerFields["kind"],
+  idType: IdType | null,
+  number: string | null | undefined,
+) {
+  const idNumber = idType && number ? idNumberKey(idType, number) : null;
+  const fields: ("idType" | "idNumber")[] = [];
+  if ((idType && !idNumber) || (!idType && number?.trim()))
+    fields.push("idNumber");
+  if (!fitsKind(kind, idType)) fields.push("idType");
+  return { idNumber, fields };
+}
+
 function identification(c: CustomerFields, ctx: z.RefinementCtx) {
   const idType = c.idType ?? null;
-  const idNumber =
-    idType && c.idNumber ? idNumberKey(idType, c.idNumber) : null;
-  if ((idType && !idNumber) || (!idType && c.idNumber?.trim()))
-    ctx.addIssue({ code: "custom", path: ["idNumber"] });
-  if (!fitsKind(c.kind, idType))
-    ctx.addIssue({ code: "custom", path: ["idType"] });
+  const { idNumber, fields } = idProblems(c.kind, idType, c.idNumber);
+  for (const field of fields) ctx.addIssue({ code: "custom", path: [field] });
   return { idType, idNumber };
 }
 
