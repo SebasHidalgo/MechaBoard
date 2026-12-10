@@ -22,6 +22,12 @@ const FLASH = {
     variant: "warning",
     text: "Esta invitación cambió en otra pestaña. Revise la que se ve ahora antes de mandarla.",
   },
+  "cliente-agregado": { variant: "success", text: "Cliente agregado." },
+  "cliente-guardado": { variant: "success", text: "Cambios guardados." },
+  "cliente-no-esta": {
+    variant: "warning",
+    text: "Ese cliente ya no está en el taller.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

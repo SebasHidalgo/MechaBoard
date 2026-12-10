@@ -28,7 +28,9 @@ describe("the app being set up", () => {
 
   it("opens only intact: a changed or foreign value is nothing", () => {
     const value = sealEnrolment({ factorId: FACTOR, uri: URI, profileId: ME });
-    const flipped = `${value.slice(0, -2)}${value.endsWith("A") ? "B" : "A"}${value.slice(-1)}`;
+    // The second-to-last character always carries sealed bits; it changes whatever it was.
+    const flipped = `${value.slice(0, -2)}${value.at(-2) === "A" ? "B" : "A"}${value.slice(-1)}`;
+    expect(flipped).not.toBe(value);
     expect(openEnrolment(flipped, ME)).toBeNull();
     expect(openEnrolment("nada", ME)).toBeNull();
     expect(openEnrolment(undefined, ME)).toBeNull();

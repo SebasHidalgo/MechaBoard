@@ -2,6 +2,8 @@
 export type FieldErrors = Partial<Record<string, string>>;
 // A refusal's toast variant when it is not an error (docs/design-system.md, "Messages").
 export type Tone = "warning" | "info";
+// The record a refusal points to, as «Usar ese cliente» needs it (docs/f2.md, R2).
+export type Existing = { field: string; id: string; name: string | null };
 export type ActionResult<T = null> =
   | { ok: true; data: T }
   | {
@@ -15,4 +17,5 @@ export type ActionResult<T = null> =
       stale?: true;
       // The row a dialog acted on changed elsewhere: the page shows it as it is now, the dialog closes.
       rowChanged?: true;
+      existing?: Existing;
     };

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
 import { Detour } from "../Detour";
@@ -51,6 +52,16 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   });
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home", exact: true },
+    // A mechanic reaches a vehicle through its reception (docs/f2.md, F2-D).
+    ...(can(s.ctx.role, { action: "browseCustomers" })
+      ? [
+          {
+            href: "/app/clientes",
+            label: "Clientes",
+            icon: "customers",
+          } as const,
+        ]
+      : []),
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
   ];
   return (

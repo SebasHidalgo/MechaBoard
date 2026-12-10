@@ -311,12 +311,13 @@ describe("through the server", () => {
 
   it("owners and admins read a customer's trail, oldest last; reception and mechanics are refused", async () => {
     for (const role of ["owner", "admin"] as const) {
-      const trail = await customerTrail(shop.ctx[role], known.id);
+      const { events: trail } = await customerTrail(shop.ctx[role], known.id);
       expect(trail.at(-1)).toEqual({
         id: expect.any(String),
         action: "customer.created",
         detail: null,
         vehicleId: null,
+        vehicle: null,
         createdAt: expect.any(Date),
         actorId: shop.ctx.owner.profileId,
         actorName: "Ñ owner R12",
@@ -327,7 +328,11 @@ describe("through the server", () => {
       await expect(
         customerTrail(shop.ctx[role], known.id),
       ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await customerTrail(other.ctx.owner, known.id)).toEqual([]);
+    expect(await customerTrail(other.ctx.owner, known.id)).toEqual({
+      events: [],
+      page: 1,
+      pages: 1,
+    });
   });
 
   it("only an owner erases a customer", async () => {

@@ -101,6 +101,34 @@ export async function vehicleById(ctx: ShopContext, id: string) {
   });
 }
 
+/** A customer's current vehicles, oldest first, with the catalog's names; none from another shop. */
+export async function vehiclesOf(ctx: ShopContext, customerId: string) {
+  if (!uuid.safeParse(customerId).success) return [];
+  return withShop(ctx, async (db) => {
+    const rows = await db.vehicle.findMany({
+      where: { customerId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        plate: true,
+        noPlate: true,
+        kind: true,
+        make: { select: { name: true } },
+        makeOther: true,
+        model: { select: { name: true } },
+        modelOther: true,
+        year: true,
+        color: true,
+      },
+    });
+    return rows.map(({ make, makeOther, model, modelOther, ...v }) => ({
+      ...v,
+      make: make?.name ?? makeOther,
+      model: model?.name ?? modelOther,
+    }));
+  });
+}
+
 // The whole form: a field left out is cleared. The owner changes only through changeVehicleOwner.
 export async function updateVehicle(
   ctx: ShopContext,

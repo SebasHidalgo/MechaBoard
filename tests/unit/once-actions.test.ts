@@ -60,6 +60,37 @@ describe("a form posted before the page's scripts", () => {
   });
 });
 
+describe("a refusal posted before the page's scripts", () => {
+  const save = publicAction(
+    {
+      schema: z.object({ id: z.string() }),
+      refused: (r, sent) =>
+        `/clientes/${sent.get("id")}?campos=${r.options.reason}`,
+    },
+    async () => {
+      throw new Refusal("Ya existe.", {
+        reason: "phone",
+        fieldErrors: { phone: "Ya existe." },
+        existing: { field: "phone", id: "c-1", name: "Begoña Núñez" },
+      });
+    },
+  );
+
+  it("lands where its form says, by what was sent", async () => {
+    req.scripts = false;
+    const thrown = await save(form({ id: "Ñ1" })).catch((e: unknown) => e);
+    expect(redirectOf(thrown)).toBe("/clientes/Ñ1?campos=phone");
+  });
+
+  it("with the scripts, carries the record it points to", async () => {
+    expect(await save(form({ id: "Ñ1" }))).toMatchObject({
+      ok: false,
+      fieldErrors: { phone: "Ya existe." },
+      existing: { field: "phone", id: "c-1", name: "Begoña Núñez" },
+    });
+  });
+});
+
 describe("a one-time form", () => {
   const made = () => {
     const store = memoryStore();
@@ -148,6 +179,8 @@ describe("which actions carry a one-time token", () => {
       removeMemberAction: null,
       handOverAction: null,
       leaveAction: null,
+      createCustomerAction: "customer",
+      updateCustomerAction: null,
     });
   }, 60_000);
 });
@@ -167,6 +200,7 @@ const ONCE_ACTIONS = [
   "resendAction",
   "sendInvitation",
   "resendInvitationAction",
+  "createCustomerAction",
 ];
 const callers = (dir: string): string[] =>
   (readdirSync(dir, { recursive: true }) as string[])

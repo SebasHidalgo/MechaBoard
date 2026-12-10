@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AddressBook,
   ClipboardText,
   EnvelopeSimple,
   GearSix,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 // Icons by name: a server component cannot hand over a component.
 const ICONS = {
   home: House,
+  customers: AddressBook,
   settings: GearSix,
   requests: ClipboardText,
   invitations: EnvelopeSimple,

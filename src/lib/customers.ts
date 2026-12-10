@@ -49,4 +49,6 @@ export const LIMITS = {
   makeOrModel: 60,
   engine: 40,
   firstYear: 1950,
+  // app.search_customers' answer, at most.
+  searchResults: 20,
 } as const;

@@ -7,8 +7,9 @@ import { fields } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/shared/permissions";
 import { handOverAction } from "../actions";
-import { Chevron } from "./Chevron";
-import { selectClass, type Option } from "./styles";
+import { Chevron } from "@/components/ui/chevron";
+import { selectClass } from "@/components/ui/field";
+import type { Option } from "./styles";
 import { Notice } from "@/components/ui/notice";
 
 // `owner`: "dueño" or "dueña", as that person writes it.

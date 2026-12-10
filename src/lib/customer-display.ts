@@ -1,0 +1,133 @@
+import type { IdType } from "./customers";
+import { brand } from "./brand";
+
+// How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
+
+/** 8888-1234 for a Costa Rican number; another country's in E.164, as stored. */
+export function phoneShown(e164: string) {
+  const m = /^\+506([0-9]{4})([0-9]{4})$/.exec(e164);
+  return m ? `${m[1]}-${m[2]}` : e164;
+}
+
+export const whatsappLink = (e164: string) =>
+  `https://wa.me/${e164.replace(/^\+/, "")}`;
+
+/** A plate with a hyphen between its letters and its digits; a free identifier as typed. */
+export function plateShown(plate: string, noPlate: boolean) {
+  if (noPlate) return plate;
+  const m = /^([A-ZÑ]+)([0-9][A-ZÑ0-9]*)$/.exec(plate);
+  return m ? `${m[1]}-${m[2]}` : plate;
+}
+
+/** A cédula in its groups (1-0234-0567, 3-101-123456); any other number as stored. */
+export function idShown(type: IdType, number: string) {
+  if (type === "cedula_fisica" && /^[0-9]{9}$/.test(number))
+    return `${number[0]}-${number.slice(1, 5)}-${number.slice(5)}`;
+  if (type === "cedula_juridica" && /^[0-9]{10}$/.test(number))
+    return `${number[0]}-${number.slice(1, 4)}-${number.slice(4)}`;
+  return number;
+}
+
+export const idMasked = (last4: string) => `•••• ${last4}`;
+
+export const ID_TYPE_LABEL: Record<IdType, string> = {
+  cedula_fisica: "Cédula física",
+  cedula_juridica: "Cédula jurídica",
+  dimex: "DIMEX",
+  nite: "NITE",
+  passport: "Pasaporte",
+};
+
+const KIND: Record<string, string> = {
+  car: "Carro",
+  pickup_suv: "Pickup o SUV",
+  motorcycle: "Moto",
+  truck: "Camión",
+  other: "Otro vehículo",
+};
+const COLOR: Record<string, string> = {
+  white: "Blanco",
+  black: "Negro",
+  gray: "Gris",
+  silver: "Plateado",
+  red: "Rojo",
+  blue: "Azul",
+  green: "Verde",
+  beige: "Beige",
+  brown: "Café",
+  yellow: "Amarillo",
+  orange: "Anaranjado",
+  other: "Otro color",
+};
+
+/** «Toyota Hilux 2019 · Plateado»; the vehicle's type when it has no make or model yet. */
+export function vehicleLine(v: {
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  color: string | null;
+  kind: string;
+}) {
+  const name = [v.make, v.model, v.year].filter(Boolean).join(" ");
+  return [name || KIND[v.kind], v.color && COLOR[v.color]]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const list = new Intl.ListFormat("es", { type: "conjunction" });
+// The trail names fields, never values (customers_log, vehicles_log).
+const CUSTOMER_FIELDS: Record<string, string> = {
+  kind: "si es persona o empresa",
+  name: "el nombre",
+  phone: "el teléfono",
+  has_whatsapp: "la marca de WhatsApp",
+  email: "el correo",
+  id: "la identificación",
+  contact_name: "la persona de contacto",
+  contact_phone: "el teléfono del contacto",
+  notes: "las notas",
+};
+const VEHICLE_FIELDS: Record<string, string> = {
+  plate: "la placa",
+  kind: "el tipo",
+  make: "la marca",
+  model: "el modelo",
+  year: "el año",
+  color: "el color",
+  vin: "el VIN",
+  fuel: "el combustible",
+  engine: "el motor",
+};
+const fields = (detail: string | null, names: Record<string, string>) =>
+  list.format((detail ?? "").split(",").map((f) => names[f] ?? f));
+
+/** One line of a customer's trail: who did it (one who left has no name; none is a change outside the app). */
+export function trailLine(e: {
+  action: string;
+  detail: string | null;
+  actorId: string | null;
+  actorName: string | null;
+  vehicle: { plate: string; noPlate: boolean } | null;
+}) {
+  const actor =
+    e.actorName ?? (e.actorId ? "Alguien que ya no está" : brand.name);
+  const vehicle = e.vehicle
+    ? `el vehículo ${plateShown(e.vehicle.plate, e.vehicle.noPlate)}`
+    : "un vehículo";
+  switch (e.action) {
+    case "customer.created":
+      return `${actor} agregó el cliente.`;
+    case "customer.updated":
+      return `${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
+    case "customer.erased":
+      return `${actor} borró los datos del cliente.`;
+    case "vehicle.created":
+      return `${actor} agregó ${vehicle}.`;
+    case "vehicle.owner_changed":
+      return `${actor} le pasó a este cliente ${vehicle}.`;
+    case "vehicle.updated":
+      return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} ${e.vehicle ? "del" : "de"} ${vehicle.replace(/^el /, "")}.`;
+    default:
+      return `${actor}: ${e.action}.`;
+  }
+}

@@ -1,0 +1,389 @@
+import { randomInt } from "node:crypto";
+import type { Browser, Page } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { shopWithOwner } from "../support/shops";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// The customer screens (F2-D, docs/f2.md): search, new and edit, the duplicate, each role's view, isolation, no scripts.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
+const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
+const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
+
+type Person = { email: string; id: string };
+async function person(tag: string, name: string): Promise<Person> {
+  const email = `cli-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, name);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  return { email, id: rows[0].id };
+}
+
+// A shop with its owner, reception and mechanic, written directly: the screens are what is tested.
+async function team(label: string) {
+  const owner = await person(`${label}-d`, `Dueña ${label}`);
+  const reception = await person(`${label}-r`, `Recepción ${label}`);
+  const mechanic = await person(`${label}-m`, `Mecánico ${label}`);
+  const { id: shopId } = await shopWithOwner(owner.id, {
+    name: `Taller Ñ ${label}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  for (const [p, role] of [
+    [reception, "reception"],
+    [mechanic, "mechanic"],
+  ] as const)
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+      [shopId, p.id, role],
+    );
+  return { shopId, owner, reception, mechanic };
+}
+
+// A customer as the database's owner writes it, by the shop's owner (the trail's actor).
+async function customer(
+  t: Awaited<ReturnType<typeof team>>,
+  c: { name: string; phone: string; idNumber?: string },
+) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      t.owner.id,
+    ]);
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, id_type, id_number)
+       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5) RETURNING id`,
+      [
+        t.shopId,
+        c.name,
+        `+506${c.phone}`,
+        c.idNumber ? "cedula_fisica" : null,
+        c.idNumber ?? null,
+      ],
+    );
+    await client.query("COMMIT");
+    return rows[0].id;
+  } finally {
+    client.release();
+  }
+}
+
+async function as(browser: Browser, who: Person) {
+  const page = await (await browser.newContext({ ...phone })).newPage();
+  await signIn(page, who.email);
+  return page;
+}
+const phone = { viewport: { width: 390, height: 844 } };
+
+// By the accessible name: a label's hidden half (the other kind's word) is not part of it.
+const field = (page: Page, label: string | RegExp) =>
+  page.getByRole("textbox", { name: label, exact: typeof label === "string" });
+
+test("reception adds a person and a company, finds them while typing, and edits one", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("alta");
+  await signIn(page, t.reception.email);
+  await page.getByRole("link", { name: "Clientes" }).first().click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  await expect(page.getByText("Todavía no hay clientes")).toBeVisible();
+
+  // A person, with the WhatsApp mark and a cédula as typed.
+  const begona = mobile();
+  const cedula = fisica();
+  await page.getByRole("link", { name: "Agregar cliente" }).click();
+  await field(page, "Nombre completo").fill("Begoña Núñez Rojas");
+  await field(page, "Teléfono").fill(shown(begona));
+  await page.getByLabel(/Tiene WhatsApp/).check();
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await field(page, "Número").fill(
+    `${cedula[0]}-${cedula.slice(1, 5)}-${cedula.slice(5)}`,
+  );
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
+  await expect(toast(page, "status", "Cliente agregado.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Begoña Núñez Rojas" }),
+  ).toBeVisible();
+  const data = page.getByRole("region", { name: "Datos" });
+  await expect(data.getByText(shown(begona))).toBeVisible();
+  await expect(data.getByText("Tiene WhatsApp")).toBeVisible();
+  // Reception sees the identification's last 4 digits only.
+  await expect(data.getByText(`•••• ${cedula.slice(-4)}`)).toBeVisible();
+  await expect(data.getByText(cedula.slice(1, 5))).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Historial" })).toHaveCount(0);
+
+  // A company: its legal name, its cédula jurídica and its contact.
+  await page.goto("/app/clientes/nuevo");
+  await page.getByText("Empresa", { exact: true }).click();
+  await expect(field(page, "Razón social")).toBeVisible();
+  await expect(page.getByLabel("Tipo")).toBeHidden();
+  await field(page, "Razón social").fill("Acarreos Ñandú del Valle S.A.");
+  await field(page, "Teléfono").fill(shown(mobile()));
+  await field(page, "Cédula jurídica").fill(
+    `3-101-${randomInt(100_000, 999_999)}`,
+  );
+  await field(page, "Nombre").fill("Íñigo Muñoz");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByText("Empresa", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Íñigo Muñoz")).toBeVisible();
+
+  // The search follows the typing, without a press.
+  await page.goto("/app/clientes");
+  // Typed until the address follows: typing before the page's scripts searches only on «Buscar».
+  await expect(async () => {
+    await page.getByLabel("Buscar por placa, nombre o teléfono").fill("");
+    await page.getByLabel("Buscar por placa, nombre o teléfono").fill("nunez");
+    await expect(page).toHaveURL(/\?q=nunez$/, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  const results = page.getByRole("link", { name: /Begoña Núñez Rojas/ });
+  await expect(results).toBeVisible();
+  await expect(page.getByText("Por el nombre")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Acarreos/ })).toHaveCount(0);
+  await page
+    .getByLabel("Buscar por placa, nombre o teléfono")
+    .fill(begona.slice(-4));
+  await expect(page.getByText("Por el teléfono")).toBeVisible();
+  // Leaving the search by the tab empties the box too.
+  await page.getByRole("link", { name: "Clientes", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  await expect(
+    page.getByRole("heading", { name: "Todos los clientes" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Buscar por placa, nombre o teléfono"),
+  ).toHaveValue("");
+
+  // Editing keeps the identification reception never saw.
+  await results.click();
+  await page.getByRole("link", { name: "Editar cliente" }).click();
+  await expect(
+    page.getByText(`Cédula física •••• ${cedula.slice(-4)}`),
+  ).toBeVisible();
+  await field(page, /^Notas/).fill("Prefiere que lo llamen en la tarde.");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  await expect(
+    page.getByText("Prefiere que lo llamen en la tarde."),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT id_number FROM customers WHERE shop_id = $1 AND name = $2",
+    [t.shopId, "Begoña Núñez Rojas"],
+  );
+  expect(rows).toEqual([{ id_number: cedula }]);
+});
+
+test("a repeated phone is refused at its field, and «Usar ese cliente» opens the one who has it", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("repe");
+  const taken = mobile();
+  const id = await customer(t, { name: "Begoña Núñez", phone: taken });
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Otra Persona Ñ");
+  await field(page, "Teléfono").fill(shown(taken));
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  const phoneField = field(page, "Teléfono");
+  await expect(phoneField).toHaveAccessibleDescription(
+    /Ya existe un cliente con este teléfono: Begoña Núñez\./,
+  );
+  await expect(field(page, "Nombre completo")).toHaveValue("Otra Persona Ñ");
+  await page.getByRole("link", { name: "Usar ese cliente" }).click();
+  await expect(page).toHaveURL(`/app/clientes/${id}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Begoña Núñez" }),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM customers WHERE shop_id = $1",
+    [t.shopId],
+  );
+  expect(rows[0].n).toBe(1);
+});
+
+test("each role's view: the owner sees everything, reception the last 4, a mechanic the name alone", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("roles");
+  const cedula = fisica();
+  const number = mobile();
+  const id = await customer(t, {
+    name: "Zoraida Ñ Mora",
+    phone: number,
+    idNumber: cedula,
+  });
+  const full = `${cedula[0]}-${cedula.slice(1, 5)}-${cedula.slice(5)}`;
+
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/clientes/${id}`);
+  await expect(owner.getByText(full)).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Historial" })).toBeVisible();
+  await expect(
+    owner.getByText(/Dueña roles agregó el cliente\./),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("link", { name: "Editar cliente" }),
+  ).toBeVisible();
+
+  const reception = await as(browser, t.reception);
+  await reception.goto(`/app/clientes/${id}`);
+  await expect(reception.getByText(`•••• ${cedula.slice(-4)}`)).toBeVisible();
+  await expect(reception.getByText(full)).toHaveCount(0);
+  await expect(reception.getByText(shown(number))).toBeVisible();
+  await expect(
+    reception.getByRole("heading", { name: "Historial" }),
+  ).toHaveCount(0);
+
+  const mechanic = await as(browser, t.mechanic);
+  await expect(
+    mechanic.getByRole("navigation", { name: "Secciones" }).first(),
+  ).not.toContainText("Clientes");
+  await mechanic.goto("/app/clientes");
+  await expect(mechanic.getByText(/Clientes es para Dueño/)).toBeVisible();
+  await expect(mechanic.getByLabel(/Buscar/)).toHaveCount(0);
+  await mechanic.goto("/app/clientes/nuevo");
+  await expect(mechanic.getByText(/Clientes es para Dueño/)).toBeVisible();
+  await expect(mechanic.getByLabel("Teléfono")).toHaveCount(0);
+  // The name, never a contact (R12, answer 3).
+  await mechanic.goto(`/app/clientes/${id}`);
+  await expect(
+    mechanic.getByRole("heading", { level: 1, name: "Zoraida Ñ Mora" }),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByText(/Los datos de contacto son para/),
+  ).toBeVisible();
+  for (const secret of [shown(number), cedula.slice(-4)])
+    await expect(mechanic.getByText(secret)).toHaveCount(0);
+  await expect(
+    mechanic.getByRole("link", { name: "Editar cliente" }),
+  ).toHaveCount(0);
+  await expect(
+    mechanic.getByRole("heading", { name: "Historial" }),
+  ).toHaveCount(0);
+});
+
+test("another shop's customers stay out of reach through the screens, and its server refuses a forged edit", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const a = await team("isla-a");
+  const b = await team("isla-b");
+  const theirs = await customer(a, { name: "Ñandú Ajeno", phone: mobile() });
+  const ours = await customer(b, { name: "Ñandú Propio", phone: mobile() });
+  const page = await as(browser, b.owner);
+  for (const path of [
+    `/app/clientes/${theirs}`,
+    `/app/clientes/${theirs}/editar`,
+  ]) {
+    await page.goto(path);
+    await expect(page.getByText("No encontramos esa página")).toBeVisible();
+  }
+  await page.goto("/app/clientes?q=ajeno");
+  await expect(page.getByText("Nadie con «ajeno»")).toBeVisible();
+  // The edit form of this shop's own customer, sent with the other shop's id: the screen cannot stop it.
+  await page.goto(`/app/clientes/${ours}/editar`);
+  await page
+    .locator("form", {
+      has: page.getByRole("button", { name: "Guardar cambios" }),
+    })
+    .evaluate((form, id) => {
+      form.addEventListener("formdata", (e) =>
+        (e as FormDataEvent).formData.set("customerId", id),
+      );
+    }, theirs);
+  await field(page, "Nombre completo").fill("Robado Ñ");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(
+    toast(page, "alert", "Ese cliente ya no está en el taller."),
+  ).toBeVisible();
+  const { rows } = await db.query("SELECT name FROM customers WHERE id = $1", [
+    theirs,
+  ]);
+  expect(rows).toEqual([{ name: "Ñandú Ajeno" }]);
+});
+
+test("without scripts: the search, a new customer, a repeated phone and an edit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("sin");
+  const taken = mobile();
+  const existing = await customer(t, {
+    name: "Begoña Sin Guion",
+    phone: taken,
+  });
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+
+  await page.goto("/app/clientes");
+  await page.getByLabel("Buscar por placa, nombre o teléfono").fill("begona");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\?q=begona$/);
+  await expect(
+    page.getByRole("link", { name: /Begoña Sin Guion/ }),
+  ).toBeVisible();
+
+  await page.goto("/app/clientes/nuevo");
+  await page.getByText("Empresa", { exact: true }).click();
+  await expect(field(page, "Razón social")).toBeVisible();
+  await page.getByText("Persona", { exact: true }).click();
+  await field(page, "Nombre completo").fill("Repetida Ñ");
+  await field(page, "Teléfono").fill(taken);
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(
+    `/app/clientes/nuevo?repetido=phone.${existing}`,
+  );
+  await expect(field(page, "Teléfono")).toHaveAccessibleDescription(
+    /Ya existe un cliente con este teléfono: Begoña Sin Guion\./,
+  );
+  await expect(
+    page.getByText(/No se guardó: corrija lo marcado/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Usar ese cliente" }),
+  ).toHaveAttribute("href", `/app/clientes/${existing}`);
+
+  // A field's problem comes back as its code, shown at the field.
+  await field(page, "Nombre completo").fill("Cédula Corta Ñ");
+  await field(page, "Teléfono").fill(mobile());
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await field(page, "Número").fill("12");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(
+    "/app/clientes/nuevo?campos=idNumber.cedula_fisica",
+  );
+  await expect(field(page, "Número")).toHaveAccessibleDescription(
+    /La cédula física tiene 9 dígitos/,
+  );
+
+  await field(page, "Nombre completo").fill("Nueva Sin Guion Ñ");
+  await field(page, "Teléfono").fill(mobile());
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(
+    /\/app\/clientes\/[0-9a-f-]{36}\?aviso=cliente-agregado$/,
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nueva Sin Guion Ñ" }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Editar cliente" }).click();
+  await field(page, /^Notas/).fill("Sin scripts.");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(/\?aviso=cliente-guardado$/);
+  await expect(page.getByText("Sin scripts.")).toBeVisible();
+});

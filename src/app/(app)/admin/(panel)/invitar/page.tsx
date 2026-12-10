@@ -19,7 +19,8 @@ import {
 import { sendInvitation } from "../../actions";
 import { DRAFT_COOKIE } from "@/server/auth/rules";
 import { draftKey, readDraft } from "../../draft";
-import { HowItWorks, day } from "../parts";
+import { HowItWorks } from "@/components/ui/how-it-works";
+import { day } from "../parts";
 import { type Draft, InviteForm } from "./InviteForm";
 
 export const metadata: Metadata = {

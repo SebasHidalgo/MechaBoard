@@ -43,11 +43,11 @@ type ContactRow = {
 };
 
 const uuid = z.uuid();
-// The trail's newest; paging comes with its screen (docs/f2.md).
-const TRAIL_CAP = 200;
+// The trail's page on the customer's page.
+const TRAIL_PAGE = 10;
 
 // Through app.customer_contacts(), the one way to them; its answer already hides what the role may not see.
-async function contactsOf(
+export async function contactsOf(
   db: Prisma.TransactionClient,
   ids: string[],
   fullId: boolean,
@@ -173,20 +173,30 @@ export async function updateCustomer(
   });
 }
 
-/** What happened to a customer and their vehicles, newest first: field names, never values (R12: owners and admins). */
-export async function customerTrail(ctx: ShopContext, customerId: string) {
-  if (!uuid.safeParse(customerId).success) return [];
+/** What happened to a customer and their vehicles, newest first, a page at a time: field names, never values (R12: owners and admins). */
+export async function customerTrail(
+  ctx: ShopContext,
+  customerId: string,
+  page = 1,
+) {
+  if (!uuid.safeParse(customerId).success)
+    return { events: [], page: 1, pages: 1 };
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readCustomerTrail" });
+    const total = await db.customerEvent.count({ where: { customerId } });
+    const pages = Math.max(1, Math.ceil(total / TRAIL_PAGE));
+    const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
     const rows = await db.customerEvent.findMany({
       where: { customerId },
       orderBy: { seq: "desc" },
-      take: TRAIL_CAP,
+      skip: (at - 1) * TRAIL_PAGE,
+      take: TRAIL_PAGE,
       select: {
         id: true,
         action: true,
         detail: true,
         vehicleId: true,
+        vehicle: { select: { plate: true, noPlate: true } },
         createdAt: true,
         actorId: true,
       },
@@ -203,14 +213,15 @@ export async function customerTrail(ctx: ShopContext, customerId: string) {
       ).map((p) => [p.id, p.name]),
     );
     // The id stays: a name is shown only for current members, so it tells one who left from a change outside the app.
-    return rows.map((e) => ({
+    const events = rows.map((e) => ({
       ...e,
       actorName: (e.actorId && people.get(e.actorId)) ?? null,
     }));
+    return { events, page: at, pages };
   });
 }
 
-// The database clears every personal column and keeps the row, so the history stays (amendment 3).
+/** The database clears every personal column and keeps the row, so the history stays (amendment 3); its screen is F2-K's. @internal */
 export async function eraseCustomer(ctx: ShopContext, id: string) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "eraseCustomer" });
