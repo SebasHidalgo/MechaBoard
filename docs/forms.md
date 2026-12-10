@@ -1,8 +1,128 @@
-# Forms that never send twice
+# Forms
+
+Every form in MechaBoard follows one standard (F2-D2, below) and never sends the same thing twice (F1, from "Redirect after posting" on). A new form gets both from the shared pieces; "Adding a form" lists the steps.
+
+## The standard
+
+1. **Formatting as you type** is for the eye only: what is stored is `src/lib/normalize.ts`'s, and the database normalizes again (F2-B).
+2. **Every field has its maximum** in the screen, the server and the database; typing past it does nothing, and a paste is normalized before it is measured.
+3. **A hint says only what applies now:** the chosen type's, or none.
+4. **A Costa Rican phone's line comes from its first digit:** a mobile and another country's number offer WhatsApp and «Llamar», a landline «Llamar», and WhatsApp only when marked.
+5. **A field's error goes as soon as the field changes,** and a repeated phone or identification is found while it is typed.
+6. **Unsent values survive a reload of the same page** and go once the person leaves; leaving with changes asks first.
+7. **Before the scripts,** every refusal still shows its message.
+
+| Piece                                                     | Where                                                        | Gives                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `MaskedInput`, or `useMask` and `maskProps` on any input  | `src/components/ui/masked-input.tsx`                         | Rules 1 and 2 for a phone or an identification                                |
+| `shape`, `edit`, `writtenMax`, `pastedCode`               | `src/lib/input-format.ts`                                    | The rules behind it, pure and unit-tested (`tests/unit/input-format.test.ts`) |
+| `useFieldErrors`                                          | `src/lib/use-field-errors.ts`                                | Rule 5's errors, the server's and the form's own                              |
+| `KeptForm`, `useKept`                                     | `src/components/kept-form.tsx`                               | Rule 6, and the carried answer as the form's first state                      |
+| `page` or `refused` in the action's spec; `carriedAnswer` | `src/server/actions/build.ts`, `src/server/actions/carry.ts` | Rule 7                                                                        |
+| `ActionForm`'s `answer`                                   | `src/components/ui/action-form.tsx`                          | Rule 7 for a form with no field to keep (accepting an invitation)             |
+
+`tests/auth-e2e/form-standard.spec.ts` holds each rule in the customer form and the profile; `tests/e2e/pilot-form.spec.ts` the landing's.
+
+### Formatting as you type
+
+- **A Costa Rican phone** shows `8888-1234`: the hyphen after the 4th digit.
+  - Typed with `+`, or `00`, and another country's code, it is not masked as Costa Rica's: `+1 212 555 1234`, the code by ITU's lengths (1 and 7 one digit, a fixed list two, the rest three), then groups of 3 or 4. Only fields the server takes from another country do this (the customer's phone); the profile's, the shop's and the pilot's WhatsApp are Costa Rica's.
+  - A pasted or filled `+506 8888 1234`, `00506 8888 1234` or `(506) 8888-1234` becomes `8888-1234`.
+- **An identification**, by the type chosen: física `1-0234-0567`, jurídica `3-101-123456`. DIMEX (11 or 12 digits) and NITE (10) are their digits alone: neither the Dirección General de Migración nor Hacienda prints them grouped. A passport is its letters and digits, in capitals. No type chosen: as typed.
+- **The hard parts.** The caret is counted by significant characters (digits, letters), so it stays where the person types whatever hyphens or spaces move. Backspace on a hyphen deletes the digit before it, Delete the one after. A paste goes in at the caret and is reshaped whole. Undo and redo (Ctrl or ⌘ Z, ⇧ Z, Ctrl Y) walk the field's own history, since the browser's would undo the shaping instead. Autofill is an input like a paste, reshaped whole.
+- **Keyboards.** A phone is `type="tel"`, `inputmode="tel"`; a cédula, DIMEX or NITE `inputmode="numeric"`; a passport `autocapitalize="characters"`.
+- **Without scripts** the field is a plain input: the server takes the value with or without hyphens, spaces or `+506`, and normalizes it (`src/lib/normalize.ts`), as the database does again.
+
+### Limits
+
+Every field has its maximum three times: the input's (`maxLength`, or the mask), the action's schema, and a `CHECK` in the database.
+
+| Field                                                        | Maximum                               |
+| ------------------------------------------------------------ | ------------------------------------- |
+| A Costa Rican phone                                          | 8 digits                              |
+| Another country's phone                                      | 15 digits, E.164's, the code included |
+| Cédula física, cédula jurídica, DIMEX, NITE                  | 9, 10, 11 or 12, 10 digits            |
+| Passport                                                     | 20 letters and digits (3 at least)    |
+| A person's or a shop's name, a company's contact, an invitee | 120 characters                        |
+| An email address                                             | 254                                   |
+| A customer's notes                                           | 500                                   |
+| A sign-in or authenticator code                              | 6 digits                              |
+| The pilot request: name, shop                                | 80, 120 (`src/lib/pilot.ts`)          |
+
+- **Typing past the limit does nothing**: the mask refuses the keystroke, and a plain field's `maxLength` does the same.
+- **A paste is normalized first** (spaces, hyphens, brackets, `+506` or `00506` removed) and limited only then, so a phone pasted with its country code fits. A masked field's `maxLength` (`writtenMax`) leaves room for a pasted number's spaces and code, so the browser never cuts the paste before the mask sees it.
+- **Never cut silently.** A value still too long after normalizing stays as pasted, with the field's error: «Tiene 10 dígitos: un teléfono de Costa Rica tiene 8.» (`tooLong`). A code field told 7 digits says «Lo que pegó tiene 7 dígitos: el código tiene 6.» and keeps what it had.
+
+### Hints
+
+A hint under a field says only what applies now. The identification's number has none until a type is chosen; then only that type's (`ID_HINT` in `src/lib/customer-form.ts`): «9 dígitos (1-0234-0567)», «10 dígitos (3-101-123456)», «11 o 12 dígitos», «10 dígitos», «De 3 a 20 letras y números». The phone's follows what is typed: «8 dígitos de Costa Rica, o + y el código del país.» while empty, then Costa Rica's or another country's. The customer form's lead follows the kind: a person «Solo el nombre y el teléfono son obligatorios.», a company «Obligatorios: la razón social, la cédula jurídica y el teléfono.» Before the scripts the type's hint and the lead switch with CSS (`:has()` on the chosen option); the phone's stays the general one.
+
+### Landline or mobile
+
+There is no «Tiene WhatsApp» checkbox. A customer's phone carries its line, `customers.phone_line`, written by the database from the number by SUTEL's plan (`docs/f2.md`, F2-D2): 2 and 4 a landline, 5 to 8 a mobile, anything else (3, reserved, or another country) unknown.
+
+- **Mobile:** «WhatsApp» and «Llamar».
+- **Landline:** the customer's page says «Teléfono fijo» and offers «Llamar». The form shows «Este fijo tiene WhatsApp» (WhatsApp Business on the business's line) only while the number typed is a landline, and that mark adds «WhatsApp».
+- **Another country's number** cannot be told: both.
+
+`has_whatsapp` keeps meaning "WhatsApp is offered": the database sets it for every line but a landline, where it is the form's mark (`customers_whatsapp_line`).
+
+### Errors that go away
+
+A field's error goes as soon as the person changes that field, in every form: `useFieldErrors(state, linked)` hides the answer's error for each field changed since that answer (`linked` names the fields one change also settles: a type and its number). The form's own problems (a paste too long, a live check) join the server's and go the same way. The form listens with `onInput` and `onChange`, so typing, a paste, a choice and autofill all count.
+
+### Live checks
+
+Once a customer's phone or identification is complete (8 digits for Costa Rica; the type's length; another country's number, a DIMEX of 11 or a passport on leaving the field), the form asks the server after a 400 ms pause (`checkRepeatAction`), and a repeat shows at the field at once: «Ya existe un cliente con este teléfono: …» with «Usar ese cliente», which leaves without asking (rule 6) since the form cannot be saved. An answer about a value since changed is dropped. Saving checks again, and the database's unique indexes still refuse.
+
+Reception sees an identification's last 4 digits only, so the identification's check is limited: per person and shop, 30 distinct identifications an hour and 100 a day, a repeat of one already checked that day free. Owners and administrators see the whole number and are not counted; phones are not either, since reception sees them. The server counts first (`assertIdCheckAllowed`) and the database holds it (`app.record_id_check`, `MB031`, `docs/tenancy.md`): both the live check and a save count, so skipping the screen gains nothing. Past the limit the field says «Llegó al límite de identificaciones que puede revisar por ahora. Intente más tarde, o pida a quien administra el taller que registre este cliente.»
+
+### What's kept when you leave
+
+- **A reload of the same page keeps what was typed.** Neither engine restores a field on its own (the app's pages are `no-store`), so `KeptForm` keeps a draft in `sessionStorage` (`mechaboard:borrador:<owner>:<path>:<form>`), written 250 ms after a change and read back only on a reload of that very address (the navigation's type). Only what the person typed or chose: never a token or a hidden field, and never for `keep={false}` (a one-time code). Named on `/privacidad`.
+- **Leaving clears it.** Next keeps a page left behind under `<Activity>`; `KeptForm` takes the hiding as the leave, removes the draft and remounts the form, so coming back by a link or Back finds it empty, its last answer gone too. Mounting drops every other page's draft, so a full load (signing out, a plain link) leaves none behind; saving drops the form's own (`useKept().saved()`).
+- **Leaving with changes asks first.** An in-app link, with a value different from what the page loaded with, opens «Tiene cambios sin guardar. ¿Salir sin guardar?» with «Seguir editando» and «Salir». Nothing changed, a new tab, a modified click, a download, the same address or a link marked `data-leaves-form` (the form's own answer) asks nothing. A step that saves nothing (`ask={false}`: the email and code of signing in) never asks.
+- **The exception: the reception flow (F2-F)** saves its drafts on the server on purpose, step by step, so a reception survives leaving, another device and days. It follows every other rule here.
+
+### Before the scripts
+
+A form posted before the page's scripts is a plain POST, and Next 16 puts an in-place refusal in the page's data, not its HTML: it would show nothing. So every form's action names its page (`page` in the spec, a path or a function of the form), and a failure posted without scripts goes back there: `carryAnswer` seals the answer (its message, the fields' problems, the repeated customer; never a value typed) in `mechaboard_respuesta` (httpOnly, the page's path, 5 minutes) and adds `?respuesta=<nonce>` to the address. The page reads it (`carriedAnswer`) only with the matching nonce and gives it to the form as its first state: each field's problem at its field, any other refusal as its toast (`AnswerToast`, rendered by the server), and `RETYPE`'s warning «No se guardó: corrija lo marcado y revise los demás datos antes de guardar.», since the fields come back empty. `refused` takes over where a refusal has a page of its own: a customer no longer in the shop lands on the list (`?aviso=cliente-no-esta`). The prerendered landing keeps its codes in the address (below). With scripts, every action answers in place, as before. Tested in `tests/db/customer-actions.test.ts` and `tests/auth-e2e/form-standard.spec.ts`, and per form in its spec.
+
+### The forms
+
+| Form                                               | Page                                               | Formatted             | Kept on reload | Asks on leaving |
+| -------------------------------------------------- | -------------------------------------------------- | --------------------- | -------------- | --------------- |
+| Pilot request                                      | `/#demo`                                           | WhatsApp (Costa Rica) | Yes            | Yes             |
+| Sign-in: the email                                 | `/entrar`                                          | —                     | Yes            | No              |
+| Sign-in: the code                                  | `/entrar/codigo`                                   | The code's paste      | No             | No              |
+| Name step                                          | `/entrar/nombre`                                   | —                     | Yes            | Yes             |
+| Registration: the code to the invitation's address | `/registro`, `/registro/<token>`                   | —                     | No fields      | No fields       |
+| Registration: «Sus datos», «Su taller»             | `/registro`, `/registro/<token>`                   | The shop's phone      | Yes            | Yes             |
+| A pending invitation's «Continuar»                 | `/sin-taller`                                      | —                     | Yes            | Yes             |
+| Accepting an invitation                            | `/invitacion/<token>`                              | —                     | No fields      | No fields       |
+| Mi perfil                                          | `/app/perfil`                                      | Phone (Costa Rica)    | Yes            | Yes             |
+| The shop's data                                    | `/app/ajustes`                                     | Phone (Costa Rica)    | Yes            | Yes             |
+| Inviting to the team                               | `/app/ajustes/equipo`                              | —                     | Yes            | Yes             |
+| New and edit customer                              | `/app/clientes/nuevo`, `/app/clientes/<id>/editar` | Phone, identification | Yes            | Yes             |
+| Administración: invite, its review                 | `/admin/invitar`                                   | —                     | Yes            | Yes             |
+| Administración: the authenticator's code           | `/admin/seguridad`, `/admin/verificar`             | —                     | No             | No              |
+
+The customer search (`/app/clientes`) is a GET that saves nothing: limited, not kept. The dialogs (resend, revoke, role, remove, hand over, leave, annul) have no field to keep.
+
+### Adding a form
+
+1. Its action names its page (`page`, or `refused` for a refusal with a page of its own), and its page passes `carriedAnswer(searchParams)` on.
+2. The form sits in `KeptForm` (`owner`: the person, and the shop when there is one), takes `useKept().answer` as `useActionState`'s first state, and calls `saved()` on a success that stays on the page.
+3. Its errors come from `useFieldErrors`, wired to the form's `onInput` and `onChange`.
+4. A phone or an identification is a `MaskedInput`; every other field has its `maxLength`, equal to the schema's and the database's.
+5. Hints name only what applies to the choice made.
+6. If it creates or sends something, it takes a one-time token ("One-time tokens", below).
+
+## Sending once
 
 A form never sends the same thing twice: not on a reload, not on a second tap. Two mechanisms, both in the action builder (`src/server/actions/build.ts`).
 
-## Redirect after posting
+### Redirect after posting
 
 A form posted before the page's scripts arrive is a plain browser POST (no `Next-Action` header). When its action answers in place (a value, not a redirect), Next renders the whole page as the POST's answer (200), and a reload posts it again. So an action that answers in place names its plain page (`after`), and a success posted without scripts ends in a 303 there: a reload is a GET.
 
@@ -18,9 +138,9 @@ A form posted before the page's scripts arrive is a plain browser POST (no `Next
 | `createCustomerAction` | `/app/clientes/<id>?aviso=cliente-agregado`    | "Cliente agregado.", on the new customer's page                                                      |
 | `updateCustomerAction` | `/app/clientes/<id>?aviso=cliente-guardado`    | "Cambios guardados."                                                                                 |
 
-The marker (`enviado`, `reenviado`, or an `aviso` code from `src/lib/flash.ts`) is the only thing in the address; never a field, never the toast's words. The pilot's sent state is the sender's alone: the action also sets `mechaboard_piloto` (httpOnly, no data, an hour), and the landing shows it only with both the marker and the cookie, so a shared `/?enviado=1#demo` shows the form, and so does `/` for another send. A refusal answers in place (200), and the server renders its toast there; except on the prerendered landing, whose answer to a POST is its static page: there a refusal travels as a code too (`?piloto=limitado` or `?piloto=fallo`, a toast), and each field's problem as `field.code` (`?campos=nombre.vacio,whatsapp.fijo`, `PILOT_FIELD_ERRORS` in `src/lib/pilot.ts`), shown at its field; never the value. The fields come back empty, so a warning toast says so: «Sus datos no se guardaron: vuelva a escribirlos, corrija lo marcado y envíe de nuevo.» (`RETYPE`; Guillermo's decision: what was typed is never refilled from the address or a cookie). Once the scripts run, the form takes those problems over. The customer forms do the same (`refused` in the action's spec, `src/app/(app)/app/clientes/actions.ts`): before the scripts, Next 16 puts an in-place refusal in the page's data, not its HTML, so a refusal goes back to the form's page as `?campos=` (each problem's code, `src/lib/customer-form.ts`) or `?repetido=phone.<id>` (the repeated field and the customer who has it, whose name the page reads again under the person's role), the fields empty and `RETYPE_CUSTOMER`'s warning toast; a customer no longer in the shop lands on the list instead (`?aviso=cliente-no-esta`). The other actions already end in a redirect, which Next answers with a 303 for a form posted without scripts. With scripts, every action answers in place, as before. Tested in `tests/unit/once-actions.test.ts`, `tests/unit/pilot-no-scripts.test.ts`, `tests/e2e/pilot-form.spec.ts` and `tests/auth-e2e/sent-once.spec.ts`.
+The marker (`enviado`, `reenviado`, or an `aviso` code from `src/lib/flash.ts`) is the only thing in the address; never a field, never the toast's words. The pilot's sent state is the sender's alone: the action also sets `mechaboard_piloto` (httpOnly, no data, an hour), and the landing shows it only with both the marker and the cookie, so a shared `/?enviado=1#demo` shows the form, and so does `/` for another send. A refusal answers in place (200), and the server renders its toast there; except on the prerendered landing, whose answer to a POST is its static page: there a refusal travels as a code too (`?piloto=limitado` or `?piloto=fallo`, a toast), and each field's problem as `field.code` (`?campos=nombre.vacio,whatsapp.fijo`, `PILOT_FIELD_ERRORS` in `src/lib/pilot.ts`), shown at its field; never the value. The fields come back empty, so a warning toast says so: «Sus datos no se guardaron: vuelva a escribirlos, corrija lo marcado y envíe de nuevo.» (`RETYPE`; Guillermo's decision: what was typed is never refilled from the address or a cookie). Once the scripts run, the form takes those problems over; a refusal of any other kind maps to its code too (`pilotRefusedAt`: `limitado`, `encamino`, else `fallo`). The app's forms carry a refusal to their page instead ("Before the scripts", above). The other actions already end in a redirect, which Next answers with a 303 for a form posted without scripts. With scripts, every action answers in place, as before. Tested in `tests/unit/once-actions.test.ts`, `tests/unit/pilot-no-scripts.test.ts`, `tests/e2e/pilot-form.spec.ts` and `tests/auth-e2e/sent-once.spec.ts`.
 
-## One-time tokens
+### One-time tokens
 
 Every form that creates or sends something carries a token the server renders into it (`formToken`, `newFormToken()` in `src/server/actions/once.ts`): 32 random bytes. The action names it (`once: "<form>"`), and the builder runs the action through `once()`:
 
@@ -35,13 +155,13 @@ Every form that creates or sends something carries a token the server renders in
 
 The pilot form claims no token for a bot (its honeypot filled): it saves and sends nothing, and an endless bot leaves no rows. Its tokens live in memory under the e2e fakes (`pilotFormStore`), which log each replay. On the landing, only the token's input and the thank-you after a send without scripts stream in; the fields are in the static page, so nothing a person types is replaced.
 
-### Adding a form that creates or sends something
+#### Adding a form that creates or sends something
 
 1. `once: "<form>"` in its action (or `{ name, when }` for one intent); set its cookies with `keepCookie`.
 2. Its page renders `newFormToken()` into a hidden `formToken` input. A page that stays after a success gets a new one: a revalidation, or a cookie the action sets, renders the page again.
 3. Add the action to the list in `tests/unit/once-actions.test.ts`.
 
-## Every form, before and after
+### Every form, before and after
 
 "Before the scripts, slow" is a second tap while the first answer is late: WebKit posts it again, Chromium drops it. "Double tap" is two submissions the screen cannot stop (both before React draws the button disabled).
 
@@ -75,7 +195,7 @@ The pilot form claims no token for a bot (its honeypot filled): it saves and sen
 
 Everything above is built for scripts that arrive late (a slow phone), when the page's own inline scripts still run. A browser with JavaScript turned off runs none, so any part of a page that streams in after its first part never shows. The app is not built for it; this is what a probe with JavaScript disabled found (F1-I, Chromium at 390 and 1440 px, against the local stack):
 
-| Where       | Works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Does not                                                                                                                                                                                                                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The landing | Every section reads in full, the story as its stills and cards; in-page links; the pilot form sends, and a valid request is saved and emailed (without its one-time token, logged `form.untokened`)                                                                                                                                                                                                                                                                                                                                    | No answer ever shows: after a send, the empty form comes back with no thank-you; after a refused field, no message at the field and no toast, and the fields come back empty                                                                                                                                                     |
-| The app     | Sign-in with the email code (the email, the code, the name), Google's button (it starts the sign-in), opening a shop from its invitation, every page's content and its navigation, a form that saves and then redirects (opening a shop, saving the profile) with its toast (`?creado=`, `?aviso=`), «¿No es usted? Cerrar sesión» on the first-run pages (a plain form), the «Su cuenta» menu (a native disclosure, `details`/`summary`; scripts only add Escape, a click outside and focus) with every entry, Cerrar sesión included | A refusal answered in place shows nothing and loses what was typed (a wrong code, a profile field); no confirmation dialog opens (revoke, resend, role, remove, hand over, leave); inviting by link; another tab's sign-out reaching this one (the server still refuses the next request, `docs/tenancy.md`, "Shared computers") |
+| Where       | Works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Does not                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The landing | Every section reads in full, the story as its stills and cards; in-page links; the pilot form sends, and a valid request is saved and emailed (without its one-time token, logged `form.untokened`)                                                                                                                                                                                                                                                                                                                                    | No answer ever shows: after a send, the empty form comes back with no thank-you; after a refused field, no message at the field and no toast, and the fields come back empty                                                                                                                                                                                                                                              |
+| The app     | Sign-in with the email code (the email, the code, the name), Google's button (it starts the sign-in), opening a shop from its invitation, every page's content and its navigation, a form that saves and then redirects (opening a shop, saving the profile) with its toast (`?creado=`, `?aviso=`), «¿No es usted? Cerrar sesión» on the first-run pages (a plain form), the «Su cuenta» menu (a native disclosure, `details`/`summary`; scripts only add Escape, a click outside and focus) with every entry, Cerrar sesión included | What was typed, after a refusal: the refusal itself comes back to its page ("Before the scripts", F2-D2; tested with the page's scripts blocked, not with JavaScript off), its fields empty; no confirmation dialog opens (revoke, resend, role, remove, hand over, leave); inviting by link; another tab's sign-out reaching this one (the server still refuses the next request, `docs/tenancy.md`, "Shared computers") |
