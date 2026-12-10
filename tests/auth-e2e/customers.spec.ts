@@ -143,8 +143,12 @@ test("reception adds a person and a company, finds them while typing, and edits 
 
   // The search follows the typing, without a press.
   await page.goto("/app/clientes");
-  await page.getByLabel("Buscar por placa, nombre o teléfono").fill("nunez");
-  await expect(page).toHaveURL(/\?q=nunez$/);
+  // Typed until the address follows: typing before the page's scripts searches only on «Buscar».
+  await expect(async () => {
+    await page.getByLabel("Buscar por placa, nombre o teléfono").fill("");
+    await page.getByLabel("Buscar por placa, nombre o teléfono").fill("nunez");
+    await expect(page).toHaveURL(/\?q=nunez$/, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   const results = page.getByRole("link", { name: /Begoña Núñez Rojas/ });
   await expect(results).toBeVisible();
   await expect(page.getByText("Por el nombre")).toBeVisible();
