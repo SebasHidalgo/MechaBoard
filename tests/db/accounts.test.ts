@@ -299,9 +299,9 @@ describe("app.delete_account(address), from the SQL editor", () => {
   });
 });
 
-// The read-only query docs/deploy.md gives Guillermo for the hosted project.
+// The read-only query docs/deploy.md §5.6 gives Guillermo for the hosted project.
 const ORPHANS =
-  /```sql\n\s*(-- Accounts with one half only[\s\S]*?)\n\s*```/.exec(
+  /```sql\n\s*(-- Cuentas con una sola mitad[\s\S]*?)\n\s*```/.exec(
     readFileSync("docs/deploy.md", "utf8"),
   )?.[1];
 

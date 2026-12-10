@@ -32,7 +32,7 @@ const testEnv = {
 // CI: main's runs after a merge get the fast set; pull requests, manual runs and local runs, everything.
 const full = !process.env.CI || process.env.E2E_FULL === "1";
 const HEAVY = /visual\.spec/;
-// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §10).
+// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §5.10).
 const COPY = /@copy/;
 
 export default defineConfig({

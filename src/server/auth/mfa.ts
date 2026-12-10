@@ -3,7 +3,7 @@ import { brand } from "@/lib/brand";
 import { logFailure } from "@/server/log";
 import { supabaseServer } from "./supabase";
 
-// Administración's second factor: authenticator apps (TOTP) through Auth (docs/deploy.md, "Two factors").
+// Administración's second factor: authenticator apps (TOTP) through Auth (docs/deploy.md §2.18).
 
 export type Factor = { id: string; name: string; createdAt: Date };
 

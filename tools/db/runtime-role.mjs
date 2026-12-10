@@ -1,4 +1,4 @@
-// The app's login role; the database only ever gets its password's SCRAM verifier (docs/deploy.md §5).
+// The app's login role; the database only ever gets its password's SCRAM verifier (docs/deploy.md §2.5).
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import { isLocalUrl } from "../../src/lib/env.mjs";
 

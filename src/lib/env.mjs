@@ -1,4 +1,4 @@
-// One schema per context (app, scripts, tests); docs/environment.md describes each variable.
+// One schema per context (app, scripts, tests); docs/deploy.md §3 describes each variable.
 import { z } from "zod";
 
 const blank = (v) => (v === "" ? undefined : v);
@@ -23,7 +23,7 @@ const localPg = pgUrl.refine(
 );
 const verifiedPg = pgUrl.refine(
   (v) => !weakerTls(v),
-  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §5)",
+  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §2.17)",
 );
 
 // An address's own TLS words, which node-postgres lets replace a connection's TLS settings.
@@ -56,7 +56,7 @@ export function weakerTls(/** @type {string | undefined} */ value) {
   }
 }
 
-/** This machine, no ?host= elsewhere (docs/environment.md). @param {string | undefined} value */
+/** This machine, no ?host= elsewhere (docs/deploy.md §2.1). @param {string | undefined} value */
 export function isLocalUrl(value) {
   try {
     const url = new URL(value ?? "");
@@ -88,7 +88,7 @@ export function projectRef(value) {
 
 const LOCAL_STACK = ["DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SUPABASE_URL"];
 const HOSTED_HOME =
-  "The hosted project's values live in .env.hosted, which only pnpm db:deploy:hosted and pnpm auth:sync read (docs/environment.md).";
+  "The hosted project's values live in .env.hosted, which only pnpm db:deploy:hosted and pnpm auth:sync read (docs/deploy.md §2.3).";
 
 /** @param {Record<string, string | undefined>} source @param {string} who */
 export function assertLocalStack(source, who) {
@@ -102,7 +102,7 @@ export function assertLocalStack(source, who) {
 }
 
 const VIA_DEPLOY =
-  "The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md).";
+  "The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md §2.1).";
 
 /** @param {{ processEnv: Record<string, string | undefined>, fileEnv: Record<string, string | undefined>, argv: string[] }} where @param {string} who */
 export function assertDatabaseTarget({ processEnv, fileEnv, argv }, who) {
@@ -151,8 +151,12 @@ const slug = z
   );
 
 // Needed only on Vercel: locally the pilot form answers with its retry message without them.
-const VERCEL_ONLY = ["RESEND_API_KEY", "LEAD_NOTIFY_EMAIL", "IP_HASH_SALT"];
-// A production deployment needs these too: its links, its emails' sender, the daily job, Sentry and its maps, PostHog (docs/environment.md).
+export const VERCEL_ONLY = [
+  "RESEND_API_KEY",
+  "LEAD_NOTIFY_EMAIL",
+  "IP_HASH_SALT",
+];
+// A production deployment needs these too: its links, its emails' sender, the daily job, Sentry and its maps, PostHog (docs/deploy.md §3).
 export const PRODUCTION_ONLY = [
   "APP_URL",
   "APP_EMAIL_FROM",
@@ -288,7 +292,7 @@ export function parseEnv(
   problems.push(...extra);
   if (problems.length)
     throw new Error(
-      `Missing or malformed environment variables (${context}):\n${[...new Set(problems)].join("\n")}\nSee docs/environment.md.`,
+      `Missing or malformed environment variables (${context}):\n${[...new Set(problems)].join("\n")}\nSee docs/deploy.md §3.`,
     );
   return r.data;
 }

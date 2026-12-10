@@ -73,7 +73,7 @@ DIRECT_URL=${stack.DIRECT_URL}
     expect(r.text.startsWith(text)).toBe(true);
   });
 
-  // F1-L moved the stack off 4132x, inside Linux's ephemeral range (docs/environment.md).
+  // F1-L moved the stack off 4132x, inside Linux's ephemeral range.
   it("moves the stack's addresses on its earlier ports to its current ones", () => {
     const text = `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:41321
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}

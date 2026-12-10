@@ -1,4 +1,4 @@
-// Prints code=true|false: whether a change touches more than docs (docs/deploy.md §10).
+// Prints code=true|false: whether a change touches more than docs (docs/deploy.md §5.10).
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 

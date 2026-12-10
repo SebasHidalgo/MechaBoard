@@ -1,4 +1,4 @@
-// pnpm db:test:main [branch]: main's db tests against this checkout's schema (docs/deploy.md §5).
+// pnpm db:test:main [branch]: main's db tests against this checkout's schema (docs/deploy.md §5.1).
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";

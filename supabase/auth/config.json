@@ -1,5 +1,5 @@
 {
-  "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from the hosted file (.env.hosted, or where HOSTED_ENV_FILE in .env.local points), never from here; sender_email APP_EMAIL_FROM is read from that file and sender_name from src/lib/brand.ts. The previews' pattern names the Vercel team (docs/deploy.md, section 6).",
+  "$comment": "Supabase Auth settings, applied by pnpm auth:sync (dry run by default, --apply to write). Secrets come from the hosted file (.env.hosted, or where HOSTED_ENV_FILE in .env.local points), never from here; sender_email APP_EMAIL_FROM is read from that file and sender_name from src/lib/brand.ts. The previews' pattern names the Vercel team (docs/deploy.md §2.9).",
   "site_url": "https://www.mechaboard.com",
   "redirect_allow_list": [
     "http://localhost:3000/**",

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { pgSettings, prismaUrl } from "@/lib/db-tls.mjs";
 import { SUPABASE_CA } from "@/lib/supabase-ca.mjs";
 
-// Every host but this machine gets verified TLS (docs/deploy.md §5, "Encrypted connections").
+// Every host but this machine gets verified TLS (docs/deploy.md §2.17).
 const POOLER =
   "postgresql://mechaboard_runtime.abcdefghijklmnopqrst:pw@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
 const SESSION =
@@ -29,7 +29,7 @@ describe("Supabase's roots", () => {
     expect(SUPABASE_CA).not.toMatch(/PRIVATE KEY/);
   });
 
-  // Supabase rotates its root before then; the runbook is docs/deploy.md §5, "When Supabase rotates its root".
+  // Supabase rotates its root before then; the runbook is docs/deploy.md §5.3.
   const DAY = 86_400_000;
   const ends = (pem: string) =>
     new Date(new X509Certificate(pem).validTo).getTime();

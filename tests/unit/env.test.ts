@@ -12,7 +12,7 @@ const vercel = {
   LEAD_NOTIFY_EMAIL: "nandu@mechaboard.test",
   IP_HASH_SALT: "x".repeat(64),
 };
-// Everything a production deployment needs (docs/environment.md, "On Vercel").
+// Everything a production deployment needs (docs/deploy.md §3).
 const production: Record<string, string> = {
   ...vercel,
   VERCEL_ENV: "production",

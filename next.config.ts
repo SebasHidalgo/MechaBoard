@@ -5,7 +5,7 @@ import { appEnv, assertLocalStack } from "./src/lib/env.mjs";
 import { onVercel } from "./tools/env/files.mjs";
 
 // Every `next dev`, `next build` and `next start` stops here with the list of missing or malformed
-// variables, instead of pages failing later (docs/environment.md).
+// variables, instead of pages failing later (docs/deploy.md §3).
 appEnv();
 
 const nextConfig: NextConfig = {
@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
-  // Builds start cold: a restored Turbopack cache served stale Tailwind CSS (docs/deploy.md §10).
+  // Builds start cold: a restored Turbopack cache served stale Tailwind CSS (docs/deploy.md §5.10).
   experimental: { turbopackFileSystemCacheForBuild: false },
   // The team page moved into Ajustes (F1-E4); old links and bookmarks follow it (308).
   async redirects() {
@@ -55,7 +55,7 @@ function config(phase: string): NextConfig {
   return nextConfig;
 }
 
-// Source maps go to Sentry only with SENTRY_AUTH_TOKEN (Vercel), and none stays public (docs/deploy.md §11).
+// Source maps go to Sentry only with SENTRY_AUTH_TOKEN (Vercel), and none stays public (docs/deploy.md §2.10).
 export default withSentryConfig(config, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,

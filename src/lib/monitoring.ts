@@ -1,7 +1,7 @@
 import type { ErrorEvent } from "@sentry/nextjs";
 import { scrub } from "./scrub";
 
-// Sentry, errors only, for the server and the browser alike (docs/deploy.md §11).
+// Sentry, errors only, for the server and the browser alike (docs/deploy.md §2.10).
 
 /** Where the browser sends its error reports: the app's own relay, src/app/senal/errores. */
 export const SENTRY_TUNNEL = "/senal/errores";
@@ -14,7 +14,7 @@ export function sentryEnvironment(
   return dsn && (env === "production" || env === "preview") ? env : null;
 }
 
-// How Prisma's pg adapter reports any TLS failure (docs/deploy.md §5, "When Supabase rotates its root").
+// How Prisma's pg adapter reports any TLS failure (docs/deploy.md §5.3).
 type Reported = {
   meta?: { driverAdapterError?: { cause?: { kind?: unknown } } };
   cause?: unknown;

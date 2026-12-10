@@ -1,10 +1,10 @@
 # Later
 
-What F1 left to later phases, each with its phase and one line on why it waits. This closed `docs/pending-f1.md` (F1-M).
+What F1 left to later phases, each with its phase and one line on why it waits. This replaced F1's pending list (F1-M).
 
 ## F6 (production)
 
-- **Data-subject requests.** Access, rectification and deletion requests arrive by email and are handled by hand in Supabase; a record of each request and its answer. A deletion by hand runs `select app.delete_account('<correo>');` in the SQL editor (F2-C, `docs/deploy.md` §5), which deletes both halves of the account and Auth's log of it, so `/privacidad`'s promise holds for it too. Why it waits: needed once real people's data is in production, together with the legal review.
+- **Data-subject requests.** Access, rectification and deletion requests arrive by email and are handled by hand in Supabase; a record of each request and its answer. A deletion by hand runs `select app.delete_account('<correo>');` in the SQL editor (F2-C, `docs/deploy.md` §5.6), which deletes both halves of the account and Auth's log of it, so `/privacidad`'s promise holds for it too. Why it waits: needed once real people's data is in production, together with the legal review.
 - **Deleting an owner's account.** The database refuses to leave a shop without an owner (`last_owner`; `app.delete_account` names the shop since F2-C), so the flow must first hand over or close every shop the person owns, then delete the account. Why it waits: part of the data-subject requests' work, and closing a shop needs "Deleting a shop" below.
 - **Deleting a shop.** Nothing deletes a shop yet. When something does, the 90-day rule needs an anchor it leaves behind: `app.delete_abandoned_accounts()` dates a profile by its creation and its `member.left`/`member.removed` events, which go with the shop (`membership_events` cascade, and `memberships_log` writes nothing once the shop row is gone), so a former member would be deletable the next day. Record an event per member on deletion, or add the last sign-in to the `GREATEST`. Why it waits: no shop deletion exists before F6.
 - **Production privilege check before the first production migration.** After `lockdown.sql`, inside a rolled-back transaction, `anon` and `authenticated` hold no effective privilege on `_prisma_migrations` or on a table the migration role creates (`has_table_privilege`, which counts PUBLIC and inherited roles); `pnpm db:check-rls` enforces it afterwards. Why it waits: a step of the production deploy itself.

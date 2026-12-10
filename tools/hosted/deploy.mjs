@@ -1,4 +1,4 @@
-// pnpm db:deploy:hosted [--rolled-back <migration> | --runtime-password] (docs/deploy.md §5).
+// pnpm db:deploy:hosted [--rolled-back <migration> | --runtime-password] (docs/deploy.md §2.4).
 import {
   deployHosted,
   resolveHosted,

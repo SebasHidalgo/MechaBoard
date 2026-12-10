@@ -1,5 +1,5 @@
 name: Playwright browsers
-description: Playwright's browsers and the system packages they need, from one cache by runner image (docs/deploy.md §10).
+description: Playwright's browsers and the system packages they need, from one cache by runner image (docs/deploy.md §5.10).
 
 inputs:
   browsers:

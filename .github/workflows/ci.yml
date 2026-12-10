@@ -1,6 +1,6 @@
 name: CI
 
-# Once per change, within a counted minutes budget (docs/deploy.md, "CI and its budget").
+# Once per change, within a counted minutes budget (docs/deploy.md §5.10).
 on:
   pull_request:
   push:
@@ -110,7 +110,7 @@ jobs:
     needs: checks
     if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # A third of the tests on one worker, after a build and the stack's start (docs/deploy.md §10).
+    # A third of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 20
     strategy:
       fail-fast: false

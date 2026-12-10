@@ -31,7 +31,7 @@ process.env.PILOT_FAKE_LOG ??= join(
   `mechaboard-auth-fake-${Date.now()}.jsonl`,
 );
 const phone = { width: 390, height: 844 };
-// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §10).
+// Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §5.10).
 const COPY = /@copy/;
 
 export default defineConfig({

@@ -1,4 +1,4 @@
-// TLS for every database but this machine's own: Supabase's roots and the host name (docs/deploy.md §5).
+// TLS for every database but this machine's own: Supabase's roots and the host name (docs/deploy.md §2.17).
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -19,7 +19,7 @@ function hostedAddress(/** @type {string} */ url) {
   const asked = weakerTls(url);
   if (asked)
     throw new Error(
-      `${u.hostname} is reached only over TLS that verifies Supabase's certificate and the host name, and its address asks for ${asked}: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §5).`,
+      `${u.hostname} is reached only over TLS that verifies Supabase's certificate and the host name, and its address asks for ${asked}: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §2.17).`,
     );
   for (const p of TLS_PARAMS) u.searchParams.delete(p);
   return u;

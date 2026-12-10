@@ -22,7 +22,7 @@ const login = (/** @type {string | undefined} */ value) => {
   return { user: decodeURIComponent(u.username), port: u.port || "5432" };
 };
 
-// The stack's ports before F1-L (4132x, inside Linux's ephemeral range: docs/environment.md).
+// The stack's ports before F1-L (4132x, inside Linux's ephemeral range).
 const EARLIER = /^4132\d$/;
 const MOVABLE = ["NEXT_PUBLIC_SUPABASE_URL", "DATABASE_URL", "DIRECT_URL"];
 
