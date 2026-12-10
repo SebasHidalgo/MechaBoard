@@ -63,9 +63,13 @@ export function customerFieldErrors(
   return out;
 }
 
+// A repeat the database caught by itself (two saves at once) names no one.
+const isRepeat = (c: string) =>
+  REPEATABLE.some((field) => c === `${field}.repetido`);
+
 /** ?campos=: the codes this form knows, nothing else. */
 export const codesFromAddress = (campos: string | undefined) =>
-  (campos ?? "").split(",").filter(isCode);
+  (campos ?? "").split(",").filter((c) => isCode(c) || isRepeat(c));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

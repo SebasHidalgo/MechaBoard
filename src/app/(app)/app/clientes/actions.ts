@@ -22,8 +22,9 @@ function formPage(form: FormData) {
 // Before the scripts the page cannot show an answer in place: its codes travel in the address, never a value.
 function refusedTo(refusal: Refusal, form: FormData) {
   const page = formPage(form);
-  if (!page) return "/app/clientes";
   const { existing, reason } = refusal.options;
+  if (!page || reason === "cliente.no-esta")
+    return "/app/clientes?aviso=cliente-no-esta";
   if (existing) return `${page}?repetido=${existing.field}.${existing.id}`;
   return reason ? `${page}?campos=${reason}` : page;
 }
@@ -51,6 +52,15 @@ export const createCustomerAction = shopAction(
 
 export const updateCustomerAction = shopAction(
   { schema: sent, refused: refusedTo },
-  async (form, { ctx }) =>
-    save(form, ctx, form.customerId ?? "", "cliente-guardado"),
+  async (form, { ctx }) => {
+    const id = form.customerId ?? "";
+    if (!UUID.test(id))
+      throw new Refusal(
+        customerFieldErrors(["cliente.no-esta"]).cliente ?? "",
+        {
+          reason: "cliente.no-esta",
+        },
+      );
+    return save(form, ctx, id, "cliente-guardado");
+  },
 );

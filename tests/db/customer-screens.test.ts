@@ -110,15 +110,21 @@ describe("Clientes, the list", () => {
 
   it("searches through R11's order, rows as the list's", async () => {
     const found = await customerList(shop.ctx.reception, {
-      query: plate(3).toLowerCase(),
+      query: plate(4).toLowerCase(),
     });
     expect(found).toMatchObject({ total: 1, page: 1, pages: 1 });
     expect(found.rows[0]).toMatchObject({
       id: acme,
       matched: "plate",
-      matchedPlate: plate(3),
+      matchedPlate: plate(4),
       vehicleCount: 4,
     });
+    // The plate it was found by leads, even past the first 3.
+    expect(found.rows[0].vehicles.map((v) => v.plate)).toEqual([
+      plate(4),
+      plate(1),
+      plate(2),
+    ]);
     const byName = await customerList(shop.ctx.owner, { query: "zuniga" });
     expect(byName.rows.map((r) => r.id)).toEqual([zuniga]);
   });

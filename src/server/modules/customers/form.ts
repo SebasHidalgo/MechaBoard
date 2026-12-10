@@ -86,7 +86,8 @@ export async function saveCustomerForm(
 ): Promise<FormAnswer> {
   const { input, company, keepsId } = inputOf(form);
   try {
-    if (!customerId) return { ok: true, ...(await createCustomer(ctx, input)) };
+    if (customerId === null)
+      return { ok: true, ...(await createCustomer(ctx, input)) };
     await updateCustomer(ctx, customerId, input);
     return { ok: true, id: customerId };
   } catch (e) {

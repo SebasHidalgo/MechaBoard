@@ -153,6 +153,15 @@ test("reception adds a person and a company, finds them while typing, and edits 
     .getByLabel("Buscar por placa, nombre o teléfono")
     .fill(begona.slice(-4));
   await expect(page.getByText("Por el teléfono")).toBeVisible();
+  // Leaving the search by the tab empties the box too.
+  await page.getByRole("link", { name: "Clientes", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  await expect(
+    page.getByRole("heading", { name: "Todos los clientes" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Buscar por placa, nombre o teléfono"),
+  ).toHaveValue("");
 
   // Editing keeps the identification reception never saw.
   await results.click();
@@ -344,6 +353,19 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await expect(
     page.getByRole("link", { name: "Usar ese cliente" }),
   ).toHaveAttribute("href", `/app/clientes/${existing}`);
+
+  // A field's problem comes back as its code, shown at the field.
+  await field(page, "Nombre completo").fill("Cédula Corta Ñ");
+  await field(page, "Teléfono").fill(mobile());
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await field(page, "Número").fill("12");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(
+    "/app/clientes/nuevo?campos=idNumber.cedula_fisica",
+  );
+  await expect(field(page, "Número")).toHaveAccessibleDescription(
+    /La cédula física tiene 9 dígitos/,
+  );
 
   await field(page, "Nombre completo").fill("Nueva Sin Guion Ñ");
   await field(page, "Teléfono").fill(mobile());

@@ -292,7 +292,7 @@ describe("editing a customer", () => {
     });
     as("reception");
     const phone = mobile();
-    await updateCustomerAction(
+    const kept = await updateCustomerAction(
       form({
         customerId: id,
         kind: "person",
@@ -300,8 +300,11 @@ describe("editing a customer", () => {
         phone,
         idKept: "1",
       }),
-    ).catch(() => {});
-    expect((await customerById(shop.ctx.owner, id))?.contacts).toMatchObject({
+    ).catch((e: unknown) => e);
+    expect(landing(kept)).toBe(`/app/clientes/${id}?aviso=cliente-guardado`);
+    const saved = await customerById(shop.ctx.owner, id);
+    expect(saved?.name).toBe("Ñeco");
+    expect(saved?.contacts).toMatchObject({
       idType: "cedula_fisica",
       idNumber: number,
     });
@@ -372,6 +375,32 @@ describe("editing a customer", () => {
         other,
       ),
     ).catch((e: unknown) => e);
-    expect(landing(thrown)).toBe("/app/clientes");
+    expect(landing(thrown)).toBe("/app/clientes?aviso=cliente-no-esta");
+    const gone = await updateCustomerAction(
+      form(
+        { customerId: id, kind: "person", name: "Ñ Ajeno", phone: mobile() },
+        other,
+      ),
+    ).catch((e: unknown) => e);
+    expect(landing(gone)).toBe("/app/clientes?aviso=cliente-no-esta");
+  });
+
+  it("never creates: without a customer it is refused as gone", async () => {
+    as("owner");
+    const phone = mobile();
+    for (const customerId of [undefined, ""]) {
+      const fields = { kind: "person", name: "Ñ Colado", phone };
+      expect(
+        await updateCustomerAction(
+          form(customerId === undefined ? fields : { ...fields, customerId }),
+        ),
+      ).toMatchObject({
+        ok: false,
+        error: "Ese cliente ya no está en el taller.",
+      });
+    }
+    expect(await created({ kind: "person", name: "Ñ Colado", phone })).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
   });
 });

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { LIMITS } from "@/lib/customers";
 import { cn } from "@/lib/utils";
 
 // R11's pause after typing.
@@ -20,10 +21,19 @@ export function CustomerSearch({ query }: { query: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [value, setValue] = useState(query);
+  // The last query this box sent, and the address's: a new one it did not send came from a tab or Back.
+  const [sent, setSent] = useState(query);
+  const [seen, setSeen] = useState(query);
+  if (query !== seen) {
+    setSeen(query);
+    if (query !== sent.trim()) setValue(query);
+  }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const go = (q: string) =>
+  const go = (q: string) => {
+    setSent(q);
     start(() => router.replace(target(q), { scroll: false }));
+  };
   return (
     <form
       action="/app/clientes"
@@ -58,7 +68,7 @@ export function CustomerSearch({ query }: { query: string }) {
               const q = e.target.value;
               timer.current = setTimeout(() => go(q), PAUSE_MS);
             }}
-            maxLength={120}
+            maxLength={LIMITS.name}
             autoComplete="off"
             enterKeyHint="search"
             spellCheck={false}

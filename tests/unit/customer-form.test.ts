@@ -38,10 +38,12 @@ describe("the customer form's messages", () => {
   });
 
   it("takes from the address only codes it knows", () => {
-    expect(codesFromAddress("name,idNumber.nite,<b>,phone.repetido")).toEqual([
-      "name",
-      "idNumber.nite",
-    ]);
+    expect(
+      codesFromAddress("name,idNumber.nite,<b>,phone.repetido,notes.repetido"),
+    ).toEqual(["name", "idNumber.nite", "phone.repetido"]);
+    expect(customerFieldErrors(codesFromAddress("companyId.repetido"))).toEqual(
+      { companyId: "Ya existe un cliente con esta identificación." },
+    );
     expect(codesFromAddress(undefined)).toEqual([]);
   });
 

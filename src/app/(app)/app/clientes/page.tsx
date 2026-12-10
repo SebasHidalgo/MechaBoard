@@ -97,7 +97,7 @@ export default async function Page({
             {query
               ? count === 1
                 ? "1 cliente"
-                : `${count} clientes${count === 20 ? ", los 20 primeros" : ""}`
+                : `${count} clientes${count === LIMITS.searchResults ? `, los ${LIMITS.searchResults} primeros` : ""}`
               : list.total === 1
                 ? "1 cliente"
                 : `${list.total} clientes`}
