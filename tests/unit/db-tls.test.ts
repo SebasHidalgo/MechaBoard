@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { pgSettings, prismaUrl } from "@/lib/db-tls.mjs";
 import { SUPABASE_CA } from "@/lib/supabase-ca.mjs";
 
-// Every host but this machine gets verified TLS (docs/deploy.md §2.17).
+// Every host but this machine gets verified TLS (docs/deploy.md §2.18).
 const POOLER =
   "postgresql://mechaboard_runtime.abcdefghijklmnopqrst:pw@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
 const SESSION =

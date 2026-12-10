@@ -1,4 +1,4 @@
-// Supabase's public database roots, "Supabase Root 2021 CA" and its 2025 re-issue (docs/deploy.md §2.17).
+// Supabase's public database roots, "Supabase Root 2021 CA" and its 2025 re-issue (docs/deploy.md §2.18).
 export const SUPABASE_CA = `-----BEGIN CERTIFICATE-----
 MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
 BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l

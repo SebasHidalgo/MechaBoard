@@ -23,7 +23,7 @@ const localPg = pgUrl.refine(
 );
 const verifiedPg = pgUrl.refine(
   (v) => !weakerTls(v),
-  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §2.17)",
+  "asks for less than TLS that verifies Supabase's certificate and the host name: leave its TLS settings out, or use sslmode=verify-full (docs/deploy.md §2.18)",
 );
 
 // An address's own TLS words, which node-postgres lets replace a connection's TLS settings.

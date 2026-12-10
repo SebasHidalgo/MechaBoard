@@ -22,6 +22,7 @@ import {
   pointersIn,
   roleProblems,
   sectionProblems,
+  selfPointerProblems,
   syncedFields,
   unreadConfig,
   variableProblems,
@@ -124,6 +125,11 @@ const problems = [
     localOnly: LOCAL_ONLY,
     productionOnly: PRODUCTION_ONLY,
     vercelOnly: VERCEL_ONLY,
+    required: Object.entries(appSchema.shape)
+      .filter(
+        ([k, v]) => !PLATFORM.includes(k) && !v.safeParse(undefined).success,
+      )
+      .map(([k]) => k),
     read: [...read],
     example,
   }),
@@ -145,7 +151,13 @@ const problems = [
   }),
   ...commandProblems({ guide, scripts: Object.keys(pkg.scripts) }),
   ...pathProblems({ guide }),
+  ...selfPointerProblems(guide),
   ...pointerProblems({ guide, references }),
+  ...(references.length
+    ? []
+    : [
+        "  no pointer to docs/deploy.md found in the repo: the scan of tracked files is broken",
+      ]),
   ...gone,
   ...versionProblems({
     guide,

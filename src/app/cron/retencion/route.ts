@@ -13,7 +13,7 @@ const signed = (request: NextRequest, secret: string) =>
     digest(`Bearer ${secret}`),
   );
 
-// Vercel logs nothing for a cached or redirected answer: every answer is fresh (docs/deploy.md §2.14).
+// Vercel logs nothing for a cached or redirected answer: every answer is fresh (docs/deploy.md §5.5).
 const FRESH = { "cache-control": "no-store" };
 
 export async function GET(request: NextRequest) {

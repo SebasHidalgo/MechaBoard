@@ -286,7 +286,7 @@ describe("pnpm db:deploy:hosted --runtime-password", () => {
     );
   });
 
-  // The owner's connection and the pooler's check, as the app's: verified TLS (docs/deploy.md §2.17).
+  // The owner's connection and the pooler's check, as the app's: verified TLS (docs/deploy.md §2.18).
   it("connects over TLS that verifies Supabase's roots and the host name", () => {
     const c = hostedClient(
       `postgresql://postgres.${REF}:pw@aws-0-us-west-2.pooler.supabase.com:5432/postgres`,

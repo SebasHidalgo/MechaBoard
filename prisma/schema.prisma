@@ -106,7 +106,7 @@ model ShopInvitationEmail {
   @@map("shop_invitation_emails")
 }
 
-// Who administers the platform: written only in Supabase, never by the app (docs/deploy.md §2.18).
+// Who administers the platform: written only in Supabase, never by the app (docs/deploy.md §2.17).
 model PlatformAdmin {
   profileId String   @id @map("profile_id") @db.Uuid
   grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)

@@ -53,7 +53,7 @@ const desired = {
   rate_limit_email_sent: cfg.email.max_emails_per_hour,
   smtp_max_frequency: cfg.email.min_seconds_between_codes,
   external_phone_enabled: cfg.phone.enabled,
-  // Administración's second factor: authenticator apps (docs/deploy.md §2.18).
+  // Administración's second factor: authenticator apps (docs/deploy.md §2.17).
   mfa_totp_enroll_enabled: cfg.mfa.totp,
   mfa_totp_verify_enabled: cfg.mfa.totp,
   mfa_max_enrolled_factors: cfg.mfa.max_enrolled_factors,
@@ -73,7 +73,7 @@ const desired = {
   mailer_templates_confirmation_content: template("confirmation"),
   external_google_enabled: cfg.google.enabled,
   external_google_client_id: env.GOOGLE_OAUTH_CLIENT_ID,
-  // Deploy the function first (docs/deploy.md §5.1): with the hook on and no function, every sign-up fails.
+  // Deploy the function first (docs/deploy.md §2.9): with the hook on and no function, every sign-up fails.
   hook_before_user_created_enabled: cfg.hooks.before_user_created.enabled,
   hook_before_user_created_uri: cfg.hooks.before_user_created.uri,
 };

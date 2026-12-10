@@ -32,11 +32,11 @@ if (existsSync(".env.local")) {
     console.log(`Added the local stack's ${added.join(", ")} to .env.local.`);
   if (moved.length)
     console.log(
-      `.env.local now points ${moved.join(", ")} at the local stack's current ports, DATABASE_URL as the runtime role, mechaboard_runtime (docs/deploy.md §2.1).`,
+      `.env.local now points ${moved.join(", ")} at the local stack's current ports, DATABASE_URL as the runtime role, mechaboard_runtime (docs/deploy.md §3).`,
     );
   if (notRuntime.length)
     console.log(
-      "DATABASE_URL in .env.local logs the app in as another role than mechaboard_runtime: delete that line and run pnpm local:start again, which writes the runtime role's (docs/deploy.md §2.1).",
+      "DATABASE_URL in .env.local logs the app in as another role than mechaboard_runtime: delete that line and run pnpm local:start again, which writes the runtime role's (docs/deploy.md §3).",
     );
   if (remote.length)
     console.log(
