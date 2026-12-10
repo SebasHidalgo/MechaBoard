@@ -390,6 +390,31 @@ test("a double tap sends one request: the second answers as the first did", asyn
   await expect.poll(names(ip)).toEqual(["saved", "emailed", "form.replayed"]);
 });
 
+// docs/forms.md: shaped as typed, a pasted +506 fits, typing past 8 digits does nothing, an error goes on the next change.
+test("the WhatsApp field: 8123-4567 as typed, +506 pasted, no 9th digit, its error gone on change", async ({
+  page,
+}) => {
+  const form = await openForm(page, randomIp());
+  const phone = form.getByRole("textbox", { name: /WhatsApp/ });
+  await expect(phone).toHaveAttribute("inputmode", "tel");
+  await phone.pressSequentially("812345678");
+  await expect(phone).toHaveValue("8123-4567");
+  // fill() inserts it all at once, as a paste does.
+  await phone.fill("+506 8123 4567");
+  await expect(phone).toHaveValue("8123-4567");
+  await phone.fill("2222-3333");
+  await send(form);
+  await expect(form.locator("#err-whatsapp")).toContainText(
+    "Ese número es fijo",
+  );
+  // One more change, still a landline: the problem goes until the next send says it again.
+  await phone.press("End");
+  await phone.press("Backspace");
+  await expect(phone).toHaveValue("2222-333");
+  await expect(form.locator("#err-whatsapp")).toHaveCount(0);
+  await expect(phone).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("rejects a name made of spaces, then clears the error", async ({
   page,
 }) => {

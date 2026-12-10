@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -11,11 +12,11 @@ import {
   idShown,
   phoneShown,
 } from "@/lib/customer-display";
+import { carriedAnswer } from "@/server/actions/carry";
 import { requireShopSession } from "@/server/auth/session";
 import { customerById } from "@/server/modules/customers/customers";
 import { can } from "@/shared/permissions";
 import { CustomerForm, type CustomerValues } from "../../CustomerForm";
-import { refusalFromAddress } from "../../fromAddress";
 import { HOW } from "../../how";
 import { NoAccess } from "../../NoAccess";
 
@@ -55,7 +56,7 @@ export default async function Page({
   const k = c.contacts;
   const full = k.idType && k.idNumber ? idShown(k.idType, k.idNumber) : "";
   const keptId =
-    k.idType && !k.idNumber && k.idLast4
+    k.idType && !k.idNumber
       ? `${ID_TYPE_LABEL[k.idType]} ${idMasked(k.idLast4)}`
       : null;
   const company = c.kind === "company";
@@ -72,21 +73,22 @@ export default async function Page({
     contactPhone: k.contactPhone ? phoneShown(k.contactPhone) : "",
     notes: k.notes ?? "",
   };
-  const fromAddress = await refusalFromAddress(ctx, await searchParams);
+  const answer = await carriedAnswer(await searchParams);
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
       <PageHeader back={back} title="Editar cliente" lead={c.name} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
-          <CustomerForm
-            shopId={ctx.shopId}
-            customerId={c.id}
-            initial={initial}
-            keptId={keptId}
-            fromAddress={fromAddress}
-            cancelHref={back.href}
-          />
+          <KeptForm owner={`${ctx.profileId}:${ctx.shopId}`} answer={answer}>
+            <CustomerForm
+              shopId={ctx.shopId}
+              customerId={c.id}
+              initial={initial}
+              keptId={keptId}
+              cancelHref={back.href}
+            />
+          </KeptForm>
         </div>
         <HowItWorks lines={HOW} />
       </div>

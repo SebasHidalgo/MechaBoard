@@ -98,13 +98,12 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await expect(page).toHaveURL(/\/app\/clientes$/);
   await expect(page.getByText("Todavía no hay clientes")).toBeVisible();
 
-  // A person, with the WhatsApp mark and a cédula as typed.
+  // A person, with a mobile (WhatsApp by itself) and a cédula as typed.
   const begona = mobile();
   const cedula = fisica();
   await page.getByRole("link", { name: "Agregar cliente" }).click();
   await field(page, "Nombre completo").fill("Begoña Núñez Rojas");
   await field(page, "Teléfono").fill(shown(begona));
-  await page.getByLabel(/Tiene WhatsApp/).check();
   await page.getByLabel("Tipo").selectOption("cedula_fisica");
   await field(page, "Número").fill(
     `${cedula[0]}-${cedula.slice(1, 5)}-${cedula.slice(5)}`,
@@ -117,7 +116,8 @@ test("reception adds a person and a company, finds them while typing, and edits 
   ).toBeVisible();
   const data = page.getByRole("region", { name: "Datos" });
   await expect(data.getByText(shown(begona))).toBeVisible();
-  await expect(data.getByText("Tiene WhatsApp")).toBeVisible();
+  await expect(data.getByRole("link", { name: "WhatsApp" })).toBeVisible();
+  await expect(data.getByRole("link", { name: "Llamar" })).toBeVisible();
   // Reception sees the identification's last 4 digits only.
   await expect(data.getByText(`•••• ${cedula.slice(-4)}`)).toBeVisible();
   await expect(data.getByText(cedula.slice(1, 5))).toHaveCount(0);
@@ -345,9 +345,9 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await field(page, "Nombre completo").fill("Repetida Ñ");
   await field(page, "Teléfono").fill(taken);
   await page.getByRole("button", { name: "Guardar cliente" }).click();
-  await expect(page).toHaveURL(
-    `/app/clientes/nuevo?repetido=phone.${existing}`,
-  );
+  // The answer travels in a short cookie the address names, never with what was typed.
+  await expect(page).toHaveURL(/\/app\/clientes\/nuevo\?respuesta=[\w-]+$/);
+  expect(page.url()).not.toContain(taken);
   await expect(field(page, "Teléfono")).toHaveAccessibleDescription(
     /Ya existe un cliente con este teléfono: Begoña Sin Guion\./,
   );
@@ -358,15 +358,13 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
     page.getByRole("link", { name: "Usar ese cliente" }),
   ).toHaveAttribute("href", `/app/clientes/${existing}`);
 
-  // A field's problem comes back as its code, shown at the field.
+  // A field's problem comes back too, shown at the field.
   await field(page, "Nombre completo").fill("Cédula Corta Ñ");
   await field(page, "Teléfono").fill(mobile());
   await page.getByLabel("Tipo").selectOption("cedula_fisica");
   await field(page, "Número").fill("12");
   await page.getByRole("button", { name: "Guardar cliente" }).click();
-  await expect(page).toHaveURL(
-    "/app/clientes/nuevo?campos=idNumber.cedula_fisica",
-  );
+  await expect(page).toHaveURL(/\/app\/clientes\/nuevo\?respuesta=[\w-]+$/);
   await expect(field(page, "Número")).toHaveAccessibleDescription(
     /La cédula física tiene 9 dígitos/,
   );

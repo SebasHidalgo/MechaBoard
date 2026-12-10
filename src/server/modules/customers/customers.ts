@@ -5,17 +5,21 @@ import type { IdType } from "@/lib/customers";
 import {
   CustomerErasedError,
   DuplicateCustomerError,
+  IdCheckLimitError,
   withShop,
   type ShopContext,
 } from "@/server/db";
-import { assertCan, can } from "@/shared/permissions";
+import { assertIdCheckAllowed } from "./id-checks";
+import { assertCan, can, type Role } from "@/shared/permissions";
 import { fieldError, NotFoundError } from "./errors";
 import {
   customerEditSchema,
   customerSchema,
   fitsKind,
+  repeatSchema,
   type CustomerEditInput,
   type CustomerInput,
+  type RepeatInput,
 } from "./schemas";
 
 // A shop's customers (docs/f2.md): each function checks R12 with the role withShop read, and the database again.
@@ -72,23 +76,65 @@ export async function contactsOf(
   );
 }
 
-// The customer who already has this phone or identification, as R2's «Usar ese cliente» needs it.
-async function refuseRepeats(
+type Repeated = {
+  field: "phone" | "idNumber";
+  existing: { id: string; name: string | null };
+};
+type Acting = { role: Role; profileId: string };
+
+// The customer who already has this phone or identification, as R2's «Usar ese cliente» needs it; reception's identifications count.
+async function repeated(
   db: Prisma.TransactionClient,
-  c: { phone: string; idType: IdType | null; idNumber: string | null },
+  me: Acting,
+  shopId: string,
+  c: { phone: string | null; idType: IdType | null; idNumber: string | null },
   except: string | null,
-) {
+): Promise<Repeated | null> {
+  await assertIdCheckAllowed(db, me, shopId, c.idType, c.idNumber);
   const [hit] = await db.$queryRaw<
     { field: string; customer: string; name: string | null }[]
   >`
     SELECT field, customer, name
     FROM app.customer_conflicts(${c.phone}, ${c.idType}::id_type, ${c.idNumber}, ${except}::uuid)
     ORDER BY field DESC LIMIT 1`;
-  if (hit)
-    throw new DuplicateCustomerError(
-      hit.field === "phone" ? "phone" : "idNumber",
-      { id: hit.customer, name: hit.name },
-    );
+  return hit
+    ? {
+        field: hit.field === "phone" ? "phone" : "idNumber",
+        existing: { id: hit.customer, name: hit.name },
+      }
+    : null;
+}
+
+async function refuseRepeats(
+  db: Prisma.TransactionClient,
+  me: Acting,
+  shopId: string,
+  c: { phone: string; idType: IdType | null; idNumber: string | null },
+  except: string | null,
+) {
+  const hit = await repeated(db, me, shopId, c, except);
+  if (hit) throw new DuplicateCustomerError(hit.field, hit.existing);
+}
+
+/** @internal The form's live check (docs/forms.md): who already has this phone or identification, or null; past reception's limit, IdCheckLimitError. */
+export async function repeatOf(ctx: ShopContext, input: RepeatInput) {
+  const c = repeatSchema.parse(input);
+  if (!c.phone && !c.idNumber) return null;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "editCustomers" });
+    return repeated(db, me, ctx.shopId, c, c.except);
+  });
+}
+
+/** The live check as the form hears it: who has it, the person's limit reached, or null. */
+export async function liveRepeat(ctx: ShopContext, input: RepeatInput) {
+  try {
+    const hit = await repeatOf(ctx, input);
+    return hit && { field: hit.field, existing: hit.existing };
+  } catch (e) {
+    if (e instanceof IdCheckLimitError) return { limited: true as const };
+    throw e;
+  }
 }
 
 // This shop's customer, still with their data: an erased one changes no more (the database's MB029).
@@ -106,7 +152,7 @@ export async function createCustomer(ctx: ShopContext, input: CustomerInput) {
   const data = customerSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
-    await refuseRepeats(db, data, null);
+    await refuseRepeats(db, me, ctx.shopId, data, null);
     return db.customer.create({
       data: { ...data, shopId: ctx.shopId },
       select: { id: true },
@@ -124,6 +170,7 @@ export async function customerById(ctx: ShopContext, id: string) {
         id: true,
         kind: true,
         name: true,
+        phoneLine: true,
         hasWhatsapp: true,
         createdAt: true,
         updatedAt: true,
@@ -162,6 +209,8 @@ export async function updateCustomer(
     }
     await refuseRepeats(
       db,
+      me,
+      ctx.shopId,
       {
         phone: data.phone,
         idType: data.idType ?? null,

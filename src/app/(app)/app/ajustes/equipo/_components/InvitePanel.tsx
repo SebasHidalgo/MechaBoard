@@ -8,9 +8,11 @@ import {
   LinkSimple,
 } from "@phosphor-icons/react/dist/ssr";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
@@ -33,10 +35,15 @@ export function InvitePanel({
   shopName: string;
   shopId: string;
 }) {
+  const { answer: carried, saved } = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(inviteAction),
-    null,
+    carried,
   );
+  const { errors, onChange, onPaste } = useFieldErrors(state);
+  useEffect(() => {
+    if (state && (state.ok || state.changed)) saved();
+  }, [state, saved]);
   const answer = state?.ok ? state.data : undefined;
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
@@ -55,7 +62,7 @@ export function InvitePanel({
   const issued = options.find((o) => o.value === answer?.role)?.label ?? "";
   const message = `Le invito a ${shopName} en ${brand.name} con el rol ${issued}. Entre con este enlace (vence en 7 días): ${link}`;
   const refused = refusalToast(state, ["email", "role"]);
-  const emailError = state?.ok === false ? state.fieldErrors?.email : undefined;
+  const emailError = errors.email;
   const done = answer?.link
     ? "Enlace de invitación creado."
     : answer?.sent
@@ -100,6 +107,9 @@ export function InvitePanel({
         action={submit}
         className="grid gap-3"
         onSubmit={() => setCopied(false)}
+        onInput={onChange}
+        onPaste={onPaste}
+        onChange={onChange}
       >
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="shopId" value={shopId} />

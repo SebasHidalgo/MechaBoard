@@ -368,6 +368,7 @@ const shopB = {
   // A's own, so a pointer case fails on its one foreign key across shops.
   customerA: randomUUID(),
   vehicleA: randomUUID(),
+  idCheck: randomUUID(),
 };
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
@@ -380,6 +381,10 @@ beforeAll(async () => {
   await owner.query(
     "INSERT INTO vehicles (id, shop_id, customer_id, plate) VALUES ($1, $2, $3, $4)",
     [shopB.vehicle, B, shopB.customer, `ÑB${Date.now() % 10_000_000}`],
+  );
+  await owner.query(
+    "INSERT INTO customer_id_checks (id, shop_id, profile_id, id_hash) VALUES ($1, $2, $3, $4)",
+    [shopB.idCheck, B, ownerB, "0".repeat(64)],
   );
   await owner.query(
     `INSERT INTO customers (id, shop_id, kind, name, phone)
@@ -401,6 +406,9 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  await owner.query("DELETE FROM customer_id_checks WHERE id = $1", [
+    shopB.idCheck,
+  ]);
   await owner.query("DELETE FROM vehicles WHERE id = ANY($1)", [
     [shopB.vehicle, shopB.vehicleA],
   ]);
@@ -425,7 +433,8 @@ type ShopTable = {
     | "customer"
     | "vehicle"
     | "vehicleOwner"
-    | "customerEvent";
+    | "customerEvent"
+    | "customerIdCheck";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
   // A column app_user may update, so the probe meets RLS rather than a missing grant.
@@ -491,6 +500,13 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     insertForB: () => ({
       sql: "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'customer.created')",
       params: [B],
+    }),
+  },
+  customer_id_checks: {
+    model: "customerIdCheck",
+    insertForB: () => ({
+      sql: "INSERT INTO customer_id_checks (shop_id, profile_id, id_hash) VALUES ($1, $2, $3)",
+      params: [B, ownerA, "f".repeat(64)],
     }),
   },
 };

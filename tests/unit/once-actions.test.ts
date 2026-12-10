@@ -65,7 +65,7 @@ describe("a refusal posted before the page's scripts", () => {
     {
       schema: z.object({ id: z.string() }),
       refused: (r, sent) =>
-        `/clientes/${sent.get("id")}?campos=${r.options.reason}`,
+        `/clientes/${sent.get("id")}?campos=${r?.options.reason}`,
     },
     async () => {
       throw new Refusal("Ya existe.", {
@@ -176,6 +176,7 @@ describe("which actions carry a one-time token", () => {
       resendAction: "resend",
       revokeAction: null,
       changeRoleAction: null,
+      checkRepeatAction: null,
       removeMemberAction: null,
       handOverAction: null,
       leaveAction: null,

@@ -6,7 +6,7 @@ import {
   HONEYPOT,
   PILOT_REFUSED,
   PILOT_SENT_COOKIE,
-  fieldCodes,
+  pilotRefusedAt,
 } from "@/lib/pilot";
 import { requestOrigin } from "@/server/auth/rules";
 import { publicAction, Refusal } from "@/server/actions/build";
@@ -39,13 +39,8 @@ export const requestPilot = publicAction(
       });
       return "/?enviado=1#demo";
     },
-    refused: ({ options }) => {
-      if (options.reason === "limited") return "/?piloto=limitado#demo";
-      if (options.reason === "failed") return "/?piloto=fallo#demo";
-      // Each field's problem as a code, shown at the field (PilotFieldError); never what was typed.
-      const codes = options.fieldErrors && fieldCodes(options.fieldErrors);
-      return codes ? `/?campos=${codes}#demo` : undefined;
-    },
+    // Each field's problem as a code, shown at the field (PilotFieldError); never what was typed.
+    refused: (refusal) => pilotRefusedAt(refusal?.options ?? null),
   },
   async (form) => {
     const ip = clientIp(await headers());

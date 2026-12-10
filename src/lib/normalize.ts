@@ -1,6 +1,6 @@
 import type { IdType } from "./customers";
 
-// Each rule here is the database's too (app.plate_key, app.phone_e164, app.id_number_key, vehicles_guard's VIN; tests/db/normalize-parity.test.ts).
+// Each rule here is the database's too (app.plate_key, app.phone_e164, app.phone_line, app.id_number_key, vehicles_guard's VIN; tests/db/normalize-parity.test.ts).
 
 const SEPARATORS = /[ \t\r\n ().-]/g;
 const EDGES = /^[ \t\r\n ]+|[ \t\r\n ]+$/g;
@@ -31,6 +31,16 @@ export function phoneE164(input: string): string | null {
   if (digits.startsWith("506") && !/^506[2-8][0-9]{7}$/.test(digits))
     return null;
   return `+${digits}`;
+}
+
+/** @internal */
+export type PhoneLine = "mobile" | "landline" | "unknown";
+
+/** A stored phone's line by SUTEL's numbering plan (docs/f2.md, F2-D2): 2 and 4 fixed, 5 to 8 mobile. */
+export function phoneLine(e164: string): PhoneLine {
+  if (/^\+506[24]/.test(e164)) return "landline";
+  if (/^\+506[5-8]/.test(e164)) return "mobile";
+  return "unknown";
 }
 
 const ID_SHAPES: Record<IdType, RegExp> = {

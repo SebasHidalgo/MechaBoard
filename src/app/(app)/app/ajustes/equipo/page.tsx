@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
+import { carriedAnswer } from "@/server/actions/carry";
 import { roleLabel, roleName } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { newFormToken } from "@/server/actions/once";
@@ -26,9 +28,12 @@ const day = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 // For owners and admins; every action re-checks the permission on the server too.
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: PageProps<"/app/ajustes/equipo">) {
   await connection();
   const { ctx, active } = await requireShopSession();
+  const answer = await carriedAnswer(await searchParams);
   if (!can(ctx.role, { action: "viewTeam" }))
     return (
       <>
@@ -146,12 +151,17 @@ export default async function Page() {
                 manda por WhatsApp y la primera persona que lo abra entra con el
                 rol que usted eligió.
               </p>
-              <InvitePanel
-                formToken={newFormToken()}
-                options={inviteOptions}
-                shopName={active.shopName}
-                shopId={ctx.shopId}
-              />
+              <KeptForm
+                owner={`${ctx.profileId}:${ctx.shopId}`}
+                answer={answer}
+              >
+                <InvitePanel
+                  formToken={newFormToken()}
+                  options={inviteOptions}
+                  shopName={active.shopName}
+                  shopId={ctx.shopId}
+                />
+              </KeptForm>
             </div>
           </section>
         )}

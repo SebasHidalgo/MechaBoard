@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  codesFromAddress,
-  customerFieldErrors,
-  repeatedFromAddress,
-} from "@/lib/customer-form";
+import { customerFieldErrors } from "@/lib/customer-form";
 
-// The customer form's answers (F2-D): each problem at its field, by a code that can travel in the address.
+// The customer form's answers (F2-D): each problem at its field, by its code.
 describe("the customer form's messages", () => {
   it("says each field's problem, the identification's by its type", () => {
     expect(
@@ -37,25 +33,12 @@ describe("the customer form's messages", () => {
     });
   });
 
-  it("takes from the address only codes it knows", () => {
-    expect(
-      codesFromAddress("name,idNumber.nite,<b>,phone.repetido,notes.repetido"),
-    ).toEqual(["name", "idNumber.nite", "phone.repetido"]);
-    expect(customerFieldErrors(codesFromAddress("companyId.repetido"))).toEqual(
-      { companyId: "Ya existe un cliente con esta identificación." },
+  it("says reception's identification limit at the identification's field", () => {
+    expect(customerFieldErrors(["idNumber.limite"]).idNumber).toMatch(
+      /límite de identificaciones/,
     );
-    expect(codesFromAddress(undefined)).toEqual([]);
-  });
-
-  it("reads a repeated record from the address only with a real id", () => {
-    const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
-    expect(repeatedFromAddress(`phone.${id}`)).toEqual({ field: "phone", id });
-    expect(repeatedFromAddress(`companyId.${id}`)).toEqual({
-      field: "companyId",
-      id,
-    });
-    expect(repeatedFromAddress("phone.Ñ")).toBeNull();
-    expect(repeatedFromAddress(`notes.${id}`)).toBeNull();
-    expect(repeatedFromAddress(undefined)).toBeNull();
+    expect(customerFieldErrors(["companyId.limite"]).companyId).toMatch(
+      /límite de identificaciones/,
+    );
   });
 });

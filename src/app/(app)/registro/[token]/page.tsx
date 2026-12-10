@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { carriedAnswer } from "@/server/actions/carry";
 import { nextParam } from "@/server/auth/rules";
 import { Registration } from "../Registration";
 
@@ -21,6 +22,7 @@ export default async function Page({
       token={token}
       next={nextParam(query.next)}
       otherGoogle={query.error === "otro-correo"}
+      answer={await carriedAnswer(query)}
     />
   );
 }

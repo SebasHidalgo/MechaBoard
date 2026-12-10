@@ -3,8 +3,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { customerFieldErrors } from "@/lib/customer-form";
+import { ID_TYPES } from "@/lib/customers";
 import type { FlashCode } from "@/lib/flash";
 import { Refusal, shopAction } from "@/server/actions/build";
+import { liveRepeat } from "@/server/modules/customers/customers";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 
 // New and edit customer (F2-D): the module checks the fields; a refusal says each at its field, before the scripts too.
@@ -12,22 +14,16 @@ import { saveCustomerForm } from "@/server/modules/customers/form";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sent = z.record(z.string(), z.string());
 
-// The form's own page, by what was sent; anything else lands on the list.
+// The form's own page, by what was sent; a customer no longer there lands on the list.
 function formPage(form: FormData) {
   const id = String(form.get("customerId") ?? "");
   if (!form.has("customerId")) return "/app/clientes/nuevo";
   return UUID.test(id) ? `/app/clientes/${id}/editar` : null;
 }
-
-// Before the scripts the page cannot show an answer in place: its codes travel in the address, never a value.
-function refusedTo(refusal: Refusal, form: FormData) {
-  const page = formPage(form);
-  const { existing, reason } = refusal.options;
-  if (!page || reason === "cliente.no-esta")
-    return "/app/clientes?aviso=cliente-no-esta";
-  if (existing) return `${page}?repetido=${existing.field}.${existing.id}`;
-  return reason ? `${page}?campos=${reason}` : page;
-}
+const gone = (refusal: Refusal | null) =>
+  refusal?.options.reason === "cliente.no-esta"
+    ? "/app/clientes?aviso=cliente-no-esta"
+    : undefined;
 
 async function save(
   form: Record<string, string>,
@@ -46,21 +42,40 @@ async function save(
 }
 
 export const createCustomerAction = shopAction(
-  { schema: sent, once: "customer", refused: refusedTo },
+  { schema: sent, once: "customer", page: formPage },
   async (form, { ctx }) => save(form, ctx, null, "cliente-agregado"),
 );
 
 export const updateCustomerAction = shopAction(
-  { schema: sent, refused: refusedTo },
+  { schema: sent, page: formPage, refused: gone },
   async (form, { ctx }) => {
     const id = form.customerId ?? "";
     if (!UUID.test(id))
       throw new Refusal(
         customerFieldErrors(["cliente.no-esta"]).cliente ?? "",
-        {
-          reason: "cliente.no-esta",
-        },
+        { reason: "cliente.no-esta" },
       );
     return save(form, ctx, id, "cliente-guardado");
   },
+);
+
+const blank = (v: unknown) => (v === "" ? undefined : v);
+
+// The form's live check (docs/forms.md, "Live checks"): who already has what was just typed, in this shop.
+export const checkRepeatAction = shopAction(
+  {
+    schema: z.object({
+      phone: z.preprocess(blank, z.string().max(40).optional()),
+      idType: z.preprocess(blank, z.enum(ID_TYPES).optional()),
+      idNumber: z.preprocess(blank, z.string().max(40).optional()),
+      customerId: z.preprocess(blank, z.uuid().optional()),
+    }),
+  },
+  async (input, { ctx }) =>
+    liveRepeat(ctx, {
+      phone: input.phone,
+      idType: input.idType,
+      idNumber: input.idNumber,
+      except: input.customerId,
+    }),
 );

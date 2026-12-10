@@ -95,7 +95,7 @@ describe("Clientes, the list", () => {
     const row = rows.find((r) => r.id === acme)!;
     expect(row).toMatchObject({
       kind: "company",
-      hasWhatsapp: false,
+      hasWhatsapp: true,
       phone: expect.stringMatching(/^\+5068/),
       contactName: "Íñigo Muñoz",
       vehicleCount: 4,

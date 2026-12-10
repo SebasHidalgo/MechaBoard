@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
+import { carriedAnswer } from "@/server/actions/carry";
 import {
   CODE_COOKIE,
   FULL_HOUR,
@@ -36,16 +38,23 @@ export default async function Page({
       next === "/app" ? "/entrar" : `/entrar?next=${encodeURIComponent(next)}`,
     );
   return (
-    <CodeStep
-      formToken={newFormToken()}
-      resent={params.reenviado === "1"}
-      used={params.codigo === "usado"}
-      full={params.limite === "1" ? FULL_HOUR : null}
-      email={held.masked ? maskEmail(held.email) : held.email}
-      fromInvitation={held.masked === true}
-      next={next}
-      resendIn={resendWait(held.sentAt)}
-      resendAfter={RESEND_AFTER}
-    />
+    <KeptForm
+      owner="nadie"
+      answer={await carriedAnswer(params)}
+      keep={false}
+      ask={false}
+    >
+      <CodeStep
+        formToken={newFormToken()}
+        resent={params.reenviado === "1"}
+        used={params.codigo === "usado"}
+        full={params.limite === "1" ? FULL_HOUR : null}
+        email={held.masked ? maskEmail(held.email) : held.email}
+        fromInvitation={held.masked === true}
+        next={next}
+        resendIn={resendWait(held.sentAt)}
+        resendAfter={RESEND_AFTER}
+      />
+    </KeptForm>
   );
 }

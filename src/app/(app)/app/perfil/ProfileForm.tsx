@@ -1,15 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useKept } from "@/components/kept-form";
+import { MaskedInput } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RoleFormChoice } from "../../RoleFormChoice";
 import { saveProfileAction } from "./actions";
+
+const PHONE = { kind: "phone", world: false } as const;
 
 export function ProfileForm({
   initial,
@@ -20,10 +25,15 @@ export function ProfileForm({
   options: [string, string] | null;
   roleLabel: string;
 }) {
+  const { answer, saved } = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(saveProfileAction),
-    null,
+    answer,
   );
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
+  useEffect(() => {
+    if (state?.ok) saved();
+  }, [state, saved]);
   // After a refusal the fields show what was sent; otherwise what is saved.
   const sent = state?.ok === false ? state.values : undefined;
   const v = {
@@ -31,7 +41,6 @@ export function ProfileForm({
     phone: sent?.phone ?? initial.phone,
     roleForm: sent?.roleForm ?? initial.roleForm,
   };
-  const errors = state?.ok === false ? (state.fieldErrors ?? {}) : {};
   // The role's choice is a field only while it shows; then everything else is a toast.
   const refused = refusalToast(
     state,
@@ -39,7 +48,13 @@ export function ProfileForm({
   );
   return (
     // Posts the action itself (docs/tenancy.md): it works before the page's scripts arrive.
-    <form action={submit} className="grid gap-5">
+    <form
+      action={submit}
+      onInput={onChange}
+      onPaste={onPaste}
+      onChange={onChange}
+      className="grid gap-5"
+    >
       {state?.ok && (
         <AnswerToast
           variant="success"
@@ -78,13 +93,13 @@ export function ProfileForm({
               (8 dígitos, opcional)
             </span>
           </Label>
-          <Input
+          <MaskedInput
             id="phone"
             name="phone"
-            type="tel"
-            inputMode="tel"
+            format={PHONE}
             autoComplete="tel"
             defaultValue={v.phone}
+            onProblem={(p) => setProblem("phone", p)}
             aria-invalid={errors.phone ? true : undefined}
             aria-describedby={errors.phone ? "phone-error" : undefined}
           />

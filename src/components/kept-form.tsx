@@ -1,0 +1,261 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import type { ActionResult } from "@/shared/result";
+
+// What a form keeps (docs/forms.md, "What's kept when you leave"): its values across a reload, nothing once the person leaves; unsaved changes ask first.
+
+type Answer = ActionResult<never> | null;
+const Kept = createContext<{ answer: Answer; saved: () => void }>({
+  answer: null,
+  saved: () => {},
+});
+
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, and `saved` for an answer in place. */
+export const useKept = () => useContext(Kept);
+
+const PREFIX = "mechaboard:borrador:";
+// Only what a person typed or chose: never a token or a hidden value.
+const KEPT_TYPES =
+  /^(text|tel|email|search|url|number|radio|checkbox|select-one|textarea)$/;
+
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+type Draft = [name: string, value: string, checked?: boolean][];
+
+const fieldsOf = (form: HTMLFormElement) =>
+  [...form.elements].filter(
+    (e): e is Field =>
+      "name" in e &&
+      !!(e as Field).name &&
+      KEPT_TYPES.test((e as Field).type) &&
+      !(e as Field).disabled,
+  );
+
+const isToggle = (f: Field): f is HTMLInputElement =>
+  f instanceof HTMLInputElement &&
+  (f.type === "radio" || f.type === "checkbox");
+
+const read = (form: HTMLFormElement): Draft =>
+  fieldsOf(form).map((f) =>
+    isToggle(f) ? [f.name, f.value, f.checked] : [f.name, f.value],
+  );
+
+// What the page rendered, whenever its scripts arrived: a change is measured from it.
+const given = (f: Field) =>
+  f instanceof HTMLSelectElement
+    ? ((
+        [...f.options].find((o) => o.defaultSelected) ??
+        [...f.options].find((o) => !o.disabled)
+      )?.value ?? "")
+    : f.defaultValue;
+
+// A masked field without its mask's separators: the page's 88881234 is the «8888-1234» shown.
+const plain = (f: Field, value: string) =>
+  f.hasAttribute("data-masked")
+    ? value.replace(/[\s-]/g, "").toUpperCase()
+    : value;
+
+const print = (form: HTMLFormElement, rendered = false) =>
+  JSON.stringify(
+    fieldsOf(form).map((f) =>
+      isToggle(f)
+        ? [f.name, f.value, rendered ? f.defaultChecked : f.checked]
+        : [f.name, plain(f, rendered ? given(f) : f.value)],
+    ),
+  );
+
+const tell = (f: Field) => {
+  f.dispatchEvent(new Event("input", { bubbles: true }));
+  f.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+// In the form's own order: a type is chosen before its number is shaped by it.
+function write(form: HTMLFormElement, draft: Draft) {
+  const fields = fieldsOf(form);
+  for (const [name, value, checked] of draft) {
+    const f = fields.find(
+      (x) => x.name === name && (checked === undefined || x.value === value),
+    );
+    if (!f) continue;
+    if (checked !== undefined && isToggle(f)) {
+      if (f.checked === checked) continue;
+      f.checked = checked;
+      tell(f);
+    } else if (f.value !== value) {
+      // The prototype's setter: React's own would hide the change from its onChange.
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(f),
+        "value",
+      )?.set?.call(f, value);
+      tell(f);
+    }
+  }
+}
+
+// This very page loaded again, not reached by a link: only then does a draft come back.
+function reloaded() {
+  const nav = performance.getEntriesByType("navigation")[0] as
+    PerformanceNavigationTiming | undefined;
+  if (nav?.type !== "reload") return false;
+  const loaded = new URL(nav.name);
+  return (
+    loaded.pathname === location.pathname && loaded.search === location.search
+  );
+}
+
+// Storage a browser may refuse (a private window's quota): a draft is a convenience.
+const storage = {
+  get: (key: string) => {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string | null) => {
+    try {
+      if (value === null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, value);
+    } catch {}
+  },
+  // Every draft but this page's own: left behind by a full load (a plain link, signing out).
+  others: (mine: string) => {
+    try {
+      for (const key of Object.keys(sessionStorage))
+        if (key.startsWith(PREFIX) && !key.startsWith(mine))
+          sessionStorage.removeItem(key);
+    } catch {}
+  },
+};
+
+export function KeptForm({
+  owner,
+  name = "form",
+  answer = null,
+  keep = true,
+  ask = true,
+  children,
+}: {
+  // Whose draft it is (the person, and the shop if any): another never gets it back.
+  owner: string;
+  // Which of the page's forms, when it has more than one.
+  name?: string;
+  answer?: Answer;
+  // False for what must not come back on a reload: a one-time code.
+  keep?: boolean;
+  // False for a step that saves nothing (sign-in): leaving asks nothing.
+  ask?: boolean;
+  children: ReactNode;
+}) {
+  const [round, setRound] = useState(0);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const live = useRef({ dirty: false, saved: () => {} });
+  const pendingLeave = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const router = useRouter();
+  const kept = useMemo(
+    () => ({
+      answer: round === 0 ? answer : null,
+      saved: () => live.current.saved(),
+    }),
+    [round, answer],
+  );
+
+  useEffect(() => {
+    // Shown again before the leave ran (React's double run in development): nothing left.
+    clearTimeout(pendingLeave.current);
+    const form = box.current?.querySelector("form");
+    if (!form) return;
+    const page = `${PREFIX}${owner}:${location.pathname}:`;
+    storage.others(page);
+    const key = `${page}${name}`;
+    let base = print(form, true);
+    if (keep && round === 0 && reloaded()) {
+      try {
+        const draft: unknown = JSON.parse(storage.get(key) ?? "null");
+        if (Array.isArray(draft)) write(form, draft as Draft);
+      } catch {}
+    } else storage.set(key, null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => {
+      live.current.dirty = print(form) !== base;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const values = JSON.stringify(read(form));
+        storage.set(key, keep && live.current.dirty ? values : null);
+      }, 250);
+    };
+    live.current.saved = () => {
+      base = print(form);
+      live.current.dirty = false;
+      storage.set(key, null);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!ask || !live.current.dirty) return;
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!(a instanceof HTMLAnchorElement)) return;
+      if (a.target || a.hasAttribute("download")) return;
+      // The form's own answer («Usar ese cliente»): the person chose to drop it.
+      if (a.hasAttribute("data-leaves-form")) return;
+      const to = new URL(a.href);
+      if (to.origin !== location.origin) return;
+      if (to.pathname === location.pathname && to.search === location.search)
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaving(`${to.pathname}${to.search}${to.hash}`);
+    };
+    form.addEventListener("input", changed);
+    form.addEventListener("change", changed);
+    document.addEventListener("click", onClick, true);
+    // Typed before the scripts arrived: already a change.
+    changed();
+    return () => {
+      clearTimeout(timer);
+      form.removeEventListener("input", changed);
+      form.removeEventListener("change", changed);
+      document.removeEventListener("click", onClick, true);
+      // Hidden by the router (Activity) or gone: the next visit starts empty.
+      pendingLeave.current = setTimeout(() => {
+        storage.set(key, null);
+        setRound((r) => r + 1);
+      }, 0);
+    };
+  }, [owner, name, round, keep, ask]);
+
+  return (
+    <Kept.Provider value={kept}>
+      <div ref={box} key={round} className="contents">
+        {children}
+      </div>
+      <ConfirmDialog
+        open={leaving !== null}
+        onOpenChange={(open) => {
+          if (!open) setLeaving(null);
+        }}
+        eyebrow="Se pierden los cambios"
+        title="Tiene cambios sin guardar. ¿Salir sin guardar?"
+        confirmLabel="Salir"
+        cancelLabel="Seguir editando"
+        onSuccess={() => {
+          live.current.dirty = false;
+          if (leaving) router.push(leaving);
+        }}
+      />
+    </Kept.Provider>
+  );
+}

@@ -22,6 +22,8 @@ import { AuthFrame } from "../AuthFrame";
 import { Detour } from "../Detour";
 import { SignOutButton } from "../SignOutButton";
 import { JoinShop } from "./JoinShop";
+import { KeptForm } from "@/components/kept-form";
+import { carriedAnswer } from "@/server/actions/carry";
 
 export const metadata: Metadata = {
   title: "Sin taller",
@@ -32,8 +34,9 @@ export const instant = false;
 // A signed-in person without a shop: an invitation for their verified address first, else how to get one (R8, R9).
 export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
   await connection();
+  const query = await searchParams;
   // Where the person was going (/auth/destino keeps it): the shop they open or join takes them there.
-  const next = nextParam((await searchParams).next);
+  const next = nextParam(query.next);
   const user = await currentUser();
   if (!user)
     redirect(`/entrar?next=${encodeURIComponent(next ?? "/sin-taller")}`);
@@ -123,20 +126,22 @@ export default async function Page({ searchParams }: PageProps<"/sin-taller">) {
           </p>
         }
       >
-        <JoinShop
-          formToken={newFormToken()}
-          invitation={pending.id}
-          next={next}
-          askName={!me}
-          options={
-            pending.role === "reception"
-              ? null
-              : [
-                  roleLabel(pending.role, "masculine"),
-                  roleLabel(pending.role, "feminine"),
-                ]
-          }
-        />
+        <KeptForm owner={user.id} answer={await carriedAnswer(query)}>
+          <JoinShop
+            formToken={newFormToken()}
+            invitation={pending.id}
+            next={next}
+            askName={!me}
+            options={
+              pending.role === "reception"
+                ? null
+                : [
+                    roleLabel(pending.role, "masculine"),
+                    roleLabel(pending.role, "feminine"),
+                  ]
+            }
+          />
+        </KeptForm>
         <SignOutButton />
       </AuthFrame>
     );

@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { SHOP_COOKIE, safeNext } from "@/server/auth/rules";
 import { currentUser } from "@/server/auth/session";
+import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { nameStepElsewhere } from "@/server/modules/invitations/accept";
 import { NameForm } from "./NameForm";
@@ -31,5 +33,9 @@ export default async function Page({
       (await cookies()).get(SHOP_COOKIE)?.value,
     ));
   if (elsewhere) redirect(elsewhere);
-  return <NameForm formToken={newFormToken()} next={next} />;
+  return (
+    <KeptForm owner={user?.id ?? "nadie"} answer={await carriedAnswer(params)}>
+      <NameForm formToken={newFormToken()} next={next} />
+    </KeptForm>
+  );
 }

@@ -17,5 +17,9 @@ export type ActionResult<T = null> =
       stale?: true;
       // The row a dialog acted on changed elsewhere: the page shows it as it is now, the dialog closes.
       rowChanged?: true;
+      // Something was saved anyway (an invitation whose email did not go out): the form has nothing left unsaved.
+      changed?: true;
       existing?: Existing;
+      // Posted before the scripts and carried to the form's page, without what was typed (docs/forms.md).
+      carried?: true;
     };

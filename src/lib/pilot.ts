@@ -3,7 +3,7 @@ import { z } from "zod";
 // Shared by the form (instant errors) and the Server Action (the rule that counts).
 
 // Stored with each request; bump the version whenever /privacidad changes.
-export const PRIVACY = { version: "1.10", date: "7 de diciembre de 2026" };
+export const PRIVACY = { version: "1.11", date: "10 de diciembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 // The answer is a toast; the next step stays on the page where the form was.
 export const SUCCESS = "Recibimos su solicitud.";
@@ -18,6 +18,10 @@ export const PILOT_REFUSED = {
   fallo: {
     variant: "error",
     text: "No pudimos enviar su solicitud. Intente de nuevo en unos minutos.",
+  },
+  encamino: {
+    variant: "warning",
+    text: "Su envío anterior todavía está en camino. Espere unos segundos y vuelva a cargar la página.",
   },
 } as const;
 // A field refused before the scripts: what was typed never travels in the address, so it is gone.
@@ -111,7 +115,7 @@ export function fieldErrors(error: z.ZodError): FieldErrors {
 }
 
 // The fields' problems as codes for a URL ("nombre.vacio,whatsapp.fijo"); a message with no code is left out.
-export function fieldCodes(errors: Partial<Record<string, string>>) {
+function fieldCodes(errors: Partial<Record<string, string>>) {
   return PILOT_FIELDS.flatMap((field) => {
     const said: Record<string, string> = PILOT_FIELD_ERRORS[field];
     const code = Object.keys(said).find((c) => said[c] === errors[field]);
@@ -131,4 +135,17 @@ export function fieldsFromCodes(param: unknown): FieldErrors {
     if (Object.hasOwn(said, code)) out[field as keyof FieldErrors] = said[code];
   }
   return out;
+}
+
+/** Where any send refused before the scripts lands: a code the prerendered page says, never a value. */
+export function pilotRefusedAt(
+  refusal: {
+    reason?: string;
+    fieldErrors?: Partial<Record<string, string>>;
+  } | null,
+) {
+  if (refusal?.reason === "limited") return "/?piloto=limitado#demo";
+  if (refusal?.reason === "in_flight") return "/?piloto=encamino#demo";
+  const codes = refusal?.fieldErrors && fieldCodes(refusal.fieldErrors);
+  return codes ? `/?campos=${codes}#demo` : "/?piloto=fallo#demo";
 }

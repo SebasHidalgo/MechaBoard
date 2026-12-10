@@ -1,6 +1,11 @@
+import type { IdType } from "./customers";
 import type { FieldErrors } from "@/shared/result";
 
-// The customer form's answers (F2-D): one code per problem, `field` or `field.variant`, so a refusal sent before the scripts travels in the address, never a value.
+// The customer form's answers (F2-D): one code per problem, `field` or `field.variant`, said at its field.
+
+// Over reception's identification checks (docs/f2.md, F2-D2): the save is a check too.
+const LIMITED =
+  "Llegó al límite de identificaciones que puede revisar por ahora. Intente más tarde, o pida a quien administra el taller que registre este cliente.";
 
 const MESSAGES = {
   kind: "Elija si es una persona o una empresa.",
@@ -15,8 +20,10 @@ const MESSAGES = {
   "idNumber.dimex": "El DIMEX tiene 11 o 12 dígitos.",
   "idNumber.nite": "El NITE tiene 10 dígitos.",
   "idNumber.passport": "El pasaporte lleva de 3 a 20 letras y números.",
+  "idNumber.limite": LIMITED,
   companyId:
     "Escriba la cédula jurídica de la empresa: 10 dígitos, por ejemplo 3-101-123456.",
+  "companyId.limite": LIMITED,
   idChange:
     "Una empresa lleva su cédula jurídica y una persona no: marque «Cambiar la identificación» y escriba la que corresponde.",
   contactName: "Escriba el nombre de la persona de contacto, hasta 120 letras.",
@@ -28,16 +35,6 @@ const MESSAGES = {
     "Ese cliente fue borrado: sus datos ya no se pueden cambiar.",
 } as const;
 type Code = keyof typeof MESSAGES;
-
-// Before the scripts the answer comes back on a fresh page: a new form is empty, an edit shows what is saved.
-export const RETYPE_CUSTOMER = {
-  variant: "warning",
-  text: "No se guardó: corrija lo marcado y revise los demás datos antes de guardar.",
-} as const;
-
-// The fields R2 holds unique, where «Usar ese cliente» shows.
-const REPEATABLE = ["phone", "idNumber", "companyId"] as const;
-type RepeatedField = (typeof REPEATABLE)[number];
 
 const isCode = (c: string): c is Code => Object.hasOwn(MESSAGES, c);
 
@@ -63,20 +60,11 @@ export function customerFieldErrors(
   return out;
 }
 
-// A repeat the database caught by itself (two saves at once) names no one.
-const isRepeat = (c: string) =>
-  REPEATABLE.some((field) => c === `${field}.repetido`);
-
-/** ?campos=: the codes this form knows, nothing else. */
-export const codesFromAddress = (campos: string | undefined) =>
-  (campos ?? "").split(",").filter((c) => isCode(c) || isRepeat(c));
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** ?repetido=<field>.<id>: which customer has it, for the page to look up. */
-export function repeatedFromAddress(value: string | undefined) {
-  const [field, id] = (value ?? "").split(".");
-  if (!REPEATABLE.includes(field as RepeatedField) || !UUID.test(id ?? ""))
-    return null;
-  return { field: field as RepeatedField, id };
-}
+// What each identification's field says under it, for the type chosen only (docs/forms.md, "Hints").
+export const ID_HINT: Record<IdType, string> = {
+  cedula_fisica: "9 dígitos (1-0234-0567)",
+  cedula_juridica: "10 dígitos (3-101-123456)",
+  dimex: "11 o 12 dígitos",
+  nite: "10 dígitos",
+  passport: "De 3 a 20 letras y números",
+};

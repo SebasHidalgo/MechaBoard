@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261212100000', true);
+SELECT set_config('app.bootstrap_version', '20261213100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1746,6 +1746,13 @@ BEGIN
     THEN k END;
 END
 $$;
+-- A phone's line by SUTEL's numbering plan (docs/f2.md, F2-D2); customers_phone_line holds the same.
+CREATE OR REPLACE FUNCTION app.phone_line(e164 text) RETURNS public.phone_line
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT CASE WHEN e164 IS NULL THEN NULL
+                    WHEN e164 ~ '^\+506[24]' THEN 'landline'
+                    WHEN e164 ~ '^\+506[5-8]' THEN 'mobile'
+                    ELSE 'unknown' END::public.phone_line $$;
 -- The search's form of a text (R11): no accents, Ñ as N, lower-case words; as the owner, who may use extensions.
 CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
   LANGUAGE sql IMMUTABLE SECURITY DEFINER SET search_path = ''
@@ -1753,7 +1760,8 @@ CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
            lower(extensions.unaccent('extensions.unaccent'::regdictionary, input)), '[^a-z0-9]+', ' ', 'g')), '') $$;
 
 -- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
-GRANT SELECT (id, shop_id, kind, name, has_whatsapp, created_at, updated_at, erased_at) ON public.customers TO app_user;
+GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, created_at, updated_at, erased_at)
+  ON public.customers TO app_user;
 GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
   ON public.customers TO app_user;
 GRANT UPDATE (kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
@@ -1800,6 +1808,12 @@ DROP POLICY IF EXISTS customer_events_managers ON public.customer_events;
 CREATE POLICY customer_events_managers ON public.customer_events
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin'));
+-- A person's own identification checks, for the server's count: written only by app.record_id_check.
+GRANT SELECT (id, shop_id, profile_id, id_hash, created_at) ON public.customer_id_checks TO app_user;
+DROP POLICY IF EXISTS customer_id_checks_own ON public.customer_id_checks;
+CREATE POLICY customer_id_checks_own ON public.customer_id_checks
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND profile_id = (SELECT app.profile_id()));
 -- The catalog is everyone's and no shop's: read-only, changed only by a migration.
 DROP POLICY IF EXISTS vehicle_makes_read ON public.vehicle_makes;
 CREATE POLICY vehicle_makes_read ON public.vehicle_makes
@@ -1810,7 +1824,7 @@ CREATE POLICY vehicle_models_read ON public.vehicle_models
   FOR SELECT TO app_user
   USING (true);
 
--- app_user's one way to a customer's contacts: owners and admins in full, reception with the id's last four, never a mechanic.
+-- app_user's one way to a customer's contacts: owners and admins in full, reception the id's last four of five or more, never a mechanic.
 CREATE OR REPLACE FUNCTION app.customer_contacts(ids uuid[])
   RETURNS TABLE (customer uuid, phone text, email text, id_type public.id_type, id_number text, id_last4 text,
                  contact_name text, contact_phone text, notes text)
@@ -1825,16 +1839,58 @@ BEGIN
   RETURN QUERY
     SELECT c.id, c.phone, c.email, c.id_type,
            CASE WHEN acting IN ('owner', 'admin') THEN c.id_number END,
-           right(c.id_number, 4), c.contact_name, c.contact_phone, c.notes
+           CASE WHEN char_length(c.id_number) > 4 THEN right(c.id_number, 4) END,
+           c.contact_name, c.contact_phone, c.notes
     FROM public.customers c
     WHERE c.shop_id = app.shop_id() AND c.id = ANY (ids) AND c.erased_at IS NULL;
+END
+$$;
+-- ID_CHECKS_PER_HOUR and ID_CHECKS_PER_DAY, the server's own (tests/db/customer-id-checks.test.ts keeps them equal).
+CREATE OR REPLACE FUNCTION app.customer_id_checks_per_hour() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 30 $$;
+CREATE OR REPLACE FUNCTION app.customer_id_checks_per_day() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 100 $$;
+-- Reception's identifications checked, by hash, under the person's lock: a new one past either limit is refused (MB031).
+CREATE OR REPLACE FUNCTION app.record_id_check(id_kind public.id_type, id_key text) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  shop uuid := app.shop_id();
+  who uuid := app.profile_id();
+  h text;
+BEGIN
+  IF id_kind IS NULL OR id_key IS NULL OR shop IS NULL OR who IS NULL
+     OR app.actor_role() IS DISTINCT FROM 'reception' THEN
+    RETURN;
+  END IF;
+  h := encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex');
+  PERFORM pg_advisory_xact_lock(hashtext('customer_id_checks:' || shop::text || ':' || who::text));
+  -- Up to 100 expired rows, anyone's, skipping those another check is sweeping: the counts below read only the day.
+  WITH gone AS MATERIALIZED (
+    SELECT x.id FROM public.customer_id_checks x WHERE x.created_at <= now() - interval '1 day'
+    ORDER BY x.created_at, x.id LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.customer_id_checks c USING gone WHERE c.id = gone.id;
+  IF EXISTS (SELECT 1 FROM public.customer_id_checks c
+             WHERE c.shop_id = shop AND c.profile_id = who AND c.id_hash = h
+               AND c.created_at > now() - interval '1 day') THEN
+    RETURN;
+  END IF;
+  IF (SELECT count(*) FROM public.customer_id_checks c
+      WHERE c.shop_id = shop AND c.profile_id = who AND c.created_at > now() - interval '1 hour')
+       >= app.customer_id_checks_per_hour()
+     OR (SELECT count(*) FROM public.customer_id_checks c
+         WHERE c.shop_id = shop AND c.profile_id = who AND c.created_at > now() - interval '1 day')
+       >= app.customer_id_checks_per_day() THEN
+    RAISE EXCEPTION 'customer_id_check_limit' USING ERRCODE = 'MB031';
+  END IF;
+  INSERT INTO public.customer_id_checks (shop_id, profile_id, id_hash) VALUES (shop, who, h);
 END
 $$;
 -- Who already has a phone or an identification in this shop, for «Usar ese cliente» (R2); same refusal.
 CREATE OR REPLACE FUNCTION app.customer_conflicts(phone_input text, id_kind public.id_type, id_input text,
                                                   except_customer uuid)
   RETURNS TABLE (field text, customer uuid, name text)
-  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   acting public.role := app.actor_role();
@@ -1844,6 +1900,7 @@ BEGIN
   IF acting IS NULL OR acting = 'mechanic' THEN
     RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
   END IF;
+  PERFORM app.record_id_check(id_kind, n);
   RETURN QUERY
     SELECT 'phone'::text, c.id, c.name FROM public.customers c
     WHERE p IS NOT NULL AND c.shop_id = app.shop_id() AND c.phone = p
@@ -1874,6 +1931,7 @@ BEGIN
       NEW.erased_at := now();
       NEW.name := NULL;
       NEW.phone := NULL;
+      NEW.phone_line := NULL;
       NEW.has_whatsapp := false;
       NEW.email := NULL;
       NEW.id_type := NULL;
@@ -1890,8 +1948,19 @@ BEGIN
     NEW.updated_at := now();
   END IF;
   NEW.phone := coalesce(app.phone_e164(NEW.phone), NEW.phone);
+  -- The line is the phone's; only a landline keeps the writer's WhatsApp choice (F2-D2).
+  NEW.phone_line := app.phone_line(NEW.phone);
+  IF NEW.phone_line IN ('mobile', 'unknown') THEN
+    NEW.has_whatsapp := true;
+  END IF;
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
   NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
+  -- A new identification is reception's check: past the limit it is refused before its uniqueness can answer (MB031).
+  IF TG_OP = 'INSERT' THEN
+    PERFORM app.record_id_check(NEW.id_type, app.id_number_key(NEW.id_type, NEW.id_number));
+  ELSIF (NEW.id_type, NEW.id_number) IS DISTINCT FROM (OLD.id_type, OLD.id_number) THEN
+    PERFORM app.record_id_check(NEW.id_type, app.id_number_key(NEW.id_type, NEW.id_number));
+  END IF;
   NEW.email := lower(btrim(NEW.email, E' \t\r\n'));
   -- The search's copies (R11), whatever the write sent.
   NEW.search_name := app.search_key(NEW.name);
@@ -1920,7 +1989,8 @@ BEGIN
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
       CASE WHEN NEW.name IS DISTINCT FROM OLD.name THEN 'name' END,
       CASE WHEN NEW.phone IS DISTINCT FROM OLD.phone THEN 'phone' END,
-      CASE WHEN NEW.has_whatsapp IS DISTINCT FROM OLD.has_whatsapp THEN 'has_whatsapp' END,
+      CASE WHEN NEW.has_whatsapp IS DISTINCT FROM OLD.has_whatsapp
+                AND NEW.phone_line = 'landline' AND OLD.phone_line = 'landline' THEN 'has_whatsapp' END,
       CASE WHEN NEW.email IS DISTINCT FROM OLD.email THEN 'email' END,
       CASE WHEN (NEW.id_type, NEW.id_number) IS DISTINCT FROM (OLD.id_type, OLD.id_number) THEN 'id' END,
       CASE WHEN NEW.contact_name IS DISTINCT FROM OLD.contact_name THEN 'contact_name' END,
@@ -2239,9 +2309,10 @@ GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
   app.prune_auth_log() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
--- Customers and vehicles (section 16): the guards' normalizers run as the writer, and the two ways to contacts.
+-- Customers and vehicles (section 16): the guards' normalizers and check count run as the writer; the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
-  app.id_number_key(public.id_type, text), app.search_key(text), app.customer_contacts(uuid[]),
+  app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
+  app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean) TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),

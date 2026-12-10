@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
@@ -9,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
+import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { adminSession } from "@/server/modules/admin/access";
 import {
@@ -49,6 +51,13 @@ export default async function Page({
   const q = await searchParams;
   const kept = (await cookies()).get(DRAFT_COOKIE)?.value;
   const draft = readDraft(kept);
+  const answer = await carriedAnswer(q);
+  // The same variant again: what the form was opened from.
+  const here = (key: string) => {
+    const v = one(q[key]);
+    return v ? `/admin/invitar?${key}=${encodeURIComponent(v)}` : null;
+  };
+  const owner = gate.user.id;
 
   if (one(q.revisar) && draft)
     return (
@@ -93,6 +102,7 @@ export default async function Page({
           </Notice>
           <ActionForm
             action={sendInvitation}
+            answer={answer}
             className="grid gap-3 sm:grid-cols-2"
           >
             <input type="hidden" name="formToken" value={newFormToken()} />
@@ -124,10 +134,13 @@ export default async function Page({
               {shop.name} ya {shop.ownerEmails.length > 1 ? "tienen" : "tiene"}{" "}
               cuenta. El taller nuevo queda aparte, con su propio equipo.
             </Notice>
-            <InviteForm
-              initial={{ ...EMPTY, kind: "existing_account" }}
-              owners={shop.ownerEmails}
-            />
+            <KeptForm owner={owner} answer={answer}>
+              <InviteForm
+                initial={{ ...EMPTY, kind: "existing_account" }}
+                owners={shop.ownerEmails}
+                page={here("taller")!}
+              />
+            </KeptForm>
           </Card>
         ) : (
           <Notice tone="warning">
@@ -185,7 +198,17 @@ export default async function Page({
             la nueva tiene su propio enlace.
           </Notice>
         )}
-        <InviteForm initial={initial} />
+        <KeptForm owner={owner} answer={answer}>
+          <InviteForm
+            initial={initial}
+            page={
+              here("corregir") ??
+              here("solicitud") ??
+              here("de") ??
+              "/admin/invitar"
+            }
+          />
+        </KeptForm>
       </Card>
     </Layout>
   );

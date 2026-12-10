@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { idNumberKey, phoneE164, plateKey, vinKey } from "@/lib/normalize";
+import {
+  idNumberKey,
+  phoneE164,
+  phoneLine,
+  plateKey,
+  vinKey,
+} from "@/lib/normalize";
 import {
   FREE_PLATES,
   ID_NUMBERS,
+  PHONE_LINES,
   PHONES,
   PLATES,
   VINS,
@@ -21,6 +28,12 @@ describe("plateKey: Costa Rican plates (R5), as typed", () => {
 describe("phoneE164: a phone, landline or mobile (R1, amendment 2)", () => {
   it.each(PHONES)("%j → %j", (typed, stored) => {
     expect(phoneE164(typed)).toBe(stored);
+  });
+});
+
+describe("phoneLine: a stored phone's line, by SUTEL's plan (F2-D2)", () => {
+  it.each(PHONE_LINES)("%j → %s", (stored, line) => {
+    expect(phoneLine(stored)).toBe(line);
   });
 });
 

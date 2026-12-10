@@ -493,6 +493,37 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
     expect(await ask("mechanic")).toBe("MB030");
   });
 
+  it("a passport of four characters or fewer reaches reception fully masked; a longer one by its last four", async () => {
+    const ids: Record<string, string> = {};
+    for (const passport of ["X7Q", "A1B2", "C3D4E"]) {
+      const { id } = await createCustomer(shop.ctx.owner, {
+        kind: "person",
+        name: `Pasaporte ${passport}`,
+        phone: mobile(),
+        idType: "passport",
+        idNumber: passport,
+      });
+      ids[passport] = id;
+    }
+    const last4 = async (role: Role, passport: string) =>
+      (
+        (await sqlAs(
+          role,
+          "SELECT id_last4 FROM app.customer_contacts(ARRAY[$1]::uuid[])",
+          [ids[passport]],
+        )) as { id_last4: string | null }[]
+      )[0].id_last4;
+    expect(await last4("reception", "X7Q")).toBeNull();
+    expect(await last4("reception", "A1B2")).toBeNull();
+    expect(await last4("reception", "C3D4E")).toBe("3D4E");
+    expect(
+      (await customerById(shop.ctx.reception, ids.A1B2))?.contacts,
+    ).toMatchObject({ idType: "passport", idNumber: null, idLast4: null });
+    expect(
+      (await customerById(shop.ctx.owner, ids.A1B2))?.contacts,
+    ).toMatchObject({ idNumber: "A1B2" });
+  });
+
   it("app.customer_conflicts() names who has a phone, and refuses a mechanic", async () => {
     const ask = (role: Role) =>
       sqlAs(

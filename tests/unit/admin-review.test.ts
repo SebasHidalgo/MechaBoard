@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // Invitar's review step (docs/tenancy.md, "Shop invitations"): what the database says the address is decides the draft.
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ host: "127.0.0.1:3000" }),
+  // Posted by the page's scripts: answers come back in place.
+  headers: async () =>
+    new Headers({ host: "127.0.0.1:3000", "next-action": "review" }),
   cookies: async () => ({
     get: (name: string) =>
       jar.has(name) ? { name, value: jar.get(name) } : undefined,

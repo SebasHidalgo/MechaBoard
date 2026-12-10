@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../AuthFrame";
@@ -32,9 +34,13 @@ export function SignIn({
   noInvitation: boolean;
   codeExpired: boolean;
 }) {
-  const [state, action, pending] = useActionState(staleSafe(requestCode), null);
+  const [state, action, pending] = useActionState(
+    staleSafe(requestCode),
+    useKept().answer,
+  );
   const failed = state?.ok === false ? state : null;
-  const error = failed?.fieldErrors?.email;
+  const { errors, onChange, onPaste } = useFieldErrors(state);
+  const error = errors.email;
   const refused = refusalToast(state, ["email"]);
   const emailField = useRef<HTMLInputElement>(null);
   // Only an invitation's link makes an account here (R2).
@@ -92,7 +98,14 @@ export function SignIn({
       ) : (
         state?.ok === false && <ToastGone id="entrar" stamp={state} />
       )}
-      <form action={action} className="grid gap-4" noValidate>
+      <form
+        action={action}
+        onInput={onChange}
+        onPaste={onPaste}
+        onChange={onChange}
+        className="grid gap-4"
+        noValidate
+      >
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">

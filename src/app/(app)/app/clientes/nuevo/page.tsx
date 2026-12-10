@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
 import { LIMITS } from "@/lib/customers";
 import { requireShopSession } from "@/server/auth/session";
+import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { can } from "@/shared/permissions";
 import { CustomerForm, type CustomerValues } from "../CustomerForm";
-import { refusalFromAddress } from "../fromAddress";
 import { NoAccess } from "../NoAccess";
 import { HOW } from "../how";
+import { KindLead } from "../KindLead";
 
 export const metadata: Metadata = {
   title: "Nuevo cliente",
@@ -53,26 +55,27 @@ export default async function Page({
       </NoAccess>
     );
   const params = await searchParams;
-  const fromAddress = await refusalFromAddress(ctx, params);
+  const answer = await carriedAnswer(params);
   const typed = typeof params.buscado === "string" ? params.buscado : "";
   return (
-    <div className="grid gap-8 md:gap-10">
+    <div className="group/page grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
       <PageHeader
         back={{ href: "/app/clientes", label: "Clientes" }}
         title="Nuevo cliente"
-        lead="Solo el nombre y el teléfono son obligatorios."
+        lead={<KindLead />}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
-          <CustomerForm
-            shopId={ctx.shopId}
-            formToken={newFormToken()}
-            initial={fromAddress ? EMPTY : fromSearch(typed)}
-            keptId={null}
-            fromAddress={fromAddress}
-            cancelHref="/app/clientes"
-          />
+          <KeptForm owner={`${ctx.profileId}:${ctx.shopId}`} answer={answer}>
+            <CustomerForm
+              shopId={ctx.shopId}
+              formToken={newFormToken()}
+              initial={answer ? EMPTY : fromSearch(typed)}
+              keptId={null}
+              cancelHref="/app/clientes"
+            />
+          </KeptForm>
         </div>
         <HowItWorks lines={HOW} />
       </div>

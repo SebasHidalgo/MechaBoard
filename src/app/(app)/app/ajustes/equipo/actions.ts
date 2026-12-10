@@ -76,6 +76,7 @@ export const inviteAction = shopAction(
     },
     revalidate: TEAM,
     once: "invite",
+    page: "/app/ajustes/equipo",
     after: () =>
       `/app/ajustes/equipo?aviso=${"invitacion-enviada" satisfies FlashCode}`,
   },

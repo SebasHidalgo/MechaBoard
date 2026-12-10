@@ -15,6 +15,7 @@ import {
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
+import { carryAnswer } from "./carry";
 import { FORM_TOKEN, once, type OnceStore } from "./once";
 import { Refusal } from "./refusal";
 
@@ -56,9 +57,13 @@ type Spec<S extends z.ZodType, T = unknown> = {
   onceStore?: () => Promise<OnceStore>;
   // Where a success posted before the page's scripts lands: a 303, so a reload is a GET.
   after?: (data: NoInfer<T>, input: z.output<S>) => string | Promise<string>;
-  // A page cannot show a refusal posted before its scripts: a 303 to its code instead.
-  refused?: (refusal: Refusal, form: FormData) => string | undefined;
+  // Where a failure posted before the page's scripts lands, by its own code; null for one not a Refusal.
+  refused?: (refusal: Refusal | null, form: FormData) => string | undefined;
+  // The form's page, where any other failure posted before the scripts lands, carried (src/server/actions/carry.ts).
+  page?: string | ((form: FormData) => string | null);
 };
+
+type Failure = Extract<ActionResult<never>, { ok: false }>;
 
 // A direct call, a form's action, or useActionState's (previous, form): it infers from the last.
 type Action<T> = {
@@ -108,6 +113,20 @@ function run<S extends z.ZodType, T>(
     const form = formOf(args) ?? new FormData();
     const values = sentValues(form);
     const who: Who = {};
+    // Before the scripts a failure goes to the form's page; with them, it answers in place with what was sent.
+    const failed = async (
+      answer: Failure,
+      refusal?: Refusal,
+    ): Promise<Failure> => {
+      if ((spec.refused || spec.page) && !(await withScripts())) {
+        const own = spec.refused?.(refusal ?? null, form);
+        const page =
+          typeof spec.page === "function" ? spec.page(form) : spec.page;
+        const to = own || (page && (await carryAnswer(page, answer)));
+        if (to) redirect(to);
+      }
+      return { ...answer, values };
+    };
     try {
       const fn = await body(form, who);
       const parsed = spec.schema.safeParse(Object.fromEntries(form));
@@ -132,12 +151,11 @@ function run<S extends z.ZodType, T>(
             .filter((f) => declared.has(f))
             .join(","),
         });
-        return {
+        return await failed({
           ok: false,
           error: Object.values(fieldErrors)[0] ?? COULD_NOT_SAVE,
           fieldErrors,
-          values,
-        };
+        });
       }
       const name = onceName(spec.once, parsed.data);
       const ownReplay =
@@ -166,18 +184,20 @@ function run<S extends z.ZodType, T>(
           reason: e.options.reason ?? "refused",
         });
         if (e.options.changed || e.options.rowChanged) revalidate();
-        const to =
-          spec.refused && !(await withScripts()) && spec.refused(e, form);
-        if (to) redirect(to);
-        return {
-          ok: false,
-          error: e.message,
-          ...(e.options.fieldErrors && { fieldErrors: e.options.fieldErrors }),
-          ...(e.options.tone && { tone: e.options.tone }),
-          ...(e.options.rowChanged && { rowChanged: true as const }),
-          ...(e.options.existing && { existing: e.options.existing }),
-          values,
-        };
+        return await failed(
+          {
+            ok: false,
+            error: e.message,
+            ...(e.options.fieldErrors && {
+              fieldErrors: e.options.fieldErrors,
+            }),
+            ...(e.options.tone && { tone: e.options.tone }),
+            ...(e.options.rowChanged && { rowChanged: true as const }),
+            ...(e.options.changed && { changed: true as const }),
+            ...(e.options.existing && { existing: e.options.existing }),
+          },
+          e,
+        );
       }
       const known = describeError(e);
       if (known && e instanceof Error) {
@@ -190,16 +210,15 @@ function run<S extends z.ZodType, T>(
         const changed = rowChanged(e);
         if (changed) revalidate();
         const tone = toneOf(e);
-        return {
+        return await failed({
           ok: false,
           error: known,
           ...(tone && { tone }),
           ...(changed && { rowChanged: true as const }),
-          values,
-        };
+        });
       }
       const errorId = logUnexpected("action.failed", e, { kind }, who);
-      return { ok: false, error: unexpectedMessage(errorId), values };
+      return await failed({ ok: false, error: unexpectedMessage(errorId) });
     }
   };
   Object.defineProperty(action, ONCE, {

@@ -9,7 +9,13 @@ import {
   VEHICLE_FUELS,
   VEHICLE_KINDS,
 } from "@/lib/customers";
-import { idNumberKey, phoneE164, plateKey, vinKey } from "@/lib/normalize";
+import {
+  idNumberKey,
+  phoneE164,
+  phoneLine,
+  plateKey,
+  vinKey,
+} from "@/lib/normalize";
 
 // What the server takes for a customer or a vehicle: each table's own limits, never stricter (docs/tenancy.md).
 
@@ -90,9 +96,13 @@ function contact(c: CustomerFields, ctx: z.RefinementCtx) {
     ctx.addIssue({ code: "custom", path: ["contactName"] });
 }
 
+// Only a landline may lack WhatsApp (F2-D2): customers_guard says the same.
+const whatsapp = (c: CustomerFields) =>
+  phoneLine(c.phone) === "landline" ? c.hasWhatsapp : true;
+
 export const customerSchema = customerFields.transform((c, ctx) => {
   contact(c, ctx);
-  return { ...c, ...identification(c, ctx) };
+  return { ...c, hasWhatsapp: whatsapp(c), ...identification(c, ctx) };
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
@@ -105,9 +115,25 @@ export const customerEditSchema = customerFields.transform((c, ctx) => {
   const id = keepsId
     ? { idType: undefined, idNumber: undefined }
     : identification(c, ctx);
-  return { ...c, ...id, keepsId };
+  return { ...c, hasWhatsapp: whatsapp(c), ...id, keepsId };
 });
 export type CustomerEditInput = z.input<typeof customerEditSchema>;
+
+// The live check (docs/forms.md): a phone or an identification as typed, and the customer being edited.
+export const repeatSchema = z
+  .object({
+    phone: z.string().max(40).nullish(),
+    idType: z.enum(ID_TYPES).nullish(),
+    idNumber: z.string().max(40).nullish(),
+    except: z.uuid().nullish(),
+  })
+  .transform((c) => ({
+    phone: c.phone ? phoneE164(c.phone) : null,
+    idType: c.idType ?? null,
+    idNumber: c.idType && c.idNumber ? idNumberKey(c.idType, c.idNumber) : null,
+    except: c.except ?? null,
+  }));
+export type RepeatInput = z.input<typeof repeatSchema>;
 
 const catalogId = z
   .string()

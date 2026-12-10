@@ -3,9 +3,11 @@ import { ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { carriedAnswer } from "@/server/actions/carry";
 import { ENROL_COOKIE, openEnrolment, qrImage } from "@/server/auth/enrolment";
 import { listedAdmin } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
@@ -42,11 +44,19 @@ export default async function Page({
     );
   }
   const { user, factors } = found;
+  const params = await searchParams;
+  const answer = await carriedAnswer(params);
+  // A code: never kept for a reload, and leaving asks nothing.
+  const code = (form: React.ReactNode) => (
+    <KeptForm owner={user.id} answer={answer} keep={false} ask={false}>
+      {form}
+    </KeptForm>
+  );
   // Another app needs the code of one already set up first; Auth asks the same (the proxy sends here first).
   if (factors.length && user.aal !== "aal2")
-    return <CodeForm mode="check" next="/admin/seguridad" />;
+    return code(<CodeForm mode="check" next="/admin/seguridad" />);
   // The app being set up, started by a post (startEnrolment): the same QR until its first code confirms it.
-  const scanning = (await searchParams).paso === "escanear";
+  const scanning = params.paso === "escanear";
   const setup = scanning
     ? openEnrolment((await cookies()).get(ENROL_COOKIE)?.value, user.id)
     : null;
@@ -54,7 +64,9 @@ export default async function Page({
   // The first app: the way in, as sign-in looks, before Administración opens.
   if (!factors.length)
     return setup ? (
-      <CodeForm mode="enrol" qr={qrImage(setup.uri)} secret={setup.secret} />
+      code(
+        <CodeForm mode="enrol" qr={qrImage(setup.uri)} secret={setup.secret} />,
+      )
     ) : (
       <AuthFrame
         scene={{ step: "entrar" }}
@@ -71,7 +83,11 @@ export default async function Page({
           Después, agregue una segunda de respaldo, por ejemplo en su gestor de
           contraseñas: si pierde el celular, entra con ella.
         </Notice>
-        <EnrolButton label="Configurar mi app" variant="primary" />
+        <EnrolButton
+          label="Configurar mi app"
+          variant="primary"
+          answer={answer}
+        />
         <SignOutButton />
       </AuthFrame>
     );
@@ -81,12 +97,14 @@ export default async function Page({
   if (setup)
     return (
       <AdminFrame person={person}>
-        <CodeForm
-          mode="enrol"
-          qr={qrImage(setup.uri)}
-          secret={setup.secret}
-          framed
-        />
+        {code(
+          <CodeForm
+            mode="enrol"
+            qr={qrImage(setup.uri)}
+            secret={setup.secret}
+            framed
+          />,
+        )}
       </AdminFrame>
     );
   const two = factors.length >= 2;
@@ -160,6 +178,7 @@ export default async function Page({
             <EnrolButton
               label="Agregar otra app"
               variant={two ? "outline" : "primary"}
+              answer={answer}
             />
             <Button
               asChild

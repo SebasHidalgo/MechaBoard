@@ -29,9 +29,23 @@ const NEEDS_NAME =
 const ADMIN_ADDRESS =
   "Ese correo es de una cuenta de Administración: no puede abrir un taller.";
 
+// The form's own variant of the page (from a request, a shop, an earlier one): it says which.
+const invitePage = (form: FormData) => {
+  const page = form.get("page");
+  return typeof page === "string" &&
+    /^\/admin\/invitar(\?[\w=&%.-]*)?$/.test(page)
+    ? page
+    : "/admin/invitar";
+};
+
 // Shown large before anything is sent, from a short cookie; an address with an account makes it that kind (docs/tenancy.md).
 export const reviewInvitation = adminAction(
-  { path: "/admin/invitar", schema: typedInvitation, fields: FIELDS },
+  {
+    path: "/admin/invitar",
+    schema: typedInvitation,
+    fields: FIELDS,
+    page: invitePage,
+  },
   async ({ personName, ...typed }, { ctx }): Promise<never> => {
     const kind = await addressKind(ctx, typed.email);
     if (kind === "admin")
@@ -69,6 +83,7 @@ export const sendInvitation = adminAction(
     path: "/admin/invitar",
     schema: z.object({ draft: z.string().max(64).default("") }),
     once: "admin.invite",
+    page: "/admin/invitar?revisar=1",
   },
   async (form, { ctx, user }): Promise<never> => {
     const jar = await cookies();

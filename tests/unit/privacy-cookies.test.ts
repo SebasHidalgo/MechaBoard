@@ -6,6 +6,7 @@ import Privacidad from "@/app/(marketing)/privacidad/page";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { ENROL_COOKIE } from "@/server/auth/enrolment";
+import { ANSWER_COOKIE } from "@/server/actions/carry";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
@@ -17,6 +18,7 @@ const KNOWN: Record<string, string> = {
   DRAFT_COOKIE,
   ADMIN_COOKIE,
   ENROL_COOKIE,
+  ANSWER_COOKIE,
 };
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -64,20 +66,32 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.10", () => {
+  it("is version 1.11", () => {
     expect(PRIVACY).toEqual({
-      version: "1.10",
-      date: "7 de diciembre de 2026",
+      version: "1.11",
+      date: "10 de diciembre de 2026",
     });
   });
 
-  // E3: the loader remembers nothing; any use of the browser's storage needs this page first.
-  it("nothing uses the browser's storage, and the page names no key in it", () => {
-    const users = walk(SRC).filter((f) =>
-      /(sessionStorage|localStorage|indexedDB)/.test(readFileSync(f, "utf8")),
+  // E3: the loader remembers nothing; any use of the browser's storage needs this page first (F2-D2: a form's draft).
+  it("only a form's draft uses the browser's storage, and the page says so", () => {
+    // This page names it; any other file that does uses it.
+    const users = walk(SRC).filter(
+      (f) =>
+        !f.includes("privacidad") &&
+        /\b(sessionStorage|localStorage|indexedDB)\b/.test(
+          readFileSync(f, "utf8"),
+        ),
     );
-    expect(users).toEqual([]);
-    expect(html).not.toContain("sessionStorage");
+    expect(users.map((f) => relative(SRC, f).replace(/\\/g, "/"))).toEqual([
+      "components/kept-form.tsx",
+    ]);
+    expect(readFileSync(users[0], "utf8")).not.toMatch(
+      /\b(localStorage|indexedDB)\b/,
+    );
+    expect(html).toContain(
+      "Mientras usted escribe en un formulario de este sitio, su navegador guarda lo escrito solo en esa pestaña (sessionStorage), para no perderlo si recarga la página. Se borra al salir del formulario, al guardarlo, al cerrar sesión o al cerrar la pestaña, y nunca sale de su navegador.",
+    );
     expect(html).not.toContain("mb-persiana");
     expect(html).not.toContain("animación de carga");
   });

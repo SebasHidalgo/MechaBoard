@@ -175,8 +175,120 @@ describe("what a customer row may hold", () => {
     expect(r.phone).toBe(`+506${local}`);
     expect(r.id_number).toMatch(/^1[0-9]{8}$/);
     expect(r.email).toBe("ana.nunez@example.com");
-    expect(r.has_whatsapp).toBe(false);
+    expect(r.has_whatsapp).toBe(true);
   });
+});
+
+describe("a phone's line and WhatsApp (F2-D2)", () => {
+  const landline = () => `2${String(randomInt(10_000_000)).padStart(7, "0")}`;
+
+  it.each([
+    ["a fixed line", "2", "landline"],
+    ["an IP fixed line", "4", "landline"],
+    ["a mobile from 5", "5", "mobile"],
+    ["a mobile from 6", "6", "mobile"],
+    ["a mobile from 7", "7", "mobile"],
+    ["a mobile from 8", "8", "mobile"],
+  ])("%s is told by its first digit", async (_, first, line) => {
+    const r = await insert({
+      phone: `${first}${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone_line: line === "mobile" ? "landline" : "mobile",
+    });
+    expect(r.phone_line).toBe(line);
+  });
+
+  it("another country's number cannot be told", async () => {
+    const r = await insert({
+      phone: `+1 305 ${String(randomInt(10_000_000)).padStart(7, "0")}`,
+    });
+    expect(r.phone_line).toBe("unknown");
+    expect(r.has_whatsapp).toBe(true);
+  });
+
+  it("a mobile always offers WhatsApp, whatever the write says", async () => {
+    const r = await insert({ phone: mobile(), has_whatsapp: false });
+    expect(r.has_whatsapp).toBe(true);
+  });
+
+  it("a landline keeps the writer's choice, and changing its number to a mobile offers WhatsApp", async () => {
+    const without = await insert({ phone: landline(), has_whatsapp: false });
+    const withIt = await insert({ phone: landline(), has_whatsapp: true });
+    expect([without.has_whatsapp, withIt.has_whatsapp]).toEqual([false, true]);
+    const { rows } = await owner.query(
+      "UPDATE customers SET phone = $2 WHERE id = $1 RETURNING phone_line, has_whatsapp",
+      [without.id, mobile()],
+    );
+    expect(rows[0]).toEqual({ phone_line: "mobile", has_whatsapp: true });
+  });
+
+  it("the trail names WhatsApp only as a landline's own choice", async () => {
+    const r = await insert({ phone: landline() });
+    await owner.query(
+      "UPDATE customers SET has_whatsapp = true WHERE id = $1",
+      [r.id],
+    );
+    await owner.query("UPDATE customers SET phone = $2 WHERE id = $1", [
+      r.id,
+      mobile(),
+    ]);
+    await owner.query(
+      "UPDATE customers SET phone = $2, has_whatsapp = false WHERE id = $1",
+      [r.id, landline()],
+    );
+    const { rows } = await owner.query(
+      "SELECT detail FROM customer_events WHERE customer_id = $1 AND action = 'customer.updated' ORDER BY seq",
+      [r.id],
+    );
+    expect(rows.map((e) => e.detail)).toEqual([
+      "has_whatsapp",
+      "phone",
+      "phone",
+    ]);
+  });
+
+  it.each([
+    [
+      "a line that is not the phone's",
+      { phone_line: "landline" },
+      "23514 customers_phone_line",
+    ],
+    [
+      "a mobile without WhatsApp",
+      { has_whatsapp: false },
+      "23514 customers_whatsapp_line",
+    ],
+  ] as [string, Row, string][])(
+    "the checks refuse %s, even with the guard off",
+    async (_, fields, expected) => {
+      const c = await owner.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("ALTER TABLE customers DISABLE TRIGGER customers_guard");
+        const row: Row = {
+          shop_id: shop.shopId,
+          kind: "person",
+          name: "Sin guardia",
+          phone: `+506${mobile()}`,
+          phone_line: "mobile",
+          has_whatsapp: true,
+          search_name: "sin guardia",
+          ...fields,
+        };
+        const cols = Object.keys(row);
+        expect(
+          await refusal(
+            c.query(
+              `INSERT INTO customers (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})`,
+              Object.values(row),
+            ),
+          ),
+        ).toBe(expected);
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    },
+  );
 });
 
 describe("one customer per phone and per identification in a shop (R2)", () => {
@@ -248,6 +360,7 @@ describe("an erased customer", () => {
       contact_name: null,
       contact_phone: null,
       notes: null,
+      phone_line: null,
     });
     expect(rows[0].erased_at).toBeTruthy();
   });

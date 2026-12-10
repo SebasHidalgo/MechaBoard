@@ -12,10 +12,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
+import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { AuthFrame } from "../../AuthFrame";
 import { CodeField } from "../../CodeField";
 import { codeStep } from "../../actions";
@@ -47,9 +49,13 @@ export function CodeStep({
   resendIn: number;
   resendAfter: number;
 }) {
-  const [state, action, pending] = useActionState(staleSafe(codeStep), null);
+  const [state, action, pending] = useActionState(
+    staleSafe(codeStep),
+    useKept().answer,
+  );
   const failed = state?.ok === false ? state : null;
-  const error = failed?.fieldErrors?.code;
+  const { errors, onChange, onPaste } = useFieldErrors(state);
+  const error = errors.code;
   // Every answer of this step replaces the last: one toast, id "codigo".
   const refused = refusalToast(state, ["code"]);
   const answer = state?.ok
@@ -132,7 +138,14 @@ export function CodeStep({
       ) : (
         failed && <ToastGone id="codigo" stamp={state} />
       )}
-      <form action={action} className="grid gap-4" noValidate>
+      <form
+        action={action}
+        onInput={onChange}
+        onPaste={onPaste}
+        onChange={onChange}
+        className="grid gap-4"
+        noValidate
+      >
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <CodeField

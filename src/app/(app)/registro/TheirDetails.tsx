@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { AuthFrame } from "../AuthFrame";
 import { RoleFormChoice } from "../RoleFormChoice";
 import { SignOutButton } from "../SignOutButton";
@@ -32,10 +34,11 @@ export function TheirDetails({
 }) {
   const [state, action, pending] = useActionState(
     staleSafe(saveRegistrationName),
-    null,
+    useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const nameError = failed?.fieldErrors?.name;
+  const { errors, onChange, onPaste } = useFieldErrors(state);
+  const nameError = errors.name;
   const refused = refusalToast(state, ["name"]);
   const [name, setName] = useState(suggested);
   return (
@@ -57,7 +60,13 @@ export function TheirDetails({
       ) : (
         failed && <ToastGone id="registro" stamp={state} />
       )}
-      <form action={action} className="grid gap-4">
+      <form
+        action={action}
+        onInput={onChange}
+        onPaste={onPaste}
+        onChange={onChange}
+        className="grid gap-4"
+      >
         <input type="hidden" name="formToken" value={formToken} />
         {token && <input type="hidden" name="token" value={token} />}
         {next && <input type="hidden" name="next" value={next} />}

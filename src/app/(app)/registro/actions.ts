@@ -41,6 +41,7 @@ const field = (form: FormData, name: string) => {
   return typeof v === "string" && v ? v : undefined;
 };
 const tokenOf = (form: FormData) => field(form, "token");
+const pageOf = (form: FormData) => pathOf(tokenOf(form), field(form, "next"));
 const signInFor = (form: FormData) =>
   `/entrar?next=${encodeURIComponent(pathOf(tokenOf(form), field(form, "next")))}`;
 
@@ -49,6 +50,7 @@ export const registrationCode = publicAction(
   {
     schema: z.object({ token: z.string().min(1).max(200), next }),
     once: "code",
+    page: pageOf,
   },
   async ({ token: t, next: to }): Promise<never> => {
     const path = pathOf(t, to);
@@ -77,6 +79,7 @@ export const saveRegistrationName = sessionAction(
     fields: { name: "Escriba su nombre, por lo menos 2 letras." },
     signIn: signInFor,
     once: "name",
+    page: pageOf,
   },
   async ({ name, roleForm, token: t, next: to }, user): Promise<never> => {
     const offer = await shopOffer(user.id, t ?? null);
@@ -93,6 +96,7 @@ export const openRegisteredShop = sessionAction(
     fields: SHOP_FIELD_ERRORS,
     once: "shop",
     signIn: signInFor,
+    page: pageOf,
     // Sus datos first, as the page asks.
     before: async (user, form) => {
       if (!(await profileOf(user.id)))

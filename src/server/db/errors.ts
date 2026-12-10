@@ -103,6 +103,10 @@ export class DuplicatePlateError extends Error {
 export class CustomerErasedError extends Error {
   name = "CustomerErasedError";
 }
+// Reception checked too many new identifications this hour or day (docs/f2.md, F2-D2).
+export class IdCheckLimitError extends Error {
+  name = "IdCheckLimitError";
+}
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
@@ -135,6 +139,8 @@ const REFUSALS: Record<string, () => Error> = {
   MB030: () => new ForbiddenError("customer_contacts_not_allowed"),
   // The server checks first (liveCustomer); only an erasure meanwhile meets this.
   MB029: () => new CustomerErasedError("customer_erased"),
+  // The server counts first; only checks made meanwhile, or the server skipped, meet this.
+  MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

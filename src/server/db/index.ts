@@ -17,6 +17,7 @@ export {
   CustomerErasedError,
   DuplicateCustomerError,
   DuplicatePlateError,
+  IdCheckLimitError,
   INVITATION_PROBLEMS,
   InvitationError,
   InviteEmailError,

@@ -28,6 +28,17 @@ const code = z.preprocess(
   z.string().regex(/^\d{6}$/),
 );
 const FIELDS = { code: "El código tiene 6 dígitos." };
+// Where a code is asked on the way in: the page itself, or the one that asks for it.
+const inside = (next: unknown) =>
+  typeof next === "string" && /^\/admin(\/[a-z-]*)?$/.test(next)
+    ? next
+    : "/admin";
+const checkPage = (form: FormData) => {
+  const next = inside(form.get("next"));
+  return next === "/admin/seguridad"
+    ? next
+    : `/admin/verificar?next=${encodeURIComponent(next)}`;
+};
 const listedOnly = async (user: { id: string }) => {
   if (!(await adminListed(user.id))) notFound();
 };
@@ -56,6 +67,7 @@ export const startEnrolment = sessionAction(
   {
     schema: z.object({}),
     signIn: () => "/entrar?next=/admin/seguridad",
+    page: "/admin/seguridad",
     before: listedOnly,
   },
   async (_, user): Promise<never> => {
@@ -79,6 +91,7 @@ export const confirmFactor = sessionAction(
     schema: z.object({ code }),
     fields: FIELDS,
     signIn: () => "/entrar?next=/admin/seguridad",
+    page: "/admin/seguridad?paso=escanear",
     before: listedOnly,
   },
   async ({ code: c }, user): Promise<never> => {
@@ -98,12 +111,13 @@ export const verifyFactor = sessionAction(
     schema: z.object({ code, next: z.string().optional() }),
     fields: FIELDS,
     signIn: () => "/entrar?next=/admin",
+    page: checkPage,
     before: listedOnly,
   },
   async ({ code: c, next }): Promise<never> => {
     const check = await checkAnyFactor(c);
     if (check !== "ok") refuse(check);
-    redirect(next && /^\/admin(\/[a-z-]*)?$/.test(next) ? next : "/admin");
+    redirect(inside(next));
   },
 );
 

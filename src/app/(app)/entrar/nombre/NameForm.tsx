@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthFrame } from "../../AuthFrame";
@@ -25,9 +27,13 @@ export function NameForm({
   // Only the scene's answer; the field keeps its own value.
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
-  const [state, action, pending] = useActionState(staleSafe(saveName), null);
+  const [state, action, pending] = useActionState(
+    staleSafe(saveName),
+    useKept().answer,
+  );
   const failed = state?.ok === false ? state : null;
-  const nameError = failed?.fieldErrors?.name;
+  const { errors, onChange, onPaste } = useFieldErrors(state);
+  const nameError = errors.name;
   // A role form the server cannot read is simply not saved (saveName), so it never refuses one.
   const refused = refusalToast(state, ["name"]);
   return (
@@ -41,7 +47,13 @@ export function NameForm({
       ) : (
         state?.ok === false && <ToastGone id="nombre" stamp={state} />
       )}
-      <form action={action} className="grid gap-4">
+      <form
+        action={action}
+        onInput={onChange}
+        onPaste={onPaste}
+        onChange={onChange}
+        className="grid gap-4"
+      >
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { Email } from "@/components/ui/email";
 import { PageHeader } from "@/components/ui/page-header";
 import { initials } from "@/lib/initials";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
+import { carriedAnswer } from "@/server/actions/carry";
 import { profileOf } from "@/server/modules/people/profile";
 import { ProfileForm } from "./ProfileForm";
 import { ShopShown } from "@/components/session-guard";
@@ -16,9 +18,10 @@ export const metadata: Metadata = {
 export const instant = false;
 
 // The person's own data: name, phone and how their role reads, in their own words; their card beside it.
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
   await connection();
   const { ctx, person, active } = await requireShopSession();
+  const answer = await carriedAnswer(await searchParams);
   const me = await profileOf(ctx.profileId);
   const name = me?.name || person.name;
   return (
@@ -48,23 +51,25 @@ export default async function Page() {
           </div>
         </div>
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:col-start-1 lg:row-start-1 lg:p-8">
-          <ProfileForm
-            initial={{
-              name: me?.name ?? "",
-              phone: me?.phone ?? "",
-              roleForm: me?.roleForm ?? "",
-            }}
-            // Recepción has one form: nothing to choose.
-            options={
-              ctx.role === "reception"
-                ? null
-                : [
-                    roleLabel(ctx.role, "masculine"),
-                    roleLabel(ctx.role, "feminine"),
-                  ]
-            }
-            roleLabel={roleLabel(ctx.role)}
-          />
+          <KeptForm owner={ctx.profileId} answer={answer}>
+            <ProfileForm
+              initial={{
+                name: me?.name ?? "",
+                phone: me?.phone ?? "",
+                roleForm: me?.roleForm ?? "",
+              }}
+              // Recepción has one form: nothing to choose.
+              options={
+                ctx.role === "reception"
+                  ? null
+                  : [
+                      roleLabel(ctx.role, "masculine"),
+                      roleLabel(ctx.role, "feminine"),
+                    ]
+              }
+              roleLabel={roleLabel(ctx.role)}
+            />
+          </KeptForm>
         </div>
       </div>
     </div>

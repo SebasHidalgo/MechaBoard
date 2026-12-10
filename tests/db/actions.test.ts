@@ -166,7 +166,7 @@ describe("server actions, called directly", () => {
     expect(await emails(s.id)).toEqual(["pending", "sent"]);
   });
 
-  it("says a failed email send, and keeps the invitation for a retry", async () => {
+  it("says a failed email send, keeps the invitation for a retry, and says it saved", async () => {
     const s = await shop();
     const answer = await team.inviteAction(
       form({
@@ -180,6 +180,7 @@ describe("server actions, called directly", () => {
       ok: false,
       error:
         "La invitación quedó creada, pero el correo no salió. Puede reintentar desde la lista.",
+      changed: true,
     });
     expect(await emails(s.id)).toEqual(["failed"]);
   });
