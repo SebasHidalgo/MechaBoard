@@ -233,7 +233,7 @@ export function CustomerForm({
         </div>
 
         <fieldset className="grid gap-3">
-          <legend className="text-app-label font-bold">
+          <legend className="mb-3 text-app-label font-bold">
             <span className={personOnly}>
               Identificación{" "}
               <span className="font-normal text-ink-muted">(opcional)</span>
@@ -274,7 +274,7 @@ export function CustomerForm({
                     id="idType"
                     name="idType"
                     defaultValue={v.idType}
-                    className={selectClass}
+                    className={cn(selectClass, "min-h-13")}
                     {...field("idType")}
                   >
                     <option value="">Sin identificación</option>

@@ -104,11 +104,11 @@ export default async function Page({
               Vehículos
             </Heading>
             {vehicles.length ? (
-              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised sm:grid sm:grid-cols-[auto_minmax(0,1fr)]">
                 {vehicles.map((v) => (
                   <li
                     key={v.id}
-                    className="flex min-h-tap-lg flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5"
+                    className="grid min-h-tap-lg content-center justify-items-start gap-2 px-4 py-3.5 sm:col-span-2 sm:grid-cols-subgrid sm:items-center sm:gap-x-5 sm:px-5"
                   >
                     <PlateBadge
                       size="sm"
@@ -116,12 +116,12 @@ export default async function Page({
                     />
                     <span className="min-w-0 font-semibold break-words">
                       {vehicleLine(v)}
+                      {v.noPlate && (
+                        <span className="block text-app-label font-normal text-ink-muted">
+                          Sin placa
+                        </span>
+                      )}
                     </span>
-                    {v.noPlate && (
-                      <span className="text-app-label text-ink-muted">
-                        Sin placa
-                      </span>
-                    )}
                   </li>
                 ))}
               </ul>

@@ -41,12 +41,12 @@ export default async function Page({
   const { id } = await params;
   const c = await customerById(ctx, id);
   if (!c) notFound();
-  const back = { href: `/app/clientes/${c.id}`, label: c.name ?? "Cliente" };
+  const back = { href: `/app/clientes/${c.id}`, label: "Cliente" };
   if (c.erasedAt || !c.contacts)
     return (
       <div className="grid gap-8 md:gap-10">
         <ShopShown shopId={ctx.shopId} />
-        <PageHeader back={back} title="Editar cliente" />
+        <PageHeader back={back} title="Editar cliente" lead={c.name} />
         <Notice title="Este cliente fue borrado" className="max-w-2xl">
           Sus datos personales ya no están, así que no hay nada que editar.
         </Notice>
@@ -76,7 +76,7 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      <PageHeader back={back} title="Editar cliente" />
+      <PageHeader back={back} title="Editar cliente" lead={c.name} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
           <CustomerForm
