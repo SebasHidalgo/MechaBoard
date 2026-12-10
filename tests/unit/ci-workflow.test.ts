@@ -10,8 +10,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { touchesCode } from "../../tools/ci/changed.mjs";
+import { ciJobs, requiredChecks } from "../../tools/env/guide.mjs";
 
-// CI fits the monthly minutes (docs/deploy.md, "CI and its budget").
+// CI fits the monthly minutes (docs/deploy.md §5.10).
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const job = (name: string) => {
   const start = ci.indexOf(`\n  ${name}:\n`);
@@ -91,7 +92,7 @@ describe("the CI workflow", () => {
     });
   });
 
-  // The sign-in e2e runs in parallel shards, each with its own stack (docs/deploy.md §10).
+  // The sign-in e2e runs in parallel shards, each with its own stack (docs/deploy.md §5.10).
   it("shards the sign-in e2e, every shard running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
@@ -124,19 +125,11 @@ describe("the CI workflow", () => {
     expect(named).toEqual(["auth-e2e-shard"]);
   });
 
-  // Required checks (docs/deploy.md) must be jobs that always report, or a PR waits forever; a shard reports under its own name.
+  // Required checks (docs/deploy.md §2.16) must be jobs that always report, or a PR waits forever; a shard reports under its own name.
   it("names in docs/deploy.md exactly the jobs the workflow runs, as required checks", () => {
-    const deploy = readFileSync("docs/deploy.md", "utf8");
-    const listed = deploy
-      .match(/Required checks: ([^.\n]+)\./)![1]
-      .match(/`([a-z0-9-]+)`/g)!
-      .map((n) => n.replaceAll("`", ""));
-    const jobs = [
-      ...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/\n {2}([a-z0-9-]+):\n/g),
-    ]
-      .map((m) => m[1])
-      .filter((name) => !job(name).includes("\n    strategy:\n"));
-    expect(listed.sort()).toEqual(jobs.sort());
+    const listed = requiredChecks(readFileSync("docs/deploy.md", "utf8"));
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.sort()).toEqual(ciJobs(ci).sort());
   });
 });
 
@@ -197,7 +190,7 @@ describe("the command CI runs", () => {
   it("counts a file moved out of the code as code", () => {
     const before = git("rev-parse", "HEAD");
     mkdirSync(join(repo, "docs"), { recursive: true });
-    git("mv", "src/notes.ts", "docs/notes.md");
+    git("mv", "src/notes.ts", join("docs", "notes.md"));
     commit("move");
     expect(run(before)).toBe("code=true");
   });

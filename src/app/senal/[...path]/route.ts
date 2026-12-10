@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { POSTHOG_HOST, analyticsOn } from "@/lib/analytics";
 import { logStep } from "@/server/log";
 
-// The browser's events reach PostHog from here, without the person's cookies or address (docs/deploy.md §12).
+// The browser's events reach PostHog from here, without the person's cookies or address (docs/deploy.md §2.11).
 const RELAYED = new Set(["e"]);
 const KEPT_HEADERS = ["content-type", "content-encoding"];
 const MAX_BYTES = 1_000_000;

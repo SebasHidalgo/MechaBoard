@@ -1,4 +1,4 @@
-// The deploy's first step (docs/deploy.md §5). pnpm db:check-migrations [migrations folder]
+// The deploy's first step (docs/deploy.md §2.4). pnpm db:check-migrations [migrations folder]
 import pg from "pg";
 import {
   assertDatabaseTarget,

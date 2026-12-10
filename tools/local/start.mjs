@@ -32,19 +32,19 @@ if (existsSync(".env.local")) {
     console.log(`Added the local stack's ${added.join(", ")} to .env.local.`);
   if (moved.length)
     console.log(
-      `.env.local now points ${moved.join(", ")} at the local stack's current ports, DATABASE_URL as the runtime role, mechaboard_runtime (docs/environment.md).`,
+      `.env.local now points ${moved.join(", ")} at the local stack's current ports, DATABASE_URL as the runtime role, mechaboard_runtime (docs/deploy.md §3).`,
     );
   if (notRuntime.length)
     console.log(
-      "DATABASE_URL in .env.local logs the app in as another role than mechaboard_runtime: delete that line and run pnpm local:start again, which writes the runtime role's (docs/environment.md).",
+      "DATABASE_URL in .env.local logs the app in as another role than mechaboard_runtime: delete that line and run pnpm local:start again, which writes the runtime role's (docs/deploy.md §3).",
     );
   if (remote.length)
     console.log(
-      `.env.local still sets ${remote.join(", ")} for another project: delete those lines and run pnpm local:start again. The hosted project's values belong in .env.hosted (docs/environment.md).`,
+      `.env.local still sets ${remote.join(", ")} for another project: delete those lines and run pnpm local:start again. The hosted project's values belong in .env.hosted (docs/deploy.md §2.3).`,
     );
   if (hosted.length)
     console.log(
-      `.env.local still holds ${hosted.join(", ")}, which only the hosted project uses: move ${hosted.length === 1 ? "it" : "them"} to .env.hosted, or delete ${hosted.length === 1 ? "it" : "them"} (docs/environment.md).`,
+      `.env.local still holds ${hosted.join(", ")}, which only the hosted project uses: move ${hosted.length === 1 ? "it" : "them"} to .env.hosted, or delete ${hosted.length === 1 ? "it" : "them"} (docs/deploy.md §2.3).`,
     );
 } else {
   const text = readFileSync(".env.example", "utf8").replace(

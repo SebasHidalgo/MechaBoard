@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Wording-only tests (@copy) run on Chromium; every WebKit project skips them (docs/deploy.md §10).
+// Wording-only tests (@copy) run on Chromium; every WebKit project skips them (docs/deploy.md §5.10).
 vi.mock("../../tools/auth/stack-env.mjs", () => ({
   stackEnv: () => ({ MAILPIT_URL: "http://127.0.0.1:25324" }),
 }));

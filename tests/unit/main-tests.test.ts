@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mainTestSteps, scratchOf } from "../../tools/db/main-tests.mjs";
 
-// main's tests apply main's bootstrap, so never on this checkout's test database (docs/deploy.md).
+// main's tests apply main's bootstrap, so never on this checkout's test database (docs/deploy.md §5.1).
 const TEST =
   "postgresql://postgres_supabase:pw@127.0.0.1:25339/mechaboard_test";
 

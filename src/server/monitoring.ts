@@ -9,7 +9,7 @@ type Monitor = {
   config: NonNullable<Parameters<typeof Sentry.withMonitor>[2]>;
 };
 
-/** The retention job's Sentry Crons monitor, created by its first check-in (docs/deploy.md §13). */
+/** The retention job's Sentry Crons monitor, created by its first check-in (docs/deploy.md §2.14). */
 export const RETENTION_MONITOR = {
   slug: "pilot-retention",
   config: {

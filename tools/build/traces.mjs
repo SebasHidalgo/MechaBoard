@@ -1,4 +1,4 @@
-// Which server functions carry the project's own files (docs/deploy.md §14).
+// Which server functions carry the project's own files (docs/deploy.md §5.11).
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { sentryEnvironment } from "@/lib/monitoring";
 import { logStep } from "@/server/log";
 
-// The browser's error reports reach Sentry from here, as the envelope alone (docs/deploy.md §11).
+// The browser's error reports reach Sentry from here, as the envelope alone (docs/deploy.md §2.10).
 const MAX_BYTES = 200_000;
 const KEPT_ANSWER = ["content-type", "retry-after", "x-sentry-rate-limits"];
 

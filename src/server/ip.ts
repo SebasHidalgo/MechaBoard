@@ -9,7 +9,7 @@ export const clientIp = (h: Headers) =>
   h.get("x-real-ip") ||
   "unknown";
 
-// Off Vercel only, where the salt is optional (docs/environment.md): a developer's machine signs in without one.
+// Off Vercel only, where the salt is optional (docs/deploy.md §3): a developer's machine signs in without one.
 const DEV_SALT = "local-dev-salt";
 
 function secret() {

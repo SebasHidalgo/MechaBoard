@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-// A database refuses an older bootstrap (docs/deploy.md, "Deploy forward only").
+// A database refuses an older bootstrap (docs/deploy.md §5.1).
 it("bootstrap.sql's version is the newest listed, with this very file's hash", () => {
   const file = readFileSync("prisma/sql/bootstrap.sql");
   const version = file

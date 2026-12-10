@@ -9,7 +9,7 @@ import {
   startedAnalytics,
 } from "@/lib/analytics-browser";
 
-// Who is acting, by id only, for Sentry's reports and PostHog's page views (docs/deploy.md §11, §12).
+// Who is acting, by id only, for Sentry's reports and PostHog's page views (docs/deploy.md §2.10, §2.11).
 export function Identity({
   profileId,
   shopId,

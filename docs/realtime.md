@@ -48,7 +48,7 @@ What it opens, all of it reviewed in `tests/db/rules/*.txt` and refused otherwis
 1. `authenticated`: USAGE on schema `app` and EXECUTE on `app.realtime_member(topic text) → boolean` (`SECURITY DEFINER`, `search_path = ''`): true only when the topic is `shop:<uuid>` and `auth.uid()` has a membership in that shop. No other grant, no table in `public`.
 2. A policy on `realtime.messages`: `FOR SELECT TO authenticated USING (realtime.messages.extension = 'broadcast' AND (SELECT app.realtime_member((SELECT realtime.topic()))))`. No INSERT policy: browsers never send on a shop's channel.
 3. The board's triggers, one function each, sending the signal.
-4. Realtime's **Allow public access** off, as a deploy step in `docs/deploy.md` (a dashboard setting: `pnpm auth:sync` covers Auth's settings only, and whether its token could read Realtime's would be checked then).
+4. Realtime's **Allow public access** off, as a deploy step in `docs/deploy.md` §5.12 (a dashboard setting: `pnpm auth:sync` covers Auth's settings only, and whether its token could read Realtime's would be checked then).
 
 How it would be tested:
 

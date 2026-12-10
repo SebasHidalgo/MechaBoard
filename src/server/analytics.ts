@@ -5,7 +5,7 @@ import { PostHog } from "posthog-node";
 import { POSTHOG_HOST, analyticsOn } from "@/lib/analytics";
 import { logStep } from "@/server/log";
 
-// The moments worth counting, sent by the server (docs/deploy.md §12); never a name, email or phone.
+// The moments worth counting, sent by the server (docs/deploy.md §2.11); never a name, email or phone.
 type ProductEvent =
   | "sign_in_completed"
   | "shop_created"

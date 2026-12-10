@@ -1,4 +1,4 @@
-// Fails the build when a server function traces the project's own files (docs/deploy.md §14).
+// Fails the build when a server function traces the project's own files (docs/deploy.md §5.11).
 import { resolve } from "node:path";
 import { strayTraces } from "./traces.mjs";
 

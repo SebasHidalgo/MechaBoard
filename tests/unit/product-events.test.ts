@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The five moments PostHog counts, each sent from the server where it happens (docs/deploy.md §12).
+// The five moments PostHog counts, each sent from the server where it happens (docs/deploy.md §2.11).
 const PERSON = "4b1f6c0e-6b7a-4f7e-9d0a-2f3c4d5e6f70";
 const SHOP = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const track = vi.hoisted(() => vi.fn(async () => {}));

@@ -1,4 +1,4 @@
-// The only reader of the hosted file, for two commands, once a person at a terminal types the project ref (docs/deploy.md §5).
+// The only reader of the hosted file, for two commands, once a person at a terminal types the project ref (docs/deploy.md §2.1).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -28,7 +28,7 @@ export function hostedFile(env = envFile(".env.local"), root = process.cwd()) {
   const outside = up === ".." || up.startsWith(`..${sep}`) || isAbsolute(up);
   if (path !== own && !outside)
     throw new Error(
-      `HOSTED_ENV_FILE in .env.local names ${named}, inside the repo. Name a file outside the repo, or delete that line to use ${HOSTED_FILE} (docs/environment.md, "The hosted project").`,
+      `HOSTED_ENV_FILE in .env.local names ${named}, inside the repo. Name a file outside the repo, or delete that line to use ${HOSTED_FILE} (docs/deploy.md §2.1).`,
     );
   if (basename(path) !== HOSTED_FILE)
     throw new Error(
@@ -65,7 +65,7 @@ export async function openHosted({
   const path = file ?? hostedFile();
   if (!existsSync(path))
     throw new Error(
-      `${what} reads ${path}, which does not exist (docs/deploy.md, "The hosted project").`,
+      `${what} reads ${path}, which does not exist (docs/deploy.md §2.3).`,
     );
   const env = parseDotenv(readFileSync(path, "utf8"));
   const missing = [...new Set(["DIRECT_URL", ...needs])].filter((k) => !env[k]);
@@ -138,7 +138,7 @@ export async function resolveHosted(
 export const hostedClient = (/** @type {string} */ url) =>
   new pg.Client({ ...pgSettings(url), connectionTimeoutMillis: 10_000 });
 
-/** A new password for the app's role, as a verifier made here; its DATABASE_URL shown once (docs/deploy.md §5). @param {Partial<Parameters<typeof openHosted>[0]> & { connect?: (url: string) => Pick<import("pg").Client, "connect" | "query" | "end">, print?: (line: string) => void, pause?: (ms: number) => Promise<unknown>, tries?: number }} [options] */
+/** A new password for the app's role, as a verifier made here; its DATABASE_URL shown once (docs/deploy.md §2.5). @param {Partial<Parameters<typeof openHosted>[0]> & { connect?: (url: string) => Pick<import("pg").Client, "connect" | "query" | "end">, print?: (line: string) => void, pause?: (ms: number) => Promise<unknown>, tries?: number }} [options] */
 export async function runtimePasswordHosted({
   connect = hostedClient,
   print = (line) => console.log(line),
@@ -170,12 +170,12 @@ export async function runtimePasswordHosted({
   const url = pooledRuntimeUrl(env.DIRECT_URL, ref, password);
   if (!url) {
     print(
-      `${RUNTIME_ROLE} has a new password. DIRECT_URL is not on Supabase's session pooler, so take the transaction pooler's address from the dashboard (Connect → Transaction pooler) with this user and password, shown only now (docs/deploy.md §5):\n\n  user: ${RUNTIME_ROLE}.${ref}\n  password: ${password}\n`,
+      `${RUNTIME_ROLE} has a new password. DIRECT_URL is not on Supabase's session pooler, so take the transaction pooler's address from the dashboard (Connect → Transaction pooler) with this user and password, shown only now (docs/deploy.md §2.5):\n\n  user: ${RUNTIME_ROLE}.${ref}\n  password: ${password}\n`,
     );
     return;
   }
   print(
-    `${RUNTIME_ROLE} has a new password. The app's DATABASE_URL, shown only now: put it on Vercel, marked Sensitive (docs/deploy.md §5).\n\n${url}\n`,
+    `${RUNTIME_ROLE} has a new password. The app's DATABASE_URL, shown only now: put it on Vercel, as type Secret (docs/deploy.md §2.5).\n\n${url}\n`,
   );
   // Few tries, far apart: Supabase bans an address after repeated failed logins, DIRECT_URL's too.
   for (let n = 1; ; n++) {

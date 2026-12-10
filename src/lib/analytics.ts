@@ -1,7 +1,7 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js";
 import { scrub } from "./scrub";
 
-// PostHog, in production only, without cookies or storage (docs/deploy.md §12).
+// PostHog, in production only, without cookies or storage (docs/deploy.md §2.11).
 
 // The app's own path the browser sends events to; src/app/senal relays them.
 const ANALYTICS_PATH = "/senal";
