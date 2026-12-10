@@ -1,5 +1,5 @@
 import "server-only";
-import type { FieldErrors, Tone } from "@/shared/result";
+import type { Existing, FieldErrors, Tone } from "@/shared/result";
 
 // A refusal in the action's own words. `changed`: something was saved anyway; `rowChanged`: the page showed a row that changed elsewhere.
 export class Refusal extends Error {
@@ -12,6 +12,7 @@ export class Refusal extends Error {
       rowChanged?: boolean;
       reason?: string;
       tone?: Tone;
+      existing?: Existing;
     } = {},
   ) {
     super(message);
