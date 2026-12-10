@@ -42,7 +42,7 @@ export function InvitePanel({
   );
   const { errors, onChange, onPaste } = useFieldErrors(state);
   useEffect(() => {
-    if (state?.ok) saved();
+    if (state && (state.ok || state.changed)) saved();
   }, [state, saved]);
   const answer = state?.ok ? state.data : undefined;
   const [copied, setCopied] = useState(false);

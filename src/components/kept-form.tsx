@@ -50,6 +50,30 @@ const read = (form: HTMLFormElement): Draft =>
     isToggle(f) ? [f.name, f.value, f.checked] : [f.name, f.value],
   );
 
+// What the page rendered, whenever its scripts arrived: a change is measured from it.
+const given = (f: Field) =>
+  f instanceof HTMLSelectElement
+    ? ((
+        [...f.options].find((o) => o.defaultSelected) ??
+        [...f.options].find((o) => !o.disabled)
+      )?.value ?? "")
+    : f.defaultValue;
+
+// A masked field without its mask's separators: the page's 88881234 is the «8888-1234» shown.
+const plain = (f: Field, value: string) =>
+  f.hasAttribute("data-masked")
+    ? value.replace(/[\s-]/g, "").toUpperCase()
+    : value;
+
+const print = (form: HTMLFormElement, rendered = false) =>
+  JSON.stringify(
+    fieldsOf(form).map((f) =>
+      isToggle(f)
+        ? [f.name, f.value, rendered ? f.defaultChecked : f.checked]
+        : [f.name, plain(f, rendered ? given(f) : f.value)],
+    ),
+  );
+
 const tell = (f: Field) => {
   f.dispatchEvent(new Event("input", { bubbles: true }));
   f.dispatchEvent(new Event("change", { bubbles: true }));
@@ -157,27 +181,24 @@ export function KeptForm({
     const page = `${PREFIX}${owner}:${location.pathname}:`;
     storage.others(page);
     const key = `${page}${name}`;
-    let base = JSON.stringify(read(form));
+    let base = print(form, true);
     if (keep && round === 0 && reloaded()) {
       try {
         const draft: unknown = JSON.parse(storage.get(key) ?? "null");
         if (Array.isArray(draft)) write(form, draft as Draft);
       } catch {}
     } else storage.set(key, null);
-    const now = () => JSON.stringify(read(form));
-    live.current.dirty = now() !== base;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = () => {
-      const values = now();
-      live.current.dirty = values !== base;
+      live.current.dirty = print(form) !== base;
       clearTimeout(timer);
-      timer = setTimeout(
-        () => storage.set(key, keep && live.current.dirty ? values : null),
-        250,
-      );
+      timer = setTimeout(() => {
+        const values = JSON.stringify(read(form));
+        storage.set(key, keep && live.current.dirty ? values : null);
+      }, 250);
     };
     live.current.saved = () => {
-      base = now();
+      base = print(form);
       live.current.dirty = false;
       storage.set(key, null);
     };
@@ -201,6 +222,8 @@ export function KeptForm({
     form.addEventListener("input", changed);
     form.addEventListener("change", changed);
     document.addEventListener("click", onClick, true);
+    // Typed before the scripts arrived: already a change.
+    changed();
     return () => {
       clearTimeout(timer);
       form.removeEventListener("input", changed);

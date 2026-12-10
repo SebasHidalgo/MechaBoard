@@ -193,6 +193,7 @@ function run<S extends z.ZodType, T>(
             }),
             ...(e.options.tone && { tone: e.options.tone }),
             ...(e.options.rowChanged && { rowChanged: true as const }),
+            ...(e.options.changed && { changed: true as const }),
             ...(e.options.existing && { existing: e.options.existing }),
           },
           e,

@@ -370,9 +370,27 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
   await nav(page, "Inicio").click();
   await expect(page).toHaveURL(/\/app$/);
 
-  await page.goto("/app/clientes/nuevo");
+  // An untouched form whose masks shaped what the page gave: nothing changed.
+  const id = await customer(t, {
+    name: "Ñandú Intacto",
+    phone: `+506${mobile()}`,
+    idNumber: fisica(),
+  });
+  await page.goto(`/app/clientes/${id}/editar`);
+  await expect(field(page, "Teléfono")).toHaveValue(/^\d{4}-\d{4}$/);
+  await nav(page, "Inicio").click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  // Typed before the scripts arrive (a slow phone): still a change, kept.
+  let late = true;
+  await page.route(NO_SCRIPTS, async (r) => {
+    if (late) await new Promise((done) => setTimeout(done, 1500));
+    await r.continue();
+  });
+  await page.goto("/app/clientes/nuevo", { waitUntil: "domcontentloaded" });
   await field(page, "Nombre completo").fill("Ñandú Recarga");
-  await expect.poll(() => drafts(page)).toHaveLength(1);
+  late = false;
+  await expect.poll(() => drafts(page), { timeout: 15_000 }).toHaveLength(1);
   await page.reload();
   await expect(field(page, "Nombre completo")).toHaveValue("Ñandú Recarga");
 
