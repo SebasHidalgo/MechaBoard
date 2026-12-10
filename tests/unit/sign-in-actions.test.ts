@@ -6,7 +6,12 @@ import { heldCode } from "@/server/auth/code-step";
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
   headers: async () =>
-    new Headers({ host: "127.0.0.1:3000", "x-forwarded-for": "190.10.20.30" }),
+    new Headers({
+      host: "127.0.0.1:3000",
+      "x-forwarded-for": "190.10.20.30",
+      // Posted by the page's scripts: answers come back in place.
+      "next-action": "code",
+    }),
   cookies: async () => ({
     get: (name: string) =>
       jar.has(name) ? { name, value: jar.get(name) } : undefined,

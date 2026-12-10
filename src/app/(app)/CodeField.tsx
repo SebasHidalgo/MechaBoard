@@ -3,6 +3,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
+import { pastedCode } from "@/lib/input-format";
 import { cn } from "@/lib/utils";
 
 // True once the page's scripts run; false on the server and while hydrating.
@@ -35,6 +36,9 @@ export function CodeField({
 }) {
   const scripts = useScripts();
   const [focused, setFocused] = useState(false);
+  // A paste with more than 6 digits: said at the field, never cut.
+  const [problem, setProblem] = useState<string | null>(null);
+  const shown = problem ?? error;
   // Digits typed before the scripts ran reach the boxes; sending them stays the person's tap.
   const adopt = useCallback(
     (input: HTMLInputElement | null) => {
@@ -53,7 +57,32 @@ export function CodeField({
           onChange={(e) => {
             const value = clean(e.target.value);
             e.currentTarget.value = value;
+            setProblem(null);
             onDigits(value, e.currentTarget);
+          }}
+          onPaste={(e) => {
+            const el = e.currentTarget;
+            const text = e.clipboardData.getData("text");
+            const value = pastedCode(
+              el.value,
+              el.selectionStart ?? el.value.length,
+              el.selectionEnd ?? el.value.length,
+              text,
+            );
+            e.preventDefault();
+            if (value === null) {
+              const count = text.replace(/\D/g, "").length;
+              setProblem(
+                `Lo que pegó tiene ${count} dígitos: el código tiene 6.`,
+              );
+              return;
+            }
+            // As typing would: onChange takes it from here, and the form hears it.
+            Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value",
+            )?.set?.call(el, value);
+            el.dispatchEvent(new Event("input", { bubbles: true }));
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -63,8 +92,8 @@ export function CodeField({
           autoComplete="one-time-code"
           maxLength={6}
           required
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`${lead} ${error ? "code-error" : "code-hint"}`}
+          aria-invalid={shown ? true : undefined}
+          aria-describedby={`${lead} ${shown ? "code-error" : "code-hint"}`}
           className={
             scripts
               ? "peer absolute inset-0 z-raised size-full cursor-text opacity-0"
@@ -82,7 +111,7 @@ export function CodeField({
                 className={cn(
                   "grid h-16 place-items-center rounded-control border-2 plate-text text-[2rem] leading-none transition-[background-color,border-color] duration-(--duration-fast) ease-standard",
                   // Back to normal as soon as the person types again.
-                  error && !digits
+                  problem || (error && !digits)
                     ? "border-danger bg-danger-soft"
                     : i < digits.length
                       ? "border-border-strong bg-surface-raised"
@@ -98,9 +127,9 @@ export function CodeField({
           </div>
         )}
       </div>
-      {error ? (
+      {shown ? (
         <FieldError id="code-error" className="mt-1.5">
-          {error}
+          {shown}
         </FieldError>
       ) : (
         <p id="code-hint" className="mt-1.5 text-app-label text-ink-muted">

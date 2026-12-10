@@ -1,4 +1,5 @@
 import type { IdType } from "@/lib/customers";
+import type { PhoneLine } from "@/lib/normalize";
 
 // What each normalizer must answer, held by the unit tests and, for the database's twins, by tests/db/normalize-parity.test.ts.
 
@@ -55,6 +56,20 @@ export const PHONES: [typed: string, stored: string | null][] = [
   ["8888-12a4", null],
   ["8888-１234", null],
   ["", null],
+];
+
+// A stored phone's line by SUTEL's plan (docs/f2.md, F2-D2): 2 and 4 fixed, 5 to 8 mobile, the rest unknown.
+export const PHONE_LINES: [stored: string, line: PhoneLine][] = [
+  ["+50622223333", "landline"],
+  ["+50640001234", "landline"],
+  ["+50650001234", "mobile"],
+  ["+50660001234", "mobile"],
+  ["+50670001234", "mobile"],
+  ["+50688881234", "mobile"],
+  ["+50630001234", "unknown"],
+  ["+13055551234", "unknown"],
+  ["+525512345678", "unknown"],
+  ["+50212345678", "unknown"],
 ];
 
 export const ID_NUMBERS: [

@@ -1,12 +1,14 @@
 import type { IdType } from "./customers";
 import { brand } from "./brand";
+import { worldShown } from "./input-format";
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
 
-/** 8888-1234 for a Costa Rican number; another country's in E.164, as stored. */
+/** 8888-1234 for a Costa Rican number; another country's grouped as its field shows it (+1 212 555 1234). */
 export function phoneShown(e164: string) {
   const m = /^\+506([0-9]{4})([0-9]{4})$/.exec(e164);
-  return m ? `${m[1]}-${m[2]}` : e164;
+  if (m) return `${m[1]}-${m[2]}`;
+  return /^\+[0-9]{8,15}$/.test(e164) ? worldShown(e164.slice(1)) : e164;
 }
 
 export const whatsappLink = (e164: string) =>
@@ -28,7 +30,9 @@ export function idShown(type: IdType, number: string) {
   return number;
 }
 
-export const idMasked = (last4: string) => `•••• ${last4}`;
+// Four characters or fewer are never shown to reception: the database sends no ending then (F2-D2).
+export const idMasked = (last4: string | null) =>
+  last4 ? `•••• ${last4}` : "••••";
 
 export const ID_TYPE_LABEL: Record<IdType, string> = {
   cedula_fisica: "Cédula física",
@@ -80,7 +84,7 @@ const CUSTOMER_FIELDS: Record<string, string> = {
   kind: "si es persona o empresa",
   name: "el nombre",
   phone: "el teléfono",
-  has_whatsapp: "la marca de WhatsApp",
+  has_whatsapp: "el WhatsApp del fijo",
   email: "el correo",
   id: "la identificación",
   contact_name: "la persona de contacto",

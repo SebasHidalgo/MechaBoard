@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -40,7 +41,7 @@ export function OpenShop({
 }) {
   const [state, action, pending] = useActionState(
     staleSafe(openRegisteredShop),
-    null,
+    useKept().answer,
   );
   const answer = useAnswerKey(state);
   const sent = state?.ok === false ? state.values : undefined;

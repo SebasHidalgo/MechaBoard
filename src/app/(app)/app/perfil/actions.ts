@@ -25,6 +25,7 @@ export const saveProfileAction = sessionAction(
       roleForm: "Elija una de las dos opciones.",
     },
     signIn: () => "/entrar?next=/app/perfil",
+    page: "/app/perfil",
     revalidate: [["/app", "layout"]],
     after: () => `/app/perfil?aviso=${"perfil-guardado" satisfies FlashCode}`,
   },

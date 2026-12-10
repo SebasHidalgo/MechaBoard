@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => ({
     ctx: { profileId: string; shopId: string; role: Role };
   },
   scripts: true,
+  jar: new Map<string, string>(),
 }));
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
@@ -26,13 +27,18 @@ vi.mock("@/server/auth/session", async (original) => ({
 vi.mock("next/headers", () => ({
   headers: async () =>
     new Headers(fake.scripts ? { "next-action": "test" } : {}),
-  cookies: async () => ({ get: () => undefined, set: () => {} }),
+  cookies: async () => ({
+    get: (name: string) =>
+      fake.jar.has(name) ? { name, value: fake.jar.get(name) } : undefined,
+    set: (name: string, value: string) => fake.jar.set(name, value),
+  }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const { createCustomerAction, updateCustomerAction } =
   await import("@/app/(app)/app/clientes/actions");
 const { customerById } = await import("@/server/modules/customers/customers");
+const { carriedAnswer } = await import("@/server/actions/carry");
 
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
@@ -234,12 +240,24 @@ describe("a new customer", () => {
     const phone = mobile();
     const first = await created({ kind: "person", name: "Ña Uno", phone });
     fake.scripts = false;
+    // The page's answer, as the page reads it from the address and its cookie.
+    const answerAt = async (to: string) => {
+      expect(to).toMatch(/^\/app\/clientes\/nuevo\?respuesta=[\w-]+$/);
+      const sealed = [...fake.jar.values()].join();
+      for (const typed of [phone, "Ña Dos", "Ña Tres", "12"])
+        expect(`${to}${sealed}`).not.toContain(typed);
+      return carriedAnswer(
+        Object.fromEntries(new URL(to, "http://x").searchParams),
+      );
+    };
     const repeated = await createCustomerAction(
       form({ kind: "person", name: "Ña Dos", phone }),
     ).catch((e: unknown) => e);
-    expect(landing(repeated)).toBe(
-      `/app/clientes/nuevo?repetido=phone.${first}`,
-    );
+    expect(await answerAt(landing(repeated))).toMatchObject({
+      carried: true,
+      fieldErrors: { phone: expect.stringContaining("Ya existe") },
+      existing: { field: "phone", id: first },
+    });
     const invalid = await createCustomerAction(
       form({
         kind: "person",
@@ -249,9 +267,12 @@ describe("a new customer", () => {
         idNumber: "9",
       }),
     ).catch((e: unknown) => e);
-    expect(landing(invalid)).toBe(
-      "/app/clientes/nuevo?campos=phone,idNumber.nite",
-    );
+    const answer = await answerAt(landing(invalid));
+    expect(
+      Object.keys(
+        answer?.ok === false ? (answer.fieldErrors ?? {}) : {},
+      ).sort(),
+    ).toEqual(["idNumber", "phone"]);
   });
 });
 

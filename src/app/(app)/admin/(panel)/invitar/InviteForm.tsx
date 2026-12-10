@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { reviewInvitation } from "../../actions";
 
 export type Draft = {
@@ -25,16 +27,19 @@ const inputClass = "h-14";
 export function InviteForm({
   initial,
   owners,
+  page,
 }: {
   initial: Draft;
   owners?: string[];
+  // This variant's address, where a refusal posted before the scripts comes back.
+  page: string;
 }) {
   const [state, action, pending] = useActionState(
     staleSafe(reviewInvitation),
-    null,
+    useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const errors = failed?.fieldErrors ?? {};
+  const { errors, onChange } = useFieldErrors(state);
   const refused = refusalToast(state, ["personName", "shopName", "email"]);
   const value = (name: keyof Draft) =>
     String(failed?.values?.[name] ?? initial[name] ?? "");
@@ -74,7 +79,14 @@ export function InviteForm({
     </div>
   );
   return (
-    <form action={action} noValidate className="grid gap-5">
+    <form
+      action={action}
+      onInput={onChange}
+      onChange={onChange}
+      noValidate
+      className="grid gap-5"
+    >
+      <input type="hidden" name="page" value={page} />
       {refused ? (
         <AnswerToast {...refused} id="invitar" stamp={state} />
       ) : (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -23,10 +24,15 @@ export function ShopDetails({
   shopId: string;
   initial: ShopValues;
 }) {
+  const kept = useKept();
   const [state, action, pending] = useActionState(
     staleSafe(updateShopAction),
-    null,
+    kept.answer,
   );
+  const { saved } = kept;
+  useEffect(() => {
+    if (state?.ok) saved();
+  }, [state, saved]);
   const answer = useAnswerKey(state);
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;

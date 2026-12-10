@@ -3,12 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useActionState, useCallback, useRef, useState } from "react";
+import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { brand } from "@/lib/brand";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { AuthFrame } from "../AuthFrame";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { CodeField } from "../CodeField";
@@ -22,9 +24,10 @@ export function CodeForm(
 ) {
   const [state, action, pending] = useActionState(
     staleSafe(props.mode === "enrol" ? confirmFactor : verifyFactor),
-    null,
+    useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
+  const { errors, onChange } = useFieldErrors(state);
   const refused = refusalToast(state, ["code"]);
   const [code, setCode] = useState({ for: state, digits: "" });
   if (code.for !== state) setCode({ for: state, digits: "" });
@@ -65,13 +68,19 @@ export function CodeForm(
           </code>
         </div>
       )}
-      <form action={action} className="grid gap-4" noValidate>
+      <form
+        action={action}
+        onInput={onChange}
+        onChange={onChange}
+        className="grid gap-4"
+        noValidate
+      >
         {!enrol && <input type="hidden" name="next" value={props.next} />}
         <CodeField
           lead="factor-lead"
           hint="Al completar el sexto dígito, se revisa de una vez."
           digits={code.digits}
-          error={failed?.fieldErrors?.code}
+          error={errors.code}
           onAdopt={adopt}
           onDigits={(digits, input) => {
             setCode((c) => ({ ...c, digits }));

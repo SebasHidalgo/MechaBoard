@@ -69,6 +69,8 @@ export const requestCode = publicAction(
       email: "Escriba un correo válido, por ejemplo nombre@gmail.com.",
     },
     once: "code",
+    page: (form) =>
+      withNext("/entrar", String(form.get("next") ?? "") || undefined),
   },
   async ({ email: address, next }): Promise<never> => {
     const { sentAt, full } = await askCodeFor(address, next);
@@ -99,6 +101,8 @@ export const codeStep = publicAction(
       z.object({ intent: z.literal("back"), next: z.string().optional() }),
     ]),
     fields: { code: "El código tiene 6 dígitos." },
+    page: (form) =>
+      withNext("/entrar/codigo", String(form.get("next") ?? "") || undefined),
     once: {
       name: "code.step",
       when: (input) => input.intent !== "back",
@@ -192,7 +196,12 @@ export const codeStep = publicAction(
 
 // Google: the callback route finishes the sign-in (PKCE, verifier kept in a cookie).
 export const continueWithGoogle = publicAction(
-  { schema: z.object({ next: z.string().optional() }) },
+  {
+    schema: z.object({ next: z.string().optional() }),
+    // Where Google's other failures are said too.
+    page: (form) =>
+      withNext("/entrar", String(form.get("next") ?? "") || undefined),
+  },
   async ({ next }): Promise<never> => {
     const h = await headers();
     // The return address on this same site, as the browser reaches it (Auth's allow-list checks it too).
@@ -225,6 +234,8 @@ export const saveName = sessionAction(
     }),
     fields: { name: "Escriba su nombre, por lo menos 2 letras." },
     signIn: () => "/entrar",
+    page: (form) =>
+      withNext("/entrar/nombre", String(form.get("next") ?? "") || undefined),
     once: "name",
   },
   async ({ name, roleForm, next }, user): Promise<never> => {

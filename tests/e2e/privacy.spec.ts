@@ -15,7 +15,10 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /12 meses/,
     /La copia del correo la borramos cuando ya no la necesitamos para contactarle/,
     /acceso/,
-    /Versión 1.10 · 7 de diciembre de 2026/,
+    /Versión 1.11 · 10 de diciembre de 2026/,
+    // F2-D2: a form's carried answer, and what is typed kept in the tab.
+    /mechaboard_respuesta: si un formulario de la app no se pudo guardar/,
+    /su navegador guarda lo escrito solo en esa pestaña \(sessionStorage\)/,
     /Esa revisión no guarda su correo ni lo que responde; el registro técnico del servidor solo anota que no se mandó un código, sin el correo/,
     /el nombre de la persona \(si todavía no tiene cuenta\)/,
     /Sentry y PostHog no usan cookies ni guardan nada en su navegador/,

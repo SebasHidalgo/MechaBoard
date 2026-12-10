@@ -31,6 +31,12 @@ export const acceptPendingAction = sessionAction(
     signIn: (form) =>
       `/entrar?next=${encodeURIComponent(nextParam(form.get("next")) ?? "/sin-taller")}`,
     once: "accept",
+    page: (form) => {
+      const next = nextParam(form.get("next"));
+      return next
+        ? `/sin-taller?next=${encodeURIComponent(next)}`
+        : "/sin-taller";
+    },
     revalidate: [["/sin-taller"]],
   },
   async ({ invitation, name, roleForm, next }, user): Promise<never> => {

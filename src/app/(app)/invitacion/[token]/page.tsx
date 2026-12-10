@@ -28,6 +28,7 @@ import {
 import { AuthFrame } from "../../AuthFrame";
 import { NameFirst } from "../../Detour";
 import { acceptAction } from "../actions";
+import { carriedAnswer } from "@/server/actions/carry";
 
 export const metadata: Metadata = {
   title: "Invitación",
@@ -52,7 +53,9 @@ export default async function Page({
   );
   const me = await profileOf(user.id);
 
-  const { error, codigo } = await searchParams;
+  const query = await searchParams;
+  const { error, codigo } = query;
+  const answer = await carriedAnswer(query);
   // Why the link did not let the person in, as a reason code; the words come from it.
   const known = (r: unknown): r is InvitationReason =>
     typeof r === "string" &&
@@ -112,7 +115,11 @@ export default async function Page({
             from={["error", "codigo"]}
           />
         )}
-        <ActionForm action={acceptAction} className="grid gap-3">
+        <ActionForm
+          action={acceptAction}
+          answer={answer}
+          className="grid gap-3"
+        >
           <input type="hidden" name="formToken" value={formToken} />
           <input type="hidden" name="token" value={token} />
           <Button type="submit" size="lg" className="w-full">

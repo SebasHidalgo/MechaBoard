@@ -2,22 +2,36 @@
 
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { useActionState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Chevron } from "@/components/ui/chevron";
+import { selectClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { MaskedInput } from "@/components/ui/masked-input";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { ID_TYPE_LABEL } from "@/lib/customer-display";
-import { RETYPE_CUSTOMER } from "@/lib/customer-form";
-import { LIMITS } from "@/lib/customers";
+import { customerFieldErrors, ID_HINT } from "@/lib/customer-form";
+import { LIMITS, type IdType } from "@/lib/customers";
+import { phoneE164, phoneLine } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
+import { useFieldErrors } from "@/lib/use-field-errors";
 import { cn } from "@/lib/utils";
-import type { Existing, FieldErrors } from "@/shared/result";
-import { createCustomerAction, updateCustomerAction } from "./actions";
-import { Chevron } from "@/components/ui/chevron";
-import { selectClass } from "@/components/ui/field";
+import type { Existing } from "@/shared/result";
+import {
+  checkRepeatAction,
+  createCustomerAction,
+  updateCustomerAction,
+} from "./actions";
 
 const FIELDS = [
   "kind",
@@ -32,11 +46,22 @@ const FIELDS = [
   "contactPhone",
   "notes",
 ] as const;
+type Field = (typeof FIELDS)[number];
 export type CustomerValues = Record<
-  Exclude<(typeof FIELDS)[number], "idChange"> | "hasWhatsapp",
+  Exclude<Field, "idChange"> | "hasWhatsapp",
   string
 >;
 const PERSON_TYPES = ["cedula_fisica", "dimex", "nite", "passport"] as const;
+// A change to one field also takes away the errors it decided.
+const LINKED = {
+  kind: ["idType", "idNumber", "companyId", "idChange", "contactName"],
+  idType: ["idNumber"],
+  idChange: ["idType", "idNumber", "companyId"],
+} as const;
+const PHONE = { kind: "phone", world: true } as const;
+const COMPANY_ID = { kind: "id", type: "cedula_juridica" } as const;
+// How long the form waits once a value is whole before it asks who has it.
+const PAUSE = 400;
 
 // Shown by the kind chosen, through CSS alone: the form works before the scripts.
 const personOnly = "group-has-[[name=kind][value=company]:checked]/form:hidden";
@@ -45,15 +70,64 @@ const companyOnly =
 const companyWord =
   "hidden group-has-[[name=kind][value=company]:checked]/form:inline";
 const whenChanging = "hidden group-has-[[name=idChange]:checked]/form:grid";
+// The number's hint follows the type chosen, before the scripts too.
+const hintFor: Record<(typeof PERSON_TYPES)[number], string> = {
+  // Tailwind reads `_` as a space, so the value is matched by its end.
+  cedula_fisica:
+    "hidden group-has-[#idType_option[value$=fisica]:checked]/form:inline",
+  dimex: "hidden group-has-[#idType_option[value=dimex]:checked]/form:inline",
+  nite: "hidden group-has-[#idType_option[value=nite]:checked]/form:inline",
+  passport:
+    "hidden group-has-[#idType_option[value=passport]:checked]/form:inline",
+};
 
-// New and edit customer (F2-D, docs/f2.md R1 to R3): a field's problem at the field, «Usar ese cliente» at the repeated one.
+const lineOf = (typed: string) => {
+  const e164 = phoneE164(typed);
+  return e164 ? phoneLine(e164) : null;
+};
+const digits = (s: string) => s.replace(/\D/g, "").length;
+
+// Whole enough to ask about: a fixed length right away; a length that varies once the field is left.
+function whole(
+  field: "phone" | "idNumber" | "companyId",
+  value: string,
+  type: IdType | null,
+  left: boolean,
+) {
+  if (field === "phone")
+    return value.trim().startsWith("+")
+      ? left && !!phoneE164(value)
+      : digits(value) === 8 && !!phoneE164(value);
+  if (field === "companyId") return digits(value) === 10;
+  switch (type) {
+    case "cedula_fisica":
+      return digits(value) === 9;
+    case "nite":
+      return digits(value) === 10;
+    case "dimex":
+      return digits(value) === 12 || (left && digits(value) === 11);
+    case "passport":
+      return left && value.trim().length >= 3;
+    default:
+      return false;
+  }
+}
+
+function phoneHint(typed: string) {
+  if (!typed.trim())
+    return "8 dígitos de Costa Rica, o + y el código del país.";
+  return typed.trim().startsWith("+")
+    ? "Con + y el código del país, hasta 15 dígitos."
+    : "8 dígitos (8812-4471)";
+}
+
+// New and edit customer (F2-D, F2-D2; docs/f2.md R1 to R3): a field's problem at the field, «Usar ese cliente» at the repeated one.
 export function CustomerForm({
   shopId,
   customerId,
   formToken,
   initial,
   keptId,
-  fromAddress,
   cancelHref,
 }: {
   shopId: string;
@@ -61,72 +135,136 @@ export function CustomerForm({
   customerId?: string;
   formToken?: string;
   initial: CustomerValues;
-  // Reception's edit: the stored identification it only sees the end of, kept unless changed.
+  // Reception's edit: the stored identification it only sees the end of (or nothing of), kept unless changed.
   keptId: string | null;
-  // A refusal sent before the scripts, read from the address by the page.
-  fromAddress: { errors: FieldErrors; existing: Existing | null } | null;
   cancelHref: string;
 }) {
+  const kept = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(customerId ? updateCustomerAction : createCustomerAction),
-    null,
+    kept.answer,
   );
+  const { errors, onChange, setProblem } = useFieldErrors(state, LINKED);
   const sent = state?.ok === false ? state.values : undefined;
   const v: CustomerValues = sent
-    ? {
-        ...initial,
-        ...sent,
-        hasWhatsapp: sent.hasWhatsapp ?? "",
-      }
+    ? { ...initial, ...sent, hasWhatsapp: sent.hasWhatsapp ?? "" }
     : initial;
   const changeId = sent ? sent.idChange === "on" : false;
-  const errors: FieldErrors =
-    state?.ok === false
-      ? (state.fieldErrors ?? {})
-      : (fromAddress?.errors ?? {});
-  const existing = state
-    ? state.ok
-      ? null
-      : state.existing
-    : fromAddress?.existing;
+  const [idType, setIdType] = useState<IdType | null>(
+    (v.idType || null) as IdType | null,
+  );
+  const [phone, setPhone] = useState(v.phone);
+  // Who has what was typed, as the live check found it; gone when its field changes.
+  const [found, setFound] = useState<Partial<Record<Field, Existing>>>({});
+  const asked = useRef<Partial<Record<Field, string>>>({});
+  const timers = useRef<Partial<Record<Field, ReturnType<typeof setTimeout>>>>(
+    {},
+  );
+  useEffect(() => {
+    const t = timers.current;
+    return () => Object.values(t).forEach(clearTimeout);
+  }, []);
+  const existing = (name: Field) =>
+    found[name] ??
+    (state?.ok === false && state.existing?.field === name
+      ? state.existing
+      : undefined);
   const refused = refusalToast(state, FIELDS);
-  const field = (name: (typeof FIELDS)[number]) => ({
+
+  const check = (
+    field: "phone" | "idNumber" | "companyId",
+    value: string,
+    left: boolean,
+  ) => {
+    clearTimeout(timers.current[field]);
+    const type = field === "companyId" ? "cedula_juridica" : idType;
+    if (!whole(field, value, field === "phone" ? null : type, left)) return;
+    const key = `${type}:${value}`;
+    if (asked.current[field] === key) return;
+    timers.current[field] = setTimeout(
+      async () => {
+        asked.current[field] = key;
+        const form = new FormData();
+        form.set("shopId", shopId);
+        if (customerId) form.set("customerId", customerId);
+        if (field === "phone") form.set("phone", value);
+        else {
+          form.set("idType", type ?? "");
+          form.set("idNumber", value);
+        }
+        const answer = await checkRepeatAction(form).catch(() => null);
+        // Changed meanwhile: this answer is about a value no longer there.
+        if (asked.current[field] !== key || !answer?.ok || !answer.data) return;
+        if ("limited" in answer.data) {
+          setProblem(
+            field,
+            customerFieldErrors([`${field}.limite`])[field] ?? null,
+          );
+          return;
+        }
+        const hit = answer.data.existing;
+        setProblem(
+          field,
+          customerFieldErrors([`${field}.repetido`], hit)[field] ?? null,
+        );
+        setFound((f) => ({ ...f, [field]: { field, ...hit } }));
+      },
+      left ? 0 : PAUSE,
+    );
+  };
+  const changed = (e: FormEvent<HTMLFormElement>) => {
+    onChange(e);
+    const name = (e.target as { name?: string }).name as Field | undefined;
+    if (!name) return;
+    if (name in asked.current) delete asked.current[name];
+    setFound((f) => {
+      if (!(name in f)) return f;
+      const next = { ...f };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, HINTS[name] && `${name}-hint`]
+      [errors[name] && `${name}-error`, hint && `${name}-hint`]
         .filter(Boolean)
         .join(" ") || undefined,
   });
-  const err = (name: (typeof FIELDS)[number]) =>
-    errors[name] && (
-      <div className="grid justify-items-start gap-2">
-        <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
-        {existing?.field === name && (
-          <Link
-            href={`/app/clientes/${existing.id}`}
-            className={buttonVariants({ variant: "ink", size: "sm" })}
-          >
-            Usar ese cliente
-            <ArrowRight aria-hidden="true" weight="bold" />
-          </Link>
-        )}
-      </div>
+  const err = (name: Field) => {
+    const who = errors[name] ? existing(name) : undefined;
+    return (
+      errors[name] && (
+        <div className="grid justify-items-start gap-2">
+          <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+          {who && (
+            <Link
+              href={`/app/clientes/${who.id}`}
+              data-leaves-form
+              className={buttonVariants({ variant: "ink", size: "sm" })}
+            >
+              Usar ese cliente
+              <ArrowRight aria-hidden="true" weight="bold" />
+            </Link>
+          )}
+        </div>
+      )
     );
+  };
+  const landline = !!customerId && lineOf(phone) === "landline";
+
   return (
-    <form action={submit} className="group/form grid gap-6">
+    <form
+      action={submit}
+      onInput={changed}
+      onChange={changed}
+      className="group/form grid gap-6"
+    >
       {refused ? (
         <AnswerToast {...refused} id="cliente" stamp={state} />
-      ) : state?.ok === false ? (
-        <ToastGone id="cliente" stamp={state} />
       ) : (
-        fromAddress && (
-          <AnswerToast
-            {...RETYPE_CUSTOMER}
-            id="cliente"
-            stamp="address"
-            from={["campos", "repetido"]}
-          />
-        )
+        state?.ok === false && <ToastGone id="cliente" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
       {customerId && (
@@ -183,35 +321,43 @@ export function CustomerForm({
             <label htmlFor="phone" className="text-app-label font-bold">
               Teléfono
             </label>
-            <Input
+            <MaskedInput
               id="phone"
               name="phone"
-              type="tel"
-              inputMode="tel"
+              format={PHONE}
               autoComplete="off"
               defaultValue={v.phone}
               required
-              maxLength={24}
               className="numeric"
-              {...field("phone")}
+              onChange={(e) => {
+                setPhone(e.currentTarget.value);
+                check("phone", e.currentTarget.value, false);
+              }}
+              onBlur={(e) => check("phone", e.currentTarget.value, true)}
+              onProblem={(p) => setProblem("phone", p)}
+              {...field("phone", true)}
             />
-            <Hint name="phone" />
+            <p id="phone-hint" className="text-app-label text-ink-muted">
+              {phoneHint(phone)}
+            </p>
             {err("phone")}
           </div>
-          <label className="flex min-h-tap cursor-pointer items-start gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3 has-checked:border-border-strong sm:mt-7">
-            <input
-              type="checkbox"
-              name="hasWhatsapp"
-              defaultChecked={v.hasWhatsapp === "on"}
-              className="mt-0.5 size-6 shrink-0 cursor-pointer accent-ink"
-            />
-            <span className="grid gap-0.5">
-              <span className="font-bold">Tiene WhatsApp</span>
-              <span className="text-app-label text-ink-muted">
-                Solo con esta marca le mandamos el comprobante por WhatsApp.
+          {landline && (
+            <label className="flex min-h-tap cursor-pointer items-start gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3 has-checked:border-border-strong sm:mt-7">
+              <input
+                type="checkbox"
+                name="hasWhatsapp"
+                defaultChecked={v.hasWhatsapp === "on"}
+                className="mt-0.5 size-6 shrink-0 cursor-pointer accent-ink"
+              />
+              <span className="grid gap-0.5">
+                <span className="font-bold">Este fijo tiene WhatsApp</span>
+                <span className="text-app-label text-ink-muted">
+                  Por ejemplo, WhatsApp Business en el teléfono del negocio.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
         </div>
 
         <div className="grid gap-1.5">
@@ -274,6 +420,11 @@ export function CustomerForm({
                     id="idType"
                     name="idType"
                     defaultValue={v.idType}
+                    onChange={(e) =>
+                      setIdType(
+                        (e.currentTarget.value || null) as IdType | null,
+                      )
+                    }
                     className={cn(selectClass, "min-h-13")}
                     {...field("idType")}
                   >
@@ -292,16 +443,27 @@ export function CustomerForm({
                 <label htmlFor="idNumber" className="text-app-label font-bold">
                   Número
                 </label>
-                <Input
+                <MaskedInput
                   id="idNumber"
                   name="idNumber"
+                  format={{ kind: "id", type: idType }}
                   autoComplete="off"
                   defaultValue={v.idNumber}
-                  maxLength={24}
                   className="numeric"
-                  {...field("idNumber")}
+                  onChange={(e) =>
+                    check("idNumber", e.currentTarget.value, false)
+                  }
+                  onBlur={(e) => check("idNumber", e.currentTarget.value, true)}
+                  onProblem={(p) => setProblem("idNumber", p)}
+                  {...field("idNumber", true)}
                 />
-                <Hint name="idNumber" />
+                <p id="idNumber-hint" className="text-app-label text-ink-muted">
+                  {PERSON_TYPES.map((t) => (
+                    <span key={t} className={hintFor[t]}>
+                      {ID_HINT[t]}
+                    </span>
+                  ))}
+                </p>
                 {err("idNumber")}
               </div>
             </div>
@@ -309,17 +471,23 @@ export function CustomerForm({
               <label htmlFor="companyId" className="sr-only">
                 Cédula jurídica
               </label>
-              <Input
+              <MaskedInput
                 id="companyId"
                 name="companyId"
+                format={COMPANY_ID}
                 autoComplete="off"
-                inputMode="numeric"
                 defaultValue={v.companyId}
-                maxLength={24}
                 className="numeric sm:max-w-xs"
-                {...field("companyId")}
+                onChange={(e) =>
+                  check("companyId", e.currentTarget.value, false)
+                }
+                onBlur={(e) => check("companyId", e.currentTarget.value, true)}
+                onProblem={(p) => setProblem("companyId", p)}
+                {...field("companyId", true)}
               />
-              <Hint name="companyId" />
+              <p id="companyId-hint" className="text-app-label text-ink-muted">
+                {ID_HINT.cedula_juridica}
+              </p>
               {err("companyId")}
             </div>
           </div>
@@ -357,15 +525,14 @@ export function CustomerForm({
               >
                 Su teléfono
               </label>
-              <Input
+              <MaskedInput
                 id="contactPhone"
                 name="contactPhone"
-                type="tel"
-                inputMode="tel"
+                format={PHONE}
                 autoComplete="off"
                 defaultValue={v.contactPhone}
-                maxLength={24}
                 className="numeric"
+                onProblem={(p) => setProblem("contactPhone", p)}
                 {...field("contactPhone")}
               />
               {err("contactPhone")}
@@ -383,9 +550,12 @@ export function CustomerForm({
             defaultValue={v.notes}
             maxLength={LIMITS.notes}
             rows={3}
-            {...field("notes")}
+            {...field("notes", true)}
           />
-          <Hint name="notes" />
+          <p id="notes-hint" className="text-app-label text-ink-muted">
+            Solo las ve el personal del taller, nunca el cliente. Hasta 500
+            letras.
+          </p>
           {err("notes")}
         </div>
       </fieldset>
@@ -416,22 +586,5 @@ export function CustomerForm({
         </Link>
       </div>
     </form>
-  );
-}
-
-const HINTS: Partial<Record<(typeof FIELDS)[number], string>> = {
-  phone: "8 dígitos de Costa Rica, o + y el código del país.",
-  idNumber:
-    "Cédula física: 9 dígitos (1-0234-0567). DIMEX: 11 o 12. NITE: 10. Pasaporte: letras y números.",
-  companyId: "10 dígitos: 3-101-123456.",
-  notes:
-    "Solo las ve el personal del taller, nunca el cliente. Hasta 500 letras.",
-};
-
-function Hint({ name }: { name: keyof typeof HINTS }) {
-  return (
-    <p id={`${name}-hint`} className="text-app-label text-ink-muted">
-      {HINTS[name]}
-    </p>
   );
 }

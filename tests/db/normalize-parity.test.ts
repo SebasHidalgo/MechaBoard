@@ -1,10 +1,17 @@
 import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { idNumberKey, phoneE164, plateKey, vinKey } from "@/lib/normalize";
+import {
+  idNumberKey,
+  phoneE164,
+  phoneLine,
+  plateKey,
+  vinKey,
+} from "@/lib/normalize";
 import {
   FREE_PLATES,
   ID_NUMBERS,
+  PHONE_LINES,
   PHONES,
   PLATES,
   VINS,
@@ -66,6 +73,12 @@ describe("the database's normalizers answer as the server's", () => {
   it.each(PHONES)("phone %j", async (typed) => {
     expect(await sql("SELECT app.phone_e164($1) AS k", [typed])).toBe(
       phoneE164(typed),
+    );
+  });
+
+  it.each(PHONE_LINES)("line of %j", async (stored) => {
+    expect(await sql("SELECT app.phone_line($1)::text AS k", [stored])).toBe(
+      phoneLine(stored),
     );
   });
 

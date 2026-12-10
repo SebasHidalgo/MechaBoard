@@ -16,7 +16,8 @@ describe("a customer's data on screen", () => {
   it("shows a Costa Rican phone as 8888-1234, another country's whole", () => {
     expect(phoneShown("+50688881234")).toBe("8888-1234");
     expect(phoneShown("+50622223333")).toBe("2222-3333");
-    expect(phoneShown("+15551234567")).toBe("+15551234567");
+    expect(phoneShown("+15551234567")).toBe("+1 555 123 4567");
+    expect(phoneShown("+525512345678")).toBe("+52 551 234 5678");
   });
 
   it("links WhatsApp by the stored digits", () => {
@@ -39,6 +40,7 @@ describe("a customer's data on screen", () => {
 
   it("hides all but the last 4 digits for reception", () => {
     expect(idMasked("0567")).toBe("•••• 0567");
+    expect(idMasked(null)).toBe("••••");
   });
 
   it("names every identification type", () => {
@@ -70,7 +72,7 @@ describe("a customer's trail in words", () => {
         detail: "name,has_whatsapp,id",
       }),
     ).toBe(
-      "Ana Ñandú cambió el nombre, la marca de WhatsApp y la identificación.",
+      "Ana Ñandú cambió el nombre, el WhatsApp del fijo y la identificación.",
     );
     expect(
       trailLine({

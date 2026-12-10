@@ -162,6 +162,7 @@ model Shop {
   vehicles       Vehicle[]
   vehicleOwners  VehicleOwner[]
   customerEvents CustomerEvent[]
+  idChecks       CustomerIdCheck[]
 
   @@index([canton])
   @@map("shops")
@@ -197,16 +198,17 @@ enum RoleForm {
 
 // A person. In F1-B its id is the Supabase Auth user id.
 model Profile {
-  id          String         @id @db.Uuid
+  id          String            @id @db.Uuid
   name        String
   phone       String?
-  roleForm    RoleForm?      @map("role_form")
+  roleForm    RoleForm?         @map("role_form")
   // The address the person signed up with, lower case: how an email invitation finds its member.
   email       String?
-  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships Membership[]
   admin       PlatformAdmin?
+  idChecks    CustomerIdCheck[]
 
   @@map("profiles")
 }
@@ -329,6 +331,14 @@ enum IdType {
   @@map("id_type")
 }
 
+enum PhoneLine {
+  mobile
+  landline
+  unknown
+
+  @@map("phone_line")
+}
+
 enum VehicleKind {
   car
   pickup_suv
@@ -375,6 +385,9 @@ model Customer {
   name         String?
   // E.164, as the database normalizes it.
   phone        String?
+  // The database's, from the phone (SUTEL's plan): Prisma never sends it.
+  phoneLine    PhoneLine?      @map("phone_line")
+  // WhatsApp offered: always but for a landline, which says it (customers_whatsapp_line).
   hasWhatsapp  Boolean         @default(false) @map("has_whatsapp")
   email        String?
   idType       IdType?         @map("id_type")
@@ -503,6 +516,20 @@ model CustomerEvent {
   @@index([shopId, customerId])
   @@index([shopId, vehicleId])
   @@map("customer_events")
+}
+
+// An identification a person checked in a shop, by its hash: written only by app.customer_conflicts.
+model CustomerIdCheck {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId    String   @map("shop_id") @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  idHash    String   @map("id_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, profileId, createdAt])
+  @@map("customer_id_checks")
 }
 
 // «Otra» and «Otro» as first typed, counted by a lower-case key: no shop, no person.

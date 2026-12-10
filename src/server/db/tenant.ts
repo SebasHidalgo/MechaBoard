@@ -44,7 +44,8 @@ type ShopModel =
   | "Customer"
   | "Vehicle"
   | "VehicleOwner"
-  | "CustomerEvent";
+  | "CustomerEvent"
+  | "CustomerIdCheck";
 const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
   Membership: "shopId",
@@ -55,6 +56,7 @@ const SHOP_COLUMN: Record<string, string> = {
   Vehicle: "shopId",
   VehicleOwner: "shopId",
   CustomerEvent: "shopId",
+  CustomerIdCheck: "shopId",
 } satisfies Record<ShopModel, string>;
 
 type Args = Record<string, unknown> & {

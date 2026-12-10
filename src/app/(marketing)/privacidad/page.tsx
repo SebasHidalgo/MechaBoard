@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/ui/wordmark";
 import { Footer } from "@/features/landing/Footer";
 import { brand, waLink } from "@/lib/brand";
 import { PILOT_SENT_COOKIE, PRIVACY } from "@/lib/pilot";
+import { ANSWER_COOKIE } from "@/server/actions/carry";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
@@ -311,7 +312,20 @@ export default function Privacidad() {
               para mostrarle la confirmación al recargarla. No guarda ningún
               dato suyo y dura una hora.
             </li>
+            <li>
+              <code>{ANSWER_COOKIE}</code>: si un formulario de la app no se
+              pudo guardar antes de que la página terminara de cargar, guarda el
+              aviso que le mostramos al volver a ella, nunca lo que usted
+              escribió. Dura 5 minutos.
+            </li>
           </ul>
+          <p>
+            Mientras usted escribe en un formulario de este sitio, su navegador
+            guarda lo escrito solo en esa pestaña (sessionStorage), para no
+            perderlo si recarga la página. Se borra al salir del formulario, al
+            guardarlo, al cerrar sesión o al cerrar la pestaña, y nunca sale de
+            su navegador.
+          </p>
           <p>
             Sentry y PostHog no usan cookies ni guardan nada en su navegador.
           </p>

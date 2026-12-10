@@ -12,6 +12,7 @@ export const updateShopAction = shopAction(
     schema: newShopSchema,
     fields: SHOP_FIELD_ERRORS,
     revalidate: [["/app", "layout"]],
+    page: "/app/ajustes",
     after: () => `/app/ajustes?aviso=${"taller-guardado" satisfies FlashCode}`,
   },
   async (input, { ctx }) => {

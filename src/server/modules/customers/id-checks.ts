@@ -1,0 +1,40 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import type { IdType } from "@/lib/customers";
+import { idNumberKey } from "@/lib/normalize";
+import { IdCheckLimitError } from "@/server/db";
+import type { Role } from "@/shared/permissions";
+
+/** @internal app.customer_id_checks_per_hour(), the database's own (tests/db/customer-id-checks.test.ts keeps them equal). */
+export const ID_CHECKS_PER_HOUR = 30;
+/** @internal And app.customer_id_checks_per_day(). */
+export const ID_CHECKS_PER_DAY = 100;
+
+/** @internal The hash app.record_id_check keeps of an identification checked in a shop, never the number. */
+export const idCheckHash = (shopId: string, idType: IdType, key: string) =>
+  createHash("sha256").update(`${shopId}:${idType}:${key}`).digest("hex");
+
+/** Reception's count first, by the database's clock; app.record_id_check holds it again (MB031). One already checked today is free. */
+export async function assertIdCheckAllowed(
+  db: Prisma.TransactionClient,
+  me: { role: Role; profileId: string },
+  shopId: string,
+  idType: IdType | null,
+  idNumber: string | null,
+) {
+  if (me.role !== "reception" || !idType || !idNumber) return;
+  const key = idNumberKey(idType, idNumber);
+  if (!key) return;
+  const hash = idCheckHash(shopId, idType, key);
+  const [r] = await db.$queryRaw<
+    { hour: number; day: number; seen: boolean }[]
+  >`
+    SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour,
+           count(*)::int AS day, coalesce(bool_or(id_hash = ${hash}), false) AS seen
+    FROM customer_id_checks
+    WHERE shop_id = ${shopId}::uuid AND profile_id = ${me.profileId}::uuid
+      AND created_at > now() - interval '1 day'`;
+  if (!r.seen && (r.hour >= ID_CHECKS_PER_HOUR || r.day >= ID_CHECKS_PER_DAY))
+    throw new IdCheckLimitError("customer_id_check_limit");
+}

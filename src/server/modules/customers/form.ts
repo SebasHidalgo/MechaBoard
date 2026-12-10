@@ -1,6 +1,10 @@
 import "server-only";
 import { ZodError } from "zod";
-import { CustomerErasedError, DuplicateCustomerError } from "@/server/db";
+import {
+  CustomerErasedError,
+  DuplicateCustomerError,
+  IdCheckLimitError,
+} from "@/server/db";
 import type { Existing } from "@/shared/result";
 import { createCustomer, updateCustomer } from "./customers";
 import { NotFoundError } from "./errors";
@@ -112,6 +116,11 @@ export async function saveCustomerForm(
         }),
       };
     }
+    if (e instanceof IdCheckLimitError)
+      return {
+        ok: false,
+        codes: [company ? "companyId.limite" : "idNumber.limite"],
+      };
     if (e instanceof NotFoundError)
       return { ok: false, codes: ["cliente.no-esta"] };
     if (e instanceof CustomerErasedError)

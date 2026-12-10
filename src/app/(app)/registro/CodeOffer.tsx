@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AnswerToast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import type { ActionResult } from "@/shared/result";
 import { registrationCode } from "./actions";
 
 // One tap: the code goes to the invitation's address, which the person never types.
@@ -12,14 +13,16 @@ export function CodeOffer({
   formToken,
   token,
   next,
+  answer,
 }: {
   formToken: string;
   token: string;
   next: string | null;
+  answer: ActionResult<never> | null;
 }) {
   const [state, action, pending] = useActionState(
     staleSafe(registrationCode),
-    null,
+    answer,
   );
   const refused = refusalToast(state, []);
   return (

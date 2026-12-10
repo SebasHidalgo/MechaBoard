@@ -1,0 +1,256 @@
+import { describe, expect, it } from "vitest";
+import {
+  edit,
+  pastedCode,
+  shape,
+  tooLong,
+  writtenMax,
+  type FieldFormat,
+} from "@/lib/input-format";
+
+// Formatting as you type (docs/forms.md, "Formatting as you type"): the value, the caret, the limit.
+const crOnly: FieldFormat = { kind: "phone", world: false };
+const world: FieldFormat = { kind: "phone", world: true };
+const id = (
+  type: "cedula_fisica" | "cedula_juridica" | "dimex" | "nite" | "passport",
+): FieldFormat => ({ kind: "id", type });
+
+// Types each character at the caret, as a person does.
+function typed(format: FieldFormat, text: string) {
+  let s = { value: "", caret: 0 };
+  for (const ch of text) {
+    const r = edit(
+      format,
+      { value: s.value, start: s.caret, end: s.caret },
+      { type: "insertText", data: ch },
+    );
+    if (r && !r.refused) s = { value: r.value, caret: r.caret };
+  }
+  return s;
+}
+
+const paste = (format: FieldFormat, data: string, value = "") =>
+  edit(
+    format,
+    { value, start: 0, end: value.length },
+    { type: "insertFromPaste", data },
+  );
+
+describe("a Costa Rican phone", () => {
+  it("shows the hyphen once the fifth digit comes", () => {
+    expect(typed(crOnly, "8888").value).toBe("8888");
+    expect(typed(crOnly, "88881")).toEqual({ value: "8888-1", caret: 6 });
+    expect(typed(crOnly, "88881234")).toEqual({ value: "8888-1234", caret: 9 });
+  });
+
+  it("stops at 8 digits: a ninth typed one is refused", () => {
+    const r = edit(
+      crOnly,
+      { value: "8888-1234", start: 9, end: 9 },
+      { type: "insertText", data: "5" },
+    );
+    expect(r?.refused).toBe(true);
+  });
+
+  it("takes a pasted number with its country code, then limits it", () => {
+    for (const pasted of [
+      "+506 8888 1234",
+      "(506) 8888-1234",
+      "00506 8888 1234",
+      "+506-8888-1234",
+      "506 8888 1234",
+    ])
+      expect(paste(crOnly, pasted)).toMatchObject({
+        value: "8888-1234",
+        problem: null,
+      });
+  });
+
+  it("never cuts a pasted number that does not fit: it keeps it and says so", () => {
+    const r = paste(crOnly, "8888 12345");
+    expect(r).toMatchObject({ value: "8888-12345", refused: false });
+    expect(r?.problem).toBe(
+      "Tiene 9 dígitos: un teléfono de Costa Rica tiene 8.",
+    );
+    expect(paste(crOnly, "+1 212 555 1234")?.problem).toMatch(/^Tiene 11/);
+  });
+
+  it("deletes the digit before a hyphen with Backspace, and the one after with Delete", () => {
+    expect(
+      edit(
+        crOnly,
+        { value: "8888-1234", start: 5, end: 5 },
+        { type: "deleteContentBackward", data: null },
+      ),
+    ).toMatchObject({ value: "8881-234", caret: 3 });
+    expect(
+      edit(
+        crOnly,
+        { value: "8888-1234", start: 4, end: 4 },
+        { type: "deleteContentForward", data: null },
+      ),
+    ).toMatchObject({ value: "8888-234", caret: 4 });
+  });
+
+  it("keeps the caret where the person is typing", () => {
+    expect(
+      edit(
+        crOnly,
+        { value: "8888-234", start: 5, end: 5 },
+        { type: "insertText", data: "1" },
+      ),
+    ).toMatchObject({ value: "8888-1234", caret: 6 });
+    expect(
+      edit(
+        crOnly,
+        { value: "8888-1234", start: 2, end: 2 },
+        { type: "deleteContentBackward", data: null },
+      ),
+    ).toMatchObject({ value: "8881-234", caret: 1 });
+  });
+
+  it("shapes a value the browser filled in (autofill, a restored page)", () => {
+    expect(shape(crOnly, "+50688881234", 12)).toMatchObject({
+      value: "8888-1234",
+      caret: 9,
+    });
+    expect(shape(crOnly, "8888 1234", 2)).toMatchObject({
+      value: "8888-1234",
+      caret: 2,
+    });
+  });
+});
+
+describe("a phone that may be another country's", () => {
+  it("groups it readably after its country code", () => {
+    expect(typed(world, "+12125551234").value).toBe("+1 212 555 1234");
+    expect(paste(world, "+52 55 1234 5678")?.value).toBe("+52 551 234 5678");
+    expect(paste(world, "0034 612 345 678")?.value).toBe("+34 612 345 678");
+    expect(paste(world, "+502 5555 1234")?.value).toBe("+502 5555 1234");
+  });
+
+  it("turns +506 into the Costa Rican form once its digits come", () => {
+    expect(typed(world, "+506").value).toBe("+506");
+    expect(typed(world, "+5068")).toEqual({ value: "8", caret: 1 });
+    expect(paste(world, "+506 8888 1234")?.value).toBe("8888-1234");
+  });
+
+  it("stops at E.164's 15 digits", () => {
+    const full = typed(world, "+123456789012345");
+    expect(full.value).toBe("+1 234 567 8901 2345");
+    expect(
+      edit(
+        world,
+        { value: full.value, start: full.value.length, end: full.value.length },
+        { type: "insertText", data: "6" },
+      )?.refused,
+    ).toBe(true);
+    expect(paste(world, "+1234567890123456")?.problem).toBe(
+      "Tiene 16 dígitos: con el código del país son hasta 15.",
+    );
+  });
+});
+
+describe("an identification, by its type", () => {
+  it("groups a cédula física 1-0234-0567 and a jurídica 3-101-123456", () => {
+    expect(typed(id("cedula_fisica"), "102340567").value).toBe("1-0234-0567");
+    expect(typed(id("cedula_fisica"), "10").value).toBe("1-0");
+    expect(typed(id("cedula_juridica"), "3101123456").value).toBe(
+      "3-101-123456",
+    );
+  });
+
+  it("takes a física pasted in short groups or with a leading zero", () => {
+    expect(paste(id("cedula_fisica"), "1-234-567")?.value).toBe("1-0234-0567");
+    expect(paste(id("cedula_fisica"), "01-0234-0567")?.value).toBe(
+      "1-0234-0567",
+    );
+  });
+
+  it("writes DIMEX and NITE as their digits, as Hacienda does", () => {
+    expect(typed(id("dimex"), "1234-5678 9012").value).toBe("123456789012");
+    expect(typed(id("nite"), "3120123456").value).toBe("3120123456");
+  });
+
+  it("writes a passport as typed, in upper case", () => {
+    expect(typed(id("passport"), "ab12cd").value).toBe("AB12CD");
+  });
+
+  it("stops each type at its length", () => {
+    for (const [type, full] of [
+      ["cedula_fisica", "102340567"],
+      ["cedula_juridica", "3101123456"],
+      ["dimex", "123456789012"],
+      ["nite", "3120123456"],
+      ["passport", "A".repeat(20)],
+    ] as const) {
+      const s = typed(id(type), full);
+      expect(
+        edit(
+          id(type),
+          { value: s.value, start: s.caret, end: s.caret },
+          { type: "insertText", data: "1" },
+        )?.refused,
+      ).toBe(true);
+    }
+    expect(paste(id("cedula_fisica"), "1023405678")?.problem).toBe(
+      "Tiene 10 dígitos: la cédula física tiene 9.",
+    );
+    expect(tooLong(id("dimex"), 13)).toBe(
+      "Tiene 13 dígitos: el DIMEX tiene 11 o 12.",
+    );
+    expect(tooLong(id("passport"), 21)).toBe(
+      "Tiene 21 letras y números: el pasaporte lleva hasta 20.",
+    );
+  });
+
+  it("reshapes what is there when the type changes", () => {
+    expect(shape(id("cedula_juridica"), "1-0234-0567", 11).value).toBe(
+      "1-023-40567",
+    );
+    expect(shape(id("dimex"), "1-0234-0567", 11).value).toBe("102340567");
+  });
+});
+
+describe("the limit before the scripts run", () => {
+  it("takes every written form of a value that fits", () => {
+    for (const written of [
+      "+506 8888-1234",
+      "(506) 8888-1234",
+      "00506 8888 1234",
+    ])
+      expect(written.length).toBeLessThanOrEqual(writtenMax(crOnly));
+    expect("+1 (212) 555-1234-5678".length).toBeLessThanOrEqual(
+      writtenMax(world),
+    );
+    expect("1 - 0234 - 0567".length).toBeLessThanOrEqual(
+      writtenMax(id("cedula_fisica")),
+    );
+    expect("A".repeat(20).length).toBeLessThanOrEqual(
+      writtenMax(id("passport")),
+    );
+    expect(writtenMax({ kind: "id", type: null })).toBeGreaterThanOrEqual(
+      writtenMax(id("passport")),
+    );
+  });
+
+  it("stops what no value of the field could be", () => {
+    expect(writtenMax(crOnly)).toBeLessThan(25);
+    expect(writtenMax(world)).toBeLessThan(30);
+    expect(writtenMax(id("cedula_fisica"))).toBeLessThan(20);
+  });
+});
+
+describe("a pasted sign-in code", () => {
+  it("is cleaned first, then put whole or at the caret", () => {
+    expect(pastedCode("", 0, 0, "123 456")).toBe("123456");
+    expect(pastedCode("12", 2, 2, " 123-456 ")).toBe("123456");
+    expect(pastedCode("12", 2, 2, "34")).toBe("1234");
+    expect(pastedCode("1256", 2, 2, "34")).toBe("123456");
+  });
+
+  it("is never cut: past 6 digits it does not fit", () => {
+    expect(pastedCode("", 0, 0, "1234567")).toBeNull();
+    expect(pastedCode("12345", 5, 5, "67")).toBeNull();
+  });
+});

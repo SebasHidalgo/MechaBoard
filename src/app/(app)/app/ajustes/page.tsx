@@ -2,8 +2,10 @@ import { CaretRight } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
 import { CANTONS, cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
+import { carriedAnswer } from "@/server/actions/carry";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
 import { ROLES, can } from "@/shared/permissions";
@@ -23,9 +25,12 @@ export const metadata: Metadata = {
 export const instant = false;
 
 // Every role gets this page; each section shows by permission. Own settings: "Mi perfil".
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: PageProps<"/app/ajustes">) {
   await connection();
   const { ctx, person } = await requireShopSession();
+  const answer = await carriedAnswer(await searchParams);
   const role = ctx.role;
   const [shop, team] = await Promise.all([
     shopDetails(ctx),
@@ -63,15 +68,20 @@ export default async function Page() {
         >
           <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6">
             {can(role, { action: "editShop" }) ? (
-              <ShopDetails
-                shopId={ctx.shopId}
-                initial={{
-                  name: shop.name,
-                  province,
-                  canton: shop.canton,
-                  phone: shop.phone,
-                }}
-              />
+              <KeptForm
+                owner={`${ctx.profileId}:${ctx.shopId}`}
+                answer={answer}
+              >
+                <ShopDetails
+                  shopId={ctx.shopId}
+                  initial={{
+                    name: shop.name,
+                    province,
+                    canton: shop.canton,
+                    phone: shop.phone,
+                  }}
+                />
+              </KeptForm>
             ) : (
               <div className="grid gap-5">
                 <dl className="grid gap-4 sm:grid-cols-3">

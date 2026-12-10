@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { ANSWER_PARAM, refusalToast } from "@/lib/answer";
+
+// Every form's refusal posted before the page's scripts reaches its page (docs/forms.md, "Before the scripts").
+const req = vi.hoisted(() => ({
+  scripts: false,
+  jar: new Map<string, { value: string; options?: { path?: string } }>(),
+}));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers(req.scripts ? { "next-action": "abc123" } : {}),
+  cookies: async () => ({
+    set: (name: string, value: string, options?: { path?: string }) =>
+      req.jar.set(name, { value, options }),
+    get: (name: string) => req.jar.get(name),
+  }),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/server/auth/session", () => ({
+  currentUser: async () => null,
+  requireShopSession: async () => null,
+}));
+
+const { publicAction, Refusal } = await import("@/server/actions/build");
+const { ANSWER_COOKIE, carriedAnswer } = await import("@/server/actions/carry");
+
+beforeEach(() => {
+  req.scripts = false;
+  req.jar.clear();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+const form = (fields: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const landing = async (p: Promise<unknown>) => {
+  const thrown = await p.catch((e: unknown) => e);
+  return String((thrown as { digest?: string }).digest ?? "").split(";")[2];
+};
+const nonceOf = (url: string) =>
+  new URL(url, "http://x").searchParams.get(ANSWER_PARAM) ?? "";
+
+describe("a refusal posted before the scripts", () => {
+  const save = publicAction(
+    {
+      schema: z.object({ name: z.string().min(2), why: z.string() }),
+      fields: { name: "Escriba su nombre." },
+      page: (sent) => `/registro?paso=${sent.get("why") === "x" ? 2 : 1}`,
+    },
+    async ({ why }) => {
+      if (why === "busy") throw new Refusal("Intente de nuevo en un momento.");
+      if (why === "boom") throw new Error("database down");
+      return null;
+    },
+  );
+
+  it("a field's problem lands on the form's page with its answer, never what was typed", async () => {
+    const to = await landing(save(form({ name: "Ñ", why: "x" })));
+    expect(to).toMatch(/^\/registro\?paso=2&respuesta=[\w-]+$/);
+    const cookie = req.jar.get(ANSWER_COOKIE);
+    expect(cookie?.options?.path).toBe("/registro");
+    expect(cookie?.value).not.toContain("Escriba");
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toEqual({
+      ok: false,
+      error: "Escriba su nombre.",
+      fieldErrors: { name: "Escriba su nombre." },
+      carried: true,
+    });
+  });
+
+  it("a refusal that is no field's, and a failure, land the same way", async () => {
+    const busy = await landing(save(form({ name: "Ñandú", why: "busy" })));
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(busy) })).toEqual({
+      ok: false,
+      error: "Intente de nuevo en un momento.",
+      carried: true,
+    });
+    const boom = await landing(save(form({ name: "Ñandú", why: "boom" })));
+    expect(
+      await carriedAnswer({ [ANSWER_PARAM]: nonceOf(boom) }),
+    ).toMatchObject({ error: expect.stringMatching(/código/i) });
+  });
+
+  it("only the address that names it shows it, and only intact", async () => {
+    const to = await landing(save(form({ name: "Ñ", why: "x" })));
+    expect(await carriedAnswer({})).toBeNull();
+    expect(await carriedAnswer({ [ANSWER_PARAM]: "otro" })).toBeNull();
+    const cookie = req.jar.get(ANSWER_COOKIE)!;
+    req.jar.set(ANSWER_COOKIE, { value: `${cookie.value.slice(0, -2)}AA` });
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toBeNull();
+  });
+
+  it("with the scripts, it answers in place with what was sent", async () => {
+    req.scripts = true;
+    expect(await save(form({ name: "Ñ", why: "x" }))).toMatchObject({
+      ok: false,
+      fieldErrors: { name: "Escriba su nombre." },
+      values: { name: "Ñ", why: "x" },
+    });
+    expect(req.jar.size).toBe(0);
+  });
+});
+
+describe("the form's toast for a carried answer", () => {
+  it("says the fields came back as saved, when only fields were refused", () => {
+    expect(
+      refusalToast(
+        {
+          ok: false,
+          error: "x",
+          fieldErrors: { name: "Escriba su nombre." },
+          carried: true,
+        },
+        ["name"],
+      ),
+    ).toEqual({
+      variant: "warning",
+      text: "No se guardó: corrija lo marcado y revise los demás datos antes de guardar.",
+      from: [ANSWER_PARAM],
+    });
+  });
+
+  it("says the refusal itself otherwise, and forgets the address's marker", () => {
+    expect(
+      refusalToast({ ok: false, error: "Intente luego.", carried: true }, []),
+    ).toEqual({
+      variant: "error",
+      text: "Intente luego.",
+      from: [ANSWER_PARAM],
+    });
+  });
+});

@@ -25,6 +25,7 @@ export const acceptAction = sessionAction(
     signIn: (form) =>
       `/entrar?next=${encodeURIComponent(pathOf(String(form.get("token") ?? "")))}`,
     once: "accept",
+    page: (form) => pathOf(String(form.get("token") ?? "")),
     // As the page asks: the name first, then the link again.
     before: async (user, form) => {
       if (!(await profileOf(user.id)))

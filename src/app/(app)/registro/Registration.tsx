@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KeptForm } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { AnswerToast } from "@/components/ui/toast";
@@ -6,6 +7,7 @@ import { Notice } from "@/components/ui/notice";
 import { brand, waLink } from "@/lib/brand";
 import { maskEmail } from "@/lib/email-mask";
 import { SIGN_OUT } from "@/shared/paths";
+import type { ActionResult } from "@/shared/result";
 import { roleLabel } from "@/shared/roles";
 import { newFormToken } from "@/server/actions/once";
 import { currentUser } from "@/server/auth/session";
@@ -97,12 +99,15 @@ export async function Registration({
   token,
   next,
   otherGoogle = false,
+  answer,
 }: {
   token: string | null;
   // Where the person was going before the invitation: the new shop opens there.
   next: string | null;
   // Back from Google with an account not the invitation's (/auth/callback).
   otherGoogle?: boolean;
+  // A step's refusal posted before the page's scripts (src/server/actions/carry.ts).
+  answer: ActionResult<never> | null;
 }) {
   const path =
     (token ? `/registro/${encodeURIComponent(token)}` : "/registro") +
@@ -165,7 +170,12 @@ export async function Registration({
             from={["error"]}
           />
         )}
-        <CodeOffer formToken={newFormToken()} token={token!} next={next} />
+        <CodeOffer
+          formToken={newFormToken()}
+          token={token!}
+          next={next}
+          answer={answer}
+        />
         <GoogleSignIn next={path} />
         <p className="mt-4 text-app-label text-ink-muted">
           Con Google, use la cuenta de <Email address={masked} />. ¿Prefiere
@@ -230,64 +240,68 @@ export async function Registration({
 
   if (!me)
     return (
-      <TheirDetails
-        formToken={newFormToken()}
-        token={token}
-        next={next}
-        suggested={offer.personName ?? ""}
-        email={user.email ?? ""}
-      />
+      <KeptForm owner={user.id} name="datos" answer={answer}>
+        <TheirDetails
+          formToken={newFormToken()}
+          token={token}
+          next={next}
+          suggested={offer.personName ?? ""}
+          email={user.email ?? ""}
+        />
+      </KeptForm>
     );
 
   // R10: one more shop, apart from the ones the person already has; an existing account's invitation skips «Sus datos» too.
   const current = shops.length === 1 ? shops[0].shopName : null;
   const twoSteps = shops.length > 0 || offer.kind === "existing_account";
   return (
-    <OpenShop
-      formToken={newFormToken()}
-      token={token}
-      next={next}
-      shopName={offer.shopName}
-      title={shops.length ? "Su otro taller" : `Su taller en ${brand.name}`}
-      lead={
-        shops.length ? (
-          <p>
-            {operator} le invitó a abrir un taller más. Queda aparte de{" "}
-            {current ?? "sus otros talleres"}, con su propio equipo y su propia
-            suscripción.
-          </p>
-        ) : (
-          <p>
-            Tres datos y listo. El taller queda a su nombre, con el rol{" "}
-            {roleLabel("owner", me.roleForm)}.
-          </p>
-        )
-      }
-      steps={
-        twoSteps
-          ? ["Entrar", "Su taller"]
-          : ["Entrar", "Sus datos", "Su taller"]
-      }
-      footer={
-        shops.length ? (
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="mt-3 w-full min-w-0"
-          >
-            {/* A plain link: it enters the shop's pages (docs/tenancy.md). */}
-            <a href="/app">
-              <span className="min-w-0 truncate">
-                {current ? `Volver a ${current}` : "Volver a sus talleres"}
-              </span>
-            </a>
-          </Button>
-        ) : (
-          <SignOutButton />
-        )
-      }
-    />
+    <KeptForm owner={user.id} name="taller" answer={answer}>
+      <OpenShop
+        formToken={newFormToken()}
+        token={token}
+        next={next}
+        shopName={offer.shopName}
+        title={shops.length ? "Su otro taller" : `Su taller en ${brand.name}`}
+        lead={
+          shops.length ? (
+            <p>
+              {operator} le invitó a abrir un taller más. Queda aparte de{" "}
+              {current ?? "sus otros talleres"}, con su propio equipo y su
+              propia suscripción.
+            </p>
+          ) : (
+            <p>
+              Tres datos y listo. El taller queda a su nombre, con el rol{" "}
+              {roleLabel("owner", me.roleForm)}.
+            </p>
+          )
+        }
+        steps={
+          twoSteps
+            ? ["Entrar", "Su taller"]
+            : ["Entrar", "Sus datos", "Su taller"]
+        }
+        footer={
+          shops.length ? (
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="mt-3 w-full min-w-0"
+            >
+              {/* A plain link: it enters the shop's pages (docs/tenancy.md). */}
+              <a href="/app">
+                <span className="min-w-0 truncate">
+                  {current ? `Volver a ${current}` : "Volver a sus talleres"}
+                </span>
+              </a>
+            </Button>
+          ) : (
+            <SignOutButton />
+          )
+        }
+      />
+    </KeptForm>
   );
 }
 

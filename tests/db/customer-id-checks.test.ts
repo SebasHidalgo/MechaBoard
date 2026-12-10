@@ -1,0 +1,238 @@
+import { randomInt } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { IdCheckLimitError } from "@/server/db";
+import {
+  createCustomer,
+  liveRepeat,
+  repeatOf,
+} from "@/server/modules/customers/customers";
+import {
+  ID_CHECKS_PER_DAY,
+  ID_CHECKS_PER_HOUR,
+  idCheckHash,
+} from "@/server/modules/customers/id-checks";
+import type { Role } from "@/shared/permissions";
+import { as, cleanUp, owner } from "./support/contexts";
+import { teamShop } from "./support/team";
+
+// Reception's identification checks, limited per person (docs/f2.md, F2-D2): by the server, then by the database alone.
+
+let shop: Awaited<ReturnType<typeof teamShop>>;
+beforeAll(async () => {
+  shop = await teamShop("verificaciones");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await cleanUp();
+});
+
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
+const person = (role: Role) => shop.ctx[role].profileId;
+const sqlAs = (role: Role, sql: string, params: unknown[] = []) =>
+  as("app_user", { person: person(role), shop: shop.shopId }, sql, params);
+const check = (role: Role, id: string) =>
+  sqlAs(
+    role,
+    "SELECT field FROM app.customer_conflicts(NULL, 'cedula_fisica', $1, NULL)",
+    [id],
+  );
+const byId = (idNumber: string) =>
+  ({ idType: "cedula_fisica", idNumber }) as const;
+const counted = async (role: Role) =>
+  (
+    await owner.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM customer_id_checks WHERE shop_id = $1 AND profile_id = $2",
+      [shop.shopId, person(role)],
+    )
+  ).rows[0].n;
+// Checks already made, written as the owner as app.record_id_check would, that long ago.
+const fill = (role: Role, n: number, ago = "1 minute") =>
+  owner.query(
+    `INSERT INTO customer_id_checks (shop_id, profile_id, id_hash, created_at)
+     SELECT $1, $2, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - $4::interval
+     FROM generate_series(1, $3)`,
+    [shop.shopId, person(role), n, ago],
+  );
+beforeEach(async () => {
+  await owner.query("DELETE FROM customer_id_checks WHERE shop_id = $1", [
+    shop.shopId,
+  ]);
+});
+
+describe("the limit's numbers and hash", () => {
+  it("the server's limits are the database's", async () => {
+    const { rows } = await owner.query(
+      "SELECT app.customer_id_checks_per_hour() AS hour, app.customer_id_checks_per_day() AS day",
+    );
+    expect(rows[0]).toEqual({
+      hour: ID_CHECKS_PER_HOUR,
+      day: ID_CHECKS_PER_DAY,
+    });
+  });
+
+  it("the server's hash is the database's", async () => {
+    const id = fisica();
+    expect(await check("reception", id)).toEqual([]);
+    const { rows } = await owner.query(
+      "SELECT id_hash FROM customer_id_checks WHERE shop_id = $1 AND profile_id = $2",
+      [shop.shopId, person("reception")],
+    );
+    expect(rows).toEqual([
+      { id_hash: idCheckHash(shop.shopId, "cedula_fisica", id) },
+    ]);
+  });
+});
+
+describe("through the server", () => {
+  it("the live check names who has the identification, and counts it once however it is written", async () => {
+    const id = fisica();
+    const { id: customer } = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Ñ Con Cédula",
+      phone: mobile(),
+      ...byId(id),
+    });
+    expect(await repeatOf(shop.ctx.reception, byId(id))).toEqual({
+      field: "idNumber",
+      existing: { id: customer, name: "Ñ Con Cédula" },
+    });
+    await repeatOf(
+      shop.ctx.reception,
+      byId(`${id[0]}-${id.slice(1, 5)}-${id.slice(5)}`),
+    );
+    expect(await counted("reception")).toBe(1);
+  });
+
+  it("past the hour's limit a new identification is refused; one checked today is still answered", async () => {
+    const seen = fisica();
+    expect(await repeatOf(shop.ctx.reception, byId(seen))).toBeNull();
+    await fill("reception", ID_CHECKS_PER_HOUR - 1);
+    await expect(
+      repeatOf(shop.ctx.reception, byId(fisica())),
+    ).rejects.toBeInstanceOf(IdCheckLimitError);
+    expect(await repeatOf(shop.ctx.reception, byId(seen))).toBeNull();
+    // The form hears it as an answer, not a failure.
+    expect(await liveRepeat(shop.ctx.reception, byId(fisica()))).toEqual({
+      limited: true,
+    });
+    expect(await liveRepeat(shop.ctx.reception, byId(seen))).toBeNull();
+  });
+
+  it("past the day's limit, with the hour free", async () => {
+    await fill("reception", ID_CHECKS_PER_DAY, "2 hours");
+    await expect(
+      repeatOf(shop.ctx.reception, byId(fisica())),
+    ).rejects.toBeInstanceOf(IdCheckLimitError);
+  });
+
+  it("a save is a check too: past the limit, a new identification is not saved", async () => {
+    await fill("reception", ID_CHECKS_PER_HOUR);
+    await expect(
+      createCustomer(shop.ctx.reception, {
+        kind: "person",
+        name: "Ñ Adivina",
+        phone: mobile(),
+        ...byId(fisica()),
+      }),
+    ).rejects.toBeInstanceOf(IdCheckLimitError);
+  });
+
+  it("the save after the live check costs nothing more", async () => {
+    const id = fisica();
+    await repeatOf(shop.ctx.reception, byId(id));
+    await createCustomer(shop.ctx.reception, {
+      kind: "person",
+      name: "Ñ Nueva",
+      phone: mobile(),
+      ...byId(id),
+    });
+    expect(await counted("reception")).toBe(1);
+  });
+
+  it("phones are not counted, nor owners' and admins' checks", async () => {
+    await fill("reception", ID_CHECKS_PER_HOUR);
+    expect(await repeatOf(shop.ctx.reception, { phone: mobile() })).toBeNull();
+    for (const role of ["owner", "admin"] as const) {
+      expect(await repeatOf(shop.ctx[role], byId(fisica()))).toBeNull();
+      expect(await counted(role)).toBe(0);
+    }
+  });
+
+  it("a check older than a day is forgotten", async () => {
+    await fill("reception", 1, "25 hours");
+    await repeatOf(shop.ctx.reception, byId(fisica()));
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM customer_id_checks WHERE created_at <= now() - interval '1 day'",
+    );
+    expect(rows[0].n).toBe(0);
+  });
+});
+
+describe("the database holds it with the server skipped", () => {
+  it("a new identification past the limit is refused (MB031); one checked today is not", async () => {
+    const seen = fisica();
+    expect(await check("reception", seen)).toEqual([]);
+    await fill("reception", ID_CHECKS_PER_HOUR - 1);
+    expect(await check("reception", fisica())).toBe("MB031");
+    expect(await check("reception", seen)).toEqual([]);
+  });
+
+  it("writing a customer with a new identification counts, before its uniqueness can answer", async () => {
+    const taken = fisica();
+    await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Ñ Ya Está",
+      phone: mobile(),
+      ...byId(taken),
+    });
+    const { id: mine } = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Ñ Para Cambiar",
+      phone: mobile(),
+    });
+    await fill("reception", ID_CHECKS_PER_HOUR);
+    expect(
+      await sqlAs(
+        "reception",
+        "INSERT INTO customers (shop_id, kind, name, phone, id_type, id_number) VALUES ($1, 'person', 'Ñ Adivina', $2, 'cedula_fisica', $3)",
+        [shop.shopId, mobile(), taken],
+      ),
+    ).toBe("MB031");
+    expect(
+      await sqlAs(
+        "reception",
+        "UPDATE customers SET id_type = 'cedula_fisica', id_number = $2 WHERE id = $1",
+        [mine, taken],
+      ),
+    ).toBe("MB031");
+    expect(
+      await sqlAs(
+        "reception",
+        "UPDATE customers SET name = 'Ñ Cambiada' WHERE id = $1 RETURNING name",
+        [mine],
+      ),
+    ).toEqual([{ name: "Ñ Cambiada" }]);
+  });
+
+  it("reception reads only its own checks, and writes none by hand", async () => {
+    await check("reception", fisica());
+    await fill("admin", 2);
+    const mine = await sqlAs(
+      "reception",
+      "SELECT profile_id FROM customer_id_checks",
+    );
+    expect(mine).toEqual([{ profile_id: person("reception") }]);
+    const hash = idCheckHash(shop.shopId, "cedula_fisica", fisica());
+    expect(
+      await sqlAs(
+        "reception",
+        "INSERT INTO customer_id_checks (shop_id, profile_id, id_hash) VALUES ($1, $2, $3)",
+        [shop.shopId, person("reception"), hash],
+      ),
+    ).toBe("42501");
+    expect(await sqlAs("reception", "DELETE FROM customer_id_checks")).toBe(
+      "42501",
+    );
+  });
+});

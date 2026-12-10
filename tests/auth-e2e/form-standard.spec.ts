@@ -1,0 +1,424 @@
+import { randomBytes, randomInt } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { shopWithOwner } from "../support/shops";
+import { shots } from "../support/shots";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// The form standard (docs/forms.md, F2-D2): shaped as typed, limits, hints, a phone's line, errors that go, live checks, what is kept.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
+const landline = () => `2${String(randomInt(1_000_000, 9_999_999))}`;
+const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
+
+type Person = { email: string; id: string };
+async function person(tag: string, name: string): Promise<Person> {
+  const email = `std-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, name);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  return { email, id: rows[0].id };
+}
+
+async function team(label: string) {
+  const owner = await person(`${label}-d`, `Dueña ${label}`);
+  const reception = await person(`${label}-r`, `Recepción ${label}`);
+  const { id: shopId } = await shopWithOwner(owner.id, {
+    name: `Taller Ñ ${label}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  await db.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'reception')",
+    [shopId, reception.id],
+  );
+  return { shopId, owner, reception };
+}
+
+// As the database's owner writes it, by the shop's owner; the guard sets the line from the phone.
+async function customer(
+  t: Awaited<ReturnType<typeof team>>,
+  c: { name: string; phone: string; idNumber?: string },
+) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      t.owner.id,
+    ]);
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, id_type, id_number)
+       VALUES ($1, 'person', $2, $3, false, $4::id_type, $5) RETURNING id`,
+      [
+        t.shopId,
+        c.name,
+        c.phone,
+        c.idNumber ? "cedula_fisica" : null,
+        c.idNumber ?? null,
+      ],
+    );
+    await client.query("COMMIT");
+    return rows[0].id;
+  } finally {
+    client.release();
+  }
+}
+
+const field = (page: Page, label: string | RegExp) =>
+  page.getByRole("textbox", { name: label, exact: typeof label === "string" });
+const caret = (input: Locator) =>
+  input.evaluate((el: HTMLInputElement) => el.selectionStart);
+const putCaret = (input: Locator, at: number) =>
+  input.evaluate((el: HTMLInputElement, n) => el.setSelectionRange(n, n), at);
+const drafts = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(sessionStorage).filter((k) =>
+      k.startsWith("mechaboard:borrador:"),
+    ),
+  );
+// The bottom bar's on a phone, the rail's on a wide screen.
+const nav = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("link", { name, exact: true })
+    .filter({ visible: true });
+
+test("a phone and an identification take their shape as typed: caret, a hyphen deleted across, a pasted +506, the limit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("forma");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  const phone = field(page, "Teléfono");
+  await expect(phone).toHaveAttribute("inputmode", "tel");
+
+  await phone.pressSequentially("88123456");
+  await expect(phone).toHaveValue("8812-3456");
+  // A 9th digit typed does nothing.
+  await phone.press("7");
+  await expect(phone).toHaveValue("8812-3456");
+  // Backspace right after the hyphen takes the digit before it; the caret stays among the digits.
+  await putCaret(phone, 5);
+  await phone.press("Backspace");
+  await expect(phone).toHaveValue("8813-456");
+  expect(await caret(phone)).toBe(3);
+  await phone.press("2");
+  await expect(phone).toHaveValue("8812-3456");
+  expect(await caret(phone)).toBe(4);
+
+  // Pasted with the country code, in either of its written forms: it still fits.
+  for (const pasted of ["+506 8812 3456", "(506) 8812-3456"]) {
+    await phone.fill(pasted);
+    await expect(phone).toHaveValue("8812-3456");
+  }
+  // Too long even without the code: kept whole, said at the field.
+  await phone.fill("8812345678");
+  await expect(phone).toHaveValue("8812-345678");
+  await expect(phone).toHaveAccessibleDescription(
+    /Tiene 10 dígitos: un teléfono de Costa Rica tiene 8\./,
+  );
+  await phone.press("End");
+  await phone.press("Backspace");
+  await phone.press("Backspace");
+  await expect(phone).toHaveValue("8812-3456");
+  await expect(phone).not.toHaveAccessibleDescription(/Tiene/);
+  // Another country's, with + and its code: grouped, not Costa Rica's mask.
+  await phone.fill("+12125550123");
+  await expect(phone).toHaveValue("+1 212 555 0123");
+
+  // The identification's hint is only the chosen type's.
+  const number = field(page, "Número");
+  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeHidden();
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeVisible();
+  await expect(page.getByText("De 3 a 20 letras y números")).toBeHidden();
+  await shots(page, "cliente-nuevo-fisica");
+  await expect(number).toHaveAttribute("inputmode", "numeric");
+  await number.pressSequentially("1023405670");
+  await expect(number).toHaveValue("1-0234-0567");
+  await page.getByLabel("Tipo").selectOption("passport");
+  await expect(page.getByText("De 3 a 20 letras y números")).toBeVisible();
+  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeHidden();
+  await number.fill("");
+  await number.pressSequentially("ab12cd");
+  await expect(number).toHaveValue("AB12CD");
+
+  // The lead says what is required for the kind chosen.
+  const person = page.getByText(
+    "Solo el nombre y el teléfono son obligatorios.",
+  );
+  const company = page.getByText(
+    "Obligatorios: la razón social, la cédula jurídica y el teléfono.",
+  );
+  await expect(person).toBeVisible();
+  await expect(company).toBeHidden();
+  await page.getByText("Empresa", { exact: true }).click();
+  await expect(company).toBeVisible();
+  await expect(person).toBeHidden();
+  await shots(page, "cliente-nuevo-empresa");
+});
+
+test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo», with its own WhatsApp option; another country's offers both", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("linea");
+  const cel = await customer(t, {
+    name: "Celia Móvil",
+    phone: `+506${mobile()}`,
+  });
+  const fijo = await customer(t, {
+    name: "Fito Fijo",
+    phone: `+506${landline()}`,
+  });
+  const fuera = await customer(t, {
+    name: "Fern Abroad",
+    phone: "+12125550123",
+  });
+  await signIn(page, t.owner.email);
+  const data = page.getByRole("region", { name: "Datos" });
+  const offered = async (whatsapp: boolean, term: string) => {
+    await expect(data.getByText(term, { exact: true })).toBeVisible();
+    await expect(data.getByRole("link", { name: "Llamar" })).toBeVisible();
+    await expect(data.getByRole("link", { name: "WhatsApp" })).toHaveCount(
+      whatsapp ? 1 : 0,
+    );
+  };
+
+  await page.goto(`/app/clientes/${cel}`);
+  await offered(true, "Teléfono");
+  await page.goto(`/app/clientes/${cel}/editar`);
+  await expect(page.getByLabel("Este fijo tiene WhatsApp")).toHaveCount(0);
+
+  await page.goto(`/app/clientes/${fuera}`);
+  await offered(true, "Teléfono");
+
+  await page.goto(`/app/clientes/${fijo}`);
+  await offered(false, "Teléfono fijo");
+  await shots(page, "cliente-fijo");
+  await page.goto(`/app/clientes/${fijo}/editar`);
+  await expect(page.getByLabel("Este fijo tiene WhatsApp")).toBeVisible();
+  await shots(page, "cliente-fijo-editar");
+  await page.getByLabel("Este fijo tiene WhatsApp").check();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  await offered(true, "Teléfono fijo");
+  const { rows } = await db.query(
+    "SELECT phone_line, has_whatsapp FROM customers WHERE id = $1",
+    [fijo],
+  );
+  expect(rows).toEqual([{ phone_line: "landline", has_whatsapp: true }]);
+});
+
+test("a field's error goes as soon as the field changes, in the customer's form and the profile's", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("errores");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Errores Ñ");
+  // Short of 8 digits: the server's refusal, which the browser lets through.
+  const phone = field(page, "Teléfono");
+  await phone.pressSequentially("8812");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(phone).toHaveAccessibleDescription(/Escriba los 8 dígitos/);
+  await phone.press("3");
+  await expect(phone).not.toHaveAccessibleDescription(/Escriba los 8 dígitos/);
+  await expect(phone).not.toHaveAttribute("aria-invalid", "true");
+
+  await page.goto("/app/perfil");
+  const own = field(page, /^Teléfono/);
+  await own.fill("1234");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(own).toHaveAccessibleDescription(
+    "Escriba los 8 dígitos de su teléfono, o déjelo vacío.",
+  );
+  // Still not a phone: the error goes all the same, until the next save says it again.
+  await own.press("5");
+  await expect(own).not.toHaveAccessibleDescription(/Escriba/);
+});
+
+test("a phone or an identification already in the shop is found while typing, before saving", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("vivo");
+  const taken = mobile();
+  const cedula = fisica();
+  const id = await customer(t, {
+    name: "Begoña Ya Está",
+    phone: `+506${taken}`,
+    idNumber: cedula,
+  });
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  const phone = field(page, "Teléfono");
+  await phone.pressSequentially(taken);
+  await expect(phone).toHaveAccessibleDescription(
+    /Ya existe un cliente con este teléfono: Begoña Ya Está\./,
+  );
+  await expect(
+    page.getByRole("link", { name: "Usar ese cliente" }),
+  ).toHaveAttribute("href", `/app/clientes/${id}`);
+  await shots(page, "cliente-repetido-en-vivo");
+  await phone.press("Backspace");
+  await expect(
+    page.getByRole("link", { name: "Usar ese cliente" }),
+  ).toHaveCount(0);
+
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  const number = field(page, "Número");
+  await number.pressSequentially(cedula);
+  await expect(number).toHaveAccessibleDescription(
+    /Ya existe un cliente con esta identificación: Begoña Ya Está\./,
+  );
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM customers WHERE shop_id = $1",
+    [t.shopId],
+  );
+  expect(rows[0].n).toBe(1);
+});
+
+test("reception's identification checks stop at the limit: on the screen, and with the screen skipped", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("limite");
+  // The hour's 30 already used, as the database counts them.
+  for (let i = 0; i < 30; i++)
+    await db.query(
+      "INSERT INTO customer_id_checks (shop_id, profile_id, id_hash) VALUES ($1, $2, $3)",
+      [t.shopId, t.reception.id, randomBytes(32).toString("hex")],
+    );
+  const LIMIT =
+    /Llegó al límite de identificaciones que puede revisar por ahora\./;
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  const number = field(page, "Número");
+  await number.pressSequentially(fisica());
+  await expect(number).toHaveAccessibleDescription(LIMIT);
+
+  // No live check before the scripts: the save itself is refused, at the field.
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Sin Límite Ñ");
+  await field(page, "Teléfono").fill(mobile());
+  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await field(page, "Número").fill(fisica());
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/nuevo\?respuesta=[\w-]+$/);
+  await expect(field(page, "Número")).toHaveAccessibleDescription(LIMIT);
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM customers WHERE shop_id = $1",
+    [t.shopId],
+  );
+  expect(rows[0].n).toBe(0);
+});
+
+test("what was typed survives a reload, is gone after leaving, and leaving with changes asks first", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("guardar");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes");
+  // Nothing typed: leaving asks nothing.
+  await page.getByRole("link", { name: "Agregar cliente" }).click();
+  await expect(field(page, "Nombre completo")).toBeVisible();
+  await nav(page, "Inicio").click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Ñandú Recarga");
+  await expect.poll(() => drafts(page)).toHaveLength(1);
+  await page.reload();
+  await expect(field(page, "Nombre completo")).toHaveValue("Ñandú Recarga");
+
+  await nav(page, "Clientes").click();
+  const ask = page.getByRole("dialog", {
+    name: "Tiene cambios sin guardar. ¿Salir sin guardar?",
+  });
+  await expect(ask).toBeVisible();
+  await shots(page, "salir-sin-guardar");
+  await ask.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(ask).toBeHidden();
+  await expect(page).toHaveURL(/\/app\/clientes\/nuevo$/);
+  await expect(field(page, "Nombre completo")).toHaveValue("Ñandú Recarga");
+
+  await nav(page, "Clientes").click();
+  await ask.getByRole("button", { name: "Salir" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  expect(await drafts(page)).toEqual([]);
+  // Back by a link: the form starts empty.
+  await page.getByRole("link", { name: "Agregar cliente" }).click();
+  await expect(field(page, "Nombre completo")).toHaveValue("");
+});
+
+test("before the scripts, a refusal that is no field's shows as its toast: a page left open on another shop", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await person("dos", "Dueña Dos Talleres");
+  const a = await shopWithOwner(owner.id, {
+    name: "Taller Ñ Uno",
+    canton: "103",
+    phone: "2222-3333",
+  });
+  // The second shop after signing in, so sign-in goes straight to the first.
+  await signIn(page, owner.email);
+  const b = await shopWithOwner(owner.id, {
+    name: "Taller Ñ Dos",
+    canton: "103",
+    phone: "2222-4444",
+  });
+  const shopCookie = (id: string) =>
+    page
+      .context()
+      .addCookies([{ name: "mechaboard_shop", value: id, url: baseURL! }]);
+  await shopCookie(a.id);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto("/app/ajustes");
+  await expect(field(page, "Nombre del taller")).toHaveValue("Taller Ñ Uno");
+  // Another tab opens the other shop meanwhile.
+  await shopCookie(b.id);
+  await field(page, "Nombre del taller").fill("Taller Ñ Cambiado");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(/\/app\/ajustes\?respuesta=[\w-]+$/);
+  await expect(
+    toast(
+      page,
+      "alert",
+      "Esta página es de otro taller. Vuelva a cargarla.",
+      "warning",
+    ),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT name FROM shops WHERE id = ANY($1) ORDER BY name",
+    [[a.id, b.id]],
+  );
+  expect(rows).toEqual([{ name: "Taller Ñ Dos" }, { name: "Taller Ñ Uno" }]);
+
+  // A field's refusal comes back at its field, with a toast saying nothing was saved.
+  await page.goto("/app/perfil");
+  await field(page, /^Teléfono/).fill("1234");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page).toHaveURL(/\/app\/perfil\?respuesta=[\w-]+$/);
+  await expect(field(page, /^Teléfono/)).toHaveAccessibleDescription(
+    "Escriba los 8 dígitos de su teléfono, o déjelo vacío.",
+  );
+  await expect(
+    toast(page, "alert", /No se guardó: corrija lo marcado/, "warning"),
+  ).toBeVisible();
+});

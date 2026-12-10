@@ -9,6 +9,8 @@ import {
 } from "react";
 import { requestPilot } from "@/app/(marketing)/actions";
 import { CheckCircle, Checks } from "@phosphor-icons/react/dist/ssr";
+import { useKept } from "@/components/kept-form";
+import { maskProps, useMask } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -28,6 +30,8 @@ import {
 } from "@/lib/pilot";
 import type { ActionResult } from "@/shared/result";
 import { CTA } from "./copy";
+
+const PHONE = { kind: "phone", world: false } as const;
 
 // The form's own word on a field; before it has one, the server's from a send made before the scripts.
 function Err({
@@ -69,6 +73,20 @@ export function Demo({
   });
   const panel = useRef<HTMLDivElement>(null);
   const sent = state?.ok === true;
+  const { saved } = useKept();
+  useEffect(() => {
+    if (sent) saved();
+  }, [sent, saved]);
+  // A paste that does not fit says so at the field; the next change takes it away.
+  const phone = useMask(PHONE, (problem) =>
+    setErrors((prev) => {
+      if ((prev.whatsapp ?? null) === problem) return prev;
+      const next = { ...prev };
+      if (problem) next.whatsapp = problem;
+      else delete next.whatsapp;
+      return next;
+    }),
+  );
 
   // The server has the last word on each field.
   const [seen, setSeen] = useState(state);
@@ -150,19 +168,16 @@ export function Demo({
                 action={action}
                 className="form"
                 noValidate
+                // A field's problem goes as soon as the field changes (docs/forms.md).
                 onInputCapture={(e) => {
-                  const t = e.target as HTMLInputElement;
-                  const name = t.name as keyof FieldErrors;
+                  const name = (e.target as HTMLInputElement)
+                    .name as keyof FieldErrors;
                   if (!errors[name]) return;
-                  const r = pilotSchema.safeParse(
-                    Object.fromEntries(new FormData(t.form!)),
-                  );
-                  if (r.success || !fieldErrors(r.error)[name])
-                    setErrors((prev) => {
-                      const next = { ...prev };
-                      delete next[name];
-                      return next;
-                    });
+                  setErrors((prev) => {
+                    const next = { ...prev };
+                    delete next[name];
+                    return next;
+                  });
                 }}
                 onSubmit={(e) => {
                   // Same rules as the server: every error at once, focus on the first.
@@ -239,10 +254,10 @@ export function Demo({
                     </small>
                   </span>
                   <input
+                    ref={phone}
+                    {...maskProps(PHONE)}
                     name="whatsapp"
                     defaultValue={sentValues?.whatsapp}
-                    type="tel"
-                    inputMode="tel"
                     autoComplete="tel"
                     required
                     {...invalid("whatsapp")}

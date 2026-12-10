@@ -135,7 +135,7 @@ export default async function Page({
                 </span>
                 <p className="font-bold">Todavía no tiene vehículos</p>
                 <p className="max-w-[44ch] text-app-label text-ink-muted">
-                  Agregar vehículos llega con la próxima etapa.
+                  Los vehículos de este cliente aparecen aquí.
                 </p>
               </div>
             )}
@@ -236,12 +236,11 @@ function Data({ customer: c }: { customer: Customer }) {
       ) : (
         <>
           <dl className="divide-y-2 divide-border-subtle border-b-2 border-border-subtle">
-            <Row term="Teléfono">
+            <Row
+              term={c.phoneLine === "landline" ? "Teléfono fijo" : "Teléfono"}
+            >
               <span className="numeric font-semibold">
                 {phoneShown(k.phone)}
-              </span>
-              <span className="text-app-label text-ink-muted">
-                {c.hasWhatsapp ? "Tiene WhatsApp" : "Sin WhatsApp"}
               </span>
               <span className="mt-2 flex flex-wrap gap-2">
                 <a
@@ -301,7 +300,7 @@ function Data({ customer: c }: { customer: Customer }) {
                 <span className="numeric font-semibold">
                   {idShown(k.idType, k.idNumber)}
                 </span>
-              ) : k.idType && k.idLast4 ? (
+              ) : k.idType ? (
                 <>
                   <span className="numeric font-semibold">
                     {idMasked(k.idLast4)}

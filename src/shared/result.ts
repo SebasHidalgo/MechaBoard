@@ -18,4 +18,6 @@ export type ActionResult<T = null> =
       // The row a dialog acted on changed elsewhere: the page shows it as it is now, the dialog closes.
       rowChanged?: true;
       existing?: Existing;
+      // Posted before the scripts and carried to the form's page, without what was typed (docs/forms.md).
+      carried?: true;
     };

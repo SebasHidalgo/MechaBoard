@@ -5,6 +5,7 @@ import { useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MaskedInput } from "@/components/ui/masked-input";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ export const SHOP_FIELDS: readonly ShopField[] = [
   "phone",
 ];
 export type ShopValues = Record<ShopField, string>;
+const PHONE = { kind: "phone", world: false } as const;
 
 // A key that changes with every answer, so the fields (selects too) remount with what it sent back.
 export function useAnswerKey(state: unknown) {
@@ -38,6 +40,9 @@ export function ShopFields({
 }) {
   const live = useHydrated();
   const [province, setProvince] = useState(defaults.province);
+  // A paste that does not fit, said at the field until it changes.
+  const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
+  const phoneError = phoneProblem ?? error("phone");
   // Not bumped by adopting a province picked before the scripts ran, so its canton stays.
   const [picks, setPicks] = useState(0);
   const choose = (v: string) => {
@@ -126,19 +131,19 @@ export function ShopFields({
             (8 dígitos, fijo o celular)
           </span>
         </Label>
-        <Input
+        <MaskedInput
           id="phone"
           name="phone"
-          type="tel"
-          inputMode="tel"
+          format={PHONE}
           autoComplete="tel"
           defaultValue={defaults.phone}
           onChange={(e) => onEdit("phone", e.target.value)}
+          onProblem={setPhoneProblem}
           required
-          aria-invalid={error("phone") ? true : undefined}
-          aria-describedby={error("phone") ? "phone-error" : undefined}
+          aria-invalid={phoneError ? true : undefined}
+          aria-describedby={phoneError ? "phone-error" : undefined}
         />
-        <ShopFieldError id="phone-error" text={error("phone")} />
+        <ShopFieldError id="phone-error" text={phoneError ?? undefined} />
       </div>
     </>
   );

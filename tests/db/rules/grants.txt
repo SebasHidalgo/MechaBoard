@@ -3,6 +3,11 @@ column public.code_requests.created_at: app_job SELECT
 column public.code_requests.email_hash: app_guest INSERT
 column public.code_requests.id: app_job SELECT
 column public.code_requests.ip_hash: app_guest INSERT
+column public.customer_id_checks.created_at: app_user SELECT
+column public.customer_id_checks.id: app_user SELECT
+column public.customer_id_checks.id_hash: app_user SELECT
+column public.customer_id_checks.profile_id: app_user SELECT
+column public.customer_id_checks.shop_id: app_user SELECT
 column public.customers.contact_name: app_user INSERT, UPDATE
 column public.customers.contact_phone: app_user INSERT, UPDATE
 column public.customers.created_at: app_user SELECT
@@ -16,6 +21,7 @@ column public.customers.kind: app_user INSERT, SELECT, UPDATE
 column public.customers.name: app_user INSERT, SELECT, UPDATE
 column public.customers.notes: app_user INSERT, UPDATE
 column public.customers.phone: app_user INSERT, UPDATE
+column public.customers.phone_line: app_user SELECT
 column public.customers.shop_id: app_user INSERT, SELECT
 column public.customers.updated_at: app_user SELECT
 column public.form_submissions.answer: app_form SELECT, UPDATE
@@ -176,6 +182,7 @@ function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
+function app.phone_line(text): app_user EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE
 function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
 function app.plate_key(text,boolean): app_user EXECUTE
@@ -185,6 +192,7 @@ function app.profile_id(): app_self EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.prune_auth_log(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
+function app.record_id_check(id_type,text): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE
 function app.search_customers(text,boolean): app_user EXECUTE

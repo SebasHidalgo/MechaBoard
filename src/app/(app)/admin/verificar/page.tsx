@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { KeptForm } from "@/components/kept-form";
+import { carriedAnswer } from "@/server/actions/carry";
 import { listedAdmin } from "@/server/modules/admin/access";
 import { Detour } from "../../Detour";
 import { CodeForm } from "../CodeForm";
@@ -21,7 +23,8 @@ export default async function Page({
   searchParams,
 }: PageProps<"/admin/verificar">) {
   await connection();
-  const next = inside((await searchParams).next);
+  const params = await searchParams;
+  const next = inside(params.next);
   const found = await listedAdmin(`/admin/verificar?next=${next}`);
   if (!found.ok) {
     if (!found.to) notFound();
@@ -52,5 +55,14 @@ export default async function Page({
         cta="Seguir"
       />
     );
-  return <CodeForm mode="check" next={next} />;
+  return (
+    <KeptForm
+      owner={found.user.id}
+      answer={await carriedAnswer(params)}
+      keep={false}
+      ask={false}
+    >
+      <CodeForm mode="check" next={next} />
+    </KeptForm>
+  );
 }

@@ -282,7 +282,8 @@ describe("speed", () => {
     );
     await owner.query("ANALYZE customers; ANALYZE vehicles");
   }, 120_000);
-  afterAll(() => big.cleanUp());
+  // 5,000 rows to delete: longer than a hook's default 10 s on a busy machine.
+  afterAll(() => big.cleanUp(), 60_000);
 
   it("answers in milliseconds at 5,000 customers", async () => {
     const queries = [

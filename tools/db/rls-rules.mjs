@@ -110,6 +110,8 @@ export const DEFINER_FUNCTIONS = {
     "app.hold_shop(shop uuid)",
     "app.is_member()",
     "app.member_contacts()",
+    // Only counts the caller's own checks, in the caller's own shop.
+    "app.record_id_check(id_kind id_type, id_key text)",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
     "app.search_customers(query text, by_phone boolean)",
     "app.search_key(input text)",

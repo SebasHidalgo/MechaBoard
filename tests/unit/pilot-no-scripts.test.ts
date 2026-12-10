@@ -38,7 +38,8 @@ const { requestPilot } = await import("@/app/(marketing)/actions");
 const { PilotFieldError, PilotSent } =
   await import("@/app/(marketing)/PilotForm");
 const { newFormToken } = await import("@/server/actions/once");
-const { PILOT_SENT_COOKIE } = await import("@/lib/pilot");
+const { PILOT_REFUSED, PILOT_SENT_COOKIE, pilotRefusedAt } =
+  await import("@/lib/pilot");
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -112,6 +113,24 @@ describe("a send before the scripts", () => {
     expect(await redirectOf(requestPilot(form(fields)))).toBe(
       `/?campos=${code}#demo`,
     );
+  });
+});
+
+describe("every other failure before the scripts", () => {
+  it("lands on a code the page says, never in place", () => {
+    expect(pilotRefusedAt(null)).toBe("/?piloto=fallo#demo");
+    expect(pilotRefusedAt({ reason: "failed" })).toBe("/?piloto=fallo#demo");
+    expect(pilotRefusedAt({ reason: "limited" })).toBe(
+      "/?piloto=limitado#demo",
+    );
+    expect(pilotRefusedAt({ reason: "in_flight" })).toBe(
+      "/?piloto=encamino#demo",
+    );
+    expect(pilotRefusedAt({ fieldErrors: { nombre: "?" } })).toBe(
+      "/?piloto=fallo#demo",
+    );
+    for (const code of ["fallo", "limitado", "encamino"])
+      expect(Object.keys(PILOT_REFUSED)).toContain(code);
   });
 });
 
