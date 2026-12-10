@@ -10,7 +10,7 @@ import { ID_TYPES } from "@/lib/customers";
 // The customer form (F2-D) as the module's input, and its refusals as codes (src/lib/customer-form.ts).
 
 type Form = Record<string, string>;
-export type FormAnswer =
+type FormAnswer =
   | { ok: true; id: string }
   | { ok: false; codes: string[]; existing?: Existing };
 

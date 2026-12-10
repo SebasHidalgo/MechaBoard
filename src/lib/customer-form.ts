@@ -29,9 +29,15 @@ const MESSAGES = {
 } as const;
 type Code = keyof typeof MESSAGES;
 
+// Before the scripts the answer comes back on a fresh page: a new form is empty, an edit shows what is saved.
+export const RETYPE_CUSTOMER = {
+  variant: "warning",
+  text: "No se guardó: corrija lo marcado y revise los demás datos antes de guardar.",
+} as const;
+
 // The fields R2 holds unique, where «Usar ese cliente» shows.
 const REPEATABLE = ["phone", "idNumber", "companyId"] as const;
-export type RepeatedField = (typeof REPEATABLE)[number];
+type RepeatedField = (typeof REPEATABLE)[number];
 
 const isCode = (c: string): c is Code => Object.hasOwn(MESSAGES, c);
 

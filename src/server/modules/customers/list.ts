@@ -3,8 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { withShop, type ShopContext } from "@/server/db";
 import { assertCan, can, type Role } from "@/shared/permissions";
 import { contactsOf } from "./customers";
-import { searchSchema } from "./schemas";
-import { searchRows, type SearchHit } from "./search";
+import { searchCustomers, type SearchHit } from "./search";
 
 // Clientes (F2-D): the shop's customers a page at a time, or R11's search, as the same rows.
 
@@ -41,11 +40,14 @@ async function rowsOf(
   const vehicles = await db.vehicle.findMany({
     where: { customerId: { in: ids } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { customerId: true, plate: true, noPlate: true },
+    select: { id: true, customerId: true, plate: true, noPlate: true },
   });
   return base.map((c) => {
-    const own = vehicles.filter((v) => v.customerId === c.id);
     const hit = hits.get(c.id);
+    // The vehicle the search matched leads.
+    const own = vehicles
+      .filter((v) => v.customerId === c.id)
+      .sort((a, b) => +(b.id === hit?.vehicleId) - +(a.id === hit?.vehicleId));
     const contact = contacts.get(c.id);
     return {
       ...c,
@@ -66,15 +68,12 @@ export async function customerList(
   ctx: ShopContext,
   { query, page = 1 }: { query?: string; page?: number },
 ) {
-  const q = query?.trim() ? searchSchema.parse({ query }).query : null;
+  assertCan(ctx.role, { action: "browseCustomers" });
+  // R11's order comes from the search; the rows are read in a second step, as the database's role sees them now.
+  const hits = query?.trim() ? await searchCustomers(ctx, { query }) : null;
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "browseCustomers" });
-    if (q) {
-      const hits = await searchRows(
-        db,
-        q,
-        can(me.role, { action: "viewCustomerContacts" }),
-      );
+    if (hits) {
       const found = await db.customer.findMany({
         where: { id: { in: hits.map((h) => h.customerId) } },
         select: { id: true, hasWhatsapp: true },

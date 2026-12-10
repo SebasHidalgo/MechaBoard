@@ -5,8 +5,8 @@ import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { HistorySize } from "@/shared/history";
-import { Chevron } from "../_components/Chevron";
-import { selectClass } from "../_components/styles";
+import { Chevron } from "@/components/ui/chevron";
+import { selectClass } from "@/components/ui/field";
 
 // Never changes: true once the page's scripts run, false in the server's HTML.
 const unchanging = () => () => {};

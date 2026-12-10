@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import type { Role } from "@/shared/permissions";
 import { describeRoleChange } from "@/shared/roles";
 import { changeRoleAction, removeMemberAction } from "../actions";
-import { Chevron } from "./Chevron";
-import { leaving, selectClass, type Option } from "./styles";
+import { Chevron } from "@/components/ui/chevron";
+import { selectClass } from "@/components/ui/field";
+import { leaving, type Option } from "./styles";
 
 // One member: name, role and contacts, the role select (confirmed before it applies) and "Quitar".
 export function MemberRow({

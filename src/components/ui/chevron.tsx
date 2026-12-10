@@ -1,4 +1,4 @@
-// The open-list mark of the team page's selects.
+// The open-list mark of a native select, which works before the scripts.
 export function Chevron() {
   return (
     <svg

@@ -1,0 +1,86 @@
+"use client";
+
+import { CircleNotch, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
+
+// R11's pause after typing.
+const PAUSE_MS = 200;
+
+const target = (q: string) =>
+  q.trim()
+    ? `/app/clientes?q=${encodeURIComponent(q.trim())}`
+    : "/app/clientes";
+
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops.
+export function CustomerSearch({ query }: { query: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [value, setValue] = useState(query);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const go = (q: string) =>
+    start(() => router.replace(target(q), { scroll: false }));
+  return (
+    <form
+      action="/app/clientes"
+      method="get"
+      role="search"
+      aria-label="Clientes"
+      onSubmit={(e) => {
+        e.preventDefault();
+        clearTimeout(timer.current);
+        go(value);
+      }}
+      className="grid gap-2"
+    >
+      <label htmlFor="q" className="text-app-label font-bold">
+        Buscar por placa, nombre o teléfono
+      </label>
+      <div className="flex gap-2">
+        <span className="relative block min-w-0 flex-1">
+          <MagnifyingGlass
+            aria-hidden="true"
+            weight="bold"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            id="q"
+            name="q"
+            type="search"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              clearTimeout(timer.current);
+              const q = e.target.value;
+              timer.current = setTimeout(() => go(q), PAUSE_MS);
+            }}
+            maxLength={120}
+            autoComplete="off"
+            enterKeyHint="search"
+            spellCheck={false}
+            aria-describedby="q-hint"
+            className={cn(fieldClass, "min-h-14 pr-11 pl-11")}
+          />
+          {pending && (
+            <CircleNotch
+              aria-hidden="true"
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2 animate-spin text-ink-muted motion-reduce:animate-none"
+            />
+          )}
+        </span>
+        <Button type="submit" variant="ink" size="lg" className="min-h-14">
+          Buscar
+        </Button>
+      </div>
+      <p id="q-hint" className="text-app-label text-ink-muted">
+        Sin tildes ni guiones, y aunque tenga un error: «nunez», «bñr482»,
+        «Toyta».
+      </p>
+    </form>
+  );
+}

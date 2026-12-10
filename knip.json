@@ -3,7 +3,7 @@
   "entry": [
     "tools/**/*.mjs",
     "tests/**/*.ts",
-    "src/server/modules/customers/{customers,vehicles,search}.ts!"
+    "src/server/modules/customers/vehicles.ts!"
   ],
   "project": ["src/**/*.{ts,tsx}!", "tools/**/*.mjs", "tests/**/*.ts"],
   "ignoreDependencies": [

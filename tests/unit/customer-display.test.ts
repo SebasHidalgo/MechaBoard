@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { brand } from "@/lib/brand";
 import {
   ID_TYPE_LABEL,
   idMasked,
   idShown,
   phoneShown,
   plateShown,
+  trailLine,
+  vehicleLine,
   whatsappLink,
 } from "@/lib/customer-display";
 
@@ -46,5 +49,85 @@ describe("a customer's data on screen", () => {
       nite: "NITE",
       passport: "Pasaporte",
     });
+  });
+});
+
+describe("a customer's trail in words", () => {
+  const at = {
+    actorId: "a",
+    actorName: "Ana Ñandú",
+    detail: null,
+    vehicle: null,
+  };
+  it("says who did what, never a value", () => {
+    expect(trailLine({ ...at, action: "customer.created" })).toBe(
+      "Ana Ñandú agregó el cliente.",
+    );
+    expect(
+      trailLine({
+        ...at,
+        action: "customer.updated",
+        detail: "name,has_whatsapp,id",
+      }),
+    ).toBe(
+      "Ana Ñandú cambió el nombre, la marca de WhatsApp y la identificación.",
+    );
+    expect(
+      trailLine({
+        ...at,
+        action: "vehicle.updated",
+        detail: "color",
+        vehicle: { plate: "BÑR482", noPlate: false },
+      }),
+    ).toBe("Ana Ñandú cambió el color del vehículo BÑR-482.");
+    expect(
+      trailLine({
+        ...at,
+        action: "vehicle.owner_changed",
+        vehicle: { plate: "BÑR482", noPlate: false },
+      }),
+    ).toBe("Ana Ñandú le pasó a este cliente el vehículo BÑR-482.");
+  });
+
+  it("names one who left, and a change outside the app", () => {
+    expect(
+      trailLine({
+        ...at,
+        actorName: null,
+        action: "vehicle.created",
+        vehicle: { plate: "ÑA1", noPlate: true },
+      }),
+    ).toBe("Alguien que ya no está agregó el vehículo ÑA1.");
+    expect(
+      trailLine({
+        ...at,
+        actorId: null,
+        actorName: null,
+        action: "customer.erased",
+      }),
+    ).toBe(`${brand.name} borró los datos del cliente.`);
+  });
+});
+
+describe("a vehicle in a list", () => {
+  it("reads its make, model and year, and its colour", () => {
+    expect(
+      vehicleLine({
+        make: "Toyota",
+        model: "Hilux",
+        year: 2019,
+        color: "silver",
+        kind: "pickup_suv",
+      }),
+    ).toBe("Toyota Hilux 2019 · Plateado");
+    expect(
+      vehicleLine({
+        make: null,
+        model: null,
+        year: null,
+        color: null,
+        kind: "motorcycle",
+      }),
+    ).toBe("Moto");
   });
 });

@@ -1,4 +1,5 @@
 import type { IdType } from "./customers";
+import { brand } from "./brand";
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
 
@@ -36,3 +37,97 @@ export const ID_TYPE_LABEL: Record<IdType, string> = {
   nite: "NITE",
   passport: "Pasaporte",
 };
+
+const KIND: Record<string, string> = {
+  car: "Carro",
+  pickup_suv: "Pickup o SUV",
+  motorcycle: "Moto",
+  truck: "Camión",
+  other: "Otro vehículo",
+};
+const COLOR: Record<string, string> = {
+  white: "Blanco",
+  black: "Negro",
+  gray: "Gris",
+  silver: "Plateado",
+  red: "Rojo",
+  blue: "Azul",
+  green: "Verde",
+  beige: "Beige",
+  brown: "Café",
+  yellow: "Amarillo",
+  orange: "Anaranjado",
+  other: "Otro color",
+};
+
+/** «Toyota Hilux 2019 · Plateado»; the vehicle's type when it has no make or model yet. */
+export function vehicleLine(v: {
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  color: string | null;
+  kind: string;
+}) {
+  const name = [v.make, v.model, v.year].filter(Boolean).join(" ");
+  return [name || KIND[v.kind], v.color && COLOR[v.color]]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const list = new Intl.ListFormat("es", { type: "conjunction" });
+// The trail names fields, never values (customers_log, vehicles_log).
+const CUSTOMER_FIELDS: Record<string, string> = {
+  kind: "si es persona o empresa",
+  name: "el nombre",
+  phone: "el teléfono",
+  has_whatsapp: "la marca de WhatsApp",
+  email: "el correo",
+  id: "la identificación",
+  contact_name: "la persona de contacto",
+  contact_phone: "el teléfono del contacto",
+  notes: "las notas",
+};
+const VEHICLE_FIELDS: Record<string, string> = {
+  plate: "la placa",
+  kind: "el tipo",
+  make: "la marca",
+  model: "el modelo",
+  year: "el año",
+  color: "el color",
+  vin: "el VIN",
+  fuel: "el combustible",
+  engine: "el motor",
+};
+const fields = (detail: string | null, names: Record<string, string>) =>
+  list.format((detail ?? "").split(",").map((f) => names[f] ?? f));
+
+/** One line of a customer's trail: who did it (one who left has no name; none is a change outside the app). */
+export function trailLine(e: {
+  action: string;
+  detail: string | null;
+  actorId: string | null;
+  actorName: string | null;
+  vehicle: { plate: string; noPlate: boolean } | null;
+}) {
+  const actor =
+    e.actorName ?? (e.actorId ? "Alguien que ya no está" : brand.name);
+  const vehicle = e.vehicle
+    ? `el vehículo ${plateShown(e.vehicle.plate, e.vehicle.noPlate)}`
+    : "un vehículo";
+  switch (e.action) {
+    case "customer.created":
+      return `${actor} agregó el cliente.`;
+    case "customer.updated":
+      return `${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
+    case "customer.erased":
+      return `${actor} borró los datos del cliente.`;
+    case "vehicle.created":
+      return `${actor} agregó ${vehicle}.`;
+    case "vehicle.owner_changed":
+      return `${actor} le pasó a este cliente ${vehicle}.`;
+    case "vehicle.updated":
+      return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} ${e.vehicle ? "del" : "de"} ${vehicle.replace(/^el /, "")}.`;
+    default:
+      return `${actor}: ${e.action}.`;
+  }
+}

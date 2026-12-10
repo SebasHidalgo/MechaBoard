@@ -221,7 +221,7 @@ export async function customerTrail(
   });
 }
 
-// The database clears every personal column and keeps the row, so the history stays (amendment 3).
+/** The database clears every personal column and keeps the row, so the history stays (amendment 3); its screen is F2-K's. @internal */
 export async function eraseCustomer(ctx: ShopContext, id: string) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "eraseCustomer" });

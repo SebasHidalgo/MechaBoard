@@ -17,8 +17,9 @@ import { Notice } from "@/components/ui/notice";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { inviteAction } from "../actions";
-import { Chevron } from "./Chevron";
-import { selectClass, type Option } from "./styles";
+import { Chevron } from "@/components/ui/chevron";
+import { selectClass } from "@/components/ui/field";
+import type { Option } from "./styles";
 
 // Inviting by email or by a link shown once; the form posts the action itself.
 export function InvitePanel({

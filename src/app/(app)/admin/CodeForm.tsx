@@ -10,7 +10,7 @@ import { brand } from "@/lib/brand";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
 import { AuthFrame } from "../AuthFrame";
-import { HowItWorks } from "./(panel)/parts";
+import { HowItWorks } from "@/components/ui/how-it-works";
 import { CodeField } from "../CodeField";
 import { confirmFactor, verifyFactor } from "./factor-actions";
 
