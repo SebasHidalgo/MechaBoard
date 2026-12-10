@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { ANSWER_PARAM } from "@/lib/answer";
-import { requestOrigin } from "@/server/auth/rules";
+import { requestOrigin, SHOP_COOKIE } from "@/server/auth/rules";
 import { seal, unseal } from "@/server/auth/sealed";
+import { currentUser } from "@/server/auth/session";
 import type { ActionResult } from "@/shared/result";
 
 // A refusal posted before the page's scripts, carried to the form's page (docs/forms.md, "Before the scripts"): never what was typed.
@@ -17,6 +18,7 @@ type Failure = Extract<ActionResult<unknown>, { ok: false }>;
 
 const carried = z.object({
   n: z.string(),
+  w: z.string(),
   a: z.object({
     error: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional(),
@@ -27,17 +29,25 @@ const carried = z.object({
   }),
 });
 
+// Whose answer it is: the person and the shop they are in, so the next person on a shared computer never reads it.
+async function holder() {
+  const [user, jar] = await Promise.all([currentUser(), cookies()]);
+  return `${user?.id ?? ""}:${jar.get(SHOP_COOKIE)?.value ?? ""}`;
+}
+
 /** Keeps the answer for that page, sealed, and gives the page's address that names it. */
 export async function carryAnswer(page: string, answer: Failure) {
   const n = randomBytes(12).toString("base64url");
   const url = new URL(page, "http://page.invalid");
   const { error, fieldErrors, tone, existing } = answer;
   const a = { error, fieldErrors, tone, existing };
-  (await cookies()).set(ANSWER_COOKIE, seal(USE, JSON.stringify({ n, a })), {
+  const w = await holder();
+  // One cookie for every page: a parent page's would hide its child's (the longer path is sent first, the last one read).
+  (await cookies()).set(ANSWER_COOKIE, seal(USE, JSON.stringify({ n, w, a })), {
     httpOnly: true,
     sameSite: "lax",
     secure: requestOrigin(await headers())?.protocol === "https:",
-    path: url.pathname,
+    path: "/",
     maxAge: SECONDS,
   });
   url.searchParams.set(ANSWER_PARAM, n);
@@ -53,7 +63,7 @@ export async function carriedAnswer(
   if (typeof n !== "string" || !kept) return null;
   try {
     const c = carried.parse(JSON.parse(unseal(USE, kept)));
-    if (c.n !== n) return null;
+    if (c.n !== n || c.w !== (await holder())) return null;
     const { error, fieldErrors, tone, existing } = c.a;
     return {
       ok: false,

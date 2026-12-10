@@ -14,6 +14,7 @@ import { maskProps, useMask } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
+import { pasteGuard } from "@/lib/use-field-errors";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
 import {
@@ -168,6 +169,9 @@ export function Demo({
                 action={action}
                 className="form"
                 noValidate
+                onPaste={pasteGuard((field, text) =>
+                  setErrors((prev) => ({ ...prev, [field]: text })),
+                )}
                 // A field's problem goes as soon as the field changes (docs/forms.md).
                 onInputCapture={(e) => {
                   const name = (e.target as HTMLInputElement)

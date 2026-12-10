@@ -1865,15 +1865,21 @@ BEGIN
   END IF;
   h := encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex');
   PERFORM pg_advisory_xact_lock(hashtext('customer_id_checks:' || shop::text || ':' || who::text));
-  DELETE FROM public.customer_id_checks c WHERE c.created_at <= now() - interval '1 day';
+  -- Up to 100 expired rows, anyone's, skipping those another check is sweeping: the counts below read only the day.
+  WITH gone AS MATERIALIZED (
+    SELECT x.id FROM public.customer_id_checks x WHERE x.created_at <= now() - interval '1 day'
+    ORDER BY x.created_at, x.id LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.customer_id_checks c USING gone WHERE c.id = gone.id;
   IF EXISTS (SELECT 1 FROM public.customer_id_checks c
-             WHERE c.shop_id = shop AND c.profile_id = who AND c.id_hash = h) THEN
+             WHERE c.shop_id = shop AND c.profile_id = who AND c.id_hash = h
+               AND c.created_at > now() - interval '1 day') THEN
     RETURN;
   END IF;
   IF (SELECT count(*) FROM public.customer_id_checks c
       WHERE c.shop_id = shop AND c.profile_id = who AND c.created_at > now() - interval '1 hour')
        >= app.customer_id_checks_per_hour()
-     OR (SELECT count(*) FROM public.customer_id_checks c WHERE c.shop_id = shop AND c.profile_id = who)
+     OR (SELECT count(*) FROM public.customer_id_checks c
+         WHERE c.shop_id = shop AND c.profile_id = who AND c.created_at > now() - interval '1 day')
        >= app.customer_id_checks_per_day() THEN
     RAISE EXCEPTION 'customer_id_check_limit' USING ERRCODE = 'MB031';
   END IF;
@@ -1949,7 +1955,7 @@ BEGIN
   END IF;
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
   NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
-  -- A new identification counts as reception's check, before its uniqueness can answer (MB031).
+  -- A new identification is reception's check: past the limit it is refused before its uniqueness can answer (MB031).
   IF TG_OP = 'INSERT' THEN
     PERFORM app.record_id_check(NEW.id_type, app.id_number_key(NEW.id_type, NEW.id_number));
   ELSIF (NEW.id_type, NEW.id_number) IS DISTINCT FROM (OLD.id_type, OLD.id_number) THEN

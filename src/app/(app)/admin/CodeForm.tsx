@@ -27,7 +27,7 @@ export function CodeForm(
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const refused = refusalToast(state, ["code"]);
   const [code, setCode] = useState({ for: state, digits: "" });
   if (code.for !== state) setCode({ for: state, digits: "" });
@@ -71,6 +71,7 @@ export function CodeForm(
       <form
         action={action}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
         className="grid gap-4"
         noValidate

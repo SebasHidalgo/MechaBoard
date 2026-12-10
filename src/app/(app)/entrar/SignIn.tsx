@@ -39,7 +39,7 @@ export function SignIn({
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const error = errors.email;
   const refused = refusalToast(state, ["email"]);
   const emailField = useRef<HTMLInputElement>(null);
@@ -101,6 +101,7 @@ export function SignIn({
       <form
         action={action}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
         className="grid gap-4"
         noValidate

@@ -30,7 +30,7 @@ export function ProfileForm({
     staleSafe(saveProfileAction),
     answer,
   );
-  const { errors, onChange, setProblem } = useFieldErrors(state);
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
   useEffect(() => {
     if (state?.ok) saved();
   }, [state, saved]);
@@ -51,6 +51,7 @@ export function ProfileForm({
     <form
       action={submit}
       onInput={onChange}
+      onPaste={onPaste}
       onChange={onChange}
       className="grid gap-5"
     >

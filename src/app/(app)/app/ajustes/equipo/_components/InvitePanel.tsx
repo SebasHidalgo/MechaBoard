@@ -40,7 +40,7 @@ export function InvitePanel({
     staleSafe(inviteAction),
     carried,
   );
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   useEffect(() => {
     if (state?.ok) saved();
   }, [state, saved]);
@@ -108,6 +108,7 @@ export function InvitePanel({
         className="grid gap-3"
         onSubmit={() => setCopied(false)}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
       >
         <input type="hidden" name="formToken" value={formToken} />

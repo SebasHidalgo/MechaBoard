@@ -39,7 +39,7 @@ export function InviteForm({
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const refused = refusalToast(state, ["personName", "shopName", "email"]);
   const value = (name: keyof Draft) =>
     String(failed?.values?.[name] ?? initial[name] ?? "");
@@ -82,6 +82,7 @@ export function InviteForm({
     <form
       action={action}
       onInput={onChange}
+      onPaste={onPaste}
       onChange={onChange}
       noValidate
       className="grid gap-5"

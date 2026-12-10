@@ -1,11 +1,36 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type ClipboardEvent, type FormEvent } from "react";
 import type { ActionResult, FieldErrors } from "@/shared/result";
 
 // A field's error goes as soon as the field changes (docs/forms.md, "Errors that go away"); `linked` names the fields a change also clears.
 
 type State = ActionResult<unknown> | null;
+
+/** For an onPaste: a paste past a plain field's maxLength is refused whole, with its problem, never cut (docs/forms.md, "Limits"). */
+export function pasteGuard(onProblem: (field: string, text: string) => void) {
+  return (e: ClipboardEvent<HTMLElement>) => {
+    const f = e.target;
+    if (e.defaultPrevented) return;
+    if (!(f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement))
+      return;
+    // A masked field shapes its own paste, which may hold spaces and a country code.
+    if (!f.name || f.maxLength <= 0 || f.hasAttribute("data-masked")) return;
+    const raw = e.clipboardData.getData("text/plain");
+    const text =
+      f instanceof HTMLTextAreaElement
+        ? raw.replace(/\r\n?/g, "\n")
+        : raw.replace(/[\r\n]/g, "");
+    const start = f.selectionStart ?? f.value.length;
+    const end = f.selectionEnd ?? f.value.length;
+    if (f.value.length - (end - start) + text.length <= f.maxLength) return;
+    e.preventDefault();
+    onProblem(
+      f.name,
+      `Lo que pegó no cabe: aquí caben hasta ${f.maxLength} caracteres.`,
+    );
+  };
+}
 
 export function useFieldErrors(
   state: State,
@@ -42,5 +67,6 @@ export function useFieldErrors(
   };
   const setProblem = (field: string, text: string | null) =>
     setOwn((o) => ({ ...o, [field]: text ?? undefined }));
-  return { errors, onChange, setProblem, clear };
+  const onPaste = pasteGuard(setProblem);
+  return { errors, onChange, onPaste, setProblem, clear };
 }

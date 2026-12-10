@@ -23,6 +23,7 @@ const fake = vi.hoisted(() => ({
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
   requireShopSession: async () => fake.session,
+  currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
 }));
 vi.mock("next/headers", () => ({
   headers: async () =>

@@ -518,7 +518,7 @@ model CustomerEvent {
   @@map("customer_events")
 }
 
-// An identification a person checked in a shop, by its hash: written only by app.customer_conflicts.
+// An identification a person checked in a shop, by its hash: written only by app.record_id_check.
 model CustomerIdCheck {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   shopId    String   @map("shop_id") @db.Uuid
@@ -529,6 +529,7 @@ model CustomerIdCheck {
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@index([shopId, profileId, createdAt])
+  @@index([createdAt])
   @@map("customer_id_checks")
 }
 

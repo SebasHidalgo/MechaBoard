@@ -240,7 +240,7 @@ export async function Registration({
 
   if (!me)
     return (
-      <KeptForm owner={user.id} name="datos" answer={answer}>
+      <KeptForm key="datos" owner={user.id} name="datos" answer={answer}>
         <TheirDetails
           formToken={newFormToken()}
           token={token}
@@ -255,7 +255,7 @@ export async function Registration({
   const current = shops.length === 1 ? shops[0].shopName : null;
   const twoSteps = shops.length > 0 || offer.kind === "existing_account";
   return (
-    <KeptForm owner={user.id} name="taller" answer={answer}>
+    <KeptForm key="taller" owner={user.id} name="taller" answer={answer}>
       <OpenShop
         formToken={newFormToken()}
         token={token}

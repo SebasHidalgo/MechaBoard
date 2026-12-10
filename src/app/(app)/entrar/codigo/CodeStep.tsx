@@ -54,7 +54,7 @@ export function CodeStep({
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const error = errors.code;
   // Every answer of this step replaces the last: one toast, id "codigo".
   const refused = refusalToast(state, ["code"]);
@@ -141,6 +141,7 @@ export function CodeStep({
       <form
         action={action}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
         className="grid gap-4"
         noValidate

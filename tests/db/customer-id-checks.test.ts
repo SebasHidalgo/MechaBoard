@@ -169,6 +169,18 @@ describe("through the server", () => {
   });
 });
 
+describe("the sweep", () => {
+  it("takes 100 expired rows a check, and those it leaves never count", async () => {
+    await fill("reception", ID_CHECKS_PER_DAY + 50, "25 hours");
+    expect(await check("reception", fisica())).toEqual([]);
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM customer_id_checks WHERE shop_id = $1 AND created_at <= now() - interval '1 day'",
+      [shop.shopId],
+    );
+    expect(rows[0].n).toBe(50);
+  });
+});
+
 describe("the database holds it with the server skipped", () => {
   it("a new identification past the limit is refused (MB031); one checked today is not", async () => {
     const seen = fisica();

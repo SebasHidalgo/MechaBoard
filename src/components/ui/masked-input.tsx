@@ -17,7 +17,11 @@ const writeValue = (el: HTMLInputElement, value: string) =>
 
 /** The keyboard and length a format wants: passports in capitals, digits on a number pad. */
 export function maskProps(format: FieldFormat) {
-  return { ...keyboard(format), maxLength: writtenMax(format) };
+  return {
+    ...keyboard(format),
+    maxLength: writtenMax(format),
+    "data-masked": "",
+  };
 }
 
 function keyboard(format: FieldFormat) {
@@ -109,7 +113,8 @@ export function useMask(
     };
     // What beforeinput could not hold (autofill, a keyboard that composes): shaped after the fact.
     const onInput = (e: Event) => {
-      if (ours) return;
+      // A keyboard still composing (Android, IME) is left alone until it ends.
+      if (ours || (e as InputEvent).isComposing) return;
       e.stopImmediatePropagation();
       const type = (e as InputEvent).inputType ?? "";
       const pasted = type === "" || /Paste|Drop|Replacement/.test(type);
@@ -132,13 +137,37 @@ export function useMask(
         undo(key === "y" || e.shiftKey);
       }
     };
+    const onCompositionEnd = () => {
+      const s = shape(
+        live.current.format,
+        el.value,
+        el.selectionStart ?? el.value.length,
+        true,
+      );
+      put({ value: s.value, caret: s.caret }, s.problem);
+    };
+    // A form reset (React's, after a save) starts the history again from what it put back.
+    const form = el.form;
+    let resetTimer: ReturnType<typeof setTimeout> | undefined;
+    const onReset = () => {
+      resetTimer = setTimeout(() => {
+        past.length = 0;
+        future = [];
+        last = { value: el.value, caret: el.value.length };
+      }, 0);
+    };
     el.addEventListener("beforeinput", onBeforeInput);
     el.addEventListener("input", onInput, true);
     el.addEventListener("keydown", onKeyDown);
+    el.addEventListener("compositionend", onCompositionEnd);
+    form?.addEventListener("reset", onReset);
     return () => {
+      clearTimeout(resetTimer);
       el.removeEventListener("beforeinput", onBeforeInput);
       el.removeEventListener("input", onInput, true);
       el.removeEventListener("keydown", onKeyDown);
+      el.removeEventListener("compositionend", onCompositionEnd);
+      form?.removeEventListener("reset", onReset);
     };
   }, []);
 

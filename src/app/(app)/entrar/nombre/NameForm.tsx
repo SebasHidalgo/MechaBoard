@@ -32,7 +32,7 @@ export function NameForm({
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const nameError = errors.name;
   // A role form the server cannot read is simply not saved (saveName), so it never refuses one.
   const refused = refusalToast(state, ["name"]);
@@ -50,6 +50,7 @@ export function NameForm({
       <form
         action={action}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
         className="grid gap-4"
       >

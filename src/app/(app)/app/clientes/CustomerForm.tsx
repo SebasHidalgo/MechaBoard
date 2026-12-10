@@ -144,7 +144,10 @@ export function CustomerForm({
     staleSafe(customerId ? updateCustomerAction : createCustomerAction),
     kept.answer,
   );
-  const { errors, onChange, setProblem } = useFieldErrors(state, LINKED);
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
+    state,
+    LINKED,
+  );
   const sent = state?.ok === false ? state.values : undefined;
   const v: CustomerValues = sent
     ? { ...initial, ...sent, hasWhatsapp: sent.hasWhatsapp ?? "" }
@@ -258,6 +261,7 @@ export function CustomerForm({
     <form
       action={submit}
       onInput={changed}
+      onPaste={onPaste}
       onChange={changed}
       className="group/form grid gap-6"
     >

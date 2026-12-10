@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
+import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { FieldError } from "@/components/ui/field-error";
@@ -43,6 +44,8 @@ export function ShopFields({
   // A paste that does not fit, said at the field until it changes.
   const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
   const phoneError = phoneProblem ?? error("phone");
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  const nameError = nameProblem ?? error("name");
   // Not bumped by adopting a province picked before the scripts ran, so its canton stays.
   const [picks, setPicks] = useState(0);
   const choose = (v: string) => {
@@ -66,13 +69,17 @@ export function ShopFields({
           name="name"
           autoComplete="organization"
           defaultValue={defaults.name}
-          onChange={(e) => onEdit("name", e.target.value)}
+          onChange={(e) => {
+            setNameProblem(null);
+            onEdit("name", e.target.value);
+          }}
+          onPaste={pasteGuard((_, text) => setNameProblem(text))}
           maxLength={120}
           required
-          aria-invalid={error("name") ? true : undefined}
-          aria-describedby={error("name") ? "name-error" : undefined}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? "name-error" : undefined}
         />
-        <ShopFieldError id="name-error" text={error("name")} />
+        <ShopFieldError id="name-error" text={nameError ?? undefined} />
       </div>
 
       <fieldset className="grid gap-1.5">

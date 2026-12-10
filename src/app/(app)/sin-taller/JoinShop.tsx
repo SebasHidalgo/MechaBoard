@@ -33,7 +33,7 @@ export function JoinShop({
     useKept().answer,
   );
   const failed = state?.ok === false ? state : null;
-  const { errors, onChange } = useFieldErrors(state);
+  const { errors, onChange, onPaste } = useFieldErrors(state);
   const nameError = errors.name;
   const refused = refusalToast(state, ["name"]);
   return (
@@ -46,6 +46,7 @@ export function JoinShop({
       <form
         action={action}
         onInput={onChange}
+        onPaste={onPaste}
         onChange={onChange}
         className="grid gap-4"
       >

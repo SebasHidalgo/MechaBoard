@@ -114,6 +114,15 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   await phone.press("2");
   await expect(phone).toHaveValue("8812-3456");
   expect(await caret(phone)).toBe(4);
+  // Undo and redo walk the field's own steps, not the shaping.
+  await phone.press("ControlOrMeta+z");
+  await expect(phone).toHaveValue("8813-456");
+  await phone.press("ControlOrMeta+z");
+  await expect(phone).toHaveValue("8812-3456");
+  await phone.press("ControlOrMeta+Shift+z");
+  await expect(phone).toHaveValue("8813-456");
+  await phone.press("ControlOrMeta+y");
+  await expect(phone).toHaveValue("8812-3456");
 
   // Pasted with the country code, in either of its written forms: it still fits.
   for (const pasted of ["+506 8812 3456", "(506) 8812-3456"]) {
@@ -151,6 +160,28 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   await number.fill("");
   await number.pressSequentially("ab12cd");
   await expect(number).toHaveValue("AB12CD");
+
+  // A plain field's paste too long is refused whole, never cut: said at the field until it changes.
+  const notes = page.getByRole("textbox", { name: /^Notas/ });
+  await notes.fill("Pide factura.");
+  await notes.evaluate((el, text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, "ñ".repeat(495));
+  await expect(notes).toHaveValue("Pide factura.");
+  await expect(notes).toHaveAccessibleDescription(
+    /Lo que pegó no cabe: aquí caben hasta 500 caracteres\./,
+  );
+  await notes.press("End");
+  await notes.press("Backspace");
+  await expect(notes).not.toHaveAccessibleDescription(/Lo que pegó/);
 
   // The lead says what is required for the kind chosen.
   const person = page.getByText(

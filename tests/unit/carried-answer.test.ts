@@ -5,6 +5,7 @@ import { ANSWER_PARAM, refusalToast } from "@/lib/answer";
 // Every form's refusal posted before the page's scripts reaches its page (docs/forms.md, "Before the scripts").
 const req = vi.hoisted(() => ({
   scripts: false,
+  user: null as null | { id: string },
   jar: new Map<string, { value: string; options?: { path?: string } }>(),
 }));
 vi.mock("next/headers", () => ({
@@ -18,7 +19,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/server/auth/session", () => ({
-  currentUser: async () => null,
+  currentUser: async () => req.user,
   requireShopSession: async () => null,
 }));
 
@@ -27,6 +28,7 @@ const { ANSWER_COOKIE, carriedAnswer } = await import("@/server/actions/carry");
 
 beforeEach(() => {
   req.scripts = false;
+  req.user = null;
   req.jar.clear();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -62,7 +64,7 @@ describe("a refusal posted before the scripts", () => {
     const to = await landing(save(form({ name: "Ñ", why: "x" })));
     expect(to).toMatch(/^\/registro\?paso=2&respuesta=[\w-]+$/);
     const cookie = req.jar.get(ANSWER_COOKIE);
-    expect(cookie?.options?.path).toBe("/registro");
+    expect(cookie?.options?.path).toBe("/");
     expect(cookie?.value).not.toContain("Escriba");
     expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toEqual({
       ok: false,
@@ -92,6 +94,35 @@ describe("a refusal posted before the scripts", () => {
     const cookie = req.jar.get(ANSWER_COOKIE)!;
     req.jar.set(ANSWER_COOKIE, { value: `${cookie.value.slice(0, -2)}AA` });
     expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toBeNull();
+  });
+
+  it("is read only by whom it was carried for, in the shop they were in", async () => {
+    req.user = { id: "persona-a" };
+    req.jar.set("mechaboard_shop", { value: "taller-1" });
+    const to = await landing(save(form({ name: "Ñ", why: "x" })));
+    const read = () => carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) });
+    expect(await read()).toMatchObject({ carried: true });
+    req.jar.set("mechaboard_shop", { value: "taller-2" });
+    expect(await read()).toBeNull();
+    req.jar.set("mechaboard_shop", { value: "taller-1" });
+    req.user = { id: "persona-b" };
+    expect(await read()).toBeNull();
+    req.user = null;
+    expect(await read()).toBeNull();
+  });
+
+  it("one cookie for every page: a page's answer, then its child page's, both read where they land", async () => {
+    const parent = await landing(save(form({ name: "Ñ", why: "y" })));
+    expect(
+      await carriedAnswer({ [ANSWER_PARAM]: nonceOf(parent) }),
+    ).toMatchObject({ carried: true });
+    const child = await landing(save(form({ name: "Ñ", why: "x" })));
+    expect(req.jar.get(ANSWER_COOKIE)?.options?.path).toBe("/");
+    expect(
+      await carriedAnswer({ [ANSWER_PARAM]: nonceOf(child) }),
+    ).toMatchObject({ carried: true });
+    // The earlier one was answered already: its marker reads nothing now.
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(parent) })).toBeNull();
   });
 
   it("with the scripts, it answers in place with what was sent", async () => {
