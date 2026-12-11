@@ -802,9 +802,11 @@ Producción y todas las vistas previas (_previews_) de Vercel comparten la misma
 
 1. Fusione el pull request de la contracción **sin desplegar nada**.
 2. Espere a que el despliegue de producción de `main` diga **Ready**.
-3. En PowerShell: `git checkout main`, `git pull` y `pnpm db:deploy:hosted`, desde `main`. El despliegue lo permite: no mira la rama, una migración pendiente no lo detiene y el bootstrap de `main` es el más nuevo.
+3. En PowerShell: `git checkout main`, `git pull` y `pnpm db:deploy:hosted`, desde `main`. El despliegue lo permite: no mira la rama, una migración pendiente no lo detiene y el bootstrap de `main` es el más nuevo. Entre la migración y el bootstrap (unos segundos) el trigger viejo todavía nombra la columna, así que nadie puede agregar ni cambiar lo que esa tabla guarda: despliegue cuando nadie esté trabajando en ella.
 
 Hasta el paso 3 se puede volver atrás con Instant Rollback; desde el paso 3, nunca a un despliegue anterior a la fusión. Las vistas previas de ramas cortadas antes de la fusión fallan desde el paso 3: necesitan un `merge` de `main`.
+
+Las dos direcciones se revisan antes de fusionar. `pnpm db:test:main` falla a propósito donde el código de `main` crea o cambia una fila de esa tabla (`P2022`) y donde una prueba de `main` escribe la columna; cualquier otro fallo es real. El código de la contracción con el esquema viejo: `docker rm -f mechaboard-pg`, `prisma/migrations` y `prisma/sql/` de `main` en el checkout (sin la migración nueva), `node tools/db/test-db.mjs`, las pruebas de base de datos del código que toca la tabla con `pnpm db:test:file`, y luego todo de vuelta y `docker rm -f mechaboard-pg` otra vez.
 
 **Solo hacia adelante.** Una vez que un despliegue aplicó las migraciones o el bootstrap de una rama, no corra nunca el despliegue de un checkout más viejo en esa base: devolvería lo que el nuevo quitó. Dos revisiones lo impiden en todo checkout reciente: la verificación de migraciones (paso 1 de 2.4) detiene un checkout al que le falta una migración que la base aplicó, y el bootstrap se detiene antes de tocar nada cuando la base corrió uno más nuevo (`app.bootstrap_runs`; cada cambio de `prisma/sql/bootstrap.sql` le da una versión nueva, listada en `prisma/sql/bootstrap-versions.txt` y exigida por `tests/unit/bootstrap-version.test.ts`). Despliegue solo desde la rama que va a salir, o desde `main` una vez fusionada.
 

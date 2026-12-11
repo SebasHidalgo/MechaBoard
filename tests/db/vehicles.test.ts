@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { VEHICLE_TYPES } from "@/lib/customers";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 
@@ -201,7 +202,7 @@ describe("the type, alone", () => {
   });
 
   it("keeps the type it is given, every one", async () => {
-    for (const type of ["suv", "moped", "tractor_unit", "midibus", "other"])
+    for (const type of VEHICLE_TYPES)
       expect((await insert({ type })).type).toBe(type);
   });
 
@@ -285,7 +286,23 @@ describe("a catalog make or model of the type's family (MB032)", () => {
         owner.query(`UPDATE vehicles SET ${set} WHERE id = $1`, [old.id]),
       );
     expect(await change("color = 'red'")).toBe("accepted");
+    expect(await change(`customer_id = '${beto}'`)).toBe("accepted");
     expect(await change("type = 'suv'")).toBe("MB032");
+    // A catalog model checks the make again, which no longer fits; a free one does not.
+    expect(await change("model_other = 'Otro Ñ'")).toBe("accepted");
+    expect(await change(`model_id = '${make}-hilux'`)).toBe("MB032");
+  });
+
+  it("refuses a make of the other family added where there was none", async () => {
+    const r = await insert({ type: "automobile" });
+    expect(
+      await refusal(
+        owner.query("UPDATE vehicles SET make_id = $2 WHERE id = $1", [
+          r.id,
+          motoMake,
+        ]),
+      ),
+    ).toBe("MB032");
   });
 });
 
