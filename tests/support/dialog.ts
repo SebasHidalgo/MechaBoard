@@ -8,8 +8,9 @@ export function sampleCentres(page: Page) {
         const out: { dx: number; dy: number }[] = [];
         let first: number | null = null;
         const tick = () => {
+          // The open one: a closed year grid is a dialog too, hidden.
           const box = document
-            .querySelector('[role="dialog"]')
+            .querySelector('[role="dialog"]:not([hidden])')
             ?.getBoundingClientRect();
           if (box) {
             first ??= performance.now();
