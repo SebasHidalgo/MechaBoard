@@ -1,5 +1,5 @@
 import "server-only";
-import { saveCodeRequest, withJob } from "@/server/db";
+import { inBatches, JOB_BATCH, saveCodeRequest, withJob } from "@/server/db";
 import { hashEmail, hashIp } from "@/server/ip";
 import { logStep } from "@/server/log";
 
@@ -18,10 +18,14 @@ export const countCodeRequest = (ip: string, email: string) =>
 
 /** /privacidad: none is kept past the hour the limit counts, give or take the day the job waits. */
 export async function deleteOldCodeRequests() {
-  const deleted = await withJob(
-    "code_request_retention",
-    (tx) => tx.$executeRaw`DELETE FROM code_requests`,
+  const { deleted, batches } = await inBatches(() =>
+    withJob(
+      "code_request_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM code_requests WHERE id IN (
+          SELECT id FROM code_requests ORDER BY created_at LIMIT ${JOB_BATCH})`,
+    ),
   );
-  logStep("job.code_request_retention", { deleted });
+  logStep("job.code_request_retention", { deleted, batches });
   return deleted;
 }

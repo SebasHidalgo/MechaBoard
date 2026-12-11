@@ -158,6 +158,7 @@ test("before the scripts, an invitation lands on a plain page: a reload sends no
   await page.goto("/app/ajustes/equipo");
   const invitee = `sin-guion+${stamp}@mechaboard.test`;
   await page.getByLabel("Correo de la persona").fill(invitee);
+  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
   const posted = page.waitForResponse((r) => r.request().method() === "POST");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   expect((await posted).status()).toBe(303);

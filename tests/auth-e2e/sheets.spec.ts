@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import pg from "pg";
 import { registerShop, signUp } from "../support/auth";
@@ -103,9 +104,7 @@ for (const viewport of [
     await owner
       .getByLabel("Correo de la persona")
       .fill(`h+${stamp}@mechaboard.test`);
-    await owner
-      .getByLabel("Rol de la persona invitada")
-      .selectOption("mechanic");
+    await choose(owner, "Rol de la persona invitada", "Mecánico");
     const send = owner.getByRole("button", { name: "Enviar invitación" });
     await send.click();
     // The answer never covers the button it came from, so the next invitation goes out at once.
@@ -176,7 +175,7 @@ for (const viewport of [
 
     await checkSheet(
       owner,
-      () => row.getByLabel("Rol de Mecánico Hojas").selectOption("reception"),
+      () => choose(row, "Rol de Mecánico Hojas", "Recepción"),
       "Cancelar",
     );
     await checkSheet(
@@ -197,6 +196,8 @@ for (const viewport of [
 
     // Ajustes: hand-over, and leaving, which the sole owner cannot do.
     await owner.goto("/app/ajustes");
+    await choose(owner, "Quién recibe el taller", "Mecánico Hojas");
+    await choose(owner, "Usted queda como", /^Administrador/);
     await checkSheet(
       owner,
       () => owner.getByRole("button", { name: "Traspasar el taller" }).click(),

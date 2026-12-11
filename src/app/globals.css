@@ -15,6 +15,8 @@
   --color-ink-muted: #4a4039;
   --color-ink-inverse: #efe7d8;
   --color-ink-inverse-muted: #b5a998;
+  /* A field's example: legible, clearly lighter than what is typed. */
+  --color-ink-placeholder: #6f6458;
 
   /* ---- colour: accent (signal vermilion; ink text only, never a large app background) ---- */
   --color-accent: #ff4a1c;
@@ -54,6 +56,19 @@
   --color-state-listo-ink: #15110e;
   --color-state-entregado: #15110e;
   --color-state-entregado-ink: #efe7d8;
+
+  /* ---- colour: a vehicle's colour, as a swatch beside its name ---- */
+  --color-swatch-white: #ffffff;
+  --color-swatch-black: #15110e;
+  --color-swatch-gray: #8a8580;
+  --color-swatch-silver: #c9ccd1;
+  --color-swatch-red: #c8261d;
+  --color-swatch-blue: #1f4fa8;
+  --color-swatch-green: #2f7a3a;
+  --color-swatch-beige: #e2d3b1;
+  --color-swatch-brown: #6b4423;
+  --color-swatch-yellow: #f2c21b;
+  --color-swatch-orange: #ec7a1c;
 
   /* ---- type ---- */
   --font-display: var(--font-big-shoulders), "Arial Narrow", Arial, sans-serif;

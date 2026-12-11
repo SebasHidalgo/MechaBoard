@@ -107,7 +107,7 @@ export class CustomerErasedError extends Error {
 export class IdCheckLimitError extends Error {
   name = "IdCheckLimitError";
 }
-// What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027) would be a bug and stay the database's (retired: MB004, MB009).
+// What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027, MB032) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
   MB002: () => new ForbiddenError("self_raise"),

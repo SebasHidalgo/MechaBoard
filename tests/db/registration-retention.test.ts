@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   deleteAbandonedAccounts,
   pruneAuthLog,
@@ -45,6 +45,24 @@ async function backdate(id: string, createdAt: Date, expiresAt: Date) {
   }
 }
 const ago = (days: number) => new Date(Date.now() - days * DAY);
+// The jobs' log lines while one runs, by event.
+async function logged(run: () => Promise<unknown>) {
+  const lines = new Map<string, { deleted?: number; batches?: number }>();
+  const spy = vi.spyOn(console, "info").mockImplementation((line: string) => {
+    const l = JSON.parse(line) as {
+      event: string;
+      deleted?: number;
+      batches?: number;
+    };
+    lines.set(l.event, l);
+  });
+  try {
+    await run();
+  } finally {
+    spy.mockRestore();
+  }
+  return lines;
+}
 const mail = () => `retencion-${randomUUID()}@prueba.cr`;
 const exists = async (table: string, id: string) =>
   (await owner.query(`SELECT 1 FROM ${table} WHERE id = $1`, [id])).rowCount ===
@@ -473,6 +491,31 @@ describe("the account cleanups, a batch at a time", () => {
     expect(await gone(ids)).toBe(true);
   });
 
+  it("the unused shop invitations: 100 a transaction, and the job takes them all", async () => {
+    const by = await admin();
+    const ids = await Promise.all(
+      Array.from(
+        { length: JOB_BATCH + 20 },
+        async () =>
+          (
+            await shopInvitation(by, mail(), {
+              createdAt: ago(120),
+              expiresAt: ago(106),
+            })
+          ).id,
+      ),
+    );
+    const lines = await logged(() => deleteExpiredShopInvitations());
+    const left = await owner.query(
+      "SELECT count(*)::int AS n FROM shop_invitations WHERE id = ANY($1)",
+      [ids],
+    );
+    expect(left.rows[0].n).toBe(0);
+    expect(lines.get("job.shop_invitation_retention")?.batches).toBeGreaterThan(
+      1,
+    );
+  });
+
   it("the named accounts with no shop: 100 a call, and the job takes them all", async () => {
     const ids = await many({ name: "Sin taller Ñ", createdAt: ago(400) });
     expect(
@@ -521,5 +564,42 @@ describe("Auth's log retention", () => {
     ).toBe("MB003");
     for (const role of ["app_user", "app_self", "app_operator", "app_guest"])
       expect(await as(role, {}, "SELECT app.prune_auth_log()")).toBe("42501");
+  });
+
+  it("takes a backlog 100 a call from each table, and the job takes it all", async () => {
+    const entries = Array.from({ length: 2 * JOB_BATCH + 20 }, () =>
+      randomUUID(),
+    );
+    const flowIds = Array.from({ length: 2 * JOB_BATCH + 20 }, () =>
+      randomUUID(),
+    );
+    await owner.query(
+      `INSERT INTO auth.audit_log_entries (id, payload, created_at)
+       SELECT unnest($1::uuid[]), '{"action":"login"}', now() - interval '100 days'`,
+      [entries],
+    );
+    await owner.query(
+      `INSERT INTO auth.flow_state (id, created_at)
+       SELECT unnest($1::uuid[]), now() - interval '2 days'`,
+      [flowIds],
+    );
+    expect(
+      await as(
+        "app_job",
+        { job: "auth_log_retention" },
+        "SELECT app.prune_auth_log() AS n",
+      ),
+    ).toEqual([{ n: 2 * JOB_BATCH }]);
+    const lines = await logged(() => pruneAuthLog());
+    const left = async (table: string, ids: string[]) =>
+      (
+        await owner.query(
+          `SELECT count(*)::int AS n FROM ${table} WHERE id = ANY($1)`,
+          [ids],
+        )
+      ).rows[0].n;
+    expect(await left("auth.audit_log_entries", entries)).toBe(0);
+    expect(await left("auth.flow_state", flowIds)).toBe(0);
+    expect(lines.get("job.auth_log_retention")?.batches).toBeGreaterThan(1);
   });
 });

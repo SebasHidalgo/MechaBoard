@@ -130,6 +130,7 @@ export const DEFINER_FUNCTIONS = {
   app_job: [
     "app.delete_abandoned_accounts()",
     "app.delete_empty_accounts(account uuid)",
+    "app.pilot_ip_hashes_due()",
     "app.prune_auth_log()",
   ],
   app_guest: [

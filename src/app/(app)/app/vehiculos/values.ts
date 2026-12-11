@@ -4,7 +4,7 @@ import type { VehicleValues } from "./VehicleForm";
 export const EMPTY: VehicleValues = {
   plate: "",
   noPlate: "",
-  kind: "car",
+  type: "",
   make: "",
   model: "",
   year: "",
@@ -18,7 +18,7 @@ export const EMPTY: VehicleValues = {
 export function valuesOf(v: {
   plate: string;
   noPlate: boolean;
-  kind: string;
+  type: string;
   make: { name: string } | null;
   makeOther: string | null;
   model: { name: string } | null;
@@ -32,7 +32,7 @@ export function valuesOf(v: {
   return {
     plate: plateShown(v.plate, v.noPlate),
     noPlate: v.noPlate ? "on" : "",
-    kind: v.kind,
+    type: v.type,
     make: v.make?.name ?? v.makeOther ?? "",
     model: v.model?.name ?? v.modelOther ?? "",
     year: v.year ? String(v.year) : "",

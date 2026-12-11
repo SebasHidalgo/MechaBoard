@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { choose, sent } from "../support/select";
 import { toast } from "../support/toasts";
 import {
   ageCode,
@@ -241,8 +242,8 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await page.goto("/app/ajustes");
   const shopPhone = page.getByLabel(/Teléfono del taller/);
   await page.getByLabel("Nombre del taller").fill("Taller Ñ Rechazado");
-  await page.getByLabel("Provincia").selectOption({ label: "San José" });
-  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await choose(page, "Provincia", "San José");
+  await choose(page, "Cantón", "Desamparados");
   await shopPhone.fill("123");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.locator("#phone-error")).toHaveText(
@@ -252,22 +253,22 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ Rechazado",
   );
-  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await expect(sent(page, "canton")).toHaveValue("103");
   // Corrected, it saves the place chosen before the refusal.
   await shopPhone.fill("2551-2222");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
-  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await expect(sent(page, "canton")).toHaveValue("103");
   await page.reload();
-  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await expect(sent(page, "canton")).toHaveValue("103");
   // Another province and back, the same canton again: a refusal still keeps it.
-  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
-  await page.getByLabel("Provincia").selectOption({ label: "San José" });
-  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await choose(page, "Provincia", "Cartago");
+  await choose(page, "Provincia", "San José");
+  await choose(page, "Cantón", "Desamparados");
   await shopPhone.fill("123");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.locator("#phone-error")).toBeVisible();
-  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await expect(sent(page, "canton")).toHaveValue("103");
 
   // An invitation the server refuses at delivery keeps the address typed.
   await page.goto("/app/ajustes/equipo");
@@ -275,6 +276,7 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   const address = page.getByLabel("Correo de la persona");
   const failing = `no-llega+${Date.now()}@example.com`;
   await address.fill(failing);
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   await expect(page.getByText(/el correo no salió/)).toBeVisible();
   await expect(address).toHaveValue(failing);
@@ -298,11 +300,13 @@ test("a place chosen before the scripts arrive survives them", async ({
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
   await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
   release();
-  await page.waitForFunction(() =>
-    Object.keys(document.getElementById("canton") ?? {}).some((k) =>
-      k.startsWith("__reactProps"),
-    ),
-  );
-  await expect(page.getByLabel("Provincia")).toHaveValue("3");
-  await expect(page.getByLabel("Cantón")).toHaveValue("302");
+  // The skin shows what the native select held, and the form still sends it.
+  await expect(
+    page.getByRole("combobox", { name: "Provincia", exact: true }),
+  ).toHaveText("Cartago");
+  await expect(
+    page.getByRole("combobox", { name: "Cantón", exact: true }),
+  ).toHaveValue("Paraíso");
+  await expect(sent(page, "province")).toHaveValue("3");
+  await expect(sent(page, "canton")).toHaveValue("302");
 });

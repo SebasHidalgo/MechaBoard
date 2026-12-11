@@ -56,6 +56,7 @@ app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_p
 app.pending_invitations() → TABLE(kind text, invitation uuid, shop_name text, invited_role role, expires_at timestamp with time zone): plpgsql, stable, SECURITY DEFINER, search_path="", owner app_onboarding
 app.phone_e164(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.phone_line(text) → phone_line: sql, immutable, invoker, search_path="", owner <owner>
+app.pilot_ip_hashes_due() → SETOF uuid: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.pilot_requests_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.pilot_requests_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.pilot_requests_since(text,timestamp with time zone) → integer: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>

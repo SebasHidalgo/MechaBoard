@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { addAccount } from "../../tools/local/accounts.mjs";
 import { registerShop, signUp } from "../support/auth";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
 
@@ -202,12 +203,10 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
       });
     }
 
-  const roleSelect = (page: Page, name: string) =>
-    page.getByLabel(`Rol de ${name}`);
   const dialogs = {
     "role change": {
       open: (page: Page, name: string) =>
-        roleSelect(page, name).selectOption("reception"),
+        choose(page, `Rol de ${name}`, "Recepción"),
       confirm: "Sí, cambiar",
     },
     removal: {
@@ -262,7 +261,9 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
       ).toBeVisible();
       await expect(sheet).toBeHidden();
       // The page shows her as she is now; nothing was applied on top.
-      await expect(roleSelect(page, name)).toHaveValue("admin");
+      await expect(
+        page.getByRole("combobox", { name: `Rol de ${name}` }),
+      ).toHaveText("Administradora");
       const { rows } = await db.query(
         "SELECT role FROM memberships WHERE id = $1",
         [membershipId],
@@ -278,9 +279,8 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
     const alba = await member(`Alba Sale ${stamp}`, "admin");
     const bruno = await member(`Bruno Queda ${stamp}`, "admin");
     await signedIn(page, "/app/ajustes");
-    await page
-      .getByLabel("Quién recibe el taller")
-      .selectOption({ label: `Alba Sale ${stamp}` });
+    await choose(page, "Quién recibe el taller", `Alba Sale ${stamp}`);
+    await choose(page, "Usted queda como", /^Administrador/);
     const sheet = await opens(page, () =>
       page.getByRole("button", { name: "Traspasar el taller" }).click(),
     );

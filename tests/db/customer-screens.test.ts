@@ -47,6 +47,7 @@ beforeAll(async () => {
     await createVehicle(owner, {
       customerId: acme,
       plate: plate(n),
+      type: "automobile",
       makeId: "toyota",
     });
   const gone = await createCustomer(owner, {
@@ -147,7 +148,7 @@ describe("a customer's vehicles", () => {
       expect(list.map((v) => v.plate)).toEqual([1, 2, 3, 4].map(plate));
       expect(list[0]).toMatchObject({
         noPlate: false,
-        kind: "car",
+        type: "automobile",
         make: "Toyota",
         model: null,
       });

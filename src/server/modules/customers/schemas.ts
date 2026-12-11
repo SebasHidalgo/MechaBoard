@@ -7,7 +7,7 @@ import {
   LIMITS,
   VEHICLE_COLORS,
   VEHICLE_FUELS,
-  VEHICLE_KINDS,
+  VEHICLE_TYPES,
 } from "@/lib/customers";
 import {
   idNumberKey,
@@ -146,7 +146,7 @@ export const vehicleSchema = z
   .object({
     plate: z.string(),
     noPlate: z.boolean().default(false),
-    kind: z.enum(VEHICLE_KINDS).default("car"),
+    type: z.enum(VEHICLE_TYPES),
     makeId: catalogId,
     makeOther: optional(LIMITS.makeOrModel),
     modelId: catalogId,

@@ -11,6 +11,7 @@ import { requestPilot } from "@/app/(marketing)/actions";
 import { CheckCircle, Checks } from "@phosphor-icons/react/dist/ssr";
 import { useKept } from "@/components/kept-form";
 import { maskProps, useMask } from "@/components/ui/masked-input";
+import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -261,6 +262,7 @@ export function Demo({
                     ref={phone}
                     {...maskProps(PHONE)}
                     name="whatsapp"
+                    placeholder="Ej.: 8888-1234"
                     defaultValue={sentValues?.whatsapp}
                     autoComplete="tel"
                     required
@@ -272,29 +274,27 @@ export function Demo({
                     before={before("whatsapp")}
                   />
                 </label>
-                <label>
-                  <span>Mecánicos en el taller</span>
-                  <select
+                <div className="pick">
+                  <label id="mecanicos-label" htmlFor="mecanicos">
+                    Mecánicos en el taller
+                  </label>
+                  <Select
+                    id="mecanicos"
                     name="mecanicos"
+                    labelId="mecanicos-label"
+                    placeholder="Elija cuántos"
+                    options={MECHANICS}
                     defaultValue={sentValues?.mecanicos ?? ""}
                     required
-                    {...invalid("mecanicos")}
-                  >
-                    <option value="" disabled>
-                      Elija una opción
-                    </option>
-                    {MECHANICS.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
+                    invalid={!!errors.mecanicos}
+                    describedBy="err-mecanicos"
+                  />
                   <Err
                     name="mecanicos"
                     errors={errors}
                     before={before("mecanicos")}
                   />
-                </label>
+                </div>
                 <div className="form-full grid gap-1">
                   <label className="consent">
                     <input

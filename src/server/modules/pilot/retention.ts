@@ -19,12 +19,16 @@ export async function deleteExpiredPilotRequests(now: Date) {
   return deleted;
 }
 
-/** /privacidad: a request's IP hash serves the quota's hour only; the policy picks the rows past it. */
+/** /privacidad: a request's IP hash serves the quota's hour only; the policy picks the rows past it that still hold one. */
 export async function clearPilotIpHashes() {
-  const cleared = await withJob(
-    "pilot_ip_retention",
-    (tx) => tx.$executeRaw`UPDATE pilot_requests SET ip_hash = NULL`,
+  const { deleted: cleared, batches } = await inBatches(() =>
+    withJob(
+      "pilot_ip_retention",
+      (tx) =>
+        tx.$executeRaw`UPDATE pilot_requests SET ip_hash = NULL
+          WHERE id IN (SELECT app.pilot_ip_hashes_due())`,
+    ),
   );
-  logStep("job.pilot_ip_retention", { cleared });
+  logStep("job.pilot_ip_retention", { cleared, batches });
   return cleared;
 }

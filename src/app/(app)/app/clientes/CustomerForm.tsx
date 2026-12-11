@@ -11,24 +11,21 @@ import {
 } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Chevron } from "@/components/ui/chevron";
-import {
-  groupLegendClass,
-  legendClass,
-  selectClass,
-} from "@/components/ui/field";
+import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { ID_TYPE_LABEL } from "@/lib/customer-display";
-import { customerFieldErrors, ID_HINT } from "@/lib/customer-form";
+import { customerFieldErrors, ID_EXAMPLE, ID_HINT } from "@/lib/customer-form";
 import { LIMITS, type IdType } from "@/lib/customers";
 import { phoneE164, phoneLine } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { Existing } from "@/shared/result";
 import {
@@ -74,15 +71,15 @@ const companyOnly =
 const companyWord =
   "hidden group-has-[[name=kind][value=company]:checked]/form:inline";
 const whenChanging = "hidden group-has-[[name=idChange]:checked]/form:grid";
-// The number's hint follows the type chosen, before the scripts too.
+// The number's hint follows the type, by the select's name (kept with scripts too); Tailwind reads `_` as a space.
 const hintFor: Record<(typeof PERSON_TYPES)[number], string> = {
-  // Tailwind reads `_` as a space, so the value is matched by its end.
   cedula_fisica:
-    "hidden group-has-[#idType_option[value$=fisica]:checked]/form:inline",
-  dimex: "hidden group-has-[#idType_option[value=dimex]:checked]/form:inline",
-  nite: "hidden group-has-[#idType_option[value=nite]:checked]/form:inline",
+    "hidden group-has-[[name=idType]_option[value$=fisica]:checked]/form:inline",
+  dimex:
+    "hidden group-has-[[name=idType]_option[value=dimex]:checked]/form:inline",
+  nite: "hidden group-has-[[name=idType]_option[value=nite]:checked]/form:inline",
   passport:
-    "hidden group-has-[#idType_option[value=passport]:checked]/form:inline",
+    "hidden group-has-[[name=idType]_option[value=passport]:checked]/form:inline",
 };
 
 const lineOf = (typed: string) => {
@@ -122,7 +119,7 @@ function phoneHint(typed: string) {
     return "8 dígitos de Costa Rica, o + y el código del país.";
   return typed.trim().startsWith("+")
     ? "Con + y el código del país, hasta 15 dígitos."
-    : "8 dígitos (8812-4471)";
+    : "8 dígitos de Costa Rica.";
 }
 
 // New and edit customer (F2-D, F2-D2; docs/f2.md R1 to R3): a field's problem at the field, «Usar ese cliente» at the repeated one.
@@ -161,6 +158,7 @@ export function CustomerForm({
     (v.idType || null) as IdType | null,
   );
   const [phone, setPhone] = useState(v.phone);
+  const live = useHydrated();
   // Who has what was typed, as the live check found it; gone when its field changes.
   const [found, setFound] = useState<Partial<Record<Field, Existing>>>({});
   const asked = useRef<Partial<Record<Field, string>>>({});
@@ -218,6 +216,23 @@ export function CustomerForm({
       },
       left ? 0 : PAUSE,
     );
+  };
+  // A number that no longer fits the type chosen goes (docs/forms.md, "Fields that react").
+  const onIdType = (next: string) => {
+    const type = (next || null) as IdType | null;
+    setIdType(type);
+    const el = document.getElementById("idNumber");
+    if (
+      el instanceof HTMLInputElement &&
+      el.value &&
+      !(type && whole("idNumber", el.value, type, true))
+    ) {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(el, "");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   };
   const changed = (e: FormEvent<HTMLFormElement>) => {
     onChange(e);
@@ -335,6 +350,7 @@ export function CustomerForm({
               format={PHONE}
               autoComplete="off"
               defaultValue={v.phone}
+              placeholder="Ej.: 8888-1234"
               required
               className="numeric"
               onChange={(e) => {
@@ -358,12 +374,7 @@ export function CustomerForm({
                 defaultChecked={v.hasWhatsapp === "on"}
                 className="mt-0.5 size-6 shrink-0 cursor-pointer accent-ink"
               />
-              <span className="grid gap-0.5">
-                <span className="font-bold">Este fijo tiene WhatsApp</span>
-                <span className="text-app-label text-ink-muted">
-                  Por ejemplo, WhatsApp Business en el teléfono del negocio.
-                </span>
-              </span>
+              <span className="font-bold">Este fijo tiene WhatsApp</span>
             </label>
           )}
         </div>
@@ -380,6 +391,7 @@ export function CustomerForm({
             inputMode="email"
             autoComplete="off"
             defaultValue={v.email}
+            placeholder="Ej.: nombre@correo.com"
             maxLength={LIMITS.email}
             {...field("email")}
           />
@@ -419,32 +431,29 @@ export function CustomerForm({
               )}
             >
               <div className="grid content-start gap-1.5">
-                <label htmlFor="idType" className="text-app-label font-bold">
+                <label
+                  id="idType-label"
+                  htmlFor="idType"
+                  className="text-app-label font-bold"
+                >
                   Tipo
                 </label>
-                <span className="relative block">
-                  <select
-                    key={v.idType}
-                    id="idType"
-                    name="idType"
-                    defaultValue={v.idType}
-                    onChange={(e) =>
-                      setIdType(
-                        (e.currentTarget.value || null) as IdType | null,
-                      )
-                    }
-                    className={selectClass}
-                    {...field("idType")}
-                  >
-                    <option value="">Sin identificación</option>
-                    {PERSON_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {ID_TYPE_LABEL[t]}
-                      </option>
-                    ))}
-                  </select>
-                  <Chevron />
-                </span>
+                <Select
+                  key={v.idType}
+                  id="idType"
+                  name="idType"
+                  labelId="idType-label"
+                  placeholder="Elija el tipo"
+                  options={PERSON_TYPES.map((t) => ({
+                    value: t,
+                    label: ID_TYPE_LABEL[t],
+                  }))}
+                  defaultValue={v.idType}
+                  onValue={onIdType}
+                  clearable
+                  invalid={!!errors.idType}
+                  describedBy={errors.idType ? "idType-error" : undefined}
+                />
                 {err("idType")}
               </div>
               <div className="grid content-start gap-1.5">
@@ -457,6 +466,15 @@ export function CustomerForm({
                   format={{ kind: "id", type: idType }}
                   autoComplete="off"
                   defaultValue={v.idNumber}
+                  // Waits for its type once the scripts run; before them, typed as it comes.
+                  disabled={live && !idType}
+                  placeholder={
+                    idType
+                      ? ID_EXAMPLE[idType]
+                      : live
+                        ? "Primero elija el tipo"
+                        : undefined
+                  }
                   className="numeric"
                   onChange={(e) =>
                     check("idNumber", e.currentTarget.value, false)
@@ -485,6 +503,7 @@ export function CustomerForm({
                 format={COMPANY_ID}
                 autoComplete="off"
                 defaultValue={v.companyId}
+                placeholder={ID_EXAMPLE.cedula_juridica}
                 className="numeric sm:max-w-xs"
                 onChange={(e) =>
                   check("companyId", e.currentTarget.value, false)
@@ -539,6 +558,7 @@ export function CustomerForm({
                 format={PHONE}
                 autoComplete="off"
                 defaultValue={v.contactPhone}
+                placeholder="Ej.: 8888-1234"
                 className="numeric"
                 onProblem={(p) => setProblem("contactPhone", p)}
                 {...field("contactPhone")}

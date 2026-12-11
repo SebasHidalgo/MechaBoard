@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
@@ -23,7 +24,7 @@ test("the invitation page speaks by reason code", async ({ page }) => {
   );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
-  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Crear enlace" }).click();
   const link = new URL(
     await page.getByLabel("Enlace de invitación").inputValue(),
@@ -92,7 +93,7 @@ test("a shop deleted while the person accepted: the page says the shop is gone",
   );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
-  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Crear enlace" }).click();
   const link = new URL(
     await page.getByLabel("Enlace de invitación").inputValue(),
@@ -118,7 +119,7 @@ test("a shop deleted while the person accepted: the page says the shop is gone",
 async function shopInviting(page: Page, to: string) {
   await page.goto("/app/ajustes/equipo");
   await page.getByLabel("Correo de la persona").fill(to);
-  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   await expect(
     toast(page, "status", `Invitación enviada a ${to}.`),
@@ -181,7 +182,7 @@ test("the offer names the shop in the ink band, and says how the person will app
   );
   await owner.goto("/app/ajustes/equipo");
   await owner.getByRole("radio", { name: "Por enlace" }).click();
-  await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(owner, "Rol de la persona invitada", "Mecánico");
   await owner.getByRole("button", { name: "Crear enlace" }).click();
   const link = new URL(
     await owner.getByLabel("Enlace de invitación").inputValue(),

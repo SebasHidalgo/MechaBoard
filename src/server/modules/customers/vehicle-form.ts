@@ -1,5 +1,6 @@
 import "server-only";
 import { ZodError } from "zod";
+import { isVehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import {
   CustomerErasedError,
@@ -54,14 +55,16 @@ export async function saveVehicleForm(
 ): Promise<FormAnswer> {
   let input: VehicleInput | null = null;
   try {
+    const type = text(form.type);
     const catalog = await resolveCatalog(ctx, {
+      type: isVehicleType(type) ? type : null,
       make: text(form.make),
       model: text(form.model),
     });
     input = {
       plate: form.plate ?? "",
       noPlate: form.noPlate === "on",
-      kind: (text(form.kind) ?? "car") as VehicleInput["kind"],
+      type: type as VehicleInput["type"],
       ...catalog,
       year: year(form.year),
       color: (text(form.color) as VehicleInput["color"]) ?? null,

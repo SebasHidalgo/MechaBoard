@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as } from "./support/contexts";
@@ -12,11 +13,15 @@ let other: Awaited<ReturnType<typeof teamShop>>;
 // A make of this run's own, so the catalog's seed never decides a test.
 const make = `zz-prueba-${randomUUID().slice(0, 8)}`;
 const otherMake = `${make}-b`;
+const motoMake = `${make}-m`;
+const legacyMake = `${make}-l`;
 let ana: string;
 let beto: string;
 let erased: string;
 // The «Otra» makes this file types, to take out of the shared collection afterwards (lower case).
 const typedMakes: string[] = [];
+const carTyped = `Autos ${make}`;
+typedMakes.push(carTyped.toLowerCase());
 
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 const plate = () => `ZZ${randomInt(10_000_000)}`;
@@ -32,12 +37,27 @@ beforeAll(async () => {
   shop = await teamShop("vehículos");
   other = await teamShop("vehículos vecino");
   await owner.query(
-    `INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false), ($3, $4, true, true)`,
-    [make, `Marca ${make}`, otherMake, `Marca ${otherMake}`],
+    `INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false), ($3, $4, true, true), ($5, $6, false, true)`,
+    [
+      make,
+      `Marca ${make}`,
+      otherMake,
+      `Marca ${otherMake}`,
+      motoMake,
+      `Marca ${motoMake}`,
+    ],
   );
   await owner.query(
-    `INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, $2, 'Hilux Ñ', 'pickup_suv'), ($3, $4, 'Otra Ñ', NULL)`,
-    [`${make}-hilux`, make, `${otherMake}-otra`, otherMake],
+    `INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, $2, 'Hilux Ñ', 'pickup_suv'), ($3, $4, 'Otra Ñ', NULL),
+       ($5, $4, 'Moto Ñ', 'motorcycle'), ($6, $4, 'Tuk Ñ', 'other')`,
+    [
+      `${make}-hilux`,
+      make,
+      `${otherMake}-otra`,
+      otherMake,
+      `${otherMake}-moto`,
+      `${otherMake}-tuk`,
+    ],
   );
   ana = await customer(shop.shopId, "Ana Ñúñez");
   beto = await customer(shop.shopId, "Beto Ñ");
@@ -54,10 +74,10 @@ afterAll(async () => {
     [[make, otherMake], typedMakes],
   );
   await owner.query("DELETE FROM vehicle_models WHERE make_id = ANY($1)", [
-    [make, otherMake],
+    [make, otherMake, motoMake],
   ]);
   await owner.query("DELETE FROM vehicle_makes WHERE id = ANY($1)", [
-    [make, otherMake],
+    [make, otherMake, motoMake, legacyMake],
   ]);
   await owner.end();
 });
@@ -138,12 +158,14 @@ describe("what a vehicle row may hold", () => {
       "23503 vehicles_make_id_fkey",
     ],
     ["a kind not on the list", { kind: "bus" }, "22P02"],
+    ["a type not on the list", { type: "truck" }, "22P02"],
   ] as [string, Row, string][])("refuses %s", async (_, fields, expected) => {
     expect(await refusal(insert(fields))).toBe(expected);
   });
 
-  it("takes next year, a car by default, and a model from its make", async () => {
+  it("takes next year, a model from its make, and a type of the make's family", async () => {
     const r = await insert({
+      type: "pickup",
       year: nextYear,
       make_id: make,
       model_id: `${make}-hilux`,
@@ -151,7 +173,7 @@ describe("what a vehicle row may hold", () => {
     });
     expect(r).toMatchObject({
       year: nextYear,
-      kind: "car",
+      type: "pickup",
       vin: "JTDBR32E720012345",
     });
   });
@@ -164,6 +186,145 @@ describe("what a vehicle row may hold", () => {
     expect(
       (await insert({ plate: `temporal ${digits}`, no_plate: true })).plate,
     ).toBe(`TEMPORAL${digits}`);
+  });
+});
+
+// F2-E2's expand: the old kind stays, in step, for the code before the type, until a follow-up drops it.
+describe("the type, and the old kind kept in step with it", () => {
+  it.each([
+    ["automobile", "car"],
+    ["suv", "pickup_suv"],
+    ["pickup", "pickup_suv"],
+    ["motorcycle", "motorcycle"],
+    ["moped", "motorcycle"],
+    ["quad", "motorcycle"],
+    ["van", "truck"],
+    ["light_truck", "truck"],
+    ["heavy_truck", "truck"],
+    ["tractor_unit", "truck"],
+    ["microbus", "other"],
+    ["midibus", "other"],
+    ["bus", "other"],
+    ["special_equipment", "other"],
+    ["other", "other"],
+  ])("%s written gives the old kind %s", async (type, kind) => {
+    expect(await insert({ type })).toMatchObject({ type, kind });
+  });
+
+  it.each([
+    [{}, "automobile"],
+    [{ kind: "car" }, "automobile"],
+    [{ kind: "pickup_suv" }, "suv"],
+    [{ kind: "pickup_suv", plate: `CL${randomInt(1e6)}` }, "pickup"],
+    [{ kind: "truck" }, "light_truck"],
+    [{ kind: "truck", plate: `C${randomInt(1e6)}` }, "heavy_truck"],
+    [{ kind: "motorcycle" }, "motorcycle"],
+    [{ kind: "other" }, "other"],
+  ] as [Row, string][])(
+    "a kind written alone, as the code before the type does (%o), gives %s",
+    async (fields, type) => {
+      expect((await insert(fields)).type).toBe(type);
+    },
+  );
+
+  it("a change of type moves the kind; of the kind alone, the type; with both, the type wins", async () => {
+    const r = await insert({ type: "automobile" });
+    const set = async (fields: Row) => {
+      const cols = Object.keys(fields);
+      const { rows } = await owner.query(
+        `UPDATE vehicles SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1 RETURNING type, kind`,
+        [r.id, ...cols.map((c) => fields[c])],
+      );
+      return rows[0];
+    };
+    expect(await set({ type: "van" })).toEqual({ type: "van", kind: "truck" });
+    expect(await set({ kind: "motorcycle" })).toEqual({
+      type: "motorcycle",
+      kind: "motorcycle",
+    });
+    expect(await set({ type: "bus", kind: "car" })).toEqual({
+      type: "bus",
+      kind: "other",
+    });
+    expect(await set({ color: "red" })).toEqual({ type: "bus", kind: "other" });
+  });
+
+  it("the trail says the type changed, even within one old kind", async () => {
+    const r = await insert({ type: "suv" });
+    await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
+      r.id,
+    ]);
+    const { rows } = await owner.query(
+      "SELECT detail FROM customer_events WHERE vehicle_id = $1 AND action = 'vehicle.updated'",
+      [r.id],
+    );
+    expect(rows).toEqual([{ detail: "kind" }]);
+  });
+});
+
+// Each type takes its own family's makes and models (F2-E2): the server sends no other, the database holds it too.
+describe("a catalog make or model of the type's family (MB032)", () => {
+  it.each([
+    ["a car make on a motorcycle", { type: "motorcycle", make_id: make }],
+    ["a motorcycle make on a car", { type: "automobile", make_id: motoMake }],
+    [
+      "a motorcycle model on a car, of a make that has both",
+      { type: "automobile", make_id: otherMake, model_id: `${otherMake}-moto` },
+    ],
+    [
+      "a car model on a cuadraciclo",
+      { type: "quad", make_id: make, model_id: `${make}-hilux` },
+    ],
+  ] as [string, Row][])("refuses %s", async (_, fields) => {
+    expect(await refusal(insert(fields))).toBe("MB032");
+  });
+
+  it.each([
+    ["a make of both on either", { type: "moped", make_id: otherMake }],
+    [
+      "a model of no family, or of «other», on either",
+      { type: "bus", make_id: otherMake, model_id: `${otherMake}-tuk` },
+    ],
+    [
+      "a model of no family on a motorcycle",
+      { type: "motorcycle", make_id: otherMake, model_id: `${otherMake}-otra` },
+    ],
+    ["«Otra», whatever it says", { type: "motorcycle", make_other: carTyped }],
+  ] as [string, Row][])("takes %s", async (_, fields) => {
+    expect(await refusal(insert(fields))).toBe("accepted");
+  });
+
+  it("spares a write of the kind alone, as production's code before the type, until the follow-up drops kind", async () => {
+    expect(await refusal(insert({ kind: "motorcycle", make_id: make }))).toBe(
+      "accepted",
+    );
+  });
+
+  it("refuses a change of type its make no longer fits, but not another change to such a row", async () => {
+    const r = await insert({ type: "automobile", make_id: make });
+    expect(
+      await refusal(
+        owner.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
+          r.id,
+        ]),
+      ),
+    ).toBe("MB032");
+    // A row from before the rule: its make, this run's own, moved to the other family.
+    await owner.query(
+      "INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false)",
+      [legacyMake, `Marca ${legacyMake}`],
+    );
+    const old = await insert({ type: "automobile", make_id: legacyMake });
+    await owner.query(
+      "UPDATE vehicle_makes SET cars = false, motorcycles = true WHERE id = $1",
+      [legacyMake],
+    );
+    const change = (set: string) =>
+      refusal(
+        owner.query(`UPDATE vehicles SET ${set} WHERE id = $1`, [old.id]),
+      );
+    expect(await change("color = 'red'")).toBe("accepted");
+    expect(await change("type = 'suv'")).toBe("MB032");
   });
 });
 
@@ -515,5 +676,48 @@ describe("the catalog (vehicle_makes, vehicle_models)", () => {
     ],
   ])("refuses %s", async (_, sql, expected) => {
     expect(await refusal(owner.query(sql))).toBe(expected);
+  });
+});
+
+describe("the type's migration", () => {
+  const MIGRATION = readFileSync(
+    "prisma/migrations/20261215110000_vehicle_type/migration.sql",
+    "utf8",
+  );
+  // Today's rows in a scratch schema, inside a transaction that is rolled back.
+  it("gives each row its type by its kind and plate", async () => {
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("CREATE SCHEMA scratch_vehicle_type");
+      await c.query("SET LOCAL search_path = scratch_vehicle_type, public");
+      await c.query(
+        "CREATE TABLE vehicles (plate text, no_plate boolean, kind public.vehicle_kind)",
+      );
+      await c.query(
+        `INSERT INTO vehicles VALUES ('BÑR482', false, 'car'), ('BÑR483', false, 'pickup_suv'),
+           ('CL123456', false, 'pickup_suv'), ('CL123456', true, 'pickup_suv'), ('CL123457', false, 'truck'),
+           ('C123456', false, 'truck'), ('MOT123', false, 'motorcycle'), ('BÑR484', false, 'other')`,
+      );
+      await c.query(MIGRATION);
+      const { rows } = await c.query(
+        "SELECT plate, no_plate, type::text FROM vehicles ORDER BY plate, no_plate",
+      );
+      expect(
+        rows.map((r) => `${r.plate}${r.no_plate ? "*" : ""} ${r.type}`),
+      ).toEqual([
+        "BÑR482 automobile",
+        "BÑR483 suv",
+        "BÑR484 other",
+        "C123456 heavy_truck",
+        "CL123456 pickup",
+        "CL123456* suv",
+        "CL123457 light_truck",
+        "MOT123 motorcycle",
+      ]);
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
   });
 });

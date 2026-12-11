@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { registerShop } from "../support/auth";
+import { choose } from "../support/select";
 import { expect, test } from "../support/test";
 
 // The invitation link shows once: leaving Equipo and coming back by link, Back or a reload never shows it again.
@@ -22,6 +23,7 @@ test.describe.serial("an invitation link shows once", () => {
   const team = () => page.getByRole("link", { name: "Ver el equipo" }).click();
   const makeLink = async () => {
     await page.getByRole("radio", { name: "Por enlace" }).check();
+    await choose(page, "Rol de la persona invitada", "Mecánico");
     await page.getByRole("button", { name: "Crear enlace" }).click();
     await expect(panel()).toBeVisible();
   };

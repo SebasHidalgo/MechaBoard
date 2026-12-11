@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { brand } from "../../src/lib/brand";
+import { choose } from "../support/select";
 import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import {
@@ -195,9 +196,7 @@ test.describe("where a person belongs, before the scripts", () => {
     );
     await owner.goto("/app/ajustes/equipo");
     await owner.getByRole("radio", { name: "Por enlace" }).click();
-    await owner
-      .getByLabel("Rol de la persona invitada")
-      .selectOption("mechanic");
+    await choose(owner, "Rol de la persona invitada", "Mecánico");
     await owner.getByRole("button", { name: "Crear enlace" }).click();
     const link = new URL(
       await owner.getByLabel("Enlace de invitación").inputValue(),

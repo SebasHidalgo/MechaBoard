@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { board, order } from "@/lib/sample";
 
-// Plates on screen are fictitious: Ñ is never issued by the Registro Nacional.
+// Plates on screen are fictitious: Ñ is never issued by the Registro Nacional. An example («Ej.: ABC-123») shows a format, never with Ñ (docs/forms.md).
 const SAMPLE = join("src", "lib", "sample.ts");
 // Order numbers (OT-0142) and refusal codes (MB001, docs/tenancy.md) share the shape; not plates.
 const PLATE =
@@ -12,9 +12,13 @@ const PLATE =
 // All-digit plates exist too (123456); they are found where a value is named as a plate.
 const NUMERIC_PLATE = /plate\w*["']?\s*[:=]\s*\{?\s*["'`](\d{3,6})["'`]/gi;
 
+const EXAMPLE = "Ej.: ";
+
 function plates(text: string) {
   return [
-    ...[...text.matchAll(PLATE)].map((m) => m[1]),
+    ...[...text.matchAll(PLATE)]
+      .filter((m) => text.slice(m.index - EXAMPLE.length, m.index) !== EXAMPLE)
+      .map((m) => m[1]),
     ...[...text.matchAll(NUMERIC_PLATE)].map((m) => m[1]),
   ].filter((p) => !p.includes("Ñ"));
 }
@@ -41,6 +45,8 @@ describe("plates", () => {
     expect(plates('plate: "123456"')).toEqual(["123456"]);
     expect(plates('<PlateBadge plate="804512" />')).toEqual(["804512"]);
     expect(plates('plate: "BÑT-482"')).toEqual([]);
+    expect(plates('placeholder="Ej.: ABC-123"')).toEqual([]);
+    expect(plates('placeholder="ABC-123"')).toEqual(["ABC-123"]);
     expect(plates('MB001: () => new LastOwnerError("last_owner")')).toEqual([]);
     expect(plates('plate: "MB 123"')).toEqual(["MB 123"]);
     expect(plates('plate: "MB1234"')).toEqual(["MB1234"]);

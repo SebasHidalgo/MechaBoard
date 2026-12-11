@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { RESEND_AFTER } from "@/server/auth/code-step";
-import { saveCodeRequest } from "@/server/db";
+import { JOB_BATCH, saveCodeRequest } from "@/server/db";
 import {
   CODE_REQUESTS_PER_EMAIL,
   CODE_REQUESTS_PER_IP,
@@ -181,5 +181,32 @@ describe("their retention", () => {
     expect(await deleteOldCodeRequests()).toBeGreaterThanOrEqual(1);
     expect(await count("ip_hash", old)).toBe(0);
     expect(await count("ip_hash", fresh)).toBe(1);
+  });
+
+  it("takes a backlog 100 a transaction, all in one run", async () => {
+    const ip = h();
+    await owner.query(
+      `INSERT INTO code_requests (ip_hash, email_hash, created_at)
+       SELECT $1, encode(sha256(random()::text::bytea), 'hex'), now() - interval '2 hours' FROM generate_series(1, ${JOB_BATCH + 20})`,
+      [ip],
+    );
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "info")
+      .mockImplementation((line: string) => void lines.push(line));
+    try {
+      const { deleteOldCodeRequests } =
+        await import("@/server/modules/signin/limit");
+      expect(await deleteOldCodeRequests()).toBeGreaterThanOrEqual(
+        JOB_BATCH + 20,
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await count("ip_hash", ip)).toBe(0);
+    const log = lines
+      .map((l) => JSON.parse(l) as { event: string; batches?: number })
+      .find((l) => l.event === "job.code_request_retention");
+    expect(log?.batches).toBeGreaterThan(1);
   });
 });

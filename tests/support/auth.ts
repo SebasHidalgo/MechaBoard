@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { addAccount } from "../../tools/local/accounts.mjs";
+import { chooseEither } from "./select";
 
 // Signing up against the local stack: Mailpit gives the codes.
 
@@ -168,8 +169,8 @@ export async function shopInvitationLink(
 // Su taller: the shop's details on a registration page, ending in the new shop.
 export async function fillShop(page: Page, shopName: string) {
   await page.getByLabel("Nombre del taller").fill(shopName);
-  await page.getByLabel("Provincia").selectOption({ label: "San José" });
-  await page.getByLabel("Cantón").selectOption({ label: "Escazú" });
+  await chooseEither(page, "Provincia", "province", "San José");
+  await chooseEither(page, "Cantón", "canton", "Escazú");
   await page.getByLabel(/Teléfono del taller/).fill("2222-3333");
   await page.getByRole("button", { name: /^Abrir / }).click();
   // The new shop opens on the app page the person was going to, or the app itself.

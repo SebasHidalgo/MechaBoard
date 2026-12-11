@@ -62,7 +62,11 @@ beforeAll(async () => {
   });
   known = { id, phone: `+506${phone}`, id_number };
   vehicle = (
-    await createVehicle(shop.ctx.owner, { customerId: id, plate: plate() })
+    await createVehicle(shop.ctx.owner, {
+      customerId: id,
+      plate: plate(),
+      type: "automobile",
+    })
   ).id;
 });
 afterAll(async () => {
@@ -206,7 +210,12 @@ describe("through the server", () => {
     const customerId = known.id;
     expect(
       await paths(
-        createVehicle(ctx, { customerId, plate: plate(), makeId: "zz-no-hay" }),
+        createVehicle(ctx, {
+          customerId,
+          plate: plate(),
+          type: "automobile",
+          makeId: "zz-no-hay",
+        }),
       ),
     ).toEqual([["makeId"]]);
     expect(
@@ -214,6 +223,7 @@ describe("through the server", () => {
         createVehicle(ctx, {
           customerId,
           plate: plate(),
+          type: "automobile",
           makeId: "toyota",
           modelId: "honda-xr150l",
         }),
@@ -223,6 +233,7 @@ describe("through the server", () => {
       await paths(
         updateVehicle(ctx, vehicle, {
           plate: plate(),
+          type: "automobile",
           makeId: "toyota",
           modelId: "toyota-no-hay",
         }),
@@ -251,17 +262,21 @@ describe("through the server", () => {
         phone: mobile(),
         notes: "Editado",
       });
-      const v = await createVehicle(ctx, { customerId: id, plate: plate() });
+      const v = await createVehicle(ctx, {
+        customerId: id,
+        plate: plate(),
+        type: "automobile",
+      });
       await updateVehicle(ctx, v.id, {
         plate: plate(),
         year: 2018,
-        kind: "pickup_suv",
+        type: "pickup",
       });
       await changeVehicleOwner(ctx, v.id, known.id);
       const read = await vehicleById(ctx, v.id);
       expect(read).toMatchObject({
         year: 2018,
-        kind: "pickup_suv",
+        type: "pickup",
         owner: { id: known.id, name: "Begoña Núñez" },
       });
       expect(read?.owners.map((o) => [o.customer.id, o.toAt === null])).toEqual(
@@ -291,11 +306,17 @@ describe("through the server", () => {
     ).toBe("ForbiddenError");
     expect(
       await refusedBy(
-        createVehicle(ctx, { customerId: known.id, plate: plate() }),
+        createVehicle(ctx, {
+          customerId: known.id,
+          plate: plate(),
+          type: "automobile",
+        }),
       ),
     ).toBe("ForbiddenError");
     expect(
-      await refusedBy(updateVehicle(ctx, vehicle, { plate: plate() })),
+      await refusedBy(
+        updateVehicle(ctx, vehicle, { plate: plate(), type: "automobile" }),
+      ),
     ).toBe("ForbiddenError");
     expect(await refusedBy(changeVehicleOwner(ctx, vehicle, known.id))).toBe(
       "ForbiddenError",
@@ -363,7 +384,13 @@ describe("through the server", () => {
       ),
     ).toBe("CustomerErasedError");
     expect(
-      await refusedBy(createVehicle(ctx, { customerId: id, plate: plate() })),
+      await refusedBy(
+        createVehicle(ctx, {
+          customerId: id,
+          plate: plate(),
+          type: "automobile",
+        }),
+      ),
     ).toBe("CustomerErasedError");
     expect(await refusedBy(changeVehicleOwner(ctx, vehicle, id))).toBe(
       "CustomerErasedError",
@@ -402,10 +429,12 @@ describe("through the server", () => {
     const first = await createVehicle(shop.ctx.owner, {
       customerId: known.id,
       plate: p,
+      type: "automobile",
     });
     const e = await createVehicle(shop.ctx.reception, {
       customerId: known.id,
       plate: p.toLowerCase(),
+      type: "automobile",
     }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(DuplicatePlateError);
     expect(e).toMatchObject({ existing: first.id });
@@ -429,7 +458,11 @@ describe("through the server", () => {
     );
     expect(
       await refusedBy(
-        updateVehicle(ctx, vehicle, { plate: plate(), year: 2001 }),
+        updateVehicle(ctx, vehicle, {
+          plate: plate(),
+          type: "automobile",
+          year: 2001,
+        }),
       ),
     ).toBe("NotFoundError");
     expect(await refusedBy(eraseCustomer(ctx, known.id))).toBe("NotFoundError");
@@ -442,10 +475,18 @@ describe("through the server", () => {
       name: "Cliente del vecino",
       phone: mobile(),
     });
-    const v = await createVehicle(ctx, { customerId: mine.id, plate: plate() });
+    const v = await createVehicle(ctx, {
+      customerId: mine.id,
+      plate: plate(),
+      type: "automobile",
+    });
     expect(
       await refusedBy(
-        createVehicle(ctx, { customerId: known.id, plate: plate() }),
+        createVehicle(ctx, {
+          customerId: known.id,
+          plate: plate(),
+          type: "automobile",
+        }),
       ),
     ).toBe("NotFoundError");
     expect(await refusedBy(changeVehicleOwner(ctx, v.id, known.id))).toBe(

@@ -18,12 +18,15 @@ export async function deleteAbandonedAccounts() {
   return deleted;
 }
 
-/** /privacidad: Auth's own log goes after 90 days, and an OAuth sign-in's flow rows after a day. */
+/** /privacidad: Auth's own log goes after 90 days, and an OAuth sign-in's flow rows after a day; a call takes 100 of each. */
 export async function pruneAuthLog() {
-  const [{ n }] = await withJob(
-    "auth_log_retention",
-    (tx) => tx.$queryRaw<{ n: number }[]>`SELECT app.prune_auth_log() AS n`,
-  );
-  logStep("job.auth_log_retention", { deleted: n });
-  return n;
+  const { deleted, batches } = await inBatches(async () => {
+    const [{ n }] = await withJob(
+      "auth_log_retention",
+      (tx) => tx.$queryRaw<{ n: number }[]>`SELECT app.prune_auth_log() AS n`,
+    );
+    return n;
+  });
+  logStep("job.auth_log_retention", { deleted, batches });
+  return deleted;
 }

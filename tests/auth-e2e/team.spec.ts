@@ -5,6 +5,7 @@ import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { emailedLink as sentLink } from "../support/fake-mail";
+import { choose, sent } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signIn, signUp } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -123,14 +124,17 @@ test.describe.serial("the team page", () => {
 
     // Invite by link: an owner may offer every role, from the least power to the most.
     await owner.getByRole("radio", { name: "Por enlace" }).click();
-    const role = owner.getByLabel("Rol de la persona invitada");
-    await expect(role.locator("option")).toHaveText([
-      "Mecánico",
-      "Recepción",
-      "Administración",
-      "Dueño",
-    ]);
-    await role.selectOption("mechanic");
+    const role = owner.getByRole("combobox", {
+      name: "Rol de la persona invitada",
+    });
+    await expect(role).toHaveText("Elija el rol");
+    await role.click();
+    await expect(
+      owner
+        .getByRole("listbox", { name: "Rol de la persona invitada" })
+        .getByRole("option"),
+    ).toHaveText(["Mecánico", "Recepción", "Administración", "Dueño"]);
+    await owner.getByRole("option", { name: "Mecánico" }).click();
     await owner.getByRole("button", { name: "Crear enlace" }).click();
     const link = owner.getByLabel("Enlace de invitación");
     await expect(link).toBeVisible();
@@ -160,7 +164,7 @@ test.describe.serial("the team page", () => {
     // Invite by email: the address, the role, and the email leaves (faked) with its own link.
     await owner.getByRole("radio", { name: "Por correo" }).click();
     await owner.getByLabel("Correo de la persona").fill(otherEmail);
-    await role.selectOption("mechanic");
+    await choose(owner, "Rol de la persona invitada", "Mecánico");
     await owner.getByRole("button", { name: "Enviar invitación" }).click();
     await expect(
       owner.getByText(`Invitación enviada a ${otherEmail}.`),
@@ -270,6 +274,7 @@ test.describe.serial("the team page", () => {
       await owner
         .getByLabel("Correo de la persona")
         .fill(otherEmail.toUpperCase());
+      await choose(owner, "Rol de la persona invitada", "Mecánico");
       await owner.getByRole("button", { name: "Enviar invitación" }).click();
       await expect(owner.locator("#invite-email-error")).toHaveText(
         "Toño Ibáñez ya es parte del taller.",
@@ -301,9 +306,9 @@ test.describe.serial("the team page", () => {
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
     await expect(row).toContainText("Mecánico");
-    const select = row.getByLabel("Rol de Toño Ibáñez");
+    const select = row.getByRole("combobox", { name: "Rol de Toño Ibáñez" });
     // Choosing a role opens the confirmation; nothing applies yet.
-    await select.selectOption("admin");
+    await choose(row, "Rol de Toño Ibáñez", "Administrador");
     const dialog = owner.getByRole("dialog");
     await expect(dialog).toContainText("Cambiar el rol de Toño Ibáñez");
     await expect(dialog).toContainText("Podrá");
@@ -313,10 +318,9 @@ test.describe.serial("the team page", () => {
     await shot(owner, "dialogo-rol");
     await dialog.getByRole("button", { name: "Cancelar" }).click();
     await expect(dialog).toBeHidden();
-    await expect(select).toHaveValue("mechanic");
-    await expect(row).toContainText("Mecánico");
+    await expect(select).toHaveText("Mecánico");
     // Confirming applies it and says so.
-    await select.selectOption("reception");
+    await choose(row, "Rol de Toño Ibáñez", "Recepción");
     await expect(owner.getByRole("dialog")).toContainText(
       "Sus permisos no cambian",
     );
@@ -326,8 +330,9 @@ test.describe.serial("the team page", () => {
       .click();
     await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
     await shot(owner, "toast-exito");
-    // The mode is chosen first: a re-render would put the controlled hidden field back.
+    // The mode and role are chosen first: a re-render would put the controlled hidden field back.
     await owner.getByRole("radio", { name: "Por enlace" }).click();
+    await choose(owner, "Rol de la persona invitada", "Mecánico");
     await owner.evaluate(() => {
       const field = document.querySelector<HTMLInputElement>(
         'input[name="shopId"]',
@@ -341,7 +346,7 @@ test.describe.serial("the team page", () => {
     await shot(owner, "toast-error");
     await owner.reload();
     await expect(row).toContainText("Recepción");
-    await expect(select).toHaveValue("reception");
+    await expect(select).toHaveText("Recepción");
     // Recepción reads the same for everyone: their profile offers no choice.
     await otherPage.goto("/app/perfil");
     await expect(otherPage.getByText("Su rol", { exact: true })).toBeVisible();
@@ -377,7 +382,7 @@ test.describe.serial("the team page", () => {
     await expect(there).toHaveCount(0);
     await second.close();
     // On the first page, unreloaded, the change is refused: the row and its sheet go, and a toast says why.
-    await select.selectOption("mechanic");
+    await choose(row, "Rol de Toño Ibáñez", "Mecánico");
     const sheet = owner.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
     const refusal = toast(
@@ -410,9 +415,15 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Equipo" }),
     ).toBeVisible();
+    await otherPage
+      .getByRole("combobox", { name: "Rol de la persona invitada" })
+      .click();
     await expect(
-      otherPage.getByLabel("Rol de la persona invitada").locator("option"),
+      otherPage
+        .getByRole("listbox", { name: "Rol de la persona invitada" })
+        .getByRole("option"),
     ).toHaveText(["Mecánico", "Recepción"]);
+    await otherPage.keyboard.press("Escape");
     const ownerRow = members(otherPage)
       .getByRole("listitem")
       .filter({ hasText: "Begoña Núñez" });
@@ -523,9 +534,7 @@ test.describe.serial("the team page", () => {
     // Revoked from the team page.
     await owner.goto("/app/ajustes/equipo");
     await owner.getByRole("radio", { name: "Por enlace" }).click();
-    await owner
-      .getByLabel("Rol de la persona invitada")
-      .selectOption("reception");
+    await choose(owner, "Rol de la persona invitada", "Recepción");
     await owner.getByRole("button", { name: "Crear enlace" }).click();
     const url = await owner.getByLabel("Enlace de invitación").inputValue();
     const pending = owner.getByRole("region", {
@@ -585,8 +594,8 @@ test.describe.serial("the team page", () => {
 
   test("the owner edits the shop's details: they persist and are in the history", async () => {
     await owner.goto("/app/ajustes");
-    await owner.getByLabel("Provincia").selectOption({ label: "Cartago" });
-    await owner.getByLabel("Cantón").selectOption({ label: "Paraíso" });
+    await choose(owner, "Provincia", "Cartago");
+    await choose(owner, "Cantón", "Paraíso");
     await owner.getByLabel(/Teléfono del taller/).fill("123");
     await owner.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(
@@ -597,7 +606,7 @@ test.describe.serial("the team page", () => {
     const saved = owner.getByText("Datos del taller guardados.");
     await expect(saved).toBeVisible();
     await owner.reload();
-    await expect(owner.getByLabel("Cantón")).toHaveValue(paraiso);
+    await expect(sent(owner, "canton")).toHaveValue(paraiso);
     await expect(owner.getByLabel(/Teléfono del taller/)).toHaveValue(
       "2551-0000",
     );

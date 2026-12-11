@@ -297,6 +297,15 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     `Guillermo Ñ anuló la invitación a ${invitee} (${shop}).`,
   );
   await shots(page, "admin-registro");
+  // F2-E2, Group 4: the shop's name links to its invitation's row in Invitaciones, which the address marks.
+  const named = log.getByRole("link", { name: shop, exact: true });
+  await expect(named.first()).toHaveAttribute(
+    "href",
+    /^\/admin\/invitaciones#invitacion-[0-9a-f-]{36}$/,
+  );
+  await named.first().click();
+  await expect(page.locator("li:target")).toContainText(invitee);
+  await page.goto("/admin/registro");
   // Once the invitation is deleted (90 days after it closed), only the log's masked address, and that it went.
   await db.query("DELETE FROM shop_invitations WHERE email = $1", [invitee]);
   await page.reload();
@@ -307,6 +316,9 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     "La invitación ya se borró: del correo queda solo esta parte.",
   );
   await expect(log).not.toContainText(invitee);
+  await expect(log.getByRole("link", { name: shop, exact: true })).toHaveCount(
+    0,
+  );
 
   // Another browser: after the email code, straight to the app's code, with no page between.
   const other = await (await browser.newContext()).newPage();

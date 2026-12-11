@@ -12,6 +12,11 @@ import {
   vehicleLine,
   whatsappLink,
 } from "@/lib/customer-display";
+import type { Line } from "@/lib/line";
+
+const text = (l: Line) =>
+  l.map((p) => (typeof p === "string" ? p : p.text)).join("");
+const links = (l: Line) => l.filter((p) => typeof p !== "string");
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5).
 describe("a customer's data on screen", () => {
@@ -64,82 +69,185 @@ describe("a customer's trail in words", () => {
     vehicle: null,
   };
   it("says who did what, never a value", () => {
-    expect(trailLine({ ...at, action: "customer.created" })).toBe(
+    expect(text(trailLine({ ...at, action: "customer.created" }))).toBe(
       "Ana Ñandú agregó el cliente.",
     );
     expect(
-      trailLine({
-        ...at,
-        action: "customer.updated",
-        detail: "name,has_whatsapp,id",
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "customer.updated",
+          detail: "name,has_whatsapp,id",
+        }),
+      ),
     ).toBe(
       "Ana Ñandú cambió el nombre, el WhatsApp del fijo y la identificación.",
     );
     expect(
-      trailLine({
-        ...at,
-        action: "vehicle.updated",
-        detail: "color",
-        vehicle: { plate: "BÑR482", noPlate: false },
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "vehicle.updated",
+          detail: "color",
+          vehicleId: "v",
+          vehicle: { plate: "BÑR482", noPlate: false },
+        }),
+      ),
     ).toBe("Ana Ñandú cambió el color del vehículo BÑR-482.");
     expect(
-      trailLine({
-        ...at,
-        action: "vehicle.owner_changed",
-        vehicle: { plate: "BÑR482", noPlate: false },
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "vehicle.owner_changed",
+          vehicle: { plate: "BÑR482", noPlate: false },
+        }),
+      ),
     ).toBe("Ana Ñandú le pasó a este cliente el vehículo BÑR-482.");
   });
 
   it("names the other owner on both sides of an owner change", () => {
     const vehicle = { plate: "BÑR482", noPlate: false };
     expect(
-      trailLine({
-        ...at,
-        action: "vehicle.owner_left",
-        vehicle,
-        other: { name: "Beto Ñ" },
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "vehicle.owner_left",
+          vehicle,
+          other: { name: "Beto Ñ" },
+        }),
+      ),
     ).toBe("Ana Ñandú le pasó el vehículo BÑR-482 a Beto Ñ.");
     expect(
-      trailLine({
-        ...at,
-        action: "vehicle.owner_changed",
-        vehicle,
-        other: { name: "Carla Ñ" },
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "vehicle.owner_changed",
+          vehicle,
+          other: { name: "Carla Ñ" },
+        }),
+      ),
     ).toBe(
       "Ana Ñandú le pasó a este cliente el vehículo BÑR-482, que era de Carla Ñ.",
     );
     expect(
-      trailLine({
-        ...at,
-        action: "vehicle.owner_left",
-        vehicle,
-        other: { name: null },
-      }),
+      text(
+        trailLine({
+          ...at,
+          action: "vehicle.owner_left",
+          vehicle,
+          other: { name: null },
+        }),
+      ),
     ).toBe("Ana Ñandú le pasó el vehículo BÑR-482 a un cliente borrado.");
   });
 
   it("names one who left, and a change outside the app", () => {
     expect(
-      trailLine({
-        ...at,
-        actorName: null,
-        action: "vehicle.created",
-        vehicle: { plate: "ÑA1", noPlate: true },
-      }),
+      text(
+        trailLine({
+          ...at,
+          actorName: null,
+          action: "vehicle.created",
+          vehicle: { plate: "ÑA1", noPlate: true },
+        }),
+      ),
     ).toBe("Alguien que ya no está agregó el vehículo ÑA1.");
     expect(
-      trailLine({
-        ...at,
-        actorId: null,
-        actorName: null,
-        action: "customer.erased",
-      }),
+      text(
+        trailLine({
+          ...at,
+          actorId: null,
+          actorName: null,
+          action: "customer.erased",
+        }),
+      ),
     ).toBe(`${brand.name} borró los datos del cliente.`);
+  });
+});
+
+describe("a trail's names that link (Group 4 of F2-E2)", () => {
+  const at = { actorId: "a", actorName: "Ana Ñandú", detail: null };
+  const vehicle = { plate: "BÑR482", noPlate: false };
+  const team = "/app/ajustes/equipo#persona-a";
+  it("links the person to Equipo's row, the vehicle and the other customer to their pages", () => {
+    expect(
+      links(
+        trailLine(
+          {
+            ...at,
+            action: "vehicle.owner_left",
+            vehicleId: "v",
+            vehicle,
+            other: { id: "c", name: "Beto Ñ" },
+          },
+          { team: true },
+        ),
+      ),
+    ).toEqual([
+      { text: "Ana Ñandú", href: team },
+      { text: "BÑR-482", href: "/app/vehiculos/v" },
+      { text: "Beto Ñ", href: "/app/clientes/c" },
+    ]);
+    expect(
+      links(
+        vehicleTrailLine(
+          {
+            ...at,
+            action: "vehicle.owner_changed",
+            customer: { id: "b", name: "Beto Ñ" },
+            other: { id: "c", name: "Carla Ñ" },
+          },
+          { team: true },
+        ),
+      ),
+    ).toEqual([
+      { text: "Ana Ñandú", href: team },
+      { text: "Carla Ñ", href: "/app/clientes/c" },
+      { text: "Beto Ñ", href: "/app/clientes/b" },
+    ]);
+  });
+
+  it("leaves as text what the viewer cannot open, and what is gone", () => {
+    // A role that does not see Equipo: the person is a name only.
+    expect(
+      links(
+        trailLine(
+          { ...at, action: "vehicle.created", vehicleId: "v", vehicle },
+          { team: false },
+        ),
+      ),
+    ).toEqual([{ text: "BÑR-482", href: "/app/vehiculos/v" }]);
+    // One who left, a change outside the app, an erased customer, a vehicle no longer there.
+    const gone = trailLine(
+      {
+        ...at,
+        actorName: null,
+        action: "vehicle.owner_left",
+        vehicleId: "v",
+        vehicle: null,
+        other: { id: "c", name: null },
+      },
+      { team: true },
+    );
+    expect(text(gone)).toBe(
+      "Alguien que ya no está le pasó un vehículo a un cliente borrado.",
+    );
+    expect(links(gone)).toEqual([]);
+    expect(
+      links(
+        vehicleTrailLine(
+          {
+            ...at,
+            actorId: null,
+            actorName: null,
+            action: "vehicle.created",
+            customer: { id: "b", name: null },
+            other: null,
+          },
+          { team: true },
+        ),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -152,29 +260,35 @@ describe("a vehicle's trail in words", () => {
     other: null,
   };
   it("says who added it, changed it or moved it, naming its owners", () => {
-    expect(vehicleTrailLine({ ...at, action: "vehicle.created" })).toBe(
+    expect(text(vehicleTrailLine({ ...at, action: "vehicle.created" }))).toBe(
       "Ana Ñandú agregó el vehículo a Beto Ñ.",
     );
     expect(
-      vehicleTrailLine({
-        ...at,
-        action: "vehicle.updated",
-        detail: "plate,color",
-      }),
+      text(
+        vehicleTrailLine({
+          ...at,
+          action: "vehicle.updated",
+          detail: "plate,color",
+        }),
+      ),
     ).toBe("Ana Ñandú cambió la placa y el color.");
     expect(
-      vehicleTrailLine({
-        ...at,
-        action: "vehicle.owner_changed",
-        other: { name: "Carla Ñ" },
-      }),
+      text(
+        vehicleTrailLine({
+          ...at,
+          action: "vehicle.owner_changed",
+          other: { name: "Carla Ñ" },
+        }),
+      ),
     ).toBe("Ana Ñandú cambió el dueño: de Carla Ñ a Beto Ñ.");
     expect(
-      vehicleTrailLine({
-        ...at,
-        action: "vehicle.owner_changed",
-        customer: { name: null },
-      }),
+      text(
+        vehicleTrailLine({
+          ...at,
+          action: "vehicle.owner_changed",
+          customer: { name: null },
+        }),
+      ),
     ).toBe("Ana Ñandú le pasó el vehículo a un cliente borrado.");
   });
 });
@@ -196,7 +310,7 @@ describe("a vehicle in a list", () => {
         model: "Hilux",
         year: 2019,
         color: "silver",
-        kind: "pickup_suv",
+        type: "pickup",
       }),
     ).toBe("Toyota Hilux 2019 · Plateado");
     expect(
@@ -205,8 +319,8 @@ describe("a vehicle in a list", () => {
         model: null,
         year: null,
         color: null,
-        kind: "motorcycle",
+        type: "motorcycle",
       }),
-    ).toBe("Moto");
+    ).toBe("Motocicleta");
   });
 });

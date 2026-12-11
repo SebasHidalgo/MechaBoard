@@ -30,7 +30,12 @@ async function person(
     phone,
   });
   for (const v of vehicles)
-    await createVehicle(at.ctx.owner, { customerId: id, plate: "", ...v });
+    await createVehicle(at.ctx.owner, {
+      customerId: id,
+      plate: "",
+      type: "automobile",
+      ...v,
+    });
   who[key] = id;
   return id;
 }

@@ -7,7 +7,7 @@ import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// The vehicle screens (F2-E, docs/f2.md R4 to R7): new and edit, the plate, the catalog, the owner, each role's view, isolation, no scripts.
+// The vehicle screens (F2-E, F2-E2; docs/f2.md R4 to R7): new and edit, the plate and its class, the type's catalog, the owner, each role's view, isolation, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
@@ -78,8 +78,8 @@ const customer = (t: Team, name: string, phone = mobile()) =>
 const vehicle = (t: Team, customerId: string, plate: string) =>
   written(
     t,
-    `INSERT INTO vehicles (shop_id, customer_id, plate, kind, make_id, model_id, year, color)
-     VALUES ($1, $2, $3, 'pickup_suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
+     VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
     [t.shopId, customerId, plate],
   );
 
@@ -97,12 +97,24 @@ const make = (page: Page) => page.getByRole("combobox", { name: /^Marca/ });
 const model = (page: Page) => page.getByRole("combobox", { name: /^Modelo/ });
 const option = (page: Page, name: string) =>
   page.getByRole("option", { name, exact: true });
+const kindOf = (page: Page) =>
+  page.getByRole("combobox", { name: "Tipo de vehículo" });
+// The one select: opened, and an option picked (docs/forms.md, "One select").
+async function choose(page: Page, field: RegExp | string, name: string) {
+  await page.getByRole("combobox", { name: field }).click();
+  await page
+    .getByRole("listbox", { name: field })
+    .getByRole("option", { name, exact: true })
+    .click();
+}
+// The class read from the plate, beside it.
+const plateClassOf = (page: Page) => page.locator("#plate-class");
 const save = (page: Page) =>
   page.getByRole("button", { name: "Guardar vehículo" }).click();
 const saved = (t: Team, id: string) =>
   db
     .query(
-      `SELECT plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, fuel, vin, engine
+      `SELECT plate, no_plate, type, make_id, make_other, model_id, model_other, year, color, fuel, vin, engine
        FROM vehicles WHERE shop_id = $1 AND id = $2`,
       [t.shopId, id],
     )
@@ -137,21 +149,34 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
     page.getByRole("heading", { level: 1, name: "Nuevo vehículo" }),
   ).toBeVisible();
 
-  // Typed any way, shown as the plate reads (R5); «Carro» is the default type.
+  // Typed any way, shown as the plate reads (R5), its class beside it; the type starts empty, and the make waits for it.
   await plate(page).pressSequentially("bñr 482");
   await expect(plate(page)).toHaveValue("BÑR-482");
-  await expect(page.getByRole("radio", { name: "Carro" })).toBeChecked();
+  await expect(plateClassOf(page)).toHaveText("Clase: Particular");
+  await expect(kindOf(page)).toHaveText("Elija el tipo");
+  await expect(make(page)).toBeDisabled();
+  await expect(make(page)).toHaveAttribute(
+    "placeholder",
+    "Primero elija el tipo",
+  );
+  await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
+  await expect(make(page)).toBeFocused();
+  await expect(model(page)).toHaveAttribute(
+    "placeholder",
+    "Primero elija la marca",
+  );
   await make(page).pressSequentially("toyo");
   await option(page, "Toyota").click();
   await expect(make(page)).toHaveValue("Toyota");
-  await expect(make(page)).toHaveAccessibleDescription("Está en la lista.");
+  await expect(model(page)).toBeFocused();
   await model(page).pressSequentially("rus");
   await option(page, "Rush").click();
-  await page.getByLabel(/^Año/).fill("2020");
-  await page.getByRole("combobox", { name: /^Color/ }).selectOption("red");
-  await page
-    .getByRole("combobox", { name: /^Combustible/ })
-    .selectOption("gasoline");
+  await page.getByRole("textbox", { name: /^Año/ }).fill("2020");
+  await choose(page, /^Color/, "Rojo");
+  await expect(
+    page.getByRole("combobox", { name: /^Combustible/ }),
+  ).toBeFocused();
+  await choose(page, /^Combustible/, "Gasolina");
   await page.getByLabel(/^Motor/).fill("1.5 L");
   await shots(page, "vehiculo-nuevo");
   await save(page);
@@ -165,7 +190,7 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
     await expect(data.getByText(text, { exact: true })).toBeVisible();
   expect(await saved(t, idOf(page))).toMatchObject({
     plate: "BÑR482",
-    kind: "car",
+    type: "automobile",
     make_id: "toyota",
     make_other: null,
     model_id: "toyota-rush",
@@ -179,6 +204,7 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await plate(page).fill("CÑ123456");
   await expect(plate(page)).toHaveValue("CÑ-123456");
+  await choose(page, "Tipo de vehículo", "Pickup");
   await make(page).fill(otra);
   await option(page, `Otra marca: «${otra}»`).click();
   await expect(make(page)).toHaveAccessibleDescription(
@@ -203,6 +229,7 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
   // And a model the catalog lacks, under a make it has.
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await plate(page).fill("ÑÑ-4821");
+  await choose(page, "Tipo de vehículo", "SUV o todoterreno");
   await make(page).fill("toyota");
   await model(page).click();
   await expect(make(page)).toHaveValue("Toyota");
@@ -253,7 +280,7 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await plate(page).fill("ÑM 4821");
-  await page.getByText("Moto", { exact: true }).click();
+  await choose(page, "Tipo de vehículo", "Motocicleta");
   await page.getByText("Sin placa / extranjera").click();
   await make(page).fill("Hon");
   // A reload keeps what was typed and chosen (docs/forms.md, "What's kept when you leave"), the form's own state too.
@@ -267,14 +294,21 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   ).toBeChecked();
   // Shaped as a free identifier: «Sin placa» reached the form, not only the box.
   await expect(free).toHaveValue("ÑM4821");
-  await expect(page.getByRole("radio", { name: "Moto" })).toBeChecked();
+  // The make waited for the type: it comes back once the type has.
+  await expect(kindOf(page)).toHaveText("Motocicleta");
   await expect(make(page)).toHaveValue("Hon");
   await page.getByText("Sin placa / extranjera").click();
   await expect(plate(page)).toHaveValue("ÑM-4821");
 
-  // Yamaha makes only motorcycles: it is offered for one; Honda makes both, and a car of Honda's is not offered.
+  // Yamaha makes only motorcycles: it is offered for one, and goes when the type becomes a car's; a make the catalog lacks stays.
   await make(page).fill("yama");
-  await expect(option(page, "Yamaha")).toBeVisible();
+  await option(page, "Yamaha").click();
+  await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
+  await expect(make(page)).toHaveValue("");
+  await make(page).fill("Ñ Marca Libre");
+  await choose(page, "Tipo de vehículo", "Motocicleta");
+  await expect(make(page)).toHaveValue("Ñ Marca Libre");
+  // Honda makes both, and a car of Honda's is not offered.
   await make(page).fill("hond");
   await option(page, "Honda").click();
   await model(page).fill("accord");
@@ -286,25 +320,25 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   const first = idOf(page);
   expect(await saved(t, first)).toMatchObject({
     plate: "ÑM4821",
-    kind: "motorcycle",
+    type: "motorcycle",
     make_id: "honda",
     model_id: "honda-cb160r",
   });
   await expect(
     page
       .getByRole("region", { name: "Datos" })
-      .getByText("Moto", { exact: true }),
+      .getByText("Motocicleta", { exact: true }),
   ).toBeVisible();
 
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await plate(page).fill("ÑM 4822");
-  await page.getByText("Moto", { exact: true }).click();
+  await choose(page, "Tipo de vehículo", "Motocicleta");
   await make(page).fill("Yamaha");
   await model(page).fill(trail);
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
   expect(await saved(t, idOf(page))).toMatchObject({
-    kind: "motorcycle",
+    type: "motorcycle",
     make_id: "yamaha",
     model_id: null,
     model_other: trail,
@@ -312,6 +346,77 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   expect(await misses([trail])).toEqual([
     { make_id: "yamaha", make_other: null, model_other: trail },
   ]);
+});
+
+test("the plate says its class and suggests the type; each type lists its own makes", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("clase");
+  const ana = await customer(t, "Ana Ñ Clase");
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+
+  // MOT: a motorcycle's plate fills the empty type, and the motorcycles' makes come.
+  await plate(page).pressSequentially("mot123456");
+  await expect(plate(page)).toHaveValue("MOT-123456");
+  await expect(plateClassOf(page)).toHaveText("Clase: Motocicleta");
+  await expect(kindOf(page)).toHaveText("Motocicleta");
+  await make(page).fill("kawa");
+  await option(page, "Kawasaki").click();
+
+  // CL: carga liviana lists its types first, never over the one chosen; a new family takes the make away.
+  await plate(page).fill("CL 123456");
+  await expect(plateClassOf(page)).toHaveText("Clase: Carga liviana");
+  await expect(kindOf(page)).toHaveText("Motocicleta");
+  await kindOf(page).click();
+  const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
+  await expect(
+    list.getByRole("group", { name: "Según la placa" }).getByRole("option"),
+  ).toHaveText([
+    "Pickup",
+    "Panel o furgoneta",
+    "Camión liviano (menos de 8 toneladas)",
+  ]);
+  await shots(page, "vehiculo-tipo-abierto");
+  await list
+    .getByRole("option", {
+      name: "Camión liviano (menos de 8 toneladas)",
+      exact: true,
+    })
+    .click();
+  await expect(make(page)).toHaveValue("");
+  await make(page).fill("kawa");
+  await expect(option(page, "Kawasaki")).toHaveCount(0);
+  await expect(option(page, "Otra marca: «kawa»")).toBeVisible();
+  await make(page).fill("isu");
+  await option(page, "Isuzu").click();
+  await model(page).fill("elf");
+  await option(page, "Elf").click();
+  await page.getByRole("button", { name: "Elegir el año" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Elegir el año" }),
+  ).toBeVisible();
+  await shots(page, "vehiculo-anio");
+  await page.keyboard.press("Escape");
+
+  // A taxi's and a bus's plates: their classes, the type as chosen.
+  await plate(page).fill("TSJ 1234");
+  await expect(plateClassOf(page)).toHaveText("Clase: Taxi");
+  await plate(page).fill("SJB 1234");
+  await expect(plateClassOf(page)).toHaveText("Clase: Autobús");
+  await plate(page).fill("CL 123456");
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  expect(await saved(t, idOf(page))).toMatchObject({
+    plate: "CL123456",
+    type: "light_truck",
+    make_id: "isuzu",
+    model_id: "isuzu-elf",
+  });
+  const data = page.getByRole("region", { name: "Datos" });
+  await expect(data.getByText("Camión liviano", { exact: true })).toBeVisible();
+  await expect(data.getByText("Clase: Carga liviana")).toBeVisible();
 });
 
 test("a repeated plate is found while typing, «Ver ese vehículo» opens it, and «Sin placa» takes the problem away", async ({
@@ -341,6 +446,7 @@ test("a repeated plate is found while typing, «Ver ese vehículo» opens it, an
   );
 
   // Saved anyway, the server refuses it at the same field.
+  await choose(page, "Tipo de vehículo", "Pickup");
   await save(page);
   await expect(plate(page)).toHaveAccessibleDescription(
     /Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Ana Ñ Repetida\./,
@@ -369,8 +475,12 @@ test("the owner edits a vehicle, and its trail says what changed", async ({
   await expect(make(page)).toHaveValue("Toyota");
   await expect(model(page)).toHaveValue("Rush");
   await shots(page, "vehiculo-editar");
-  await page.getByLabel(/^Año/).fill("2021");
-  await page.getByRole("combobox", { name: /^Color/ }).selectOption("blue");
+  await expect(kindOf(page)).toHaveText("SUV o todoterreno");
+  await expect(page.getByRole("combobox", { name: /^Color/ })).toHaveText(
+    "Rojo",
+  );
+  await page.getByRole("textbox", { name: /^Año/ }).fill("2021");
+  await choose(page, /^Color/, "Azul");
   await page.getByLabel(/^VIN/).pressSequentially("jtdbr32e720012345");
   await expect(page.getByLabel(/^VIN/)).toHaveValue("JTDBR32E720012345");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
@@ -476,6 +586,83 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
       .getByRole("link"),
   ).toHaveCount(1);
   await shots(boss, "cliente-vehiculos");
+
+  // F2-E2, Group 4: each name links to its page; a member to their row in Equipo, for the roles that see it.
+  const links = (p: Page) =>
+    p
+      .getByRole("region", { name: "Historial" })
+      .getByRole("link")
+      .evaluateAll((all) =>
+        all.map((a) => [a.textContent, a.getAttribute("href")]),
+      );
+  const equipo = (id: string) => `/app/ajustes/equipo#persona-${id}`;
+  await boss.goto(`/app/clientes/${ana}`);
+  expect(await links(boss)).toEqual(
+    expect.arrayContaining([
+      ["Recepción dueno", equipo(t.reception.id)],
+      ["BÑR-484", `/app/vehiculos/${id}`],
+      ["Ana Ñ Compra", `/app/clientes/${luis}`],
+      ["Dueña dueno", equipo(t.owner.id)],
+    ]),
+  );
+  const admin = await person("dueno-a", "Administra dueno");
+  await db.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'admin')",
+    [t.shopId, admin.id],
+  );
+  const second = await as(browser, admin);
+  await second.goto(`/app/vehiculos/${id}`);
+  expect(await links(second)).toEqual([
+    ["Recepción dueno", equipo(t.reception.id)],
+    ["Ana Ñ Vende", `/app/clientes/${ana}`],
+    ["Ana Ñ Compra", `/app/clientes/${luis}`],
+    ["Dueña dueno", equipo(t.owner.id)],
+    ["Ana Ñ Vende", `/app/clientes/${ana}`],
+  ]);
+  // One who left and an erased customer are plain text: no page to open.
+  await db.query(
+    "DELETE FROM memberships WHERE shop_id = $1 AND profile_id = $2",
+    [t.shopId, t.reception.id],
+  );
+  await written(
+    t,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [ana],
+  );
+  await second.reload();
+  await expect(
+    second
+      .getByRole("region", { name: "Historial" })
+      .getByText(
+        "Alguien que ya no está cambió el dueño: de un cliente borrado a Ana Ñ Compra.",
+      ),
+  ).toBeVisible();
+  expect(await links(second)).toEqual([
+    ["Ana Ñ Compra", `/app/clientes/${luis}`],
+    ["Dueña dueno", equipo(t.owner.id)],
+  ]);
+  // The member's row, marked by the address; without scripts too.
+  await second
+    .getByRole("region", { name: "Historial" })
+    .getByRole("link", { name: "Dueña dueno" })
+    .click();
+  await expect(second).toHaveURL(equipo(t.owner.id));
+  await expect(second.locator("li:target")).toContainText("Dueña dueno");
+  await expect(second.locator("li:target")).toHaveCSS("box-shadow", /inset/);
+  await shots(second, "equipo-fila-marcada");
+  await boss.route(NO_SCRIPTS, (r) => r.abort());
+  await boss.goto(`/app/vehiculos/${id}`);
+  await boss
+    .getByRole("region", { name: "Historial" })
+    .getByRole("link", { name: "Ana Ñ Compra" })
+    .click();
+  await expect(boss).toHaveURL(`/app/clientes/${luis}`);
+  await boss
+    .getByRole("region", { name: "Historial" })
+    .getByRole("link", { name: "Dueña dueno" })
+    .first()
+    .click();
+  await expect(boss.locator("li:target")).toContainText("Dueña dueno");
 });
 
 test("each role's view of a vehicle: the owner everything, reception no trail, a mechanic the vehicle without contacts or actions", async ({
@@ -583,6 +770,7 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
   await page.goto(`/app/clientes/${luisB}/vehiculos/nuevo`);
   await plate(page).pressSequentially("bñr486");
   await plate(page).blur();
+  await choose(page, "Tipo de vehículo", "SUV o todoterreno");
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
   await expect(toast(page, "status", "Vehículo agregado.")).toBeVisible();
@@ -598,7 +786,7 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
         (e as FormDataEvent).formData.set("vehicleId", id),
       );
     }, theirs);
-  await page.getByLabel(/^Año/).fill("1999");
+  await page.getByRole("textbox", { name: /^Año/ }).fill("1999");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(
     toast(page, "alert", "Ese vehículo ya no está en el taller."),
@@ -644,6 +832,7 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await expect(page.locator("datalist#make-native option")).not.toHaveCount(0);
   await plate(page).fill("bñr 489");
+  await page.getByLabel("Tipo de vehículo").selectOption("suv");
   await make(page).fill("TOYOTA");
   await model(page).fill("rush");
   await page.getByLabel(/^Año/).fill("2019");
@@ -665,6 +854,7 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   // A repeat comes back at its field, with the vehicle that has it.
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await plate(page).fill("BÑR-488");
+  await page.getByLabel("Tipo de vehículo").selectOption("automobile");
   await make(page).fill("Marca Ñ Rara");
   await save(page);
   await expect(page).toHaveURL(
@@ -679,6 +869,7 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
 
   // «Otra»: a make the catalog lacks is saved as typed.
   await plate(page).fill("ÑÑ 9");
+  await page.getByLabel("Tipo de vehículo").selectOption("automobile");
   await make(page).fill("Marca Ñ Rara");
   await model(page).fill("Modelo Ñ");
   await save(page);
@@ -696,6 +887,7 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await page
     .getByRole("textbox", { name: "Identificación del vehículo" })
     .fill("ÑTDBR32E720012345");
+  await page.getByLabel("Tipo de vehículo").selectOption("special_equipment");
   await save(page);
   await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
   expect(await saved(t, idOf(page))).toMatchObject({

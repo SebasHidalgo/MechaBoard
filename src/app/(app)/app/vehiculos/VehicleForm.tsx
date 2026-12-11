@@ -10,31 +10,27 @@ import {
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Chevron } from "@/components/ui/chevron";
-import { Combobox } from "@/components/ui/combobox";
-import { legendClass, selectClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { YearPicker } from "@/components/ui/year-picker";
 import { refusalToast } from "@/lib/answer";
-import {
-  COLOR_LABEL,
-  FUEL_LABEL,
-  VEHICLE_KIND_LABEL,
-} from "@/lib/customer-display";
-import {
-  LIMITS,
-  VEHICLE_COLORS,
-  VEHICLE_FUELS,
-  VEHICLE_KINDS,
-} from "@/lib/customers";
+import { LIMITS, isVehicleType, makeFits, modelFits } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
+import { plateClass } from "@/lib/plate-class";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
-import { cn } from "@/lib/utils";
 import { fold, vehicleFieldErrors } from "@/lib/vehicle-form";
+import {
+  COLOR_OPTIONS,
+  COMMON_TYPES,
+  FUEL_OPTIONS,
+  TYPE_OPTIONS,
+} from "@/lib/vehicle-options";
 import type { Existing } from "@/shared/result";
 import {
   checkPlateAction,
@@ -46,7 +42,7 @@ import {
 const FIELDS = [
   "plate",
   "noPlate",
-  "kind",
+  "type",
   "make",
   "model",
   "year",
@@ -60,7 +56,11 @@ export type VehicleValues = Record<Field, string>;
 type Make = { id: string; name: string; cars: boolean; motorcycles: boolean };
 type Model = { name: string; kind: string | null };
 // A change to one field also takes away the errors it decided.
-const LINKED = { noPlate: ["plate"], make: ["model"] } as const;
+const LINKED = {
+  noPlate: ["plate"],
+  type: ["make", "model"],
+  make: ["model"],
+} as const;
 const VIN = { kind: "vin" } as const;
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
@@ -69,23 +69,16 @@ const PAUSE = 400;
 const plateOnly = "group-has-[[name=noPlate]:checked]/form:hidden";
 const freeOnly = "hidden group-has-[[name=noPlate]:checked]/form:inline";
 
-// Motorcycles list the makes and models that cover them; every other type, the cars' (docs/f2.md, R6).
-const forKind = (kind: string) =>
-  kind === "motorcycle" ? "motorcycle" : "car";
-const makesFor = (makes: Make[], kind: string) =>
-  makes
-    .filter((m) => (forKind(kind) === "motorcycle" ? m.motorcycles : m.cars))
-    .map((m) => m.name);
-const modelsFor = (models: Model[], kind: string) =>
-  models
-    .filter(
-      (m) =>
-        !m.kind ||
-        (m.kind === "motorcycle") === (forKind(kind) === "motorcycle"),
-    )
-    .map((m) => m.name);
+const label = (name: string, optional = false) => (
+  <>
+    {name}
+    {optional && (
+      <span className="font-normal text-ink-muted"> (opcional)</span>
+    )}
+  </>
+);
 
-// New and edit vehicle (F2-E; docs/f2.md R4 to R6): the plate first, make and model from the catalog or free.
+// New and edit vehicle (F2-E, F2-E2; docs/f2.md R4 to R6): the plate first, its class read from it, the type's catalog.
 export function VehicleForm({
   shopId,
   customerId,
@@ -114,7 +107,7 @@ export function VehicleForm({
     staleSafe(vehicleId ? updateVehicleAction : createVehicleAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
+  const { errors, onChange, onPaste, setProblem, clear } = useFieldErrors(
     state,
     LINKED,
   );
@@ -122,17 +115,25 @@ export function VehicleForm({
   const v: VehicleValues = sent
     ? { ...initial, ...sent, noPlate: sent.noPlate ?? "" }
     : initial;
-  const [kind, setKind] = useState(v.kind || "car");
+  const [type, setType] = useState(v.type);
+  const [plate, setPlate] = useState(v.plate);
   const [noPlate, setNoPlate] = useState(v.noPlate === "on");
   const [make, setMake] = useState(v.make);
   const [model, setModel] = useState(v.model);
-  const known = makes.find((m) => fold(m.name) === fold(make)) ?? null;
+  const [vin, setVin] = useState(v.vin);
+  const kind = isVehicleType(type) ? type : null;
+  const fitting = kind ? makes.filter((m) => makeFits(m, kind)) : [];
+  const known = fitting.find((m) => fold(m.name) === fold(make)) ?? null;
   const [loaded, setLoaded] = useState<{
     makeId: string | null;
     list: Model[];
   }>({ makeId: known?.id ?? null, list: firstModels });
-  const models = known && loaded.makeId === known.id ? loaded.list : [];
+  const models =
+    known && kind && loaded.makeId === known.id
+      ? loaded.list.filter((m) => modelFits(m.kind, kind))
+      : [];
   const knownModel = models.some((m) => fold(m.name) === fold(model));
+  const plated = noPlate ? null : plateClass(plate);
 
   // The models of the make typed or chosen, once it is the catalog's.
   const makeId = known?.id ?? null;
@@ -191,6 +192,29 @@ export function VehicleForm({
       left ? 0 : PAUSE,
     );
   };
+  // A plate whose class names one type fills an empty type; never one already chosen.
+  const onPlate = (value: string) => {
+    setPlate(value);
+    checkPlate(value, noPlate, false);
+    const suggests = noPlate ? [] : (plateClass(value)?.suggests ?? []);
+    if (!type && suggests.length === 1) {
+      setType(suggests[0]);
+      clear("type");
+    }
+  };
+  // A make or a model of the other family no longer fits: it goes; a free one («Otra») stays.
+  const onType = (next: string) => {
+    setType(next);
+    if (!isVehicleType(next)) return;
+    const listed = makes.find((m) => fold(m.name) === fold(make));
+    if (listed && !makeFits(listed, next)) {
+      setMake("");
+      setModel("");
+      return;
+    }
+    const m = loaded.list.find((x) => fold(x.name) === fold(model));
+    if (listed && m && !modelFits(m.kind, next)) setModel("");
+  };
   const changed = (e: FormEvent<HTMLFormElement>) => {
     onChange(e);
     const name = (e.target as { name?: string }).name;
@@ -227,20 +251,20 @@ export function VehicleForm({
       )
     );
   };
-  const makeHint = !make.trim()
-    ? "Escriba para buscarla. Si no está en la lista, se guarda como «Otra»."
-    : known
-      ? "Está en la lista."
-      : "No está en la lista: se guarda como «Otra».";
-  const modelHint = !make.trim()
-    ? "Primero la marca."
-    : !known
-      ? "Con una marca que no está en la lista, el modelo se guarda como «Otro»."
-      : !model.trim()
-        ? "Escriba para buscarlo. Si no está en la lista, se guarda como «Otro»."
+  // Only a consequence: what is not on the list is kept as «Otra» or «Otro».
+  const makeHint =
+    kind && make.trim() && !known
+      ? "No está en la lista: se guarda como «Otra»."
+      : null;
+  const modelHint =
+    !kind || !make.trim() || !model.trim()
+      ? null
+      : !known
+        ? "Con una marca que no está en la lista, el modelo se guarda como «Otro»."
         : knownModel
-          ? "Está en la lista."
+          ? null
           : "No está en la lista: se guarda como «Otro».";
+  const vinCount = vin.replace(/[^0-9A-Za-z]/g, "").length;
 
   return (
     <form
@@ -267,28 +291,40 @@ export function VehicleForm({
             <span className={plateOnly}>Placa</span>
             <span className={freeOnly}>Identificación del vehículo</span>
           </label>
-          <MaskedInput
-            id="plate"
-            name="plate"
-            format={{ kind: "plate", noPlate }}
-            autoComplete="off"
-            spellCheck={false}
-            defaultValue={v.plate}
-            required
-            className="plate-text text-app-heading uppercase sm:max-w-xs"
-            onChange={(e) => checkPlate(e.currentTarget.value, noPlate, false)}
-            onBlur={(e) => checkPlate(e.currentTarget.value, noPlate, true)}
-            onProblem={(p) => setProblem("plate", p)}
-            {...field("plate", true)}
-          />
-          <p id="plate-hint" className="text-app-label text-ink-muted">
-            <span className={plateOnly}>
-              Como está en la placa: BÑR-482 o CÑ-123456.
-            </span>
-            <span className={freeOnly}>
-              De 1 a {LIMITS.freePlate} letras y números: un permiso temporal,
-              una placa extranjera o el VIN.
-            </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <MaskedInput
+              id="plate"
+              name="plate"
+              format={{ kind: "plate", noPlate }}
+              autoComplete="off"
+              spellCheck={false}
+              defaultValue={v.plate}
+              placeholder={noPlate ? undefined : "Ej.: ABC-123"}
+              required
+              className="plate-text text-app-heading uppercase sm:max-w-xs"
+              onChange={(e) => onPlate(e.currentTarget.value)}
+              onBlur={(e) => checkPlate(e.currentTarget.value, noPlate, true)}
+              onProblem={(p) => setProblem("plate", p)}
+              {...field("plate", noPlate)}
+            />
+            {/* Read from the plate, never asked: said as it changes. */}
+            <p id="plate-class" aria-live="polite" className="min-h-7.5">
+              {plated && (
+                <>
+                  <span className="sr-only">Clase: </span>
+                  <Badge tone="plain" tail={false}>
+                    {plated.label}
+                  </Badge>
+                </>
+              )}
+            </p>
+          </div>
+          <p
+            id="plate-hint"
+            className={`text-app-label text-ink-muted ${freeOnly}`}
+          >
+            De 1 a {LIMITS.freePlate} letras y números: un permiso temporal, una
+            placa extranjera o el VIN.
           </p>
           {err("plate")}
           <label className="flex min-h-tap cursor-pointer items-center gap-3 self-start">
@@ -299,9 +335,9 @@ export function VehicleForm({
               onChange={(e) => {
                 const free = e.currentTarget.checked;
                 setNoPlate(free);
-                const plate = e.currentTarget.form?.elements.namedItem("plate");
-                if (plate instanceof HTMLInputElement)
-                  checkPlate(plate.value, free, true);
+                const p = e.currentTarget.form?.elements.namedItem("plate");
+                if (p instanceof HTMLInputElement)
+                  checkPlate(p.value, free, true);
               }}
               className="size-6 shrink-0 cursor-pointer accent-ink"
             />
@@ -309,33 +345,38 @@ export function VehicleForm({
           </label>
         </div>
 
-        <fieldset className="grid" {...field("kind")}>
-          <legend className={legendClass}>Tipo de vehículo</legend>
-          {/* Two by two and the last whole on phones; three and two from 640 px: even rows, each name on one line. */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-            {VEHICLE_KINDS.map((k, i) => (
-              <label
-                key={k}
-                className={cn(
-                  i < 3 ? "sm:col-span-2" : "sm:col-span-3",
-                  i === VEHICLE_KINDS.length - 1 && "col-span-2",
-                  "flex min-h-tap cursor-pointer items-center justify-center rounded-control border-2 border-border-strong bg-surface-raised px-3 py-2 text-center font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="kind"
-                  value={k}
-                  defaultChecked={(v.kind || "car") === k}
-                  onChange={() => setKind(k)}
-                  className="sr-only"
-                />
-                {VEHICLE_KIND_LABEL[k]}
-              </label>
-            ))}
-          </div>
-          {err("kind")}
-        </fieldset>
+        <div className="grid gap-1.5 sm:max-w-md">
+          <label
+            id="type-label"
+            htmlFor="type"
+            className="text-app-label font-bold"
+          >
+            Tipo de vehículo
+          </label>
+          <Select
+            // A refusal sends the form back: the select starts again from it.
+            key={v.type}
+            id="type"
+            name="type"
+            labelId="type-label"
+            placeholder="Elija el tipo"
+            options={TYPE_OPTIONS}
+            shown={[COMMON_TYPES]}
+            more="Más tipos"
+            first={
+              plated?.suggests.length
+                ? { label: "Según la placa", values: plated.suggests }
+                : undefined
+            }
+            search={false}
+            value={type}
+            onValue={onType}
+            required
+            invalid={!!errors.type}
+            describedBy={errors.type ? "type-error" : undefined}
+          />
+          {err("type")}
+        </div>
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
@@ -344,33 +385,44 @@ export function VehicleForm({
               htmlFor="make"
               className="text-app-label font-bold"
             >
-              Marca{" "}
-              <span className="font-normal text-ink-muted">(opcional)</span>
+              {label("Marca", true)}
             </label>
-            <Combobox
+            <Select
               id="make"
               name="make"
               labelId="make-label"
-              options={makesFor(makes, kind)}
-              other={(typed) =>
-                makes.some((m) => fold(m.name) === fold(typed))
+              placeholder="Ej.: Toyota"
+              waits={!kind && "Primero elija el tipo"}
+              options={fitting.map((m) => m.name)}
+              fallback={makes.map((m) => m.name)}
+              free={(typed) =>
+                fitting.some((m) => fold(m.name) === fold(typed))
                   ? null
                   : `Otra marca: «${typed}»`
               }
               value={make}
               onValue={(value, picked) => {
-                if (picked && fold(value) !== fold(make)) setModel("");
+                if (!value.trim() || (picked && fold(value) !== fold(make)))
+                  setModel("");
                 setMake(value);
               }}
               onBlur={() => {
                 if (known && known.name !== make) setMake(known.name);
               }}
+              clearable
               maxLength={LIMITS.makeOrModel}
-              {...field("make", true)}
+              invalid={!!errors.make}
+              describedBy={
+                [errors.make && "make-error", makeHint && "make-hint"]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             />
-            <p id="make-hint" className="text-app-label text-ink-muted">
-              {makeHint}
-            </p>
+            {makeHint && (
+              <p id="make-hint" className="text-app-label text-ink-muted">
+                {makeHint}
+              </p>
+            )}
             {err("make")}
           </div>
           <div className="grid content-start gap-1.5">
@@ -379,16 +431,21 @@ export function VehicleForm({
               htmlFor="model"
               className="text-app-label font-bold"
             >
-              Modelo{" "}
-              <span className="font-normal text-ink-muted">(opcional)</span>
+              {label("Modelo", true)}
             </label>
-            <Combobox
+            <Select
               id="model"
               name="model"
               labelId="model-label"
-              options={modelsFor(models, kind)}
-              other={(typed) =>
-                !make.trim() || models.some((m) => fold(m.name) === fold(typed))
+              placeholder="Ej.: Hilux"
+              waits={
+                (!kind && "Primero elija el tipo") ||
+                (!make.trim() && "Primero elija la marca")
+              }
+              options={models.map((m) => m.name)}
+              fallback={firstModels.map((m) => m.name)}
+              free={(typed) =>
+                !make.trim() || knownModelOf(models, typed)
                   ? null
                   : `Otro modelo: «${typed}»`
               }
@@ -398,12 +455,20 @@ export function VehicleForm({
                 const listed = models.find((m) => fold(m.name) === fold(model));
                 if (listed && listed.name !== model) setModel(listed.name);
               }}
+              clearable
               maxLength={LIMITS.makeOrModel}
-              {...field("model", true)}
+              invalid={!!errors.model}
+              describedBy={
+                [errors.model && "model-error", modelHint && "model-hint"]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             />
-            <p id="model-hint" className="text-app-label text-ink-muted">
-              {modelHint}
-            </p>
+            {modelHint && (
+              <p id="model-hint" className="text-app-label text-ink-muted">
+                {modelHint}
+              </p>
+            )}
             {err("model")}
           </div>
         </div>
@@ -411,99 +476,87 @@ export function VehicleForm({
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
             <label htmlFor="year" className="text-app-label font-bold">
-              Año <span className="font-normal text-ink-muted">(opcional)</span>
+              {label("Año", true)}
             </label>
-            <Input
+            <YearPicker
               id="year"
               name="year"
-              inputMode="numeric"
-              autoComplete="off"
+              first={LIMITS.firstYear}
+              last={lastYear}
               defaultValue={v.year}
-              maxLength={4}
-              className="numeric"
-              {...field("year", true)}
+              placeholder="Ej.: 2018"
+              {...field("year")}
             />
-            <p id="year-hint" className="text-app-label text-ink-muted">
-              De {LIMITS.firstYear} a {lastYear}
-            </p>
             {err("year")}
           </div>
           <div className="grid content-start gap-1.5">
-            <label htmlFor="color" className="text-app-label font-bold">
-              Color{" "}
-              <span className="font-normal text-ink-muted">(opcional)</span>
+            <label
+              id="color-label"
+              htmlFor="color"
+              className="text-app-label font-bold"
+            >
+              {label("Color", true)}
             </label>
-            <span className="relative block">
-              <select
-                key={v.color}
-                id="color"
-                name="color"
-                defaultValue={v.color}
-                className={selectClass}
-                {...field("color")}
-              >
-                <option value="">Sin indicar</option>
-                {VEHICLE_COLORS.map((c) => (
-                  <option key={c} value={c}>
-                    {COLOR_LABEL[c]}
-                  </option>
-                ))}
-              </select>
-              <Chevron />
-            </span>
+            <Select
+              key={v.color}
+              id="color"
+              name="color"
+              labelId="color-label"
+              placeholder="Elija el color"
+              options={COLOR_OPTIONS}
+              defaultValue={v.color}
+              search={false}
+              clearable
+              invalid={!!errors.color}
+              describedBy={errors.color ? "color-error" : undefined}
+            />
             {err("color")}
           </div>
         </div>
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
-            <label htmlFor="fuel" className="text-app-label font-bold">
-              Combustible{" "}
-              <span className="font-normal text-ink-muted">(opcional)</span>
+            <label
+              id="fuel-label"
+              htmlFor="fuel"
+              className="text-app-label font-bold"
+            >
+              {label("Combustible", true)}
             </label>
-            <span className="relative block">
-              <select
-                key={v.fuel}
-                id="fuel"
-                name="fuel"
-                defaultValue={v.fuel}
-                className={selectClass}
-                {...field("fuel")}
-              >
-                <option value="">Sin indicar</option>
-                {VEHICLE_FUELS.map((f) => (
-                  <option key={f} value={f}>
-                    {FUEL_LABEL[f]}
-                  </option>
-                ))}
-              </select>
-              <Chevron />
-            </span>
+            <Select
+              key={v.fuel}
+              id="fuel"
+              name="fuel"
+              labelId="fuel-label"
+              placeholder="Elija el combustible"
+              options={FUEL_OPTIONS}
+              defaultValue={v.fuel}
+              clearable
+              invalid={!!errors.fuel}
+              describedBy={errors.fuel ? "fuel-error" : undefined}
+            />
             {err("fuel")}
           </div>
           <div className="grid content-start gap-1.5">
             <label htmlFor="engine" className="text-app-label font-bold">
-              Motor{" "}
-              <span className="font-normal text-ink-muted">(opcional)</span>
+              {label("Motor", true)}
             </label>
             <Input
               id="engine"
               name="engine"
               autoComplete="off"
               defaultValue={v.engine}
+              placeholder="Ej.: 1.5 L o 150 cc"
               maxLength={LIMITS.engine}
-              {...field("engine", true)}
+              {...field("engine")}
             />
-            <p id="engine-hint" className="text-app-label text-ink-muted">
-              Por ejemplo 1.5 L o 150 cc
-            </p>
             {err("engine")}
           </div>
         </div>
 
         <div className="grid gap-1.5">
           <label htmlFor="vin" className="text-app-label font-bold">
-            VIN <span className="font-normal text-ink-muted">(opcional)</span>
+            {label("VIN", true)}
           </label>
           <MaskedInput
             id="vin"
@@ -512,12 +565,22 @@ export function VehicleForm({
             autoComplete="off"
             spellCheck={false}
             defaultValue={v.vin}
+            placeholder="Ej.: 1HGCM82633A004352"
             className="plate-text uppercase sm:max-w-md"
+            onChange={(e) => setVin(e.currentTarget.value)}
             onProblem={(p) => setProblem("vin", p)}
             {...field("vin", true)}
           />
-          <p id="vin-hint" className="text-app-label text-ink-muted">
-            {LIMITS.vin} letras y números, sin I, O ni Q
+          <p
+            id="vin-hint"
+            className="flex justify-between gap-4 text-app-label text-ink-muted sm:max-w-md"
+          >
+            <span>{LIMITS.vin} letras y números, sin I, O ni Q</span>
+            {vinCount > 0 && (
+              <span className="numeric" aria-hidden="true">
+                {vinCount} de {LIMITS.vin}
+              </span>
+            )}
           </p>
           {err("vin")}
         </div>
@@ -551,3 +614,6 @@ export function VehicleForm({
     </form>
   );
 }
+
+const knownModelOf = (models: Model[], typed: string) =>
+  models.some((m) => fold(m.name) === fold(typed));

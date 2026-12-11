@@ -4,6 +4,7 @@ import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 
 // The customer screens (F2-D, docs/f2.md): search, new and edit, the duplicate, each role's view, isolation, no scripts.
@@ -104,7 +105,7 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await page.getByRole("link", { name: "Agregar cliente" }).click();
   await field(page, "Nombre completo").fill("Begoña Núñez Rojas");
   await field(page, "Teléfono").fill(shown(begona));
-  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await choose(page, "Tipo", "Cédula física");
   await field(page, "Número").fill(
     `${cedula[0]}-${cedula.slice(1, 5)}-${cedula.slice(5)}`,
   );
@@ -127,7 +128,7 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await page.goto("/app/clientes/nuevo");
   await page.getByText("Empresa", { exact: true }).click();
   await expect(field(page, "Razón social")).toBeVisible();
-  await expect(page.getByLabel("Tipo")).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Tipo" })).toBeHidden();
   await field(page, "Razón social").fill("Acarreos Ñandú del Valle S.A.");
   await field(page, "Teléfono").fill(shown(mobile()));
   await field(page, "Cédula jurídica").fill(

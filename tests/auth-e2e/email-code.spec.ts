@@ -1,4 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
+import { choose, sent } from "../support/select";
 import { toast } from "../support/toasts";
 import pg from "pg";
 import { brand } from "../../src/lib/brand";
@@ -54,8 +55,8 @@ async function shot(page: Page, name: string) {
 // Su taller's fields only: the test taps «Abrir» itself.
 async function typeShop(page: Page, name: string, phone: string) {
   await page.getByLabel("Nombre del taller").fill(name);
-  await page.getByLabel("Provincia").selectOption({ label: "San José" });
-  await page.getByLabel("Cantón").selectOption({ label: "Desamparados" });
+  await choose(page, "Provincia", "San José");
+  await choose(page, "Cantón", "Desamparados");
   await page.getByLabel(/Teléfono del taller/).fill(phone);
 }
 
@@ -143,7 +144,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
     "Taller Ñ E2E",
   );
-  await expect(page.getByLabel("Cantón")).toHaveValue("103");
+  await expect(sent(page, "canton")).toHaveValue("103");
   await phone.fill("");
   await expect(phoneError).toBeHidden();
   await phone.fill("2222-3333");
@@ -249,7 +250,7 @@ async function teamLink(browser: Browser) {
   );
   await owner.goto("/app/ajustes/equipo");
   await owner.getByRole("radio", { name: "Por enlace" }).click();
-  await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(owner, "Rol de la persona invitada", "Mecánico");
   await owner.getByRole("button", { name: "Crear enlace" }).click();
   const link = new URL(
     await owner.getByLabel("Enlace de invitación").inputValue(),

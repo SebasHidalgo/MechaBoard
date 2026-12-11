@@ -1,14 +1,19 @@
 import "server-only";
-import { inBatches, withJob } from "@/server/db";
+import { inBatches, JOB_BATCH, withJob } from "@/server/db";
 import { logStep } from "@/server/log";
 
 /** /privacidad: an unused shop invitation goes 90 days after it expired or was revoked (the policy's own rule). */
 export async function deleteExpiredShopInvitations() {
-  const deleted = await withJob(
-    "shop_invitation_retention",
-    (tx) => tx.$executeRaw`DELETE FROM shop_invitations`,
+  // A few a shop invited, ever: sorted, the policy's rows are few.
+  const { deleted, batches } = await inBatches(() =>
+    withJob(
+      "shop_invitation_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM shop_invitations WHERE id IN (
+          SELECT id FROM shop_invitations ORDER BY expires_at LIMIT ${JOB_BATCH})`,
+    ),
   );
-  logStep("job.shop_invitation_retention", { deleted });
+  logStep("job.shop_invitation_retention", { deleted, batches });
   return deleted;
 }
 

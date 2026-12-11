@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
+import { choose } from "../support/select";
 import { countToasts, neverAgain, onceFromAddress } from "../support/toasts";
 import {
   createAccount,
@@ -61,6 +62,7 @@ test.describe.serial("a shop's toasts show once", () => {
   test("an invitation link, made in Equipo", async () => {
     await page.goto("/app/ajustes/equipo");
     await page.getByRole("radio", { name: "Por enlace" }).check();
+    await choose(page, "Rol de la persona invitada", "Mecánico");
     await page.getByRole("button", { name: "Crear enlace" }).click();
     link = new URL(await page.getByLabel("Enlace de invitación").inputValue())
       .pathname;
@@ -76,6 +78,7 @@ test.describe.serial("a shop's toasts show once", () => {
     await page
       .getByLabel("Correo de la persona")
       .fill(`invitada+${Date.now()}@mechaboard.test`);
+    await choose(page, "Rol de la persona invitada", "Mecánico");
     await page.getByRole("button", { name: "Enviar invitación" }).click();
     await neverAgain(page, /Invitación enviada a/, {
       away: settings,
@@ -89,6 +92,7 @@ test.describe.serial("a shop's toasts show once", () => {
     await page
       .getByLabel("Correo de la persona")
       .fill(`no-llega+${Date.now()}@mechaboard.test`);
+    await choose(page, "Rol de la persona invitada", "Mecánico");
     await page.getByRole("button", { name: "Enviar invitación" }).click();
     await neverAgain(page, /el correo no salió/, {
       away: settings,

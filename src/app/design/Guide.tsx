@@ -31,15 +31,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
@@ -50,6 +41,7 @@ import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
+import { Lists } from "./Lists";
 
 const SWATCHES = [
   [
@@ -626,43 +618,6 @@ export function Guide() {
               className="plate-text"
             />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="d-sel">Mecánicos</Label>
-            <Select defaultValue="3a5">
-              <SelectTrigger id="d-sel">
-                <SelectValue placeholder="Elija una opción" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>Tamaño</SelectLabel>
-                  <SelectItem value="1a2">1 a 2</SelectItem>
-                  <SelectItem value="3a5">3 a 5</SelectItem>
-                  <SelectItem value="6a10">6 a 10</SelectItem>
-                  <SelectItem value="mas" disabled>
-                    Más de 10
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="d-sel2">Forma de pago</Label>
-            <Select>
-              <SelectTrigger
-                id="d-sel2"
-                aria-invalid="true"
-                aria-describedby="d-sel2-err"
-              >
-                <SelectValue placeholder="Elija una opción" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="sinpe">SINPE Móvil</SelectItem>
-                <SelectItem value="tarjeta">Tarjeta</SelectItem>
-                <SelectItem value="efectivo">Efectivo</SelectItem>
-              </SelectContent>
-            </Select>
-            <FieldError id="d-sel2-err">Elija cómo pagó.</FieldError>
-          </div>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="d-notes">Lo que encontró</Label>
             <Textarea
@@ -702,6 +657,15 @@ export function Guide() {
             </div>
           </div>
         </div>
+      </Section>
+
+      <Section id="listas" title="Listas">
+        <Note>
+          Un solo select en toda la app: empieza vacío con su ejemplo, se abre
+          con Enter, Espacio o las flechas, y las listas largas se filtran al
+          escribir. Sin scripts queda el select del navegador.
+        </Note>
+        <Lists />
       </Section>
 
       <Section id="insignias" title="Insignias y estados">

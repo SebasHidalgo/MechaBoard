@@ -1,15 +1,13 @@
 "use client";
 
-import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
-import { fieldClass } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { Select } from "@/components/ui/select";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import { cn } from "@/lib/utils";
 import { FieldError } from "@/components/ui/field-error";
 
 export type ShopField = "name" | "province" | "canton" | "phone";
@@ -85,48 +83,52 @@ export function ShopFields({
       <fieldset className="grid gap-1.5">
         <legend className="sr-only">Dónde está el taller</legend>
         <div className="grid gap-5 sm:grid-cols-2 sm:gap-3">
-          <Picker
-            id="province"
-            label="Provincia"
-            defaultValue={defaults.province}
-            // A province chosen before the scripts ran is the one the canton list follows.
-            sync={adopt}
-            onChange={choose}
-            invalid={!!error("canton")}
-          >
-            <option value="" disabled>
+          <div className="grid gap-1.5">
+            <Label id="province-label" htmlFor="province">
               Provincia
-            </option>
-            {PROVINCES.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </Picker>
-          <Picker
-            // A new province starts the canton over.
-            key={picks}
-            id="canton"
-            label="Cantón"
-            defaultValue={picks === 0 ? defaults.canton : ""}
-            onChange={(v) => onEdit("canton", v)}
-            disabled={live && !province}
-            invalid={!!error("canton")}
-          >
-            <option value="" disabled>
+            </Label>
+            <Select
+              id="province"
+              name="province"
+              labelId="province-label"
+              placeholder="Elija la provincia"
+              options={PROVINCES.map((p) => ({ value: p.code, label: p.name }))}
+              defaultValue={defaults.province}
+              // A province chosen before the scripts ran is the one the canton list follows.
+              onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
+              required
+              invalid={!!error("canton")}
+              describedBy={error("canton") ? "canton-error" : undefined}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label id="canton-label" htmlFor="canton">
               Cantón
-            </option>
-            {/* Always grouped: the chosen canton's option stays the same element, so it stays selected. */}
-            {groups.map((p) => (
-              <optgroup key={p.code} label={p.name}>
-                {CANTONS.filter((c) => c.province === p.code).map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </Picker>
+            </Label>
+            <Select
+              // A new province starts the canton over.
+              key={picks}
+              id="canton"
+              name="canton"
+              labelId="canton-label"
+              placeholder="Elija el cantón"
+              waits={!province && "Primero elija la provincia"}
+              // Before the scripts every canton, under its province; then the province's, under the same header, so the chosen one stays.
+              options={CANTONS.filter((c) =>
+                groups.some((p) => p.code === c.province),
+              ).map((c) => ({
+                value: c.code,
+                label: c.name,
+                group: PROVINCES.find((p) => p.code === c.province)?.name,
+              }))}
+              defaultValue={picks === 0 ? defaults.canton : ""}
+              onValue={(v) => onEdit("canton", v)}
+              search
+              required
+              invalid={!!error("canton")}
+              describedBy={error("canton") ? "canton-error" : undefined}
+            />
+          </div>
         </div>
         <ShopFieldError id="canton-error" text={error("canton")} />
       </fieldset>
@@ -142,6 +144,7 @@ export function ShopFields({
           id="phone"
           name="phone"
           format={PHONE}
+          placeholder="Ej.: 2222-3333"
           autoComplete="tel"
           defaultValue={defaults.phone}
           onChange={(e) => onEdit("phone", e.target.value)}
@@ -153,60 +156,6 @@ export function ShopFields({
         <ShopFieldError id="phone-error" text={phoneError ?? undefined} />
       </div>
     </>
-  );
-}
-
-function Picker({
-  id,
-  label,
-  defaultValue,
-  onChange,
-  sync,
-  disabled,
-  invalid,
-  children,
-}: {
-  id: "province" | "canton";
-  label: string;
-  defaultValue: string;
-  onChange: (v: string) => void;
-  sync?: (v: string) => void;
-  disabled?: boolean;
-  invalid: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-app-label font-semibold">
-        {label}
-      </label>
-      <div className="relative">
-        <select
-          id={id}
-          name={id}
-          ref={(el) => {
-            if (el && sync) sync(el.value);
-          }}
-          defaultValue={defaultValue}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={disabled}
-          required
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? "canton-error" : undefined}
-          className={cn(
-            fieldClass,
-            "min-h-13 cursor-pointer appearance-none pr-9 invalid:text-ink-muted",
-          )}
-        >
-          {children}
-        </select>
-        <CaretDown
-          aria-hidden="true"
-          weight="bold"
-          className="pointer-events-none absolute top-1/2 right-2.5 size-5 -translate-y-1/2"
-        />
-      </div>
-    </div>
   );
 }
 

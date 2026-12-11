@@ -28,6 +28,8 @@ export const CONTRAST_PAIRS: [string, string, number][] = [
   ["--color-ink-muted", "--color-warning-soft", 4.5],
   ["--color-ink-muted", "--color-danger-soft", 4.5],
   ["--color-ink-muted", "--color-success-soft", 4.5],
+  ["--color-ink-placeholder", "--color-surface-raised", 4.5],
+  ["--color-ink-placeholder", "--color-danger-soft", 4.5],
   ["--color-accent-ink", "--color-accent", 4.5],
   ["--color-accent-ink", "--color-accent-hover", 4.5],
   ["--color-accent-ink", "--color-accent-press", 4.5],

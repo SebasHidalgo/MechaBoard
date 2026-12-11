@@ -436,6 +436,28 @@ describe("the lists", () => {
     });
   });
 
+  // F2-E2, Group 4: a line's shop links to the row Administración lists, and to nothing gone.
+  it("the log says where each line's shop is listed: Talleres once open, else its invitation", async () => {
+    const ctx = await ctxOf();
+    const to = mail();
+    const made = await inviteToOpenShop(ctx, draft(to));
+    const lines = async () =>
+      (await adminLog(ctx)).filter((e) => e.invitationId === made.invitationId);
+    expect(await lines()).toEqual([
+      expect.objectContaining({ shopId: null, invitationListed: true }),
+    ]);
+    const shop = await openShop(
+      await account(to, { name: "Marta Ñúñez" }),
+      made.token,
+      { name: "Taller Ñ Registro", canton: "103", phone: "2222-3333" },
+    );
+    for (const e of await lines())
+      expect(e).toMatchObject({ shopId: shop.id, invitationListed: true });
+    await owner.query("DELETE FROM shops WHERE id = $1", [shop.id]);
+    for (const e of await lines())
+      expect(e).toMatchObject({ shopId: null, invitationListed: false });
+  });
+
   it("nothing without the second factor", async () => {
     const ctx = { ...(await ctxOf()), aal: "aal1" as const };
     expect(await listShops(ctx)).toEqual([]);

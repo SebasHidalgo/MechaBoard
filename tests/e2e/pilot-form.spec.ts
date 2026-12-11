@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PILOT_SENT_COOKIE } from "../../src/lib/pilot";
+import { chooseEither } from "../support/select";
 import {
   countToasts,
   neverAgain,
@@ -54,7 +55,7 @@ async function fill(form: Locator, consent = true) {
   await form.getByLabel("Su nombre").fill("  Ñandú Muñoz ");
   await form.getByLabel("Nombre del taller").fill("Taller Ñ Sample");
   await form.getByLabel(/WhatsApp/).fill("8123-4567");
-  await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
+  await chooseEither(form, "Mecánicos en el taller", "mecanicos", "1 a 2");
   if (consent) await form.getByRole("checkbox", { name: /Acepto/ }).check();
 }
 
@@ -97,9 +98,11 @@ test("consent error, then the box, then send again: saved and emailed", async ({
   await expect.poll(names(ip)).toEqual(["saved", "emailed"]);
 });
 
+// Seven full loads and a send, as long as the sixth-request tests: their budget too (F2-E2's flake).
 test("the answer's toast shows once: never again by link, Back, Forward or a reload", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await countToasts(page);
   const form = await openForm(page, randomIp());
   await fill(form);
@@ -115,10 +118,8 @@ test("the answer's toast shows once: never again by link, Back, Forward or a rel
   });
 });
 
-test("an answer before the scripts shows once: the address forgets it", async ({
+test("a refusal before the scripts shows once: the address forgets it", async ({
   page,
-  context,
-  baseURL,
 }) => {
   await countToasts(page);
   await onceFromAddress(
@@ -130,6 +131,14 @@ test("an answer before the scripts shows once: the address forgets it", async ({
       kind: "alert",
     },
   );
+});
+
+test("a sent answer before the scripts shows once: the address forgets it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await countToasts(page);
   await context.addCookies([
     { name: PILOT_SENT_COOKIE, value: "1", url: baseURL! },
   ]);
@@ -149,10 +158,12 @@ test("an autofill-speed send is saved", async ({ page }) => {
   // Filled and sent in one browser task, as autofill does.
   await sendToServer(form, () =>
     form.evaluate((f: HTMLFormElement) => {
+      // By name: a select's id is on its skin once the scripts run.
       const set = (n: string, v: string) => {
-        const el = f.elements.namedItem(n) as HTMLInputElement;
+        const el = f.querySelector<HTMLInputElement>(`[name="${n}"]`)!;
         el.value = v;
         el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
       };
       set("nombre", "Ñandú Muñoz");
       set("taller", "Taller Ñ Sample");
