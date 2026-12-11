@@ -493,9 +493,17 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
     expect(await ask("mechanic")).toBe("MB030");
   });
 
-  it("a passport of four characters or fewer reaches reception fully masked; a longer one by its last four", async () => {
+  it("reception sees at most the last 4 characters, and never fewer than 5 hidden", async () => {
     const ids: Record<string, string> = {};
-    for (const passport of ["X7Q", "A1B2", "C3D4E"]) {
+    const passports = [
+      "X7Q",
+      "A1B2",
+      "C3D4E",
+      "F5G6H7",
+      "J8K9L1M2",
+      "N3P4Q5R6S",
+    ];
+    for (const passport of passports) {
       const { id } = await createCustomer(shop.ctx.owner, {
         kind: "person",
         name: `Pasaporte ${passport}`,
@@ -515,7 +523,10 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
       )[0].id_last4;
     expect(await last4("reception", "X7Q")).toBeNull();
     expect(await last4("reception", "A1B2")).toBeNull();
-    expect(await last4("reception", "C3D4E")).toBe("3D4E");
+    expect(await last4("reception", "C3D4E")).toBeNull();
+    expect(await last4("reception", "F5G6H7")).toBe("7");
+    expect(await last4("reception", "J8K9L1M2")).toBe("1M2");
+    expect(await last4("reception", "N3P4Q5R6S")).toBe("5R6S");
     expect(
       (await customerById(shop.ctx.reception, ids.A1B2))?.contacts,
     ).toMatchObject({ idType: "passport", idNumber: null, idLast4: null });

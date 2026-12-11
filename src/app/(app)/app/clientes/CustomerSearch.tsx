@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { FieldError } from "@/components/ui/field-error";
 import { LIMITS } from "@/lib/customers";
+import { pasteGuard } from "@/lib/use-field-errors";
 import { cn } from "@/lib/utils";
 
 // R11's pause after typing.
@@ -28,6 +30,8 @@ export function CustomerSearch({ query }: { query: string }) {
     setSeen(query);
     if (query !== sent.trim()) setValue(query);
   }
+  // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
+  const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const go = (q: string) => {
@@ -62,7 +66,9 @@ export function CustomerSearch({ query }: { query: string }) {
             name="q"
             type="search"
             value={value}
+            onPaste={pasteGuard((_, text) => setProblem(text))}
             onChange={(e) => {
+              setProblem(null);
               setValue(e.target.value);
               clearTimeout(timer.current);
               const q = e.target.value;
@@ -72,7 +78,8 @@ export function CustomerSearch({ query }: { query: string }) {
             autoComplete="off"
             enterKeyHint="search"
             spellCheck={false}
-            aria-describedby="q-hint"
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? "q-error q-hint" : "q-hint"}
             className={cn(fieldClass, "min-h-14 pr-11 pl-11")}
           />
           {pending && (
@@ -87,6 +94,7 @@ export function CustomerSearch({ query }: { query: string }) {
           Buscar
         </Button>
       </div>
+      {problem && <FieldError id="q-error">{problem}</FieldError>}
       <p id="q-hint" className="text-app-label text-ink-muted">
         Sin tildes ni guiones, y aunque tenga un error: «nunez», «bñr482»,
         «Toyta».

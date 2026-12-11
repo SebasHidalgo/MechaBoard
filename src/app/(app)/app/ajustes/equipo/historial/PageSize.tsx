@@ -43,7 +43,7 @@ export function PageSize({
               setShown({ for: size, value });
               router.push(`${action}?mostrar=${value}`);
             }}
-            className={cn(selectClass, "numeric font-normal")}
+            className={cn(selectClass, "min-h-tap numeric font-normal")}
           >
             {sizes.map((n) => (
               <option key={n} value={n}>

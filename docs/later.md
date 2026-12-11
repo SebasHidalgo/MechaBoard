@@ -2,6 +2,10 @@
 
 What F1 left to later phases, each with its phase and one line on why it waits. This replaced F1's pending list (F1-M).
 
+## Before the first pilot
+
+- **The deploy window.** `db:deploy:hosted` runs `prisma migrate deploy`, then the bootstrap, each committing on its own (`tools/hosted/hosted.mjs`, `DEPLOY_STEPS`). For the seconds between them the database has the new tables and columns but not the new functions, triggers, grants and policies, so a request that needs them fails: in F2-D, adding a customer did (`docs/deploy.md` §5.1). Proposal: one step that applies every pending migration and then the bootstrap in **one transaction**, since Postgres' DDL is transactional. It checks each pending migration's checksum and writes its `_prisma_migrations` row as Prisma does, sets a `lock_timeout` (a few seconds, retried) so a request waits on the tables being changed instead of failing, and commits once: other sessions see the old schema or the whole new one, never half. A migration that cannot run inside a transaction (`CREATE INDEX CONCURRENTLY`, an enum value added and used together) is refused by `check-migrations` and deployed alone, in its own PR. Why it waits: no shop works in the app yet, so the window costs nothing until the first pilot; `docs/deploy.md` §5.12 lists it.
+
 ## F6 (production)
 
 - **Data-subject requests.** Access, rectification and deletion requests arrive by email and are handled by hand in Supabase; a record of each request and its answer. A deletion by hand runs `select app.delete_account('<correo>');` in the SQL editor (F2-C, `docs/deploy.md` §5.6), which deletes both halves of the account and Auth's log of it, so `/privacidad`'s promise holds for it too. Why it waits: needed once real people's data is in production, together with the legal review.

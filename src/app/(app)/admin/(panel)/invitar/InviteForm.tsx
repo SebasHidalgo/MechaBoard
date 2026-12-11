@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
+import { legendClass } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
@@ -110,9 +111,7 @@ export function InviteForm({
             </div>
           ) : (
             <fieldset className="grid gap-2" {...invalid("email")}>
-              <legend className="mb-1 text-app-label font-semibold">
-                ¿A cuál dueño?
-              </legend>
+              <legend className={legendClass}>¿A cuál dueño?</legend>
               {owners.map((o, n) => (
                 <label
                   key={o}

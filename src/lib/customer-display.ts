@@ -30,7 +30,7 @@ export function idShown(type: IdType, number: string) {
   return number;
 }
 
-// Four characters or fewer are never shown to reception: the database sends no ending then (F2-D2).
+// At most 4 shown, never fewer than 5 hidden: the database sends the ending, or none (F2-E).
 export const idMasked = (last4: string | null) =>
   last4 ? `•••• ${last4}` : "••••";
 

@@ -315,17 +315,43 @@ describe("the owners' history (R7)", () => {
     expect(first.to_at).toEqual(second.from_at);
     expect(second).toMatchObject({ customer_id: beto, to_at: null });
     const { rows } = await owner.query(
-      "SELECT action, customer_id, actor_id FROM customer_events WHERE vehicle_id = $1 ORDER BY seq",
+      "SELECT action, customer_id, other_customer_id, actor_id FROM customer_events WHERE vehicle_id = $1 ORDER BY seq",
       [id],
     );
+    // Each owner's trail gets its line, naming the other (F2-E).
     expect(rows).toEqual([
-      { action: "vehicle.created", customer_id: ana, actor_id: ctx().person },
+      {
+        action: "vehicle.created",
+        customer_id: ana,
+        other_customer_id: null,
+        actor_id: ctx().person,
+      },
+      {
+        action: "vehicle.owner_left",
+        customer_id: ana,
+        other_customer_id: beto,
+        actor_id: ctx().person,
+      },
       {
         action: "vehicle.owner_changed",
         customer_id: beto,
+        other_customer_id: ana,
         actor_id: ctx().person,
       },
     ]);
+  });
+
+  it("a trail line names only a customer of its own shop", async () => {
+    const v = await insert({});
+    const stranger = await customer(other.shopId, "Ajena Ñ");
+    expect(
+      await refusal(
+        owner.query(
+          "INSERT INTO customer_events (shop_id, action, customer_id, vehicle_id, other_customer_id) VALUES ($1, 'vehicle.owner_left', $2, $3, $4)",
+          [shop.shopId, ana, v.id, stranger],
+        ),
+      ),
+    ).toBe("23503 customer_events_shop_id_other_customer_id_fkey");
   });
 
   it("a write that keeps the owner adds nothing to the history", async () => {

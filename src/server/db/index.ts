@@ -7,7 +7,7 @@ export {
   type ShopContext,
 } from "./tenant";
 export { savePilotRequest } from "./pilot";
-export { withJob } from "./job";
+export { inBatches, JOB_BATCH, withJob } from "./job";
 export { withOperator, type OperatorContext } from "./operator";
 export { saveCodeRequest, shopOfferForGuest } from "./guest";
 export {

@@ -78,6 +78,19 @@ const caret = (input: Locator) =>
   input.evaluate((el: HTMLInputElement) => el.selectionStart);
 const putCaret = (input: Locator, at: number) =>
   input.evaluate((el: HTMLInputElement, n) => el.setSelectionRange(n, n), at);
+// A paste as the browser sends it, so a test can paste what no keyboard types.
+const paste = (input: Locator, text: string) =>
+  input.evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", t);
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
 const drafts = (page: Page) =>
   page.evaluate(() =>
     Object.keys(sessionStorage).filter((k) =>
@@ -164,17 +177,7 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   // A plain field's paste too long is refused whole, never cut: said at the field until it changes.
   const notes = page.getByRole("textbox", { name: /^Notas/ });
   await notes.fill("Pide factura.");
-  await notes.evaluate((el, text) => {
-    const data = new DataTransfer();
-    data.setData("text/plain", text);
-    el.dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  }, "ñ".repeat(495));
+  await paste(notes, "ñ".repeat(495));
   await expect(notes).toHaveValue("Pide factura.");
   await expect(notes).toHaveAccessibleDescription(
     /Lo que pegó no cabe: aquí caben hasta 500 caracteres\./,
@@ -196,6 +199,28 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   await expect(company).toBeVisible();
   await expect(person).toBeHidden();
   await shots(page, "cliente-nuevo-empresa");
+});
+
+test("the customer search refuses a paste too long whole, at the field, until it changes", async ({
+  page,
+}) => {
+  const t = await team("busca");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes");
+  const search = page.getByRole("searchbox", {
+    name: "Buscar por placa, nombre o teléfono",
+  });
+  await search.fill("Ñuñez");
+  await paste(search, "x".repeat(116));
+  await expect(search).toHaveValue("Ñuñez");
+  await expect(search).toHaveAttribute("aria-invalid", "true");
+  await expect(search).toHaveAccessibleDescription(
+    /Lo que pegó no cabe: aquí caben hasta 120 caracteres\./,
+  );
+  await search.press("End");
+  await search.press("Backspace");
+  await expect(search).not.toHaveAccessibleDescription(/Lo que pegó/);
+  await expect(search).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo», with its own WhatsApp option; another country's offers both", async ({

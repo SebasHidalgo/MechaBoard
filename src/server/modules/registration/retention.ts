@@ -1,5 +1,5 @@
 import "server-only";
-import { withJob } from "@/server/db";
+import { inBatches, withJob } from "@/server/db";
 import { logStep } from "@/server/log";
 
 /** /privacidad: an unused shop invitation goes 90 days after it expired or was revoked (the policy's own rule). */
@@ -27,11 +27,14 @@ export async function deleteEmptyAccount(id: string) {
 
 /** /privacidad: an account with only its address goes 30 days after its last sign-in, unless an invitation waits for it. */
 export async function deleteEmptyAccounts() {
-  const [{ n }] = await withJob(
-    "account_cleanup",
-    (tx) =>
-      tx.$queryRaw<{ n: number }[]>`SELECT app.delete_empty_accounts() AS n`,
-  );
-  logStep("job.account_cleanup", { deleted: n });
-  return n;
+  const { deleted, batches } = await inBatches(async () => {
+    const [{ n }] = await withJob(
+      "account_cleanup",
+      (tx) =>
+        tx.$queryRaw<{ n: number }[]>`SELECT app.delete_empty_accounts() AS n`,
+    );
+    return n;
+  });
+  logStep("job.account_cleanup", { deleted, batches });
+  return deleted;
 }

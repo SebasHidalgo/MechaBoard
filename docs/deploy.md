@@ -990,6 +990,7 @@ Todo lo anterior funciona con planes gratuitos o de entrada. **Antes del primer 
 - [ ] **Un abogado revisa los textos de F2** antes del primer piloto con F2: el contrato de encargo de tratamiento, la sección nueva de `/privacidad` sobre los clientes de los talleres, el aviso al cliente y los plazos de retención (`docs/f2.md`, R13 a R16).
 - [ ] **Google:** la app está **In production** (2.8, paso 6), no en pruebas.
 - [ ] **Sentry** (plan Developer, gratis): 1 usuario, 5.000 errores al mes y alertas solo por correo; **PostHog** (gratis): 1 millón de eventos al mes. Cambian de plan si se pasan; **Stats** y **Billing** muestran el uso.
+- [ ] **La ventana del despliegue.** Hoy `pnpm db:deploy:hosted` migra y después corre el bootstrap, cada uno por su lado: por unos segundos, agregar un cliente falla (5.1). Antes del primer piloto, ambos pasos van en una sola transacción, para que nadie vea el esquema a medias. La propuesta está en `docs/later.md`, «Before the first pilot».
 - [ ] **Realtime (F3):** cuando los tableros reciban actualizaciones en vivo, el ajuste **Realtime → Settings → Allow public access to channels** se apaga como paso de despliegue (`docs/realtime.md`): hoy no se usa Realtime, así que no hay nada que hacer todavía.
 
 ### 5.13 Cómo se mantiene honesta esta guía

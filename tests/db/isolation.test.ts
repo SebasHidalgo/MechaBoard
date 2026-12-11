@@ -608,29 +608,33 @@ const CLOSED_OWNER = `INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_
   VALUES ($1, $2, $3, now() - interval '2 days', now() - interval '1 day')`;
 // Foreign keys skip row security, so each pairs shop_id: refused here even on the owner connection.
 const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
-  "invitation_emails → invitations": () => ({
+  "invitation_emails.invitation_id → invitations": () => ({
     sql: "INSERT INTO invitation_emails (shop_id, invitation_id, token_hash) VALUES ($1, $2, $3)",
     params: [A, shopB.invitation, randomUUID()],
   }),
-  "vehicles → customers": () => ({
+  "vehicles.customer_id → customers": () => ({
     sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑA777')",
     params: [A, shopB.customer],
   }),
-  "vehicle_owners → vehicles": () => ({
+  "vehicle_owners.vehicle_id → vehicles": () => ({
     sql: CLOSED_OWNER,
     params: [A, shopB.vehicle, shopB.customerA],
   }),
-  "vehicle_owners → customers": () => ({
+  "vehicle_owners.customer_id → customers": () => ({
     sql: CLOSED_OWNER,
     params: [A, shopB.vehicleA, shopB.customer],
   }),
-  "customer_events → customers": () => ({
+  "customer_events.customer_id → customers": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",
     params: [A, shopB.customer],
   }),
-  "customer_events → vehicles": () => ({
+  "customer_events.vehicle_id → vehicles": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, vehicle_id) VALUES ($1, 'vehicle.created', $2)",
     params: [A, shopB.vehicle],
+  }),
+  "customer_events.other_customer_id → customers": () => ({
+    sql: "INSERT INTO customer_events (shop_id, action, customer_id, other_customer_id) VALUES ($1, 'vehicle.owner_changed', $2, $3)",
+    params: [A, shopB.customerA, shopB.customer],
   }),
 };
 
@@ -638,7 +642,11 @@ describe("every pointer between shops' tables", () => {
   it("has its case here: the guardian reads the foreign keys from the database", async () => {
     const pointers = (
       await owner.query(
-        `SELECT c.relname || ' → ' || f.relname AS fk
+        `SELECT c.relname || '.' || (
+           SELECT a.attname FROM unnest(k.conkey) AS col
+           JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = col
+           WHERE a.attname <> 'shop_id' LIMIT 1
+         ) || ' → ' || f.relname AS fk
          FROM pg_constraint k
          JOIN pg_class c ON c.oid = k.conrelid
          JOIN pg_class f ON f.oid = k.confrelid

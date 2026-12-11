@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { cn } from "@/lib/utils";
+import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 
 // Uncontrolled: a tap before the scripts arrive is what gets sent; CSS (has-checked) draws it.
@@ -31,7 +32,7 @@ export function RoleFormChoice({
     undefined;
   return (
     <fieldset className="grid gap-2" aria-describedby={described}>
-      <legend className="text-app-label font-semibold">{legend}</legend>
+      <legend className={legendClass}>{legend}</legend>
       {hint && (
         <p id={`${id}-hint`} className="text-app-label text-ink-muted">
           {hint}
