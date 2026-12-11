@@ -212,6 +212,61 @@ describe("an identification, by its type", () => {
   });
 });
 
+describe("a plate (R5)", () => {
+  const plate: FieldFormat = { kind: "plate", noPlate: false };
+  const free: FieldFormat = { kind: "plate", noPlate: true };
+
+  it("takes capitals, and its hyphen once a digit follows the letters", () => {
+    expect(typed(plate, "bñr").value).toBe("BÑR");
+    expect(typed(plate, "bñr4").value).toBe("BÑR-4");
+    expect(typed(plate, "bñr482")).toEqual({ value: "BÑR-482", caret: 7 });
+    expect(typed(plate, "cl123456").value).toBe("CL-123456");
+    expect(typed(plate, "123456").value).toBe("123456");
+  });
+
+  it("drops what a plate never holds: spaces, hyphens, dots, accents", () => {
+    expect(typed(plate, "bñr 4-8.2").value).toBe("BÑR-482");
+    expect(typed(plate, "bá1").value).toBe("B-1");
+  });
+
+  it("refuses an 11th character typed, and says a paste too long whole", () => {
+    expect(typed(plate, "ab12345678901").value).toBe("AB-12345678");
+    expect(paste(plate, "bñr 482 123 45")).toMatchObject({
+      value: "BÑR-48212345",
+      problem: "Tiene 11 letras y números: la placa lleva hasta 10.",
+    });
+  });
+
+  it("without a plate, takes up to 20 in capitals, with no hyphen", () => {
+    expect(typed(free, "ext-ñ 123").value).toBe("EXTÑ123");
+    expect(paste(free, "a".repeat(21))?.problem).toBe(
+      "Tiene 21 letras y números: la identificación lleva hasta 20.",
+    );
+  });
+
+  it("deletes across its hyphen as across a phone's", () => {
+    expect(
+      edit(
+        plate,
+        { value: "BÑR-482", start: 4, end: 4 },
+        { type: "deleteContentBackward", data: null },
+      ),
+    ).toMatchObject({ value: "BÑ-482", caret: 2 });
+  });
+});
+
+describe("a VIN", () => {
+  const vin: FieldFormat = { kind: "vin" };
+
+  it("takes capitals, letters and digits only, up to 17", () => {
+    expect(typed(vin, "jtfde 1234-5678901k").value).toBe("JTFDE12345678901K");
+    expect(typed(vin, "jtfde12345678901kx").value).toBe("JTFDE12345678901K");
+    expect(paste(vin, "A".repeat(18))?.problem).toBe(
+      "Tiene 18 letras y números: el VIN tiene 17.",
+    );
+  });
+});
+
 describe("the limit before the scripts run", () => {
   it("takes every written form of a value that fits", () => {
     for (const written of [
@@ -231,6 +286,15 @@ describe("the limit before the scripts run", () => {
     );
     expect(writtenMax({ kind: "id", type: null })).toBeGreaterThanOrEqual(
       writtenMax(id("passport")),
+    );
+    expect("BÑR - 482".length).toBeLessThanOrEqual(
+      writtenMax({ kind: "plate", noPlate: false }),
+    );
+    expect("Ñ".repeat(20).length).toBeLessThanOrEqual(
+      writtenMax({ kind: "plate", noPlate: true }),
+    );
+    expect("JTFDE 1234 5678 901K".length).toBeLessThanOrEqual(
+      writtenMax({ kind: "vin" }),
     );
   });
 

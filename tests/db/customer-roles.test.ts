@@ -318,6 +318,7 @@ describe("through the server", () => {
         detail: null,
         vehicleId: null,
         vehicle: null,
+        other: null,
         createdAt: expect.any(Date),
         actorId: shop.ctx.owner.profileId,
         actorName: "Ñ owner R12",

@@ -13,13 +13,19 @@ import { cn } from "@/lib/utils";
 // R11's pause after typing.
 const PAUSE_MS = 200;
 
-const target = (q: string) =>
-  q.trim()
-    ? `/app/clientes?q=${encodeURIComponent(q.trim())}`
-    : "/app/clientes";
+const target = (path: string, q: string) =>
+  q.trim() ? `${path}?q=${encodeURIComponent(q.trim())}` : path;
 
-// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops.
-export function CustomerSearch({ query }: { query: string }) {
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', and «Cambiar dueño»'s.
+export function CustomerSearch({
+  query,
+  path = "/app/clientes",
+  label = "Buscar por placa, nombre o teléfono",
+}: {
+  query: string;
+  path?: string;
+  label?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [value, setValue] = useState(query);
@@ -36,11 +42,11 @@ export function CustomerSearch({ query }: { query: string }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const go = (q: string) => {
     setSent(q);
-    start(() => router.replace(target(q), { scroll: false }));
+    start(() => router.replace(target(path, q), { scroll: false }));
   };
   return (
     <form
-      action="/app/clientes"
+      action={path}
       method="get"
       role="search"
       aria-label="Clientes"
@@ -52,7 +58,7 @@ export function CustomerSearch({ query }: { query: string }) {
       className="grid gap-2"
     >
       <label htmlFor="q" className="text-app-label font-bold">
-        Buscar por placa, nombre o teléfono
+        {label}
       </label>
       <div className="flex gap-2">
         <span className="relative block min-w-0 flex-1">

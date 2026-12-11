@@ -4,6 +4,14 @@ import { ZodError } from "zod";
 // A customer or vehicle that is not in this shop, or no longer there.
 export class NotFoundError extends Error {
   name = "NotFoundError";
+  constructor(public what: "customer" | "vehicle") {
+    super(what);
+  }
+}
+
+// A vehicle moved to the customer who already owns it.
+export class SameOwnerError extends Error {
+  name = "SameOwnerError";
 }
 
 // A field the database refuses too, said the way the schemas say it.

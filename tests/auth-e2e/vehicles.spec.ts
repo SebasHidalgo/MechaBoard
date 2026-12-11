@@ -1,0 +1,703 @@
+import { randomInt } from "node:crypto";
+import type { Browser, Page } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { shots } from "../support/shots";
+import { shopWithOwner } from "../support/shops";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// The vehicle screens (F2-E, docs/f2.md R4 to R7): new and edit, the plate, the catalog, the owner, each role's view, isolation, no scripts.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
+const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
+const VEHICLE = /\/app\/vehiculos\/([0-9a-f-]{36})(\?aviso=[\w-]+)?$/;
+
+type Person = { email: string; id: string };
+async function person(tag: string, name: string): Promise<Person> {
+  const email = `veh-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, name);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  return { email, id: rows[0].id };
+}
+
+// A shop with its owner, reception and mechanic, written directly: the screens are what is tested.
+async function team(label: string) {
+  const owner = await person(`${label}-d`, `Dueña ${label}`);
+  const reception = await person(`${label}-r`, `Recepción ${label}`);
+  const mechanic = await person(`${label}-m`, `Mecánico ${label}`);
+  const { id: shopId } = await shopWithOwner(owner.id, {
+    name: `Taller Ñ ${label}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  for (const [p, role] of [
+    [reception, "reception"],
+    [mechanic, "mechanic"],
+  ] as const)
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+      [shopId, p.id, role],
+    );
+  return { shopId, owner, reception, mechanic };
+}
+type Team = Awaited<ReturnType<typeof team>>;
+
+// As the database's owner, by the shop's owner (the trail's actor).
+async function written<T>(t: Team, sql: string, params: unknown[]) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      t.owner.id,
+    ]);
+    const { rows } = await client.query<T & { id: string }>(sql, params);
+    await client.query("COMMIT");
+    return rows[0].id;
+  } finally {
+    client.release();
+  }
+}
+
+const customer = (t: Team, name: string, phone = mobile()) =>
+  written(
+    t,
+    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
+     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    [t.shopId, name, `+506${phone}`],
+  );
+
+// A Toyota Rush 2020, red, unless told otherwise.
+const vehicle = (t: Team, customerId: string, plate: string) =>
+  written(
+    t,
+    `INSERT INTO vehicles (shop_id, customer_id, plate, kind, make_id, model_id, year, color)
+     VALUES ($1, $2, $3, 'pickup_suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+    [t.shopId, customerId, plate],
+  );
+
+async function as(browser: Browser, who: Person) {
+  const page = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 } })
+  ).newPage();
+  await signIn(page, who.email);
+  return page;
+}
+
+const plate = (page: Page) =>
+  page.getByRole("textbox", { name: "Placa", exact: true });
+const make = (page: Page) => page.getByRole("combobox", { name: /^Marca/ });
+const model = (page: Page) => page.getByRole("combobox", { name: /^Modelo/ });
+const option = (page: Page, name: string) =>
+  page.getByRole("option", { name, exact: true });
+const save = (page: Page) =>
+  page.getByRole("button", { name: "Guardar vehículo" }).click();
+const saved = (t: Team, id: string) =>
+  db
+    .query(
+      `SELECT plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, fuel, vin, engine
+       FROM vehicles WHERE shop_id = $1 AND id = $2`,
+      [t.shopId, id],
+    )
+    .then((r) => r.rows[0]);
+// The misses are the whole app's, for the catalog (R6): found by names no other run uses.
+const misses = (names: string[]) =>
+  db
+    .query(
+      `SELECT make_id, make_other, model_other FROM vehicle_catalog_misses
+       WHERE make_other = ANY($1) OR model_other = ANY($1)
+       ORDER BY make_other NULLS FIRST, model_other`,
+      [names],
+    )
+    .then((r) => r.rows);
+const unique = () => String(randomInt(100_000, 999_999));
+const idOf = (page: Page) => VEHICLE.exec(new URL(page.url()).pathname)![1];
+
+test("reception adds a car from the catalog and one with «Otra» and «Otro», the plate shaped as typed", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("carro");
+  const ana = await customer(t, "Ana Ñ Solano");
+  const n = unique();
+  const [otra, otro, special] = [`Ñandú ${n}`, `Ñ${n}`, `Rush Ñ ${n}`];
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${ana}`);
+  await expect(page.getByText("Todavía no tiene vehículos")).toBeVisible();
+  await page.getByRole("link", { name: "Agregar vehículo" }).click();
+  await expect(page).toHaveURL(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nuevo vehículo" }),
+  ).toBeVisible();
+
+  // Typed any way, shown as the plate reads (R5); «Carro» is the default type.
+  await plate(page).pressSequentially("bñr 482");
+  await expect(plate(page)).toHaveValue("BÑR-482");
+  await expect(page.getByRole("radio", { name: "Carro" })).toBeChecked();
+  await make(page).pressSequentially("toyo");
+  await option(page, "Toyota").click();
+  await expect(make(page)).toHaveValue("Toyota");
+  await expect(make(page)).toHaveAccessibleDescription("Está en la lista.");
+  await model(page).pressSequentially("rus");
+  await option(page, "Rush").click();
+  await page.getByLabel(/^Año/).fill("2020");
+  await page.getByRole("combobox", { name: /^Color/ }).selectOption("red");
+  await page
+    .getByRole("combobox", { name: /^Combustible/ })
+    .selectOption("gasoline");
+  await page.getByLabel(/^Motor/).fill("1.5 L");
+  await shots(page, "vehiculo-nuevo");
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  await expect(toast(page, "status", "Vehículo agregado.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Placa BÑR-482" }),
+  ).toBeVisible();
+  const data = page.getByRole("region", { name: "Datos" });
+  for (const text of ["Toyota", "Rush", "2020", "Rojo", "Gasolina", "1.5 L"])
+    await expect(data.getByText(text, { exact: true })).toBeVisible();
+  expect(await saved(t, idOf(page))).toMatchObject({
+    plate: "BÑR482",
+    kind: "car",
+    make_id: "toyota",
+    make_other: null,
+    model_id: "toyota-rush",
+    model_other: null,
+    year: 2020,
+    color: "red",
+    fuel: "gasoline",
+  });
+
+  // A make the catalog lacks is «Otra», and its model «Otro»: both kept as typed, and recorded as misses.
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await plate(page).fill("CÑ123456");
+  await expect(plate(page)).toHaveValue("CÑ-123456");
+  await make(page).fill(otra);
+  await option(page, `Otra marca: «${otra}»`).click();
+  await expect(make(page)).toHaveAccessibleDescription(
+    "No está en la lista: se guarda como «Otra».",
+  );
+  await model(page).fill(otro);
+  await expect(model(page)).toHaveAccessibleDescription(
+    "Con una marca que no está en la lista, el modelo se guarda como «Otro».",
+  );
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  await expect(
+    page.getByRole("region", { name: "Datos" }).getByText(otra),
+  ).toBeVisible();
+  expect(await saved(t, idOf(page))).toMatchObject({
+    make_id: null,
+    make_other: otra,
+    model_id: null,
+    model_other: otro,
+  });
+
+  // And a model the catalog lacks, under a make it has.
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await plate(page).fill("ÑÑ-4821");
+  await make(page).fill("toyota");
+  await model(page).click();
+  await expect(make(page)).toHaveValue("Toyota");
+  await model(page).fill(special);
+  await option(page, `Otro modelo: «${special}»`).click();
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  expect(await saved(t, idOf(page))).toMatchObject({
+    make_id: "toyota",
+    model_id: null,
+    model_other: special,
+  });
+  expect(await misses([otra, otro, special])).toEqual([
+    { make_id: "toyota", make_other: null, model_other: special },
+    { make_id: null, make_other: otra, model_other: otro },
+  ]);
+
+  // The customer's page lists them, each opening its vehicle.
+  await page.goto(`/app/clientes/${ana}`);
+  const list = page
+    .getByRole("region", { name: "Vehículos" })
+    .getByRole("list");
+  await expect(list.getByRole("link")).toHaveCount(3);
+  await list.getByRole("link", { name: /Toyota Rush 2020/ }).click();
+  await expect(page).toHaveURL(VEHICLE);
+  const car = idOf(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Placa BÑR-482" }),
+  ).toBeVisible();
+
+  // Found by its plate, the row opens the vehicle, not the customer.
+  await page.goto(`/app/clientes?q=${encodeURIComponent("bñr 482")}`);
+  const row = page.getByRole("link", { name: /Ana Ñ Solano/ });
+  await expect(row).toContainText("Por la placa: abre el vehículo");
+  await expect(row).toHaveAttribute("href", `/app/vehiculos/${car}`);
+  await shots(page, "clientes-placa");
+  await row.click();
+  await expect(page).toHaveURL(`/app/vehiculos/${car}`);
+});
+
+test("reception adds a motorcycle: the makes and models are the motorcycles', «Otro» for one missing", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("moto");
+  const luis = await customer(t, "Luis Ñ Brenes");
+  const trail = `Ñ Trail ${unique()}`;
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
+  await plate(page).fill("ÑM 4821");
+  await page.getByText("Moto", { exact: true }).click();
+  await make(page).fill("Hon");
+  // A reload keeps what was typed and chosen (docs/forms.md, "What's kept when you leave").
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(plate(page)).toHaveValue("ÑM-4821");
+  await expect(page.getByRole("radio", { name: "Moto" })).toBeChecked();
+  await expect(make(page)).toHaveValue("Hon");
+
+  // Yamaha makes only motorcycles: it is offered for one; Honda makes both, and a car of Honda's is not offered.
+  await make(page).fill("yama");
+  await expect(option(page, "Yamaha")).toBeVisible();
+  await make(page).fill("hond");
+  await option(page, "Honda").click();
+  await model(page).fill("accord");
+  await expect(option(page, "Accord")).toHaveCount(0);
+  await model(page).fill("cb160");
+  await option(page, "CB160R").click();
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  const first = idOf(page);
+  expect(await saved(t, first)).toMatchObject({
+    plate: "ÑM4821",
+    kind: "motorcycle",
+    make_id: "honda",
+    model_id: "honda-cb160r",
+  });
+  await expect(
+    page
+      .getByRole("region", { name: "Datos" })
+      .getByText("Moto", { exact: true }),
+  ).toBeVisible();
+
+  await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
+  await plate(page).fill("ÑM 4822");
+  await page.getByText("Moto", { exact: true }).click();
+  await make(page).fill("Yamaha");
+  await model(page).fill(trail);
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  expect(await saved(t, idOf(page))).toMatchObject({
+    kind: "motorcycle",
+    make_id: "yamaha",
+    model_id: null,
+    model_other: trail,
+  });
+  expect(await misses([trail])).toEqual([
+    { make_id: "yamaha", make_other: null, model_other: trail },
+  ]);
+});
+
+test("a repeated plate is found while typing, «Ver ese vehículo» opens it, and «Sin placa» takes the problem away", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("repe");
+  const ana = await customer(t, "Ana Ñ Repetida");
+  const luis = await customer(t, "Luis Ñ Nuevo");
+  const taken = await vehicle(t, ana, "BÑR482");
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
+  await plate(page).pressSequentially("bñr482");
+  await expect(plate(page)).toHaveAccessibleDescription(
+    /Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Ana Ñ Repetida\./,
+  );
+  await expect(plate(page)).toHaveAttribute("aria-invalid", "true");
+
+  // A free identifier is no plate: the same letters are not a repeat.
+  await page.getByText("Sin placa / extranjera").click();
+  await expect(
+    page.getByRole("textbox", { name: "Identificación del vehículo" }),
+  ).not.toHaveAttribute("aria-invalid", "true");
+  await page.getByText("Sin placa / extranjera").click();
+  await expect(plate(page)).toHaveAccessibleDescription(
+    /Ya existe un vehículo con esta placa/,
+  );
+
+  // Saved anyway, the server refuses it at the same field.
+  await save(page);
+  await expect(plate(page)).toHaveAccessibleDescription(
+    /Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Ana Ñ Repetida\./,
+  );
+  await page.getByRole("link", { name: "Ver ese vehículo" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${taken}`);
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM vehicles WHERE shop_id = $1",
+    [t.shopId],
+  );
+  expect(rows[0].n).toBe(1);
+});
+
+test("the owner edits a vehicle, and its trail says what changed", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("edita");
+  const ana = await customer(t, "Ana Ñ Edita");
+  const id = await vehicle(t, ana, "BÑR483");
+  await signIn(page, t.owner.email);
+  await page.goto(`/app/vehiculos/${id}`);
+  await page.getByRole("link", { name: "Editar vehículo" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}/editar`);
+  await expect(plate(page)).toHaveValue("BÑR-483");
+  await expect(make(page)).toHaveValue("Toyota");
+  await expect(model(page)).toHaveValue("Rush");
+  await shots(page, "vehiculo-editar");
+  await page.getByLabel(/^Año/).fill("2021");
+  await page.getByRole("combobox", { name: /^Color/ }).selectOption("blue");
+  await page.getByLabel(/^VIN/).pressSequentially("jtdbr32e720012345");
+  await expect(page.getByLabel(/^VIN/)).toHaveValue("JTDBR32E720012345");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}`);
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  const data = page.getByRole("region", { name: "Datos" });
+  for (const text of ["2021", "Azul", "JTDBR32E720012345"])
+    await expect(data.getByText(text, { exact: true })).toBeVisible();
+  const trail = page.getByRole("region", { name: "Historial" });
+  await expect(
+    trail.getByText("Dueña edita cambió el año, el color y el VIN."),
+  ).toBeVisible();
+  await expect(
+    trail.getByText("Dueña edita agregó el vehículo a Ana Ñ Edita."),
+  ).toBeVisible();
+  expect(await saved(t, id)).toMatchObject({
+    year: 2021,
+    color: "blue",
+    vin: "JTDBR32E720012345",
+  });
+});
+
+test("changing the owner moves the vehicle, and both owners' trails and the vehicle's say so", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("dueno");
+  const ana = await customer(t, "Ana Ñ Vende");
+  const luis = await customer(t, "Ana Ñ Compra");
+  const id = await vehicle(t, ana, "BÑR484");
+  const page = await as(browser, t.reception);
+  await page.goto(`/app/vehiculos/${id}`);
+  await expect(
+    page.getByText("No ha cambiado de dueño desde que está en el taller."),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Cambiar dueño" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno`);
+  await expect(
+    page.getByText("Placa BÑR-484, ahora de Ana Ñ Vende."),
+  ).toBeVisible();
+  // Typed until the address follows: typing before the page's scripts searches only on «Buscar».
+  const search = page.getByLabel("Buscar al nuevo dueño");
+  await expect(async () => {
+    await search.fill("");
+    await search.fill("ana");
+    await expect(page).toHaveURL(/\?q=ana$/, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  // The current owner is listed, but cannot be chosen.
+  await expect(page.getByRole("radio", { name: /Ana Ñ Vende/ })).toBeDisabled();
+  await expect(page.getByText("Es el dueño ahora")).toBeVisible();
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(
+    page.getByRole("group", { name: "Quién queda como dueño" }),
+  ).toHaveAccessibleDescription("Elija el cliente que queda como dueño.");
+  await shots(page, "vehiculo-dueno");
+  await page.getByRole("radio", { name: /Ana Ñ Compra/ }).check();
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}`);
+  await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
+  const owner = page.getByRole("region", { name: "Dueño" });
+  await expect(owner.getByRole("link", { name: "Ana Ñ Compra" })).toBeVisible();
+  const former = page.getByRole("region", { name: "Dueños anteriores" });
+  await expect(former.getByRole("link", { name: "Ana Ñ Vende" })).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT customer_id FROM vehicles WHERE id = $1",
+    [id],
+  );
+  expect(rows).toEqual([{ customer_id: luis }]);
+
+  // The owner reads the three trails.
+  const boss = await as(browser, t.owner);
+  await boss.goto(`/app/vehiculos/${id}`);
+  await expect(
+    boss
+      .getByRole("region", { name: "Historial" })
+      .getByText(
+        "Recepción dueno cambió el dueño: de Ana Ñ Vende a Ana Ñ Compra.",
+      ),
+  ).toBeVisible();
+  await shots(boss, "vehiculo-pagina");
+  await boss.goto(`/app/clientes/${ana}`);
+  await expect(
+    boss.getByText(
+      "Recepción dueno le pasó el vehículo BÑR-484 a Ana Ñ Compra.",
+    ),
+  ).toBeVisible();
+  await expect(
+    boss
+      .getByRole("region", { name: "Vehículos" })
+      .getByRole("list")
+      .getByRole("link"),
+  ).toHaveCount(0);
+  await boss.goto(`/app/clientes/${luis}`);
+  await expect(
+    boss.getByText(
+      "Recepción dueno le pasó a este cliente el vehículo BÑR-484, que era de Ana Ñ Vende.",
+    ),
+  ).toBeVisible();
+  await expect(
+    boss
+      .getByRole("region", { name: "Vehículos" })
+      .getByRole("list")
+      .getByRole("link"),
+  ).toHaveCount(1);
+  await shots(boss, "cliente-vehiculos");
+});
+
+test("each role's view of a vehicle: the owner everything, reception no trail, a mechanic the vehicle without contacts or actions", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("roles");
+  const number = mobile();
+  const ana = await customer(t, "Ana Ñ Roles", number);
+  const id = await vehicle(t, ana, "BÑR485");
+
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/vehiculos/${id}`);
+  await expect(owner.getByText(shown(number))).toBeVisible();
+  await expect(owner.getByRole("link", { name: "WhatsApp" })).toBeVisible();
+  await expect(
+    owner.getByRole("link", { name: "Editar vehículo" }),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("link", { name: "Cambiar dueño" }),
+  ).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Historial" })).toBeVisible();
+
+  const reception = await as(browser, t.reception);
+  await reception.goto(`/app/vehiculos/${id}`);
+  await expect(reception.getByText(shown(number))).toBeVisible();
+  await expect(
+    reception.getByRole("link", { name: "Editar vehículo" }),
+  ).toBeVisible();
+  await expect(
+    reception.getByRole("link", { name: "Cambiar dueño" }),
+  ).toBeVisible();
+  await expect(
+    reception.getByRole("heading", { name: "Historial" }),
+  ).toHaveCount(0);
+
+  // The vehicle and its owner's name, never a contact, nor an action, nor the trail (R12).
+  const mechanic = await as(browser, t.mechanic);
+  await mechanic.goto(`/app/vehiculos/${id}`);
+  await expect(
+    mechanic.getByRole("heading", { level: 1, name: "Placa BÑR-485" }),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByRole("region", { name: "Datos" }).getByText("Rush"),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByRole("region", { name: "Dueño" }).getByText("Ana Ñ Roles"),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByText(/Los datos de contacto son para/),
+  ).toBeVisible();
+  await expect(mechanic.getByText(shown(number))).toHaveCount(0);
+  for (const name of ["Editar vehículo", "Cambiar dueño", "WhatsApp", "Llamar"])
+    await expect(mechanic.getByRole("link", { name })).toHaveCount(0);
+  await expect(
+    mechanic.getByRole("heading", { name: "Historial" }),
+  ).toHaveCount(0);
+  await shots(mechanic, "vehiculo-mecanico");
+  // The customer's page names its vehicles for a mechanic, without «Agregar vehículo».
+  await mechanic.goto(`/app/clientes/${ana}`);
+  await expect(
+    mechanic
+      .getByRole("region", { name: "Vehículos" })
+      .getByRole("list")
+      .getByRole("link"),
+  ).toHaveCount(1);
+  await expect(
+    mechanic.getByRole("link", { name: "Agregar vehículo" }),
+  ).toHaveCount(0);
+  for (const path of [
+    `/app/clientes/${ana}/vehiculos/nuevo`,
+    `/app/vehiculos/${id}/editar`,
+    `/app/vehiculos/${id}/dueno`,
+  ]) {
+    await mechanic.goto(path);
+    await expect(mechanic.getByText(/Clientes es para Dueño/)).toBeVisible();
+    await expect(plate(mechanic)).toHaveCount(0);
+  }
+});
+
+test("another shop's vehicles stay out of reach through the screens, and its server refuses forged forms", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const a = await team("isla-a");
+  const b = await team("isla-b");
+  const anaA = await customer(a, "Ana Ñ Ajena");
+  const theirs = await vehicle(a, anaA, "BÑR486");
+  const luisB = await customer(b, "Luis Ñ Propio");
+  const ours = await vehicle(b, luisB, "BÑR487");
+  const page = await as(browser, b.owner);
+  for (const path of [
+    `/app/vehiculos/${theirs}`,
+    `/app/vehiculos/${theirs}/editar`,
+    `/app/vehiculos/${theirs}/dueno`,
+    `/app/clientes/${anaA}/vehiculos/nuevo`,
+  ]) {
+    await page.goto(path);
+    await expect(page.getByText("No encontramos esa página")).toBeVisible();
+  }
+  await page.goto("/app/clientes?q=bñr486");
+  await expect(page.getByText("Nadie con «bñr486»")).toBeVisible();
+
+  // The other shop's plate is free here: plates are unique per shop.
+  await page.goto(`/app/clientes/${luisB}/vehiculos/nuevo`);
+  await plate(page).pressSequentially("bñr486");
+  await plate(page).blur();
+  await save(page);
+  await expect(page).toHaveURL(VEHICLE);
+  await expect(toast(page, "status", "Vehículo agregado.")).toBeVisible();
+
+  // This shop's own edit form, sent with the other shop's vehicle: the screen cannot stop it.
+  await page.goto(`/app/vehiculos/${ours}/editar`);
+  await page
+    .locator("form", {
+      has: page.getByRole("button", { name: "Guardar cambios" }),
+    })
+    .evaluate((form, id) => {
+      form.addEventListener("formdata", (e) =>
+        (e as FormDataEvent).formData.set("vehicleId", id),
+      );
+    }, theirs);
+  await page.getByLabel(/^Año/).fill("1999");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(
+    toast(page, "alert", "Ese vehículo ya no está en el taller."),
+  ).toBeVisible();
+
+  // And the owner change, naming the other shop's customer.
+  await page.goto(`/app/vehiculos/${ours}/dueno?q=luis`);
+  await page
+    .locator("form", {
+      has: page.getByRole("button", { name: "Cambiar dueño" }),
+    })
+    .evaluate((form, id) => {
+      form.addEventListener("formdata", (e) =>
+        (e as FormDataEvent).formData.set("ownerId", id),
+      );
+    }, anaA);
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(
+    page.getByRole("group", { name: "Quién queda como dueño" }),
+  ).toHaveAccessibleDescription("Ese cliente ya no está en el taller.");
+  const { rows } = await db.query(
+    "SELECT id, customer_id, year FROM vehicles WHERE id = ANY($1::uuid[]) ORDER BY plate",
+    [[theirs, ours]],
+  );
+  expect(rows).toEqual([
+    { id: theirs, customer_id: anaA, year: 2020 },
+    { id: ours, customer_id: luisB, year: 2020 },
+  ]);
+});
+
+test("without scripts: a new vehicle with make and model typed, a repeated plate, an edit and an owner change", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("sin");
+  const ana = await customer(t, "Ana Ñ Sin Guion");
+  const luis = await customer(t, "Luis Ñ Sin Guion");
+  const taken = await vehicle(t, luis, "BÑR488");
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+
+  // The makes are the browser's own suggestions; typed in any case, the catalog's names are found.
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await expect(page.locator("datalist#make-native option")).not.toHaveCount(0);
+  await plate(page).fill("bñr 489");
+  await make(page).fill("TOYOTA");
+  await model(page).fill("rush");
+  await page.getByLabel(/^Año/).fill("2019");
+  await save(page);
+  await expect(page).toHaveURL(
+    /\/app\/vehiculos\/[0-9a-f-]{36}\?aviso=vehiculo-agregado$/,
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Placa BÑR-489" }),
+  ).toBeVisible();
+  const id = idOf(page);
+  expect(await saved(t, id)).toMatchObject({
+    plate: "BÑR489",
+    make_id: "toyota",
+    model_id: "toyota-rush",
+    year: 2019,
+  });
+
+  // A repeat comes back at its field, with the vehicle that has it.
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await plate(page).fill("BÑR-488");
+  await make(page).fill("Marca Ñ Rara");
+  await save(page);
+  await expect(page).toHaveURL(
+    new RegExp(`/app/clientes/${ana}/vehiculos/nuevo\\?respuesta=[\\w-]+$`),
+  );
+  await expect(plate(page)).toHaveAccessibleDescription(
+    /Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Luis Ñ Sin Guion\./,
+  );
+  await expect(
+    page.getByRole("link", { name: "Ver ese vehículo" }),
+  ).toHaveAttribute("href", `/app/vehiculos/${taken}`);
+
+  // «Otra»: a make the catalog lacks is saved as typed.
+  await plate(page).fill("ÑÑ 9");
+  await make(page).fill("Marca Ñ Rara");
+  await model(page).fill("Modelo Ñ");
+  await save(page);
+  await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
+  expect(await saved(t, idOf(page))).toMatchObject({
+    plate: "ÑÑ9",
+    make_id: null,
+    make_other: "Marca Ñ Rara",
+    model_other: "Modelo Ñ",
+  });
+
+  await page.goto(`/app/vehiculos/${id}/editar`);
+  await page.getByLabel(/^Año/).fill("2018");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=vehiculo-guardado`);
+  await expect(
+    page.getByRole("region", { name: "Datos" }).getByText("2018"),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Cambiar dueño" }).click();
+  await page.getByLabel("Buscar al nuevo dueño").fill("luis");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno?q=luis`);
+  await page.getByRole("radio", { name: /Luis Ñ Sin Guion/ }).check();
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=dueno-cambiado`);
+  await expect(
+    page
+      .getByRole("region", { name: "Dueño" })
+      .getByRole("link", { name: "Luis Ñ Sin Guion" }),
+  ).toBeVisible();
+});

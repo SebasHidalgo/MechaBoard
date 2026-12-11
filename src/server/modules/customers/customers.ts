@@ -222,6 +222,19 @@ export async function updateCustomer(
   });
 }
 
+/** The current members' names, by id; one who left has none. */
+export async function namesOf(
+  db: Prisma.TransactionClient,
+  ids: (string | null)[],
+) {
+  const wanted = [...new Set(ids)].filter((a): a is string => a !== null);
+  const rows = await db.profile.findMany({
+    where: { id: { in: wanted } },
+    select: { id: true, name: true },
+  });
+  return new Map(rows.map((p) => [p.id, p.name]));
+}
+
 /** What happened to a customer and their vehicles, newest first, a page at a time: field names, never values (R12: owners and admins). */
 export async function customerTrail(
   ctx: ShopContext,
@@ -246,24 +259,19 @@ export async function customerTrail(
         detail: true,
         vehicleId: true,
         vehicle: { select: { plate: true, noPlate: true } },
+        otherCustomer: { select: { id: true, name: true } },
         createdAt: true,
         actorId: true,
       },
     });
-    const ids = [...new Set(rows.map((e) => e.actorId))].filter(
-      (a): a is string => a !== null,
-    );
-    const people = new Map(
-      (
-        await db.profile.findMany({
-          where: { id: { in: ids } },
-          select: { id: true, name: true },
-        })
-      ).map((p) => [p.id, p.name]),
+    const people = await namesOf(
+      db,
+      rows.map((e) => e.actorId),
     );
     // The id stays: a name is shown only for current members, so it tells one who left from a change outside the app.
-    const events = rows.map((e) => ({
+    const events = rows.map(({ otherCustomer, ...e }) => ({
       ...e,
+      other: otherCustomer,
       actorName: (e.actorId && people.get(e.actorId)) ?? null,
     }));
     return { events, page: at, pages };

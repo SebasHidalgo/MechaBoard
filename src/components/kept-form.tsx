@@ -88,9 +88,9 @@ function write(form: HTMLFormElement, draft: Draft) {
     );
     if (!f) continue;
     if (checked !== undefined && isToggle(f)) {
-      if (f.checked === checked) continue;
-      f.checked = checked;
-      tell(f);
+      // A click, as React hears a toggle's change only from one; a radio is cleared by its group's chosen one.
+      if (f.checked === checked || (f.type === "radio" && !checked)) continue;
+      f.click();
     } else if (f.value !== value) {
       // The prototype's setter: React's own would hide the change from its onChange.
       Object.getOwnPropertyDescriptor(

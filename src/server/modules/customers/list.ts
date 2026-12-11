@@ -23,6 +23,8 @@ export type CustomerRow = {
   vehicleCount: number;
   matched: SearchHit["matched"] | null;
   matchedPlate: string | null;
+  // The vehicle a search by plate found: its row opens it (docs/f2.md, F2-E).
+  matchedVehicle: string | null;
 };
 type Base = Pick<CustomerRow, "id" | "kind" | "name" | "hasWhatsapp">;
 
@@ -59,6 +61,7 @@ async function rowsOf(
       vehicleCount: own.length,
       matched: hit?.matched ?? null,
       matchedPlate: hit?.matched === "plate" ? hit.plate : null,
+      matchedVehicle: hit?.matched === "plate" ? hit.vehicleId : null,
     };
   });
 }

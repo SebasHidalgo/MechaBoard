@@ -42,14 +42,14 @@ export const ID_TYPE_LABEL: Record<IdType, string> = {
   passport: "Pasaporte",
 };
 
-const KIND: Record<string, string> = {
+export const VEHICLE_KIND_LABEL: Record<string, string> = {
   car: "Carro",
   pickup_suv: "Pickup o SUV",
   motorcycle: "Moto",
   truck: "Camión",
   other: "Otro vehículo",
 };
-const COLOR: Record<string, string> = {
+export const COLOR_LABEL: Record<string, string> = {
   white: "Blanco",
   black: "Negro",
   gray: "Gris",
@@ -63,6 +63,13 @@ const COLOR: Record<string, string> = {
   orange: "Anaranjado",
   other: "Otro color",
 };
+export const FUEL_LABEL: Record<string, string> = {
+  gasoline: "Gasolina",
+  diesel: "Diésel",
+  hybrid: "Híbrido",
+  electric: "Eléctrico",
+  lpg: "Gas (GLP)",
+};
 
 /** «Toyota Hilux 2019 · Plateado»; the vehicle's type when it has no make or model yet. */
 export function vehicleLine(v: {
@@ -73,7 +80,7 @@ export function vehicleLine(v: {
   kind: string;
 }) {
   const name = [v.make, v.model, v.year].filter(Boolean).join(" ");
-  return [name || KIND[v.kind], v.color && COLOR[v.color]]
+  return [name || VEHICLE_KIND_LABEL[v.kind], v.color && COLOR_LABEL[v.color]]
     .filter(Boolean)
     .join(" · ");
 }
@@ -105,16 +112,23 @@ const VEHICLE_FIELDS: Record<string, string> = {
 const fields = (detail: string | null, names: Record<string, string>) =>
   list.format((detail ?? "").split(",").map((f) => names[f] ?? f));
 
-/** One line of a customer's trail: who did it (one who left has no name; none is a change outside the app). */
+// Who did it: one who left has no name, and none is a change outside the app.
+const actorOf = (e: { actorId: string | null; actorName: string | null }) =>
+  e.actorName ?? (e.actorId ? "Alguien que ya no está" : brand.name);
+// An erased customer keeps its lines, without a name.
+const customerName = (c: { name: string | null } | null | undefined) =>
+  c?.name ?? "un cliente borrado";
+
+/** One line of a customer's trail; an owner change names the other owner (F2-E). */
 export function trailLine(e: {
   action: string;
   detail: string | null;
   actorId: string | null;
   actorName: string | null;
   vehicle: { plate: string; noPlate: boolean } | null;
+  other?: { name: string | null } | null;
 }) {
-  const actor =
-    e.actorName ?? (e.actorId ? "Alguien que ya no está" : brand.name);
+  const actor = actorOf(e);
   const vehicle = e.vehicle
     ? `el vehículo ${plateShown(e.vehicle.plate, e.vehicle.noPlate)}`
     : "un vehículo";
@@ -128,9 +142,37 @@ export function trailLine(e: {
     case "vehicle.created":
       return `${actor} agregó ${vehicle}.`;
     case "vehicle.owner_changed":
-      return `${actor} le pasó a este cliente ${vehicle}.`;
+      return e.other
+        ? `${actor} le pasó a este cliente ${vehicle}, que era de ${customerName(e.other)}.`
+        : `${actor} le pasó a este cliente ${vehicle}.`;
+    case "vehicle.owner_left":
+      return `${actor} le pasó ${vehicle} a ${customerName(e.other)}.`;
     case "vehicle.updated":
       return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} ${e.vehicle ? "del" : "de"} ${vehicle.replace(/^el /, "")}.`;
+    default:
+      return `${actor}: ${e.action}.`;
+  }
+}
+
+/** One line of a vehicle's own trail: its owner when added, what changed, and an owner change once. */
+export function vehicleTrailLine(e: {
+  action: string;
+  detail: string | null;
+  actorId: string | null;
+  actorName: string | null;
+  customer: { name: string | null } | null;
+  other: { name: string | null } | null;
+}) {
+  const actor = actorOf(e);
+  switch (e.action) {
+    case "vehicle.created":
+      return `${actor} agregó el vehículo a ${customerName(e.customer)}.`;
+    case "vehicle.updated":
+      return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)}.`;
+    case "vehicle.owner_changed":
+      return e.other
+        ? `${actor} cambió el dueño: de ${customerName(e.other)} a ${customerName(e.customer)}.`
+        : `${actor} le pasó el vehículo a ${customerName(e.customer)}.`;
     default:
       return `${actor}: ${e.action}.`;
   }

@@ -223,6 +223,72 @@ test("the customer search refuses a paste too long whole, at the field, until it
   await expect(search).not.toHaveAttribute("aria-invalid", "true");
 });
 
+// Each one-line field's height, and the gap under each label or a choice's legend, as the page lays them out.
+const layout = (page: Page) =>
+  page.locator("main form").evaluateAll((forms) =>
+    forms.flatMap((form) => {
+      const out: { name: string; height?: number; gap?: number }[] = [];
+      for (const el of form.querySelectorAll<HTMLElement>(
+        "input:not([type=hidden],[type=checkbox],[type=radio]), select",
+      ))
+        if (el.offsetParent)
+          out.push({ name: el.id, height: el.getBoundingClientRect().height });
+      for (const label of form.querySelectorAll<HTMLLabelElement>(
+        "label[for]",
+      )) {
+        const control = label.control;
+        if (!control?.offsetParent || control.tagName === "TEXTAREA") continue;
+        const gap =
+          control.getBoundingClientRect().top -
+          label.getBoundingClientRect().bottom;
+        out.push({ name: label.htmlFor, gap: Math.round(gap) });
+      }
+      for (const legend of form.querySelectorAll<HTMLElement>(
+        "fieldset:has(input[type=radio]) > legend",
+      )) {
+        const next = legend.nextElementSibling;
+        if (!next || !legend.offsetParent) continue;
+        const gap =
+          next.getBoundingClientRect().top -
+          legend.getBoundingClientRect().bottom;
+        out.push({ name: legend.textContent ?? "", gap: Math.round(gap) });
+      }
+      return out;
+    }),
+  );
+
+test("every one-line field is as tall as the others, and every label sits as far from its field, at 360 and 1440", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("alto");
+  const id = await customer(t, {
+    name: "Ana Ñ Alta",
+    phone: `+506${mobile()}`,
+  });
+  await signIn(page, t.reception.email);
+  for (const path of [
+    "/app/clientes/nuevo",
+    `/app/clientes/${id}/vehiculos/nuevo`,
+  ])
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      if (path.endsWith("/clientes/nuevo"))
+        await page.getByLabel("Tipo").selectOption("cedula_fisica");
+      const found = await layout(page);
+      expect(
+        found.filter((f) => f.height !== undefined).length,
+      ).toBeGreaterThan(3);
+      for (const f of found) {
+        if (f.height !== undefined)
+          expect(f, `${path} ${width}`).toEqual({ name: f.name, height: 52 });
+        if (f.gap !== undefined)
+          expect(f, `${path} ${width}`).toEqual({ name: f.name, gap: 6 });
+      }
+    }
+});
+
 test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo», with its own WhatsApp option; another country's offers both", async ({
   page,
 }) => {

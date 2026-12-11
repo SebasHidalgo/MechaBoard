@@ -28,6 +28,13 @@ const FLASH = {
     variant: "warning",
     text: "Ese cliente ya no está en el taller.",
   },
+  "vehiculo-agregado": { variant: "success", text: "Vehículo agregado." },
+  "vehiculo-guardado": { variant: "success", text: "Cambios guardados." },
+  "dueno-cambiado": { variant: "success", text: "Dueño cambiado." },
+  "vehiculo-no-esta": {
+    variant: "warning",
+    text: "Ese vehículo ya no está en el taller.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

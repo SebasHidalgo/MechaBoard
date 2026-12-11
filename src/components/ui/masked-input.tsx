@@ -27,7 +27,7 @@ export function maskProps(format: FieldFormat) {
 function keyboard(format: FieldFormat) {
   if (format.kind === "phone")
     return { type: "tel", inputMode: "tel", autoCapitalize: "off" } as const;
-  if (format.type === "passport")
+  if (format.kind !== "id" || format.type === "passport")
     return {
       type: "text",
       inputMode: "text",
@@ -173,7 +173,13 @@ export function useMask(
 
   // A new format (another identification's type), and what the page or autofill left: shaped again.
   const kind =
-    format.kind === "phone" ? `phone:${format.world}` : `id:${format.type}`;
+    format.kind === "phone"
+      ? `phone:${format.world}`
+      : format.kind === "id"
+        ? `id:${format.type}`
+        : format.kind === "plate"
+          ? `plate:${format.noPlate}`
+          : "vin";
   useEffect(() => {
     const el = ref.current;
     if (el?.value) reshape.current();

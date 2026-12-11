@@ -1,10 +1,14 @@
-import type { IdType } from "./customers";
+import { LIMITS, type IdType } from "./customers";
 
 // What a field shows while it is typed (docs/forms.md, "Formatting as you type"); what is stored is normalize.ts's.
 
 export type FieldFormat =
   // world: another country's number, with + and its code, is accepted too.
-  { kind: "phone"; world: boolean } | { kind: "id"; type: IdType | null };
+  | { kind: "phone"; world: boolean }
+  | { kind: "id"; type: IdType | null }
+  // noPlate: «Sin placa / extranjera», a free identifier with no hyphen (R5).
+  | { kind: "plate"; noPlate: boolean }
+  | { kind: "vin" };
 
 type Before = { value: string; start: number; end: number };
 type Change = { type: string; data: string | null };
@@ -152,8 +156,34 @@ function idShape(type: IdType, raw: string, pasted: boolean): Shaped {
   };
 }
 
+// A plate's letters (Ñ included) and digits; a hyphen between its first letters and the rest, as the screens show it.
+function plateShape(raw: string, noPlate: boolean): Shaped {
+  const chars = raw.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
+  const m = noPlate ? null : /^([A-ZÑ]+)([0-9][A-ZÑ0-9]*)$/.exec(chars);
+  return {
+    value: m ? `${m[1]}-${m[2]}` : chars,
+    dropped: 0,
+    count: chars.length,
+    max: noPlate ? LIMITS.freePlate : LIMITS.plate,
+    world: false,
+  };
+}
+
+function vinShape(raw: string): Shaped {
+  const value = raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  return {
+    value,
+    dropped: 0,
+    count: value.length,
+    max: LIMITS.vin,
+    world: false,
+  };
+}
+
 function isSignificant(format: FieldFormat, text: string, i: number) {
   const ch = text[i];
+  if (format.kind === "plate") return /[A-Za-zÑñ0-9]/.test(ch);
+  if (format.kind === "vin") return /[A-Za-z0-9]/.test(ch);
   if (format.kind === "phone")
     return /[0-9]/.test(ch) || (ch === "+" && text.slice(0, i).trim() === "");
   if (format.type === "passport" || format.type === null)
@@ -176,6 +206,9 @@ function caretAfter(format: FieldFormat, value: string, n: number) {
 /** The most characters a field takes as written (+506, spaces, hyphens): its limit before the scripts run. */
 export function writtenMax(format: FieldFormat) {
   if (format.kind === "phone") return format.world ? 25 : 20;
+  if (format.kind === "plate")
+    return (format.noPlate ? LIMITS.freePlate : LIMITS.plate) + 6;
+  if (format.kind === "vin") return LIMITS.vin + 6;
   return (format.type ? ID_MAX[format.type] : ID_MAX.passport) + 6;
 }
 
@@ -185,6 +218,12 @@ export function tooLong(format: FieldFormat, count: number, world = false) {
     return world
       ? `Tiene ${count} dígitos: con el código del país son hasta 15.`
       : `Tiene ${count} dígitos: un teléfono de Costa Rica tiene 8.`;
+  if (format.kind === "plate")
+    return format.noPlate
+      ? `Tiene ${count} letras y números: la identificación lleva hasta ${LIMITS.freePlate}.`
+      : `Tiene ${count} letras y números: la placa lleva hasta ${LIMITS.plate}.`;
+  if (format.kind === "vin")
+    return `Tiene ${count} letras y números: el VIN tiene ${LIMITS.vin}.`;
   switch (format.type) {
     case "cedula_fisica":
       return `Tiene ${count} dígitos: la cédula física tiene 9.`;
@@ -201,6 +240,8 @@ export function tooLong(format: FieldFormat, count: number, world = false) {
 
 function shaped(format: FieldFormat, raw: string, pasted: boolean) {
   if (format.kind === "phone") return phoneShape(raw, format.world);
+  if (format.kind === "plate") return plateShape(raw, format.noPlate);
+  if (format.kind === "vin") return vinShape(raw);
   if (format.type === null)
     return {
       value: raw,
