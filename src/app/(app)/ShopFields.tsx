@@ -195,7 +195,7 @@ function Picker({
           aria-describedby={invalid ? "canton-error" : undefined}
           className={cn(
             fieldClass,
-            "h-12 cursor-pointer appearance-none pr-9 invalid:text-ink-muted",
+            "min-h-13 cursor-pointer appearance-none pr-9 invalid:text-ink-muted",
           )}
         >
           {children}

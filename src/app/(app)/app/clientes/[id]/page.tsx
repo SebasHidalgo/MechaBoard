@@ -1,10 +1,10 @@
 import {
   Buildings,
   Car,
+  CaretRight,
   PencilSimple,
-  Phone,
+  Plus,
   User,
-  WhatsappLogo,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -25,7 +25,6 @@ import {
   plateShown,
   trailLine,
   vehicleLine,
-  whatsappLink,
 } from "@/lib/customer-display";
 import { requireShopSession } from "@/server/auth/session";
 import {
@@ -35,6 +34,7 @@ import {
 import { vehiclesOf } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { roleName } from "@/shared/roles";
+import { Heading, None, PhoneActions, Row } from "../parts";
 
 export const metadata: Metadata = {
   title: "Cliente",
@@ -69,6 +69,11 @@ export default async function Page({
     : null;
   const browse = can(ctx.role, { action: "browseCustomers" });
   const erased = !!c.erasedAt;
+  // An erased customer gets no vehicle (amendment 3).
+  const add =
+    !erased &&
+    can(ctx.role, { action: "editCustomers" }) &&
+    `/app/clientes/${c.id}/vehiculos/nuevo`;
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -100,28 +105,52 @@ export default async function Page({
         <Data customer={c} />
         <div className="grid gap-8 md:gap-10">
           <section aria-labelledby="vehiculos" className="grid gap-4">
-            <Heading id="vehiculos" count={vehicles.length}>
-              Vehículos
-            </Heading>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+              <Heading id="vehiculos" count={vehicles.length}>
+                Vehículos
+              </Heading>
+              {add && vehicles.length > 0 && (
+                <Link
+                  href={add}
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                  })}
+                >
+                  <Plus aria-hidden="true" weight="bold" />
+                  Agregar vehículo
+                </Link>
+              )}
+            </div>
             {vehicles.length ? (
-              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised sm:grid sm:grid-cols-[auto_minmax(0,1fr)]">
+              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
                 {vehicles.map((v) => (
-                  <li
-                    key={v.id}
-                    className="grid min-h-tap-lg content-center justify-items-start gap-2 px-4 py-3.5 sm:col-span-2 sm:grid-cols-subgrid sm:items-center sm:gap-x-5 sm:px-5"
-                  >
-                    <PlateBadge
-                      size="sm"
-                      plate={plateShown(v.plate, v.noPlate)}
-                    />
-                    <span className="min-w-0 font-semibold break-words">
-                      {vehicleLine(v)}
-                      {v.noPlate && (
-                        <span className="block text-app-label font-normal text-ink-muted">
-                          Sin placa
-                        </span>
-                      )}
-                    </span>
+                  <li key={v.id}>
+                    <Link
+                      href={`/app/vehiculos/${v.id}`}
+                      className="grid min-h-tap-lg grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:gap-x-5 sm:px-5"
+                    >
+                      <span className="justify-self-start">
+                        <PlateBadge
+                          size="sm"
+                          plate={plateShown(v.plate, v.noPlate)}
+                          className="max-w-full"
+                        />
+                      </span>
+                      <CaretRight
+                        aria-hidden="true"
+                        weight="bold"
+                        className="col-start-2 row-span-2 row-start-1 size-5 text-ink-muted sm:col-start-3 sm:row-span-1"
+                      />
+                      <span className="col-start-1 min-w-0 font-semibold break-words sm:col-start-2 sm:row-start-1">
+                        {vehicleLine(v)}
+                        {v.noPlate && (
+                          <span className="block text-app-label font-normal text-ink-muted">
+                            Sin placa
+                          </span>
+                        )}
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -134,9 +163,24 @@ export default async function Page({
                   <Car weight="bold" className="size-6 text-ink-muted" />
                 </span>
                 <p className="font-bold">Todavía no tiene vehículos</p>
-                <p className="max-w-[44ch] text-app-label text-ink-muted">
-                  Los vehículos de este cliente aparecen aquí.
-                </p>
+                {add ? (
+                  <Link
+                    href={add}
+                    className={buttonVariants({
+                      variant: "ink",
+                      className: "mt-2",
+                    })}
+                  >
+                    <Plus aria-hidden="true" weight="bold" />
+                    Agregar vehículo
+                  </Link>
+                ) : (
+                  <p className="max-w-[44ch] text-app-label text-ink-muted">
+                    {erased
+                      ? "Un cliente borrado no recibe vehículos."
+                      : `Los agregan ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}.`}
+                  </p>
+                )}
               </div>
             )}
           </section>
@@ -173,27 +217,6 @@ export default async function Page({
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function Heading({
-  id,
-  count,
-  children,
-}: {
-  id: string;
-  count?: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <h2 id={id} className="font-display text-app-title font-extrabold">
-        {children}
-      </h2>
-      {count !== undefined && (
-        <p className="numeric text-app-label text-ink-muted">{count}</p>
-      )}
     </div>
   );
 }
@@ -239,32 +262,7 @@ function Data({ customer: c }: { customer: Customer }) {
             <Row
               term={c.phoneLine === "landline" ? "Teléfono fijo" : "Teléfono"}
             >
-              <span className="numeric font-semibold">
-                {phoneShown(k.phone)}
-              </span>
-              <span className="mt-2 flex flex-wrap gap-2">
-                <a
-                  href={`tel:${k.phone}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <Phone aria-hidden="true" weight="bold" />
-                  Llamar
-                </a>
-                {c.hasWhatsapp && (
-                  <a
-                    href={whatsappLink(k.phone)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    <WhatsappLogo aria-hidden="true" weight="bold" />
-                    WhatsApp
-                  </a>
-                )}
-              </span>
+              <PhoneActions phone={k.phone} whatsapp={c.hasWhatsapp} />
             </Row>
             {c.kind === "company" && (
               <Row term="Persona de contacto">
@@ -332,19 +330,6 @@ function Data({ customer: c }: { customer: Customer }) {
     </section>
   );
 }
-
-function Row({ term, children }: { term: string; children: React.ReactNode }) {
-  return (
-    <div className="grid gap-1 px-5 py-4">
-      <dt className="text-app-label text-ink-muted">{term}</dt>
-      <dd className="grid justify-items-start gap-0.5">{children}</dd>
-    </div>
-  );
-}
-
-const None = ({ children }: { children: React.ReactNode }) => (
-  <span className="text-ink-muted">{children}</span>
-);
 
 function Since({ date }: { date: Date }) {
   return (

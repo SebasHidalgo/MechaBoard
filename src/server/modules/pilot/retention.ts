@@ -1,17 +1,21 @@
 import "server-only";
-import { withJob } from "@/server/db";
+import { inBatches, JOB_BATCH, withJob } from "@/server/db";
 import { logStep } from "@/server/log";
 
 /** /privacidad's promise: a request goes 12 months after its consent, unless its shop became a client. */
 export async function deleteExpiredPilotRequests(now: Date) {
-  // The database's interval, as its policy: the same 12 months, whatever the month's length.
-  const deleted = await withJob(
-    "pilot_retention",
-    (tx) =>
-      tx.$executeRaw`DELETE FROM pilot_requests
-      WHERE consent_at < ${now}::timestamptz - interval '12 months' AND client_since IS NULL`,
+  // The database's interval, as its policy: the same 12 months, whatever the month's length; the oldest first.
+  const { deleted, batches } = await inBatches(() =>
+    withJob(
+      "pilot_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM pilot_requests WHERE id IN (
+          SELECT id FROM pilot_requests
+          WHERE consent_at < ${now}::timestamptz - interval '12 months' AND client_since IS NULL
+          ORDER BY consent_at LIMIT ${JOB_BATCH})`,
+    ),
   );
-  logStep("job.pilot_retention", { deleted });
+  logStep("job.pilot_retention", { deleted, batches });
   return deleted;
 }
 

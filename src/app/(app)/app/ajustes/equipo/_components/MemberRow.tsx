@@ -86,7 +86,7 @@ export function MemberRow({
               aria-label={`Rol de ${name}`}
               value={chosen ?? role}
               onChange={(e) => setChosen(e.target.value as Role)}
-              className={cn(selectClass, "w-full")}
+              className={cn(selectClass, "min-h-tap w-full")}
             >
               <option value={role}>{roleLabel}</option>
               {options.map((o) => (

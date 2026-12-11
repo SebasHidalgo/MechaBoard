@@ -46,6 +46,10 @@ export const LIMITS = {
   name: 120,
   email: 254,
   notes: 500,
+  // A plate's letters and digits; a free identifier's, «Sin placa / extranjera» (R5).
+  plate: 10,
+  freePlate: 20,
+  vin: 17,
   makeOrModel: 60,
   engine: 40,
   firstYear: 1950,

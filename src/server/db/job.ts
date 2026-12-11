@@ -29,3 +29,21 @@ export async function withJob<T>(kind: JobKind, fn: (tx: Tx) => Promise<T>) {
       throw mapDbError(e);
     });
 }
+
+/** The most rows one transaction of a job takes; its SQL says the same (docs/tenancy.md, "Contexts"). */
+export const JOB_BATCH = 100;
+// A run's most transactions: a backlog past it waits for the next day's run.
+const MOST_BATCHES = 50;
+
+/** A job's transactions, one after another, until one takes fewer than JOB_BATCH rows. */
+export async function inBatches(batch: () => Promise<number>) {
+  let deleted = 0;
+  let batches = 0;
+  while (batches < MOST_BATCHES) {
+    const n = await batch();
+    deleted += n;
+    batches += 1;
+    if (n < JOB_BATCH) break;
+  }
+  return { deleted, batches };
+}

@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 export const instant = false;
 
 const MATCHED: Record<NonNullable<CustomerRow["matched"]>, string> = {
-  plate: "Por la placa",
+  plate: "Por la placa: abre el vehículo",
   phone: "Por el teléfono",
   name: "Por el nombre",
   vehicle: "Por el vehículo",
@@ -156,7 +156,11 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
         {rows.map((r) => (
           <li key={r.id}>
             <Link
-              href={`/app/clientes/${r.id}`}
+              href={
+                r.matchedVehicle
+                  ? `/app/vehiculos/${r.matchedVehicle}`
+                  : `/app/clientes/${r.id}`
+              }
               className={`grid min-h-tap-lg grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:px-5 ${columns}`}
             >
               <span className="grid min-w-0 gap-1">
@@ -220,7 +224,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
                   <>
                     {r.vehicles.map((v) => (
                       <PlateBadge
-                        key={v.plate}
+                        key={`${v.noPlate}:${v.plate}`}
                         size="sm"
                         plate={plateShown(v.plate, v.noPlate)}
                         className={

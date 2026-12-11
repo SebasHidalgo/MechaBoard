@@ -59,7 +59,8 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
             href: "/app/clientes",
             label: "Clientes",
             icon: "customers",
-          } as const,
+            also: ["/app/vehiculos"],
+          } satisfies NavItem,
         ]
       : []),
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },

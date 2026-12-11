@@ -132,7 +132,7 @@ export function InvitePanel({
               placeholder="nombre@gmail.com"
               aria-invalid={emailError ? true : undefined}
               aria-describedby={emailError ? "invite-email-error" : undefined}
-              className={cn(fieldClass, "min-h-tap font-normal")}
+              className={cn(fieldClass, "min-h-13 font-normal")}
             />
             {emailError && (
               <span

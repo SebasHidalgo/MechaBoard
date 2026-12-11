@@ -25,7 +25,7 @@ const ICONS = {
   log: ListChecks,
 } satisfies Record<string, Icon>;
 
-// `exact`: current only on itself (a frame's first page); `also`: other pages it holds (Invitar under Invitaciones).
+// `exact`: current only on itself (a frame's first page); `also`: other pages it holds, and theirs (Invitar under Invitaciones).
 export type NavItem = {
   href: string;
   label: string;
@@ -48,7 +48,7 @@ function useSections(items: NavItem[]) {
       ? path === item.href
       : path === item.href ||
         path.startsWith(`${item.href}/`) ||
-        !!item.also?.includes(path),
+        !!item.also?.some((a) => path === a || path.startsWith(`${a}/`)),
   }));
 }
 

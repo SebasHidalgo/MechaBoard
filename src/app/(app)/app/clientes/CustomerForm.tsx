@@ -12,7 +12,11 @@ import {
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Chevron } from "@/components/ui/chevron";
-import { selectClass } from "@/components/ui/field";
+import {
+  groupLegendClass,
+  legendClass,
+  selectClass,
+} from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -277,7 +281,7 @@ export function CustomerForm({
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
       <fieldset disabled={pending} className="grid gap-6">
         <fieldset className="grid gap-2" {...field("kind")}>
-          <legend className="text-app-label font-bold">Es</legend>
+          <legend className={legendClass}>Es</legend>
           <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
             {(
               [
@@ -383,7 +387,7 @@ export function CustomerForm({
         </div>
 
         <fieldset className="grid gap-3">
-          <legend className="mb-3 text-app-label font-bold">
+          <legend className={groupLegendClass}>
             <span className={personOnly}>
               Identificación{" "}
               <span className="font-normal text-ink-muted">(opcional)</span>
@@ -429,7 +433,7 @@ export function CustomerForm({
                         (e.currentTarget.value || null) as IdType | null,
                       )
                     }
-                    className={cn(selectClass, "min-h-13")}
+                    className={selectClass}
                     {...field("idType")}
                   >
                     <option value="">Sin identificación</option>

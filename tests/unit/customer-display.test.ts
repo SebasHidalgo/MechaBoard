@@ -5,8 +5,10 @@ import {
   idMasked,
   idShown,
   phoneShown,
+  plateLine,
   plateShown,
   trailLine,
+  vehicleTrailLine,
   vehicleLine,
   whatsappLink,
 } from "@/lib/customer-display";
@@ -91,6 +93,36 @@ describe("a customer's trail in words", () => {
     ).toBe("Ana Ñandú le pasó a este cliente el vehículo BÑR-482.");
   });
 
+  it("names the other owner on both sides of an owner change", () => {
+    const vehicle = { plate: "BÑR482", noPlate: false };
+    expect(
+      trailLine({
+        ...at,
+        action: "vehicle.owner_left",
+        vehicle,
+        other: { name: "Beto Ñ" },
+      }),
+    ).toBe("Ana Ñandú le pasó el vehículo BÑR-482 a Beto Ñ.");
+    expect(
+      trailLine({
+        ...at,
+        action: "vehicle.owner_changed",
+        vehicle,
+        other: { name: "Carla Ñ" },
+      }),
+    ).toBe(
+      "Ana Ñandú le pasó a este cliente el vehículo BÑR-482, que era de Carla Ñ.",
+    );
+    expect(
+      trailLine({
+        ...at,
+        action: "vehicle.owner_left",
+        vehicle,
+        other: { name: null },
+      }),
+    ).toBe("Ana Ñandú le pasó el vehículo BÑR-482 a un cliente borrado.");
+  });
+
   it("names one who left, and a change outside the app", () => {
     expect(
       trailLine({
@@ -108,6 +140,51 @@ describe("a customer's trail in words", () => {
         action: "customer.erased",
       }),
     ).toBe(`${brand.name} borró los datos del cliente.`);
+  });
+});
+
+describe("a vehicle's trail in words", () => {
+  const at = {
+    actorId: "a",
+    actorName: "Ana Ñandú",
+    detail: null,
+    customer: { name: "Beto Ñ" },
+    other: null,
+  };
+  it("says who added it, changed it or moved it, naming its owners", () => {
+    expect(vehicleTrailLine({ ...at, action: "vehicle.created" })).toBe(
+      "Ana Ñandú agregó el vehículo a Beto Ñ.",
+    );
+    expect(
+      vehicleTrailLine({
+        ...at,
+        action: "vehicle.updated",
+        detail: "plate,color",
+      }),
+    ).toBe("Ana Ñandú cambió la placa y el color.");
+    expect(
+      vehicleTrailLine({
+        ...at,
+        action: "vehicle.owner_changed",
+        other: { name: "Carla Ñ" },
+      }),
+    ).toBe("Ana Ñandú cambió el dueño: de Carla Ñ a Beto Ñ.");
+    expect(
+      vehicleTrailLine({
+        ...at,
+        action: "vehicle.owner_changed",
+        customer: { name: null },
+      }),
+    ).toBe("Ana Ñandú le pasó el vehículo a un cliente borrado.");
+  });
+});
+
+describe("a vehicle's plate in a line", () => {
+  it("names a plate as one, and a free identifier as no plate", () => {
+    expect(plateLine("BÑR482", false)).toBe("Placa BÑR-482");
+    expect(plateLine("ÑTDBR32E720012345", true)).toBe(
+      "Sin placa · ÑTDBR32E720012345",
+    );
   });
 });
 

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { inBatches, JOB_BATCH } from "@/server/db";
 import {
   clearPilotIpHashes,
   deleteExpiredPilotRequests,
@@ -65,6 +66,35 @@ describe("the pilot requests' retention job", () => {
     expect(await deleteExpiredPilotRequests(NOW)).toBe(1);
     expect(await deleteExpiredPilotRequests(NOW)).toBe(0);
     expect(await left()).toEqual([short]);
+  });
+
+  it("takes a backlog 100 at a time, all in one run", async () => {
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "info")
+      .mockImplementation((line: string) => void lines.push(line));
+    try {
+      for (let n = 0; n < JOB_BATCH + 20; n++) await request(shifted(-13, -n));
+      const short = await request(shifted(-11, 0));
+      expect(await deleteExpiredPilotRequests(NOW)).toBe(JOB_BATCH + 20);
+      expect(await left()).toEqual([short]);
+      const logged = lines
+        .map((l) => JSON.parse(l) as { event: string; batches?: number })
+        .find((l) => l.event === "job.pilot_retention");
+      expect(logged).toMatchObject({ deleted: JOB_BATCH + 20, batches: 2 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("stops a run at 50 full batches: the rest waits for the next day", async () => {
+    let calls = 0;
+    const full = () => Promise.resolve((calls += 1) && JOB_BATCH);
+    expect(await inBatches(full)).toEqual({
+      deleted: 50 * JOB_BATCH,
+      batches: 50,
+    });
+    expect(calls).toBe(50);
   });
 
   it("with a clock gone ahead, still deletes nothing younger than 12 months by the database's", async () => {

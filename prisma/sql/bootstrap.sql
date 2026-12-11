@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261213100000', true);
+SELECT set_config('app.bootstrap_version', '20261214100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1167,6 +1167,7 @@ BEGIN
   IF app.job_kind() IS DISTINCT FROM 'account_cleanup' THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
+  -- 100 a call, oldest first, as JOB_BATCH: the job calls again until a call comes back short.
   FOR r IN
     SELECT u.id, lower(btrim(u.email)) AS email FROM auth.users u
     WHERE (CASE WHEN account IS NULL
@@ -1175,6 +1176,8 @@ BEGIN
                 ELSE u.id = account END)
       AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
       AND NOT app.invitation_waits_for(lower(btrim(u.email)))
+    ORDER BY u.created_at, u.id
+    LIMIT 100
   LOOP
     PERFORM app.forget_auth_log(r.id, r.email);
     DELETE FROM auth.users u WHERE u.id = r.id;
@@ -1194,15 +1197,19 @@ BEGIN
   IF app.job_kind() IS DISTINCT FROM 'abandoned_account_cleanup' THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
+  -- 100 a call, oldest first by profiles_created_at_idx (GREATEST's first term), as JOB_BATCH: the job calls again until one comes back short.
   FOR r IN
     SELECT p.id
     FROM public.profiles p JOIN auth.users u ON u.id = p.id
-    WHERE NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.profile_id = p.id)
+    WHERE p.created_at < now() - interval '90 days'
+      AND NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.profile_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM public.platform_admins a WHERE a.profile_id = p.id)
       AND GREATEST(p.created_at, (SELECT max(e.created_at) FROM public.membership_events e
                                   WHERE e.subject_id = p.id AND e.action IN ('member.left', 'member.removed')))
           < now() - interval '90 days'
       AND NOT app.invitation_waits_for(lower(btrim(u.email)))
+    ORDER BY p.created_at, p.id
+    LIMIT 100
   LOOP
     -- profiles_account (section 17) takes the Auth user and Auth's log of it with the profile.
     DELETE FROM public.profiles WHERE id = r.id;
@@ -1824,7 +1831,7 @@ CREATE POLICY vehicle_models_read ON public.vehicle_models
   FOR SELECT TO app_user
   USING (true);
 
--- app_user's one way to a customer's contacts: owners and admins in full, reception the id's last four of five or more, never a mechanic.
+-- app_user's one way to a customer's contacts: owners and admins in full, reception at most the id's last 4 with 5 always hidden, never a mechanic.
 CREATE OR REPLACE FUNCTION app.customer_contacts(ids uuid[])
   RETURNS TABLE (customer uuid, phone text, email text, id_type public.id_type, id_number text, id_last4 text,
                  contact_name text, contact_phone text, notes text)
@@ -1839,7 +1846,7 @@ BEGIN
   RETURN QUERY
     SELECT c.id, c.phone, c.email, c.id_type,
            CASE WHEN acting IN ('owner', 'admin') THEN c.id_number END,
-           CASE WHEN char_length(c.id_number) > 4 THEN right(c.id_number, 4) END,
+           CASE WHEN char_length(c.id_number) > 5 THEN right(c.id_number, least(4, char_length(c.id_number) - 5)) END,
            c.contact_name, c.contact_phone, c.notes
     FROM public.customers c
     WHERE c.shop_id = app.shop_id() AND c.id = ANY (ids) AND c.erased_at IS NULL;
@@ -2059,8 +2066,10 @@ BEGIN
       WHERE shop_id = NEW.shop_id AND vehicle_id = NEW.id AND to_at IS NULL;
       INSERT INTO public.vehicle_owners (shop_id, vehicle_id, customer_id, from_at)
       VALUES (NEW.shop_id, NEW.id, NEW.customer_id, now());
-      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
-      VALUES (NEW.shop_id, app.profile_id(), 'vehicle.owner_changed', NEW.customer_id, NEW.id);
+      -- Each owner's trail gets its line, naming the other (F2-E).
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, other_customer_id)
+      VALUES (NEW.shop_id, app.profile_id(), 'vehicle.owner_left', OLD.customer_id, NEW.id, NEW.customer_id),
+             (NEW.shop_id, app.profile_id(), 'vehicle.owner_changed', NEW.customer_id, NEW.id, OLD.customer_id);
     END IF;
     changed := concat_ws(',',
       CASE WHEN (NEW.plate, NEW.no_plate) IS DISTINCT FROM (OLD.plate, OLD.no_plate) THEN 'plate' END,

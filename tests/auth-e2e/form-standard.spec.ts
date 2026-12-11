@@ -78,6 +78,19 @@ const caret = (input: Locator) =>
   input.evaluate((el: HTMLInputElement) => el.selectionStart);
 const putCaret = (input: Locator, at: number) =>
   input.evaluate((el: HTMLInputElement, n) => el.setSelectionRange(n, n), at);
+// A paste as the browser sends it, so a test can paste what no keyboard types.
+const paste = (input: Locator, text: string) =>
+  input.evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", t);
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
 const drafts = (page: Page) =>
   page.evaluate(() =>
     Object.keys(sessionStorage).filter((k) =>
@@ -164,17 +177,7 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   // A plain field's paste too long is refused whole, never cut: said at the field until it changes.
   const notes = page.getByRole("textbox", { name: /^Notas/ });
   await notes.fill("Pide factura.");
-  await notes.evaluate((el, text) => {
-    const data = new DataTransfer();
-    data.setData("text/plain", text);
-    el.dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  }, "ñ".repeat(495));
+  await paste(notes, "ñ".repeat(495));
   await expect(notes).toHaveValue("Pide factura.");
   await expect(notes).toHaveAccessibleDescription(
     /Lo que pegó no cabe: aquí caben hasta 500 caracteres\./,
@@ -196,6 +199,122 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
   await expect(company).toBeVisible();
   await expect(person).toBeHidden();
   await shots(page, "cliente-nuevo-empresa");
+});
+
+test("the customer search refuses a paste too long whole, at the field, until it changes", async ({
+  page,
+}) => {
+  const t = await team("busca");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes");
+  const search = page.getByRole("searchbox", {
+    name: "Buscar por placa, nombre o teléfono",
+  });
+  await search.fill("Ñuñez");
+  await paste(search, "x".repeat(116));
+  await expect(search).toHaveValue("Ñuñez");
+  await expect(search).toHaveAttribute("aria-invalid", "true");
+  await expect(search).toHaveAccessibleDescription(
+    /Lo que pegó no cabe: aquí caben hasta 120 caracteres\./,
+  );
+  await search.press("End");
+  await search.press("Backspace");
+  await expect(search).not.toHaveAccessibleDescription(/Lo que pegó/);
+  await expect(search).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("the customer search keeps what was typed before the scripts arrived, and searches it", async ({
+  page,
+}) => {
+  const t = await team("temprano");
+  await signIn(page, t.reception.email);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**/*.js", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto("/app/clientes", { waitUntil: "commit" });
+  const search = page.getByRole("searchbox", {
+    name: "Buscar por placa, nombre o teléfono",
+  });
+  await search.fill("nunez");
+  release();
+  await page.waitForFunction(() =>
+    Object.keys(document.getElementById("q") ?? {}).some((k) =>
+      k.startsWith("__reactProps"),
+    ),
+  );
+  await expect(page).toHaveURL(/\?q=nunez$/);
+  await expect(search).toHaveValue("nunez");
+  await paste(search, "x".repeat(116));
+  await expect(search).toHaveValue("nunez");
+});
+
+// Each one-line field's height, and the gap under each label or a choice's legend, as the page lays them out.
+const layout = (page: Page) =>
+  page.locator("main form").evaluateAll((forms) =>
+    forms.flatMap((form) => {
+      const out: { name: string; height?: number; gap?: number }[] = [];
+      for (const el of form.querySelectorAll<HTMLElement>(
+        "input:not([type=hidden],[type=checkbox],[type=radio]), select",
+      ))
+        if (el.offsetParent)
+          out.push({ name: el.id, height: el.getBoundingClientRect().height });
+      for (const label of form.querySelectorAll<HTMLLabelElement>(
+        "label[for]",
+      )) {
+        const control = label.control;
+        if (!control?.offsetParent || control.tagName === "TEXTAREA") continue;
+        const gap =
+          control.getBoundingClientRect().top -
+          label.getBoundingClientRect().bottom;
+        out.push({ name: label.htmlFor, gap: Math.round(gap) });
+      }
+      for (const legend of form.querySelectorAll<HTMLElement>(
+        "fieldset:has(input[type=radio]) > legend",
+      )) {
+        const next = legend.nextElementSibling;
+        if (!next || !legend.offsetParent) continue;
+        const gap =
+          next.getBoundingClientRect().top -
+          legend.getBoundingClientRect().bottom;
+        out.push({ name: legend.textContent ?? "", gap: Math.round(gap) });
+      }
+      return out;
+    }),
+  );
+
+test("every one-line field is as tall as the others, and every label sits as far from its field, at 360 and 1440", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("alto");
+  const id = await customer(t, {
+    name: "Ana Ñ Alta",
+    phone: `+506${mobile()}`,
+  });
+  await signIn(page, t.reception.email);
+  for (const path of [
+    "/app/clientes/nuevo",
+    `/app/clientes/${id}/vehiculos/nuevo`,
+  ])
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      if (path.endsWith("/clientes/nuevo"))
+        await page.getByLabel("Tipo").selectOption("cedula_fisica");
+      const found = await layout(page);
+      expect(
+        found.filter((f) => f.height !== undefined).length,
+      ).toBeGreaterThan(3);
+      for (const f of found) {
+        if (f.height !== undefined)
+          expect(f, `${path} ${width}`).toEqual({ name: f.name, height: 52 });
+        if (f.gap !== undefined)
+          expect(f, `${path} ${width}`).toEqual({ name: f.name, gap: 6 });
+      }
+    }
 });
 
 test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo», with its own WhatsApp option; another country's offers both", async ({

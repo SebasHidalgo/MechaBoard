@@ -10,6 +10,7 @@ import {
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
 import { runRetention } from "@/server/modules/retention";
+import { JOB_BATCH } from "@/server/db";
 import {
   account,
   admin,
@@ -441,6 +442,49 @@ describe("the abandoned accounts' cleanup", () => {
       "SELECT count(*)::int AS n FROM auth.audit_log_entries",
     );
     expect(rows[0].n).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// A backlog never makes one long transaction: each call takes 100 at most, oldest first, and the job calls again until one comes back short.
+describe("the account cleanups, a batch at a time", () => {
+  const many = (opts: { name?: string; createdAt: Date }) =>
+    Promise.all(
+      Array.from({ length: JOB_BATCH + 20 }, () => account(mail(), opts)),
+    );
+  const gone = async (ids: string[]) =>
+    (
+      await owner.query(
+        "SELECT count(*)::int AS n FROM auth.users WHERE id = ANY($1)",
+        [ids],
+      )
+    ).rows[0].n === 0;
+
+  it("the empty accounts: 100 a call, and the job takes them all", async () => {
+    const ids = await many({ createdAt: ago(400) });
+    expect(
+      await as(
+        "app_job",
+        { job: "account_cleanup" },
+        "SELECT app.delete_empty_accounts() AS n",
+      ),
+    ).toEqual([{ n: JOB_BATCH }]);
+    expect(await gone(ids)).toBe(false);
+    await deleteEmptyAccounts();
+    expect(await gone(ids)).toBe(true);
+  });
+
+  it("the named accounts with no shop: 100 a call, and the job takes them all", async () => {
+    const ids = await many({ name: "Sin taller Ñ", createdAt: ago(400) });
+    expect(
+      await as(
+        "app_job",
+        { job: "abandoned_account_cleanup" },
+        "SELECT app.delete_abandoned_accounts() AS n",
+      ),
+    ).toEqual([{ n: JOB_BATCH }]);
+    expect(await gone(ids)).toBe(false);
+    await deleteAbandonedAccounts();
+    expect(await gone(ids)).toBe(true);
   });
 });
 

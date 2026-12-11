@@ -5,19 +5,27 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { FieldError } from "@/components/ui/field-error";
 import { LIMITS } from "@/lib/customers";
+import { pasteGuard } from "@/lib/use-field-errors";
 import { cn } from "@/lib/utils";
 
 // R11's pause after typing.
 const PAUSE_MS = 200;
 
-const target = (q: string) =>
-  q.trim()
-    ? `/app/clientes?q=${encodeURIComponent(q.trim())}`
-    : "/app/clientes";
+const target = (path: string, q: string) =>
+  q.trim() ? `${path}?q=${encodeURIComponent(q.trim())}` : path;
 
-// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops.
-export function CustomerSearch({ query }: { query: string }) {
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', and «Cambiar dueño»'s.
+export function CustomerSearch({
+  query,
+  path = "/app/clientes",
+  label = "Buscar por placa, nombre o teléfono",
+}: {
+  query: string;
+  path?: string;
+  label?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [value, setValue] = useState(query);
@@ -28,15 +36,27 @@ export function CustomerSearch({ query }: { query: string }) {
     setSeen(query);
     if (query !== sent.trim()) setValue(query);
   }
+  // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
+  const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const box = useRef<HTMLInputElement>(null);
   const go = (q: string) => {
     setSent(q);
-    start(() => router.replace(target(q), { scroll: false }));
+    start(() => router.replace(target(path, q), { scroll: false }));
   };
+  useEffect(() => {
+    // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
+    const typed = box.current?.value ?? "";
+    if (typed !== value) {
+      setValue(typed);
+      timer.current = setTimeout(() => go(typed), PAUSE_MS);
+    }
+    return () => clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
+  }, []);
   return (
     <form
-      action="/app/clientes"
+      action={path}
       method="get"
       role="search"
       aria-label="Clientes"
@@ -48,7 +68,7 @@ export function CustomerSearch({ query }: { query: string }) {
       className="grid gap-2"
     >
       <label htmlFor="q" className="text-app-label font-bold">
-        Buscar por placa, nombre o teléfono
+        {label}
       </label>
       <div className="flex gap-2">
         <span className="relative block min-w-0 flex-1">
@@ -58,11 +78,14 @@ export function CustomerSearch({ query }: { query: string }) {
             className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
           />
           <input
+            ref={box}
             id="q"
             name="q"
             type="search"
             value={value}
+            onPaste={pasteGuard((_, text) => setProblem(text))}
             onChange={(e) => {
+              setProblem(null);
               setValue(e.target.value);
               clearTimeout(timer.current);
               const q = e.target.value;
@@ -72,7 +95,8 @@ export function CustomerSearch({ query }: { query: string }) {
             autoComplete="off"
             enterKeyHint="search"
             spellCheck={false}
-            aria-describedby="q-hint"
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? "q-error q-hint" : "q-hint"}
             className={cn(fieldClass, "min-h-14 pr-11 pl-11")}
           />
           {pending && (
@@ -87,6 +111,7 @@ export function CustomerSearch({ query }: { query: string }) {
           Buscar
         </Button>
       </div>
+      {problem && <FieldError id="q-error">{problem}</FieldError>}
       <p id="q-hint" className="text-app-label text-ink-muted">
         Sin tildes ni guiones, y aunque tenga un error: «nunez», «bñr482»,
         «Toyta».

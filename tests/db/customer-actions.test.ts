@@ -245,7 +245,8 @@ describe("a new customer", () => {
     const answerAt = async (to: string) => {
       expect(to).toMatch(/^\/app\/clientes\/nuevo\?respuesta=[\w-]+$/);
       const sealed = [...fake.jar.values()].join();
-      for (const typed of [phone, "Ña Dos", "Ña Tres", "12"])
+      // Needles long enough that the random nonce and the sealed cookie never hold one by chance.
+      for (const typed of [phone, "Ña Dos", "Ña Tres", "8123456"])
         expect(`${to}${sealed}`).not.toContain(typed);
       return carriedAnswer(
         Object.fromEntries(new URL(to, "http://x").searchParams),
@@ -263,7 +264,7 @@ describe("a new customer", () => {
       form({
         kind: "person",
         name: "Ña Tres",
-        phone: "12",
+        phone: "8123456",
         idType: "nite",
         idNumber: "9",
       }),
