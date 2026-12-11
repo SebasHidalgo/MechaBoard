@@ -182,7 +182,8 @@ export function KeptForm({
     storage.others(page);
     const key = `${page}${name}`;
     let base = print(form, true);
-    if (keep && round === 0 && reloaded()) {
+    // Typed or chosen before the scripts arrived: what is on screen wins over the draft.
+    if (keep && round === 0 && reloaded() && print(form) === base) {
       try {
         const draft: unknown = JSON.parse(storage.get(key) ?? "null");
         if (Array.isArray(draft)) write(form, draft as Draft);

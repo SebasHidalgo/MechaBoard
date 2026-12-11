@@ -39,11 +39,21 @@ export function CustomerSearch({
   // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
   const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const box = useRef<HTMLInputElement>(null);
   const go = (q: string) => {
     setSent(q);
     start(() => router.replace(target(path, q), { scroll: false }));
   };
+  useEffect(() => {
+    // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
+    const typed = box.current?.value ?? "";
+    if (typed !== value) {
+      setValue(typed);
+      timer.current = setTimeout(() => go(typed), PAUSE_MS);
+    }
+    return () => clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
+  }, []);
   return (
     <form
       action={path}
@@ -68,6 +78,7 @@ export function CustomerSearch({
             className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
           />
           <input
+            ref={box}
             id="q"
             name="q"
             type="search"

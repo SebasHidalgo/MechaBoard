@@ -314,6 +314,10 @@ test("the name step keeps what was typed before the scripts arrived", async ({
     await route.continue();
   });
   await page.getByLabel("Nombre y apellido").fill(" Ñ");
+  // Kept as a draft first: the reload below brings it back under what is typed anew.
+  await page.waitForFunction(() =>
+    Object.values(sessionStorage).some((v) => v.includes(" Ñ")),
+  );
   await page.getByRole("button", { name: "Seguir" }).click();
   await expect(page.getByLabel("Nombre y apellido")).toBeDisabled();
   await expect(page.getByRole("radio").first()).toBeDisabled();

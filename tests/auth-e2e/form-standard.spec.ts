@@ -223,6 +223,34 @@ test("the customer search refuses a paste too long whole, at the field, until it
   await expect(search).not.toHaveAttribute("aria-invalid", "true");
 });
 
+test("the customer search keeps what was typed before the scripts arrived, and searches it", async ({
+  page,
+}) => {
+  const t = await team("temprano");
+  await signIn(page, t.reception.email);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**/*.js", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto("/app/clientes", { waitUntil: "commit" });
+  const search = page.getByRole("searchbox", {
+    name: "Buscar por placa, nombre o teléfono",
+  });
+  await search.fill("nunez");
+  release();
+  await page.waitForFunction(() =>
+    Object.keys(document.getElementById("q") ?? {}).some((k) =>
+      k.startsWith("__reactProps"),
+    ),
+  );
+  await expect(page).toHaveURL(/\?q=nunez$/);
+  await expect(search).toHaveValue("nunez");
+  await paste(search, "x".repeat(116));
+  await expect(search).toHaveValue("nunez");
+});
+
 // Each one-line field's height, and the gap under each label or a choice's legend, as the page lays them out.
 const layout = (page: Page) =>
   page.locator("main form").evaluateAll((forms) =>
