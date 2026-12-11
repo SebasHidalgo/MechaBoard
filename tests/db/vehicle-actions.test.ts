@@ -79,10 +79,11 @@ const customer = async (name: string, s = shop) =>
       phone: mobile(),
     })
   ).id;
+// An automobile unless the test says otherwise: the type is required (F2-E2).
 const added = async (fields: Record<string, string>, s = shop) => {
-  const thrown = await createVehicleAction(form(fields, s)).catch(
-    (e: unknown) => e,
-  );
+  const thrown = await createVehicleAction(
+    form({ type: "automobile", ...fields }, s),
+  ).catch((e: unknown) => e);
   const to = landing(thrown);
   expect(to).toMatch(
     /^\/app\/vehiculos\/[0-9a-f-]{36}\?aviso=vehiculo-agregado$/,
@@ -122,7 +123,7 @@ describe("a new vehicle", () => {
     const id = await added({
       customerId: ana,
       plate: `${p.slice(0, 2).toLowerCase()} ${p.slice(2)}`,
-      kind: "pickup_suv",
+      type: "pickup",
       make: "  toyota ",
       model: "HILUX",
       year: "2019",
@@ -134,7 +135,7 @@ describe("a new vehicle", () => {
     expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
       plate: p,
       noPlate: false,
-      kind: "pickup_suv",
+      type: "pickup",
       make: { id: "toyota", name: "Toyota" },
       makeOther: null,
       model: { name: "Hilux" },
@@ -148,12 +149,11 @@ describe("a new vehicle", () => {
     });
   });
 
-  it("a motorcycle from the catalog, its make without the accent and its model without the space", async () => {
+  it("a make without its accent, and a motorcycle's model without its space", async () => {
     as("admin");
     const id = await added({
       customerId: ana,
       plate: plate(),
-      kind: "motorcycle",
       make: "citroen",
       model: "",
     });
@@ -164,12 +164,12 @@ describe("a new vehicle", () => {
     const moto = await added({
       customerId: ana,
       plate: plate(),
-      kind: "motorcycle",
+      type: "motorcycle",
       make: "YAMAHA",
       model: "fz 150",
     });
     expect(await vehicleById(shop.ctx.owner, moto)).toMatchObject({
-      kind: "motorcycle",
+      type: "motorcycle",
       make: { id: "yamaha" },
       model: { name: "FZ150" },
     });
@@ -181,7 +181,7 @@ describe("a new vehicle", () => {
     const model = `Modelo Ñ ${randomInt(1_000_000)}`;
     const id = await added({ customerId: ana, plate: plate(), make, model });
     expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
-      kind: "car",
+      type: "automobile",
       make: null,
       makeOther: make,
       model: null,
@@ -194,7 +194,7 @@ describe("a new vehicle", () => {
     const second = await added({
       customerId: ana,
       plate: plate(),
-      kind: "motorcycle",
+      type: "pickup",
       make: "Toyota",
       model: known,
     });
@@ -208,13 +208,61 @@ describe("a new vehicle", () => {
     ]);
   });
 
+  it("asks for the type: none sent is said at its field", async () => {
+    as("reception");
+    expect(
+      await createVehicleAction(form({ customerId: ana, plate: plate() })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { type: "Elija el tipo de vehículo." },
+    });
+  });
+
+  it("each type finds its make and model in its own family's catalog; another family's is «Otra» or «Otro»", async () => {
+    as("reception");
+    const moto = await added({
+      customerId: ana,
+      plate: plate(),
+      type: "motorcycle",
+      make: "Toyota",
+      model: "Hilux",
+    });
+    expect(await vehicleById(shop.ctx.owner, moto)).toMatchObject({
+      make: null,
+      makeOther: "Toyota",
+      model: null,
+      modelOther: "Hilux",
+    });
+    const car = await added({
+      customerId: ana,
+      plate: plate(),
+      make: "Honda",
+      model: "Navi",
+    });
+    expect(await vehicleById(shop.ctx.owner, car)).toMatchObject({
+      make: { id: "honda" },
+      model: null,
+      modelOther: "Navi",
+    });
+    const quad = await added({
+      customerId: ana,
+      plate: plate(),
+      type: "quad",
+      make: "yamaha",
+    });
+    expect(await vehicleById(shop.ctx.owner, quad)).toMatchObject({
+      type: "quad",
+      make: { id: "yamaha" },
+    });
+  });
+
   it("says each field's problem at its field", async () => {
     as("reception");
     const answer = await createVehicleAction(
       form({
         customerId: ana,
         plate: "ÑÑÑ",
-        kind: "avion",
+        type: "avion",
         make: "x".repeat(61),
         model: "y".repeat(61),
         year: "1949",
@@ -228,8 +276,8 @@ describe("a new vehicle", () => {
       ok: false,
       fieldErrors: {
         plate:
-          "Escriba la placa: de 1 a 10 letras y números, con al menos un número (por ejemplo BÑR-482).",
-        kind: "Elija el tipo de vehículo.",
+          "Escriba la placa: de 1 a 10 letras y números, con al menos un número.",
+        type: "Elija el tipo de vehículo.",
         make: "La marca lleva hasta 60 letras.",
         model: "El modelo lleva hasta 60 letras.",
         year: `El año va de 1950 a ${NEXT_YEAR}.`,
@@ -241,7 +289,12 @@ describe("a new vehicle", () => {
     });
     expect(
       await createVehicleAction(
-        form({ customerId: ana, plate: plate(), model: "Hilux" }),
+        form({
+          customerId: ana,
+          plate: plate(),
+          type: "automobile",
+          model: "Hilux",
+        }),
       ),
     ).toMatchObject({
       fieldErrors: {
@@ -250,7 +303,12 @@ describe("a new vehicle", () => {
     });
     expect(
       await createVehicleAction(
-        form({ customerId: ana, plate: "Ñ".repeat(21), noPlate: "on" }),
+        form({
+          customerId: ana,
+          plate: "Ñ".repeat(21),
+          noPlate: "on",
+          type: "automobile",
+        }),
       ),
     ).toMatchObject({
       fieldErrors: {
@@ -272,7 +330,11 @@ describe("a new vehicle", () => {
       color: "red",
     });
     const answer = await createVehicleAction(
-      form({ customerId: beto, plate: `${p.slice(0, 2)}-${p.slice(2)}` }),
+      form({
+        customerId: beto,
+        plate: `${p.slice(0, 2)}-${p.slice(2)}`,
+        type: "automobile",
+      }),
     );
     expect(answer).toMatchObject({
       ok: false,
@@ -287,7 +349,7 @@ describe("a new vehicle", () => {
     as("reception", other);
     const there = await customer("Carla Ñ Vecina", other);
     const thrown = await createVehicleAction(
-      form({ customerId: there, plate: p }, other),
+      form({ customerId: there, plate: p, type: "automobile" }, other),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toMatch(/aviso=vehiculo-agregado$/);
   });
@@ -296,7 +358,9 @@ describe("a new vehicle", () => {
     as("mechanic");
     const p = plate();
     expect(
-      await createVehicleAction(form({ customerId: ana, plate: p })),
+      await createVehicleAction(
+        form({ customerId: ana, plate: p, type: "automobile" }),
+      ),
     ).toMatchObject({ ok: false, error: "Su rol no permite esta acción." });
     expect(
       (await owner.query("SELECT 1 FROM vehicles WHERE plate = $1", [p]))
@@ -308,7 +372,7 @@ describe("a new vehicle", () => {
     as("reception", other);
     fake.scripts = false;
     const thrown = await createVehicleAction(
-      form({ customerId: ana, plate: plate() }, other),
+      form({ customerId: ana, plate: plate(), type: "automobile" }, other),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toBe("/app/clientes?aviso=cliente-no-esta");
     fake.scripts = true;
@@ -316,7 +380,9 @@ describe("a new vehicle", () => {
     await eraseCustomer(shop.ctx.owner, gone);
     as("reception");
     expect(
-      await createVehicleAction(form({ customerId: gone, plate: plate() })),
+      await createVehicleAction(
+        form({ customerId: gone, plate: plate(), type: "automobile" }),
+      ),
     ).toMatchObject({
       ok: false,
       error: "Ese cliente fue borrado: no se le agregan vehículos.",
@@ -329,7 +395,12 @@ describe("a new vehicle", () => {
     await added({ customerId: ana, plate: p });
     fake.scripts = false;
     const thrown = await createVehicleAction(
-      form({ customerId: beto, plate: p, engine: "Motor Ñ secreto" }),
+      form({
+        customerId: beto,
+        plate: p,
+        type: "automobile",
+        engine: "Motor Ñ secreto",
+      }),
     ).catch((e: unknown) => e);
     const to = landing(thrown);
     expect(to).toMatch(
@@ -362,7 +433,9 @@ describe("editing a vehicle", () => {
       year: "2015",
     });
     expect(
-      await updateVehicleAction(form({ vehicleId: id, plate: taken })),
+      await updateVehicleAction(
+        form({ vehicleId: id, plate: taken, type: "automobile" }),
+      ),
     ).toMatchObject({
       ok: false,
       fieldErrors: { plate: expect.stringContaining("Ya existe") },
@@ -372,7 +445,7 @@ describe("editing a vehicle", () => {
       form({
         vehicleId: id,
         plate: fresh,
-        kind: "pickup_suv",
+        type: "suv",
         make: "honda",
         model: "cr-v",
         year: "2016",
@@ -384,7 +457,7 @@ describe("editing a vehicle", () => {
     );
     expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
       plate: fresh,
-      kind: "pickup_suv",
+      type: "suv",
       model: { name: "CR-V" },
       year: 2016,
       color: "blue",
@@ -400,7 +473,7 @@ describe("editing a vehicle", () => {
     as("reception");
     fake.scripts = false;
     const thrown = await updateVehicleAction(
-      form({ vehicleId: randomUUID(), plate: plate() }),
+      form({ vehicleId: randomUUID(), plate: plate(), type: "automobile" }),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toBe("/app/clientes?aviso=vehiculo-no-esta");
   });
@@ -415,7 +488,9 @@ describe("editing a vehicle", () => {
     const ours = plate();
     await added({ customerId: ana, plate: ours });
     expect(
-      await updateVehicleAction(form({ vehicleId: theirs, plate: ours })),
+      await updateVehicleAction(
+        form({ vehicleId: theirs, plate: ours, type: "automobile" }),
+      ),
     ).toMatchObject({
       ok: false,
       error: "Ese vehículo ya no está en el taller.",

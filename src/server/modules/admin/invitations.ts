@@ -366,6 +366,9 @@ export type AdminLogEntry = {
   // In full from the invitation while it exists: the log itself keeps it masked (/privacidad).
   email: string | null;
   invitationGone: boolean;
+  // Where its shop is listed: the open shop's row in Talleres, or the invitation's in Invitaciones.
+  shopId: string | null;
+  invitationListed: boolean;
 };
 
 // Newest first; the names only of the people the log names (app.admin_names).
@@ -375,8 +378,12 @@ export const adminLog = (ctx: OperatorContext) =>
       (Omit<AdminLogEntry, "actorName"> & { actorId: string | null })[]
     >`SELECT e.seq, e.created_at AS "createdAt", e.action, e.actor_id AS "actorId",
              e.invitation_id AS "invitationId", e.shop_name AS "shopName", e.email_masked AS "emailMasked",
-             i.email, (e.invitation_id IS NOT NULL AND i.id IS NULL) AS "invitationGone"
+             i.email, (e.invitation_id IS NOT NULL AND i.id IS NULL) AS "invitationGone",
+             s.id AS "shopId", (listed.id IS NOT NULL) AS "invitationListed"
       FROM admin_events e LEFT JOIN shop_invitations i ON i.id = e.invitation_id
+      LEFT JOIN (SELECT id FROM app.admin_shops() LIMIT ${ADMIN_LISTS.shops}) s ON s.id = i.opened_shop_id
+      LEFT JOIN (SELECT id FROM shop_invitations ORDER BY created_at DESC LIMIT ${ADMIN_LISTS.invitations}) listed
+        ON listed.id = i.id
       ORDER BY e.seq DESC LIMIT ${ADMIN_LISTS.log}`;
     const ids = [
       ...new Set(events.flatMap((e) => (e.actorId ? [e.actorId] : []))),

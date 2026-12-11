@@ -1,6 +1,7 @@
-import type { IdType } from "./customers";
+import type { IdType, VehicleType } from "./customers";
 import { brand } from "./brand";
 import { worldShown } from "./input-format";
+import { type Line, type Part, line, linked, memberHref } from "./line";
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
 
@@ -46,12 +47,34 @@ export const ID_TYPE_LABEL: Record<IdType, string> = {
   passport: "Pasaporte",
 };
 
-export const VEHICLE_KIND_LABEL: Record<string, string> = {
-  car: "Carro",
-  pickup_suv: "Pickup o SUV",
-  motorcycle: "Moto",
-  truck: "Camión",
+// What a saved vehicle's pages say; the type's select adds TYPE_NOTE where a name needs it (Ley 9078, art. 2).
+export const VEHICLE_TYPE_LABEL: Record<VehicleType, string> = {
+  automobile: "Automóvil",
+  suv: "SUV o todoterreno",
+  pickup: "Pickup",
+  motorcycle: "Motocicleta",
+  van: "Panel o furgoneta",
+  light_truck: "Camión liviano",
+  heavy_truck: "Camión pesado",
+  tractor_unit: "Cabezal",
+  microbus: "Microbús",
+  midibus: "Buseta",
+  bus: "Autobús",
+  moped: "Bicimoto",
+  quad: "Cuadraciclo",
+  special_equipment: "Equipo especial",
   other: "Otro vehículo",
+};
+export const TYPE_NOTE: Partial<Record<VehicleType, string>> = {
+  automobile: "sedán o hatchback",
+  light_truck: "menos de 8 toneladas",
+  heavy_truck: "8 toneladas o más",
+  tractor_unit: "jala un semirremolque",
+  microbus: "de 9 a 25 pasajeros",
+  midibus: "de 26 a 44 pasajeros",
+  bus: "más de 44 pasajeros",
+  moped: "hasta 50 cc",
+  special_equipment: "maquinaria agrícola o de construcción",
 };
 export const COLOR_LABEL: Record<string, string> = {
   white: "Blanco",
@@ -81,10 +104,13 @@ export function vehicleLine(v: {
   model: string | null;
   year: number | null;
   color: string | null;
-  kind: string;
+  type: string;
 }) {
   const name = [v.make, v.model, v.year].filter(Boolean).join(" ");
-  return [name || VEHICLE_KIND_LABEL[v.kind], v.color && COLOR_LABEL[v.color]]
+  return [
+    name || VEHICLE_TYPE_LABEL[v.type as VehicleType],
+    v.color && COLOR_LABEL[v.color],
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -116,68 +142,103 @@ const VEHICLE_FIELDS: Record<string, string> = {
 const fields = (detail: string | null, names: Record<string, string>) =>
   list.format((detail ?? "").split(",").map((f) => names[f] ?? f));
 
+// What the viewer may open: Equipo is for the roles that see it; customers and vehicles for every role.
+type TrailLinks = { team: boolean };
+
 // Who did it: one who left has no name, and none is a change outside the app.
-const actorOf = (e: { actorId: string | null; actorName: string | null }) =>
-  e.actorName ?? (e.actorId ? "Alguien que ya no está" : brand.name);
-// An erased customer keeps its lines, without a name.
-const customerName = (c: { name: string | null } | null | undefined) =>
-  c?.name ?? "un cliente borrado";
+const actorOf = (
+  e: { actorId: string | null; actorName: string | null },
+  links: TrailLinks,
+): Part =>
+  e.actorName && e.actorId
+    ? linked(e.actorName, links.team ? memberHref(e.actorId) : null)
+    : e.actorId
+      ? "Alguien que ya no está"
+      : brand.name;
+// An erased customer keeps its lines, without a name or a link.
+const customerOf = (
+  c: { id?: string; name: string | null } | null | undefined,
+): Part =>
+  c?.name
+    ? linked(c.name, c.id && `/app/clientes/${c.id}`)
+    : "un cliente borrado";
 
 /** One line of a customer's trail; an owner change names the other owner (F2-E). */
-export function trailLine(e: {
-  action: string;
-  detail: string | null;
-  actorId: string | null;
-  actorName: string | null;
-  vehicle: { plate: string; noPlate: boolean } | null;
-  other?: { name: string | null } | null;
-}) {
-  const actor = actorOf(e);
-  const vehicle = e.vehicle
-    ? `el vehículo ${plateShown(e.vehicle.plate, e.vehicle.noPlate)}`
-    : "un vehículo";
+export function trailLine(
+  e: {
+    action: string;
+    detail: string | null;
+    actorId: string | null;
+    actorName: string | null;
+    vehicleId?: string | null;
+    vehicle: { plate: string; noPlate: boolean } | null;
+    other?: { id?: string; name: string | null } | null;
+  },
+  links: TrailLinks = { team: false },
+): Line {
+  const actor = actorOf(e, links);
+  const plate = e.vehicle
+    ? linked(
+        plateShown(e.vehicle.plate, e.vehicle.noPlate),
+        e.vehicleId && `/app/vehiculos/${e.vehicleId}`,
+      )
+    : null;
+  const vehicle = plate ? line`el vehículo ${plate}` : ["un vehículo"];
   switch (e.action) {
     case "customer.created":
-      return `${actor} agregó el cliente.`;
+      return line`${actor} agregó el cliente.`;
     case "customer.updated":
-      return `${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
+      return line`${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
     case "customer.erased":
-      return `${actor} borró los datos del cliente.`;
+      return line`${actor} borró los datos del cliente.`;
     case "vehicle.created":
-      return `${actor} agregó ${vehicle}.`;
+      return [...line`${actor} agregó `, ...vehicle, "."];
     case "vehicle.owner_changed":
       return e.other
-        ? `${actor} le pasó a este cliente ${vehicle}, que era de ${customerName(e.other)}.`
-        : `${actor} le pasó a este cliente ${vehicle}.`;
+        ? [
+            ...line`${actor} le pasó a este cliente `,
+            ...vehicle,
+            ...line`, que era de ${customerOf(e.other)}.`,
+          ]
+        : [...line`${actor} le pasó a este cliente `, ...vehicle, "."];
     case "vehicle.owner_left":
-      return `${actor} le pasó ${vehicle} a ${customerName(e.other)}.`;
+      return [
+        ...line`${actor} le pasó `,
+        ...vehicle,
+        ...line` a ${customerOf(e.other)}.`,
+      ];
     case "vehicle.updated":
-      return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} ${e.vehicle ? "del" : "de"} ${vehicle.replace(/^el /, "")}.`;
+      return plate
+        ? line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} del vehículo ${plate}.`
+        : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
     default:
-      return `${actor}: ${e.action}.`;
+      return line`${actor}: ${e.action}.`;
   }
 }
 
 /** One line of a vehicle's own trail: its owner when added, what changed, and an owner change once. */
-export function vehicleTrailLine(e: {
-  action: string;
-  detail: string | null;
-  actorId: string | null;
-  actorName: string | null;
-  customer: { name: string | null } | null;
-  other: { name: string | null } | null;
-}) {
-  const actor = actorOf(e);
+export function vehicleTrailLine(
+  e: {
+    action: string;
+    detail: string | null;
+    actorId: string | null;
+    actorName: string | null;
+    customer: { id?: string; name: string | null } | null;
+    other: { id?: string; name: string | null } | null;
+  },
+  links: TrailLinks = { team: false },
+): Line {
+  const actor = actorOf(e, links);
   switch (e.action) {
     case "vehicle.created":
-      return `${actor} agregó el vehículo a ${customerName(e.customer)}.`;
+      return line`${actor} agregó el vehículo a ${customerOf(e.customer)}.`;
     case "vehicle.updated":
-      return `${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)}.`;
+      return line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)}.`;
     case "vehicle.owner_changed":
       return e.other
-        ? `${actor} cambió el dueño: de ${customerName(e.other)} a ${customerName(e.customer)}.`
-        : `${actor} le pasó el vehículo a ${customerName(e.customer)}.`;
+        ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`
+        : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
     default:
-      return `${actor}: ${e.action}.`;
+      return line`${actor}: ${e.action}.`;
   }
 }

@@ -47,7 +47,7 @@ export default async function Page() {
           grid={GRID}
         >
           {shops.map((s) => (
-            <li key={s.id} className={rowClass(GRID)}>
+            <li key={s.id} id={`taller-${s.id}`} className={rowClass(GRID)}>
               <p className="font-bold break-words">{s.name}</p>
               <div className="min-w-0 text-app-label">
                 <span className="text-ink-muted lg:sr-only">

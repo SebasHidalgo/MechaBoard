@@ -7,17 +7,18 @@ import { Email } from "@/components/ui/email";
 import { initials } from "@/lib/initials";
 import { fields } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+import { TARGET_ROW } from "@/components/ui/trail-text";
 import type { Role } from "@/shared/permissions";
 import { describeRoleChange } from "@/shared/roles";
 import { changeRoleAction, removeMemberAction } from "../actions";
-import { Chevron } from "@/components/ui/chevron";
-import { selectClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { leaving, type Option } from "./styles";
 
 // One member: name, role and contacts, the role select (confirmed before it applies) and "Quitar".
 export function MemberRow({
   shopId,
   membershipId,
+  profileId,
   name,
   role,
   roleLabel,
@@ -29,6 +30,7 @@ export function MemberRow({
 }: {
   shopId: string;
   membershipId: string;
+  profileId: string;
   name: string;
   role: Role;
   roleLabel: string;
@@ -45,9 +47,12 @@ export function MemberRow({
   const diff = chosen ? describeRoleChange(role, chosen) : null;
   return (
     <li
+      // A history's link to this person lands here, and the row says so (F2-E2, Group 4).
+      id={`persona-${profileId}`}
       data-leaving={gone || undefined}
       className={cn(
         "grid grid-rows-[1fr] px-4 py-3.5",
+        TARGET_ROW,
         leaving,
         gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
       )}
@@ -81,22 +86,19 @@ export function MemberRow({
           </div>
         </div>
         {options.length > 0 ? (
-          <span className="relative block min-w-0">
-            <select
+          <div className="min-w-0">
+            <Select
+              id={`rol-${membershipId}`}
               aria-label={`Rol de ${name}`}
+              placeholder={roleLabel}
+              options={[{ value: role, label: roleLabel }, ...options]}
               value={chosen ?? role}
-              onChange={(e) => setChosen(e.target.value as Role)}
-              className={cn(selectClass, "min-h-tap w-full")}
-            >
-              <option value={role}>{roleLabel}</option>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <Chevron />
-          </span>
+              onValue={(v) => setChosen(v === role ? null : (v as Role))}
+              // A choice opens its confirmation: the focus goes there.
+              advance={false}
+              className="min-h-tap"
+            />
+          </div>
         ) : (
           <p className="text-app-label font-bold md:px-1">{roleLabel}</p>
         )}

@@ -4,11 +4,10 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fields } from "@/lib/use-action";
-import { cn } from "@/lib/utils";
 import type { Role } from "@/shared/permissions";
 import { handOverAction } from "../actions";
-import { Chevron } from "@/components/ui/chevron";
-import { selectClass } from "@/components/ui/field";
+import { FieldError } from "@/components/ui/field-error";
+import { Select } from "@/components/ui/select";
 import type { Option } from "./styles";
 import { Notice } from "@/components/ui/notice";
 
@@ -25,12 +24,11 @@ export function HandOver({
   members: Member[];
   stayOptions: Option[];
 }) {
-  const [picked, setPicked] = useState(members[0]?.membershipId ?? "");
-  // The list can change under it (someone left): then the first person still in it.
-  const target = members.some((m) => m.membershipId === picked)
-    ? picked
-    : (members[0]?.membershipId ?? "");
-  const [stayAs, setStayAs] = useState<Role>(stayOptions[0]?.value ?? "admin");
+  // Both start empty (docs/forms.md, "One select"); someone who left meanwhile is no choice.
+  const [picked, setPicked] = useState("");
+  const target = members.some((m) => m.membershipId === picked) ? picked : "";
+  const [stayAs, setStayAs] = useState<Role | "">("");
+  const [missing, setMissing] = useState(false);
   // The dialog is about the person it was opened for: gone from the list, it closes, never moves on.
   const [asking, setAsking] = useState<Member | null>(null);
   const open =
@@ -46,49 +44,68 @@ export function HandOver({
     );
   return (
     <div className="grid gap-3">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-app-label font-semibold">
-          Quién recibe el taller
-          <span className="relative block">
-            <select
-              value={target}
-              onChange={(e) => setPicked(e.target.value)}
-              className={cn(selectClass, "font-normal")}
-            >
-              {members.map((m) => (
-                <option key={m.membershipId} value={m.membershipId}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <Chevron />
-          </span>
-        </label>
-        <label className="grid gap-1.5 text-app-label font-semibold">
-          Usted queda como
-          <span className="relative block">
-            <select
-              value={stayAs}
-              onChange={(e) => setStayAs(e.target.value as Role)}
-              className={cn(selectClass, "font-normal")}
-            >
-              {stayOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <Chevron />
-          </span>
-        </label>
+      <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2">
+        <div className="grid content-start gap-1.5">
+          <label
+            id="handover-to-label"
+            htmlFor="handover-to"
+            className="text-app-label font-semibold"
+          >
+            Quién recibe el taller
+          </label>
+          <Select
+            id="handover-to"
+            labelId="handover-to-label"
+            placeholder="Elija a quién"
+            options={members.map((m) => ({
+              value: m.membershipId,
+              label: m.name,
+            }))}
+            value={target}
+            onValue={setPicked}
+            invalid={missing && !target}
+            describedBy={missing && !target ? "handover-to-error" : undefined}
+          />
+          {missing && !target && (
+            <FieldError id="handover-to-error">
+              Elija a quién le traspasa el taller.
+            </FieldError>
+          )}
+        </div>
+        <div className="grid content-start gap-1.5">
+          <label
+            id="handover-stay-label"
+            htmlFor="handover-stay"
+            className="text-app-label font-semibold"
+          >
+            Usted queda como
+          </label>
+          <Select
+            id="handover-stay"
+            labelId="handover-stay-label"
+            placeholder="Elija su rol"
+            options={stayOptions}
+            value={stayAs}
+            onValue={(v) => setStayAs(v as Role | "")}
+            invalid={missing && !stayAs}
+            describedBy={missing && !stayAs ? "handover-stay-error" : undefined}
+          />
+          {missing && !stayAs && (
+            <FieldError id="handover-stay-error">
+              Elija el rol con que usted se queda.
+            </FieldError>
+          )}
+        </div>
       </div>
       <Button
         type="button"
         variant="outline"
-        onClick={(e) => (
-          e.currentTarget.focus(),
-          setAsking(members.find((m) => m.membershipId === target) ?? null)
-        )}
+        onClick={(e) => {
+          e.currentTarget.focus();
+          setMissing(!target || !stayAs);
+          if (target && stayAs)
+            setAsking(members.find((m) => m.membershipId === target) ?? null);
+        }}
         className="w-full border-danger text-danger hover:bg-surface-raised sm:w-auto sm:justify-self-start"
       >
         Traspasar el taller

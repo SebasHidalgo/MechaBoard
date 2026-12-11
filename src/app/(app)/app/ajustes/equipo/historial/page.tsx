@@ -70,7 +70,11 @@ export default async function Page({
             los anteriores, elija 20 por página.
           </Notice>
         )}
-        <HistoryList events={page.events} Day="h2" />
+        <HistoryList
+          events={page.events}
+          Day="h2"
+          team={can(ctx.role, { action: "viewTeam" })}
+        />
         <div className="flex justify-center empty:hidden">
           <Pagination
             label="Páginas del historial"

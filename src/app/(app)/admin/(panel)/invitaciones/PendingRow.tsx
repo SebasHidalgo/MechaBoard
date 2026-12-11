@@ -31,7 +31,7 @@ export function PendingRow({
   const [resending, setResending] = useState(false);
   const [revoking, setRevoking] = useState(false);
   return (
-    <li className={rowClass(INVITATION_GRID)}>
+    <li id={`invitacion-${invitationId}`} className={rowClass(INVITATION_GRID)}>
       <Who shopName={shopName} personName={personName} />
       <div className="min-w-0 text-app-label">
         <p>

@@ -19,8 +19,8 @@ import { Notice } from "@/components/ui/notice";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { inviteAction } from "../actions";
-import { Chevron } from "@/components/ui/chevron";
-import { selectClass } from "@/components/ui/field";
+import { FieldError } from "@/components/ui/field-error";
+import { Select } from "@/components/ui/select";
 import type { Option } from "./styles";
 
 // Inviting by email or by a link shown once; the form posts the action itself.
@@ -48,11 +48,8 @@ export function InvitePanel({
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"email" | "link">("email");
-  // The form resets after its action; keyed, the select remounts with the last role sent as default.
-  const kept =
-    (state?.ok ? state.data.role : state?.values?.role) ??
-    (options.find((o) => o.value === "mechanic") ?? options[0])?.value ??
-    "";
+  // The form resets after its action; keyed, the select remounts with the last role sent; empty at first.
+  const kept = (state?.ok ? state.data.role : state?.values?.role) ?? "";
   const [picked, setPicked] = useState(kept);
   const owner = picked === "owner";
   // Shown once: Equipo left behind is only hidden, so its link goes when the page does (docs/design-system.md, "Messages").
@@ -129,7 +126,7 @@ export function InvitePanel({
               autoComplete="off"
               inputMode="email"
               disabled={pending}
-              placeholder="nombre@gmail.com"
+              placeholder="Ej.: nombre@correo.com"
               aria-invalid={emailError ? true : undefined}
               aria-describedby={emailError ? "invite-email-error" : undefined}
               className={cn(fieldClass, "min-h-13 font-normal")}
@@ -144,27 +141,39 @@ export function InvitePanel({
             )}
           </label>
         )}
-        <label className="grid gap-1.5 text-app-label font-semibold">
-          Rol de la persona invitada
-          <span className="relative block">
-            <select
-              key={kept}
-              name="role"
-              defaultValue={kept}
-              onChange={(e) => setPicked(e.target.value)}
-              disabled={pending}
-              aria-describedby={owner ? "invite-owner-warning" : undefined}
-              className={cn(selectClass, "font-normal")}
-            >
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <Chevron />
-          </span>
-        </label>
+        <div className="grid gap-1.5">
+          <label
+            id="invite-role-label"
+            htmlFor="invite-role"
+            className="text-app-label font-semibold"
+          >
+            Rol de la persona invitada
+          </label>
+          <Select
+            key={kept}
+            id="invite-role"
+            name="role"
+            labelId="invite-role-label"
+            placeholder="Elija el rol"
+            options={options}
+            defaultValue={kept}
+            onValue={(v) => setPicked(v)}
+            disabled={pending}
+            required
+            invalid={!!errors.role}
+            describedBy={
+              [
+                errors.role && "invite-role-error",
+                owner && "invite-owner-warning",
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+          />
+          {errors.role && (
+            <FieldError id="invite-role-error">{errors.role}</FieldError>
+          )}
+        </div>
         {/* Under the role, before the button. */}
         {owner && (
           <Notice

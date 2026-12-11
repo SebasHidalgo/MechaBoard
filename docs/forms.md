@@ -1,16 +1,21 @@
 # Forms
 
-Every form in MechaBoard follows one standard (F2-D2, below) and never sends the same thing twice (F1, from "Redirect after posting" on). A new form gets both from the shared pieces; "Adding a form" lists the steps.
+Every form in MechaBoard follows one standard (F2-D2, grown in F2-E2, below) and never sends the same thing twice (F1, from "Redirect after posting" on). A new form gets both from the shared pieces; "Adding a form" lists the steps.
 
 ## The standard
 
 1. **Formatting as you type** is for the eye only: what is stored is `src/lib/normalize.ts`'s, and the database normalizes again (F2-B).
 2. **Every field has its maximum** in the screen, the server and the database; typing past it does nothing, and a paste is normalized before it is measured.
-3. **A hint says only what applies now:** the chosen type's, or none.
+3. **A hint says only what applies now,** and only a rule, a consequence or why the field is asked: the chosen type's, or none. An example is the placeholder's, never a hint.
 4. **A Costa Rican phone's line comes from its first digit:** a mobile and another country's number offer WhatsApp and «Llamar», a landline «Llamar», and WhatsApp only when marked.
 5. **A field's error goes as soon as the field changes,** and a repeated phone or identification is found while it is typed.
 6. **Unsent values survive a reload of the same page** and go once the person leaves; leaving with changes asks first.
 7. **Before the scripts,** every refusal still shows its message.
+8. **Every field keeps its visible label; its placeholder is an example** of what goes in it, «Ej.: ABC-123», «Ej.: 8888-1234»: legible, and clearly lighter than typed text (`--color-ink-placeholder`, 5.77:1 on a field, 4.70:1 on an invalid one). Examples never use Ñ: it stays in fictional data (tests, the seed, the landing's demo), where it reads as data, not as a format.
+9. **One select, everywhere** (`Select`): the same height, look, keyboard and screen-reader behavior; searchable past 10 options (but the type, which opens on its common few, and the colours, each by its swatch: a letter jumps in both), and for make and model; without scripts the browser's own select (or, for make and model, a text field with the catalog's suggestions).
+10. **Empty means empty:** a select starts empty with its placeholder («Elija la marca»), never with «Sin indicar» chosen; an optional one can be cleared back to empty; a page that shows the saved data says «Sin indicar» for what a select left empty.
+11. **Fields react to each other:** a field that depends on another waits, disabled, its placeholder saying why («Primero elija la marca»); changing the first clears the second when it no longer fits; a choice from a list moves the focus to the next field.
+12. **Each field gets the help its data needs:** a colour's swatch, a VIN's count, a year picker, a plate's class (below).
 
 | Piece                                                     | Where                                                        | Gives                                                                                                               |
 | --------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
@@ -20,6 +25,8 @@ Every form in MechaBoard follows one standard (F2-D2, below) and never sends the
 | `KeptForm`, `useKept`                                     | `src/components/kept-form.tsx`                               | Rule 6, and the carried answer as the form's first state                                                            |
 | `page` or `refused` in the action's spec; `carriedAnswer` | `src/server/actions/build.ts`, `src/server/actions/carry.ts` | Rule 7                                                                                                              |
 | `ActionForm`'s `answer`                                   | `src/components/ui/action-form.tsx`                          | Rule 7 for a form with no field to keep (accepting an invitation)                                                   |
+| `Select`, `focusNext`                                     | `src/components/ui/select.tsx`                               | Rules 9 to 11 (`tests/e2e/select.spec.ts`, on `/design`, both engines)                                              |
+| `YearPicker`                                              | `src/components/ui/year-picker.tsx`                          | Rule 12's year                                                                                                      |
 
 `tests/auth-e2e/form-standard.spec.ts` holds each rule in the customer form and the profile; `tests/e2e/pilot-form.spec.ts` the landing's.
 
@@ -59,9 +66,43 @@ Every field has its maximum three times: the input's (`maxLength`, or the mask),
 
 ### Hints
 
-A hint under a field says only what applies now. The identification's number has none until a type is chosen; then only that type's (`ID_HINT` in `src/lib/customer-form.ts`): «9 dígitos (1-0234-0567)», «10 dígitos (3-101-123456)», «11 o 12 dígitos», «10 dígitos», «De 3 a 20 letras y números». The phone's follows what is typed: «8 dígitos de Costa Rica, o + y el código del país.» while empty, then Costa Rica's or another country's. The customer form's lead follows the kind: a person «Solo el nombre y el teléfono son obligatorios.», a company «Obligatorios: la razón social, la cédula jurídica y el teléfono.» Before the scripts the type's hint and the lead switch with CSS (`:has()` on the chosen option); the phone's stays the general one.
+A hint under a field says only what applies now, and only what the label and the placeholder cannot: a rule, a consequence, or why it is asked. The identification's number has none until a type is chosen; then only that type's rule (`ID_HINT` in `src/lib/customer-form.ts`): «9 dígitos», «10 dígitos», «11 o 12 dígitos», «10 dígitos», «De 3 a 20 letras y números»; its example is the placeholder's (`ID_EXAMPLE`: «Ej.: 1-0234-0567», «Ej.: 3-101-123456»). The phone's follows what is typed: «8 dígitos de Costa Rica, o + y el código del país.» while empty, then Costa Rica's or another country's. The customer form's lead follows the kind: a person «Solo el nombre y el teléfono son obligatorios.», a company «Obligatorios: la razón social, la cédula jurídica y el teléfono.» Before the scripts the type's hint and the lead switch with CSS (`:has()` on the chosen option); the phone's stays the general one.
 
-The vehicle form's plate is «Placa», «Como está en la placa: BÑR-482 o CÑ-123456.», and with «Sin placa / extranjera» checked «Identificación del vehículo», «De 1 a 20 letras y números: un permiso temporal, una placa extranjera o el VIN.», switched by CSS before the scripts too. Make and model say whether what is typed is the catalog's: «Está en la lista.», or «No está en la lista: se guarda como «Otra».» («Otro» for a model); a model waits for its make («Primero la marca.»), and under a make the catalog lacks it is «Otro» whatever it is. The year's hint names its range, «De 1950 a» next year.
+The vehicle form's plate is «Placa», its placeholder «Ej.: ABC-123» and no hint; with «Sin placa / extranjera» checked it is «Identificación del vehículo», «De 1 a 20 letras y números: un permiso temporal, una placa extranjera o el VIN.», switched by CSS before the scripts too. Make and model say only a consequence: a make the catalog lacks «No está en la lista: se guarda como «Otra».», a model «… «Otro».», and under a make the catalog lacks «Con una marca que no está en la lista, el modelo se guarda como «Otro».». The year and the engine have no hint: their placeholders are the example («Ej.: 2018», «Ej.: 1.5 L o 150 cc») and the year picker shows its own range. The VIN's hint is its rule, «17 letras y números, sin I, O ni Q», with its count beside it.
+
+### Placeholders
+
+Every field with a format to show has one, an example in that format, starting «Ej.: »: «Ej.: ABC-123» (plate), «Ej.: 8888-1234» (a mobile; «Ej.: 2222-3333» the shop's), «Ej.: nombre@correo.com», «Ej.: Toyota», «Ej.: Hilux», «Ej.: 2018», «Ej.: 1HGCM82633A004352», «Ej.: ABC-123, Mora o 8888-1234» (the customer search). A name (a person's, a company's, a shop's), the notes and a sign-in code have none: there is no format to show, and an invented name would read as data. A select's placeholder says what to do: «Elija el tipo», «Elija la provincia»; a field that waits says why: «Primero elija el tipo», «Primero elija la marca», «Primero elija la provincia». `tests/unit/plates.test.ts` keeps a plate-like example out of a placeholder unless it starts «Ej.: ».
+
+### One select
+
+`Select` (`src/components/ui/select.tsx`) is the only select. The native `<select>` is always in the form: before the scripts it is the field; after, it stays under the skin, out of the tab order and of the accessibility tree, holding the value the form sends, the draft `KeptForm` writes back and the browser's own `required`. A choice made before the scripts arrive is kept: the skin adopts what the native select holds.
+
+- **The skin** is a `button role="combobox"` that opens a `listbox`, or, past 10 options (`search`), an `input role="combobox"` that filters as one types, ignoring case and accents, starts first, then anywhere; leaving it with text that fits nothing puts the choice back. Both are named by the field's label, their options by their own words, and the open list by the label too.
+- **Keys:** Enter, Space, ↓ or Alt+↓ open it on the choice (↑ on the last); ↑ ↓, Page Up/Down (8), Home and End move; a letter jumps to the next option that starts so (600 ms to type more); Enter or Space picks; Escape closes and keeps the choice; Tab closes; Backspace or Delete clears an optional one. Its × («Quitar» and the option's name) clears it by tap.
+- **Groups and more:** options may carry a group (an `optgroup` before the scripts) and a note; `shown` lists the common ones first, `more` («Más tipos») shows the rest in the same list (and opens with them when the choice is one), and `first` puts a group of suggestions on top («Según la placa»).
+- **Make and model** (`free`): a text field with a `<datalist>` before the scripts, a searchable list after; what is typed and not in the catalog stays, and the server keeps it as «Otra» or «Otro».
+- **After a choice the focus moves to the next field** (`focusNext`), so a form is filled by choosing and typing in order; a select that acts at once (a member's role, the history's page size) keeps it.
+
+Every select of the app: the pilot form's mechanics, the shop's province and canton (registration and Ajustes), the customer's identification type, the vehicle's type, make, model, colour and fuel, the invitation's role, a member's role, the hand-over's two, and the history's page size. The invitation's role and the hand-over's start empty too: a role is never chosen for the person.
+
+### Fields that react
+
+| Form                  | Waits                       | Until               | Cleared when it no longer fits                                         |
+| --------------------- | --------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| The shop's data       | Canton                      | A province          | Another province                                                       |
+| New and edit customer | The identification's number | A type              | A type whose length the number does not have                           |
+| New and edit vehicle  | Make, then model            | A type, then a make | Another type's family (a catalog make and model); another make (model) |
+
+A draft restored on reload fills a field that waits once the field it waits for is back, and writes again one that the other's change started over (`KeptForm` writes in rounds until every field holds its draft). Before the scripts nothing waits: the server reads the pair as one (a canton names its province; a model is looked up within its make, a make within the type's family, and what fits nothing is «Otra» or «Otro»), and the database refuses a catalog make or model outside the type's family (`MB032`).
+
+### Helps by field
+
+- **Colour:** a swatch beside each name, in the list and on the vehicle's page; «Otro» an empty dashed ring.
+- **VIN:** in capitals as typed, with its count, «12 de 17», beside its rule.
+- **Year:** a picker of years only (`YearPicker`): a grid of 12, arrows that move by 12, opening on the current years (or the chosen one's), the years outside 1950 to next year disabled; ← → ↑ ↓, Page Up/Down and Home/End move, Enter picks, Escape closes; typing is still allowed. Without scripts it is a number field with the same limits.
+- **Plate:** its class, read from the prefix (`src/lib/plate-class.ts`), shown beside it as a label («Particular», «Carga liviana», «Taxi»…), never asked; it suggests the type (MOT Motocicleta, BM Bicimoto; C and CL list the cargo types first, «Según la placa»), never locks it.
+- **Mileage (F2-F's reception):** grouped as typed (`45 300`) with «km» after it, stored as its digits.
 
 ### Landline or mobile
 
@@ -83,7 +124,7 @@ Once a customer's phone or identification is complete (8 digits for Costa Rica; 
 
 A vehicle's plate is checked the same way once it has 3 letters and digits, after the pause or on leaving the field (`checkPlateAction`): «Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Ana.», with «Ver ese vehículo», which leaves without asking. A free identifier («Sin placa / extranjera») is compared with the free ones only, and the vehicle being edited is no repeat of itself. Plates are not limited: every role that may check one sees them.
 
-Reception sees at most an identification's last 4 characters, so the identification's check is limited: per person and shop, 30 distinct identifications an hour and 100 a day, a repeat of one already checked that day free. Owners and administrators see the whole number and are not counted; phones are not either, since reception sees them. The server counts first (`assertIdCheckAllowed`) and the database holds it (`app.record_id_check`, `MB031`, `docs/tenancy.md`): the live check counts, and so does every save that keeps a new identification; a save refused as a repeat keeps nothing, its count included, so guessing through saves costs a saved customer for every miss. Past the limit both are refused, so skipping the screen gains nothing. The limit slows casual and scripted guessing; it does not make a física's hidden digits a secret, since they leave a few thousand combinations and TSE's public lookup gives a cédula by name (`docs/f2.md`, F2-E decisions). Past the limit the field says «Llegó al límite de identificaciones que puede revisar por ahora. Intente más tarde, o pida a quien administra el taller que registre este cliente.»
+Reception sees at most an identification's last 4 characters, so the identification's check is limited: per person and shop, 30 distinct identifications an hour and 100 a day, a repeat of one already checked that day free. Owners and administrators see the whole number and are not counted; phones are not either, since reception sees them. The server counts first (`assertIdCheckAllowed`) and the database holds it (`app.record_id_check`, `MB031`, `docs/tenancy.md`): the live check counts, and so does every save that keeps a new identification; a save refused as a repeat keeps nothing, its count included, so guessing through saves costs a saved customer for every miss. Past the limit both are refused, so skipping the screen gains nothing. The limit slows casual and scripted guessing; it does not make a física's hidden digits a secret, since they leave a few thousand combinations and the number circulates widely, though it is not freely public: TSE's lookup needs an account checked against the holder's own cédula and logs every query, since October 9, 2026 (`docs/f2.md`, F2-E decisions). Past the limit the field says «Llegó al límite de identificaciones que puede revisar por ahora. Intente más tarde, o pida a quien administra el taller que registre este cliente.»
 
 ### What's kept when you leave
 
@@ -96,7 +137,7 @@ Reception sees at most an identification's last 4 characters, so the identificat
 
 ### Before the scripts
 
-A form posted before the page's scripts is a plain POST, and Next 16 puts an in-place refusal in the page's data, not its HTML: it would show nothing. So every form's action names its page (`page` in the spec, a path or a function of the form), and a failure posted without scripts goes back there: `carryAnswer` seals the answer (its message, the fields' problems, the repeated customer; never a value typed) in `mechaboard_respuesta` (httpOnly, 5 minutes, one for the whole site, since a parent page's cookie would hide its child's), sealed to the person and the shop they are in, so the next person on a shared computer reads nothing, and adds `?respuesta=<nonce>` to the address. The page reads it (`carriedAnswer`) only with the matching nonce and gives it to the form as its first state: each field's problem at its field, any other refusal as its toast (`AnswerToast`, rendered by the server), and `RETYPE`'s warning «No se guardó: corrija lo marcado y revise los demás datos antes de guardar.», since the fields come back empty. `refused` takes over where a refusal has a page of its own: a customer or a vehicle no longer in the shop lands on the list (`?aviso=cliente-no-esta`, `?aviso=vehiculo-no-esta`). A vehicle's make and model are text fields with the browser's own suggestions (`<datalist>`: every make of the catalog, and the make's models when the page knows the make) until the scripts make them searchable lists (`Combobox`); the server finds a typed name in the catalog ignoring case, accents, spaces and signs, and keeps anything else as «Otra» or «Otro». The prerendered landing keeps its codes in the address (below). With scripts, every action answers in place, as before. Tested in `tests/db/customer-actions.test.ts` and `tests/auth-e2e/form-standard.spec.ts`, and per form in its spec.
+A form posted before the page's scripts is a plain POST, and Next 16 puts an in-place refusal in the page's data, not its HTML: it would show nothing. So every form's action names its page (`page` in the spec, a path or a function of the form), and a failure posted without scripts goes back there: `carryAnswer` seals the answer (its message, the fields' problems, the repeated customer; never a value typed) in `mechaboard_respuesta` (httpOnly, 5 minutes, one for the whole site, since a parent page's cookie would hide its child's), sealed to the person and the shop they are in, so the next person on a shared computer reads nothing, and adds `?respuesta=<nonce>` to the address. The page reads it (`carriedAnswer`) only with the matching nonce and gives it to the form as its first state: each field's problem at its field, any other refusal as its toast (`AnswerToast`, rendered by the server), and `RETYPE`'s warning «No se guardó: corrija lo marcado y revise los demás datos antes de guardar.», since the fields come back empty. `refused` takes over where a refusal has a page of its own: a customer or a vehicle no longer in the shop lands on the list (`?aviso=cliente-no-esta`, `?aviso=vehiculo-no-esta`). A vehicle's make and model are text fields with the browser's own suggestions (`<datalist>`: every make of the catalog, and the make's models when the page knows the make) until the scripts make them searchable lists (`Select`'s `free`); every other select is the browser's own, empty, its groups as `optgroup`s; the server finds a typed name in the catalog ignoring case, accents, spaces and signs, and keeps anything else as «Otra» or «Otro». The prerendered landing keeps its codes in the address (below). With scripts, every action answers in place, as before. Tested in `tests/db/customer-actions.test.ts` and `tests/auth-e2e/form-standard.spec.ts`, and per form in its spec.
 
 ### The forms
 
@@ -127,7 +168,7 @@ The customer search (`/app/clientes`) is a GET that saves nothing: limited, not 
 2. The form sits in `KeptForm` (`owner`: the person, and the shop when there is one), takes `useKept().answer` as `useActionState`'s first state, and calls `saved()` on a success that stays on the page.
 3. Its errors come from `useFieldErrors`, wired to the form's `onInput`, `onChange` and `onPaste`.
 4. A phone or an identification is a `MaskedInput`; every other field has its `maxLength`, equal to the schema's and the database's.
-5. Hints name only what applies to the choice made.
+5. Hints name only what applies to the choice made; placeholders are examples («Ej.: …»); every select is a `Select` that starts empty.
 6. If it creates or sends something, it takes a one-time token ("One-time tokens", below).
 
 ## Sending once

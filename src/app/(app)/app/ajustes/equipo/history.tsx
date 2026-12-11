@@ -2,6 +2,8 @@ import { brand } from "@/lib/brand";
 import { roleName } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 import { Notice } from "@/components/ui/notice";
+import { TrailText } from "@/components/ui/trail-text";
+import { type Line, line, linked, memberHref } from "@/lib/line";
 
 type Event = HistoryPage["events"][number];
 
@@ -25,10 +27,14 @@ const hourOf = new Intl.DateTimeFormat("es-CR", {
 });
 
 // A person who left has no name any more; no actor at all is a change made outside the app.
-function describeEvent(e: Event) {
+function describeEvent(e: Event, team: boolean): Line {
   const gone = "alguien que ya no está";
-  const actor = e.actorName ?? (e.actorId ? gone : brand.name);
-  const subject = e.subjectName ?? gone;
+  // A current member's name links to their row in Equipo for the roles that see it.
+  const person = (id: string | null, name: string | null) =>
+    name && id ? linked(name, team ? memberHref(id) : null) : null;
+  const actor =
+    person(e.actorId, e.actorName) ?? (e.actorId ? gone : brand.name);
+  const subject = person(e.subjectId, e.subjectName) ?? gone;
   // No one's form is known here: each role by its own name.
   const to = e.toRole ? roleName(e.toRole) : "";
   const from = e.fromRole ? roleName(e.fromRole) : "";
@@ -36,42 +42,44 @@ function describeEvent(e: Event) {
   switch (e.action) {
     case "member.added":
       return self
-        ? `${actor} entró al taller con el rol ${to}.`
-        : `${actor} agregó a ${subject} con el rol ${to}.`;
+        ? line`${actor} entró al taller con el rol ${to}.`
+        : line`${actor} agregó a ${subject} con el rol ${to}.`;
     case "member.role_changed":
       return self
-        ? `${actor} pasó del rol ${from} al rol ${to}.`
-        : `${actor} cambió a ${subject} del rol ${from} al rol ${to}.`;
+        ? line`${actor} pasó del rol ${from} al rol ${to}.`
+        : line`${actor} cambió a ${subject} del rol ${from} al rol ${to}.`;
     case "member.removed":
-      return `${actor} quitó del taller a ${subject} (rol ${from}).`;
+      return line`${actor} quitó del taller a ${subject} (rol ${from}).`;
     case "member.left":
-      return `${subject} salió del taller (rol ${from}).`;
+      return line`${subject} salió del taller (rol ${from}).`;
     case "invitation.created":
       return e.detail
-        ? `${actor} invitó por correo a ${e.detail} con el rol ${to}.`
-        : `${actor} creó un enlace de invitación con el rol ${to}.`;
+        ? line`${actor} invitó por correo a ${e.detail} con el rol ${to}.`
+        : line`${actor} creó un enlace de invitación con el rol ${to}.`;
     case "invitation.emailed":
-      return `${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (rol ${to}).`;
+      return line`${actor} envió el correo de invitación a ${e.detail ?? "la persona invitada"} (rol ${to}).`;
     case "invitation.accepted":
-      return `${actor} aceptó una invitación con el rol ${to}.`;
+      return line`${actor} aceptó una invitación con el rol ${to}.`;
     case "invitation.revoked":
-      return `${actor} revocó una invitación con el rol ${to}.`;
+      return line`${actor} revocó una invitación con el rol ${to}.`;
     case "shop.updated":
-      return `${actor} cambió ${list.format(
+      return line`${actor} cambió ${list.format(
         (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
       )} del taller.`;
     default:
-      return e.action;
+      return [e.action];
   }
 }
 
-// Grouped by day, each line with its hour; `Day` is the heading level under the page's own.
+// Grouped by day, each line with its hour; `Day` is the heading level under the page's own; `team`: the viewer sees Equipo.
 export function HistoryList({
   events,
   Day,
+  team,
 }: {
   events: Event[];
   Day: "h2" | "h3";
+  team: boolean;
 }) {
   if (events.length === 0)
     return <Notice>Todavía no hay nada que contar.</Notice>;
@@ -98,7 +106,9 @@ export function HistoryList({
                 <span className="justify-self-start rounded-pill border-[1.5px] border-border-subtle bg-surface-paper px-2 py-0.5 numeric text-app-meta font-bold whitespace-nowrap text-ink-muted">
                   {hourOf.format(e.createdAt)}
                 </span>
-                <span className="min-w-0 break-words">{describeEvent(e)}</span>
+                <span className="min-w-0 break-words">
+                  <TrailText line={describeEvent(e, team)} />
+                </span>
               </li>
             ))}
           </ol>

@@ -117,7 +117,7 @@ export function SignIn({
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="nombre@gmail.com"
+            placeholder="Ej.: nombre@correo.com"
             className="h-14"
             // React resets the form after the action; this keeps what was typed.
             defaultValue={failed?.values?.email}

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { registerShop } from "../support/auth";
+import { choose, sent, skin } from "../support/select";
 import { expect, test } from "../support/test";
 
 // E3: 5 rows by default; 10, 15, 20 or «Todos» on request; page and size live in ?pagina= and ?mostrar=.
@@ -71,7 +72,7 @@ async function oneLineOfTargets(page: Page) {
 async function inFirstView(page: Page) {
   const height = page.viewportSize()!.height;
   for (const target of [
-    page.getByLabel("Registros por página"),
+    page.getByRole("combobox", { name: "Registros por página" }),
     page.getByText(/^Mostrando \d+–\d+ de \d+$/),
   ]) {
     const box = (await target.boundingBox())!;
@@ -89,7 +90,7 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await page.goto(HERE);
   await showing(page, "Mostrando 1–5 de 134");
   await inFirstView(page);
-  await expect(page.getByLabel("Registros por página")).toHaveValue("5");
+  await expect(sent(page, "mostrar")).toHaveValue("5");
   await expect(page.getByRole("main").locator("ol > li")).toHaveCount(5);
   await expect(
     pages(page).getByRole("link", { name: "Página 1", exact: true }),
@@ -114,32 +115,34 @@ test("numbered pages, the rows per page, and a page past the end", async ({
 
   // Rows per page: each size applied at once, from page 1; no button with scripts.
   await expect(page.getByRole("button", { name: "Mostrar" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Registros por página" }).click();
   await expect(
-    page.getByLabel("Registros por página").locator("option"),
+    page
+      .getByRole("listbox", { name: "Registros por página" })
+      .getByRole("option"),
   ).toHaveText(["5", "10", "15", "20", "Todos"]);
+  await page.keyboard.press("Escape");
   for (const [size, range] of [
     ["10", "Mostrando 1–10 de 134"],
     ["15", "Mostrando 1–15 de 134"],
     ["20", "Mostrando 1–20 de 134"],
     ["5", "Mostrando 1–5 de 134"],
   ]) {
-    await page.getByLabel("Registros por página").selectOption(size);
+    await choose(page, "Registros por página", size);
     await expect(page).toHaveURL(new RegExp(`\\?mostrar=${size}$`));
     await showing(page, range);
     await expect(page.getByRole("main").locator("ol > li")).toHaveCount(
       Number(size),
     );
   }
-  await page.getByLabel("Registros por página").selectOption("15");
+  await choose(page, "Registros por página", "15");
   await showing(page, "Mostrando 1–15 de 134");
   await pages(page).getByRole("link", { name: "Página siguiente" }).click();
   await expect(page).toHaveURL(/\?pagina=2&mostrar=15$/);
   await showing(page, "Mostrando 16–30 de 134");
 
   // «Todos»: every record on one page, no page numbers, no notice under the cap.
-  await page
-    .getByLabel("Registros por página")
-    .selectOption({ label: "Todos" });
+  await choose(page, "Registros por página", "Todos");
   await expect(page).toHaveURL(/\?mostrar=todos$/);
   await showing(page, "Mostrando 1–134 de 134");
   await expect(page.getByRole("main").locator("ol > li")).toHaveCount(134);
@@ -154,7 +157,7 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   for (const size of ["7", "50", "TODOS", "todos&mostrar=10"]) {
     await page.goto(`${HERE}?mostrar=${size}`);
     await showing(page, "Mostrando 1–5 de 134");
-    await expect(page.getByLabel("Registros por página")).toHaveValue("5");
+    await expect(sent(page, "mostrar")).toHaveValue("5");
   }
 
   // On the smallest phone still in use, from a page in the middle (both ellipses).
@@ -178,6 +181,14 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await showing(page, "Mostrando 11–15 de 134");
   await pages(page).getByRole("link", { name: "Página siguiente" }).click();
   await showing(page, "Mostrando 16–20 de 134");
+  // Each size once: the size shown is one of them, no empty option above.
+  await expect(sent(page, "mostrar").locator("option")).toHaveText([
+    "5",
+    "10",
+    "15",
+    "20",
+    "Todos",
+  ]);
   await page.getByLabel("Registros por página").selectOption("20");
   await page.getByRole("button", { name: "Mostrar" }).click();
   await expect(page).toHaveURL(/\?mostrar=20$/);
@@ -210,20 +221,41 @@ test("«Todos» past its cap shows the newest and says how to see the rest", asy
   await expect(pages(page)).toHaveCount(0);
 });
 
-// On Chromium for Windows and Linux, an arrow on the closed select changes the size at once.
+// The one select by keyboard: opened, moved, chosen; the page changes and the focus stays on it.
 test("choosing the size with the keyboard keeps the focus", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "WebKit opens the list instead");
   test.setTimeout(120_000);
   await ownerWithHistory(page);
   await page.goto(HERE);
-  const select = page.getByLabel("Registros por página");
+  const select = skin(page, "Registros por página");
   await select.focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\?mostrar=10$/);
   await showing(page, "Mostrando 1–10 de 134");
   await expect(select).toBeFocused();
-  await expect(select).toHaveValue("10");
+  await expect(select).toHaveText("10");
+});
+
+test("a member's name links to their row in Equipo, which the address marks, without scripts too", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await ownerWithHistory(page);
+  await page.route(scripts, (r) => r.abort());
+  await page.goto(HERE);
+  const name = page
+    .getByRole("main")
+    .getByRole("link", { name: "Dueña Páginas", exact: true })
+    .first();
+  await expect(name).toHaveAttribute(
+    "href",
+    /^\/app\/ajustes\/equipo#persona-[0-9a-f-]{36}$/,
+  );
+  await name.click();
+  await expect(page).toHaveURL(/\/app\/ajustes\/equipo#persona-[0-9a-f-]{36}$/);
+  await expect(page.locator("li:target")).toContainText("Dueña Páginas");
+  await expect(page.locator("li:target")).toHaveCSS("box-shadow", /inset/);
 });

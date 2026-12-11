@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signUp } from "../support/auth";
 import { totp } from "../support/totp";
@@ -59,6 +60,7 @@ test.describe("a long email wraps inside its box", () => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/app/ajustes/equipo");
     await page.getByLabel("Correo de la persona").fill(LONG);
+    await choose(page, "Rol de la persona invitada", "Mecánico");
     await page.getByRole("button", { name: "Enviar invitación" }).click();
     await fits(
       card(page, /Invitación enviada a/),

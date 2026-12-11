@@ -180,7 +180,7 @@ export function InviteForm({
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="nombre@gmail.com"
+              placeholder="Ej.: nombre@correo.com"
               defaultValue={value("email")}
               disabled={pending}
               required

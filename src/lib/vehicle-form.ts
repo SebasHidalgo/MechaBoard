@@ -15,9 +15,9 @@ export const fold = (s: string) =>
 export const lastYear = () => new Date().getFullYear() + 1;
 
 const MESSAGES = {
-  plate: `Escriba la placa: de 1 a ${LIMITS.plate} letras y números, con al menos un número (por ejemplo BÑR-482).`,
+  plate: `Escriba la placa: de 1 a ${LIMITS.plate} letras y números, con al menos un número.`,
   "plate.libre": `Escriba la identificación del vehículo: de 1 a ${LIMITS.freePlate} letras y números.`,
-  kind: "Elija el tipo de vehículo.",
+  type: "Elija el tipo de vehículo.",
   make: `La marca lleva hasta ${LIMITS.makeOrModel} letras.`,
   model: `El modelo lleva hasta ${LIMITS.makeOrModel} letras.`,
   "model.sin-marca": "Escriba primero la marca: el modelo va con ella.",

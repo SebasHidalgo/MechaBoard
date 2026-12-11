@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -33,7 +34,7 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
   );
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
-  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Crear enlace" }).click();
   await expect(page.getByLabel("Enlace de invitación")).toBeVisible();
   const pending = page.getByRole("region", { name: "Invitaciones pendientes" });

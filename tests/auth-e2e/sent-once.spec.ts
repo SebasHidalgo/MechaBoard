@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
+import { choose } from "../support/select";
 import {
   ageCode,
   codes,
@@ -158,6 +159,7 @@ test("before the scripts, an invitation lands on a plain page: a reload sends no
   await page.goto("/app/ajustes/equipo");
   const invitee = `sin-guion+${stamp}@mechaboard.test`;
   await page.getByLabel("Correo de la persona").fill(invitee);
+  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
   const posted = page.waitForResponse((r) => r.request().method() === "POST");
   await page.getByRole("button", { name: "Enviar invitación" }).click();
   expect((await posted).status()).toBe(303);
@@ -184,6 +186,7 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   await ownerWithShop(page, `enlace-uno+${stamp}@mechaboard.test`, shop);
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   const answered = answers(page);
   await doubleTap(
     page.locator("form", {
@@ -228,6 +231,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   await ownerWithShop(page, `acepta-duena+${stamp}@mechaboard.test`, shop);
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Crear enlace" }).click();
   const link = await page.getByLabel("Enlace de invitación").inputValue();
 

@@ -12,6 +12,7 @@ import {
   signUp,
 } from "../support/auth";
 import { brand } from "../../src/lib/brand";
+import { choose } from "../support/select";
 import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
@@ -150,7 +151,7 @@ test("a team invitation sent to the address is taken from /sin-taller, without i
   await owner.goto("/app/ajustes/equipo");
   await owner.getByRole("radio", { name: "Por correo" }).click();
   await owner.getByLabel("Correo de la persona").fill(email);
-  await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(owner, "Rol de la persona invitada", "Mecánico");
   await owner.getByRole("button", { name: "Enviar invitación" }).click();
   await expect(
     toast(owner, "status", `Invitación enviada a ${email}.`),

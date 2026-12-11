@@ -1,0 +1,303 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+// The one select and the year picker, on the living guide (docs/forms.md, "One select").
+
+const open = async (page: Page) => {
+  await page.goto("/design#listas");
+  // Hydrated: the guide's skin replaces the native select.
+  await expect(
+    page.getByRole("combobox", { name: /^Combustible/ }),
+  ).toHaveJSProperty("tagName", "BUTTON");
+};
+const native = (page: Page, name: string) =>
+  page.locator(`#d-listas select[name=${name}]`);
+
+test.describe("with scripts", () => {
+  test.beforeEach(async ({ page }) => open(page));
+
+  test("a short list: named, opened and picked by keyboard; the focus moves on", async ({
+    page,
+  }) => {
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    await expect(fuel).toHaveText("Elija el combustible");
+    await expect(native(page, "fuel")).toHaveValue("");
+    await fuel.focus();
+    await page.keyboard.press("Enter");
+    const list = page.getByRole("listbox", { name: /^Combustible/ });
+    await expect(list.getByRole("option")).toHaveText([
+      "Gasolina",
+      "Diésel",
+      "Híbrido",
+      "Eléctrico",
+      "Gas (GLP)",
+    ]);
+    await page.keyboard.press("ArrowDown");
+    await expect(list.getByRole("option", { name: "Diésel" })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await expect(fuel).toHaveText("Diésel");
+    await expect(native(page, "fuel")).toHaveValue("diesel");
+    await expect(page.getByRole("combobox", { name: "Cantón" })).toBeFocused();
+  });
+
+  test("the keys: Alt+↓, Home, End, typing a letter, Escape, and clearing", async ({
+    page,
+  }) => {
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    const list = page.getByRole("listbox", { name: /^Combustible/ });
+    const active = list.locator("[data-active]");
+    await fuel.focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(fuel).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("End");
+    await expect(active).toHaveText("Gas (GLP)");
+    await page.keyboard.press("Home");
+    await expect(active).toHaveText("Gasolina");
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(fuel).toHaveText("Elija el combustible");
+
+    await page.keyboard.press("e");
+    await expect(active).toHaveText("Eléctrico");
+    await page.keyboard.press("Space");
+    await expect(fuel).toHaveText("Eléctrico");
+
+    await fuel.focus();
+    await page.keyboard.press("Backspace");
+    await expect(fuel).toHaveText("Elija el combustible");
+    await expect(native(page, "fuel")).toHaveValue("");
+
+    await fuel.click();
+    await list.getByRole("option", { name: "Híbrido" }).click();
+    await page.getByRole("button", { name: "Quitar Híbrido" }).click();
+    await expect(native(page, "fuel")).toHaveValue("");
+    await expect(fuel).toBeFocused();
+
+    // Past the 600 ms that join letters, the same letter again goes on to the next that starts so, and round.
+    await page.waitForTimeout(700);
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gasolina");
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gas (GLP)");
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gasolina");
+  });
+
+  test("a long list filters as one types; what fits no option goes back", async ({
+    page,
+  }) => {
+    const canton = page.getByRole("combobox", { name: "Cantón" });
+    await expect(canton).toHaveJSProperty("tagName", "INPUT");
+    await expect(canton).toHaveAttribute("placeholder", "Elija el cantón");
+    await canton.fill("escaz");
+    const list = page.getByRole("listbox", { name: "Cantón" });
+    await expect(list.getByRole("option")).toHaveText(["Escazú"]);
+    await page.keyboard.press("Enter");
+    await expect(canton).toHaveValue("Escazú");
+    await expect(native(page, "canton")).toHaveValue("102");
+
+    await canton.fill("zzz");
+    await expect(list).toBeHidden();
+    await canton.blur();
+    await expect(canton).toHaveValue("Escazú");
+    await expect(native(page, "canton")).toHaveValue("102");
+  });
+
+  test("the type: the common ones first, «Más tipos» the rest by group, typing finds any", async ({
+    page,
+  }) => {
+    const type = page.getByRole("combobox", { name: "Tipo de vehículo" });
+    const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
+    await type.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      list.getByRole("group", { name: "Más comunes" }),
+    ).toBeVisible();
+    await expect(list.getByRole("option")).toHaveText([
+      "Automóvil (sedán o hatchback)",
+      "SUV o todoterreno",
+      "Pickup",
+      "Motocicleta",
+      "Más tipos",
+    ]);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    for (const group of ["Carga", "Pasajeros", "Otros"])
+      await expect(list.getByRole("group", { name: group })).toBeVisible();
+    await expect(list.locator("[data-active]")).toHaveText("Panel o furgoneta");
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.type("cab");
+    await expect(list.locator("[data-active]")).toHaveText(
+      "Cabezal (jala un semirremolque)",
+    );
+    await page.keyboard.press("Enter");
+    await expect(type).toHaveText("Cabezal (jala un semirremolque)");
+    await expect(native(page, "type")).toHaveValue("tractor_unit");
+
+    // Opened again on a choice among «Más tipos»: the list opens up, on it.
+    await type.click();
+    await expect(list.locator("[data-active]")).toHaveText(
+      "Cabezal (jala un semirremolque)",
+    );
+    await expect(list.getByRole("group", { name: "Carga" })).toBeVisible();
+  });
+
+  test("the model waits for the make, and a new make clears it", async ({
+    page,
+  }) => {
+    const make = page.getByRole("combobox", { name: "Marca" });
+    const model = page.getByRole("combobox", { name: "Modelo" });
+    await expect(model).toBeDisabled();
+    await expect(model).toHaveAttribute(
+      "placeholder",
+      "Primero elija la marca",
+    );
+
+    await make.fill("toy");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(make).toHaveValue("Toyota");
+    await expect(model).toBeEnabled();
+    await expect(model).toBeFocused();
+    await model.fill("hi");
+    await page
+      .getByRole("listbox", { name: "Modelo" })
+      .getByRole("option", { name: "Hilux" })
+      .click();
+    await expect(model).toHaveValue("Hilux");
+
+    await make.fill("nis");
+    await page.getByRole("option", { name: "Nissan" }).click();
+    await expect(model).toHaveValue("");
+    await page.getByRole("button", { name: "Quitar Nissan" }).click();
+    await expect(make).toHaveValue("");
+    await expect(model).toBeDisabled();
+  });
+
+  test("the year: a dozen at a time, by keyboard, typed too", async ({
+    page,
+  }) => {
+    const year = page.getByRole("textbox", { name: "Año" });
+    const button = page.getByRole("button", { name: "Elegir el año" });
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: "Elegir el año" });
+    await expect(dialog.getByRole("group")).toHaveAccessibleName(
+      "De 2016 a 2027",
+    );
+    await expect(dialog.getByRole("button", { name: "2026" })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("PageUp");
+    await expect(dialog.getByRole("button", { name: "2013" })).toBeFocused();
+    await expect(dialog.getByRole("group")).toHaveAccessibleName(
+      "De 2004 a 2015",
+    );
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(year).toHaveValue("2013");
+    await expect(
+      page.getByRole("combobox", { name: "Forma de pago" }),
+    ).toBeFocused();
+
+    await year.fill("1951");
+    await button.click();
+    await expect(dialog.getByRole("button", { name: "1951" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The years before the first are blank space, not buttons.
+    await expect(dialog.getByRole("group").getByRole("button")).toHaveText([
+      "1950",
+      "1951",
+      "1952",
+      "1953",
+      "1954",
+      "1955",
+    ]);
+    await expect(
+      dialog.getByRole("button", { name: "Años anteriores" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(year).toBeFocused();
+  });
+
+  // Safari focuses no button it taps: a press that moved the focus out would close the picker before the tap.
+  test("the year by pointer: a press keeps the focus where it is, and the tap pages, picks or closes", async ({
+    page,
+  }) => {
+    const year = page.getByRole("textbox", { name: "Año" });
+    const button = page.getByRole("button", { name: "Elegir el año" });
+    const dialog = page.getByRole("dialog", { name: "Elegir el año" });
+    const press = async (target: Locator, focused: Locator) => {
+      await target.hover();
+      await page.mouse.down();
+      await expect(focused).toBeFocused();
+      await page.mouse.up();
+    };
+    await button.click();
+    const from = dialog.getByRole("button", { name: "2026" });
+    await expect(from).toBeFocused();
+    await press(dialog.getByRole("button", { name: "Años anteriores" }), from);
+    const at = dialog.getByRole("button", { name: "2015" });
+    await expect(at).toBeFocused();
+    await press(dialog.getByRole("button", { name: "2010" }), at);
+    await expect(dialog).toBeHidden();
+    await expect(year).toHaveValue("2010");
+
+    await button.click();
+    const chosen = dialog.getByRole("button", { name: "2010" });
+    await expect(chosen).toBeFocused();
+    await press(button, chosen);
+    await expect(dialog).toBeHidden();
+    await expect(year).toBeFocused();
+  });
+});
+
+test.describe("without scripts", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("each list is the browser's own select, empty, with its groups; the year a number", async ({
+    page,
+  }) => {
+    await page.goto("/design#listas");
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    await expect(fuel).toHaveJSProperty("tagName", "SELECT");
+    await expect(fuel).toHaveValue("");
+    await expect(fuel.locator("option:checked")).toHaveText(
+      "Elija el combustible",
+    );
+    await expect(
+      page.locator("#d-listas select[name=type] optgroup"),
+    ).toHaveCount(4);
+    await expect(page.getByRole("spinbutton", { name: "Año" })).toHaveAttribute(
+      "min",
+      "1950",
+    );
+    await expect(page.getByRole("combobox", { name: "Marca" })).toHaveAttribute(
+      "list",
+      /.+/,
+    );
+  });
+});
+
+test("a select focused before the scripts hands the focus to its skin when they run", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/design#listas", { waitUntil: "domcontentloaded" });
+  await native(page, "fuel").focus();
+  await expect(native(page, "fuel")).toBeFocused();
+  release();
+  const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+  await expect(fuel).toHaveJSProperty("tagName", "BUTTON");
+  await expect(fuel).toBeFocused();
+});

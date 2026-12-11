@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { makeFits, modelFits, type VehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import { vehicleLine } from "@/lib/customer-display";
 import { DuplicatePlateError, withShop, type ShopContext } from "@/server/db";
@@ -13,23 +14,23 @@ import { vehicleSchema, type VehicleInput } from "./schemas";
 
 const uuid = z.uuid();
 
-// The make and its model as the catalog has them; the foreign keys hold the same.
+// The make and its model as the catalog has them, of the type's family; the foreign keys and vehicles_guard (MB032) hold the same.
 async function checkCatalog(
   db: Prisma.TransactionClient,
-  v: { makeId: string | null; modelId: string | null },
+  v: { type: VehicleType; makeId: string | null; modelId: string | null },
 ) {
   if (!v.makeId) return;
   const make = await db.vehicleMake.findUnique({
     where: { id: v.makeId },
-    select: { id: true },
+    select: { cars: true, motorcycles: true },
   });
-  if (!make) throw fieldError("makeId");
+  if (!make || !makeFits(make, v.type)) throw fieldError("makeId");
   if (!v.modelId) return;
   const model = await db.vehicleModel.findFirst({
     where: { id: v.modelId, makeId: v.makeId },
-    select: { id: true },
+    select: { kind: true },
   });
-  if (!model) throw fieldError("modelId");
+  if (!model || !modelFits(model.kind, v.type)) throw fieldError("modelId");
 }
 
 // The vehicle that already has this plate, so the form can offer it.
@@ -70,7 +71,7 @@ const owner = { select: { id: true, name: true } } as const;
 const TRAIL_PAGE = 10;
 
 const catalogNames = {
-  kind: true,
+  type: true,
   make: { select: { name: true } },
   makeOther: true,
   model: { select: { name: true } },
@@ -79,7 +80,7 @@ const catalogNames = {
   color: true,
 } as const;
 type Named = {
-  kind: string;
+  type: string;
   make: { name: string } | null;
   makeOther: string | null;
   model: { name: string } | null;
@@ -149,7 +150,7 @@ export async function vehicleById(ctx: ShopContext, id: string) {
         id: true,
         plate: true,
         noPlate: true,
-        kind: true,
+        type: true,
         make: { select: { id: true, name: true } },
         makeOther: true,
         model: { select: { id: true, name: true } },

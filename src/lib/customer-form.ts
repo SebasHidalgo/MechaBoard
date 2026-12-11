@@ -62,9 +62,17 @@ export function customerFieldErrors(
 
 // What each identification's field says under it, for the type chosen only (docs/forms.md, "Hints").
 export const ID_HINT: Record<IdType, string> = {
-  cedula_fisica: "9 dígitos (1-0234-0567)",
-  cedula_juridica: "10 dígitos (3-101-123456)",
+  cedula_fisica: "9 dígitos",
+  cedula_juridica: "10 dígitos",
   dimex: "11 o 12 dígitos",
   nite: "10 dígitos",
   passport: "De 3 a 20 letras y números",
+};
+// Each type's example, as its field's placeholder (docs/forms.md, "Placeholders").
+export const ID_EXAMPLE: Record<IdType, string> = {
+  cedula_fisica: "Ej.: 1-0234-0567",
+  cedula_juridica: "Ej.: 3-101-123456",
+  dimex: "Ej.: 155812345678",
+  nite: "Ej.: 3000123456",
+  passport: "Ej.: A1234567",
 };

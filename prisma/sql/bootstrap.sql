@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261214100000', true);
+SELECT set_config('app.bootstrap_version', '20261215100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1082,14 +1082,15 @@ CREATE POLICY form_submissions_own ON public.form_submissions
   FOR ALL TO app_form
   USING (key = (SELECT app.form_key()))
   WITH CHECK (key = (SELECT app.form_key()));
--- Up to 100 expired rows leave with each claim, as the owner: a backlog never stalls a claim.
+-- Up to 100 expired rows leave with each claim, as the owner: a backlog never stalls a claim. The batch is taken once: rerun per row, SKIP LOCKED would hand out the next 100.
 CREATE OR REPLACE FUNCTION app.form_submissions_sweep() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  DELETE FROM public.form_submissions WHERE key IN (
+  WITH due AS MATERIALIZED (
     SELECT f.key FROM public.form_submissions f WHERE f.expires_at <= now()
-    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED);
+    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.form_submissions s USING due WHERE s.key = due.key;
   RETURN NULL;
 END
 $$;
@@ -1136,6 +1137,19 @@ CREATE POLICY pilot_requests_ip_clear ON public.pilot_requests
   USING ((SELECT app.job_kind()) = 'pilot_ip_retention'
          AND created_at < now() - interval '1 hour' AND ip_hash IS NOT NULL)
   WITH CHECK ((SELECT app.job_kind()) = 'pilot_ip_retention' AND ip_hash IS NULL);
+-- The next 100 still to clear, oldest first, as JOB_BATCH: their ids only, since app_job may not read the hash.
+CREATE OR REPLACE FUNCTION app.pilot_ip_hashes_due() RETURNS SETOF uuid
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF app.job_kind() IS DISTINCT FROM 'pilot_ip_retention' THEN
+    RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
+  END IF;
+  RETURN QUERY SELECT r.id FROM public.pilot_requests r
+    WHERE r.ip_hash IS NOT NULL AND r.created_at < now() - interval '1 hour'
+    ORDER BY r.created_at LIMIT 100;
+END
+$$;
 -- What Auth keeps of an account outside auth.users, which nothing cascades to: its log entries (the address in the payload) and its OAuth flows (docs/tenancy.md, "Accounts without a shop").
 CREATE OR REPLACE FUNCTION app.forget_auth_log(account uuid, address text) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = ''
@@ -1167,7 +1181,7 @@ BEGIN
   IF app.job_kind() IS DISTINCT FROM 'account_cleanup' THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
-  -- 100 a call, oldest first, as JOB_BATCH: the job calls again until a call comes back short.
+  -- 100 a call, as JOB_BATCH, by Auth's primary key: auth.users has no index of ours on a date, so nothing sorts it.
   FOR r IN
     SELECT u.id, lower(btrim(u.email)) AS email FROM auth.users u
     WHERE (CASE WHEN account IS NULL
@@ -1176,7 +1190,7 @@ BEGIN
                 ELSE u.id = account END)
       AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
       AND NOT app.invitation_waits_for(lower(btrim(u.email)))
-    ORDER BY u.created_at, u.id
+    ORDER BY u.id
     LIMIT 100
   LOOP
     PERFORM app.forget_auth_log(r.id, r.email);
@@ -1218,22 +1232,27 @@ BEGIN
   RETURN n;
 END
 $$;
--- Auth's log (/privacidad): entries older than 90 days, and OAuth flow rows older than a day (Supabase's own cleanup of those is off by default).
+-- Auth's log (/privacidad): entries past 90 days and OAuth flow rows past a day, 100 of each a call by Auth's primary keys, as the empty accounts.
 CREATE OR REPLACE FUNCTION app.prune_auth_log() RETURNS integer
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
-  n integer;
-  m integer;
+  entries integer;
+  flows integer;
 BEGIN
   IF app.job_kind() IS DISTINCT FROM 'auth_log_retention' THEN
     RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003';
   END IF;
-  DELETE FROM auth.audit_log_entries e WHERE e.created_at < now() - interval '90 days';
-  GET DIAGNOSTICS n = ROW_COUNT;
-  DELETE FROM auth.flow_state f WHERE f.created_at < now() - interval '1 day';
-  GET DIAGNOSTICS m = ROW_COUNT;
-  RETURN n + m;
+  DELETE FROM auth.audit_log_entries e WHERE e.id IN (
+    SELECT o.id FROM auth.audit_log_entries o WHERE o.created_at < now() - interval '90 days'
+    ORDER BY o.id LIMIT 100);
+  GET DIAGNOSTICS entries = ROW_COUNT;
+  -- Supabase's own cleanup of these is off by default.
+  DELETE FROM auth.flow_state f WHERE f.id IN (
+    SELECT o.id FROM auth.flow_state o WHERE o.created_at < now() - interval '1 day'
+    ORDER BY o.id LIMIT 100);
+  GET DIAGNOSTICS flows = ROW_COUNT;
+  RETURN entries + flows;
 END
 $$;
 
@@ -1642,9 +1661,11 @@ CREATE OR REPLACE FUNCTION app.allow_signup(link_hash text, address text) RETURN
 DECLARE
   email_key text := app.email_key(address);
 BEGIN
-  DELETE FROM public.signup_allowances WHERE id IN (
+  -- Taken once, as form_submissions_sweep's batch.
+  WITH due AS MATERIALIZED (
     SELECT a.id FROM public.signup_allowances a WHERE a.expires_at <= now()
-    ORDER BY a.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED);
+    ORDER BY a.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.signup_allowances s USING due WHERE s.id = due.id;
   IF address IS NOT NULL THEN
     IF email_key IS NULL OR NOT app.team_link_allows(link_hash, address) THEN RETURN false; END IF;
     INSERT INTO public.signup_allowances (link_hash, email_hash) VALUES (link_hash, email_key);
@@ -1774,9 +1795,9 @@ GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_numbe
 GRANT UPDATE (kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
   ON public.customers TO app_user;
 GRANT SELECT ON public.vehicles TO app_user;
-GRANT INSERT (shop_id, customer_id, plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, vin,
-              fuel, engine) ON public.vehicles TO app_user;
-GRANT UPDATE (customer_id, plate, no_plate, kind, make_id, make_other, model_id, model_other, year, color, vin, fuel,
+GRANT INSERT (shop_id, customer_id, plate, no_plate, kind, type, make_id, make_other, model_id, model_other, year, color,
+              vin, fuel, engine) ON public.vehicles TO app_user;
+GRANT UPDATE (customer_id, plate, no_plate, kind, type, make_id, make_other, model_id, model_other, year, color, vin, fuel,
               engine) ON public.vehicles TO app_user;
 GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models TO app_user;
 
@@ -2014,10 +2035,13 @@ $$;
 CREATE OR REPLACE TRIGGER customers_log AFTER INSERT OR UPDATE ON public.customers
   FOR EACH ROW EXECUTE FUNCTION app.customers_log();
 
--- As the caller: normalizes, dates, holds the year by the database's clock, and gives no vehicle to an erased customer.
+-- As the caller: normalizes, dates, holds the year by the database's clock, keeps the type's family, and gives no vehicle to an erased customer.
 CREATE OR REPLACE FUNCTION app.vehicles_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
+DECLARE
+  moto boolean;
+  old_code boolean;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.created_at := now();
@@ -2026,6 +2050,34 @@ BEGIN
   END IF;
   NEW.updated_at := now();
   NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
+  -- The type and the old kind in step until a follow-up drops kind (F2-E2): a type written sets the kind; a kind written alone, by code from before the type, gives one (a CL plate carga liviana, a C plate carga pesada).
+  old_code := (TG_OP = 'INSERT' AND NEW.type IS NULL)
+              OR (TG_OP = 'UPDATE' AND NEW.type IS NOT DISTINCT FROM OLD.type AND NEW.kind IS DISTINCT FROM OLD.kind);
+  IF old_code THEN
+    NEW.type := (CASE NEW.kind
+      WHEN 'car' THEN 'automobile'
+      WHEN 'pickup_suv' THEN CASE WHEN NOT NEW.no_plate AND NEW.plate ~ '^CL[0-9]' THEN 'pickup' ELSE 'suv' END
+      WHEN 'truck' THEN CASE WHEN NOT NEW.no_plate AND NEW.plate ~ '^C[0-9]' THEN 'heavy_truck' ELSE 'light_truck' END
+      WHEN 'motorcycle' THEN 'motorcycle'
+      ELSE 'other' END)::public.vehicle_type;
+  END IF;
+  NEW.kind := (CASE
+    WHEN NEW.type = 'automobile' THEN 'car'
+    WHEN NEW.type IN ('suv', 'pickup') THEN 'pickup_suv'
+    WHEN NEW.type IN ('motorcycle', 'moped', 'quad') THEN 'motorcycle'
+    WHEN NEW.type IN ('van', 'light_truck', 'heavy_truck', 'tractor_unit') THEN 'truck'
+    ELSE 'other' END)::public.vehicle_kind;
+  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032). Until the follow-up, an update only when it changes the type, which the code from before the type never does.
+  IF NOT old_code AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type) THEN
+    moto := NEW.type IN ('motorcycle', 'moped', 'quad');
+    IF EXISTS (SELECT 1 FROM public.vehicle_makes m
+               WHERE m.id = NEW.make_id AND NOT (CASE WHEN moto THEN m.motorcycles ELSE m.cars END))
+       OR EXISTS (SELECT 1 FROM public.vehicle_models d
+                  WHERE d.make_id = NEW.make_id AND d.id = NEW.model_id
+                    AND d.kind <> 'other' AND (d.kind = 'motorcycle') <> moto) THEN
+      RAISE EXCEPTION 'vehicle_catalog_family' USING ERRCODE = 'MB032';
+    END IF;
+  END IF;
   NEW.vin := app.strip_separators(NEW.vin);
   -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
   IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
@@ -2073,7 +2125,7 @@ BEGIN
     END IF;
     changed := concat_ws(',',
       CASE WHEN (NEW.plate, NEW.no_plate) IS DISTINCT FROM (OLD.plate, OLD.no_plate) THEN 'plate' END,
-      CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
+      CASE WHEN NEW.type IS DISTINCT FROM OLD.type THEN 'kind' END,
       CASE WHEN (NEW.make_id, NEW.make_other) IS DISTINCT FROM (OLD.make_id, OLD.make_other) THEN 'make' END,
       CASE WHEN (NEW.model_id, NEW.model_other) IS DISTINCT FROM (OLD.model_id, OLD.model_other) THEN 'model' END,
       CASE WHEN NEW.year IS DISTINCT FROM OLD.year THEN 'year' END,
@@ -2316,7 +2368,7 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
-  app.prune_auth_log() TO app_job;
+  app.prune_auth_log(), app.pilot_ip_hashes_due() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Customers and vehicles (section 16): the guards' normalizers and check count run as the writer; the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),

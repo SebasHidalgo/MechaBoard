@@ -130,6 +130,38 @@ describe("the form store", () => {
     );
     expect(await left()).toBe(0);
   });
+
+  it("sweeps at most 100 even on the plan that runs the batch's query again for each row", async () => {
+    // A new session: one that ran the sweep before keeps its first plan.
+    const c = new pg.Client({ connectionString: process.env.DIRECT_URL });
+    await c.connect();
+    try {
+      await c.query("BEGIN");
+      for (const off of [
+        "hashjoin",
+        "mergejoin",
+        "hashagg",
+        "material",
+        "sort",
+      ])
+        await c.query(`SET LOCAL enable_${off} = off`);
+      const expired = async () =>
+        (
+          await c.query(
+            "SELECT count(*)::int AS n FROM form_submissions WHERE expires_at <= now()",
+          )
+        ).rows[0].n as number;
+      const before = await expired();
+      await c.query(
+        "INSERT INTO form_submissions (key, expires_at) SELECT unnest($1::text[]), now() - interval '1 minute'",
+        [Array.from({ length: 300 }, newKey)],
+      );
+      expect(await expired()).toBe(before + 200);
+    } finally {
+      await c.query("ROLLBACK");
+      await c.end();
+    }
+  });
 });
 
 describe("app_form", () => {

@@ -146,6 +146,7 @@ column public.vehicles.model_other: app_user INSERT, UPDATE
 column public.vehicles.no_plate: app_user INSERT, UPDATE
 column public.vehicles.plate: app_user INSERT, UPDATE
 column public.vehicles.shop_id: app_user INSERT
+column public.vehicles.type: app_user INSERT, UPDATE
 column public.vehicles.vin: app_user INSERT, UPDATE
 column public.vehicles.year: app_user INSERT, UPDATE
 function app.aal(): app_operator EXECUTE
@@ -183,6 +184,7 @@ function app.member_contacts(): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
+function app.pilot_ip_hashes_due(): app_job EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE
 function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
 function app.plate_key(text,boolean): app_user EXECUTE

@@ -223,6 +223,55 @@ describe("the IP hash's hour", () => {
     expect((await hashOf(young)).ip_hash).toBe(ipHash);
   });
 
+  it("clears a backlog 100 a transaction, all in one run", async () => {
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "info")
+      .mockImplementation((line: string) => void lines.push(line));
+    try {
+      const old = await Promise.all(
+        Array.from({ length: JOB_BATCH + 20 }, () => born("2 hours")),
+      );
+      const young = await born("10 minutes");
+      expect(await clearPilotIpHashes()).toBeGreaterThanOrEqual(JOB_BATCH + 20);
+      for (const id of old) expect((await hashOf(id)).ip_hash).toBeNull();
+      expect((await hashOf(young)).ip_hash).toBe(ipHash);
+      const log = lines
+        .map((l) => JSON.parse(l) as { event: string; batches?: number })
+        .find((l) => l.event === "job.pilot_ip_retention");
+      expect(log?.batches).toBeGreaterThan(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("the next ones due: ids only, under that kind only", async () => {
+    const old = await born("2 hours");
+    const young = await born("5 minutes");
+    const due = await asJob(
+      "SELECT app.pilot_ip_hashes_due() AS id",
+      "pilot_ip_retention",
+    );
+    expect(due).toContainEqual({ id: old });
+    expect(due).not.toContainEqual({ id: young });
+    expect(await asJob("SELECT app.pilot_ip_hashes_due()")).toBe("MB003");
+    const c = await runtime.connect();
+    try {
+      for (const role of ["app_user", "app_guest", "app_pilot"]) {
+        await c.query("BEGIN");
+        await c.query(`SET LOCAL ROLE ${role}`);
+        const code = await c.query("SELECT app.pilot_ip_hashes_due()").then(
+          () => "ran",
+          (e: { code?: string }) => e.code,
+        );
+        await c.query("ROLLBACK");
+        expect(code).toBe("42501");
+      }
+    } finally {
+      c.release();
+    }
+  });
+
   it("app_job, under that kind, may only empty the hash of a request past its hour", async () => {
     const old = await born("2 hours");
     const young = await born("5 minutes");

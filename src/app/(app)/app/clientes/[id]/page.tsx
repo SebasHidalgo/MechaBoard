@@ -33,6 +33,7 @@ import {
 } from "@/server/modules/customers/customers";
 import { vehiclesOf } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
+import { TrailText } from "@/components/ui/trail-text";
 import { roleName } from "@/shared/roles";
 import { Heading, None, PhoneActions, Row } from "../parts";
 
@@ -68,6 +69,7 @@ export default async function Page({
     ? await customerTrail(ctx, c.id, page)
     : null;
   const browse = can(ctx.role, { action: "browseCustomers" });
+  const links = { team: can(ctx.role, { action: "viewTeam" }) };
   const erased = !!c.erasedAt;
   // An erased customer gets no vehicle (amendment 3).
   const add =
@@ -199,7 +201,9 @@ export default async function Page({
                     >
                       {whenOf.format(e.createdAt)}
                     </time>
-                    <span className="break-words">{trailLine(e)}</span>
+                    <span className="break-words">
+                      <TrailText line={trailLine(e, links)} />
+                    </span>
                   </li>
                 ))}
               </ol>
@@ -309,7 +313,7 @@ function Data({ customer: c }: { customer: Customer }) {
                   </span>
                 </>
               ) : (
-                <None>No la dio</None>
+                <None>Sin indicar</None>
               )}
             </Row>
             <Row term="Notas">

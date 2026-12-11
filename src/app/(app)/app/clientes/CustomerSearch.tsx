@@ -92,6 +92,7 @@ export function CustomerSearch({
               timer.current = setTimeout(() => go(q), PAUSE_MS);
             }}
             maxLength={LIMITS.name}
+            placeholder="Ej.: ABC-123, Mora o 8888-1234"
             autoComplete="off"
             enterKeyHint="search"
             spellCheck={false}
@@ -113,8 +114,7 @@ export function CustomerSearch({
       </div>
       {problem && <FieldError id="q-error">{problem}</FieldError>}
       <p id="q-hint" className="text-app-label text-ink-muted">
-        Sin tildes ni guiones, y aunque tenga un error: «nunez», «bñr482»,
-        «Toyta».
+        Lo encuentra sin tildes ni guiones, y aunque tenga un error.
       </p>
     </form>
   );

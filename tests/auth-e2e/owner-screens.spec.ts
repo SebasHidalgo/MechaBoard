@@ -1,5 +1,6 @@
 import pg from "pg";
 import { registerShop, signUp } from "../support/auth";
+import { choose } from "../support/select";
 import { expect, test } from "../support/test";
 
 // The owner's screens after the design review (D9–D22, docs.local/design-review).
@@ -79,12 +80,14 @@ test("an owner's board, menu, profile, settings, team and history", async ({
     [email, otherEmail],
   );
 
-  // D12, D15: inviting starts at Mecánico; Dueño says what it gives.
+  // Inviting starts empty (docs/forms.md, "Empty means empty"); Dueño says what it gives.
   await page.goto("/app/ajustes/equipo");
-  const role = page.getByLabel("Rol de la persona invitada");
-  await expect(role).toHaveValue("mechanic");
+  const role = page.getByRole("combobox", {
+    name: "Rol de la persona invitada",
+  });
+  await expect(role).toHaveText("Elija el rol");
   await expect(main).toContainText("el rol que usted eligió");
-  await role.selectOption("owner");
+  await choose(page, "Rol de la persona invitada", "Dueño");
   // A warning, not an error (docs/design-system.md, "Messages"), in the role's own name.
   const owner = page.locator('[data-notice="warning"]', {
     hasText:
@@ -100,7 +103,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
 
   // D14: each dialog says what happens, not "Esto no se deshace" for everything.
   const row = page.getByRole("listitem").filter({ hasText: "Luis Revisión" });
-  await row.getByLabel("Rol de Luis Revisión").selectOption("mechanic");
+  await choose(row, "Rol de Luis Revisión", "Mecánico");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Pierde permisos");
   await expect(dialog).not.toContainText("Esto no se deshace");

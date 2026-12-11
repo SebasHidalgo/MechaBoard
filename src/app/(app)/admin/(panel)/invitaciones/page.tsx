@@ -135,7 +135,7 @@ function Lists({
         empty="Ninguna aceptada todavía."
       >
         {accepted.map((i) => (
-          <li key={i.id} className={rowClass(GRID)}>
+          <li key={i.id} id={`invitacion-${i.id}`} className={rowClass(GRID)}>
             <Who shopName={i.shopName} personName={named(i)} />
             <div className="min-w-0 text-app-label">
               <p>
@@ -159,7 +159,7 @@ function Lists({
         empty="Ninguna vencida ni anulada."
       >
         {closed.map((i) => (
-          <li key={i.id} className={rowClass(GRID)}>
+          <li key={i.id} id={`invitacion-${i.id}`} className={rowClass(GRID)}>
             <Who shopName={i.shopName} personName={named(i)} />
             <div className="min-w-0 text-app-label">
               <p>

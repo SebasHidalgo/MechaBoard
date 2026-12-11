@@ -1,5 +1,6 @@
 import { registerShop } from "../support/auth";
 import { expectCentred, sampleCentres } from "../support/dialog";
+import { choose } from "../support/select";
 import { expect, test } from "../support/test";
 
 // On a wide screen; the pending list gives two: "Reenviar" and "Revocar".
@@ -22,7 +23,7 @@ test("the team page's dialogs stay centred from the first frame", async ({
   await page
     .getByLabel("Correo de la persona")
     .fill(`c+${stamp}@mechaboard.test`);
-  await page.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   const send = page.getByRole("button", { name: "Enviar invitación" });
   await send.click();
   // On a wide screen too, the answer comes in at the top and leaves the button clear.

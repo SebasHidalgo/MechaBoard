@@ -97,6 +97,7 @@ export function ProfileForm({
             id="phone"
             name="phone"
             format={PHONE}
+            placeholder="Ej.: 8888-1234"
             autoComplete="tel"
             defaultValue={v.phone}
             onProblem={(p) => setProblem("phone", p)}

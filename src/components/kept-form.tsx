@@ -79,18 +79,23 @@ const tell = (f: Field) => {
   f.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
-// In the form's own order: a type is chosen before its number is shaped by it.
-function write(form: HTMLFormElement, draft: Draft) {
+// In the form's own order: a type is chosen before its number is shaped by it. True while a field is not there yet or was just written.
+function write(form: HTMLFormElement, draft: Draft): boolean {
   const fields = fieldsOf(form);
+  let again = false;
   for (const [name, value, checked] of draft) {
     const f = fields.find(
       (x) => x.name === name && (checked === undefined || x.value === value),
     );
-    if (!f) continue;
+    if (!f) {
+      again = true;
+      continue;
+    }
     if (checked !== undefined && isToggle(f)) {
       // A click, as React hears a toggle's change only from one; a radio is cleared by its group's chosen one.
       if (f.checked === checked || (f.type === "radio" && !checked)) continue;
       f.click();
+      again = true;
     } else if (f.value !== value) {
       // The prototype's setter: React's own would hide the change from its onChange.
       Object.getOwnPropertyDescriptor(
@@ -98,9 +103,14 @@ function write(form: HTMLFormElement, draft: Draft) {
         "value",
       )?.set?.call(f, value);
       tell(f);
+      again = true;
     }
   }
+  return again;
 }
+
+// Once React has drawn each round: a field that waits for another is there, and one the other's change started over (a canton, a model) is written again.
+const ROUNDS = 4;
 
 // This very page loaded again, not reached by a link: only then does a draft come back.
 function reloaded() {
@@ -182,11 +192,18 @@ export function KeptForm({
     storage.others(page);
     const key = `${page}${name}`;
     let base = print(form, true);
+    let later: ReturnType<typeof setTimeout> | undefined;
     // Typed or chosen before the scripts arrived: what is on screen wins over the draft.
     if (keep && round === 0 && reloaded() && print(form) === base) {
       try {
         const draft: unknown = JSON.parse(storage.get(key) ?? "null");
-        if (Array.isArray(draft)) write(form, draft as Draft);
+        if (Array.isArray(draft)) {
+          const again = (n: number) => {
+            if (write(form, draft as Draft) && n > 0)
+              later = setTimeout(() => again(n - 1), 0);
+          };
+          again(ROUNDS);
+        }
       } catch {}
     } else storage.set(key, null);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -227,6 +244,7 @@ export function KeptForm({
     changed();
     return () => {
       clearTimeout(timer);
+      clearTimeout(later);
       form.removeEventListener("input", changed);
       form.removeEventListener("change", changed);
       document.removeEventListener("click", onClick, true);

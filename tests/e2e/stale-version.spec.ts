@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 
 // A deploy while the page is open: the server no longer knows the page's action (docs/tenancy.md).
@@ -27,7 +28,7 @@ test("the pilot form after a deploy: the new-version message as a warning toast,
   await form.getByLabel("Su nombre").fill("Ñandú Muñoz");
   await form.getByLabel("Nombre del taller").fill("Taller Ñ Versión");
   await form.getByLabel(/WhatsApp/).fill("8123-4567");
-  await form.getByLabel("Mecánicos en el taller").selectOption("1-2");
+  await choose(form, "Mecánicos en el taller", "1 a 2");
   await form.getByRole("checkbox", { name: /Acepto/ }).check();
   await actionsAreGone(page);
   // The server takes it: a page of this site, so it logs it (204).

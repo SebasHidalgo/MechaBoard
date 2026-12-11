@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { latestCode, registerShop } from "../support/auth";
+import { choose } from "../support/select";
 import { expect, test } from "../support/test";
 
 // Auth itself refuses an account with no invitation (docs/tenancy.md, "Sign-in codes"): the hook runs on the local stack too.
@@ -70,7 +71,7 @@ test("a team link makes a new address's account by code: the server records the 
   );
   await owner.goto("/app/ajustes/equipo");
   await owner.getByRole("radio", { name: "Por enlace" }).click();
-  await owner.getByLabel("Rol de la persona invitada").selectOption("mechanic");
+  await choose(owner, "Rol de la persona invitada", "Mecánico");
   await owner.getByRole("button", { name: "Crear enlace" }).click();
   const link = new URL(
     await owner.getByLabel("Enlace de invitación").inputValue(),

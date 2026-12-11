@@ -1,5 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { TARGET_ROW } from "@/components/ui/trail-text";
 
 // What Administración's pages share: a list's head, a table that stacks on phones, an empty list, and the dates.
 
@@ -98,7 +99,7 @@ export function Table({
 
 // One table row: stacked on phones, the panel's columns from 1024 px.
 export const rowClass = (grid: string) =>
-  cn("grid gap-3 px-4 py-4 sm:px-5 lg:items-center lg:gap-6", grid);
+  cn("grid gap-3 px-4 py-4 sm:px-5 lg:items-center lg:gap-6", TARGET_ROW, grid);
 
 // The actions' cell: even buttons across a phone, at the row's end from 640 px.
 export const actionsClass =

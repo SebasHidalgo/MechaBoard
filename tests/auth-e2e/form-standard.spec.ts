@@ -5,6 +5,7 @@ import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
+import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
 
 // The form standard (docs/forms.md, F2-D2): shaped as typed, limits, hints, a phone's line, errors that go, live checks, what is kept.
@@ -159,18 +160,27 @@ test("a phone and an identification take their shape as typed: caret, a hyphen d
 
   // The identification's hint is only the chosen type's.
   const number = field(page, "Número");
-  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeHidden();
-  await page.getByLabel("Tipo").selectOption("cedula_fisica");
-  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeVisible();
+  const fisicaHint = page.getByText("9 dígitos", { exact: true });
+  await expect(number).toBeDisabled();
+  await expect(number).toHaveAttribute("placeholder", "Primero elija el tipo");
+  await expect(fisicaHint).toBeHidden();
+  await choose(page, "Tipo", "Cédula física");
+  await expect(fisicaHint).toBeVisible();
+  await expect(number).toBeFocused();
+  await expect(number).toHaveAttribute("placeholder", "Ej.: 1-0234-0567");
   await expect(page.getByText("De 3 a 20 letras y números")).toBeHidden();
   await shots(page, "cliente-nuevo-fisica");
   await expect(number).toHaveAttribute("inputmode", "numeric");
   await number.pressSequentially("1023405670");
   await expect(number).toHaveValue("1-0234-0567");
-  await page.getByLabel("Tipo").selectOption("passport");
+  // A number that no longer fits the new type is cleared; one that does stays.
+  await choose(page, "Tipo", "Pasaporte");
   await expect(page.getByText("De 3 a 20 letras y números")).toBeVisible();
-  await expect(page.getByText("9 dígitos (1-0234-0567)")).toBeHidden();
-  await number.fill("");
+  await expect(fisicaHint).toBeHidden();
+  await expect(number).toHaveValue("102340567");
+  await choose(page, "Tipo", "DIMEX");
+  await expect(number).toHaveValue("");
+  await choose(page, "Tipo", "Pasaporte");
   await number.pressSequentially("ab12cd");
   await expect(number).toHaveValue("AB12CD");
 
@@ -303,7 +313,7 @@ test("every one-line field is as tall as the others, and every label sits as far
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       if (path.endsWith("/clientes/nuevo"))
-        await page.getByLabel("Tipo").selectOption("cedula_fisica");
+        await choose(page, "Tipo", "Cédula física");
       const found = await layout(page);
       expect(
         found.filter((f) => f.height !== undefined).length,
@@ -357,6 +367,18 @@ test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo»,
   await shots(page, "cliente-fijo");
   await page.goto(`/app/clientes/${fijo}/editar`);
   await expect(page.getByLabel("Este fijo tiene WhatsApp")).toBeVisible();
+  const size = page.viewportSize()!;
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: size.height });
+    const card = await page
+      .locator("label")
+      .filter({ has: page.getByLabel("Este fijo tiene WhatsApp") })
+      .boundingBox();
+    const input = await page.locator("#phone").boundingBox();
+    expect(card!.height, `${width}`).toBeCloseTo(input!.height, 0);
+    if (width === 768) expect(card!.y).toBeCloseTo(input!.y, 0);
+  }
+  await page.setViewportSize(size);
   await shots(page, "cliente-fijo-editar");
   await page.getByLabel("Este fijo tiene WhatsApp").check();
   await page.getByRole("button", { name: "Guardar cambios" }).click();
@@ -426,7 +448,7 @@ test("a phone or an identification already in the shop is found while typing, be
     page.getByRole("link", { name: "Usar ese cliente" }),
   ).toHaveCount(0);
 
-  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await choose(page, "Tipo", "Cédula física");
   const number = field(page, "Número");
   await number.pressSequentially(cedula);
   await expect(number).toHaveAccessibleDescription(
@@ -454,7 +476,7 @@ test("reception's identification checks stop at the limit: on the screen, and wi
     /Llegó al límite de identificaciones que puede revisar por ahora\./;
   await signIn(page, t.reception.email);
   await page.goto("/app/clientes/nuevo");
-  await page.getByLabel("Tipo").selectOption("cedula_fisica");
+  await choose(page, "Tipo", "Cédula física");
   const number = field(page, "Número");
   await number.pressSequentially(fisica());
   await expect(number).toHaveAccessibleDescription(LIMIT);
@@ -531,6 +553,30 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
   // Back by a link: the form starts empty.
   await page.getByRole("link", { name: "Agregar cliente" }).click();
   await expect(field(page, "Nombre completo")).toHaveValue("");
+});
+
+test("a province and its canton, chosen, come back after a reload", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("canton");
+  await signIn(page, t.owner.email);
+  await page.goto("/app/ajustes");
+  await choose(page, "Provincia", "Cartago");
+  await choose(page, "Cantón", "Paraíso");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.entries(sessionStorage).some(
+          ([k, v]) => k.startsWith("mechaboard:borrador:") && v.includes("302"),
+        ),
+      ),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(skin(page, "Cantón")).toHaveValue("Paraíso");
+  await expect(sent(page, "province")).toHaveValue("3");
+  await expect(sent(page, "canton")).toHaveValue("302");
 });
 
 test("before the scripts, a refusal that is no field's shows as its toast: a page left open on another shop", async ({

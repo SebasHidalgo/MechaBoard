@@ -7,6 +7,7 @@ import {
   shopInvitationLink,
   signUp,
 } from "../support/auth";
+import { choose, skin } from "../support/select";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
 
@@ -65,12 +66,14 @@ test(
     );
 
     await page.goto("/app/ajustes");
-    const stay = page.getByLabel("Usted queda como");
-    await expect(stay.locator("option")).toContainText([
-      "Administradora",
-      "Recepción",
-      "Mecánica",
-    ]);
+    await skin(page, "Usted queda como").click();
+    await expect(
+      page
+        .getByRole("listbox", { name: "Usted queda como" })
+        .getByRole("option"),
+    ).toContainText(["Administradora", "Recepción", "Mecánica"]);
+    await page.getByRole("option", { name: "Administradora" }).click();
+    await choose(page, "Quién recibe el taller", "Carlos Traspaso");
     // Leaving as the only owner: said to her, in her form.
     await page.getByRole("button", { name: "Salir del taller" }).click();
     await expect(page.getByRole("dialog")).toContainText(

@@ -26,6 +26,7 @@ model PilotRequest {
 
   @@index([ipHash, createdAt])
   @@index([consentAt])
+  @@index([createdAt], map: "pilot_requests_ip_due_idx", where: raw("ip_hash IS NOT NULL"))
   @@map("pilot_requests")
 }
 
@@ -351,6 +352,27 @@ enum VehicleKind {
   @@map("vehicle_kind")
 }
 
+// What a vehicle is (F2-E2); kind above stays in step with it until a follow-up drops it.
+enum VehicleType {
+  automobile
+  suv
+  pickup
+  motorcycle
+  van
+  light_truck
+  heavy_truck
+  tractor_unit
+  microbus
+  midibus
+  bus
+  moped
+  quad
+  special_equipment
+  other
+
+  @@map("vehicle_type")
+}
+
 enum VehicleFuel {
   gasoline
   diesel
@@ -452,6 +474,7 @@ model Vehicle {
   plate       String
   noPlate     Boolean         @default(false) @map("no_plate")
   kind        VehicleKind     @default(car)
+  type        VehicleType
   makeId      String?         @map("make_id")
   makeOther   String?         @map("make_other")
   modelId     String?         @map("model_id")
@@ -501,14 +524,14 @@ model VehicleOwner {
 
 // The trail of customers and vehicles: written only by the database's triggers, read by owners and admins.
 model CustomerEvent {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq        Int       @unique @default(autoincrement())
-  shopId     String    @map("shop_id") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  actorId    String?   @map("actor_id") @db.Uuid
-  action     String
-  customerId String?   @map("customer_id") @db.Uuid
-  vehicleId  String?   @map("vehicle_id") @db.Uuid
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq             Int       @unique @default(autoincrement())
+  shopId          String    @map("shop_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId         String?   @map("actor_id") @db.Uuid
+  action          String
+  customerId      String?   @map("customer_id") @db.Uuid
+  vehicleId       String?   @map("vehicle_id") @db.Uuid
   // The fields a change touched, by name (name,notes): never a value.
   detail          String?
   // An owner change's other side: the new owner on the old one's line, the old on the new one's (F2-E).

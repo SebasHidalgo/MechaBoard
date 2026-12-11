@@ -46,7 +46,7 @@ export default async function Page({
   const events = can(me.role, { action: "readAudit" })
     ? await listMembershipEvents(ctx, { size: 3 })
     : null;
-  // From the least power to the most: a hurried invite starts at Mecánico, never at Dueño.
+  // From the least power to the most; the select starts empty (docs/forms.md, "Empty means empty").
   const inviteOptions = [...ROLES]
     .reverse()
     .filter((r) => can(me.role, { action: "invite", role: r }))
@@ -117,6 +117,7 @@ export default async function Page({
                     key={m.id}
                     shopId={ctx.shopId}
                     membershipId={m.id}
+                    profileId={m.profileId}
                     name={m.name}
                     role={m.role}
                     roleLabel={roleLabel(m.role, m.roleForm)}
@@ -202,7 +203,7 @@ export default async function Page({
             className="grid min-w-0 gap-3"
           >
             <Head id="history-title" title="Historial" />
-            <HistoryList events={events.events} Day="h3" />
+            <HistoryList events={events.events} Day="h3" team />
             {events.total > events.events.length && (
               <Button
                 asChild
