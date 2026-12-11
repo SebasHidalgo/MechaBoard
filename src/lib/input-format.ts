@@ -206,8 +206,8 @@ function caretAfter(format: FieldFormat, value: string, n: number) {
 /** The most characters a field takes as written (+506, spaces, hyphens): its limit before the scripts run. */
 export function writtenMax(format: FieldFormat) {
   if (format.kind === "phone") return format.world ? 25 : 20;
-  if (format.kind === "plate")
-    return (format.noPlate ? LIMITS.freePlate : LIMITS.plate) + 6;
+  // «Sin placa» changes no limit before the scripts: the mask holds a plate to its own.
+  if (format.kind === "plate") return LIMITS.freePlate + 6;
   if (format.kind === "vin") return LIMITS.vin + 6;
   return (format.type ? ID_MAX[format.type] : ID_MAX.passport) + 6;
 }

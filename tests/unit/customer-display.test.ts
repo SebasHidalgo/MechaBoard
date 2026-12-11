@@ -5,6 +5,7 @@ import {
   idMasked,
   idShown,
   phoneShown,
+  plateLine,
   plateShown,
   trailLine,
   vehicleTrailLine,
@@ -175,6 +176,15 @@ describe("a vehicle's trail in words", () => {
         customer: { name: null },
       }),
     ).toBe("Ana Ñandú le pasó el vehículo a un cliente borrado.");
+  });
+});
+
+describe("a vehicle's plate in a line", () => {
+  it("names a plate as one, and a free identifier as no plate", () => {
+    expect(plateLine("BÑR482", false)).toBe("Placa BÑR-482");
+    expect(plateLine("ÑTDBR32E720012345", true)).toBe(
+      "Sin placa · ÑTDBR32E720012345",
+    );
   });
 });
 

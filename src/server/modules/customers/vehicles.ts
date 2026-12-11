@@ -223,8 +223,9 @@ export async function changeVehicleOwner(
     if (!v) throw new NotFoundError("vehicle");
     if (v.customerId === customerId) throw new SameOwnerError();
     await liveCustomer(db, customerId);
+    // Whoever owns it by now hands it over: the trail names them (vehicles_log), so a change meanwhile is no refusal.
     const { count } = await db.vehicle.updateMany({
-      where: { id, customerId: v.customerId },
+      where: { id },
       data: { customerId },
     });
     if (!count) throw new NotFoundError("vehicle");

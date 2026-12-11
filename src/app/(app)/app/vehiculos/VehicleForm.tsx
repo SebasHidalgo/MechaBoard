@@ -350,6 +350,7 @@ export function VehicleForm({
             <Combobox
               id="make"
               name="make"
+              labelId="make-label"
               options={makesFor(makes, kind)}
               other={(typed) =>
                 makes.some((m) => fold(m.name) === fold(typed))
@@ -384,6 +385,7 @@ export function VehicleForm({
             <Combobox
               id="model"
               name="model"
+              labelId="model-label"
               options={modelsFor(models, kind)}
               other={(typed) =>
                 !make.trim() || models.some((m) => fold(m.name) === fold(typed))

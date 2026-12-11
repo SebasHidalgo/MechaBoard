@@ -27,6 +27,7 @@ export function OwnerChoice({
   shopId,
   vehicleId,
   ownerId,
+  formToken,
   query,
   rows,
   answer,
@@ -34,6 +35,7 @@ export function OwnerChoice({
   shopId: string;
   vehicleId: string;
   ownerId: string;
+  formToken: string;
   query: string;
   rows: Row[];
   answer: ActionResult<never> | null;
@@ -55,6 +57,7 @@ export function OwnerChoice({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="q" value={query} />
+      <input type="hidden" name="formToken" value={formToken} />
       <fieldset
         disabled={pending}
         aria-invalid={error ? true : undefined}
@@ -103,7 +106,7 @@ export function OwnerChoice({
                           )}
                           {r.vehicles.map((v) => (
                             <PlateBadge
-                              key={v.plate}
+                              key={`${v.noPlate}:${v.plate}`}
                               size="sm"
                               plate={plateShown(v.plate, v.noPlate)}
                             />

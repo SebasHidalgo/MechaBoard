@@ -21,6 +21,8 @@ type Props = Omit<
   "value" | "defaultValue" | "onChange" | "list" | "role"
 > & {
   name: string;
+  // The visible label's id: it names the list too.
+  labelId: string;
   // What the list offers now.
   options: readonly string[];
   // The free-text option's words for what was typed when it is no option; null offers none.
@@ -43,6 +45,7 @@ function matches(options: readonly string[], typed: string) {
 export function Combobox({
   id,
   name,
+  labelId,
   options,
   other,
   value,
@@ -113,7 +116,7 @@ export function Combobox({
         list={live ? undefined : `${field}-native`}
         autoComplete="off"
         aria-autocomplete={live ? "list" : undefined}
-        aria-expanded={live ? open : undefined}
+        aria-expanded={live ? open && items.length > 0 : undefined}
         aria-controls={live ? list : undefined}
         aria-activedescendant={open && at >= 0 ? `${list}-${at}` : undefined}
         onChange={(e) => {
@@ -144,7 +147,7 @@ export function Combobox({
           ref={listRef}
           id={list}
           role="listbox"
-          aria-labelledby={`${field}-label`}
+          aria-labelledby={labelId}
           hidden={!open || items.length === 0}
           className="absolute inset-x-0 top-full z-popover mt-1 max-h-72 overflow-y-auto rounded-control border-2 border-border-strong bg-surface-raised p-1 shadow-lifted"
         >

@@ -21,6 +21,10 @@ export function plateShown(plate: string, noPlate: boolean) {
   return m ? `${m[1]}-${m[2]}` : plate;
 }
 
+/** A vehicle named by its plate in a line; one without a plate says so. */
+export const plateLine = (plate: string, noPlate: boolean) =>
+  noPlate ? `Sin placa · ${plate}` : `Placa ${plateShown(plate, false)}`;
+
 /** A cédula in its groups (1-0234-0567, 3-101-123456); any other number as stored. */
 export function idShown(type: IdType, number: string) {
   if (type === "cedula_fisica" && /^[0-9]{9}$/.test(number))

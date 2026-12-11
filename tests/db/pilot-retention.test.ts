@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { JOB_BATCH } from "@/server/db";
+import { inBatches, JOB_BATCH } from "@/server/db";
 import {
   clearPilotIpHashes,
   deleteExpiredPilotRequests,
@@ -85,6 +85,16 @@ describe("the pilot requests' retention job", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("stops a run at 50 full batches: the rest waits for the next day", async () => {
+    let calls = 0;
+    const full = () => Promise.resolve((calls += 1) && JOB_BATCH);
+    expect(await inBatches(full)).toEqual({
+      deleted: 50 * JOB_BATCH,
+      batches: 50,
+    });
+    expect(calls).toBe(50);
   });
 
   it("with a clock gone ahead, still deletes nothing younger than 12 months by the database's", async () => {

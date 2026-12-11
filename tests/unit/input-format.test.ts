@@ -293,6 +293,10 @@ describe("the limit before the scripts run", () => {
     expect("Ñ".repeat(20).length).toBeLessThanOrEqual(
       writtenMax({ kind: "plate", noPlate: true }),
     );
+    // Before the scripts «Sin placa» changes no limit: a plate's field takes a free identifier's whole.
+    expect(writtenMax({ kind: "plate", noPlate: false })).toBe(
+      writtenMax({ kind: "plate", noPlate: true }),
+    );
     expect("JTFDE 1234 5678 901K".length).toBeLessThanOrEqual(
       writtenMax({ kind: "vin" }),
     );

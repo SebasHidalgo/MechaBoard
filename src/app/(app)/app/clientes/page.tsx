@@ -224,7 +224,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
                   <>
                     {r.vehicles.map((v) => (
                       <PlateBadge
-                        key={v.plate}
+                        key={`${v.noPlate}:${v.plate}`}
                         size="sm"
                         plate={plateShown(v.plate, v.noPlate)}
                         className={

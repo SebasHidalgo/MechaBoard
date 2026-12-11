@@ -81,7 +81,7 @@ export const updateVehicleAction = shopAction(
 );
 
 export const changeOwnerAction = shopAction(
-  { schema: sent, page: ownerPage, refused: gone },
+  { schema: sent, once: "owner", page: ownerPage, refused: gone },
   async (form, { ctx }) => {
     const vehicleId = form.vehicleId ?? "";
     if (!UUID.test(vehicleId)) refuse({ codes: ["vehiculo.no-esta"] });

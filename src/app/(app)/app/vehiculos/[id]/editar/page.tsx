@@ -5,7 +5,7 @@ import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
-import { plateShown } from "@/lib/customer-display";
+import { plateLine } from "@/lib/customer-display";
 import { lastYear } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
@@ -47,7 +47,7 @@ export default async function Page({
       <PageHeader
         back={back}
         title="Editar vehículo"
-        lead={`Placa ${plateShown(v.plate, v.noPlate)}`}
+        lead={plateLine(v.plate, v.noPlate)}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">

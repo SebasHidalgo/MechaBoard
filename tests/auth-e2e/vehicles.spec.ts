@@ -254,13 +254,23 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await plate(page).fill("ÑM 4821");
   await page.getByText("Moto", { exact: true }).click();
+  await page.getByText("Sin placa / extranjera").click();
   await make(page).fill("Hon");
-  // A reload keeps what was typed and chosen (docs/forms.md, "What's kept when you leave").
+  // A reload keeps what was typed and chosen (docs/forms.md, "What's kept when you leave"), the form's own state too.
   await page.waitForTimeout(400);
   await page.reload();
-  await expect(plate(page)).toHaveValue("ÑM-4821");
+  const free = page.getByRole("textbox", {
+    name: "Identificación del vehículo",
+  });
+  await expect(
+    page.getByRole("checkbox", { name: "Sin placa / extranjera" }),
+  ).toBeChecked();
+  // Shaped as a free identifier: «Sin placa» reached the form, not only the box.
+  await expect(free).toHaveValue("ÑM4821");
   await expect(page.getByRole("radio", { name: "Moto" })).toBeChecked();
   await expect(make(page)).toHaveValue("Hon");
+  await page.getByText("Sin placa / extranjera").click();
+  await expect(plate(page)).toHaveValue("ÑM-4821");
 
   // Yamaha makes only motorcycles: it is offered for one; Honda makes both, and a car of Honda's is not offered.
   await make(page).fill("yama");
@@ -678,6 +688,19 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
     make_id: null,
     make_other: "Marca Ñ Rara",
     model_other: "Modelo Ñ",
+  });
+
+  // «Sin placa»: a free identifier as long as a VIN goes whole, before the scripts too.
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await page.getByText("Sin placa / extranjera").click();
+  await page
+    .getByRole("textbox", { name: "Identificación del vehículo" })
+    .fill("ÑTDBR32E720012345");
+  await save(page);
+  await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
+  expect(await saved(t, idOf(page))).toMatchObject({
+    plate: "ÑTDBR32E720012345",
+    no_plate: true,
   });
 
   await page.goto(`/app/vehiculos/${id}/editar`);

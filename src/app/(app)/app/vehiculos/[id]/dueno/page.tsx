@@ -7,10 +7,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
-import { plateShown } from "@/lib/customer-display";
+import { plateLine } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
+import { newFormToken } from "@/server/actions/once";
 import { customerList } from "@/server/modules/customers/list";
 import { vehicleById } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
@@ -58,7 +59,7 @@ export default async function Page({
       <PageHeader
         back={{ href: `/app/vehiculos/${v.id}`, label: "Vehículo" }}
         title="Cambiar dueño"
-        lead={`Placa ${plateShown(v.plate, v.noPlate)}, ahora de ${v.owner.name ?? "un cliente borrado"}.`}
+        lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${v.owner.name ?? "un cliente borrado"}.`}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-6 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
@@ -72,6 +73,7 @@ export default async function Page({
               shopId={ctx.shopId}
               vehicleId={v.id}
               ownerId={v.owner.id}
+              formToken={newFormToken()}
               query={query}
               rows={rows}
               answer={answer}

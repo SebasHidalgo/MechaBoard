@@ -50,6 +50,7 @@ const { createCustomer, customerTrail, eraseCustomer } =
 const { vehicleById, vehicleTrail } =
   await import("@/server/modules/customers/vehicles");
 const { carriedAnswer } = await import("@/server/actions/carry");
+const { newFormToken } = await import("@/server/actions/once");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 let shop: Awaited<ReturnType<typeof teamShop>>;
@@ -494,6 +495,28 @@ describe("changing the owner", () => {
     ]);
   });
 
+  it("sent twice with its page's token, the second answers as the first did, not «ya es el dueño»", async () => {
+    as("reception");
+    const old = await customer("Iris Ñ Antes");
+    const next = await customer("Jaime Ñ Después");
+    const id = await added({ customerId: old, plate: plate() });
+    const sent = () =>
+      changeOwnerAction(
+        form({ vehicleId: id, ownerId: next, formToken: token }),
+      ).catch((e: unknown) => e);
+    const token = newFormToken();
+    expect(landing(await sent())).toBe(
+      `/app/vehiculos/${id}?aviso=dueno-cambiado`,
+    );
+    expect(landing(await sent())).toBe(
+      `/app/vehiculos/${id}?aviso=dueno-cambiado`,
+    );
+    const trail = await customerTrail(shop.ctx.owner, next);
+    expect(
+      trail.events.filter((e) => e.action === "vehicle.owner_changed"),
+    ).toHaveLength(1);
+  });
+
   it("refuses the same owner, an erased customer and another shop's, at the choice", async () => {
     as("reception");
     const id = await added({ customerId: ana, plate: plate() });
@@ -564,5 +587,6 @@ describe("the vehicle's history", () => {
       page: 1,
     });
     await expect(vehicleTrail(shop.ctx.reception, id)).rejects.toThrow();
+    await expect(vehicleTrail(shop.ctx.mechanic, id)).rejects.toThrow();
   });
 });
