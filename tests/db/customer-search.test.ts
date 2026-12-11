@@ -280,8 +280,8 @@ describe("speed", () => {
                 '+5068' || lpad(i::text, 7, '0')
          FROM generate_series(1, 5000) i
          RETURNING id, phone)
-       INSERT INTO vehicles (shop_id, customer_id, plate, make_id)
-       SELECT $1, c.id, 'SP' || right(c.phone, 6), (ARRAY['toyota','hyundai',NULL])[1 + random(0, 2)]
+       INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id)
+       SELECT $1, c.id, 'SP' || right(c.phone, 6), 'automobile', (ARRAY['toyota','hyundai',NULL])[1 + random(0, 2)]
        FROM c`,
       [big.shopId],
     );
