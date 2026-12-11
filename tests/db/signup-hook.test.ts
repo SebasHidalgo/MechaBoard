@@ -176,6 +176,36 @@ describe("app.before_user_created refuses", () => {
     expect(await hook(event({ provider: "google" }))).toEqual(REFUSED);
   });
 
+  it("an allowance call sweeps at most 100 expired ones, even on the plan that runs the batch's query again for each row", async () => {
+    const link = await teamInvitation(null);
+    // A new session: one that ran the sweep before keeps its first plan.
+    const c = new pg.Client({ connectionString: process.env.DIRECT_URL });
+    await c.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "INSERT INTO signup_allowances (link_hash, email_hash, expires_at) SELECT $1, encode(sha256(convert_to(g::text, 'UTF8')), 'hex'), now() - interval '1 minute' FROM generate_series(1, 300) g",
+        [link.hash],
+      );
+      for (const off of [
+        "hashjoin",
+        "mergejoin",
+        "hashagg",
+        "material",
+        "sort",
+      ])
+        await c.query(`SET LOCAL enable_${off} = off`);
+      await c.query("SELECT app.allow_signup($1, NULL)", [link.hash]);
+      const { rows } = await c.query(
+        "SELECT count(*)::int AS n FROM signup_allowances WHERE expires_at <= now()",
+      );
+      expect(rows[0].n).toBe(200);
+    } finally {
+      await c.query("ROLLBACK");
+      await c.end();
+    }
+  });
+
   it("another Google account on a bound link, even allowed moments before", async () => {
     const link = await teamInvitation(mail());
     await allow(link.hash, null);

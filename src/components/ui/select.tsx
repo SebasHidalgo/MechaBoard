@@ -32,7 +32,8 @@ type Common = {
   id: string;
   // The visible label's id: it names the list too; without one, `aria-label` does.
   labelId?: string;
-  placeholder: string;
+  // None where a value is always held (the rows per page): no empty option then.
+  placeholder?: string;
   // Why it waits for another field: its placeholder while disabled, once the scripts run.
   waits?: string | false;
   disabled?: boolean;
@@ -164,11 +165,22 @@ function Swatch({ color }: { color: string | null | undefined }) {
   );
 }
 
-function Label({ item, strong }: { item: Item; strong?: boolean }) {
+// `line`: on one line, cut short, as in the field itself.
+function Label({
+  item,
+  strong,
+  line,
+}: {
+  item: Item;
+  strong?: boolean;
+  line?: boolean;
+}) {
   return (
     <>
       <Swatch color={item.swatch} />
-      <span className={cn("min-w-0", strong && "font-semibold")}>
+      <span
+        className={cn("min-w-0", strong && "font-semibold", line && "truncate")}
+      >
         {item.label}
         {item.note && <span className="text-ink-muted"> ({item.note})</span>}
       </span>
@@ -383,6 +395,12 @@ function ListedSelect({
     setCurrent(el.value);
   }, [value, live, options]);
 
+  // Focused before the scripts ran: the focus goes on to the skin that hides it.
+  useEffect(() => {
+    if (live && document.activeElement === native.current)
+      trigger.current?.focus();
+  }, [live]);
+
   // A tap outside closes it: Safari never focuses a tapped button, so no blur comes.
   useEffect(() => {
     if (!open) return;
@@ -416,6 +434,16 @@ function ListedSelect({
   };
   const indexOfCurrent = () =>
     items.findIndex((o) => !o.more && o.value === current);
+  // On the choice, the list opened up when it is one of «Más tipos».
+  const openOnCurrent = (otherwise: number) => {
+    const i = indexOfCurrent();
+    const every = arrange(options, first, shown, more, true);
+    const hidden = every.findIndex((o) => o.value === current);
+    if (i < 0 && current && hidden >= 0) {
+      setAll(true);
+      openAt(hidden);
+    } else openAt(i >= 0 ? i : otherwise);
+  };
   const pick = (i: number) => {
     const item = items[i];
     if (!item) return;
@@ -442,15 +470,20 @@ function ListedSelect({
     trigger.current?.focus();
   };
 
-  // Typing on a closed or open list goes to the first option starting with what was typed.
+  // A letter goes to the next option starting so, again and again; letters typed quickly, to the first that starts with them.
   const typeAhead = (key: string) => {
     const now = Date.now();
     const text =
       (now - ahead.current.at < TYPEAHEAD_MS ? ahead.current.text : "") + key;
     ahead.current = { text, at: now };
     const every = arrange(options, first, shown, more, true);
-    const hit = matching(every, text).find((o) =>
-      fold(o.label).startsWith(fold(text)),
+    const one = [...text].every((c) => c === text[0]);
+    const look = fold(one ? text[0] : text);
+    const on = items[at]?.more ? undefined : items[at]?.value;
+    const from = every.findIndex((o) => o.value === (on ?? current));
+    const start = one ? from + 1 : Math.max(from, 0);
+    const hit = [...every.slice(start), ...every.slice(0, start)].find((o) =>
+      fold(o.label).startsWith(look),
     );
     if (!hit) return;
     const inShown = items.findIndex((o) => !o.more && o.value === hit.value);
@@ -475,8 +508,7 @@ function ListedSelect({
         (!searching && (k === "Enter" || k === " "))
       ) {
         e.preventDefault();
-        const i = indexOfCurrent();
-        openAt(i >= 0 ? i : k === "ArrowUp" ? items.length - 1 : 0);
+        openOnCurrent(k === "ArrowUp" ? items.length - 1 : 0);
       } else if ((k === "Home" || k === "End") && !searching) {
         move(e, k === "Home" ? 0 : items.length - 1);
       } else if (
@@ -565,7 +597,7 @@ function ListedSelect({
             : cn(selectClass, className)
         }
       >
-        <option value="">{placeholder}</option>
+        {placeholder !== undefined && <option value="">{placeholder}</option>}
         {groupsOf(options).map(([group, os]) =>
           group ? (
             <optgroup key={group} label={group}>
@@ -614,7 +646,7 @@ function ListedSelect({
               setActive(text.trim() && found.length ? 0 : -1);
             }}
             onFocus={(e) => e.currentTarget.select()}
-            onClick={() => (open ? close() : openAt(indexOfCurrent()))}
+            onClick={() => (open ? close() : openOnCurrent(-1))}
             onKeyDown={onKeyDown}
             onBlur={() => {
               if (typed !== null && !typed.trim() && clearable && current) {
@@ -648,14 +680,18 @@ function ListedSelect({
             onClick={(e) => {
               e.currentTarget.focus();
               if (open) close();
-              else openAt(indexOfCurrent());
+              else openOnCurrent(-1);
             }}
             onKeyDown={onKeyDown}
             onBlur={close}
-            className={cn(controlClass, "flex items-center gap-2.5")}
+            // As wide as its field, never its text: a long choice is cut short, not the page widened.
+            className={cn(
+              controlClass,
+              "flex items-center gap-2.5 contain-inline-size",
+            )}
           >
             {chosen ? (
-              <Label item={chosen} />
+              <Label item={chosen} line />
             ) : (
               <span className="truncate text-ink-placeholder">{shownText}</span>
             )}

@@ -5,7 +5,7 @@ import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { emailedLink as sentLink } from "../support/fake-mail";
-import { choose, sent } from "../support/select";
+import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signIn, signUp } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -415,9 +415,7 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Equipo" }),
     ).toBeVisible();
-    await otherPage
-      .getByRole("combobox", { name: "Rol de la persona invitada" })
-      .click();
+    await skin(otherPage, "Rol de la persona invitada").click();
     await expect(
       otherPage
         .getByRole("listbox", { name: "Rol de la persona invitada" })

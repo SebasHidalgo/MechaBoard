@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { registerShop } from "../support/auth";
-import { choose, sent } from "../support/select";
+import { choose, sent, skin } from "../support/select";
 import { expect, test } from "../support/test";
 
 // E3: 5 rows by default; 10, 15, 20 or «Todos» on request; page and size live in ?pagina= and ?mostrar=.
@@ -181,6 +181,14 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   await showing(page, "Mostrando 11–15 de 134");
   await pages(page).getByRole("link", { name: "Página siguiente" }).click();
   await showing(page, "Mostrando 16–20 de 134");
+  // Each size once: the size shown is one of them, no empty option above.
+  await expect(sent(page, "mostrar").locator("option")).toHaveText([
+    "5",
+    "10",
+    "15",
+    "20",
+    "Todos",
+  ]);
   await page.getByLabel("Registros por página").selectOption("20");
   await page.getByRole("button", { name: "Mostrar" }).click();
   await expect(page).toHaveURL(/\?mostrar=20$/);
@@ -220,7 +228,7 @@ test("choosing the size with the keyboard keeps the focus", async ({
   test.setTimeout(120_000);
   await ownerWithHistory(page);
   await page.goto(HERE);
-  const select = page.getByRole("combobox", { name: "Registros por página" });
+  const select = skin(page, "Registros por página");
   await select.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");

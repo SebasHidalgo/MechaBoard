@@ -367,12 +367,13 @@ export function CustomerForm({
             {err("phone")}
           </div>
           {landline && (
-            <label className="flex min-h-tap cursor-pointer items-start gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3 has-checked:border-border-strong sm:mt-7">
+            // Level with the phone field beside it: its label's line and gap above, its height.
+            <label className="flex min-h-13 cursor-pointer items-center gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-2 has-checked:border-border-strong sm:mt-[calc(var(--text-app-label)*var(--text-app-label--line-height)+0.375rem)]">
               <input
                 type="checkbox"
                 name="hasWhatsapp"
                 defaultChecked={v.hasWhatsapp === "on"}
-                className="mt-0.5 size-6 shrink-0 cursor-pointer accent-ink"
+                className="size-6 min-h-0 shrink-0 cursor-pointer accent-ink"
               />
               <span className="font-bold">Este fijo tiene WhatsApp</span>
             </label>
@@ -399,7 +400,13 @@ export function CustomerForm({
         </div>
 
         <fieldset className="grid gap-3">
-          <legend className={groupLegendClass}>
+          {/* A company's legend is its one field's label: as near as any label. */}
+          <legend
+            className={cn(
+              groupLegendClass,
+              "group-has-[[name=kind][value=company]:checked]/form:mb-1.5",
+            )}
+          >
             <span className={personOnly}>
               Identificación{" "}
               <span className="font-normal text-ink-muted">(opcional)</span>

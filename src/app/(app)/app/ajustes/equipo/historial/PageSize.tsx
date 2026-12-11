@@ -42,7 +42,6 @@ export function PageSize({
           id="mostrar"
           name="mostrar"
           labelId="mostrar-label"
-          placeholder={String(size)}
           options={sizes.map((n) => ({
             value: String(n),
             label: n === "todos" ? "Todos" : String(n),

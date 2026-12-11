@@ -1,5 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
+// Its skin, once the scripts run: before them the browser's own select is the combobox.
+export const skin = (scope: Page | Locator, field: string | RegExp) =>
+  scope
+    .getByRole("combobox", { name: field, exact: typeof field === "string" })
+    .and(scope.locator(":not(select)"));
+
 // The one select (docs/forms.md, "One select"): opened by a tap, an option tapped by its name.
 export async function choose(
   scope: Page | Locator,
@@ -7,11 +13,7 @@ export async function choose(
   option: string | RegExp,
 ) {
   const exact = typeof field === "string";
-  // Its skin, once the scripts run: before them the browser's own select is the combobox.
-  await scope
-    .getByRole("combobox", { name: field, exact })
-    .and(scope.locator(":not(select)"))
-    .click();
+  await skin(scope, field).click();
   const page = "goto" in scope ? scope : scope.page();
   await page
     .getByRole("listbox", { name: field, exact })

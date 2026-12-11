@@ -175,6 +175,8 @@ export function YearPicker({
             aria-expanded={open}
             aria-controls={dialog}
             disabled={props.disabled}
+            // Safari focuses no tapped button: the press would blur the open grid and close it first.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? hide(true) : show())}
             className="absolute top-1/2 right-1 grid size-tap -translate-y-1/2 cursor-pointer place-items-center rounded-[0.625rem] text-ink hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-muted"
           >
@@ -189,6 +191,7 @@ export function YearPicker({
             role="dialog"
             aria-label="Elegir el año"
             hidden={!open}
+            onMouseDown={(e) => e.preventDefault()}
             className="absolute inset-x-0 top-full z-popover mt-1 rounded-control border-2 border-border-strong bg-surface-raised p-2 shadow-lifted sm:max-w-sm"
           >
             <div className="flex items-center justify-between gap-2">
@@ -235,28 +238,29 @@ export function YearPicker({
               onKeyDown={onGridKey}
               className="mt-1 grid grid-cols-4 gap-1"
             >
-              {years.map((y) => {
-                const out = y < first || y > last;
-                return (
+              {years.map((y) =>
+                // Before the first year: blank space, nothing to name.
+                y < first || y > last ? (
+                  <span key={y} aria-hidden="true" />
+                ) : (
                   <button
                     key={y}
                     type="button"
                     data-year={y}
                     tabIndex={y === focus ? 0 : -1}
-                    disabled={out}
                     aria-pressed={y === chosen}
                     onClick={() => pick(y)}
                     onFocus={() => setFocus(y)}
                     className={cn(
-                      "min-h-tap cursor-pointer rounded-[0.625rem] numeric text-app-field hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-muted disabled:hover:bg-transparent",
+                      "min-h-tap cursor-pointer rounded-[0.625rem] numeric text-app-field hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus",
                       y === chosen &&
                         "bg-surface-inverse font-bold text-ink-inverse hover:bg-surface-inverse-hover",
                     )}
                   >
-                    {out ? "" : y}
+                    {y}
                   </button>
-                );
-              })}
+                ),
+              )}
             </div>
           </div>
         </>

@@ -301,7 +301,7 @@ export function VehicleForm({
               defaultValue={v.plate}
               placeholder={noPlate ? undefined : "Ej.: ABC-123"}
               required
-              className="plate-text text-app-heading uppercase sm:max-w-xs"
+              className="plate-text text-app-heading uppercase placeholder:font-normal placeholder:normal-case sm:max-w-xs"
               onChange={(e) => onPlate(e.currentTarget.value)}
               onBlur={(e) => checkPlate(e.currentTarget.value, noPlate, true)}
               onProblem={(p) => setProblem("plate", p)}
@@ -402,8 +402,12 @@ export function VehicleForm({
               }
               value={make}
               onValue={(value, picked) => {
-                if (!value.trim() || (picked && fold(value) !== fold(make)))
-                  setModel("");
+                // Another make, picked or typed whole: the model was the other one's.
+                const next = fitting.find((m) => fold(m.name) === fold(value));
+                const other = picked
+                  ? fold(value) !== fold(make)
+                  : !!next && next.id !== known?.id;
+                if (!value.trim() || other) setModel("");
                 setMake(value);
               }}
               onBlur={() => {
@@ -566,7 +570,7 @@ export function VehicleForm({
             spellCheck={false}
             defaultValue={v.vin}
             placeholder="Ej.: 1HGCM82633A004352"
-            className="plate-text uppercase sm:max-w-md"
+            className="plate-text uppercase placeholder:font-normal placeholder:normal-case sm:max-w-md"
             onChange={(e) => setVin(e.currentTarget.value)}
             onProblem={(p) => setProblem("vin", p)}
             {...field("vin", true)}

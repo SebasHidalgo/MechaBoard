@@ -87,6 +87,7 @@ export function Lists() {
           labelId="d-color-label"
           placeholder="Elija el color"
           options={COLOR_OPTIONS}
+          search={false}
           clearable
         />
       </div>

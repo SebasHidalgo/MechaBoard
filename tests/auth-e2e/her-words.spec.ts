@@ -7,7 +7,7 @@ import {
   shopInvitationLink,
   signUp,
 } from "../support/auth";
-import { choose } from "../support/select";
+import { choose, skin } from "../support/select";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
 
@@ -66,7 +66,7 @@ test(
     );
 
     await page.goto("/app/ajustes");
-    await page.getByRole("combobox", { name: "Usted queda como" }).click();
+    await skin(page, "Usted queda como").click();
     await expect(
       page
         .getByRole("listbox", { name: "Usted queda como" })

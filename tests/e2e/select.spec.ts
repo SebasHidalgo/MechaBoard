@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // The one select and the year picker, on the living guide (docs/forms.md, "One select").
 
@@ -75,6 +75,15 @@ test.describe("with scripts", () => {
     await page.getByRole("button", { name: "Quitar Híbrido" }).click();
     await expect(native(page, "fuel")).toHaveValue("");
     await expect(fuel).toBeFocused();
+
+    // Past the 600 ms that join letters, the same letter again goes on to the next that starts so, and round.
+    await page.waitForTimeout(700);
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gasolina");
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gas (GLP)");
+    await page.keyboard.press("g");
+    await expect(active).toHaveText("Gasolina");
   });
 
   test("a long list filters as one types; what fits no option goes back", async ({
@@ -128,6 +137,13 @@ test.describe("with scripts", () => {
     await page.keyboard.press("Enter");
     await expect(type).toHaveText("Cabezal (jala un semirremolque)");
     await expect(native(page, "type")).toHaveValue("tractor_unit");
+
+    // Opened again on a choice among «Más tipos»: the list opens up, on it.
+    await type.click();
+    await expect(list.locator("[data-active]")).toHaveText(
+      "Cabezal (jala un semirremolque)",
+    );
+    await expect(list.getByRole("group", { name: "Carga" })).toBeVisible();
   });
 
   test("the model waits for the make, and a new make clears it", async ({
@@ -192,10 +208,50 @@ test.describe("with scripts", () => {
       "aria-pressed",
       "true",
     );
+    // The years before the first are blank space, not buttons.
+    await expect(dialog.getByRole("group").getByRole("button")).toHaveText([
+      "1950",
+      "1951",
+      "1952",
+      "1953",
+      "1954",
+      "1955",
+    ]);
     await expect(
       dialog.getByRole("button", { name: "Años anteriores" }),
     ).toBeDisabled();
     await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(year).toBeFocused();
+  });
+
+  // Safari focuses no button it taps: a press that moved the focus out would close the picker before the tap.
+  test("the year by pointer: a press keeps the focus where it is, and the tap pages, picks or closes", async ({
+    page,
+  }) => {
+    const year = page.getByRole("textbox", { name: "Año" });
+    const button = page.getByRole("button", { name: "Elegir el año" });
+    const dialog = page.getByRole("dialog", { name: "Elegir el año" });
+    const press = async (target: Locator, focused: Locator) => {
+      await target.hover();
+      await page.mouse.down();
+      await expect(focused).toBeFocused();
+      await page.mouse.up();
+    };
+    await button.click();
+    const from = dialog.getByRole("button", { name: "2026" });
+    await expect(from).toBeFocused();
+    await press(dialog.getByRole("button", { name: "Años anteriores" }), from);
+    const at = dialog.getByRole("button", { name: "2015" });
+    await expect(at).toBeFocused();
+    await press(dialog.getByRole("button", { name: "2010" }), at);
+    await expect(dialog).toBeHidden();
+    await expect(year).toHaveValue("2010");
+
+    await button.click();
+    const chosen = dialog.getByRole("button", { name: "2010" });
+    await expect(chosen).toBeFocused();
+    await press(button, chosen);
     await expect(dialog).toBeHidden();
     await expect(year).toBeFocused();
   });
@@ -226,4 +282,22 @@ test.describe("without scripts", () => {
       /.+/,
     );
   });
+});
+
+test("a select focused before the scripts hands the focus to its skin when they run", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/design#listas", { waitUntil: "domcontentloaded" });
+  await native(page, "fuel").focus();
+  await expect(native(page, "fuel")).toBeFocused();
+  release();
+  const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+  await expect(fuel).toHaveJSProperty("tagName", "BUTTON");
+  await expect(fuel).toBeFocused();
 });

@@ -1082,14 +1082,15 @@ CREATE POLICY form_submissions_own ON public.form_submissions
   FOR ALL TO app_form
   USING (key = (SELECT app.form_key()))
   WITH CHECK (key = (SELECT app.form_key()));
--- Up to 100 expired rows leave with each claim, as the owner: a backlog never stalls a claim.
+-- Up to 100 expired rows leave with each claim, as the owner: a backlog never stalls a claim. The batch is taken once: rerun per row, SKIP LOCKED would hand out the next 100.
 CREATE OR REPLACE FUNCTION app.form_submissions_sweep() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  DELETE FROM public.form_submissions WHERE key IN (
+  WITH due AS MATERIALIZED (
     SELECT f.key FROM public.form_submissions f WHERE f.expires_at <= now()
-    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED);
+    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.form_submissions s USING due WHERE s.key = due.key;
   RETURN NULL;
 END
 $$;
@@ -1660,9 +1661,11 @@ CREATE OR REPLACE FUNCTION app.allow_signup(link_hash text, address text) RETURN
 DECLARE
   email_key text := app.email_key(address);
 BEGIN
-  DELETE FROM public.signup_allowances WHERE id IN (
+  -- Taken once, as form_submissions_sweep's batch.
+  WITH due AS MATERIALIZED (
     SELECT a.id FROM public.signup_allowances a WHERE a.expires_at <= now()
-    ORDER BY a.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED);
+    ORDER BY a.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.signup_allowances s USING due WHERE s.id = due.id;
   IF address IS NOT NULL THEN
     IF email_key IS NULL OR NOT app.team_link_allows(link_hash, address) THEN RETURN false; END IF;
     INSERT INTO public.signup_allowances (link_hash, email_hash) VALUES (link_hash, email_key);
@@ -2064,9 +2067,8 @@ BEGIN
     WHEN NEW.type IN ('motorcycle', 'moped', 'quad') THEN 'motorcycle'
     WHEN NEW.type IN ('van', 'light_truck', 'heavy_truck', 'tractor_unit') THEN 'truck'
     ELSE 'other' END)::public.vehicle_kind;
-  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032). The code from before the type is spared until the follow-up.
-  IF NOT old_code AND (TG_OP = 'INSERT'
-                       OR (NEW.type, NEW.make_id, NEW.model_id) IS DISTINCT FROM (OLD.type, OLD.make_id, OLD.model_id)) THEN
+  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032). Until the follow-up, an update only when it changes the type, which the code from before the type never does.
+  IF NOT old_code AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type) THEN
     moto := NEW.type IN ('motorcycle', 'moped', 'quad');
     IF EXISTS (SELECT 1 FROM public.vehicle_makes m
                WHERE m.id = NEW.make_id AND NOT (CASE WHEN moto THEN m.motorcycles ELSE m.cars END))

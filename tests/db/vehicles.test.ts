@@ -300,6 +300,18 @@ describe("a catalog make or model of the type's family (MB032)", () => {
     );
   });
 
+  it("spares a new make or model under the same type, as production's code before the type sends with its kind, until the follow-up", async () => {
+    const r = await insert({ type: "automobile", make_id: otherMake });
+    expect(
+      await refusal(
+        owner.query(
+          "UPDATE vehicles SET kind = 'car', model_id = $2 WHERE id = $1",
+          [r.id, `${otherMake}-moto`],
+        ),
+      ),
+    ).toBe("accepted");
+  });
+
   it("refuses a change of type its make no longer fits, but not another change to such a row", async () => {
     const r = await insert({ type: "automobile", make_id: make });
     expect(

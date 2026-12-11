@@ -80,9 +80,10 @@ export function ShopFields({
         <ShopFieldError id="name-error" text={nameError ?? undefined} />
       </div>
 
-      <fieldset className="grid gap-1.5">
+      <fieldset className="@container grid gap-1.5">
         <legend className="sr-only">Dónde está el taller</legend>
-        <div className="grid gap-5 sm:grid-cols-2 sm:gap-3">
+        {/* Side by side only where «Primero elija la provincia» fits whole. */}
+        <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-3">
           <div className="grid gap-1.5">
             <Label id="province-label" htmlFor="province">
               Provincia

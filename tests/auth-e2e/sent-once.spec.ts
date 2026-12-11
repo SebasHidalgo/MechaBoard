@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pathOf } from "../support/app-url";
+import { choose } from "../support/select";
 import {
   ageCode,
   codes,
@@ -185,6 +186,7 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   await ownerWithShop(page, `enlace-uno+${stamp}@mechaboard.test`, shop);
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   const answered = answers(page);
   await doubleTap(
     page.locator("form", {
@@ -229,6 +231,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   await ownerWithShop(page, `acepta-duena+${stamp}@mechaboard.test`, shop);
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
+  await choose(page, "Rol de la persona invitada", "Mecánico");
   await page.getByRole("button", { name: "Crear enlace" }).click();
   const link = await page.getByLabel("Enlace de invitación").inputValue();
 

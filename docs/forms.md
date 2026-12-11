@@ -12,7 +12,7 @@ Every form in MechaBoard follows one standard (F2-D2, grown in F2-E2, below) and
 6. **Unsent values survive a reload of the same page** and go once the person leaves; leaving with changes asks first.
 7. **Before the scripts,** every refusal still shows its message.
 8. **Every field keeps its visible label; its placeholder is an example** of what goes in it, «Ej.: ABC-123», «Ej.: 8888-1234»: legible, and clearly lighter than typed text (`--color-ink-placeholder`, 5.77:1 on a field, 4.70:1 on an invalid one). Examples never use Ñ: it stays in fictional data (tests, the seed, the landing's demo), where it reads as data, not as a format.
-9. **One select, everywhere** (`Select`): the same height, look, keyboard and screen-reader behavior; searchable past 10 options, and for make and model; without scripts the browser's own select (or, for make and model, a text field with the catalog's suggestions).
+9. **One select, everywhere** (`Select`): the same height, look, keyboard and screen-reader behavior; searchable past 10 options (but the type, which opens on its common few, and the colours, each by its swatch: a letter jumps in both), and for make and model; without scripts the browser's own select (or, for make and model, a text field with the catalog's suggestions).
 10. **Empty means empty:** a select starts empty with its placeholder («Elija la marca»), never with «Sin indicar» chosen; an optional one can be cleared back to empty; a page that shows the saved data says «Sin indicar» for what a select left empty.
 11. **Fields react to each other:** a field that depends on another waits, disabled, its placeholder saying why («Primero elija la marca»); changing the first clears the second when it no longer fits; a choice from a list moves the focus to the next field.
 12. **Each field gets the help its data needs:** a colour's swatch, a VIN's count, a year picker, a plate's class (below).
@@ -72,7 +72,7 @@ The vehicle form's plate is «Placa», its placeholder «Ej.: ABC-123» and no h
 
 ### Placeholders
 
-Every field that takes typing has one, an example in the field's own format, starting «Ej.: »: «Ej.: ABC-123» (plate), «Ej.: 8888-1234» (a mobile; «Ej.: 2222-3333» the shop's), «Ej.: nombre@correo.com», «Ej.: Toyota», «Ej.: Hilux», «Ej.: 2018», «Ej.: 1HGCM82633A004352», «Ej.: ABC-123, Mora o 8888-1234» (the customer search). A select's placeholder says what to do: «Elija el tipo», «Elija la provincia»; a field that waits says why: «Primero elija el tipo», «Primero elija la marca», «Primero elija la provincia». `tests/unit/plates.test.ts` keeps a plate-like example out of a placeholder unless it starts «Ej.: ».
+Every field with a format to show has one, an example in that format, starting «Ej.: »: «Ej.: ABC-123» (plate), «Ej.: 8888-1234» (a mobile; «Ej.: 2222-3333» the shop's), «Ej.: nombre@correo.com», «Ej.: Toyota», «Ej.: Hilux», «Ej.: 2018», «Ej.: 1HGCM82633A004352», «Ej.: ABC-123, Mora o 8888-1234» (the customer search). A name (a person's, a company's, a shop's), the notes and a sign-in code have none: there is no format to show, and an invented name would read as data. A select's placeholder says what to do: «Elija el tipo», «Elija la provincia»; a field that waits says why: «Primero elija el tipo», «Primero elija la marca», «Primero elija la provincia». `tests/unit/plates.test.ts` keeps a plate-like example out of a placeholder unless it starts «Ej.: ».
 
 ### One select
 
@@ -80,7 +80,7 @@ Every field that takes typing has one, an example in the field's own format, sta
 
 - **The skin** is a `button role="combobox"` that opens a `listbox`, or, past 10 options (`search`), an `input role="combobox"` that filters as one types, ignoring case and accents, starts first, then anywhere; leaving it with text that fits nothing puts the choice back. Both are named by the field's label, their options by their own words, and the open list by the label too.
 - **Keys:** Enter, Space, ↓ or Alt+↓ open it on the choice (↑ on the last); ↑ ↓, Page Up/Down (8), Home and End move; a letter jumps to the next option that starts so (600 ms to type more); Enter or Space picks; Escape closes and keeps the choice; Tab closes; Backspace or Delete clears an optional one. Its × («Quitar» and the option's name) clears it by tap.
-- **Groups and more:** options may carry a group (an `optgroup` before the scripts) and a note; `shown` lists the common ones first, `more` («Más tipos») shows the rest in the same list, and `first` puts a group of suggestions on top («Según la placa»).
+- **Groups and more:** options may carry a group (an `optgroup` before the scripts) and a note; `shown` lists the common ones first, `more` («Más tipos») shows the rest in the same list (and opens with them when the choice is one), and `first` puts a group of suggestions on top («Según la placa»).
 - **Make and model** (`free`): a text field with a `<datalist>` before the scripts, a searchable list after; what is typed and not in the catalog stays, and the server keeps it as «Otra» or «Otro».
 - **After a choice the focus moves to the next field** (`focusNext`), so a form is filled by choosing and typing in order; a select that acts at once (a member's role, the history's page size) keeps it.
 
@@ -94,7 +94,7 @@ Every select of the app: the pilot form's mechanics, the shop's province and can
 | New and edit customer | The identification's number | A type              | A type whose length the number does not have                           |
 | New and edit vehicle  | Make, then model            | A type, then a make | Another type's family (a catalog make and model); another make (model) |
 
-A draft restored on reload fills a field that waits once the field it waits for is back (`KeptForm` writes in rounds). Before the scripts nothing waits: the server reads the pair as one (a canton names its province; a model is looked up within its make, a make within the type's family, and what fits nothing is «Otra» or «Otro»), and the database refuses a catalog make or model outside the type's family (`MB032`).
+A draft restored on reload fills a field that waits once the field it waits for is back, and writes again one that the other's change started over (`KeptForm` writes in rounds until every field holds its draft). Before the scripts nothing waits: the server reads the pair as one (a canton names its province; a model is looked up within its make, a make within the type's family, and what fits nothing is «Otra» or «Otro»), and the database refuses a catalog make or model outside the type's family (`MB032`).
 
 ### Helps by field
 

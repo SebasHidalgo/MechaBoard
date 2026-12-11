@@ -79,23 +79,23 @@ const tell = (f: Field) => {
   f.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
-// In the form's own order: a type is chosen before its number is shaped by it. What is not there yet is handed back.
-function write(form: HTMLFormElement, draft: Draft): Draft {
+// In the form's own order: a type is chosen before its number is shaped by it. True while a field is not there yet or was just written.
+function write(form: HTMLFormElement, draft: Draft): boolean {
   const fields = fieldsOf(form);
-  const left: Draft = [];
-  for (const entry of draft) {
-    const [name, value, checked] = entry;
+  let again = false;
+  for (const [name, value, checked] of draft) {
     const f = fields.find(
       (x) => x.name === name && (checked === undefined || x.value === value),
     );
     if (!f) {
-      left.push(entry);
+      again = true;
       continue;
     }
     if (checked !== undefined && isToggle(f)) {
       // A click, as React hears a toggle's change only from one; a radio is cleared by its group's chosen one.
       if (f.checked === checked || (f.type === "radio" && !checked)) continue;
       f.click();
+      again = true;
     } else if (f.value !== value) {
       // The prototype's setter: React's own would hide the change from its onChange.
       Object.getOwnPropertyDescriptor(
@@ -103,12 +103,13 @@ function write(form: HTMLFormElement, draft: Draft): Draft {
         "value",
       )?.set?.call(f, value);
       tell(f);
+      again = true;
     }
   }
-  return left;
+  return again;
 }
 
-// A field that waits for another (a canton, a model) is there once React has drawn the first.
+// Once React has drawn each round: a field that waits for another is there, and one the other's change started over (a canton, a model) is written again.
 const ROUNDS = 4;
 
 // This very page loaded again, not reached by a link: only then does a draft come back.
@@ -197,11 +198,11 @@ export function KeptForm({
       try {
         const draft: unknown = JSON.parse(storage.get(key) ?? "null");
         if (Array.isArray(draft)) {
-          const again = (left: Draft, n: number) => {
-            if (left.length && n > 0)
-              later = setTimeout(() => again(write(form, left), n - 1), 0);
+          const again = (n: number) => {
+            if (write(form, draft as Draft) && n > 0)
+              later = setTimeout(() => again(n - 1), 0);
           };
-          again(write(form, draft as Draft), ROUNDS);
+          again(ROUNDS);
         }
       } catch {}
     } else storage.set(key, null);

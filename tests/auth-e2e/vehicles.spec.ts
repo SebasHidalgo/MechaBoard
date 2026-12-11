@@ -101,7 +101,10 @@ const kindOf = (page: Page) =>
   page.getByRole("combobox", { name: "Tipo de vehículo" });
 // The one select: opened, and an option picked (docs/forms.md, "One select").
 async function choose(page: Page, field: RegExp | string, name: string) {
-  await page.getByRole("combobox", { name: field }).click();
+  await page
+    .getByRole("combobox", { name: field })
+    .and(page.locator(":not(select)"))
+    .click();
   await page
     .getByRole("listbox", { name: field })
     .getByRole("option", { name, exact: true })
@@ -315,6 +318,15 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   await expect(option(page, "Accord")).toHaveCount(0);
   await model(page).fill("cb160");
   await option(page, "CB160R").click();
+  // Another make typed whole, not picked, clears the model; a make half typed keeps it.
+  await make(page).fill("Hond");
+  await expect(model(page)).toHaveValue("CB160R");
+  await make(page).fill("Yamaha");
+  await expect(model(page)).toHaveValue("");
+  await make(page).fill("hond");
+  await option(page, "Honda").click();
+  await model(page).fill("cb160");
+  await option(page, "CB160R").click();
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
   const first = idOf(page);
@@ -385,6 +397,17 @@ test("the plate says its class and suggests the type; each type lists its own ma
       exact: true,
     })
     .click();
+  // A long type stays on one line, cut short: the page is no wider than the phone.
+  await expect(kindOf(page)).toHaveText(
+    "Camión liviano (menos de 8 toneladas)",
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
   await expect(make(page)).toHaveValue("");
   await make(page).fill("kawa");
   await expect(option(page, "Kawasaki")).toHaveCount(0);
