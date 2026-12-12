@@ -142,6 +142,12 @@ export const dropConflictAction = shopAction(
       receptionId: z.uuid(),
       step: z.coerce.number().int().min(2).max(4),
     }),
+    // Its only form is the page without scripts: a refusal comes back there, said.
+    page: (form) => {
+      const id = String(form.get("receptionId") ?? "");
+      const n = Number(form.get("step"));
+      return UUID.test(id) && n >= 2 && n <= 4 ? conflictHref(id, n) : null;
+    },
   },
   async ({ receptionId, step }, { ctx }) => {
     await dropConflict(ctx, receptionId);

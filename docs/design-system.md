@@ -175,6 +175,15 @@ All variants are on `/design` ("Avisos").
 
 Every form follows `docs/forms.md`'s standard, and sits in `KeptForm` (`src/components/kept-form.tsx`): what was typed survives a reload, leaving with changes asks through `ConfirmDialog`, and a field's error goes as soon as the field changes (`useFieldErrors`).
 
+Live and shared screens (F2-F2, `docs/realtime.md`):
+
+- **A row that arrived live** is marked (`LiveRows`, `[data-live-new]`): a vermilion edge on its left that fades over 4 s, still and without the fade under reduced motion; nothing moves, and a removed row simply goes.
+- **Who else is on a reception** is one status line on the step, announced politely: «Ana también está en esta recepción, en el paso 2, …».
+- **A step saved by someone else** is a `Notice` above the fields: «Ana actualizó este paso.», or, over unsaved changes, who changed it with «Ver cambios».
+- **Two saves at once** open a dialog shaped as `ConfirmDialog`'s (a sheet from the bottom on a phone, `ConflictDialog.tsx`): the step's fields, each with theirs and what this person typed side by side (`CompareList`), «Usar lo de …» (`outline`) and «Guardar lo mío» (`primary`).
+- **A vehicle's owner** (`OwnerSlot`): «Dueño» over the vehicle's fields; a search box with its «Buscar»; the results in a sunken box with its own scroll, about five rows (`max-h-100`), each row a 56 px target with the name, «Empresa», the phone and plates; «Cliente nuevo» (`outline`) right under the box, never inside it; the one chosen as a paper card with an ink border and «Cambiar». «Cliente nuevo» opens the customer form in place of the vehicle's, under its own heading.
+- **On a phone, a toast starts under the page's way back** (`[data-back-link]` sets `--toast-top` below 60 rem), so it never covers it.
+
 Patterns on `/design` without a component of their own yet: tables (white panel, paper header row, hairline rows), tabs (vermilion underline), the account menu (`menuPanel`, `menuRow` in `PersonMenu.tsx`), empty states (dashed panel, one icon, one line, one action), and the board's empty state (one icon, a title, one line).
 
 `src/components/domain/` — the shop's vocabulary:

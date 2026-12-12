@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
 import { stepBySlug, stepHref } from "@/lib/reception";
 import { differing, NO_VALUES, otherOf, STEP_FIELDS } from "@/lib/step-values";
 import { requireShopSession } from "@/server/auth/session";
+import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { conflictOf, draftById } from "@/server/modules/receptions/receptions";
 import { can } from "@/shared/permissions";
@@ -23,6 +26,7 @@ export const instant = false;
 // A save without scripts that met another person's (F2-F2): the same choice as the dialog, as a page; what was typed waits here.
 export default async function Page({
   params,
+  searchParams,
 }: PageProps<"/app/recibir/[id]/[paso]/conflicto">) {
   await connection();
   const { ctx } = await requireShopSession();
@@ -46,9 +50,11 @@ export default async function Page({
   const mine = { ...NO_VALUES, ...kept.typed };
   const differ = differing(n, theirs, mine);
   const other = otherOf(d.updatedBy, ctx.profileId);
+  const said = refusalToast(await carriedAnswer(await searchParams));
   return (
     <div className="grid max-w-3xl gap-6 md:gap-8">
       <ShopShown shopId={ctx.shopId} />
+      {said && <AnswerToast {...said} id="conflicto" />}
       <PageHeader
         back={{ href: stepHref(id, n), label: step.title }}
         title={`${other.name} guardó este paso antes que usted`}
@@ -62,6 +68,7 @@ export default async function Page({
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <form action={dropConflictAction}>
+          <input type="hidden" name="shopId" value={ctx.shopId} />
           <input type="hidden" name="receptionId" value={id} />
           <input type="hidden" name="step" value={n} />
           <Button

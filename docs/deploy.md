@@ -175,9 +175,11 @@ Supabase aloja la base de datos y el inicio de sesión. **Esto va primero porque
 
    Retirar las claves heredadas viene después, con la aplicación ya funcionando (2.18).
 
+10. **Realtime: solo canales privados.** Las actualizaciones en vivo (`docs/realtime.md`) usan canales privados, y la base de datos decide quién oye cada uno. Abra `supabase.com/dashboard/project/<project-ref>/realtime/settings` (en el menú de la izquierda, **Realtime**, y arriba **Settings**). Ponga **Allow public access to channels** en **Disabled** y guarde el cambio si la página lo pide. Supabase avisa que el cambio desconecta a todos los clientes conectados: se reconectan solos, y cada pantalla vuelve a pedir sus datos. Con el ajuste apagado, un canal público se rechaza (`PrivateOnly`), y uno privado solo recibe lo que permiten las políticas de `realtime.messages`, que `pnpm db:deploy:hosted` crea (2.4).
+
 **Planes.** El plan gratuito alcanza para armar todo: 500 MB de base de datos, 1 GB de almacenamiento y 50.000 usuarios activos al mes; pero pausa el proyecto tras una semana sin actividad (se reanuda con **Resume project**, hasta un año después) y no hace copias de seguridad. **Antes del primer piloto** hay que pasar a Pro (5.12).
 
-**Cómo verificar:** `show server_version;` empieza con `17`; usted tiene guardados la contraseña de la base de datos, el project ref, `DIRECT_URL` (con la contraseña adentro), la dirección del proyecto y la clave `sb_publishable_…`; y **JWT Keys** muestra una clave ECC como **Current**.
+**Cómo verificar:** `show server_version;` empieza con `17`; usted tiene guardados la contraseña de la base de datos, el project ref, `DIRECT_URL` (con la contraseña adentro), la dirección del proyecto y la clave `sb_publishable_…`; **JWT Keys** muestra una clave ECC como **Current**; y **Realtime → Settings** muestra **Allow public access to channels** en **Disabled**.
 
 ### 2.3 El archivo `.env.hosted`
 
@@ -221,7 +223,7 @@ Pide el project ref (2.1) y corre contra la base alojada los mismos cinco pasos 
 **Cómo se ve un buen resultado.** Cada paso termina sin error y el último dice:
 
 ```text
-db:check-rls: app_user is safe (…), and so are app_self, app_pilot, app_form, app_job, app_guest, app_operator and app_onboarding; mechaboard_runtime holds nothing, bypasses nothing and switches only to its contexts' roles; RLS is on everywhere in public and forced on every shop's table, each with its policy; anon and authenticated hold nothing; … guard triggers in place; …
+db:check-rls: app_user is safe (…), and so are app_self, app_pilot, app_form, app_job, app_guest, app_operator and app_onboarding; mechaboard_runtime holds nothing, bypasses nothing and switches only to its contexts' roles; RLS is on everywhere in public and forced on every shop's table, each with its policy; anon holds nothing and authenticated runs only app.live_allowed, which Realtime's live_hear and live_track ask; … guard triggers in place; …
 ```
 
 **Cómo verificar en Supabase** (**SQL Editor**, que corre como el dueño, `postgres`):
@@ -238,7 +240,7 @@ select count(*) filter (where relforcerowsecurity) as con_rls_forzada, count(*) 
 - Las dos extensiones aparecen en `extensions`.
 - `con_rls_forzada` es la cantidad de tablas de talleres (las de `public` menos las globales) y `tablas` el total; `pnpm db:check-rls` ya revisó cuáles.
 
-**Lo que no se hace.** Nunca `prisma migrate` suelto ni `prisma db push`: se salta la revisión, el lockdown y el bootstrap. Nunca el seed (`pnpm db:seed`) en el proyecto alojado: solo carga datos de ejemplo, y se niega a correr contra cualquier base que no sea local. Una tabla futura que necesite la Data API o Realtime recibe `GRANT` explícitos a `anon` o `authenticated` y sus políticas, en su propia migración, a propósito.
+**Lo que no se hace.** Nunca `prisma migrate` suelto ni `prisma db push`: se salta la revisión, el lockdown y el bootstrap. Nunca el seed (`pnpm db:seed`) en el proyecto alojado: solo carga datos de ejemplo, y se niega a correr contra cualquier base que no sea local. Una tabla futura que necesite la Data API o Realtime recibe `GRANT` explícitos a `anon` o `authenticated` y sus políticas, en su propia migración, a propósito. Lo único abierto hoy es para Realtime (F2-F2): `authenticated` puede ejecutar `app.live_allowed`, y dos políticas en `realtime.messages` la usan (`docs/realtime.md`, «What it opened»); `pnpm db:check-rls` rechaza cualquier otra cosa.
 
 Si el paso se detiene, no aplicó nada que no pueda reintentarse: lea su línea y siga 5.1.
 
@@ -1001,7 +1003,7 @@ Todo lo anterior funciona con planes gratuitos o de entrada. **Antes del primer 
 - [ ] **Google:** la app está **In production** (2.8, paso 6), no en pruebas.
 - [ ] **Sentry** (plan Developer, gratis): 1 usuario, 5.000 errores al mes y alertas solo por correo; **PostHog** (gratis): 1 millón de eventos al mes. Cambian de plan si se pasan; **Stats** y **Billing** muestran el uso.
 - [ ] **La ventana del despliegue.** Hoy `pnpm db:deploy:hosted` migra y después corre el bootstrap, cada uno por su lado: por unos segundos, agregar un cliente falla (5.1). Antes del primer piloto, ambos pasos van en una sola transacción, para que nadie vea el esquema a medias. La propuesta está en `docs/later.md`, «Before the first pilot».
-- [ ] **Realtime (F3):** cuando los tableros reciban actualizaciones en vivo, el ajuste **Realtime → Settings → Allow public access to channels** se apaga como paso de despliegue (`docs/realtime.md`): hoy no se usa Realtime, así que no hay nada que hacer todavía.
+- [ ] **Realtime.** Las actualizaciones en vivo (F2-F2) caben en el plan gratuito con unos diez talleres: 200 conexiones a la vez, 2 millones de mensajes al mes y 100 por segundo. Pro trae 500 conexiones incluidas (hasta 10.000; 10 dólares por cada 1.000 más si el tope de gasto está apagado) y 5 millones de mensajes (2,50 dólares por millón más). Cada pestaña abierta es una conexión; un taller de cinco personas con dos pestañas cada una usa 10, y uno con mucho trabajo, unos 150.000 mensajes al mes (`docs/realtime.md`, «Limits»). El uso se ve en el panel del proyecto, en **Usage**. El ajuste de solo canales privados ya va desde el principio (2.2, paso 10).
 
 ### 5.13 Cómo se mantiene honesta esta guía
 

@@ -1,57 +1,78 @@
-# Live board updates (F3): a design
+# Live updates
 
-Not built. This is how a change on the board (a job moved, a status changed) could reach the other screens of the same shop, and only theirs, when F3 needs it. It is written against R4's setup.
+Built in F2-F2. What's on a screen follows what others in the shop do, without a reload. F3's board builds on it. R4's design (signals only, private channels, triggers) is what was built; this page says how, and the rules a new live screen follows.
 
-## Where things stand
+## How it works
 
-- The app logs in as `mechaboard_runtime` and reaches shop data only through its contexts (`docs/tenancy.md`, "Contexts"). Supabase's Data API roles, `anon` and `authenticated`, hold nothing: no table, no function, no schema `app` (`pnpm db:check-rls` fails otherwise).
-- The browser holds the person's Supabase session (cookies, `@supabase/ssr`) for sign-in only; it never queries the database.
-- A token lives 1 hour (`jwt_expiry`, `supabase/auth/config.json`).
+1. **A change sends a signal, from the database.** A trigger (`live_signal`, `prisma/sql/bootstrap.sql` section 19) on `customers`, `vehicles`, `receptions`, `memberships`, `invitations` and `invitation_emails` calls `app.live_send`, which calls `realtime.send(payload, 'changed', topic, private => true)` in the change's own transaction. Realtime sends it once the transaction commits; a change rolled back sends nothing. No code path can change those tables without signalling, and no server holds a Realtime key.
+2. **A signal is a kind and an id, never data:** `{ "kind": "reception", "id": "<uuid>" }`. The kinds are `access`, `customer`, `vehicle`, `reception`, `member` and `invitation` (`src/shared/live.ts`). No name, phone, plate or text travels through Realtime.
+3. **Topics are private, and the database decides who joins them.** Realtime checks two policies on `realtime.messages` (`live_hear` for reading, `live_track` for presence) as the `authenticated` role with the person's JWT; both ask `app.live_allowed(topic, extension)`:
 
-## The options
+   | Topic                               | Who may hear it                                             | Signals                                             |
+   | ----------------------------------- | ----------------------------------------------------------- | --------------------------------------------------- |
+   | `person:<profile>`                  | that person                                                 | `access` (their membership changed or went)         |
+   | `shop:<shop>:customers`             | any member of the shop                                      | `customer`, `vehicle`                               |
+   | `shop:<shop>:team`                  | owner and admin                                             | `member`, `invitation`                              |
+   | `shop:<shop>:receptions`            | owner, admin and reception                                  | `reception`                                         |
+   | `shop:<shop>:reception:<reception>` | owner, admin and reception, while that reception is a draft | `reception`; presence (who is there, on which step) |
 
-### 1. Supabase Realtime Broadcast on private channels
+   The role is read when the person joins, from `memberships`, as it is now. Presence is allowed only on a draft's topic; no browser can send a broadcast (there is no policy for it).
 
-One channel per shop, `shop:<shop_id>`, created with `{ config: { private: true } }`. Realtime decides who may join by RLS policies on `realtime.messages`, checked as the `authenticated` role with the person's JWT, using `realtime.topic()` (the channel joined) and `auth.uid()`. The server, or a trigger, sends with `realtime.send(payload, event, topic, private => true)`; no client has to be connected to send. **Realtime Settings → Allow public access: off**, so a public channel of the same name carries nothing.
+4. **The browser asks the server again.** A signal makes the screen call `router.refresh()`: the page reads through `withShop`, with the roles as today. A removed member's refresh is refused like any request of theirs.
+5. **One socket per tab** (`src/components/live/hub.ts`), opened only once a screen listens, with the session's own access token from `/auth/en-vivo` (the proxy refreshes it; the browser never runs Supabase Auth). One channel per topic, however many parts of the screen hear it. A token close to its expiry is fetched again before a join.
+6. **Nothing is missed between the read and the join.** Each live page calls `liveSince()` right after `connection()`, before its reads: the time its data was read, minus 2 s. The channel joins with Broadcast replay from that time (private channels only, 72 h retention, 25 messages; more than that counts as "fetch again"). A channel a screen leaves lingers 30 s, so the next screen of the same topic gets what came meanwhile from its recent signals instead of a new join.
+7. **After a drop, the screen fetches again.** A rejoin, a channel closed by the server, or a replay that hit its limit is heard as `rejoined`, and every screen on that topic refreshes once. Three refusals in a row drop the topic; the next page decides again.
 
-- **What it opens.** The first grants ever to `authenticated`: SELECT on `realtime.messages` through one policy, and EXECUTE on one `SECURITY DEFINER` function that answers whether `auth.uid()` is a member of the topic's shop (a boolean, nothing else). `db:check-rls` would list exactly those, by name, as it lists each role's functions today.
-- **Revocation.** Realtime checks the policy when a client joins and caches it for the connection: a person removed from the shop keeps receiving that channel's messages until their token expires (up to an hour) or the client sends a new one.
-- **Cost.** Realtime's own quota (Peak Connections, messages); no extra request to Vercel per update.
+## What's live
 
-### 2. A server-signed channel token
+| Screen                               | Topic                                 | What follows                                                                                                                 |
+| ------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| «En curso» in Recibir, and in Inicio | `receptions`                          | new drafts appear (marked), finished or discarded ones go, each shows its current step                                       |
+| «¿Es este?» in Recibir               | `receptions`                          | a draft someone else starts for that vehicle                                                                                 |
+| Clientes                             | `customers`                           | customers added, edited, erased; plates added or moved                                                                       |
+| A customer's page                    | `customers` (that customer's id)      | their data, vehicles, trail                                                                                                  |
+| A vehicle's page, history included   | `customers` (that vehicle and owners) | its data, owner changes, its visits                                                                                          |
+| Equipo                               | `team`                                | invitations accepted, revoked, resent; roles changed; people removed                                                         |
+| Every page in a shop                 | `person`                              | the person's own role changed or their removal: the page renders again as the server now allows, with a toast for a new role |
+| A reception's steps and summary      | `reception:<id>`                      | presence, and steps saved by someone else (below)                                                                            |
 
-The server, after `withShop`, signs a short-lived token for `shop:<id>`, and the browser subscribes with it.
+**Not live:** the forms other than a reception's steps (a customer's or a vehicle's, «Cambiar dueño»), Ajustes, the profile and Administración. A form is one person's work until it is saved; its save already refuses a stale page. Administración is the platform's, outside any shop's topics.
 
-- **What it opens.** A signing secret on Vercel, and a channel server that checks it. Supabase Realtime authorizes with the person's Supabase JWT, not ours; making it accept our token means signing Supabase JWTs (the project's legacy secret, which asymmetric keys retire) or running another realtime service (an external provider, or long-lived connections from Vercel functions, which their limits cut).
-- **Revocation.** As short as the token's life.
-- **Cost.** A new secret and a new service to operate.
+### A reception two people share
 
-### 3. Plain polling
+- **Presence.** Each person on a draft tracks `{ p: <profile id>, step }` (ids only; names come from the page, which already lists the shop's people). The others see «Ana también está en esta recepción, en el paso 2, …» with the step's title (`ReceptionLive.tsx`). Tracking is throttled to one call every 6 s, under Realtime's 5 calls per 30 s.
+- **A step saved by someone else.** With nothing unsaved on this side, the step is drawn again from the new save, with «Ana actualizó este paso.». With unsaved changes, nothing is replaced: a notice says who changed it, with «Ver cambios», which opens the comparison.
+- **Two saves at once.** The second is refused (the draft's revision), and the dialog shows, field by field, what the other person saved next to what this one typed (`ConflictDialog.tsx`). «Usar lo de Ana» takes theirs and drops what was typed; «Guardar lo mío» saves over theirs, deliberately, and the trail says so («… guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso»). The person stays on the step.
+- **Without scripts,** the refused save lands on `/app/recibir/<id>/<paso>/conflicto`, the same choice as a page; what was typed waits in `reception_conflicts` (that person's, that draft's, until they choose or the draft ends), never in the address.
 
-The board asks the server every few seconds through a shop action (`withShop`) whether anything changed since the version it shows (one `max(updated_at)` read), and reloads its data when it did; it pauses while the tab is hidden.
+## Rules for a new live screen
 
-- **What it opens.** Nothing: the same context, the same rules, the same tests as every other read.
-- **Revocation.** Immediate: the next poll is refused (`NotMemberError`).
-- **Cost.** A request and a database transaction per screen and interval: 10 shops × 5 screens every 10 s is 300 requests a minute, against Vercel's function invocations and the database's connections; latency is the interval.
+1. **Signals, never data.** A new kind goes in `LiveKind` and in `app.live_signal`; its payload stays a kind and an id. A test in `tests/db/live.test.ts` checks that no message carries anything else.
+2. **The database sends, from the change's transaction.** A new table that a live screen shows gets the `live_signal` trigger; never `realtime.send` from the app.
+3. **A topic is authorized by `app.live_allowed`**, by membership and role, read from `memberships` now. A new topic adds its branch there and its cases to `tests/db/live.test.ts` (own shop, another shop, a removed member, a role that may not hear it, no session); `pnpm db:check-rls` refuses any other grant to `authenticated`.
+4. **The screen refetches through the server.** `<LiveRefresh topic since ids kinds />` in the page; `since` is `liveSince()`, called after `connection()` and before the page's reads.
+5. **Live is an enhancement.** Without scripts, or with Realtime down, the page works as before on reload. Nothing a person needs depends on a signal arriving.
+6. **On screen:**
+   - never change a field the person is editing, and never move what they are reading: new rows appear in place, briefly marked (`LiveRows`, `[data-live-new]`), and removed ones go;
+   - when the record open on screen changes and the person has unsaved changes, a notice says who changed it, with «Ver cambios»; nothing is replaced under them;
+   - no toast for every change: a notice only when the change concerns what the person has open.
 
-## Recommendation: Broadcast on private channels, carrying a signal only
+## What it opened
 
-Option 1, with one rule that makes its weak points harmless: **a broadcast never carries shop data.** Its payload is `{ "changed": "<what>" }` (jobs, the team), and the board, on that signal, reloads what it shows through the server, in `withShop`, as any page does.
+F1 left `anon` and `authenticated` with nothing, and Realtime out of the local stack. F2-F2 opens exactly this, listed in `tests/db/rules/*.txt` and checked by `pnpm db:check-rls`:
 
-- A person removed from the shop who still receives the channel for the rest of their hour learns only that something changed; their reload is refused like any request of theirs (`NotMemberError`).
-- What a policy error could leak is the same: a signal, never a row.
-- Updates arrive at once, with no polling load. If the socket drops, the board falls back to option 3 at a slow interval (60 s) until it reconnects, and reloads on reconnect.
-- The signal comes from the database, in the same transaction as the change: a trigger on the board's tables calls `realtime.send(…, topic => 'shop:' || shop_id, private => true)` (a `SECURITY DEFINER` trigger, like the trail's). No code path can change the board without signalling, and no server holds a Realtime key.
+- `authenticated`: USAGE on schema `app` and EXECUTE on `app.live_allowed(text, text)` (`SECURITY DEFINER`, a boolean, nothing else).
+- `realtime.messages`: the policies `live_hear` (SELECT) and `live_track` (INSERT, presence only).
+- The local stack runs Realtime (`tools/auth/local-stack.mjs`); the test database stubs Realtime's schema (`tests/db/supabase-realtime.sql`).
+- Hosted: **Realtime → Settings → Allow public access to channels** off, so only private channels exist (`docs/deploy.md` 2.2, step 10).
 
-What it opens, all of it reviewed in `tests/db/rules/*.txt` and refused otherwise by `db:check-rls`:
+## Limits
 
-1. `authenticated`: USAGE on schema `app` and EXECUTE on `app.realtime_member(topic text) → boolean` (`SECURITY DEFINER`, `search_path = ''`): true only when the topic is `shop:<uuid>` and `auth.uid()` has a membership in that shop. No other grant, no table in `public`.
-2. A policy on `realtime.messages`: `FOR SELECT TO authenticated USING (realtime.messages.extension = 'broadcast' AND (SELECT app.realtime_member((SELECT realtime.topic()))))`. No INSERT policy: browsers never send on a shop's channel.
-3. The board's triggers, one function each, sending the signal.
-4. Realtime's **Allow public access** off, as a deploy step in `docs/deploy.md` §5.12 (a dashboard setting: `pnpm auth:sync` covers Auth's settings only, and whether its token could read Realtime's would be checked then).
+Supabase's plans (checked 2026-12-12, supabase.com/docs/guides/realtime/limits and its usage pages):
 
-How it would be tested:
+| Plan | Peak connections           | Messages a month   | Messages a second | Joins a second |
+| ---- | -------------------------- | ------------------ | ----------------- | -------------- |
+| Free | 200                        | 2 million          | 100               | 100            |
+| Pro  | 500 included, up to 10,000 | 5 million included | 2,500             | 2,500          |
 
-- **Database** (`tests/db`): `app.realtime_member` for a member, a former member, another shop's member, a malformed topic and no JWT (`request.jwt.claims` set, `SET ROLE authenticated`); `db:check-rls` refusing any other grant to `authenticated`; each trigger sending one signal, with no row data in it, from the change's own transaction.
-- **The local stack** (the test database has no `realtime` schema): the policy on `realtime.messages`, with Realtime itself running (it is excluded from the stack today, `tools/auth/local-stack.mjs`).
-- **End to end** (`tests/auth-e2e`): two browsers in shop A and one in shop B; a change in A reloads A's boards and not B's; a member removed in another tab gets the signal, and their reload is refused; with the socket blocked, the board still catches up at the slow interval.
+A message is counted once sent plus once per client that receives it. A shop of five people with two tabs each is 10 connections; a reception's step save sends two signals heard by about four tabs, about 10 messages. A busy shop (30 receptions a day, everything else included) stays near 5,000 messages a day, about 150,000 a month: ten such shops fit the free plan, and Pro's included 5 million leaves room for F3's board. `docs/deploy.md` 5.12 holds the same numbers.
