@@ -18,7 +18,7 @@ import {
   type Role,
 } from "@/shared/permissions";
 import type { RoleForm } from "@/shared/roles";
-import { HISTORY_CAP, HISTORY_SIZES } from "@/shared/history";
+import { HISTORY_SIZES, historyWindow, shownRange } from "@/shared/history";
 
 // The members of a shop, one function per action, each inside withShop (docs/tenancy.md, "Roles").
 
@@ -409,17 +409,11 @@ export function listMembershipEvents(
     async (db, me) => {
       assertCan(me.role, { action: "readAudit" });
       const total = await db.membershipEvent.count();
-      // «Todos»: one page, never past the cap.
-      const all = size === "todos";
-      const take = all
-        ? HISTORY_CAP
-        : Math.min(Math.max(1, Math.trunc(size) || 10), 100);
-      const pages = all ? 1 : Math.max(1, Math.ceil(total / take));
-      const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
+      const w = historyWindow(total, page, size);
       const rows = await db.membershipEvent.findMany({
         orderBy: { seq: "desc" },
-        skip: (at - 1) * take,
-        take,
+        skip: w.skip,
+        take: w.take,
         select: {
           id: true,
           actorId: true,
@@ -442,21 +436,18 @@ export function listMembershipEvents(
       });
       const name = (id: string | null) =>
         people.find((p) => p.id === id)?.name ?? null;
-      const first = rows.length ? (at - 1) * take + 1 : 0;
       return {
         events: rows.map((e) => ({
           ...e,
           actorName: name(e.actorId),
           subjectName: name(e.subjectId),
         })),
-        page: at,
-        size: take,
+        page: w.page,
+        size: w.take,
         total,
-        pages,
-        // Which records this page shows, counted from the newest: "Mostrando 11–20 de 134".
-        first,
-        last: rows.length ? first + rows.length - 1 : 0,
-        capped: all && total > HISTORY_CAP,
+        pages: w.pages,
+        ...shownRange(w.skip, rows.length),
+        capped: w.capped,
       };
     },
     // The count and the page from one snapshot: a change landing between them never splits them.

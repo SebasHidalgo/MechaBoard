@@ -319,6 +319,27 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await expect(log.getByRole("link", { name: shop, exact: true })).toHaveCount(
     0,
   );
+  // A page at a time, as Historial (F2-F): 5 by default, the range and the size above the list.
+  await db.query(
+    `INSERT INTO admin_events (actor_id, action, shop_name, email_masked)
+     SELECT id, 'invitation.created', 'Taller Ñ Página ' || n, 'p•••@mechaboard.test'
+     FROM auth.users, generate_series(1, 6) n WHERE email = $1`,
+    [admin],
+  );
+  await page.reload();
+  await expect(log.getByText(/^Mostrando 1–5 de \d+$/)).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Registros por página" }),
+  ).toBeVisible();
+  await expect(log).toContainText("Taller Ñ Página 2");
+  await expect(log).not.toContainText("Taller Ñ Página 1");
+  await page
+    .getByRole("navigation", { name: "Páginas del registro" })
+    .getByRole("link", { name: "Página siguiente" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/registro\?pagina=2$/);
+  await expect(log.getByText(/^Mostrando 6–10 de \d+$/)).toBeVisible();
+  await expect(log).toContainText("Taller Ñ Página 1.");
 
   // Another browser: after the email code, straight to the app's code, with no page between.
   const other = await (await browser.newContext()).newPage();

@@ -10,6 +10,7 @@ import {
 import { logFailure, logStep } from "@/server/log";
 import { hashToken } from "@/server/modules/invitations/accept";
 import { normalizeEmail } from "@/server/modules/people/profile";
+import { HISTORY_SIZES, historyWindow, shownRange } from "@/shared/history";
 
 // Administración's platform data, as app_operator: the database checks the list and the second factor.
 
@@ -231,7 +232,6 @@ export const ADMIN_LISTS = {
   invitations: 300,
   requests: 300,
   shops: 500,
-  log: 200,
 } as const;
 
 export async function listShopInvitations(ctx: OperatorContext) {
@@ -371,12 +371,23 @@ export type AdminLogEntry = {
   invitationListed: boolean;
 };
 
-// Newest first; the names only of the people the log names (app.admin_names).
-export const adminLog = (ctx: OperatorContext) =>
-  withOperator(ctx, async (tx) => {
-    const events = await tx.$queryRaw<
-      (Omit<AdminLogEntry, "actorName"> & { actorId: string | null })[]
-    >`SELECT e.seq, e.created_at AS "createdAt", e.action, e.actor_id AS "actorId",
+// Newest first, a page at a time as Historial (F2-F); the names only of the people the log names (app.admin_names).
+export const adminLog = (
+  ctx: OperatorContext,
+  {
+    page = 1,
+    size = HISTORY_SIZES[0],
+  }: { page?: number; size?: number | "todos" } = {},
+) =>
+  withOperator(
+    ctx,
+    async (tx) => {
+      const [{ total }] = await tx.$queryRaw<{ total: number }[]>`
+        SELECT count(*)::int AS total FROM admin_events`;
+      const w = historyWindow(total, page, size);
+      const events = await tx.$queryRaw<
+        (Omit<AdminLogEntry, "actorName"> & { actorId: string | null })[]
+      >`SELECT e.seq, e.created_at AS "createdAt", e.action, e.actor_id AS "actorId",
              e.invitation_id AS "invitationId", e.shop_name AS "shopName", e.email_masked AS "emailMasked",
              i.email, (e.invitation_id IS NOT NULL AND i.id IS NULL) AS "invitationGone",
              s.id AS "shopId", (listed.id IS NOT NULL) AS "invitationListed"
@@ -384,18 +395,29 @@ export const adminLog = (ctx: OperatorContext) =>
       LEFT JOIN (SELECT id FROM app.admin_shops() LIMIT ${ADMIN_LISTS.shops}) s ON s.id = i.opened_shop_id
       LEFT JOIN (SELECT id FROM shop_invitations ORDER BY created_at DESC LIMIT ${ADMIN_LISTS.invitations}) listed
         ON listed.id = i.id
-      ORDER BY e.seq DESC LIMIT ${ADMIN_LISTS.log}`;
-    const ids = [
-      ...new Set(events.flatMap((e) => (e.actorId ? [e.actorId] : []))),
-    ];
-    const names = new Map(
-      (
-        await tx.$queryRaw<{ id: string; name: string }[]>`
-          SELECT id, name FROM app.admin_names(${ids}::uuid[])`
-      ).map((n) => [n.id, n.name]),
-    );
-    return events.map(({ actorId, ...e }) => ({
-      ...e,
-      actorName: actorId ? (names.get(actorId) ?? null) : null,
-    }));
-  });
+      ORDER BY e.seq DESC LIMIT ${w.take} OFFSET ${w.skip}`;
+      const ids = [
+        ...new Set(events.flatMap((e) => (e.actorId ? [e.actorId] : []))),
+      ];
+      const names = new Map(
+        (
+          await tx.$queryRaw<{ id: string; name: string }[]>`
+            SELECT id, name FROM app.admin_names(${ids}::uuid[])`
+        ).map((n) => [n.id, n.name]),
+      );
+      return {
+        entries: events.map(({ actorId, ...e }) => ({
+          ...e,
+          actorName: actorId ? (names.get(actorId) ?? null) : null,
+        })),
+        page: w.page,
+        size: w.take,
+        total,
+        pages: w.pages,
+        ...shownRange(w.skip, events.length),
+        capped: w.capped,
+      };
+    },
+    // The count and the page from one snapshot, as Historial's.
+    { snapshot: true },
+  );

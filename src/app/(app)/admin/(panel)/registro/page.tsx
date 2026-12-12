@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import { ListChecks } from "@phosphor-icons/react/dist/ssr";
 import { connection } from "next/server";
 import { Email } from "@/components/ui/email";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageSize } from "@/components/ui/page-size";
+import { Pagination } from "@/components/ui/pagination";
 import { adminSession } from "@/server/modules/admin/access";
 import {
-  ADMIN_LISTS,
   adminLog,
   type AdminLogEntry,
 } from "@/server/modules/admin/invitations";
+import { HISTORY_CAP, HISTORY_SIZES, historySize } from "@/shared/history";
 import { Empty, Facts, hour, longDay } from "../parts";
 import { TrailText } from "@/components/ui/trail-text";
 import { linked } from "@/lib/line";
@@ -18,6 +21,10 @@ export const metadata: Metadata = {
 };
 
 export const instant = false;
+
+const HERE = "/admin/registro";
+const one = (v: string | string[] | undefined) =>
+  typeof v === "string" ? v : undefined;
 
 // The address in full from the invitation while it exists; after, the log's own masked one (/privacidad).
 function sentence(e: AdminLogEntry) {
@@ -70,13 +77,22 @@ function sentence(e: AdminLogEntry) {
   }
 }
 
-// What Administración did, as the database wrote it (amendment 6), day by day as Historial.
-export default async function Page() {
+// What Administración did, as the database wrote it (amendment 6), day by day and a page at a time as Historial (F2-F).
+export default async function Page({
+  searchParams,
+}: PageProps<"/admin/registro">) {
   await connection();
   const gate = await adminSession();
   if (!gate.ok) return null;
-  const log = await adminLog(gate.ctx);
-  const days = Map.groupBy(log, (e) => longDay(e.createdAt));
+  const params = await searchParams;
+  const size = historySize(params.mostrar);
+  const log = await adminLog(gate.ctx, {
+    page: Number.parseInt(one(params.pagina) ?? "1", 10),
+    size,
+  });
+  const href = (n: number) =>
+    `${HERE}?pagina=${n}${size === HISTORY_SIZES[0] ? "" : `&mostrar=${size}`}`;
+  const days = Map.groupBy(log.entries, (e) => longDay(e.createdAt));
   return (
     <div className="grid gap-8 md:gap-10">
       <PageHeader
@@ -86,16 +102,30 @@ export default async function Page() {
           <Facts
             items={[
               {
-                value: log.length,
-                label: log.length === 1 ? "anotación" : "anotaciones",
-                cap: ADMIN_LISTS.log,
+                value: log.total,
+                label: log.total === 1 ? "anotación" : "anotaciones",
               },
             ]}
           />
         }
       />
-      {log.length ? (
+      {log.total ? (
         <div className="grid gap-6">
+          {/* Where the list is and how many per page, above it, as Historial's. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b-2 border-border-subtle pb-4 sm:rounded-panel sm:border-2 sm:border-border-strong sm:bg-surface-paper sm:p-3 sm:pl-4">
+            <p className="self-center numeric font-semibold" aria-live="polite">
+              Mostrando {log.first}–{log.last} de {log.total}
+            </p>
+            <div className="ml-auto">
+              <PageSize size={size} sizes={HISTORY_SIZES} action={HERE} />
+            </div>
+          </div>
+          {log.capped && (
+            <Notice>
+              «Todos» muestra las {HISTORY_CAP} anotaciones más recientes. Para
+              ver las anteriores, elija 20 por página.
+            </Notice>
+          )}
           {[...days].map(([day, list]) => (
             <section key={day} className="grid gap-2.5">
               <div className="flex items-center gap-3">
@@ -133,6 +163,14 @@ export default async function Page() {
               </ol>
             </section>
           ))}
+          <div className="flex justify-center empty:hidden">
+            <Pagination
+              label="Páginas del registro"
+              page={log.page}
+              pages={log.pages}
+              href={href}
+            />
+          </div>
         </div>
       ) : (
         <Empty icon={ListChecks}>Todavía no hay nada en el registro.</Empty>
