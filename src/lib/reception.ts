@@ -53,9 +53,23 @@ const STEP_2 =
 export const ownerReturn = (sent: unknown) =>
   typeof sent === "string" && STEP_2.test(sent) ? sent : null;
 
-/** An unknown plate's vehicle, added to its owner before its reception starts. */
-export const receptionVehicleHref = (plate: string | null, customer: string) =>
-  `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ ...(plate && { placa: plate }), cliente: customer })}`;
+/** An unknown plate's vehicle and its owner, chosen or not yet, before its reception starts (F2-F2). */
+export const receptionVehicleHref = (
+  plate: string | null,
+  customer: string | null,
+  more: Record<string, string> = {},
+) =>
+  `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ ...(plate && { placa: plate }), ...(customer && { cliente: customer }), ...more })}`;
+
+/** «Cambiar dueño»'s page, its way back to a reception's step 2 kept. */
+export const ownerChangeHref = (
+  vehicle: string,
+  volver: string | null,
+  more: Record<string, string> = {},
+) => {
+  const search = new URLSearchParams({ ...(volver && { volver }), ...more });
+  return `/app/vehiculos/${vehicle}/dueno${search.size ? `?${search}` : ""}`;
+};
 
 /** A draft untouched this long is discarded by the daily job (bootstrap.sql, section 18). */
 export const DRAFT_DAYS = 7;

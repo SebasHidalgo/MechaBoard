@@ -609,8 +609,9 @@ describe("changing the owner", () => {
     fake.scripts = false;
     const refused = await change(ana, step);
     fake.scripts = true;
+    // The choice comes back with the way back, so its card and its problem show again.
     expect(landing(refused)).toMatch(
-      `/app/vehiculos/${id}/dueno?volver=${encodeURIComponent(step)}&respuesta=`,
+      `/app/vehiculos/${id}/dueno?volver=${encodeURIComponent(step)}&dueno=${ana}&respuesta=`,
     );
   });
 

@@ -11,6 +11,7 @@ import {
   IN_PROGRESS_MAX,
   kmGrouped,
   kmShown,
+  receptionVehicleHref,
   resumeHref,
   STEPS,
 } from "@/lib/reception";
@@ -241,17 +242,17 @@ export function PlateResult({
             aquí
           </h2>
           <p className="text-app-label text-ink-muted">
-            Se agrega con su dueño, sin salir de la recepción.
+            Se agrega con su dueño en un solo formulario, y sigue la recepción.
           </p>
           <Link
-            href={`/app/recibir/nuevo?${new URLSearchParams({ placa: fresh })}`}
+            href={receptionVehicleHref(fresh, null)}
             className={buttonVariants({
               size: "lg",
               className: "w-full sm:w-auto",
             })}
           >
             <Plus aria-hidden="true" weight="bold" />
-            Agregarlo
+            Agregar vehículo
           </Link>
         </section>
       ) : (

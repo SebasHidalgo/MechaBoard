@@ -5,11 +5,19 @@ import { z } from "zod";
 import { customerFieldErrors } from "@/lib/customer-form";
 import { ID_TYPES } from "@/lib/customers";
 import type { FlashCode } from "@/lib/flash";
+import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
-import { receptionVehicleHref } from "@/lib/reception";
+import {
+  ownerChangeHref,
+  ownerReturn,
+  receptionVehicleHref,
+} from "@/lib/reception";
 import { Refusal, shopAction } from "@/server/actions/build";
-import { liveRepeat } from "@/server/modules/customers/customers";
+import { customerById, liveRepeat } from "@/server/modules/customers/customers";
 import { saveCustomerForm } from "@/server/modules/customers/form";
+import { assertCan } from "@/shared/permissions";
+import { customerList } from "@/server/modules/customers/list";
+import { ownerFrom, ownerOf, type Owner } from "../vehiculos/owner";
 
 // New and edit customer (F2-D): the module checks the fields; a refusal says each at its field, before the scripts too.
 
@@ -24,14 +32,40 @@ function receivePlate(form: FormData | Record<string, string>) {
   return sent ? (plateKey(sent) ?? plateKey(sent, true)) : null;
 }
 
-// The form's own page, by what was sent; a customer no longer there lands on the list.
+// «Cambiar dueño»'s vehicle, when the new customer is its new owner (F2-F2).
+function ownerFor(form: FormData | Record<string, string>) {
+  const get = (k: string) =>
+    String((form instanceof FormData ? form.get(k) : form[k]) ?? "");
+  const vehicle = get("paraVehiculo");
+  return UUID.test(vehicle)
+    ? { vehicle, volver: ownerReturn(get("volver")) }
+    : null;
+}
+
+// A new owner's form sits in its vehicle's page (F2-F2): a refusal before the scripts comes back there, open.
 function formPage(form: FormData) {
   const id = String(form.get("customerId") ?? "");
   const plate = receivePlate(form);
+  const owner = ownerFor(form);
   if (!form.has("customerId") && plate)
-    return `/app/recibir/nuevo/cliente?${new URLSearchParams({ placa: plate })}`;
+    return receptionVehicleHref(plate, null, { nuevo: "1" });
+  if (!form.has("customerId") && owner)
+    return ownerChangeHref(owner.vehicle, owner.volver, { nuevo: "1" });
   if (!form.has("customerId")) return "/app/clientes/nuevo";
   return UUID.test(id) ? `/app/clientes/${id}/editar` : null;
+}
+
+// Where a new customer lands: chosen as the owner in the page it came from, or on their own page.
+function savedPage(form: Record<string, string>, id: string, done: FlashCode) {
+  const plate = receivePlate(form);
+  const owner = ownerFor(form);
+  if (plate) return `${receptionVehicleHref(plate, id)}&aviso=${done}`;
+  if (owner)
+    return ownerChangeHref(owner.vehicle, owner.volver, {
+      dueno: id,
+      aviso: done,
+    });
+  return `/app/clientes/${id}?aviso=${done}`;
 }
 const gone = (refusal: Refusal | null) =>
   refusal?.options.reason === "cliente.no-esta"
@@ -43,12 +77,19 @@ async function save(
   ctx: Parameters<typeof saveCustomerForm>[0],
   customerId: string | null,
   done: FlashCode,
-) {
+): Promise<Owner | undefined> {
   const answer = await saveCustomerForm(ctx, customerId, form);
-  const plate = customerId ? null : receivePlate(form);
-  if (answer.ok && plate)
-    redirect(`${receptionVehicleHref(plate, answer.id)}&aviso=${done}`);
-  if (answer.ok) redirect(`/app/clientes/${answer.id}?aviso=${done}`);
+  // In place (F2-F2): the vehicle's form stays open and takes the new customer as its owner.
+  if (answer.ok && !customerId && form.enSitio === "1") {
+    const c = await customerById(ctx, answer.id);
+    if (c) return ownerFrom(c);
+  }
+  if (answer.ok)
+    redirect(
+      customerId
+        ? `/app/clientes/${answer.id}?aviso=${done}`
+        : savedPage(form, answer.id, done),
+    );
   const fieldErrors = customerFieldErrors(answer.codes, answer.existing);
   throw new Refusal(Object.values(fieldErrors)[0] ?? "", {
     fieldErrors,
@@ -57,12 +98,18 @@ async function save(
   });
 }
 
-export const createCustomerAction = shopAction(
-  { schema: sent, once: "customer", page: formPage },
+export const createCustomerAction = shopAction<typeof sent, Owner | undefined>(
+  {
+    schema: sent,
+    once: "customer",
+    page: formPage,
+    after: (owner, form) =>
+      savedPage(form, owner?.id ?? "", "cliente-agregado"),
+  },
   async (form, { ctx }) => save(form, ctx, null, "cliente-agregado"),
 );
 
-export const updateCustomerAction = shopAction(
+export const updateCustomerAction = shopAction<typeof sent, Owner | undefined>(
   { schema: sent, page: formPage, refused: gone },
   async (form, { ctx }) => {
     const id = form.customerId ?? "";
@@ -76,6 +123,23 @@ export const updateCustomerAction = shopAction(
 );
 
 const blank = (v: unknown) => (v === "" ? undefined : v);
+
+// A vehicle's owner search (F2-F2): R11's order, as the role may see it; no page moves, so a form beside it keeps what was typed.
+export const searchOwnersAction = shopAction(
+  { schema: z.object({ q: z.string().max(LIMITS.name) }) },
+  async ({ q }, { ctx }): Promise<Owner[]> =>
+    q.trim() ? (await customerList(ctx, { query: q })).rows.map(ownerOf) : [],
+);
+
+// «Usar ese cliente» in a vehicle's new owner (F2-F2): the customer found, as the owner's card shows them; none once erased.
+export const ownerAction = shopAction(
+  { schema: z.object({ id: z.uuid() }) },
+  async ({ id }, { ctx }): Promise<Owner | null> => {
+    assertCan(ctx.role, { action: "browseCustomers" });
+    const c = await customerById(ctx, id);
+    return c && !c.erasedAt ? ownerFrom(c) : null;
+  },
+);
 
 // The form's live check (docs/forms.md, "Live checks"): who already has what was just typed, in this shop.
 export const checkRepeatAction = shopAction(

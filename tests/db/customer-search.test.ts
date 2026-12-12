@@ -81,6 +81,45 @@ beforeAll(async () => {
       `7000-${String(i).padStart(4, "0")}`,
     );
   await person("neighbour", "Begoña Núñez Rojas", "8812-9999", [], other);
+  // An identification, whole (F2-F2): the owner's search in a vehicle's form finds by it.
+  for (const [key, at, kind, name, phone, idType, idNumber] of [
+    [
+      "fisica",
+      shop,
+      "person",
+      "Irene Solís",
+      "2290-9191",
+      "cedula_fisica",
+      "1-0234-0567",
+    ],
+    [
+      "juridica",
+      shop,
+      "company",
+      "Transportes Ñ S.A.",
+      "2290-9292",
+      "cedula_juridica",
+      "3-101-123456",
+    ],
+    [
+      "twin",
+      other,
+      "person",
+      "Irene Vecina",
+      "2290-9393",
+      "cedula_fisica",
+      "102340567",
+    ],
+  ] as const) {
+    const { id } = await createCustomer(at.ctx.owner, {
+      kind,
+      name,
+      phone,
+      idType,
+      idNumber,
+    });
+    who[key] = id;
+  }
 });
 afterAll(async () => {
   await shop.cleanUp();
@@ -224,6 +263,43 @@ describe("R12: the phone only for the roles that see contacts", () => {
       { name: "Rafael Ugalde", matched: "phone" },
     ]);
     expect(await sql("owner", "60448812", false)).toEqual([]);
+  });
+});
+
+describe("an identification, whole, for the roles that see contacts (F2-F2)", () => {
+  it.each(["1-0234-0567", "1-234-567", "102340567", " 1 0234 0567 "])(
+    "%s finds the person whose cédula it is",
+    async (query) => {
+      expect(await find(query)).toMatchObject([
+        { customerId: who.fisica, matched: "id" },
+      ]);
+    },
+  );
+
+  it("a cédula jurídica finds its company", async () => {
+    expect(names(await find("3-101-123456", "reception"))).toEqual([
+      "Transportes Ñ S.A.",
+    ]);
+  });
+
+  it("only the whole number: a part finds no one by it", async () => {
+    expect(names(await find("0234-0567"))).not.toContain("Irene Solís");
+    expect(names(await find("10234056"))).not.toContain("Irene Solís");
+  });
+
+  it("never for a mechanic, through the server or by SQL", async () => {
+    expect(await find("1-0234-0567", "mechanic")).toEqual([]);
+    expect(await sql("mechanic", "102340567")).toEqual([]);
+    expect(await sql("owner", "102340567", false)).toEqual([]);
+    expect(await sql("reception", "102340567")).toEqual([
+      { name: "Irene Solís", matched: "id" },
+    ]);
+  });
+
+  it("only in the current shop", async () => {
+    expect(
+      (await find("102340567", "owner", other)).map((h) => h.customerId),
+    ).toEqual([who.twin]);
   });
 });
 

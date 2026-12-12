@@ -10,7 +10,7 @@ export type SearchHit = {
   customerId: string;
   kind: (typeof CUSTOMER_KINDS)[number];
   name: string;
-  matched: "plate" | "phone" | "name" | "vehicle";
+  matched: "plate" | "phone" | "id" | "name" | "vehicle";
   // The vehicle that matched, by its plate or its make and model.
   vehicleId: string | null;
   plate: string | null;

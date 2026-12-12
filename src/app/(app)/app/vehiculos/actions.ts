@@ -23,8 +23,8 @@ const id = (form: FormData, name: string) => {
   return UUID.test(v) ? v : null;
 };
 
-// Reception's new vehicle (F2-F) comes back to its own page, with the plate the person sent.
-function receptionPage(form: FormData, customer: string) {
+// Reception's new vehicle (F2-F) comes back to its own page, with the plate the person sent and the owner chosen, if any.
+function receptionPage(form: FormData, customer: string | null) {
   const sent = String(form.get("plate") ?? "");
   return receptionVehicleHref(plateKey(sent) ?? plateKey(sent, true), customer);
 }
@@ -36,17 +36,18 @@ function formPage(form: FormData) {
     return v && `/app/vehiculos/${v}/editar`;
   }
   const c = id(form, "customerId");
-  if (c && form.get("recibir") === "on") return receptionPage(form, c);
+  if (form.get("recibir") === "on") return receptionPage(form, c);
   return c && `/app/clientes/${c}/vehiculos/nuevo`;
 }
-// «Cambiar dueño»'s page with the search the choice came from, so its list and its problem show again.
+// «Cambiar dueño»'s page with the choice and the search it came from, so its card or list and its problem show again.
 function ownerPage(form: FormData) {
   const v = id(form, "vehicleId");
   const volver = ownerReturn(form.get("volver"));
   const q = String(form.get("q") ?? "").trim();
+  const dueno = id(form, "ownerId");
   const search = new URLSearchParams({
     ...(volver && { volver }),
-    ...(q && { q }),
+    ...(dueno ? { dueno } : q && { q }),
   }).toString();
   return v && `/app/vehiculos/${v}/dueno${search ? `?${search}` : ""}`;
 }
@@ -70,16 +71,30 @@ function refuse(answer: {
 const done = (vehicle: string, flash: FlashCode): never =>
   redirect(`/app/vehiculos/${vehicle}?aviso=${flash}`);
 
+// Reception's owner is a field of its vehicle's form (F2-F2): one missing, gone or erased is said at «Dueño».
+const AT_OWNER: Partial<Record<string, string>> = {
+  "cliente.no-esta": "customerId.no-esta",
+  "cliente.borrado": "customerId.borrado",
+};
+
 export const createVehicleAction = shopAction(
   { schema: sent, once: "vehicle", page: formPage, refused: gone },
   async (form, { ctx }) => {
+    const receive = form.recibir === "on";
+    if (receive && !UUID.test(form.customerId ?? ""))
+      refuse({ codes: ["customerId"] });
     const answer = await saveVehicleForm(
       ctx,
       { customerId: form.customerId ?? "" },
       form,
-      { receive: form.recibir === "on" },
+      { receive },
     );
-    if (!answer.ok) return refuse(answer);
+    if (!answer.ok)
+      return refuse(
+        receive
+          ? { ...answer, codes: answer.codes.map((c) => AT_OWNER[c] ?? c) }
+          : answer,
+      );
     return answer.reception
       ? redirect(resumeHref(answer.reception.id, answer.reception.step))
       : done(answer.id, "vehiculo-agregado");

@@ -29,6 +29,17 @@ const nextConfig: NextConfig = {
         destination: "/sin-taller",
         permanent: false,
       },
+      // An unknown plate's owner is chosen in its vehicle's form now (F2-F2): an address left open still lands there.
+      {
+        source: "/app/recibir/nuevo",
+        destination: "/app/recibir/nuevo/vehiculo",
+        permanent: false,
+      },
+      {
+        source: "/app/recibir/nuevo/cliente",
+        destination: "/app/recibir/nuevo/vehiculo?nuevo=1",
+        permanent: false,
+      },
     ];
   },
   turbopack: {

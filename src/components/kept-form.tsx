@@ -16,12 +16,17 @@ import type { ActionResult } from "@/shared/result";
 // What a form keeps (docs/forms.md, "What's kept when you leave"): its values across a reload, nothing once the person leaves; unsaved changes ask first.
 
 type Answer = ActionResult<never> | null;
-const Kept = createContext<{ answer: Answer; saved: () => void }>({
+const Kept = createContext<{
+  answer: Answer;
+  saved: () => void;
+  dirty: () => boolean;
+}>({
   answer: null,
   saved: () => {},
+  dirty: () => false,
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, and `saved` for an answer in place. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, and `dirty` for a way out that is not a link. */
 export const useKept = () => useContext(Kept);
 
 const PREFIX = "mechaboard:borrador:";
@@ -180,6 +185,7 @@ export function KeptForm({
     () => ({
       answer: round === 0 ? answer : null,
       saved: () => live.current.saved(),
+      dirty: () => live.current.dirty,
     }),
     [round, answer],
   );
@@ -187,7 +193,10 @@ export function KeptForm({
   useEffect(() => {
     // Shown again before the leave ran (React's double run in development): nothing left.
     clearTimeout(pendingLeave.current);
-    const form = box.current?.querySelector("form");
+    // A search beside the form (a vehicle's owner) is not what it keeps.
+    const form = box.current?.querySelector<HTMLFormElement>(
+      "form:not([role=search])",
+    );
     if (!form) return;
     const page = `${PREFIX}${owner}:${location.pathname}:`;
     storage.others(page);

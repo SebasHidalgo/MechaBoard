@@ -26,6 +26,10 @@ const MESSAGES = {
   fuel: "Elija un combustible de la lista.",
   engine: `El motor lleva hasta ${LIMITS.engine} letras.`,
   ownerId: "Elija el cliente que queda como dueño.",
+  customerId: "Elija el dueño: búsquelo, o agréguelo como cliente nuevo.",
+  "customerId.no-esta":
+    "Ese cliente ya no está en el taller. Elija otro dueño.",
+  "customerId.borrado": "Ese cliente fue borrado. Elija otro dueño.",
   "ownerId.mismo": "Ese cliente ya es el dueño.",
   "ownerId.borrado": "Ese cliente fue borrado: no puede quedar como dueño.",
   "ownerId.no-esta": "Ese cliente ya no está en el taller.",

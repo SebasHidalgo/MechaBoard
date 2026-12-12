@@ -36,6 +36,7 @@ export const instant = false;
 const MATCHED: Record<NonNullable<CustomerRow["matched"]>, string> = {
   plate: "Por la placa: abre el vehículo",
   phone: "Por el teléfono",
+  id: "Por la identificación",
   name: "Por el nombre",
   vehicle: "Por el vehículo",
 };

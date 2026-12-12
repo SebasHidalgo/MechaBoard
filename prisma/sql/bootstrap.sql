@@ -2190,6 +2190,13 @@ BEGIN
       WHERE by_phone AND acting <> 'mechanic' AND char_length(digits) >= 3
         AND c.shop_id = shop AND c.search_phone LIKE '%' || digits
       UNION ALL
+      -- A whole identification, read as each type would store it: the contacts' rule, as the phone's.
+      SELECT c.id, 2, 1::real, 'id', NULL::uuid
+      FROM unnest(enum_range(NULL::public.id_type)) AS t(kind)
+      JOIN public.customers c ON c.shop_id = shop AND c.id_type = t.kind
+                             AND c.id_number = app.id_number_key(t.kind, query)
+      WHERE by_phone AND acting <> 'mechanic'
+      UNION ALL
       SELECT c.id, 3, CASE WHEN short THEN 1 ELSE extensions.word_similarity(words, c.search_name) END::real,
              'name', NULL::uuid
       FROM public.customers c
