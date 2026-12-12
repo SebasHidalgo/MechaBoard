@@ -6,8 +6,8 @@ import { registerShop, signUp } from "../support/auth";
 import { totp } from "../support/totp";
 import { expect, test } from "../support/test";
 
-// The address Guillermo invited when it ran out of the toast's bubble (E4); it wraps inside every narrow box.
-const LONG = "sebas.hidalgo2004+pruebaaaaaaaaaaaaaaaaaaaaaa@gmail.com";
+// As long as the address that ran out of the toast's bubble (E4); it wraps inside every narrow box.
+const LONG = "maria.jimenez2004+pruebaaaaaaaaaaaaaaaaaaaaaa@example.com";
 const WIDTHS = [360, 1440];
 
 // Nothing inside the box reaches past its edges, nothing is clipped, and no address uses break-all.

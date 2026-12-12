@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { Email, withEmails } from "@/components/ui/email";
 import { AnswerToast } from "@/components/ui/toast";
 
-// The address Guillermo invited when it ran out of the toast (E4).
-const LONG = "sebas.hidalgo2004+pruebaaaaaaaaaaaaaaaaaaaaaa@gmail.com";
+// As long as the address that ran out of the toast (E4).
+const LONG = "maria.jimenez2004+pruebaaaaaaaaaaaaaaaaaaaaaa@example.com";
 const BROKEN =
-  "sebas<wbr/>.hidalgo2004<wbr/>+pruebaaaaaaaaaaaaaaaaaaaaaa<wbr/>@gmail<wbr/>.com";
+  "maria<wbr/>.jimenez2004<wbr/>+pruebaaaaaaaaaaaaaaaaaaaaaa<wbr/>@example<wbr/>.com";
 
 describe("an email in a narrow box", () => {
   it("offers its breaks before «@», «.» and «+»", () => {

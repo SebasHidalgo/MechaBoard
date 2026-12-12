@@ -80,14 +80,16 @@ describe("the CI workflow", () => {
       );
     });
     it("saves on a miss right after installing, whatever the tests do later", () => {
-      expect(action).toMatch(/uses: actions\/cache\/restore@v\d+/);
       expect(action).toMatch(
-        /if: steps\.cache\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@v\d+/,
+        /uses: actions\/cache\/restore@[0-9a-f]{40} # v\d+/,
+      );
+      expect(action).toMatch(
+        /if: steps\.cache\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v\d+/,
       );
     });
     it("stops a stalled install and tries once more, never waiting out the job", () => {
       expect(action).toMatch(
-        /timeout (\d+) pnpm exec playwright install --with-deps \$\{\{ inputs\.browsers \}\} \|\| timeout \1 pnpm exec playwright install --with-deps \$\{\{ inputs\.browsers \}\}/,
+        /timeout (\d+) pnpm exec playwright install --with-deps \$BROWSERS \|\| timeout \1 pnpm exec playwright install --with-deps \$BROWSERS/,
       );
     });
   });
@@ -130,6 +132,46 @@ describe("the CI workflow", () => {
     const listed = requiredChecks(readFileSync("docs/deploy.md", "utf8"));
     expect(listed.length).toBeGreaterThan(0);
     expect(listed.sort()).toEqual(ciJobs(ci).sort());
+  });
+});
+
+// The repository is public: a fork's pull request runs this workflow with whatever it grants.
+describe("the workflow in a public repository", () => {
+  const FILES = [
+    ".github/workflows/ci.yml",
+    ".github/actions/browsers/action.yml",
+  ];
+  const scripts = (text: string) =>
+    [...text.matchAll(/\n( *)(?:- )?run: (\|\n(?:\1 {2,}.*\n|\n)*|.*\n)/g)].map(
+      (m) => m[2],
+    );
+
+  it("grants the token reading only, once for every job", () => {
+    expect(ci).toMatch(/\npermissions:\n {2}contents: read\n/);
+    expect(ci.match(/permissions:/g)).toHaveLength(1);
+  });
+
+  it.each(FILES)("%s pins every outside action to a commit", (file) => {
+    const uses = [...readFileSync(file, "utf8").matchAll(/uses: (\S+)/g)]
+      .map((m) => m[1])
+      .filter((u) => !u.startsWith("./"));
+    expect(uses.length).toBeGreaterThan(0);
+    for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+  });
+
+  it.each(FILES)("%s writes no event or input into a script", (file) => {
+    const found = scripts(readFileSync(file, "utf8"));
+    expect(found.length).toBeGreaterThan(0);
+    for (const s of found)
+      expect(s).not.toMatch(
+        /\$\{\{[^}]*\b(github\.event|github\.head_ref|inputs\.)/,
+      );
+  });
+
+  it.each(HEAVY)("%s keeps no token on disk", (name) => {
+    expect(job(name)).toMatch(
+      /- uses: actions\/checkout@\S+ # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n/,
+    );
   });
 });
 
