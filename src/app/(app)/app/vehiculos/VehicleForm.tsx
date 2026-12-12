@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   useActionState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -21,8 +22,18 @@ import { YearPicker } from "@/components/ui/year-picker";
 import { refusalToast } from "@/lib/answer";
 import { LIMITS, isVehicleType, makeFits, modelFits } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
-import { plateClass } from "@/lib/plate-class";
+import {
+  USUAL_CLASSES,
+  choiceOf,
+  firstChoice,
+  fitOf,
+  movedPlate,
+  plateClass,
+  prefixOf,
+  type PlateChoice,
+} from "@/lib/plate-class";
 import { staleSafe } from "@/lib/stale-action";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { fold, vehicleFieldErrors } from "@/lib/vehicle-form";
 import {
@@ -65,6 +76,15 @@ const VIN = { kind: "vin" } as const;
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
 
+const CHOICE_LABEL: Record<PlateChoice, string> = {
+  particular: "Particular",
+  CL: "Carga liviana",
+  C: "Carga pesada",
+  MOT: "Motocicleta",
+  BM: "Bicimoto",
+  otra: "Otra placa",
+};
+
 // The plate's hint follows «Sin placa», before the scripts too.
 const plateOnly = "group-has-[[name=noPlate]:checked]/form:hidden";
 const freeOnly = "hidden group-has-[[name=noPlate]:checked]/form:inline";
@@ -78,19 +98,22 @@ const label = (name: string, optional = false) => (
   </>
 );
 
-// New and edit vehicle (F2-E, F2-E2; docs/f2.md R4 to R6): the plate first, its class read from it, the type's catalog.
+// New and edit vehicle (F2-E, F2-E2, F2-F; docs/f2.md R4 to R6): the type first, then the plate in its class, the type's catalog.
 export function VehicleForm({
   shopId,
   customerId,
   vehicleId,
   formToken,
   initial,
+  knownPlate = false,
   makes,
   models: firstModels,
   lastYear,
   cancelHref,
 }: {
   shopId: string;
+  // The plate came from reception's search: filled in, free, and the types its class fits listed first.
+  knownPlate?: boolean;
   // New: the customer it is added to, and the form's one-time token; editing: the vehicle.
   customerId?: string;
   vehicleId?: string;
@@ -107,7 +130,7 @@ export function VehicleForm({
     staleSafe(vehicleId ? updateVehicleAction : createVehicleAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste, setProblem, clear } = useFieldErrors(
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
     LINKED,
   );
@@ -133,7 +156,44 @@ export function VehicleForm({
       ? loaded.list.filter((m) => modelFits(m.kind, kind))
       : [];
   const knownModel = models.some((m) => fold(m.name) === fold(model));
-  const plated = noPlate ? null : plateClass(plate);
+  const live = useHydrated();
+  // The plate's class beside it (docs/f2.md, F2-F): chosen, or read from a stored plate; «otra» leaves it free.
+  const [choice, setChoice] = useState<PlateChoice | null>(() => {
+    const t = isVehicleType(v.type) ? v.type : null;
+    return knownPlate ? "otra" : t ? choiceOf(t, v.plate) : null;
+  });
+  const choices =
+    kind && USUAL_CLASSES[kind].length && !noPlate
+      ? [...USUAL_CLASSES[kind], "otra" as const]
+      : [];
+  const prefix = noPlate ? null : prefixOf(choice);
+  const waits =
+    knownPlate && !kind
+      ? false
+      : !kind
+        ? "Primero elija el tipo"
+        : !noPlate && !choice && "Primero elija la clase";
+  // Free, its class is read from what is typed.
+  const free = !noPlate && (choice === "otra" || (knownPlate && !kind));
+  const plated = free ? plateClass(plate) : null;
+  // A plate moved by its class's change, written once the mask has the new prefix.
+  const moved = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const to = moved.current;
+    const el = document.getElementById("plate");
+    moved.current = null;
+    if (to === null || !(el instanceof HTMLInputElement)) return;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(el, to);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const choose = (next: PlateChoice | null) => {
+    if (next === choice) return;
+    setChoice(next);
+    if (!noPlate) moved.current = next ? movedPlate(plate, next) : "";
+  };
 
   // The models of the make typed or chosen, once it is the catalog's.
   const makeId = known?.id ?? null;
@@ -192,20 +252,17 @@ export function VehicleForm({
       left ? 0 : PAUSE,
     );
   };
-  // A plate whose class names one type fills an empty type; never one already chosen.
   const onPlate = (value: string) => {
     setPlate(value);
     checkPlate(value, noPlate, false);
-    const suggests = noPlate ? [] : (plateClass(value)?.suggests ?? []);
-    if (!type && suggests.length === 1) {
-      setType(suggests[0]);
-      clear("type");
-    }
   };
-  // A make or a model of the other family no longer fits: it goes; a free one («Otra») stays.
+  // The plate keeps a class the new type has, «Otra placa» stays; a make or a model of the other family goes.
   const onType = (next: string) => {
     setType(next);
     if (!isVehicleType(next)) return;
+    choose(
+      fitOf(next, plate) ?? (choice === "otra" ? "otra" : firstChoice(next)),
+    );
     const listed = makes.find((m) => fold(m.name) === fold(make));
     if (listed && !makeFits(listed, next)) {
       setMake("");
@@ -286,6 +343,39 @@ export function VehicleForm({
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
       <fieldset disabled={pending} className="grid gap-6">
+        <div className="grid gap-1.5 sm:max-w-md">
+          <label
+            id="type-label"
+            htmlFor="type"
+            className="text-app-label font-bold"
+          >
+            Tipo de vehículo
+          </label>
+          <Select
+            // A refusal sends the form back: the select starts again from it.
+            key={v.type}
+            id="type"
+            name="type"
+            labelId="type-label"
+            placeholder="Elija el tipo"
+            options={TYPE_OPTIONS}
+            shown={[COMMON_TYPES]}
+            more="Más tipos"
+            first={
+              knownPlate && plated?.suggests.length
+                ? { label: "Según la placa", values: plated.suggests }
+                : undefined
+            }
+            search={false}
+            value={type}
+            onValue={onType}
+            required
+            invalid={!!errors.type}
+            describedBy={errors.type ? "type-error" : undefined}
+          />
+          {err("type")}
+        </div>
+
         <div className="grid gap-1.5">
           <label htmlFor="plate" className="text-app-label font-bold">
             <span className={plateOnly}>Placa</span>
@@ -295,11 +385,18 @@ export function VehicleForm({
             <MaskedInput
               id="plate"
               name="plate"
-              format={{ kind: "plate", noPlate }}
+              format={{ kind: "plate", noPlate, prefix }}
               autoComplete="off"
               spellCheck={false}
               defaultValue={v.plate}
-              placeholder={noPlate ? undefined : "Ej.: ABC-123"}
+              disabled={live && !!waits}
+              placeholder={
+                live && waits
+                  ? waits
+                  : noPlate || prefix
+                    ? undefined
+                    : "Ej.: ABC-123"
+              }
               required
               className="plate-text text-app-heading uppercase placeholder:font-normal placeholder:normal-case sm:max-w-xs"
               onChange={(e) => onPlate(e.currentTarget.value)}
@@ -307,8 +404,36 @@ export function VehicleForm({
               onProblem={(p) => setProblem("plate", p)}
               {...field("plate", noPlate)}
             />
+            {/* Needs the scripts; without them the plate is one plain field. The server never reads it. */}
+            {choices.length > 0 && (
+              <fieldset hidden={!live}>
+                <legend className="sr-only">Clase de placa</legend>
+                <div className="flex flex-wrap gap-2">
+                  {choices.map((c) => (
+                    <label
+                      key={c}
+                      className="flex min-h-tap cursor-pointer items-center justify-center rounded-control border-2 border-border-strong bg-surface-raised px-4 font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+                    >
+                      <input
+                        type="radio"
+                        name="plateClass"
+                        value={c}
+                        checked={choice === c}
+                        onChange={() => choose(c)}
+                        className="sr-only"
+                      />
+                      {CHOICE_LABEL[c]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {/* Read from the plate, never asked: said as it changes. */}
-            <p id="plate-class" aria-live="polite" className="min-h-7.5">
+            <p
+              id="plate-class"
+              aria-live="polite"
+              className={free ? "min-h-7.5" : undefined}
+            >
               {plated && (
                 <>
                   <span className="sr-only">Clase: </span>
@@ -343,39 +468,6 @@ export function VehicleForm({
             />
             <span className="font-semibold">Sin placa / extranjera</span>
           </label>
-        </div>
-
-        <div className="grid gap-1.5 sm:max-w-md">
-          <label
-            id="type-label"
-            htmlFor="type"
-            className="text-app-label font-bold"
-          >
-            Tipo de vehículo
-          </label>
-          <Select
-            // A refusal sends the form back: the select starts again from it.
-            key={v.type}
-            id="type"
-            name="type"
-            labelId="type-label"
-            placeholder="Elija el tipo"
-            options={TYPE_OPTIONS}
-            shown={[COMMON_TYPES]}
-            more="Más tipos"
-            first={
-              plated?.suggests.length
-                ? { label: "Según la placa", values: plated.suggests }
-                : undefined
-            }
-            search={false}
-            value={type}
-            onValue={onType}
-            required
-            invalid={!!errors.type}
-            describedBy={errors.type ? "type-error" : undefined}
-          />
-          {err("type")}
         </div>
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">

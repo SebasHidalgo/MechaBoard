@@ -322,3 +322,62 @@ describe("a pasted sign-in code", () => {
     expect(pastedCode("12345", 5, 5, "67")).toBeNull();
   });
 });
+
+describe("a plate with its class's fixed prefix (F2-F)", () => {
+  const MOT: FieldFormat = { kind: "plate", noPlate: false, prefix: "MOT" };
+  const at = (value: string, start: number, end = start) => ({
+    value,
+    start,
+    end,
+  });
+
+  it("shows the prefix and its hyphen from the start, and keeps only digits after it", () => {
+    expect(shape(MOT, "", 0)).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(shape(MOT, "48", 2)).toMatchObject({ value: "MOT-48", caret: 6 });
+    expect(shape(MOT, "MOT-48", 6).value).toBe("MOT-48");
+    expect(shape(MOT, "mot 48a9", 8)).toMatchObject({
+      value: "MOT-489",
+      caret: 7,
+    });
+    expect(shape(MOT, "BM-482", 6).value).toBe("MOT-482");
+  });
+
+  it("never lets Backspace, Delete or a selection take the prefix", () => {
+    expect(
+      edit(MOT, at("MOT-", 4), { type: "deleteContentBackward", data: null }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-4", 5), { type: "deleteContentBackward", data: null }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-48", 0, 6), {
+        type: "deleteContentBackward",
+        data: null,
+      }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-48", 1), { type: "deleteContentForward", data: null }),
+    ).toMatchObject({ value: "MOT-8", caret: 4 });
+  });
+
+  it("types after the prefix wherever the caret was, digits only", () => {
+    expect(
+      edit(MOT, at("MOT-48", 0), { type: "insertText", data: "5" }),
+    ).toMatchObject({ value: "MOT-548", caret: 5 });
+    expect(
+      edit(MOT, at("MOT-48", 6), { type: "insertText", data: "a" }),
+    ).toMatchObject({ value: "MOT-48" });
+    expect(
+      edit(MOT, at("MOT-", 4), { type: "insertFromPaste", data: "MOT-123" }),
+    ).toMatchObject({ value: "MOT-123", caret: 7 });
+  });
+
+  it("holds the whole plate to ten letters and digits", () => {
+    expect(
+      edit(MOT, at("MOT-1234567", 11), { type: "insertText", data: "8" }),
+    ).toMatchObject({ value: "MOT-1234567", refused: true });
+    expect(shape(MOT, "MOT-12345678", 12).problem).toBe(
+      "Tiene 11 letras y números: la placa lleva hasta 10.",
+    );
+  });
+});

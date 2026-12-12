@@ -109,6 +109,13 @@ function setNative(el: HTMLSelectElement | HTMLInputElement, value: string) {
   return true;
 }
 
+// As Tab does: a radio group is entered at its checked option.
+const skippedRadio = (el: HTMLElement) =>
+  el instanceof HTMLInputElement &&
+  el.type === "radio" &&
+  !el.checked &&
+  !!el.form?.querySelector(`input[type=radio][name="${el.name}"]:checked`);
+
 // The form's next field after this select, in the page's order.
 export function focusNext(from: HTMLElement) {
   const scope = from.closest("form") ?? document.body;
@@ -120,7 +127,8 @@ export function focusNext(from: HTMLElement) {
     (el) =>
       el.tabIndex >= 0 &&
       !el.matches(":disabled, [type=hidden], [inert] *, [aria-hidden=true]") &&
-      el.getClientRects().length > 0,
+      el.getClientRects().length > 0 &&
+      !skippedRadio(el),
   );
   const last = all.findLastIndex((el) => from.contains(el));
   all[last + 1]?.focus();

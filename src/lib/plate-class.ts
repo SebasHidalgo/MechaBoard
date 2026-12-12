@@ -53,3 +53,66 @@ export function plateClass(plate: string): PlateClass | null {
   if (!letters) return PARTICULAR;
   return CLASSES[letters] ?? (letters.length === 3 ? PARTICULAR : null);
 }
+
+/** A plate's class as the vehicle form offers it beside the plate; «otra» leaves the field free. */
+export type PlateChoice = "particular" | "CL" | "C" | "MOT" | "BM" | "otra";
+type Prefixed = "CL" | "C" | "MOT" | "BM";
+const PREFIXED = new Set<string>(["CL", "C", "MOT", "BM"]);
+
+// Each type's usual classes (Ley 9078 art. 2: carga liviana under 8 t, pesada from 8 t; docs/f2.md, F2-F).
+export const USUAL_CLASSES: Record<VehicleType, readonly PlateChoice[]> = {
+  automobile: ["particular"],
+  suv: ["particular"],
+  pickup: ["particular", "CL"],
+  van: ["particular", "CL"],
+  motorcycle: ["MOT"],
+  moped: ["BM"],
+  quad: [],
+  light_truck: ["CL"],
+  heavy_truck: ["C"],
+  tractor_unit: ["C"],
+  microbus: ["particular"],
+  midibus: ["particular"],
+  bus: ["particular"],
+  special_equipment: [],
+  other: [],
+};
+
+/** The class a type starts with: its one usual class, «otra» without one, null to choose between several. */
+export function firstChoice(type: VehicleType): PlateChoice | null {
+  const usual = USUAL_CLASSES[type];
+  return usual.length === 1 ? usual[0] : usual.length ? null : "otra";
+}
+
+/** The letters a class fixes before the plate's digits. */
+export const prefixOf = (choice: PlateChoice | null): Prefixed | null =>
+  choice && PREFIXED.has(choice) ? (choice as Prefixed) : null;
+
+const lettersOf = (plate: string) =>
+  /^[A-ZÑ]*/.exec(plate.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase())![0];
+const isParticular = (plate: string) =>
+  plateClass(plate)?.label === PARTICULAR.label;
+
+/** The type's usual class a plate already has, or null. */
+export function fitOf(type: VehicleType, plate: string): PlateChoice | null {
+  const letters = lettersOf(plate);
+  const usual = USUAL_CLASSES[type];
+  if (PREFIXED.has(letters))
+    return usual.includes(letters as Prefixed) ? (letters as Prefixed) : null;
+  return usual.includes("particular") && isParticular(plate)
+    ? "particular"
+    : null;
+}
+
+/** How a stored plate shows: split by its class when the class fits the type, else «otra». */
+export const choiceOf = (type: VehicleType, plate: string) =>
+  plate ? (fitOf(type, plate) ?? "otra") : firstChoice(type);
+
+/** The plate once its class changes: a prefixed one keeps its digits, «otra» all of it, Particular only a particular plate. */
+export function movedPlate(plate: string, to: PlateChoice): string {
+  const key = plate.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
+  const letters = lettersOf(key);
+  if (to === "otra") return PREFIXED.has(key) ? "" : key;
+  if (to === "particular") return isParticular(key) ? key : "";
+  return PREFIXED.has(letters) ? to + key.slice(letters.length) : to;
+}
