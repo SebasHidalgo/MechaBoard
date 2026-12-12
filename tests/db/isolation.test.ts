@@ -369,6 +369,7 @@ const shopB = {
   customerA: randomUUID(),
   vehicleA: randomUUID(),
   idCheck: randomUUID(),
+  reception: randomUUID(),
 };
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
@@ -396,6 +397,14 @@ beforeAll(async () => {
     [shopB.vehicleA, A, shopB.customerA, `ÑA${Date.now() % 10_000_000}`],
   );
   await owner.query(
+    "INSERT INTO receptions (id, shop_id, vehicle_id) VALUES ($1, $2, $3)",
+    [shopB.reception, B, shopB.vehicle],
+  );
+  await owner.query(
+    "INSERT INTO shop_counters (shop_id) VALUES ($1) ON CONFLICT DO NOTHING",
+    [B],
+  );
+  await owner.query(
     `INSERT INTO invitations (id, shop_id, role, email, token_hash, invited_by, expires_at)
      VALUES ($1, $2, 'mechanic', $5, $3, $4, now() + interval '7 days')`,
     [shopB.invitation, B, randomUUID(), ownerB, shopB.address],
@@ -409,6 +418,7 @@ afterAll(async () => {
   await owner.query("DELETE FROM customer_id_checks WHERE id = $1", [
     shopB.idCheck,
   ]);
+  await owner.query("DELETE FROM receptions WHERE id = $1", [shopB.reception]);
   await owner.query("DELETE FROM vehicles WHERE id = ANY($1)", [
     [shopB.vehicle, shopB.vehicleA],
   ]);
@@ -434,7 +444,9 @@ type ShopTable = {
     | "vehicle"
     | "vehicleOwner"
     | "customerEvent"
-    | "customerIdCheck";
+    | "customerIdCheck"
+    | "reception"
+    | "shopCounter";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
   // A column app_user may update, so the probe meets RLS rather than a missing grant.
@@ -507,6 +519,21 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     insertForB: () => ({
       sql: "INSERT INTO customer_id_checks (shop_id, profile_id, id_hash) VALUES ($1, $2, $3)",
       params: [B, ownerA, "f".repeat(64)],
+    }),
+  },
+  receptions: {
+    writable: "reported",
+    model: "reception",
+    insertForB: () => ({
+      sql: "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2)",
+      params: [B, shopB.vehicle],
+    }),
+  },
+  shop_counters: {
+    model: "shopCounter",
+    insertForB: () => ({
+      sql: "INSERT INTO shop_counters (shop_id) VALUES ($1)",
+      params: [B],
     }),
   },
 };
@@ -606,6 +633,13 @@ describe("every shop's table", () => {
 // A closed owner's row: an open one would meet the one-open-row unique key before its foreign keys.
 const CLOSED_OWNER = `INSERT INTO vehicle_owners (shop_id, vehicle_id, customer_id, from_at, to_at)
   VALUES ($1, $2, $3, now() - interval '2 days', now() - interval '1 day')`;
+// The guard sets a reception's customer and refuses a vehicle it cannot see; off for one statement, the keys answer alone.
+const BARE_RECEPTION = (shop: string, vehicle: string, customer: string) =>
+  `DO $$ BEGIN
+     ALTER TABLE receptions DISABLE TRIGGER receptions_guard;
+     INSERT INTO receptions (shop_id, vehicle_id, customer_id) VALUES ('${shop}', '${vehicle}', '${customer}');
+     ALTER TABLE receptions ENABLE TRIGGER receptions_guard;
+   END $$`;
 // Foreign keys skip row security, so each pairs shop_id: refused here even on the owner connection.
 const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "invitation_emails.invitation_id → invitations": () => ({
@@ -623,6 +657,14 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "vehicle_owners.customer_id → customers": () => ({
     sql: CLOSED_OWNER,
     params: [A, shopB.vehicleA, shopB.customer],
+  }),
+  "receptions.vehicle_id → vehicles": () => ({
+    sql: BARE_RECEPTION(A, shopB.vehicle, shopB.customerA),
+    params: [],
+  }),
+  "receptions.customer_id → customers": () => ({
+    sql: BARE_RECEPTION(A, shopB.vehicleA, shopB.customer),
+    params: [],
   }),
   "customer_events.customer_id → customers": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",

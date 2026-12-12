@@ -32,13 +32,14 @@ const KEPT_TYPES =
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Draft = [name: string, value: string, checked?: boolean][];
 
-const fieldsOf = (form: HTMLFormElement) =>
+// all: a field disabled too, as one waiting for another is after the scripts and not before.
+const fieldsOf = (form: HTMLFormElement, all = false) =>
   [...form.elements].filter(
     (e): e is Field =>
       "name" in e &&
       !!(e as Field).name &&
       KEPT_TYPES.test((e as Field).type) &&
-      !(e as Field).disabled,
+      (all || !(e as Field).disabled),
   );
 
 const isToggle = (f: Field): f is HTMLInputElement =>
@@ -67,7 +68,7 @@ const plain = (f: Field, value: string) =>
 
 const print = (form: HTMLFormElement, rendered = false) =>
   JSON.stringify(
-    fieldsOf(form).map((f) =>
+    fieldsOf(form, true).map((f) =>
       isToggle(f)
         ? [f.name, f.value, rendered ? f.defaultChecked : f.checked]
         : [f.name, plain(f, rendered ? given(f) : f.value)],

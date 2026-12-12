@@ -211,10 +211,28 @@ export function trailLine(
       return plate
         ? line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} del vehículo ${plate}.`
         : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
+    case "reception.started":
+      return [...line`${actor} empezó a recibir `, ...vehicle, "."];
+    case "reception.discarded":
+    case "reception.erased":
+    case "reception.expired": {
+      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+      return [
+        ...line`${actor} descartó la recepción en curso`,
+        ...which,
+        WHY_DISCARDED[e.action],
+      ];
+    }
     default:
       return line`${actor}: ${e.action}.`;
   }
 }
+
+const WHY_DISCARDED: Record<string, string> = {
+  "reception.discarded": ".",
+  "reception.erased": " al borrar los datos de su cliente.",
+  "reception.expired": ": pasó 7 días sin cambios.",
+};
 
 /** One line of a vehicle's own trail: its owner when added, what changed, and an owner change once. */
 export function vehicleTrailLine(
@@ -238,6 +256,15 @@ export function vehicleTrailLine(
       return e.other
         ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`
         : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
+    case "reception.started":
+      return line`${actor} empezó a recibirlo.`;
+    case "reception.discarded":
+    case "reception.erased":
+    case "reception.expired":
+      return [
+        ...line`${actor} descartó la recepción en curso`,
+        WHY_DISCARDED[e.action],
+      ];
     default:
       return line`${actor}: ${e.action}.`;
   }

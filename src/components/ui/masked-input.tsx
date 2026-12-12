@@ -27,6 +27,12 @@ export function maskProps(format: FieldFormat) {
 function keyboard(format: FieldFormat) {
   if (format.kind === "phone")
     return { type: "tel", inputMode: "tel", autoCapitalize: "off" } as const;
+  if (format.kind === "km")
+    return {
+      type: "text",
+      inputMode: "numeric",
+      autoCapitalize: "off",
+    } as const;
   if (format.kind !== "id" || format.type === "passport")
     return {
       type: "text",
@@ -178,12 +184,13 @@ export function useMask(
       : format.kind === "id"
         ? `id:${format.type}`
         : format.kind === "plate"
-          ? `plate:${format.noPlate}`
-          : "vin";
+          ? `plate:${format.noPlate}:${format.prefix ?? ""}`
+          : format.kind;
+  const prefixed = format.kind === "plate" && !!format.prefix;
   useEffect(() => {
     const el = ref.current;
-    if (el?.value) reshape.current();
-  }, [kind]);
+    if (el?.value || prefixed) reshape.current();
+  }, [kind, prefixed]);
 
   return ref;
 }

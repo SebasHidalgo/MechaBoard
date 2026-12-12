@@ -13,18 +13,41 @@ import { cn } from "@/lib/utils";
 // R11's pause after typing.
 const PAUSE_MS = 200;
 
-const target = (path: string, q: string) =>
-  q.trim() ? `${path}?q=${encodeURIComponent(q.trim())}` : path;
+// The address with the query and what the page keeps beside it (reception's plate, the way back).
+function target(
+  path: string,
+  param: string,
+  keep: Record<string, string>,
+  q: string,
+) {
+  const search = new URLSearchParams(keep);
+  if (q.trim()) search.set(param, q.trim());
+  const s = search.toString();
+  return s ? `${path}?${s}` : path;
+}
 
-// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', and «Cambiar dueño»'s.
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', «Cambiar dueño»'s and reception's.
 export function CustomerSearch({
   query,
   path = "/app/clientes",
   label = "Buscar por placa, nombre o teléfono",
+  param = "q",
+  keep = {},
+  name = "Clientes",
+  placeholder = "Ej.: ABC-123, Mora o 8888-1234",
+  hint = "Lo encuentra sin tildes ni guiones, y aunque tenga un error.",
+  maxLength = LIMITS.name,
 }: {
   query: string;
   path?: string;
   label?: string;
+  param?: string;
+  keep?: Record<string, string>;
+  // The search's accessible name.
+  name?: string;
+  placeholder?: string;
+  hint?: string;
+  maxLength?: number;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -42,7 +65,9 @@ export function CustomerSearch({
   const box = useRef<HTMLInputElement>(null);
   const go = (q: string) => {
     setSent(q);
-    start(() => router.replace(target(path, q), { scroll: false }));
+    start(() =>
+      router.replace(target(path, param, keep, q), { scroll: false }),
+    );
   };
   useEffect(() => {
     // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
@@ -59,7 +84,7 @@ export function CustomerSearch({
       action={path}
       method="get"
       role="search"
-      aria-label="Clientes"
+      aria-label={name}
       onSubmit={(e) => {
         e.preventDefault();
         clearTimeout(timer.current);
@@ -67,20 +92,32 @@ export function CustomerSearch({
       }}
       className="grid gap-2"
     >
-      <label htmlFor="q" className="text-app-label font-bold">
+      {Object.entries(keep).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      <label htmlFor={param} className="text-app-label font-bold">
         {label}
       </label>
       <div className="flex gap-2">
         <span className="relative block min-w-0 flex-1">
-          <MagnifyingGlass
-            aria-hidden="true"
-            weight="bold"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
-          />
+          {/* While it searches, the spinner takes the glass's place: the right side stays the text's. */}
+          {pending ? (
+            <CircleNotch
+              aria-hidden="true"
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 animate-spin text-ink-muted motion-reduce:animate-none"
+            />
+          ) : (
+            <MagnifyingGlass
+              aria-hidden="true"
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
+            />
+          )}
           <input
             ref={box}
-            id="q"
-            name="q"
+            id={param}
+            name={param}
             type="search"
             value={value}
             onPaste={pasteGuard((_, text) => setProblem(text))}
@@ -91,30 +128,25 @@ export function CustomerSearch({
               const q = e.target.value;
               timer.current = setTimeout(() => go(q), PAUSE_MS);
             }}
-            maxLength={LIMITS.name}
-            placeholder="Ej.: ABC-123, Mora o 8888-1234"
+            maxLength={maxLength}
+            placeholder={placeholder}
             autoComplete="off"
             enterKeyHint="search"
             spellCheck={false}
             aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? "q-error q-hint" : "q-hint"}
-            className={cn(fieldClass, "min-h-14 pr-11 pl-11")}
+            aria-describedby={
+              problem ? `${param}-error ${param}-hint` : `${param}-hint`
+            }
+            className={cn(fieldClass, "min-h-14 pr-3 pl-11")}
           />
-          {pending && (
-            <CircleNotch
-              aria-hidden="true"
-              weight="bold"
-              className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2 animate-spin text-ink-muted motion-reduce:animate-none"
-            />
-          )}
         </span>
         <Button type="submit" variant="ink" size="lg" className="min-h-14">
           Buscar
         </Button>
       </div>
-      {problem && <FieldError id="q-error">{problem}</FieldError>}
-      <p id="q-hint" className="text-app-label text-ink-muted">
-        Lo encuentra sin tildes ni guiones, y aunque tenga un error.
+      {problem && <FieldError id={`${param}-error`}>{problem}</FieldError>}
+      <p id={`${param}-hint`} className="text-app-label text-ink-muted">
+        {hint}
       </p>
     </form>
   );

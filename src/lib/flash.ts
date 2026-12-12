@@ -35,6 +35,10 @@ const FLASH = {
     variant: "warning",
     text: "Ese vehículo ya no está en el taller.",
   },
+  "recepcion-no-esta": {
+    variant: "warning",
+    text: "Esa recepción ya no está: la descartaron, o pasó 7 días sin cambios.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

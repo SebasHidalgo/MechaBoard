@@ -17,6 +17,7 @@ import {
   shopToInviteFrom,
 } from "@/server/modules/admin/invitations";
 import { openShop, shopOffer } from "@/server/modules/registration/invitation";
+import { HISTORY_CAP } from "@/shared/history";
 import {
   account,
   admin,
@@ -408,7 +409,9 @@ describe("the lists", () => {
     await deliverShopInvitation(ctx, made.emailId, sent);
     await revokeShopInvitation(ctx, made.invitationId);
     const mine = async () =>
-      (await adminLog(ctx)).filter((e) => e.invitationId === made.invitationId);
+      (await adminLog(ctx, { size: "todos" })).entries.filter(
+        (e) => e.invitationId === made.invitationId,
+      );
     expect((await mine()).map((e) => e.action)).toEqual([
       "invitation.revoked",
       "invitation.sent",
@@ -442,7 +445,9 @@ describe("the lists", () => {
     const to = mail();
     const made = await inviteToOpenShop(ctx, draft(to));
     const lines = async () =>
-      (await adminLog(ctx)).filter((e) => e.invitationId === made.invitationId);
+      (await adminLog(ctx, { size: "todos" })).entries.filter(
+        (e) => e.invitationId === made.invitationId,
+      );
     expect(await lines()).toEqual([
       expect.objectContaining({ shopId: null, invitationListed: true }),
     ]);
@@ -458,10 +463,47 @@ describe("the lists", () => {
       expect(e).toMatchObject({ shopId: null, invitationListed: false });
   });
 
+  // F2-F: Registro a page at a time, as Historial (E3).
+  it("the log comes a page at a time, newest first, the page held to those there are", async () => {
+    const ctx = await ctxOf();
+    const me = await admin();
+    await owner.query(
+      `INSERT INTO admin_events (actor_id, action, shop_name, email_masked)
+       SELECT $1, 'invitation.created', 'Taller Ñ ' || n, 'p•••@prueba.cr' FROM generate_series(1, 23) n`,
+      [me],
+    );
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM admin_events",
+    );
+    const total = rows[0].n as number;
+    const first = await adminLog(ctx);
+    expect(first).toMatchObject({ page: 1, size: 5, total, first: 1, last: 5 });
+    expect(first.pages).toBe(Math.ceil(total / 5));
+    expect(first.entries.map((e) => e.shopName)).toEqual(
+      [23, 22, 21, 20, 19].map((n) => `Taller Ñ ${n}`),
+    );
+    const second = await adminLog(ctx, { page: 2, size: 10 });
+    expect(second).toMatchObject({ page: 2, size: 10, first: 11, last: 20 });
+    expect(second.entries.map((e) => e.shopName)).toEqual(
+      [13, 12, 11, 10, 9, 8, 7, 6, 5, 4].map((n) => `Taller Ñ ${n}`),
+    );
+    const past = await adminLog(ctx, { page: 999, size: 20 });
+    expect(past.page).toBe(past.pages);
+    const all = await adminLog(ctx, { size: "todos" });
+    // The log is every test's: «Todos» cut at the cap once a long-lived database passes it.
+    expect(all).toMatchObject({
+      page: 1,
+      pages: 1,
+      total,
+      capped: total > HISTORY_CAP,
+    });
+    expect(all.entries).toHaveLength(Math.min(total, HISTORY_CAP));
+  });
+
   it("nothing without the second factor", async () => {
     const ctx = { ...(await ctxOf()), aal: "aal1" as const };
     expect(await listShops(ctx)).toEqual([]);
-    expect(await adminLog(ctx)).toEqual([]);
+    expect(await adminLog(ctx)).toMatchObject({ entries: [], total: 0 });
     expect(await listPilotRequests(ctx)).toEqual([]);
     expect(await listShopInvitations(ctx)).toEqual({
       pending: [],

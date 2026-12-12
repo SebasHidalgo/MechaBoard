@@ -58,6 +58,8 @@ export const REQUIRED_TRIGGERS = [
   "customers.customers_log",
   "vehicles.vehicles_guard",
   "vehicles.vehicles_log",
+  "receptions.receptions_guard",
+  "receptions.receptions_log",
 ];
 
 // No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the migrations'.
@@ -66,13 +68,20 @@ const READ_ONLY_TABLES = [
   "customer_events",
   "membership_events",
   "platform_admins",
+  "shop_counters",
   "vehicle_catalog_misses",
   "vehicle_makes",
   "vehicle_models",
   "vehicle_owners",
 ];
 
-// The contact columns app_user never reads: a colleague's, and a customer's (docs/f2.md, R12).
+// Each contact table's way in, by its function's prefix.
+const CONTACTS_FUNCTION = {
+  profiles: "member",
+  customers: "customer",
+  receptions: "reception",
+};
+// The contact columns app_user never reads: a colleague's, a customer's, and the phone of whoever brought a vehicle in (docs/f2.md, R12).
 export const CONTACT_COLUMNS = {
   profiles: ["phone", "email"],
   customers: [
@@ -85,6 +94,7 @@ export const CONTACT_COLUMNS = {
     "notes",
     "search_phone",
   ],
+  receptions: ["brought_by_phone"],
 };
 
 // The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
@@ -110,6 +120,9 @@ export const DEFINER_FUNCTIONS = {
     "app.hold_shop(shop uuid)",
     "app.is_member()",
     "app.member_contacts()",
+    // Refuses any caller but the receptions guard, in the caller's own shop.
+    "app.next_reception_number(shop uuid)",
+    "app.reception_contacts(ids uuid[])",
     // Only counts the caller's own checks, in the caller's own shop.
     "app.record_id_check(id_kind id_type, id_key text)",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",
@@ -490,7 +503,7 @@ export async function findProblems(db) {
       );
       for (const c of contacts.rows)
         problems.push(
-          `app_user can read ${table}.${c.col}; contacts go through app.${table === "profiles" ? "member" : "customer"}_contacts().`,
+          `app_user can read ${table}.${c.col}; contacts go through app.${CONTACTS_FUNCTION[table]}_contacts().`,
         );
     }
 

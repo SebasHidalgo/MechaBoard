@@ -1,0 +1,497 @@
+import { randomInt } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Role } from "@/shared/permissions";
+import { as } from "./support/contexts";
+import { teamShop } from "./support/team";
+
+// The receptions table (docs/f2.md, F2-F): drafts step by step, the owner rule, roles, the number on receiving, the trail, erasure and expiry.
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+const plate = () => `ZR${randomInt(10_000_000)}`;
+async function customer(t: Team, name = "Ana Ñ Recibe") {
+  const { rows } = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
+    [t.shopId, name, `+506${mobile()}`],
+  );
+  return rows[0].id as string;
+}
+async function car(t: Team = shop, name?: string) {
+  const c = await customer(t, name);
+  const { rows } = await owner.query(
+    "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id, plate",
+    [t.shopId, c, plate()],
+  );
+  return { customer: c, vehicle: rows[0].id as string, plate: rows[0].plate };
+}
+const ctx = (t: Team, role: Role) => ({
+  person: t.ctx[role].profileId,
+  shop: t.shopId,
+});
+// Every column but who brought it's phone: a contact, read through app.reception_contacts.
+const SEEN =
+  "id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km, fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at";
+const start = (vehicleId: string, role: Role = "reception", t = shop) =>
+  as(
+    "app_user",
+    ctx(t, role),
+    `INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING ${SEEN}`,
+    [t.shopId, vehicleId],
+  );
+const save = (
+  id: string,
+  set: string,
+  params: unknown[] = [],
+  role: Role = "reception",
+  t = shop,
+) =>
+  as(
+    "app_user",
+    ctx(t, role),
+    `UPDATE receptions SET ${set} WHERE id = $1 RETURNING ${SEEN}`,
+    [id, ...params],
+  );
+const row = async (id: string) =>
+  (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
+async function draft(role: Role = "reception") {
+  const c = await car();
+  const rows = await start(c.vehicle, role);
+  if (typeof rows === "string") throw new Error(rows);
+  return { ...c, id: rows[0].id as string };
+}
+const events = (vehicleId: string) =>
+  owner
+    .query(
+      "SELECT action, actor_id, customer_id FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%' ORDER BY seq",
+      [vehicleId],
+    )
+    .then((r) => r.rows);
+// As the database's owner, as F2-H's acceptance will: a received reception.
+const receive = (id: string, db: pg.Pool | pg.PoolClient = owner) =>
+  db.query(
+    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING number, received_at, plate_snapshot, customer_snapshot",
+    [id],
+  );
+
+beforeAll(async () => {
+  shop = await teamShop("recepciones");
+  other = await teamShop("recepciones vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+
+describe("a draft", () => {
+  it("is started by reception: its customer the vehicle's owner, who started it, no number, and the trail says so", async () => {
+    const c = await car();
+    const rows = await start(c.vehicle);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        status: "draft",
+        step: 1,
+        revision: 1,
+        number: null,
+        received_at: null,
+        customer_id: c.customer,
+        created_by: shop.ctx.reception.profileId,
+      }),
+    ]);
+    expect(await events(c.vehicle)).toEqual([
+      {
+        action: "reception.started",
+        actor_id: shop.ctx.reception.profileId,
+        customer_id: c.customer,
+      },
+    ]);
+  });
+
+  it("is one per vehicle: a second is refused while the first is open", async () => {
+    const d = await draft();
+    expect(await start(d.vehicle, "admin")).toBe("23505");
+  });
+
+  it("keeps who brought it, its phone normalized as a customer's; a phone needs a name", async () => {
+    const d = await draft();
+    expect(
+      await save(d.id, "brought_by_name = $2, brought_by_phone = $3", [
+        "  Beto Ñ  ",
+        "8888 1234",
+      ]),
+    ).toEqual([expect.objectContaining({ brought_by_name: "Beto Ñ" })]);
+    expect(await row(d.id)).toMatchObject({
+      brought_by_phone: "+50688881234",
+    });
+    expect(
+      await save(d.id, "brought_by_name = NULL, brought_by_phone = $2", [
+        "8888 1234",
+      ]),
+    ).toBe("23514");
+    expect(await save(d.id, "brought_by_phone = $2", ["1234"])).toBe("23514");
+    expect(
+      await save(d.id, "brought_by_name = $2, brought_by_phone = NULL", [" "]),
+    ).toEqual([expect.objectContaining({ brought_by_name: null })]);
+  });
+
+  it("holds what is reported to 2,000 characters, the odometer to 2,000,000 km and the fuel to its five levels", async () => {
+    const d = await draft();
+    expect(await save(d.id, "reported = $2", ["  Frenos.\nRuido.  "])).toEqual([
+      expect.objectContaining({ reported: "Frenos.\nRuido." }),
+    ]);
+    expect(await save(d.id, "reported = $2", ["   "])).toEqual([
+      expect.objectContaining({ reported: null }),
+    ]);
+    expect(await save(d.id, "reported = $2", ["ñ".repeat(2001)])).toBe("23514");
+    for (const km of [-1, 2_000_001])
+      expect(await save(d.id, "odometer_km = $2", [km])).toBe("23514");
+    expect(await save(d.id, "odometer_km = $2", [2_000_000])).not.toBe("23514");
+    for (const fuel of [-1, 5])
+      expect(await save(d.id, "fuel = $2", [fuel])).toBe("23514");
+    expect(await save(d.id, "fuel = 4")).toEqual([
+      expect.objectContaining({ fuel: 4 }),
+    ]);
+  });
+
+  it("counts every save in its revision, keeps the furthest step reached, and never moves its vehicle, author or dates", async () => {
+    const d = await draft();
+    const before = await row(d.id);
+    expect(await save(d.id, "step = 3")).toEqual([
+      expect.objectContaining({ step: 3, revision: 2 }),
+    ]);
+    expect(await save(d.id, "step = 2")).toEqual([
+      expect.objectContaining({ step: 3, revision: 3 }),
+    ]);
+    expect(await save(d.id, "step = 9")).toBe("23514");
+    const other = await car();
+    for (const set of [
+      `vehicle_id = '${other.vehicle}'`,
+      `customer_id = '${other.customer}'`,
+      "created_by = NULL",
+      "created_at = now() - interval '1 day'",
+      "revision = 1",
+      "status = 'received'",
+      "number = 7",
+    ])
+      expect(await save(d.id, set)).toBe("42501");
+    const after = await row(d.id);
+    expect(after).toMatchObject({
+      vehicle_id: before.vehicle_id,
+      created_by: before.created_by,
+      created_at: before.created_at,
+    });
+    expect(after.updated_at.getTime()).toBeGreaterThan(
+      before.updated_at.getTime(),
+    );
+  });
+
+  it("follows the vehicle's owner; an erased owner stops it past the first step", async () => {
+    const d = await draft();
+    const luis = await customer(shop, "Luis Ñ Nuevo");
+    await owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+      d.vehicle,
+      luis,
+    ]);
+    expect(await save(d.id, "step = 2")).toEqual([
+      expect.objectContaining({ customer_id: luis }),
+    ]);
+    const gone = await car(shop, "Borrada Ñ");
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      gone.customer,
+    ]);
+    const [started] = (await start(gone.vehicle)) as { id: string }[];
+    expect(await save(started.id, "reported = 'Ruido'")).toEqual([
+      expect.objectContaining({ customer_id: gone.customer }),
+    ]);
+    expect(await save(started.id, "step = 2")).toBe("MB029");
+  });
+});
+
+describe("each role", () => {
+  it("owner, admin and reception start, see, save and discard drafts; a mechanic none of it", async () => {
+    for (const role of ["owner", "admin", "reception"] as const) {
+      const d = await draft(role);
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT id FROM receptions WHERE id = $1",
+          [d.id],
+        ),
+      ).toHaveLength(1);
+      expect(await save(d.id, "step = 2", [], role)).toHaveLength(1);
+    }
+    const d = await draft();
+    const c = await car();
+    expect(await start(c.vehicle, "mechanic")).toBe("42501");
+    const mech = ctx(shop, "mechanic");
+    expect(
+      await as("app_user", mech, "SELECT id FROM receptions WHERE id = $1", [
+        d.id,
+      ]),
+    ).toEqual([]);
+    expect(await save(d.id, "step = 2", [], "mechanic")).toEqual([]);
+    expect(
+      await as(
+        "app_user",
+        mech,
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([]);
+  });
+
+  it("a draft discarded by the roles that write is gone, and the trail says who", async () => {
+    const d = await draft();
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "admin"),
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([{ id: d.id }]);
+    expect(await events(d.vehicle)).toEqual([
+      expect.objectContaining({ action: "reception.started" }),
+      {
+        action: "reception.discarded",
+        actor_id: shop.ctx.admin.profileId,
+        customer_id: d.customer,
+      },
+    ]);
+  });
+
+  it("a received reception is every member's to read, a mechanic's too, and no one's to save or delete as a draft", async () => {
+    const d = await draft();
+    await receive(d.id);
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT id FROM receptions WHERE id = $1",
+          [d.id],
+        ),
+      ).toHaveLength(1);
+    expect(await save(d.id, "reported = 'Otro'", [], "owner")).toEqual([]);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "owner"),
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([]);
+  });
+
+  it("who brought it is a contact: no role reads its phone from the table, the roles that write read it through app.reception_contacts", async () => {
+    const d = await draft();
+    const phone = `+506${mobile()}`;
+    await save(d.id, "brought_by_name = 'Beto Ñ', brought_by_phone = $2", [
+      phone,
+    ]);
+    await receive(d.id);
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT brought_by_phone FROM receptions WHERE id = $1",
+          [d.id],
+        ),
+      ).toBe("42501");
+    const contacts = (role: Role, t = shop) =>
+      as(
+        "app_user",
+        ctx(t, role),
+        "SELECT reception, brought_by_phone FROM app.reception_contacts(ARRAY[$1]::uuid[])",
+        [d.id],
+      );
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await contacts(role)).toEqual([
+        { reception: d.id, brought_by_phone: phone },
+      ]);
+    expect(await contacts("mechanic")).toBe("MB030");
+    expect(await contacts("owner", other)).toEqual([]);
+  });
+
+  it("another shop's drafts are out of reach, and its vehicles cannot be received here", async () => {
+    const d = await draft();
+    const theirs = await car(other);
+    const owners = ctx(other, "owner");
+    expect(
+      await as("app_user", owners, "SELECT id FROM receptions WHERE id = $1", [
+        d.id,
+      ]),
+    ).toEqual([]);
+    expect(await save(d.id, "step = 2", [], "owner", other)).toEqual([]);
+    expect(await start(theirs.vehicle)).toBe("23503");
+  });
+});
+
+describe("receiving", () => {
+  it("numbers each shop's receptions one after another, dates them by the database's clock, and keeps a copy of the plate and the name", async () => {
+    const first = await draft();
+    const second = await draft();
+    const { rows: a } = await receive(first.id);
+    const { rows: b } = await receive(second.id);
+    expect(b[0].number).toBe(a[0].number + 1);
+    expect(a[0]).toMatchObject({
+      plate_snapshot: first.plate,
+      customer_snapshot: { name: "Ana Ñ Recibe", kind: "person" },
+    });
+    expect(Date.now() - a[0].received_at.getTime()).toBeLessThan(60_000);
+    const theirs = await car(other);
+    const [t] = (await start(theirs.vehicle, "reception", other)) as {
+      id: string;
+    }[];
+    expect((await receive(t.id)).rows[0].number).toBe(1);
+  });
+
+  it("leaves no gap when a receipt is rolled back, even with another waiting on the counter", async () => {
+    const one = await draft();
+    const two = await draft();
+    const a = await owner.connect();
+    const b = await owner.connect();
+    try {
+      await a.query("BEGIN");
+      const taken = (await receive(one.id, a)).rows[0].number;
+      await b.query("BEGIN");
+      const waiting = receive(two.id, b);
+      await new Promise((done) => setTimeout(done, 300));
+      await a.query("ROLLBACK");
+      const got = (await waiting).rows[0].number;
+      await b.query("COMMIT");
+      expect(got).toBe(taken);
+    } finally {
+      a.release();
+      b.release();
+    }
+  });
+
+  it("the counter is the guard's alone: no app role writes it or takes a number by hand", async () => {
+    const reception = ctx(shop, "reception");
+    expect(
+      await as("app_user", reception, "SELECT app.next_reception_number($1)", [
+        shop.shopId,
+      ]),
+    ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        reception,
+        "UPDATE shop_counters SET next_reception = 1",
+      ),
+    ).toBe("42501");
+  });
+});
+
+describe("erasing the customer", () => {
+  it("takes their drafts, and empties who brought it and the copy of their name from the rest", async () => {
+    const d = await draft();
+    await save(d.id, "brought_by_name = 'Beto Ñ', brought_by_phone = $2", [
+      `+506${mobile()}`,
+    ]);
+    const done = await draft();
+    await save(done.id, "brought_by_name = 'Beto Ñ'");
+    await owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+      done.vehicle,
+      d.customer,
+    ]);
+    await receive(done.id);
+    await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customers SET erased_at = now() WHERE id = $1",
+      [d.customer],
+    );
+    expect(await row(d.id)).toBeUndefined();
+    expect((await events(d.vehicle)).at(-1)).toEqual({
+      action: "reception.erased",
+      actor_id: shop.ctx.owner.profileId,
+      customer_id: d.customer,
+    });
+    expect(await row(done.id)).toMatchObject({
+      status: "received",
+      brought_by_name: null,
+      brought_by_phone: null,
+      customer_snapshot: null,
+    });
+  });
+
+  it("takes the drafts of the vehicles they own now, even one started under the owner before", async () => {
+    const d = await draft();
+    const luis = await customer(shop, "Luis Ñ Después");
+    await owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+      d.vehicle,
+      luis,
+    ]);
+    expect(await row(d.id)).toMatchObject({ customer_id: d.customer });
+    await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customers SET erased_at = now() WHERE id = $1",
+      [luis],
+    );
+    expect(await row(d.id)).toBeUndefined();
+    expect((await events(d.vehicle)).at(-1)).toMatchObject({
+      action: "reception.erased",
+    });
+  });
+});
+
+describe("the daily job", () => {
+  it("deletes drafts untouched for 7 days, and the trail says they expired", async () => {
+    const old = await draft();
+    const fresh = await draft();
+    const done = await draft();
+    await receive(done.id);
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET updated_at = now() - interval '7 days 1 minute' WHERE id = ANY($1)",
+        [[old.id, done.id]],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    const job = { job: "reception_drafts" };
+    const seen = await as(
+      "app_job",
+      job,
+      "SELECT id FROM receptions WHERE id = ANY($1)",
+      [[old.id, fresh.id, done.id]],
+    );
+    expect(seen).toEqual([{ id: old.id }]);
+    expect(
+      await as(
+        "app_job",
+        job,
+        "DELETE FROM receptions WHERE id = ANY($1) RETURNING id",
+        [[old.id, fresh.id, done.id]],
+      ),
+    ).toEqual([{ id: old.id }]);
+    expect((await events(old.vehicle)).at(-1)).toEqual({
+      action: "reception.expired",
+      actor_id: null,
+      customer_id: old.customer,
+    });
+    expect(
+      await as(
+        "app_job",
+        { job: "code_request_retention" },
+        "SELECT id FROM receptions WHERE id = $1",
+        [fresh.id],
+      ),
+    ).toEqual([]);
+  });
+});

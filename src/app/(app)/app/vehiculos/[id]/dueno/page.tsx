@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
 import { plateLine } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
+import { ownerReturn } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -53,11 +54,17 @@ export default async function Page({
   const rows = query ? (await customerList(ctx, { query, page: 1 })).rows : [];
   const answer = await carriedAnswer(search);
   const path = `/app/vehiculos/${v.id}/dueno`;
+  // From a reception's step 2 (F2-F): its way back, kept through the search and the choice.
+  const volver = ownerReturn(search.volver);
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
       <PageHeader
-        back={{ href: `/app/vehiculos/${v.id}`, label: "Vehículo" }}
+        back={
+          volver
+            ? { href: volver, label: "Recepción" }
+            : { href: `/app/vehiculos/${v.id}`, label: "Vehículo" }
+        }
         title="Cambiar dueño"
         lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${v.owner.name ?? "un cliente borrado"}.`}
       />
@@ -66,6 +73,7 @@ export default async function Page({
           <CustomerSearch
             query={query}
             path={path}
+            keep={volver ? { volver } : {}}
             label="Buscar al nuevo dueño"
           />
           {rows.length > 0 ? (
@@ -75,6 +83,7 @@ export default async function Page({
               ownerId={v.owner.id}
               formToken={newFormToken()}
               query={query}
+              volver={volver}
               rows={rows}
               answer={answer}
             />

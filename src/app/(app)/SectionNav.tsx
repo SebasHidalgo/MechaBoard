@@ -2,6 +2,7 @@
 
 import {
   AddressBook,
+  CarProfile,
   ClipboardText,
   EnvelopeSimple,
   GearSix,
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 const ICONS = {
   home: House,
   customers: AddressBook,
+  receive: CarProfile,
   settings: GearSix,
   requests: ClipboardText,
   invitations: EnvelopeSimple,
@@ -84,10 +86,20 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
   );
 }
 
-// Below `from`: the sections at the thumb, always in view, only with two sections or more.
-export function TabBar({ items, from }: { items: NavItem[]; from: From }) {
+// Below `from`: the sections at the thumb, in view but under `hiddenUnder` (a flow with its own bar), with two sections or more.
+export function TabBar({
+  items,
+  from,
+  hiddenUnder = [],
+}: {
+  items: NavItem[];
+  from: From;
+  hiddenUnder?: string[];
+}) {
   const nav = useSections(items);
-  if (nav.length < 2) return null;
+  const path = usePathname();
+  if (nav.length < 2 || hiddenUnder.some((p) => path.startsWith(p)))
+    return null;
   return (
     <nav
       aria-label="Secciones"

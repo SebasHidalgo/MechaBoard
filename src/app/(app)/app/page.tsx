@@ -1,13 +1,15 @@
-import { Car } from "@phosphor-icons/react/dist/ssr";
+import { Car, CarProfile } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import {
   ORDER_STATE_META,
   OrderStateChip,
 } from "@/components/domain/order-state-chip";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { brand } from "@/lib/brand";
 import { cantonLabel } from "@/lib/costa-rica";
+import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
@@ -89,9 +91,23 @@ export default async function Page() {
           <p className="font-display text-app-title font-extrabold text-balance">
             Todavía no hay carros en la pizarra
           </p>
-          <p className="max-w-[44ch] text-ink-muted">
-            Recibir carros llega en la próxima etapa de {brand.name}.
-          </p>
+          {can(ctx.role, { action: "receiveVehicles" }) && (
+            <>
+              <p className="max-w-[44ch] text-ink-muted">
+                Para recibir uno, empiece por su placa.
+              </p>
+              <Link
+                href="/app/recibir"
+                className={buttonVariants({
+                  size: "lg",
+                  className: "mt-2 w-full sm:w-auto",
+                })}
+              >
+                <CarProfile aria-hidden="true" weight="bold" />
+                Recibir un vehículo
+              </Link>
+            </>
+          )}
         </div>
       </section>
 

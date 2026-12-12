@@ -4,44 +4,21 @@ import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
-import { LIMITS } from "@/lib/customers";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { can } from "@/shared/permissions";
-import { CustomerForm, type CustomerValues } from "../CustomerForm";
+import { CustomerForm } from "../CustomerForm";
 import { NoAccess } from "../NoAccess";
 import { HOW } from "../how";
 import { KindLead } from "../KindLead";
+import { EMPTY, fromSearch } from "../values";
 
 export const metadata: Metadata = {
   title: "Nuevo cliente",
   robots: { index: false },
 };
 export const instant = false;
-
-const EMPTY: CustomerValues = {
-  kind: "person",
-  name: "",
-  phone: "",
-  hasWhatsapp: "",
-  email: "",
-  idType: "",
-  idNumber: "",
-  companyId: "",
-  contactName: "",
-  contactPhone: "",
-  notes: "",
-};
-
-// What the search did not find starts the form: digits are a phone, anything else a name.
-function fromSearch(typed: string): CustomerValues {
-  const t = typed.trim().slice(0, LIMITS.name);
-  if (!t) return EMPTY;
-  return /^[+\d\s().-]+$/.test(t) && /\d{3}/.test(t.replace(/\D/g, ""))
-    ? { ...EMPTY, phone: t }
-    : { ...EMPTY, name: t };
-}
 
 export default async function Page({
   searchParams,

@@ -52,6 +52,16 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   });
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home", exact: true },
+    // The most-used screen (F2-F), right after Inicio; a mechanic does not receive.
+    ...(can(s.ctx.role, { action: "receiveVehicles" })
+      ? [
+          {
+            href: "/app/recibir",
+            label: "Recibir",
+            icon: "receive",
+          } satisfies NavItem,
+        ]
+      : []),
     // A mechanic reaches a vehicle through its reception (docs/f2.md, F2-D).
     ...(can(s.ctx.role, { action: "browseCustomers" })
       ? [
@@ -79,7 +89,8 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
         <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
         {children}
       </main>
-      <TabBar items={items} from="md" />
+      {/* A reception's steps keep «Atrás» and «Seguir» at the thumb instead. */}
+      <TabBar items={items} from="md" hiddenUnder={["/app/recibir/"]} />
     </div>
   );
 }

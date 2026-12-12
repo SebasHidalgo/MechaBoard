@@ -23,7 +23,7 @@ import {
 type Form = Record<string, string>;
 type Ctx = Parameters<typeof createVehicle>[0];
 type FormAnswer =
-  | { ok: true; id: string }
+  | { ok: true; id: string; reception?: { id: string; step: number } }
   | { ok: false; codes: string[]; existing?: Existing };
 
 const text = (v: string | undefined) => (v?.trim() ? v : null);
@@ -47,11 +47,12 @@ function codesOf(e: ZodError, input: VehicleInput) {
   return [...new Set(codes)];
 }
 
-/** Adds a vehicle to a customer, or saves the whole form of one; make and model by name (R6). */
+/** Adds a vehicle to a customer, or saves the whole form of one; make and model by name (R6). `receive`: its reception starts with it (F2-F). */
 export async function saveVehicleForm(
   ctx: Ctx,
   target: { customerId: string } | { vehicleId: string },
   form: Form,
+  { receive = false } = {},
 ): Promise<FormAnswer> {
   let input: VehicleInput | null = null;
   try {
@@ -75,10 +76,11 @@ export async function saveVehicleForm(
     if ("customerId" in target)
       return {
         ok: true,
-        ...(await createVehicle(ctx, {
-          ...input,
-          customerId: target.customerId,
-        })),
+        ...(await createVehicle(
+          ctx,
+          { ...input, customerId: target.customerId },
+          { receive },
+        )),
       };
     await updateVehicle(ctx, target.vehicleId, input);
     return { ok: true, id: target.vehicleId };

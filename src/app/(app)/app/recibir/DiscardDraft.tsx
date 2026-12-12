@@ -1,0 +1,59 @@
+"use client";
+
+import { Trash } from "@phosphor-icons/react/dist/ssr";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useHydrated } from "@/lib/use-hydrated";
+import { discardDraftAction } from "./actions";
+
+// «Descartar recepción»: through its confirmation, so it needs the scripts; untouched, a draft goes by itself after 7 days.
+export function DiscardDraft({
+  shopId,
+  receptionId,
+  revision,
+  plate,
+}: {
+  shopId: string;
+  receptionId: string;
+  revision: number;
+  plate: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const live = useHydrated();
+  if (!live) return null;
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="lg"
+        onClick={() => setOpen(true)}
+        className="px-0"
+      >
+        <Trash aria-hidden="true" weight="bold" />
+        Descartar recepción
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        destructive
+        eyebrow="Se borra lo anotado"
+        title={`¿Descartar la recepción de ${plate}?`}
+        description="Se borra lo que se anotó en sus pasos. El vehículo y su dueño quedan como están."
+        confirmLabel="Descartar"
+        onConfirm={() => {
+          const form = new FormData();
+          form.set("shopId", shopId);
+          form.set("receptionId", receptionId);
+          form.set("revision", String(revision));
+          return discardDraftAction(form);
+        }}
+        success="Recepción descartada."
+        onSuccess={() => router.push("/app/recibir")}
+      />
+    </>
+  );
+}

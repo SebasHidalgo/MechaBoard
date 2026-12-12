@@ -8,7 +8,7 @@ import { requireShopSession } from "@/server/auth/session";
 import { can } from "@/shared/permissions";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import { HistoryList } from "../history";
-import { PageSize } from "./PageSize";
+import { PageSize } from "@/components/ui/page-size";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 import { HISTORY_CAP, HISTORY_SIZES, historySize } from "@/shared/history";

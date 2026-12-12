@@ -135,12 +135,7 @@ export function ShopFields({
       </fieldset>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="phone">
-          Teléfono del taller
-          <span className="font-normal text-ink-muted">
-            (8 dígitos, fijo o celular)
-          </span>
-        </Label>
+        <Label htmlFor="phone">Teléfono del taller</Label>
         <MaskedInput
           id="phone"
           name="phone"
@@ -152,8 +147,13 @@ export function ShopFields({
           onProblem={setPhoneProblem}
           required
           aria-invalid={phoneError ? true : undefined}
-          aria-describedby={phoneError ? "phone-error" : undefined}
+          aria-describedby={
+            phoneError ? "phone-error phone-hint" : "phone-hint"
+          }
         />
+        <p id="phone-hint" className="text-app-label text-ink-muted">
+          8 dígitos, fijo o celular.
+        </p>
         <ShopFieldError id="phone-error" text={phoneError ?? undefined} />
       </div>
     </>

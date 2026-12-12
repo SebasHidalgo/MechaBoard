@@ -18,15 +18,21 @@ export type OperatorContext = z.infer<typeof context>;
 export async function withOperator<T>(
   ctx: OperatorContext,
   fn: (tx: Tx) => Promise<T>,
+  { snapshot = false }: { snapshot?: boolean } = {},
 ): Promise<T> {
   const { profileId, aal } = context.parse(ctx);
   return (await checkedClient())
     .$transaction(
       async (tx) => {
+        if (snapshot) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         await tx.$executeRaw`SELECT set_config('app.profile_id', ${profileId}, true), set_config('app.aal', ${aal ?? ""}, true), set_config('lock_timeout', ${LOCK_TIMEOUT}, true), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true), set_config('role', 'app_operator', true)`;
         return fn(tx);
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      {
+        isolationLevel: snapshot
+          ? Prisma.TransactionIsolationLevel.RepeatableRead
+          : Prisma.TransactionIsolationLevel.ReadCommitted,
+      },
     )
     .catch((e: unknown) => {
       throw mapDbError(e);

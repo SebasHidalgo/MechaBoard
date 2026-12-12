@@ -51,6 +51,10 @@ test("opening a shop, the profile and the shop's details work before the scripts
   // Opening the shop.
   await page.reload();
   const shopPhone = page.getByLabel(/Teléfono del taller/);
+  // Its hint under the field, not in its name.
+  await expect(
+    page.getByRole("textbox", { name: "Teléfono del taller", exact: true }),
+  ).toHaveAccessibleDescription("8 dígitos, fijo o celular.");
   await fillShop(page, "Taller Ñ Sin Guion");
   // The app's own welcome mark (its scripts take it out of the address); not a field.
   await expect(page).toHaveURL(/\/app\?creado=[\w-]+$/);

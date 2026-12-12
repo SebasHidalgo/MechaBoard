@@ -468,6 +468,34 @@ describe("erasing a customer clears every copy of their personal data (amendment
       `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other, type) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro', 'automobile') RETURNING id`,
       [shop.shopId, customer, `ZZ${randomInt(100_000)}`],
     )) as Row[];
+    const second = (await as(
+      "app_user",
+      ctx,
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+      [shop.shopId, customer, `ZY${randomInt(100_000)}`],
+    )) as Row[];
+    // A received reception, with who brought it and its copy of the name, and a draft still open.
+    for (const car of [vehicle[0].id, second[0].id]) {
+      const [started] = (await as(
+        "app_user",
+        ctx,
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [shop.shopId, car],
+      )) as Row[];
+      expect(
+        await as(
+          "app_user",
+          ctx,
+          "UPDATE receptions SET brought_by_name = $2, brought_by_phone = $3 WHERE id = $1 RETURNING id",
+          [started.id, `Trae ${token}`, contactPhone],
+        ),
+      ).toHaveLength(1);
+    }
+    const received = await owner.query(
+      "UPDATE receptions SET status = 'received' WHERE vehicle_id = $1 RETURNING customer_snapshot",
+      [vehicle[0].id],
+    );
+    expect(received.rows[0].customer_snapshot.name).toContain(token);
     await as("app_user", ctx, "UPDATE customers SET notes = $2 WHERE id = $1", [
       customer,
       `Otra nota ${token}`,
@@ -487,7 +515,7 @@ describe("erasing a customer clears every copy of their personal data (amendment
       ),
     ).toHaveLength(1);
 
-    // Every text column of every table, receptions' snapshots too once F2-F adds them (docs/f2.md, checklist).
+    // Every text column of every table, receptions' copies too (docs/f2.md, R16).
     const { rows: columns } = await owner.query(
       `SELECT table_schema AS s, table_name AS t, column_name AS c
        FROM information_schema.columns

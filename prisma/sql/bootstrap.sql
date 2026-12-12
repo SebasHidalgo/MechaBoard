@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261216100000', true);
+SELECT set_config('app.bootstrap_version', '20261218100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1955,7 +1955,7 @@ BEGIN
       IF current_user = 'app_user' AND app.actor_role() IS DISTINCT FROM 'owner' THEN
         RAISE EXCEPTION 'customer_erase_not_allowed' USING ERRCODE = 'MB028';
       END IF;
-      -- Every personal column goes; receptions' copies join this list when F2-F adds them (docs/f2.md).
+      -- Every personal column goes; receptions' copies go in customers_log.
       NEW.erased_at := now();
       NEW.name := NULL;
       NEW.phone := NULL;
@@ -2012,6 +2012,14 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
+    -- Their drafts, and their vehicles' (a draft's owner is set at its next save), go; the rest keep no copy of them (amendment 3).
+    DELETE FROM public.receptions r
+    WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
+      AND (r.customer_id = NEW.id OR r.vehicle_id IN (
+        SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
+    UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL
+    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id
+      AND (r.brought_by_name IS NOT NULL OR r.customer_snapshot IS NOT NULL);
   ELSE
     changed := concat_ws(',',
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
@@ -2315,6 +2323,178 @@ BEGIN
 END
 $$;
 
+-- 18. Receptions (as app_user, docs/f2.md, F2-F): drafts saved step by step; the guard holds the owner, the number and the copies.
+
+-- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
+REVOKE SELECT ON public.receptions FROM app_user;
+GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
+              fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at)
+  ON public.receptions TO app_user;
+GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel) ON public.receptions TO app_user;
+GRANT DELETE ON public.receptions TO app_user;
+GRANT SELECT ON public.shop_counters TO app_user;
+
+DROP POLICY IF EXISTS receptions_members ON public.receptions;
+CREATE POLICY receptions_members ON public.receptions
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id())
+         AND ((SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
+              OR ((SELECT app.actor_role()) = 'mechanic' AND status <> 'draft')));
+DROP POLICY IF EXISTS receptions_writers_add ON public.receptions;
+CREATE POLICY receptions_writers_add ON public.receptions
+  FOR INSERT TO app_user
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
+              AND status = 'draft');
+DROP POLICY IF EXISTS receptions_writers_change ON public.receptions;
+CREATE POLICY receptions_writers_change ON public.receptions
+  FOR UPDATE TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
+         AND status = 'draft')
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
+              AND status = 'draft');
+DROP POLICY IF EXISTS receptions_writers_discard ON public.receptions;
+CREATE POLICY receptions_writers_discard ON public.receptions
+  FOR DELETE TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
+         AND status = 'draft');
+DROP POLICY IF EXISTS shop_counters_members ON public.shop_counters;
+CREATE POLICY shop_counters_members ON public.shop_counters
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+
+-- Drafts untouched for 7 days (docs/f2.md, F2-F): the daily job deletes them, and the trail says they expired.
+GRANT SELECT (id, status, updated_at), DELETE ON public.receptions TO app_job;
+DROP POLICY IF EXISTS receptions_stale_read ON public.receptions;
+CREATE POLICY receptions_stale_read ON public.receptions
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'reception_drafts' AND status = 'draft' AND updated_at < now() - interval '7 days');
+DROP POLICY IF EXISTS receptions_stale_delete ON public.receptions;
+CREATE POLICY receptions_stale_delete ON public.receptions
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'reception_drafts' AND status = 'draft' AND updated_at < now() - interval '7 days');
+
+-- Who brought each reception's phone, for the roles that see contacts (R12), in the caller's shop.
+CREATE OR REPLACE FUNCTION app.reception_contacts(ids uuid[])
+  RETURNS TABLE (reception uuid, brought_by_phone text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT r.id, r.brought_by_phone
+    FROM public.receptions r
+    WHERE r.shop_id = app.shop_id() AND r.id = ANY (ids);
+END
+$$;
+
+-- R18's next number, only from the guard: the counter's row stays locked until commit, so a rollback leaves no gap.
+CREATE OR REPLACE FUNCTION app.next_reception_number(shop uuid) RETURNS integer
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  taken integer;
+BEGIN
+  IF pg_trigger_depth() = 0 OR (app.shop_id() IS NOT NULL AND shop IS DISTINCT FROM app.shop_id()) THEN
+    RAISE EXCEPTION 'reception_number_not_allowed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO public.shop_counters AS c (shop_id, next_reception) VALUES (shop, 2)
+  ON CONFLICT (shop_id) DO UPDATE SET next_reception = c.next_reception + 1
+  RETURNING c.next_reception - 1 INTO taken;
+  RETURN taken;
+END
+$$;
+
+-- As the caller: dates, counts revisions, keeps the furthest step, normalizes, follows the vehicle's owner, and numbers on receiving.
+CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  owner_id uuid;
+  erased boolean;
+  car_plate text;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    NEW.vehicle_id := OLD.vehicle_id;
+    NEW.created_by := OLD.created_by;
+    NEW.created_at := OLD.created_at;
+    NEW.revision := OLD.revision + 1;
+    NEW.step := greatest(NEW.step, OLD.step);
+  ELSE
+    NEW.created_by := app.profile_id();
+    NEW.created_at := now();
+    NEW.revision := 1;
+  END IF;
+  NEW.updated_at := now();
+  NEW.brought_by_name := nullif(btrim(NEW.brought_by_name, E' \t\r\n'), '');
+  NEW.brought_by_phone := nullif(btrim(NEW.brought_by_phone, E' \t\r\n'), '');
+  NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
+  NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
+  -- A received or voided reception keeps its number, date, customer and copies; erasure may only empty the name's copy.
+  IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
+    NEW.customer_id := OLD.customer_id;
+    NEW.number := OLD.number;
+    NEW.received_at := OLD.received_at;
+    NEW.plate_snapshot := OLD.plate_snapshot;
+    NEW.customer_snapshot := CASE WHEN NEW.customer_snapshot IS NOT NULL THEN OLD.customer_snapshot END;
+    RETURN NEW;
+  END IF;
+  SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate INTO owner_id, erased, car_plate
+  FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
+  WHERE v.shop_id = NEW.shop_id AND v.id = NEW.vehicle_id;
+  -- No such vehicle in the row's shop: a foreign key's refusal, or row security's when the row names another shop.
+  IF NOT FOUND AND NEW.shop_id = coalesce(app.shop_id(), NEW.shop_id) THEN
+    RAISE EXCEPTION 'reception_vehicle' USING ERRCODE = 'foreign_key_violation',
+      CONSTRAINT = 'receptions_shop_id_vehicle_id_fkey';
+  END IF;
+  -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).
+  NEW.customer_id := owner_id;
+  IF erased AND (NEW.step >= 2 OR NEW.status <> 'draft') THEN
+    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  IF NEW.status = 'draft' THEN
+    NEW.number := NULL;
+    NEW.received_at := NULL;
+    NEW.plate_snapshot := NULL;
+    NEW.customer_snapshot := NULL;
+  ELSE
+    NEW.number := app.next_reception_number(NEW.shop_id);
+    NEW.received_at := now();
+    NEW.plate_snapshot := car_plate;
+    NEW.customer_snapshot := (SELECT jsonb_build_object('name', c.name, 'kind', c.kind)
+                              FROM public.customers c WHERE c.shop_id = NEW.shop_id AND c.id = owner_id);
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
+  FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
+
+-- The trail: a draft started, discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
+CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
+    VALUES (NEW.shop_id, app.profile_id(), 'reception.started', NEW.customer_id, NEW.vehicle_id);
+  ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
+    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
+    VALUES (OLD.shop_id, app.profile_id(),
+            CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
+                 WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END,
+            OLD.customer_id, OLD.vehicle_id);
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER receptions_log AFTER INSERT OR DELETE ON public.receptions
+  FOR EACH ROW EXECUTE FUNCTION app.receptions_log();
+
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
 ALTER FUNCTION app.invitation_offer(text) OWNER TO app_onboarding;
@@ -2358,6 +2538,9 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
   app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean) TO app_user;
+-- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
+GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid) TO app_user;
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

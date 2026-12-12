@@ -53,6 +53,7 @@ app.mask_email(text) → text: sql, immutable, invoker, search_path="", owner <o
 app.member_contacts() → TABLE(profile_id uuid, phone text, email text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.memberships_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.next_reception_number(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.pending_invitations() → TABLE(kind text, invitation uuid, shop_name text, invited_role role, expires_at timestamp with time zone): plpgsql, stable, SECURITY DEFINER, search_path="", owner app_onboarding
 app.phone_e164(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.phone_line(text) → phone_line: sql, immutable, invoker, search_path="", owner <owner>
@@ -66,6 +67,9 @@ app.profiles_account() → trigger: plpgsql, volatile, SECURITY DEFINER, search_
 app.profiles_link() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.prune_auth_log() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.reception_contacts(uuid[]) → TABLE(reception uuid, brought_by_phone text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.receptions_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
+app.receptions_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_id_check(id_type,text) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_shop_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

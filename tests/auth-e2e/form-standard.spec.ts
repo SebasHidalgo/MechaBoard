@@ -510,6 +510,12 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
   await expect(field(page, "Nombre completo")).toBeVisible();
   await nav(page, "Inicio").click();
   await expect(page).toHaveURL(/\/app$/);
+  // Typed and taken back, while the identification waits for its type: nothing changed.
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Ñ");
+  await field(page, "Nombre completo").fill("");
+  await nav(page, "Inicio").click();
+  await expect(page).toHaveURL(/\/app$/);
 
   // An untouched form whose masks shaped what the page gave: nothing changed.
   const id = await customer(t, {

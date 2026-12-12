@@ -6,6 +6,7 @@ import { plateKey } from "@/lib/normalize";
 import { vehicleLine } from "@/lib/customer-display";
 import { DuplicatePlateError, withShop, type ShopContext } from "@/server/db";
 import { assertCan } from "@/shared/permissions";
+import { openDraft } from "../receptions/receptions";
 import { liveCustomer, namesOf } from "./customers";
 import { fieldError, NotFoundError, SameOwnerError } from "./errors";
 import { vehicleSchema, type VehicleInput } from "./schemas";
@@ -50,20 +51,26 @@ async function refuseRepeat(
   if (hit) throw new DuplicatePlateError(hit.id);
 }
 
+/** `receive`: its reception's draft starts in the same transaction (F2-F), so neither is left without the other. */
 export async function createVehicle(
   ctx: ShopContext,
   input: VehicleInput & { customerId: string },
+  { receive = false } = {},
 ) {
   const data = vehicleSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
+    if (receive) assertCan(me.role, { action: "receiveVehicles" });
     await liveCustomer(db, input.customerId);
     await checkCatalog(db, data);
     await refuseRepeat(db, data, null);
-    return db.vehicle.create({
+    const { id } = await db.vehicle.create({
       data: { ...data, shopId: ctx.shopId, customerId: input.customerId },
       select: { id: true },
     });
+    if (!receive) return { id };
+    const draft = await openDraft(db, ctx.shopId, id);
+    return { id, reception: { id: draft.id, step: draft.step } };
   });
 }
 

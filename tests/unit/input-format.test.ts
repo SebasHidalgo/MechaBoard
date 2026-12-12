@@ -267,6 +267,37 @@ describe("a VIN", () => {
   });
 });
 
+describe("a mileage (docs/forms.md, «Mileage»)", () => {
+  const km: FieldFormat = { kind: "km" };
+
+  it("groups the digits by thousands as typed, and takes nothing else", () => {
+    expect(typed(km, "45300")).toEqual({ value: "45 300", caret: 6 });
+    expect(typed(km, "1.234.567").value).toBe("1 234 567");
+    expect(typed(km, "12a3 km").value).toBe("123");
+    expect(typed(km, "0").value).toBe("0");
+  });
+
+  it("keeps the caret among the digits, and stops at 7 of them", () => {
+    expect(
+      edit(
+        km,
+        { value: "45 300", start: 2, end: 2 },
+        { type: "insertText", data: "1" },
+      ),
+    ).toMatchObject({ value: "451 300", caret: 3 });
+    expect(
+      edit(
+        km,
+        { value: "1 234 567", start: 9, end: 9 },
+        { type: "insertText", data: "8" },
+      )?.refused,
+    ).toBe(true);
+    expect(paste(km, "12345678")?.problem).toBe(
+      "Tiene 8 dígitos: el kilometraje llega hasta 2 000 000.",
+    );
+  });
+});
+
 describe("the limit before the scripts run", () => {
   it("takes every written form of a value that fits", () => {
     for (const written of [
@@ -300,6 +331,9 @@ describe("the limit before the scripts run", () => {
     expect("JTFDE 1234 5678 901K".length).toBeLessThanOrEqual(
       writtenMax({ kind: "vin" }),
     );
+    expect("2.000.000 km".length).toBeLessThanOrEqual(
+      writtenMax({ kind: "km" }),
+    );
   });
 
   it("stops what no value of the field could be", () => {
@@ -320,5 +354,64 @@ describe("a pasted sign-in code", () => {
   it("is never cut: past 6 digits it does not fit", () => {
     expect(pastedCode("", 0, 0, "1234567")).toBeNull();
     expect(pastedCode("12345", 5, 5, "67")).toBeNull();
+  });
+});
+
+describe("a plate with its class's fixed prefix (F2-F)", () => {
+  const MOT: FieldFormat = { kind: "plate", noPlate: false, prefix: "MOT" };
+  const at = (value: string, start: number, end = start) => ({
+    value,
+    start,
+    end,
+  });
+
+  it("shows the prefix and its hyphen from the start, and keeps only digits after it", () => {
+    expect(shape(MOT, "", 0)).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(shape(MOT, "48", 2)).toMatchObject({ value: "MOT-48", caret: 6 });
+    expect(shape(MOT, "MOT-48", 6).value).toBe("MOT-48");
+    expect(shape(MOT, "mot 48a9", 8)).toMatchObject({
+      value: "MOT-489",
+      caret: 7,
+    });
+    expect(shape(MOT, "BM-482", 6).value).toBe("MOT-482");
+  });
+
+  it("never lets Backspace, Delete or a selection take the prefix", () => {
+    expect(
+      edit(MOT, at("MOT-", 4), { type: "deleteContentBackward", data: null }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-4", 5), { type: "deleteContentBackward", data: null }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-48", 0, 6), {
+        type: "deleteContentBackward",
+        data: null,
+      }),
+    ).toMatchObject({ value: "MOT-", caret: 4 });
+    expect(
+      edit(MOT, at("MOT-48", 1), { type: "deleteContentForward", data: null }),
+    ).toMatchObject({ value: "MOT-8", caret: 4 });
+  });
+
+  it("types after the prefix wherever the caret was, digits only", () => {
+    expect(
+      edit(MOT, at("MOT-48", 0), { type: "insertText", data: "5" }),
+    ).toMatchObject({ value: "MOT-548", caret: 5 });
+    expect(
+      edit(MOT, at("MOT-48", 6), { type: "insertText", data: "a" }),
+    ).toMatchObject({ value: "MOT-48" });
+    expect(
+      edit(MOT, at("MOT-", 4), { type: "insertFromPaste", data: "MOT-123" }),
+    ).toMatchObject({ value: "MOT-123", caret: 7 });
+  });
+
+  it("holds the whole plate to ten letters and digits", () => {
+    expect(
+      edit(MOT, at("MOT-1234567", 11), { type: "insertText", data: "8" }),
+    ).toMatchObject({ value: "MOT-1234567", refused: true });
+    expect(shape(MOT, "MOT-12345678", 12).problem).toBe(
+      "Tiene 11 letras y números: la placa lleva hasta 10.",
+    );
   });
 });

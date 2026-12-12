@@ -33,6 +33,7 @@ import {
   createCustomerAction,
   updateCustomerAction,
 } from "./actions";
+import { receptionVehicleHref } from "@/lib/reception";
 
 const FIELDS = [
   "kind",
@@ -130,6 +131,7 @@ export function CustomerForm({
   initial,
   keptId,
   cancelHref,
+  receivePlate,
 }: {
   shopId: string;
   // Editing: the customer; new: none, and the form's one-time token instead.
@@ -139,6 +141,8 @@ export function CustomerForm({
   // Reception's edit: the stored identification it only sees the end of (or nothing of), kept unless changed.
   keptId: string | null;
   cancelHref: string;
+  // Reception's new customer (F2-F): the plate its search did not find; saving goes on to its vehicle.
+  receivePlate?: string;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -262,7 +266,11 @@ export function CustomerForm({
           <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
           {who && (
             <Link
-              href={`/app/clientes/${who.id}`}
+              href={
+                receivePlate
+                  ? receptionVehicleHref(receivePlate, who.id)
+                  : `/app/clientes/${who.id}`
+              }
               data-leaves-form
               className={buttonVariants({ variant: "ink", size: "sm" })}
             >
@@ -294,6 +302,9 @@ export function CustomerForm({
         <input type="hidden" name="customerId" value={customerId} />
       )}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
+      {receivePlate && (
+        <input type="hidden" name="recibir" value={receivePlate} />
+      )}
       <fieldset disabled={pending} className="grid gap-6">
         <fieldset className="grid gap-2" {...field("kind")}>
           <legend className={legendClass}>Es</legend>
@@ -607,7 +618,9 @@ export function CustomerForm({
             ? "Guardando…"
             : customerId
               ? "Guardar cambios"
-              : "Guardar cliente"}
+              : receivePlate
+                ? "Guardar y seguir"
+                : "Guardar cliente"}
         </Button>
         <Link
           href={cancelHref}
