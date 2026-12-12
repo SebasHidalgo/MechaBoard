@@ -2,15 +2,24 @@
 
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { Textarea } from "@/components/ui/textarea";
-import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import {
   BROUGHT_BY_MAX,
@@ -22,11 +31,20 @@ import {
   toggleShortcut,
 } from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
+import {
+  differing,
+  NO_VALUES,
+  otherOf,
+  sameStep,
+  type Other,
+  type StepValues,
+} from "@/lib/step-values";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
+import { ConflictDialog } from "./ConflictDialog";
 
 const FIELDS = [
   "broughtByName",
@@ -36,12 +54,26 @@ const FIELDS = [
   "fuel",
 ] as const;
 type Field = (typeof FIELDS)[number];
-export type StepValues = Record<Field, string>;
+
+// What the form holds now, disabled or not (a save in flight disables it).
+function valuesIn(form: HTMLFormElement | null): StepValues {
+  const get = (name: Field) => {
+    const f = form?.elements.namedItem(name);
+    return f && "value" in f ? String(f.value) : "";
+  };
+  return {
+    broughtByName: get("broughtByName"),
+    broughtByPhone: get("broughtByPhone"),
+    reported: get("reported"),
+    odometer: get("odometer"),
+    fuel: get("fuel"),
+  };
+}
 
 const PHONE = { kind: "phone", world: true } as const;
 const KM = { kind: "km" } as const;
 
-// Steps 2 to 4 of a reception (F2-F; docs/f2.md, R8): one main action, «Seguir», which saves the draft on the server.
+// Steps 2 to 4 of a reception (F2-F, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
 export function StepForm({
   shopId,
   receptionId,
@@ -49,6 +81,8 @@ export function StepForm({
   revision,
   formToken,
   initial,
+  updatedBy,
+  me,
   backHref,
   lastKm,
   lastReported,
@@ -61,6 +95,9 @@ export function StepForm({
   revision: number;
   formToken: string;
   initial: StepValues;
+  // Who saved the draft last, and who this is.
+  updatedBy: { id: string; name: string | null } | null;
+  me: string;
   backHref: string;
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
@@ -74,19 +111,99 @@ export function StepForm({
     kept.answer,
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
-  const sent = state?.ok === false ? state.values : undefined;
-  const v: StepValues = sent ? { ...initial, ...sent } : initial;
-  const refused = refusalToast(state, FIELDS);
+  const form = useRef<HTMLFormElement>(null);
+  // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
+  const [base, setBase] = useState({ revision, initial });
+  const [waiting, setWaiting] = useState<{
+    revision: number;
+    initial: StepValues;
+    other: Other;
+  } | null>(null);
+  const [updated, setUpdated] = useState<Other | null>(null);
+  const [comparing, setComparing] = useState<StepValues | null>(null);
+  // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
+  const [replacing, setReplacing] = useState<number | null>(null);
+  const [drawn, setDrawn] = useState(0);
+  // An answer whose typed values were let go («Usar lo de …»): the fields no longer follow it.
+  const [dropped, setDropped] = useState<unknown>(null);
+  const sent =
+    state?.ok === false && state !== dropped ? state.values : undefined;
+  const v: StepValues = sent ? { ...base.initial, ...sent } : base.initial;
+  // Refused because another save came first, over this step's own fields: the dialog answers, not a toast.
+  const conflict =
+    state?.ok === false &&
+    state.rowChanged &&
+    (!!waiting ||
+      (!sameStep(step, initial, base.initial) &&
+        !sameStep(step, { ...NO_VALUES, ...sent }, initial)));
+  const refused = conflict ? null : refusalToast(state, FIELDS);
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
   const [km, setKm] = useState(v.odometer);
-  // The saved draft the fields were drawn from: a newer one, with no answer holding what was typed, draws them again (a step shown again after a save).
-  const [drawn, setDrawn] = useState(revision);
-  if (revision !== drawn && !sent) {
-    setDrawn(revision);
-    setReported(initial.reported);
-    setKm(initial.odometer);
+
+  const draw = (next: { revision: number; initial: StepValues }) => {
+    setBase(next);
+    setWaiting(null);
+    setComparing(null);
+    setDrawn((n) => n + 1);
+    setDropped(state);
+    setReported(next.initial.reported);
+    setKm(next.initial.odometer);
+  };
+  // Another save of this draft reached the page (a live update, or a refused one).
+  const arrived = useEffectEvent(() => {
+    if (revision === base.revision || revision === waiting?.revision) return;
+    const mine = valuesIn(form.current);
+    const other = otherOf(updatedBy, me);
+    if (
+      sameStep(step, initial, base.initial) ||
+      sameStep(step, mine, initial)
+    ) {
+      // Nothing of this step changed, or it is what is here: the same fields, the newer revision.
+      setBase({ revision, initial });
+      setWaiting(null);
+      setComparing(null);
+      return;
+    }
+    if (sameStep(step, mine, base.initial)) {
+      draw({ revision, initial });
+      setUpdated(updatedBy?.id === me ? null : other);
+      return;
+    }
+    setUpdated(null);
+    setWaiting({ revision, initial, other });
+  });
+  useLayoutEffect(() => arrived(), [revision]);
+  // A save refused because another came first: the choice, at once, with what was sent.
+  const [answer, setAnswer] = useState(state);
+  if (state !== answer) {
+    setAnswer(state);
+    setReplacing(null);
+    if (state?.ok === false && state.rowChanged)
+      setComparing({ ...NO_VALUES, ...state.values });
   }
+  const mineSent = useRef(false);
+  useEffect(() => {
+    if (!mineSent.current || !state) return;
+    mineSent.current = false;
+    if (state.ok) {
+      toast.success("Se guardó lo suyo.");
+      kept.saved();
+    }
+  }, [state, kept]);
+  // Drawn again from a save: the leave prompt measures from here.
+  useEffect(() => {
+    if (drawn) kept.saved();
+  }, [drawn, kept]);
+  const theirs = () => {
+    if (waiting) draw(waiting);
+  };
+  const mineOver = () => {
+    if (!waiting) return;
+    flushSync(() => setReplacing(waiting.revision));
+    mineSent.current = true;
+    form.current?.requestSubmit();
+  };
 
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
@@ -116,6 +233,7 @@ export function StepForm({
 
   return (
     <form
+      ref={form}
       action={submit}
       onInput={onChange}
       onChange={onChange}
@@ -130,9 +248,50 @@ export function StepForm({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
-      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="revision" value={replacing ?? base.revision} />
+      {replacing !== null && (
+        <>
+          <input type="hidden" name="replace" value="1" />
+          <input type="hidden" name="stay" value="1" />
+        </>
+      )}
       <input type="hidden" name="formToken" value={formToken} />
       {children}
+      <div role="status" className="empty:hidden">
+        {waiting ? (
+          <Notice
+            tone="warning"
+            title={`${waiting.other.name} guardó este paso mientras usted escribía`}
+          >
+            <span className="grid justify-items-start gap-3">
+              <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setComparing(valuesIn(form.current))}
+              >
+                Ver cambios
+              </Button>
+            </span>
+          </Notice>
+        ) : (
+          updated && <Notice>{updated.name} actualizó este paso.</Notice>
+        )}
+      </div>
+      {waiting && comparing && (
+        <ConflictDialog
+          open
+          onOpenChange={(open) => !open && setComparing(null)}
+          other={waiting.other}
+          fields={differing(step, waiting.initial, comparing)}
+          theirs={waiting.initial}
+          mine={comparing}
+          saving={pending}
+          onTheirs={theirs}
+          onMine={mineOver}
+        />
+      )}
       <fieldset key={drawn} disabled={pending} className="grid gap-6">
         {step === 2 && (
           <details

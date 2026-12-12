@@ -22,6 +22,8 @@ import {
   vehicleTrailLine,
 } from "@/lib/customer-display";
 import { requireShopSession } from "@/server/auth/session";
+import { LiveRefresh } from "@/components/live/live";
+import { liveSince, topics } from "@/shared/live";
 import { customerById } from "@/server/modules/customers/customers";
 import { vehicleById, vehicleTrail } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
@@ -58,6 +60,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/vehiculos/[id]">) {
   await connection();
+  const read = liveSince();
   const { ctx } = await requireShopSession();
   const { id } = await params;
   const v = await vehicleById(ctx, id);
@@ -77,6 +80,12 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* The vehicle, its owner and its history (docs/realtime.md). */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={read}
+        ids={[v.id, v.owner.id]}
+      />
       <PageHeader
         back={{ href: `/app/clientes/${v.owner.id}`, label: "Cliente" }}
         title={

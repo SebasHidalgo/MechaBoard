@@ -2,6 +2,8 @@ import { connection } from "next/server";
 import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
+import { LiveProvider } from "@/components/live/live";
+import { liveSince } from "@/shared/live";
 import { Detour } from "../Detour";
 import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
@@ -36,6 +38,7 @@ const DETOURS: Record<
 
 export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   await connection();
+  const since = liveSince();
   const found = await shopSession();
   if (!found.ok)
     return (
@@ -76,21 +79,30 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     { href: "/app/ajustes", label: "Ajustes", icon: "settings" },
   ];
   return (
-    <div className="flex min-h-svh flex-col">
-      <Identity profileId={s.ctx.profileId} shopId={s.ctx.shopId} />
-      <ShellHeader
-        active={shop(s.active)}
-        shops={s.memberships.map(shop)}
-        person={s.person}
-        nav={items}
-      />
-      {/* One centred column at every width; phones keep room for the tab bar. */}
-      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:pt-10 md:pb-16 lg:px-8">
-        <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
-        {children}
-      </main>
-      {/* A reception's steps keep «Atrás» and «Seguir» at the thumb instead. */}
-      <TabBar items={items} from="md" hiddenUnder={["/app/recibir/"]} />
-    </div>
+    <LiveProvider
+      key={s.ctx.profileId}
+      person={s.ctx.profileId}
+      shop={s.ctx.shopId}
+      role={s.ctx.role}
+      roleName={roleLabel(s.ctx.role, s.person.roleForm)}
+      since={since}
+    >
+      <div className="flex min-h-svh flex-col">
+        <Identity profileId={s.ctx.profileId} shopId={s.ctx.shopId} />
+        <ShellHeader
+          active={shop(s.active)}
+          shops={s.memberships.map(shop)}
+          person={s.person}
+          nav={items}
+        />
+        {/* One centred column at every width; phones keep room for the tab bar. */}
+        <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:pt-10 md:pb-16 lg:px-8">
+          <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
+          {children}
+        </main>
+        {/* A reception's steps keep «Atrás» and «Seguir» at the thumb instead. */}
+        <TabBar items={items} from="md" hiddenUnder={["/app/recibir/"]} />
+      </div>
+    </LiveProvider>
   );
 }

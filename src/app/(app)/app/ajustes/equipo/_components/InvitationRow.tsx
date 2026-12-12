@@ -35,6 +35,7 @@ export function InvitationRow({
   const [gone, setGone] = useState(false);
   return (
     <li
+      data-live-key={invitationId}
       data-leaving={gone || undefined}
       className={cn(
         "grid grid-rows-[1fr] px-4 py-3.5",

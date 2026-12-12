@@ -49,6 +49,7 @@ export function MemberRow({
     <li
       // A history's link to this person lands here, and the row says so (F2-E2, Group 4).
       id={`persona-${profileId}`}
+      data-live-key={membershipId}
       data-leaving={gone || undefined}
       className={cn(
         "grid grid-rows-[1fr] px-4 py-3.5",

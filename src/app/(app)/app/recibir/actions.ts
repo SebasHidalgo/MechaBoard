@@ -1,13 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { receptionFieldErrors, resumeHref, stepHref } from "@/lib/reception";
+import {
+  conflictHref,
+  receptionFieldErrors,
+  resumeHref,
+  stepHref,
+} from "@/lib/reception";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { NotFoundError } from "@/server/modules/customers/errors";
 import {
   discardDraft,
+  dropConflict,
+  keepConflict,
   saveStep,
   startReception,
 } from "@/server/modules/receptions/receptions";
@@ -85,7 +93,7 @@ export const startReceptionAction = shopAction(
 // The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
 const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
 
-// «Seguir»: the step as the page showed it (its revision), then the next step.
+// «Seguir»: the step as the page showed it (its revision), then the next step. «Guardar lo mío» (replace, stay): over another's save, on the same step.
 export const saveStepAction = shopAction(
   {
     schema: sent,
@@ -98,10 +106,46 @@ export const saveStepAction = shopAction(
   async (form, { ctx }) => {
     const id = form.receptionId ?? "";
     const step = Number(form.step);
-    const answer = await saveStep(ctx, id, step, form);
-    if (!answer.ok) refuse(answer.codes);
+    const stay = form.stay === "1";
+    const answer = await saveStep(ctx, id, step, form, form.replace === "1");
+    if (!answer.ok) {
+      // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
+      if (
+        answer.codes.includes("recepcion.cambio") &&
+        [2, 3, 4].includes(step) &&
+        !(await headers()).has("next-action")
+      ) {
+        await keepConflict(
+          ctx,
+          id,
+          step as 2 | 3 | 4,
+          Number(form.revision) || 1,
+          form,
+        );
+        redirect(conflictHref(id, step));
+      }
+      refuse(answer.codes);
+    }
     revalidatePath(...FLOW);
-    redirect(stepHref(id, step + 1));
+    if (!stay) redirect(stepHref(id, step + 1));
+    // The page with scripts stays as it is; without them it opens the step again, saved.
+    if (!(await headers()).has("next-action"))
+      redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
+    return null;
+  },
+);
+
+// «Usar lo de …» without scripts: the copy of what was typed goes, the step opens as the other person saved it.
+export const dropConflictAction = shopAction(
+  {
+    schema: z.object({
+      receptionId: z.uuid(),
+      step: z.coerce.number().int().min(2).max(4),
+    }),
+  },
+  async ({ receptionId, step }, { ctx }) => {
+    await dropConflict(ctx, receptionId);
+    redirect(`${stepHref(receptionId, step)}?aviso=recepcion-lo-otro`);
   },
 );
 

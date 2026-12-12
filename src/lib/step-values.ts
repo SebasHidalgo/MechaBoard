@@ -1,0 +1,81 @@
+import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
+
+// A reception step's fields compared as saved (F2-F2): live updates never replace typing, a conflict shows what differs.
+export const STEP_FIELDS = {
+  2: ["broughtByName", "broughtByPhone"],
+  3: ["reported"],
+  4: ["odometer", "fuel"],
+} as const;
+export type StepField = (typeof STEP_FIELDS)[2 | 3 | 4][number];
+export type StepValues = Record<StepField, string>;
+
+export const NO_VALUES: StepValues = {
+  broughtByName: "",
+  broughtByPhone: "",
+  reported: "",
+  odometer: "",
+  fuel: "",
+};
+
+/** Who saved the other version, as a sentence's subject and after «lo de». */
+export type Other = { name: string; of: string };
+
+/** Who saved last, as the notices and the conflict name them. */
+export function otherOf(
+  by: { id: string; name: string | null } | null,
+  me: string,
+): Other {
+  if (by?.id === me)
+    return { name: "Otra pestaña suya", of: "la otra pestaña" };
+  if (by?.name) return { name: by.name, of: by.name };
+  return { name: "Otra persona", of: "la otra persona" };
+}
+
+export const FIELD_NAMES: Record<StepField, string> = {
+  broughtByName: "Quién lo trae",
+  broughtByPhone: "Su teléfono",
+  reported: "Lo que dice el cliente",
+  odometer: "Kilometraje",
+  fuel: "Combustible",
+};
+
+// As the server would store it: trimmed, a phone's or a reading's digits, one kind of line break.
+function normal(field: StepField, value: string) {
+  const v = value.trim();
+  if (field === "broughtByPhone") return v.replace(/[^0-9+]/g, "");
+  if (field === "odometer") {
+    const km = kmOf(v);
+    return km === null || Number.isNaN(km) ? v : String(km);
+  }
+  return v.replace(/\r\n/g, "\n");
+}
+
+/** The step's fields whose values differ once written as saved. */
+export function differing(
+  step: 2 | 3 | 4,
+  a: Partial<StepValues>,
+  b: Partial<StepValues>,
+): StepField[] {
+  return STEP_FIELDS[step].filter(
+    (f) => normal(f, a[f] ?? "") !== normal(f, b[f] ?? ""),
+  );
+}
+
+export const sameStep = (
+  step: 2 | 3 | 4,
+  a: Partial<StepValues>,
+  b: Partial<StepValues>,
+) => differing(step, a, b).length === 0;
+
+/** A field's value in words, as a person reads it next to another's. */
+export function shownValue(field: StepField, value: string) {
+  const v = value.trim();
+  if (!v) return "Nada";
+  if (field === "fuel")
+    return FUEL_LEVELS.find((f) => String(f.value) === v)?.label ?? v;
+  if (field === "odometer") {
+    const km = kmOf(v);
+    return km === null || Number.isNaN(km) ? v : kmShown(km);
+  }
+  return v;
+}

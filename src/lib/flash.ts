@@ -35,6 +35,14 @@ const FLASH = {
     variant: "warning",
     text: "Ese vehículo ya no está en el taller.",
   },
+  "recepcion-lo-suyo": {
+    variant: "success",
+    text: "Se guardó lo suyo sobre lo de la otra persona.",
+  },
+  "recepcion-lo-otro": {
+    variant: "info",
+    text: "Quedó lo que guardó la otra persona.",
+  },
   "recepcion-no-esta": {
     variant: "warning",
     text: "Esa recepción ya no está: la descartaron, o pasó 7 días sin cambios.",

@@ -14,6 +14,7 @@ import {
 import { can } from "@/shared/permissions";
 import { CustomerSearch } from "../clientes/CustomerSearch";
 import { InProgress, PlateResult, ReceiveNoAccess } from "./parts";
+import { liveSince } from "@/shared/live";
 import { StartForm } from "./StartForm";
 
 export const metadata: Metadata = {
@@ -36,6 +37,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/recibir">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "receiveVehicles" }))
     return (
@@ -75,6 +77,8 @@ export default async function Page({
           </p>
           {found && (
             <PlateResult
+              shopId={ctx.shopId}
+              since={since}
               typed={typed}
               found={found}
               start={
@@ -91,7 +95,7 @@ export default async function Page({
             />
           )}
         </div>
-        <InProgress drafts={drafts} />
+        <InProgress shopId={ctx.shopId} since={since} drafts={drafts} />
       </div>
     </div>
   );

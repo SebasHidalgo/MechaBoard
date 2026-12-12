@@ -47,6 +47,7 @@ type ShopModel =
   | "CustomerEvent"
   | "CustomerIdCheck"
   | "Reception"
+  | "ReceptionConflict"
   | "ShopCounter";
 const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",

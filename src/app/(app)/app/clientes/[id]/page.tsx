@@ -27,6 +27,8 @@ import {
   vehicleLine,
 } from "@/lib/customer-display";
 import { requireShopSession } from "@/server/auth/session";
+import { LiveRefresh, LiveRows } from "@/components/live/live";
+import { liveSince, topics } from "@/shared/live";
 import {
   customerById,
   customerTrail,
@@ -59,6 +61,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/clientes/[id]">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   const { id } = await params;
   const c = await customerById(ctx, id);
@@ -79,6 +82,12 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Its data, vehicles and history: every change to it or them names this customer. */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        ids={[c.id]}
+      />
       <PageHeader
         back={
           browse
@@ -124,67 +133,69 @@ export default async function Page({
                 </Link>
               )}
             </div>
-            {vehicles.length ? (
-              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
-                {vehicles.map((v) => (
-                  <li key={v.id}>
-                    <Link
-                      href={`/app/vehiculos/${v.id}`}
-                      className="grid min-h-tap-lg grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:gap-x-5 sm:px-5"
-                    >
-                      <span className="justify-self-start">
-                        <PlateBadge
-                          size="sm"
-                          plate={plateShown(v.plate, v.noPlate)}
-                          className="max-w-full"
+            <LiveRows>
+              {vehicles.length ? (
+                <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+                  {vehicles.map((v) => (
+                    <li key={v.id} data-live-key={v.id}>
+                      <Link
+                        href={`/app/vehiculos/${v.id}`}
+                        className="grid min-h-tap-lg grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:gap-x-5 sm:px-5"
+                      >
+                        <span className="justify-self-start">
+                          <PlateBadge
+                            size="sm"
+                            plate={plateShown(v.plate, v.noPlate)}
+                            className="max-w-full"
+                          />
+                        </span>
+                        <CaretRight
+                          aria-hidden="true"
+                          weight="bold"
+                          className="col-start-2 row-span-2 row-start-1 size-5 text-ink-muted sm:col-start-3 sm:row-span-1"
                         />
-                      </span>
-                      <CaretRight
-                        aria-hidden="true"
-                        weight="bold"
-                        className="col-start-2 row-span-2 row-start-1 size-5 text-ink-muted sm:col-start-3 sm:row-span-1"
-                      />
-                      <span className="col-start-1 min-w-0 font-semibold break-words sm:col-start-2 sm:row-start-1">
-                        {vehicleLine(v)}
-                        {v.noPlate && (
-                          <span className="block text-app-label font-normal text-ink-muted">
-                            Sin placa
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="grid justify-items-center gap-2 rounded-panel border-2 border-dashed border-border-field bg-surface-paper px-6 py-10 text-center">
-                <span
-                  aria-hidden="true"
-                  className="grid size-12 place-items-center rounded-pill border-2 border-dashed border-border-field bg-surface-raised"
-                >
-                  <Car weight="bold" className="size-6 text-ink-muted" />
-                </span>
-                <p className="font-bold">Todavía no tiene vehículos</p>
-                {add ? (
-                  <Link
-                    href={add}
-                    className={buttonVariants({
-                      variant: "ink",
-                      className: "mt-2",
-                    })}
+                        <span className="col-start-1 min-w-0 font-semibold break-words sm:col-start-2 sm:row-start-1">
+                          {vehicleLine(v)}
+                          {v.noPlate && (
+                            <span className="block text-app-label font-normal text-ink-muted">
+                              Sin placa
+                            </span>
+                          )}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="grid justify-items-center gap-2 rounded-panel border-2 border-dashed border-border-field bg-surface-paper px-6 py-10 text-center">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-12 place-items-center rounded-pill border-2 border-dashed border-border-field bg-surface-raised"
                   >
-                    <Plus aria-hidden="true" weight="bold" />
-                    Agregar vehículo
-                  </Link>
-                ) : (
-                  <p className="max-w-[44ch] text-app-label text-ink-muted">
-                    {erased
-                      ? "Un cliente borrado no recibe vehículos."
-                      : `Los agregan ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}.`}
-                  </p>
-                )}
-              </div>
-            )}
+                    <Car weight="bold" className="size-6 text-ink-muted" />
+                  </span>
+                  <p className="font-bold">Todavía no tiene vehículos</p>
+                  {add ? (
+                    <Link
+                      href={add}
+                      className={buttonVariants({
+                        variant: "ink",
+                        className: "mt-2",
+                      })}
+                    >
+                      <Plus aria-hidden="true" weight="bold" />
+                      Agregar vehículo
+                    </Link>
+                  ) : (
+                    <p className="max-w-[44ch] text-app-label text-ink-muted">
+                      {erased
+                        ? "Un cliente borrado no recibe vehículos."
+                        : `Los agregan ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}.`}
+                    </p>
+                  )}
+                </div>
+              )}
+            </LiveRows>
           </section>
           {trail && (
             <section aria-labelledby="historial" className="grid gap-4">

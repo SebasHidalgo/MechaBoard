@@ -13,6 +13,9 @@ import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
+import { draftsInProgress } from "@/server/modules/receptions/receptions";
+import { InProgress } from "./recibir/parts";
+import { liveSince } from "@/shared/live";
 import { ShopShown } from "@/components/session-guard";
 
 export const metadata: Metadata = {
@@ -32,11 +35,16 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Home: the order board as on the landing, empty and honest about it, then the shop's own facts.
+// Home: the order board as on the landing, empty and honest about it, the receptions in progress, then the shop's own facts.
 export default async function Page() {
   await connection();
+  const since = liveSince();
   const { ctx, person } = await requireShopSession();
-  const shop = await shopDetails(ctx);
+  const receives = can(ctx.role, { action: "receiveVehicles" });
+  const [shop, drafts] = await Promise.all([
+    shopDetails(ctx),
+    receives ? draftsInProgress(ctx) : null,
+  ]);
   const facts = [
     ["Dónde", cantonLabel(shop.canton)],
     ["Teléfono", shop.phone],
@@ -91,7 +99,7 @@ export default async function Page() {
           <p className="font-display text-app-title font-extrabold text-balance">
             Todavía no hay carros en la pizarra
           </p>
-          {can(ctx.role, { action: "receiveVehicles" }) && (
+          {receives && (
             <>
               <p className="max-w-[44ch] text-ink-muted">
                 Para recibir uno, empiece por su placa.
@@ -110,6 +118,10 @@ export default async function Page() {
           )}
         </div>
       </section>
+
+      {drafts && (
+        <InProgress shopId={ctx.shopId} since={since} drafts={drafts} />
+      )}
 
       <aside
         aria-labelledby="shop-title"

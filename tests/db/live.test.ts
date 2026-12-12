@@ -232,9 +232,9 @@ describe("who hears what", () => {
     expect(await writes(person(shop, "mechanic"), reception, "presence")).toBe(
       false,
     );
-    expect(
-      await writes(person(other, "owner"), reception, "presence"),
-    ).toBe(false);
+    expect(await writes(person(other, "owner"), reception, "presence")).toBe(
+      false,
+    );
     for (const topic of [...Object.values(topics(shop)), reception])
       expect(await writes(person(shop, "owner"), topic, "broadcast")).toBe(
         false,
@@ -299,14 +299,24 @@ describe("signals", () => {
   it("a customer's edit, a vehicle and its change of owner", async () => {
     const c = await car();
     await clear();
-    await as("app_user", ctx(shop, "reception"), "UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1", [c.customer]);
+    await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1",
+      [c.customer],
+    );
     expect(said(await sent())).toEqual([
       `shop:${shop.shopId}:customers customer ${c.customer}`,
     ]);
     await clear();
     const next = await customer(shop, "Luis Ñ Nuevo");
     await clear();
-    await as("app_user", ctx(shop, "admin"), "UPDATE vehicles SET customer_id = $2 WHERE id = $1", [c.vehicle, next]);
+    await as(
+      "app_user",
+      ctx(shop, "admin"),
+      "UPDATE vehicles SET customer_id = $2 WHERE id = $1",
+      [c.vehicle, next],
+    );
     expect(said(await sent())).toEqual(
       [
         `shop:${shop.shopId}:customers customer ${c.customer}`,
@@ -321,7 +331,9 @@ describe("signals", () => {
     const own = `shop:${shop.shopId}:reception:${d.id}`;
     const list = `shop:${shop.shopId}:receptions`;
     const people = `shop:${shop.shopId}:customers`;
-    const started = said(await sent()).filter((s) => !s.includes(" vehicle ") || s.includes(d.vehicle));
+    const started = said(await sent()).filter(
+      (s) => !s.includes(" vehicle ") || s.includes(d.vehicle),
+    );
     expect(started).toEqual(
       expect.arrayContaining([
         `${list} reception ${d.id}`,
@@ -331,12 +343,22 @@ describe("signals", () => {
       ]),
     );
     await clear();
-    await as("app_user", ctx(shop, "reception"), "UPDATE receptions SET reported = 'Ruido', step = 3 WHERE id = $1", [d.id]);
+    await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "UPDATE receptions SET reported = 'Ruido', step = 3 WHERE id = $1",
+      [d.id],
+    );
     expect(said(await sent())).toEqual(
       [`${list} reception ${d.id}`, `${own} reception ${d.id}`].sort(),
     );
     await clear();
-    await as("app_user", ctx(shop, "admin"), "DELETE FROM receptions WHERE id = $1", [d.id]);
+    await as(
+      "app_user",
+      ctx(shop, "admin"),
+      "DELETE FROM receptions WHERE id = $1",
+      [d.id],
+    );
     expect(said(await sent())).toEqual(
       [
         `${list} reception ${d.id}`,
@@ -351,7 +373,10 @@ describe("signals", () => {
     const t = await teamShop("envivo-equipo");
     try {
       const who = person(t, "mechanic");
-      await owner.query("DELETE FROM realtime.messages WHERE topic LIKE $1 OR topic = $2", [`shop:${t.shopId}:%`, `person:${who}`]);
+      await owner.query(
+        "DELETE FROM realtime.messages WHERE topic LIKE $1 OR topic = $2",
+        [`shop:${t.shopId}:%`, `person:${who}`],
+      );
       await as(
         "app_user",
         ctx(t, "owner"),
@@ -369,7 +394,10 @@ describe("signals", () => {
         `person:${who} access ${t.shopId}`,
         `shop:${t.shopId}:team member ${who}`,
       ]);
-      await owner.query("DELETE FROM realtime.messages WHERE topic LIKE $1 OR topic = $2", [`shop:${t.shopId}:%`, `person:${who}`]);
+      await owner.query(
+        "DELETE FROM realtime.messages WHERE topic LIKE $1 OR topic = $2",
+        [`shop:${t.shopId}:%`, `person:${who}`],
+      );
       await as(
         "app_user",
         ctx(t, "owner"),

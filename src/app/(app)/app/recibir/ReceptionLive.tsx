@@ -1,0 +1,87 @@
+"use client";
+
+import { UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { useSelectedLayoutSegment } from "next/navigation";
+import { createContext, useContext, type ReactNode } from "react";
+import { LiveRefresh, usePresence } from "@/components/live/live";
+import type { Seen } from "@/components/live/hub";
+import { STEPS, stepBySlug } from "@/lib/reception";
+import { topics } from "@/shared/live";
+
+// A reception two people share (F2-F2): who else has it open and on which step; any save draws it again.
+const Others = createContext<{
+  others: Seen[];
+  people: Record<string, string>;
+} | null>(null);
+
+// The summary, past the last step.
+const SUMMARY = STEPS.length + 1;
+
+export function ReceptionLive({
+  shopId,
+  receptionId,
+  person,
+  since,
+  people,
+  children,
+}: {
+  shopId: string;
+  receptionId: string;
+  person: string;
+  since: number;
+  // The names of the shop's people who receive: presence carries ids only.
+  people: Record<string, string>;
+  children: ReactNode;
+}) {
+  const segment = useSelectedLayoutSegment();
+  const step = (segment && stepBySlug(segment)?.n) || SUMMARY;
+  const topic = topics.reception(shopId, receptionId);
+  const others = usePresence(topic, person, step);
+  return (
+    <Others value={{ others, people }}>
+      <LiveRefresh topic={topic} since={since} />
+      {children}
+    </Others>
+  );
+}
+
+const whereOf = (step: number) =>
+  step >= SUMMARY
+    ? "en lo anotado"
+    : `en el paso ${step}, ${STEPS[step - 1]?.title ?? ""}`;
+
+const listed = (items: string[]) =>
+  `${items.slice(0, -1).join("; ")} y ${items.at(-1)}`;
+
+/** «Ana también está en esta recepción», and where; announced as it changes. */
+export function PresenceLine() {
+  const c = useContext(Others);
+  const seen = c?.others ?? [];
+  const named = seen.map((s) => ({
+    name: c?.people[s.p] ?? "Alguien",
+    where: whereOf(s.step),
+  }));
+  const text =
+    named.length === 1
+      ? `${named[0].name} también está en esta recepción, ${named[0].where}.`
+      : named.length > 1
+        ? `${listed(named.map((n) => `${n.name} (${n.where})`))} también están en esta recepción.`
+        : "";
+  return (
+    <div role="status" className={text ? undefined : "sr-only"}>
+      {text && (
+        <p
+          data-presence
+          className="flex items-start gap-2.5 rounded-control border-2 border-border-strong bg-surface-paper px-3.5 py-2.5 text-app-label font-bold"
+        >
+          <UsersThree
+            aria-hidden="true"
+            weight="bold"
+            className="mt-0.5 size-5 shrink-0"
+          />
+          <span className="min-w-0 break-words">{text}</span>
+        </p>
+      )}
+    </div>
+  );
+}

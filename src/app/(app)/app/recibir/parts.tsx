@@ -1,18 +1,22 @@
 import { ArrowRight, Plus } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { plateShown } from "@/lib/customer-display";
+import { phoneShown, plateShown } from "@/lib/customer-display";
 import {
   DRAFT_DAYS,
   IN_PROGRESS_MAX,
+  kmGrouped,
   kmShown,
   resumeHref,
   STEPS,
 } from "@/lib/reception";
-import type { PlateFound } from "@/server/modules/receptions/receptions";
+import type { StepValues } from "@/lib/step-values";
+import type { Draft, PlateFound } from "@/server/modules/receptions/receptions";
+import { topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 
 // Recibir's pieces the server renders (F2-F; docs/f2.md, R8).
@@ -26,6 +30,15 @@ const whenOf = new Intl.DateTimeFormat("es-CR", {
   ...zone,
   dateStyle: "medium",
   timeStyle: "short",
+});
+
+/** A draft's step fields as its form shows them. */
+export const valuesOf = (d: Draft): StepValues => ({
+  broughtByName: d.broughtByName ?? "",
+  broughtByPhone: d.broughtByPhone ? phoneShown(d.broughtByPhone) : "",
+  reported: d.reported ?? "",
+  odometer: d.odometerKm === null ? "" : kmGrouped(d.odometerKm),
+  fuel: d.fuel === null ? "" : String(d.fuel),
 });
 
 /** An erased customer keeps no name (R16). */
@@ -92,10 +105,26 @@ export function VehicleCard({
 type Exact = NonNullable<PlateFound["exact"]>;
 
 // «¿Es este?»: the owner, the last visit and reading, and an open draft first (amendment 6).
-function Match({ found, start }: { found: Exact; start: React.ReactNode }) {
+function Match({
+  shopId,
+  since,
+  found,
+  start,
+}: {
+  shopId: string;
+  since: number;
+  found: Exact;
+  start: React.ReactNode;
+}) {
   const { vehicle, owner, lastVisit, lastKm, draft } = found;
   return (
     <section aria-labelledby="es-este" className="grid gap-4">
+      {/* Its vehicle or owner edited; a draft someone else starts comes with «En curso»'s topic. */}
+      <LiveRefresh
+        topic={topics.customers(shopId)}
+        since={since}
+        ids={[vehicle.id, owner.id]}
+      />
       <h2 id="es-este" className="font-display text-app-heading font-extrabold">
         ¿Es este?
       </h2>
@@ -148,15 +177,22 @@ function Match({ found, start }: { found: Exact; start: React.ReactNode }) {
 
 // What the plate found: the vehicle, plates that start so, or a new one added without leaving the flow.
 export function PlateResult({
+  shopId,
+  since,
   typed,
   found,
   start,
 }: {
+  shopId: string;
+  since: number;
   typed: string;
   found: PlateFound;
   start: React.ReactNode;
 }) {
-  if (found.exact) return <Match found={found.exact} start={start} />;
+  if (found.exact)
+    return (
+      <Match shopId={shopId} since={since} found={found.exact} start={start} />
+    );
   const fresh = found.plate;
   return (
     <div className="grid gap-5">
@@ -230,10 +266,14 @@ export function PlateResult({
   );
 }
 
-// «En curso»: the shop's drafts, for anyone who receives; each resumes where it stopped.
+// «En curso»: the shop's drafts, for anyone who receives; each resumes where it stopped, live (docs/realtime.md).
 export function InProgress({
+  shopId,
+  since,
   drafts,
 }: {
+  shopId: string;
+  since: number;
   drafts: {
     id: string;
     step: number;
@@ -251,38 +291,42 @@ export function InProgress({
       >
         En curso
       </h2>
-      {drafts.length === 0 ? (
-        <p className="text-app-label text-ink-muted">
-          Ninguna. Una recepción empezada queda aquí hasta terminarla.
-        </p>
-      ) : (
-        <ul className="grid gap-2">
-          {drafts.map((d) => (
-            <li key={d.id}>
-              <Link
-                href={resumeHref(d.id, d.step)}
-                className="grid min-h-tap-lg gap-1 rounded-control border-2 border-border-strong bg-surface-raised px-3 py-2.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <span className="flex flex-wrap items-center gap-2">
-                  <PlateBadge
-                    size="sm"
-                    plate={plateShown(d.vehicle.plate, d.vehicle.noPlate)}
-                  />
-                  <span className="min-w-0 truncate font-bold">
-                    {ownerName(d.owner)}
+      <LiveRefresh topic={topics.receptions(shopId)} since={since} />
+      {/* Mounted while empty too: the first row that arrives is marked. */}
+      <LiveRows>
+        {drafts.length === 0 ? (
+          <p className="text-app-label text-ink-muted">
+            Ninguna. Una recepción empezada queda aquí hasta terminarla.
+          </p>
+        ) : (
+          <ul className="grid gap-2">
+            {drafts.map((d) => (
+              <li key={d.id} data-live-key={d.id} className="rounded-control">
+                <Link
+                  href={resumeHref(d.id, d.step)}
+                  className="grid min-h-tap-lg gap-1 rounded-control border-2 border-border-strong bg-surface-raised px-3 py-2.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <span className="flex flex-wrap items-center gap-2">
+                    <PlateBadge
+                      size="sm"
+                      plate={plateShown(d.vehicle.plate, d.vehicle.noPlate)}
+                    />
+                    <span className="min-w-0 truncate font-bold">
+                      {ownerName(d.owner)}
+                    </span>
                   </span>
-                </span>
-                <span className="text-app-label text-ink-muted">
-                  {nextStepName(d.step)} · {d.by ?? "Alguien que ya no está"},{" "}
-                  <span className="whitespace-nowrap">
-                    {whenOf.format(d.updatedAt)}
+                  <span className="text-app-label text-ink-muted">
+                    {nextStepName(d.step)} · {d.by ?? "Alguien que ya no está"},{" "}
+                    <span className="whitespace-nowrap">
+                      {whenOf.format(d.updatedAt)}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </LiveRows>
       {drafts.length >= IN_PROGRESS_MAX && (
         <p className="text-app-label text-ink-muted">
           Se muestran las {IN_PROGRESS_MAX} más recientes. Busque la placa para

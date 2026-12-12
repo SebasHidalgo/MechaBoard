@@ -1,0 +1,430 @@
+import { randomInt } from "node:crypto";
+import type { Browser, Page, WebSocketRoute } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { choose } from "../support/select";
+import { shopWithOwner } from "../support/shops";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
+const plate = () => `LV${randomInt(100_000, 999_999)}`;
+const shown = (p: string) => `${p.slice(0, 2)}-${p.slice(2)}`;
+
+type Person = { email: string; id: string; name: string };
+async function person(tag: string, name: string): Promise<Person> {
+  const email = `live-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, name);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  return { email, id: rows[0].id, name };
+}
+
+// A shop with its owner, an admin and a receptionist, written directly: the screens are what is tested.
+async function team(label: string) {
+  const owner = await person(`${label}-d`, `Dueña ${label}`);
+  const admin = await person(`${label}-a`, `Admin ${label}`);
+  const reception = await person(`${label}-r`, `Lucía ${label}`);
+  const { id: shopId } = await shopWithOwner(owner.id, {
+    name: `Taller Ñ ${label}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  for (const [p, role] of [
+    [admin, "admin"],
+    [reception, "reception"],
+  ] as const)
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+      [shopId, p.id, role],
+    );
+  return { shopId, owner, admin, reception };
+}
+type Team = Awaited<ReturnType<typeof team>>;
+
+// As the database's owner, by someone of the shop (the trail's actor).
+async function written(by: Person, sql: string, params: unknown[]) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      by.id,
+    ]);
+    const { rows } = await client.query<{ id: string }>(sql, params);
+    await client.query("COMMIT");
+    return rows[0]?.id;
+  } finally {
+    client.release();
+  }
+}
+const customer = (t: Team, name: string) =>
+  written(
+    t.owner,
+    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
+     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    [t.shopId, name, `+506${mobile()}`],
+  );
+const vehicle = (t: Team, customerId: string, p = plate()) =>
+  written(
+    t.owner,
+    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
+     VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+    [t.shopId, customerId, p],
+  );
+// A draft that reached step 2, started by the receptionist.
+async function draft(t: Team, vehicleId: string) {
+  const id = await written(
+    t.reception,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, vehicleId],
+  );
+  await written(
+    t.reception,
+    "UPDATE receptions SET step = 2 WHERE id = $1 RETURNING id",
+    [id],
+  );
+  return id;
+}
+const saved = (id: string) =>
+  db
+    .query("SELECT reported, updated_by FROM receptions WHERE id = $1", [id])
+    .then((r) => r.rows[0]);
+
+async function as(browser: Browser, who: Person) {
+  const page = await (
+    await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  ).newPage();
+  await signIn(page, who.email);
+  return page;
+}
+
+// Realtime's socket through the test: cut, kept out, and let back in, as a phone losing the shop's Wi-Fi.
+async function cable(page: Page) {
+  let open = true;
+  const live: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    if (!open) return ws.close({ code: 1006 });
+    ws.connectToServer();
+    live.push(ws);
+  });
+  return {
+    cut: async () => {
+      open = false;
+      for (const ws of live.splice(0)) await ws.close({ code: 1006 });
+    },
+    mend: () => {
+      open = true;
+    },
+  };
+}
+
+const inProgress = (page: Page) =>
+  page.getByRole("region", { name: "En curso" });
+const words = (page: Page) =>
+  page.getByRole("textbox", { name: "Lo que dice el cliente" });
+const presence = (page: Page) => page.locator("[data-presence]");
+const stepUrl = (id: string, slug: string) => `/app/recibir/${id}/${slug}`;
+
+test("«En curso» and «¿Es este?» follow what another person starts, saves and discards", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("encurso");
+  const p = plate();
+  await vehicle(t, await customer(t, "Marta Ñ Viva"), p);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+
+  await owner.goto(`/app/recibir?placa=${p}`);
+  const match = owner.getByRole("region", { name: "¿Es este?" });
+  await expect(match).toContainText("Marta Ñ Viva");
+  await expect(
+    owner.getByRole("button", { name: "Sí, es este" }),
+  ).toBeVisible();
+  await expect(inProgress(owner)).toContainText("Ninguna.");
+
+  // Lucía starts it: the owner's «En curso» gets the row, marked, and «¿Es este?» says it is open.
+  await lucia.goto(`/app/recibir?placa=${p}`);
+  await lucia.getByRole("button", { name: "Sí, es este" }).click();
+  await expect(lucia).toHaveURL(/\/cliente$/);
+  const row = inProgress(owner)
+    .getByRole("listitem")
+    .filter({ hasText: shown(p) });
+  await expect(row).toContainText("Sigue en: Cliente");
+  await expect(row).toHaveAttribute("data-live-new", "");
+  await expect(match).toContainText("Ya tiene una recepción en curso");
+  await expect(owner.getByRole("button", { name: "Sí, es este" })).toHaveCount(
+    0,
+  );
+
+  // A step saved moves nothing: the same row says where it goes on.
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/reporte$/);
+  await expect(row).toContainText("Sigue en: Qué reporta el cliente");
+
+  // Inicio has «En curso» too; a discarded draft leaves it.
+  await owner.goto("/app");
+  const home = inProgress(owner)
+    .getByRole("listitem")
+    .filter({
+      hasText: shown(p),
+    });
+  await expect(home).toBeVisible();
+  await lucia.getByRole("button", { name: "Descartar recepción" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: "Descartar", exact: true })
+    .click();
+  await expect(home).toHaveCount(0);
+  await expect(inProgress(owner)).toContainText("Ninguna.");
+});
+
+test("a customer's edit reaches their page, the list and their vehicle's page", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("cliente");
+  const marta = await customer(t, "Marta Ñ Antes");
+  const car = await vehicle(t, marta);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+
+  await owner.goto(`/app/clientes/${marta}`);
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ Antes" }),
+  ).toBeVisible();
+  await lucia.goto(`/app/clientes/${marta}/editar`);
+  await lucia
+    .getByRole("textbox", { name: "Nombre completo" })
+    .fill("Marta Ñ Después");
+  await lucia.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/clientes/${marta}$`));
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ Después" }),
+  ).toBeVisible();
+
+  // The vehicle's page names its owner as they are now.
+  await owner.goto(`/app/vehiculos/${car}`);
+  await expect(owner.getByRole("main")).toContainText("Marta Ñ Después");
+  await written(
+    t.reception,
+    "UPDATE customers SET name = 'Marta Ñ Tercera' WHERE id = $1 RETURNING id",
+    [marta],
+  );
+  await expect(owner.getByRole("main")).toContainText("Marta Ñ Tercera");
+
+  // A new customer appears in the list, in its place, marked.
+  await owner.goto("/app/clientes");
+  const added = await customer(t, "Ana Ñ Nueva");
+  const fresh = owner.locator(`li[data-live-key="${added}"]`);
+  await expect(fresh).toContainText("Ana Ñ Nueva");
+  await expect(fresh).toHaveAttribute("data-live-new", "");
+});
+
+test("two people on one reception: who else is there, a step updated live, and typing never replaced", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("juntos");
+  const id = await draft(t, await vehicle(t, await customer(t, "Beto Ñ")));
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(id, "reporte"));
+  await lucia.goto(stepUrl(id, "reporte"));
+
+  // Presence: each sees the other, and on which step.
+  await expect(presence(owner)).toHaveText(
+    `${t.reception.name} también está en esta recepción, en el paso 3, Qué reporta el cliente.`,
+  );
+  await expect(presence(lucia)).toHaveText(
+    `${t.owner.name} también está en esta recepción, en el paso 3, Qué reporta el cliente.`,
+  );
+
+  // Nothing unsaved on the owner's side: the step updates quietly, and says who.
+  await words(lucia).fill("Ruido en el motor.");
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(words(owner)).toHaveValue("Ruido en el motor.");
+  await expect(
+    owner.getByText(`${t.reception.name} actualizó este paso.`),
+  ).toBeVisible();
+  await expect(presence(owner)).toContainText(
+    "en el paso 4, Kilometraje y combustible",
+    { timeout: 15_000 },
+  );
+
+  // The owner is typing: another save replaces nothing, and a notice offers the changes.
+  await words(owner).press("End");
+  await words(owner).pressSequentially(" Y frena mal.");
+  await lucia.goto(stepUrl(id, "reporte"));
+  await words(lucia).fill("Cambio de aceite.");
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(
+    owner.getByText(
+      `${t.reception.name} guardó este paso mientras usted escribía`,
+    ),
+  ).toBeVisible();
+  await expect(words(owner)).toHaveValue("Ruido en el motor. Y frena mal.");
+
+  // «Ver cambios»: field by field; «Usar lo de …» takes theirs.
+  await owner.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = owner.getByRole("dialog");
+  await expect(dialog).toContainText("Lo que dice el cliente");
+  await expect(dialog).toContainText("Cambio de aceite.");
+  await expect(dialog).toContainText("Ruido en el motor. Y frena mal.");
+  await dialog
+    .getByRole("button", { name: `Usar lo de ${t.reception.name}` })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(words(owner)).toHaveValue("Cambio de aceite.");
+  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+});
+
+test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("choque");
+  const car = await vehicle(t, await customer(t, "Carla Ñ"));
+  const id = await draft(t, car);
+  const owner = await as(browser, t.owner);
+  // The owner's screen hears nothing: the save itself meets the other one.
+  await (await cable(owner)).cut();
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(id, "reporte"));
+  await lucia.goto(stepUrl(id, "reporte"));
+
+  await words(lucia).fill("Lo de Lucía.");
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await words(owner).fill("Lo de la dueña.");
+  await owner.getByRole("button", { name: "Seguir", exact: true }).click();
+  const dialog = owner.getByRole("dialog");
+  await expect(dialog).toContainText(
+    `${t.reception.name} guardó este paso mientras usted escribía`,
+  );
+  await expect(dialog).toContainText("Lo de Lucía.");
+  await expect(dialog).toContainText("Lo de la dueña.");
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(toast(owner, "status", "Se guardó lo suyo.")).toBeVisible();
+  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+  await expect(words(owner)).toHaveValue("Lo de la dueña.");
+  expect(await saved(id)).toEqual({
+    reported: "Lo de la dueña.",
+    updated_by: t.owner.id,
+  });
+  const { rows } = await db.query(
+    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    [car],
+  );
+  expect(rows).toEqual([{ actor_id: t.owner.id, detail: "reported" }]);
+
+  // The other way: their version kept, the step stays.
+  await lucia.goto(stepUrl(id, "reporte"));
+  await words(lucia).fill("Otra vez lo de Lucía.");
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await words(owner).fill("Otra vez lo de la dueña.");
+  await owner.getByRole("button", { name: "Seguir", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: `Usar lo de ${t.reception.name}` })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(words(owner)).toHaveValue("Otra vez lo de Lucía.");
+  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+  expect((await saved(id)).reported).toBe("Otra vez lo de Lucía.");
+});
+
+test("a change made while the connection was down appears once it is back", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("vuelve");
+  const marta = await customer(t, "Marta Ñ Sin Red");
+  const owner = await as(browser, t.owner);
+  const wire = await cable(owner);
+  await owner.goto(`/app/clientes/${marta}`);
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ Sin Red" }),
+  ).toBeVisible();
+  // The connection is up: an edit arrives live.
+  await written(
+    t.reception,
+    "UPDATE customers SET name = 'Marta Ñ En Red' WHERE id = $1 RETURNING id",
+    [marta],
+  );
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ En Red" }),
+  ).toBeVisible();
+  await wire.cut();
+  await written(
+    t.reception,
+    "UPDATE customers SET name = 'Marta Ñ De Vuelta' WHERE id = $1 RETURNING id",
+    [marta],
+  );
+  await owner.waitForTimeout(3_000);
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ En Red" }),
+  ).toBeVisible();
+  wire.mend();
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Marta Ñ De Vuelta" }),
+  ).toBeVisible({ timeout: 30_000 });
+});
+
+test("a role changed, then a removal, reach the person's open screen and the team's", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("rol");
+  const owner = await as(browser, t.owner);
+  const admin = await as(browser, t.admin);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto("/app/recibir");
+  await expect(
+    lucia.getByRole("heading", { level: 1, name: "Recibir un vehículo" }),
+  ).toBeVisible();
+  await admin.goto("/app/ajustes/equipo");
+  const seen = admin
+    .getByRole("list", { name: "Personas" })
+    .getByRole("listitem")
+    .filter({ hasText: t.reception.name });
+  await expect(seen).toContainText("Recepción");
+
+  await owner.goto("/app/ajustes/equipo");
+  const row = owner
+    .getByRole("list", { name: "Personas" })
+    .getByRole("listitem")
+    .filter({ hasText: t.reception.name });
+  await choose(row, `Rol de ${t.reception.name}`, "Mecánico");
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, cambiar" })
+    .click();
+
+  // Lucía's open page follows: Recibir is no longer hers; the admin's Equipo shows it too.
+  await expect(
+    toast(lucia, "status", "Su rol en este taller cambió a Mecánico."),
+  ).toBeVisible();
+  await expect(lucia.getByText(/^Recibir es para /)).toBeVisible();
+  await expect(seen).toContainText("Mecánico");
+
+  // Removed: her screen leaves the shop at once.
+  await row.getByRole("button", { name: /^Quitar/ }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, quitar" })
+    .click();
+  await expect(
+    lucia.getByRole("heading", { name: "Usted no tiene un taller" }),
+  ).toBeVisible();
+  await expect(seen).toHaveCount(0);
+});

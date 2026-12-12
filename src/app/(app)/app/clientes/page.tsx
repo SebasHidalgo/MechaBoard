@@ -10,6 +10,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { LiveRefresh, LiveRows } from "@/components/live/live";
+import { liveSince, topics } from "@/shared/live";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
@@ -46,6 +48,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/clientes">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "browseCustomers" }))
     return (
@@ -63,6 +66,8 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* New, edited, a vehicle's new owner, erased: the list follows (docs/realtime.md). */}
+      <LiveRefresh topic={topics.customers(ctx.shopId)} since={since} />
       <PageHeader
         title="Clientes"
         lead="Busque por placa, nombre o teléfono, aunque se escriba mal."
@@ -103,25 +108,28 @@ export default async function Page({
                 : `${list.total} clientes`}
           </p>
         </div>
-        {count ? (
-          <Rows rows={list.rows} searched={!!query} />
-        ) : query ? (
-          <Empty
-            icon="search"
-            title={`Nadie con «${query}»`}
-            line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
-            action={{
-              href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
-              label: "Agregarlo como cliente",
-            }}
-          />
-        ) : (
-          <Empty
-            icon="none"
-            title="Todavía no hay clientes"
-            line="Cada cliente que agregue queda aquí, con sus vehículos."
-          />
-        )}
+        {/* Mounted while empty too: the first row that arrives is marked. */}
+        <LiveRows>
+          {count ? (
+            <Rows rows={list.rows} searched={!!query} />
+          ) : query ? (
+            <Empty
+              icon="search"
+              title={`Nadie con «${query}»`}
+              line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
+              action={{
+                href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
+                label: "Agregarlo como cliente",
+              }}
+            />
+          ) : (
+            <Empty
+              icon="none"
+              title="Todavía no hay clientes"
+              line="Cada cliente que agregue queda aquí, con sus vehículos."
+            />
+          )}
+        </LiveRows>
         {!query && (
           <Pagination
             label="Páginas de clientes"
@@ -154,7 +162,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
       </div>
       <ul className="divide-y-2 divide-border-subtle">
         {rows.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} data-live-key={r.id}>
             <Link
               href={
                 r.matchedVehicle

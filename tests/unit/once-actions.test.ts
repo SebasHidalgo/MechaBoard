@@ -189,6 +189,7 @@ describe("which actions carry a one-time token", () => {
       modelsAction: null,
       startReceptionAction: "reception",
       saveStepAction: "receptionStep",
+      dropConflictAction: null,
       discardDraftAction: null,
     });
   }, 60_000);
