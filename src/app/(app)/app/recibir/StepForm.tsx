@@ -80,6 +80,13 @@ export function StepForm({
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
   const [km, setKm] = useState(v.odometer);
+  // The saved draft the fields were drawn from: a newer one, with no answer holding what was typed, draws them again (a step shown again after a save).
+  const [drawn, setDrawn] = useState(revision);
+  if (revision !== drawn && !sent) {
+    setDrawn(revision);
+    setReported(initial.reported);
+    setKm(initial.odometer);
+  }
 
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
@@ -126,7 +133,7 @@ export function StepForm({
       <input type="hidden" name="revision" value={revision} />
       <input type="hidden" name="formToken" value={formToken} />
       {children}
-      <fieldset disabled={pending} className="grid gap-6">
+      <fieldset key={drawn} disabled={pending} className="grid gap-6">
         {step === 2 && (
           <details
             // Open with what it holds, or with a problem to show at its field.

@@ -44,9 +44,11 @@ const { startReceptionAction, saveStepAction, discardDraftAction } =
   await import("@/app/(app)/app/recibir/actions");
 const { createCustomer, eraseCustomer } =
   await import("@/server/modules/customers/customers");
-const { createVehicle } = await import("@/server/modules/customers/vehicles");
-const { findPlate, draftById, draftsInProgress } =
+const { createVehicle, changeVehicleOwner } =
+  await import("@/server/modules/customers/vehicles");
+const { findPlate, draftById, draftsInProgress, openDraft } =
   await import("@/server/modules/receptions/receptions");
+const { withShop } = await import("@/server/db/tenant");
 const { deleteStaleDrafts } =
   await import("@/server/modules/receptions/retention");
 const { carriedAnswer } = await import("@/server/actions/carry");
@@ -183,6 +185,33 @@ describe("starting", () => {
     const [a, b] = await Promise.all([tap(), tap()]);
     expect(a).toBe(b);
   });
+
+  it("starts one again when the open draft goes between its insert and its read", async () => {
+    const c = await car();
+    as("reception");
+    const gone = await started(c.vehicle);
+    const id = await withShop(shop.ctx.reception, async (db) => {
+      let raced = false;
+      // Right after the insert meets the open draft, another person discards it.
+      const racing = new Proxy(db, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key);
+          if (key !== "$queryRaw" || typeof value !== "function") return value;
+          return async (...args: unknown[]) => {
+            const rows: unknown = await value.apply(target, args);
+            if (!raced) {
+              raced = true;
+              await owner.query("DELETE FROM receptions WHERE id = $1", [gone]);
+            }
+            return rows;
+          };
+        },
+      });
+      return (await openDraft(racing, shop.shopId, c.vehicle)).id;
+    });
+    expect(id).not.toBe(gone);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({ step: 1 });
+  });
 });
 
 describe("each step", () => {
@@ -190,6 +219,7 @@ describe("each step", () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
+    cache.paths.length = 0;
     expect(
       landing(
         await saved(id, 2, {
@@ -198,6 +228,8 @@ describe("each step", () => {
         }),
       ),
     ).toBe(`/app/recibir/${id}/reporte`);
+    // Drawn again: the step the router keeps (the browser's back) shows what was saved.
+    expect(cache.paths).toContain("/app/recibir");
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 2,
       broughtByName: "Beto Ñ",
@@ -262,6 +294,7 @@ describe("each step", () => {
     const id = await started(c.vehicle);
     const stale = String(await revisionOf(id));
     await saved(id, 3, { reported: "Frenos." });
+    cache.paths.length = 0;
     expect(
       await saveStepAction(
         form({ receptionId: id, step: "3", revision: stale, reported: "Otro" }),
@@ -272,7 +305,7 @@ describe("each step", () => {
     expect(cache.paths).toContain("/app/recibir");
   });
 
-  it("an erased owner's vehicle starts, and stops past it until the owner is changed; erasing takes open drafts", async () => {
+  it("an erased owner's vehicle starts, stops past it until the owner is changed, then goes on; erasing takes open drafts", async () => {
     const c = await car("Borrada Ñ Recibe");
     as("reception");
     const before = await started(c.vehicle);
@@ -285,6 +318,20 @@ describe("each step", () => {
         "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.",
     });
     expect((await draftById(shop.ctx.owner, id))?.step).toBe(1);
+    // «Cambiar dueño» from step 2: the draft takes the new owner at its next save, and goes on.
+    const luis = (
+      await createCustomer(shop.ctx.reception, {
+        kind: "person",
+        name: "Luis Ñ Nuevo",
+        phone: mobile(),
+      })
+    ).id;
+    await changeVehicleOwner(shop.ctx.reception, c.vehicle, luis);
+    expect(landing(await saved(id, 2, {}))).toBe(`/app/recibir/${id}/reporte`);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 2,
+      owner: { id: luis, name: "Luis Ñ Nuevo" },
+    });
   });
 
   it("a draft no longer there, before the scripts, lands on Recibir with its notice; a refusal on its own step", async () => {

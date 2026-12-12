@@ -2342,8 +2342,11 @@ $$;
 
 -- 18. Receptions (as app_user, docs/f2.md, F2-F): drafts saved step by step; the guard holds the owner, the number and the copies.
 
--- Owners, admins and reception write drafts and read every reception; a mechanic reads only received ones (R12).
-GRANT SELECT ON public.receptions TO app_user;
+-- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
+REVOKE SELECT ON public.receptions FROM app_user;
+GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
+              fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at)
+  ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
 GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel) ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
@@ -2387,6 +2390,24 @@ DROP POLICY IF EXISTS receptions_stale_delete ON public.receptions;
 CREATE POLICY receptions_stale_delete ON public.receptions
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'reception_drafts' AND status = 'draft' AND updated_at < now() - interval '7 days');
+
+-- Who brought each reception's phone, for the roles that see contacts (R12), in the caller's shop.
+CREATE OR REPLACE FUNCTION app.reception_contacts(ids uuid[])
+  RETURNS TABLE (reception uuid, brought_by_phone text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT r.id, r.brought_by_phone
+    FROM public.receptions r
+    WHERE r.shop_id = app.shop_id() AND r.id = ANY (ids);
+END
+$$;
 
 -- R18's next number, only from the guard: the counter's row stays locked until commit, so a rollback leaves no gap.
 CREATE OR REPLACE FUNCTION app.next_reception_number(shop uuid) RETURNS integer
@@ -2470,7 +2491,7 @@ $$;
 CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
 
--- The trail: a draft started, discarded by a person, or expired by the daily job; none when its shop is being deleted.
+-- The trail: a draft started, discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
 CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2481,7 +2502,8 @@ BEGIN
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
     VALUES (OLD.shop_id, app.profile_id(),
-            CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired' ELSE 'reception.discarded' END,
+            CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
+                 WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END,
             OLD.customer_id, OLD.vehicle_id);
   END IF;
   RETURN NULL;
@@ -2533,8 +2555,9 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
   app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean) TO app_user;
--- Receptions (section 18): the number, which refuses any caller but the guard.
+-- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid) TO app_user;
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

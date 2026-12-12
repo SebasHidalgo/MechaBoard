@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { receptionFieldErrors, resumeHref, stepHref } from "@/lib/reception";
@@ -81,6 +82,9 @@ export const startReceptionAction = shopAction(
   },
 );
 
+// The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
+const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
+
 // «Seguir»: the step as the page showed it (its revision), then the next step.
 export const saveStepAction = shopAction(
   {
@@ -89,13 +93,15 @@ export const saveStepAction = shopAction(
     page: stepPage,
     refused: gone,
     // A save refused as stale draws the page again with the saved revision.
-    revalidate: [["/app/recibir", "layout"]],
+    revalidate: [FLOW],
   },
   async (form, { ctx }) => {
     const id = form.receptionId ?? "";
     const step = Number(form.step);
     const answer = await saveStep(ctx, id, step, form);
-    return answer.ok ? redirect(stepHref(id, step + 1)) : refuse(answer.codes);
+    if (!answer.ok) refuse(answer.codes);
+    revalidatePath(...FLOW);
+    redirect(stepHref(id, step + 1));
   },
 );
 
@@ -106,7 +112,7 @@ export const discardDraftAction = shopAction(
       receptionId: z.uuid(),
       revision: z.coerce.number().int().positive(),
     }),
-    revalidate: [["/app/recibir", "layout"]],
+    revalidate: [FLOW],
   },
   async ({ receptionId, revision }, { ctx }) => {
     const answer = await discardDraft(ctx, receptionId, revision);

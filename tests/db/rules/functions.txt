@@ -67,6 +67,7 @@ app.profiles_account() → trigger: plpgsql, volatile, SECURITY DEFINER, search_
 app.profiles_link() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.prune_auth_log() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.reception_contacts(uuid[]) → TABLE(reception uuid, brought_by_phone text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.receptions_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.receptions_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_id_check(id_type,text) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

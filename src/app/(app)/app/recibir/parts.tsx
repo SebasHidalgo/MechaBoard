@@ -5,7 +5,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { plateShown } from "@/lib/customer-display";
-import { DRAFT_DAYS, kmShown, resumeHref, STEPS } from "@/lib/reception";
+import {
+  DRAFT_DAYS,
+  IN_PROGRESS_MAX,
+  kmShown,
+  resumeHref,
+  STEPS,
+} from "@/lib/reception";
 import type { PlateFound } from "@/server/modules/receptions/receptions";
 import { roleName } from "@/shared/roles";
 
@@ -276,6 +282,12 @@ export function InProgress({
             </li>
           ))}
         </ul>
+      )}
+      {drafts.length >= IN_PROGRESS_MAX && (
+        <p className="text-app-label text-ink-muted">
+          Se muestran las {IN_PROGRESS_MAX} más recientes. Busque la placa para
+          seguir con otra.
+        </p>
       )}
       <p className="text-app-meta text-ink-muted">
         Una recepción sin cambios por {DRAFT_DAYS} días se descarta sola.

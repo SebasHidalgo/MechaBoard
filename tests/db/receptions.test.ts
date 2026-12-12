@@ -33,11 +33,14 @@ const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,
 });
+// Every column but who brought it's phone: a contact, read through app.reception_contacts.
+const SEEN =
+  "id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km, fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at";
 const start = (vehicleId: string, role: Role = "reception", t = shop) =>
   as(
     "app_user",
     ctx(t, role),
-    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING *",
+    `INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING ${SEEN}`,
     [t.shopId, vehicleId],
   );
 const save = (
@@ -50,7 +53,7 @@ const save = (
   as(
     "app_user",
     ctx(t, role),
-    `UPDATE receptions SET ${set} WHERE id = $1 RETURNING *`,
+    `UPDATE receptions SET ${set} WHERE id = $1 RETURNING ${SEEN}`,
     [id, ...params],
   );
 const row = async (id: string) =>
@@ -121,12 +124,10 @@ describe("a draft", () => {
         "  Beto Ñ  ",
         "8888 1234",
       ]),
-    ).toEqual([
-      expect.objectContaining({
-        brought_by_name: "Beto Ñ",
-        brought_by_phone: "+50688881234",
-      }),
-    ]);
+    ).toEqual([expect.objectContaining({ brought_by_name: "Beto Ñ" })]);
+    expect(await row(d.id)).toMatchObject({
+      brought_by_phone: "+50688881234",
+    });
     expect(
       await save(d.id, "brought_by_name = NULL, brought_by_phone = $2", [
         "8888 1234",
@@ -288,6 +289,37 @@ describe("each role", () => {
     ).toEqual([]);
   });
 
+  it("who brought it is a contact: no role reads its phone from the table, the roles that write read it through app.reception_contacts", async () => {
+    const d = await draft();
+    const phone = `+506${mobile()}`;
+    await save(d.id, "brought_by_name = 'Beto Ñ', brought_by_phone = $2", [
+      phone,
+    ]);
+    await receive(d.id);
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT brought_by_phone FROM receptions WHERE id = $1",
+          [d.id],
+        ),
+      ).toBe("42501");
+    const contacts = (role: Role, t = shop) =>
+      as(
+        "app_user",
+        ctx(t, role),
+        "SELECT reception, brought_by_phone FROM app.reception_contacts(ARRAY[$1]::uuid[])",
+        [d.id],
+      );
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await contacts(role)).toEqual([
+        { reception: d.id, brought_by_phone: phone },
+      ]);
+    expect(await contacts("mechanic")).toBe("MB030");
+    expect(await contacts("owner", other)).toEqual([]);
+  });
+
   it("another shop's drafts are out of reach, and its vehicles cannot be received here", async () => {
     const d = await draft();
     const theirs = await car(other);
@@ -379,6 +411,11 @@ describe("erasing the customer", () => {
       [d.customer],
     );
     expect(await row(d.id)).toBeUndefined();
+    expect((await events(d.vehicle)).at(-1)).toEqual({
+      action: "reception.erased",
+      actor_id: shop.ctx.owner.profileId,
+      customer_id: d.customer,
+    });
     expect(await row(done.id)).toMatchObject({
       status: "received",
       brought_by_name: null,
@@ -402,6 +439,9 @@ describe("erasing the customer", () => {
       [luis],
     );
     expect(await row(d.id)).toBeUndefined();
+    expect((await events(d.vehicle)).at(-1)).toMatchObject({
+      action: "reception.erased",
+    });
   });
 });
 

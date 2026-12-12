@@ -565,3 +565,38 @@ test("a save from a page left behind is refused; the owner changed from step 2; 
   await expect(inProgress(page)).toContainText("Ninguna.");
   expect(await draftOf(car)).toBeUndefined();
 });
+
+test("the browser's back, or «Atrás», shows a step as saved: saving it again is no one else's change", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("atras");
+  const ana = await customer(t, "Ana Ñ Atrás");
+  const car = await vehicle(t, ana, "BÑT489");
+  const page = await as(browser, t.reception);
+  await page.goto("/app/recibir?placa=BÑT489");
+  await page.getByRole("button", { name: "Sí, es este" }).click();
+  await expect(page).toHaveURL(STEP("cliente"));
+  await next(page);
+  await expect(page).toHaveURL(STEP("reporte"));
+  const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
+  await words.fill("Primero.");
+  await next(page);
+  await expect(page).toHaveURL(STEP("kilometraje"));
+
+  await page.goBack();
+  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(words).toHaveValue("Primero.");
+  await words.fill("Segundo.");
+  await next(page);
+  await expect(page).toHaveURL(STEP("kilometraje"));
+  expect((await draftOf(car)).reported).toBe("Segundo.");
+
+  await page.getByRole("link", { name: "Atrás" }).click();
+  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(words).toHaveValue("Segundo.");
+  await words.fill("Tercero.");
+  await next(page);
+  await expect(page).toHaveURL(STEP("kilometraje"));
+  expect((await draftOf(car)).reported).toBe("Tercero.");
+});

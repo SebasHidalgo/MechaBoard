@@ -58,12 +58,12 @@ export function Frame({
               <p className="numeric text-app-label font-bold">
                 Paso {current} de {last}
               </p>
-              <div aria-hidden="true" className="grid grid-cols-4 gap-1.5">
+              <div aria-hidden="true" className="flex gap-1.5">
                 {STEPS.map((s) => (
                   <span
                     key={s.n}
                     className={cn(
-                      "h-1.5 rounded-pill",
+                      "h-1.5 flex-1 rounded-pill",
                       s.n === current
                         ? "bg-accent"
                         : s.n < current

@@ -55,6 +55,8 @@ export const receptionVehicleHref = (plate: string | null, customer: string) =>
 
 /** A draft untouched this long is discarded by the daily job (bootstrap.sql, section 18). */
 export const DRAFT_DAYS = 7;
+/** «En curso» lists this many, the latest change first. */
+export const IN_PROGRESS_MAX = 100;
 export const REPORTED_MAX = 2000;
 export const ODOMETER_MAX = 2_000_000;
 export const BROUGHT_BY_MAX = 120;

@@ -5,6 +5,7 @@ import { vehicleLine } from "@/lib/customer-display";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
+  IN_PROGRESS_MAX,
   kmOf,
   ODOMETER_MAX,
   REPORTED_MAX,
@@ -154,16 +155,20 @@ export async function openDraft(
   });
   if (!car) throw new NotFoundError("vehicle");
   // The customer is the guard's to set; two people at once: the database keeps one draft, and both land on it.
-  const [made] = await db.$queryRaw<{ id: string; step: number }[]>`
+  const insert = () => db.$queryRaw<{ id: string; step: number }[]>`
     INSERT INTO receptions (shop_id, vehicle_id) VALUES (${shopId}::uuid, ${vehicleId}::uuid)
     ON CONFLICT (shop_id, vehicle_id) WHERE status = 'draft' DO NOTHING
     RETURNING id, step`;
-  if (made) return { ...made, resumed: false };
-  const open = await db.reception.findFirstOrThrow({
-    where: { vehicleId, status: "draft" },
-    select: { id: true, step: true },
-  });
-  return { ...open, resumed: true };
+  const [made] = await insert();
+  if (made) return made;
+  // The open one gone since (discarded, expired, received): started again, once.
+  const open =
+    (await db.reception.findFirst({
+      where: { vehicleId, status: "draft" },
+      select: { id: true, step: true },
+    })) ?? (await insert())[0];
+  if (!open) throw new Error("reception: no draft to open");
+  return open;
 }
 
 export async function startReception(ctx: ShopContext, vehicleId: string) {
@@ -193,7 +198,6 @@ export async function draftById(ctx: ShopContext, id: string) {
           createdAt: true,
           updatedAt: true,
           broughtByName: true,
-          broughtByPhone: true,
           reported: true,
           odometerKm: true,
           fuel: true,
@@ -202,11 +206,17 @@ export async function draftById(ctx: ShopContext, id: string) {
       });
       if (!d) return null;
       const owner = ownerOf(d.vehicle);
-      const [names, contacts, history] = await Promise.all([
+      const seesContacts = can(me.role, { action: "viewCustomerContacts" });
+      const [names, contacts, brought, history] = await Promise.all([
         namesOf(db, [d.createdBy]),
-        owner.erased || !can(me.role, { action: "viewCustomerContacts" })
+        owner.erased || !seesContacts
           ? null
           : contactsOf(db, [owner.id], false),
+        // Who brought it's phone is a contact too (R12): its own function.
+        seesContacts
+          ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
+              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+          : [],
         historyOf(db, d.vehicle.id),
       ]);
       return {
@@ -219,7 +229,7 @@ export async function draftById(ctx: ShopContext, id: string) {
         vehicle: vehicleOf(d.vehicle),
         owner: { ...owner, phone: contacts?.get(owner.id)?.phone ?? null },
         broughtByName: d.broughtByName,
-        broughtByPhone: d.broughtByPhone,
+        broughtByPhone: brought[0]?.brought_by_phone ?? null,
         reported: d.reported,
         odometerKm: d.odometerKm,
         fuel: d.fuel,
@@ -237,7 +247,7 @@ export async function draftsInProgress(ctx: ShopContext) {
     const rows = await db.reception.findMany({
       where: { status: "draft" },
       orderBy: { updatedAt: "desc" },
-      take: 100,
+      take: IN_PROGRESS_MAX,
       select: {
         id: true,
         step: true,

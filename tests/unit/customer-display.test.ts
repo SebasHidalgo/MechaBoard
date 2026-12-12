@@ -297,7 +297,7 @@ describe("a reception's lines in the trails (F2-F)", () => {
   const vehicle = { plate: "BÑR482", noPlate: false };
   const at: { actorId: string | null; actorName: string | null; detail: null } =
     { actorId: "a", actorName: "Ana Ñandú", detail: null };
-  it("says who started it, who discarded it, and that one expired", () => {
+  it("says who started it, who discarded it, and that one expired or went with its customer", () => {
     const customer = (action: string, who = at) =>
       text(trailLine({ ...who, action, vehicleId: "v", vehicle }));
     expect(customer("reception.started")).toBe(
@@ -305,6 +305,9 @@ describe("a reception's lines in the trails (F2-F)", () => {
     );
     expect(customer("reception.discarded")).toBe(
       "Ana Ñandú descartó la recepción en curso del vehículo BÑR-482.",
+    );
+    expect(customer("reception.erased")).toBe(
+      "Ana Ñandú descartó la recepción en curso del vehículo BÑR-482 al borrar los datos de su cliente.",
     );
     expect(
       customer("reception.expired", {
@@ -327,6 +330,9 @@ describe("a reception's lines in the trails (F2-F)", () => {
     expect(own("reception.started")).toBe("Ana Ñandú empezó a recibirlo.");
     expect(own("reception.discarded")).toBe(
       "Ana Ñandú descartó la recepción en curso.",
+    );
+    expect(own("reception.erased")).toBe(
+      "Ana Ñandú descartó la recepción en curso al borrar los datos de su cliente.",
     );
     expect(own("reception.expired")).toBe(
       "Ana Ñandú descartó la recepción en curso: pasó 7 días sin cambios.",
