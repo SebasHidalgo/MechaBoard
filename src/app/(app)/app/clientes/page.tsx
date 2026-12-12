@@ -13,10 +13,12 @@ import { PlateBadge } from "@/components/domain/plate-badge";
 import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { liveSince, topics } from "@/shared/live";
 import { buttonVariants } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { ShopShown } from "@/components/session-guard";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { ID_SEARCH_LIMITED } from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { requireShopSession } from "@/server/auth/session";
 import {
@@ -71,7 +73,7 @@ export default async function Page({
       <LiveRefresh topic={topics.customers(ctx.shopId)} since={since} />
       <PageHeader
         title="Clientes"
-        lead="Busque por placa, nombre o teléfono, aunque se escriba mal."
+        lead="Busque por placa, nombre, teléfono o cédula, aunque se escriba mal."
         aside={
           <Link
             href="/app/clientes/nuevo"
@@ -109,6 +111,7 @@ export default async function Page({
                 : `${list.total} clientes`}
           </p>
         </div>
+        {list.idLimited && <Notice tone="warning">{ID_SEARCH_LIMITED}</Notice>}
         {/* Mounted while empty too: the first row that arrives is marked. */}
         <LiveRows>
           {count ? (

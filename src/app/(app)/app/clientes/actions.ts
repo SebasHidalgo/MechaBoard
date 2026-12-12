@@ -17,7 +17,7 @@ import { customerById, liveRepeat } from "@/server/modules/customers/customers";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
 import { customerList } from "@/server/modules/customers/list";
-import { ownerFrom, ownerOf, type Owner } from "../vehiculos/owner";
+import { foundOf, ownerFrom, type Found, type Owner } from "../vehiculos/owner";
 
 // New and edit customer (F2-D): the module checks the fields; a refusal says each at its field, before the scripts too.
 
@@ -103,8 +103,6 @@ export const createCustomerAction = shopAction<typeof sent, Owner | undefined>(
     schema: sent,
     once: "customer",
     page: formPage,
-    after: (owner, form) =>
-      savedPage(form, owner?.id ?? "", "cliente-agregado"),
   },
   async (form, { ctx }) => save(form, ctx, null, "cliente-agregado"),
 );
@@ -127,8 +125,10 @@ const blank = (v: unknown) => (v === "" ? undefined : v);
 // A vehicle's owner search (F2-F2): R11's order, as the role may see it; no page moves, so a form beside it keeps what was typed.
 export const searchOwnersAction = shopAction(
   { schema: z.object({ q: z.string().max(LIMITS.name) }) },
-  async ({ q }, { ctx }): Promise<Owner[]> =>
-    q.trim() ? (await customerList(ctx, { query: q })).rows.map(ownerOf) : [],
+  async ({ q }, { ctx }): Promise<Found> =>
+    q.trim()
+      ? foundOf(await customerList(ctx, { query: q }))
+      : { owners: [], idLimited: false },
 );
 
 // «Usar ese cliente» in a vehicle's new owner (F2-F2): the customer found, as the owner's card shows them; none once erased.

@@ -10,15 +10,18 @@ import {
   resumeHref,
   stepHref,
 } from "@/lib/reception";
+import { sameStep, STEP_FIELDS } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { NotFoundError } from "@/server/modules/customers/errors";
 import {
   discardDraft,
+  draftById,
   dropConflict,
   keepConflict,
   saveStep,
   startReception,
 } from "@/server/modules/receptions/receptions";
+import { valuesOf } from "./parts";
 
 // Receiving a vehicle (F2-F): each step saves the draft on the server; a refusal says each at its field, before the scripts too.
 
@@ -107,30 +110,43 @@ export const saveStepAction = shopAction(
     const id = form.receptionId ?? "";
     const step = Number(form.step);
     const stay = form.stay === "1";
-    const answer = await saveStep(ctx, id, step, form, form.replace === "1");
-    if (!answer.ok) {
-      // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
+    let answer = await saveStep(ctx, id, step, form, form.replace === "1");
+    const noScripts = !(await headers()).has("next-action");
+    const stale = (a: typeof answer) =>
+      !a.ok &&
+      a.codes.includes("recepcion.cambio") &&
+      [2, 3, 4].includes(step) &&
+      noScripts;
+    if (stale(answer)) {
+      const n = step as 2 | 3 | 4;
+      const d = await draftById(ctx, id);
+      const base = Object.fromEntries(
+        STEP_FIELDS[n].map((f) => [f, form[`base_${f}`]]),
+      );
+      // Another step saved meanwhile: this one is as the page drew it, so no conflict; saved over the newer revision.
       if (
-        answer.codes.includes("recepcion.cambio") &&
-        [2, 3, 4].includes(step) &&
-        !(await headers()).has("next-action")
-      ) {
-        await keepConflict(
+        d &&
+        Object.values(base).every((v) => v !== undefined) &&
+        sameStep(n, valuesOf(d), base)
+      )
+        answer = await saveStep(
           ctx,
           id,
-          step as 2 | 3 | 4,
-          Number(form.revision) || 1,
-          form,
+          step,
+          { ...form, revision: String(d.revision) },
+          false,
         );
-        redirect(conflictHref(id, step));
-      }
-      refuse(answer.codes);
     }
+    // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
+    if (stale(answer)) {
+      await keepConflict(ctx, id, step as 2 | 3 | 4, form);
+      redirect(conflictHref(id, step));
+    }
+    if (!answer.ok) refuse(answer.codes);
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, step + 1));
     // The page with scripts stays as it is; without them it opens the step again, saved.
-    if (!(await headers()).has("next-action"))
-      redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
+    if (noScripts) redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
     return null;
   },
 );

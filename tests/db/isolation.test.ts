@@ -401,7 +401,7 @@ beforeAll(async () => {
     [shopB.reception, B, shopB.vehicle],
   );
   await owner.query(
-    "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, 1, '{}')",
+    "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
     [B, shopB.reception, ownerB],
   );
   await owner.query(
@@ -538,7 +538,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     writable: "typed",
     model: "receptionConflict",
     insertForB: () => ({
-      sql: "INSERT INTO reception_conflicts (shop_id, reception_id, step, base_revision, typed) VALUES ($1, $2, 2, 1, '{}')",
+      sql: "INSERT INTO reception_conflicts (shop_id, reception_id, step, typed) VALUES ($1, $2, 2, '{}')",
       params: [B, shopB.reception],
     }),
   },
@@ -680,7 +680,7 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     params: [],
   }),
   "reception_conflicts.reception_id → receptions": () => ({
-    sql: "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, 1, '{}')",
+    sql: "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
     params: [A, shopB.reception, ownerA],
   }),
   "customer_events.customer_id → customers": () => ({

@@ -27,6 +27,9 @@ type Entry = {
   rejoin: boolean;
   joins: number;
   errors: number;
+  // The next wait before the topic is tried again, and its timer while it waits.
+  wait: number;
+  retry: ReturnType<typeof setTimeout> | null;
   recent: { at: number; signal: Signal }[];
   // Browser time before which recent no longer holds everything heard.
   trimmed: number;
@@ -42,8 +45,11 @@ type Entry = {
 const TRACK_EVERY_MS = 6_000;
 // The token is fetched again this close to its expiry; the proxy refreshes it within 90 s of it.
 const TOKEN_MARGIN_S = 60;
-// After this many refusals in a row the topic is dropped: the screen's refresh decides again.
+// After this many errors in a row the channel is left, and the topic tried again later.
 const MAX_ERRORS = 3;
+// A topic that could not join waits this long, then twice as long each time, up to the most.
+const RETRY_FIRST_MS = 2_000;
+const RETRY_MAX_MS = 5 * 60_000;
 // Realtime's default; a replay that fills it may have left older signals out.
 const REPLAY_LIMIT = 25;
 // A topic stays joined this long after its last screen, so moving between screens keeps it.
@@ -80,7 +86,7 @@ export class LiveHub {
 
   private freshToken(): Promise<string | null> {
     const t = this.token;
-    const now = Date.now() / 1000;
+    const now = (Date.now() + this.skew) / 1000;
     if (t && (t.expiresAt === null || t.expiresAt - now > TOKEN_MARGIN_S))
       return Promise.resolve(t.value);
     const asked = Date.now();
@@ -114,9 +120,11 @@ export class LiveHub {
     if (!e.opening) e.since = Math.min(e.since ?? since, since);
     else this.catchUp(e, listener, since);
     e.listeners.add(listener);
+    // A new channel for the topic takes these very sets, so letting go reaches it too.
+    const held = e.listeners;
     return () => {
-      e.listeners.delete(listener);
-      this.release(topic, e);
+      held.delete(listener);
+      this.release(topic, held);
     };
   }
 
@@ -126,14 +134,16 @@ export class LiveHub {
     e.watchers.add(watcher);
     this.track(e, me);
     watcher(this.others(e));
+    const held = e.listeners;
     return () => {
       e.watchers.delete(watcher);
-      if (!e.watchers.size) {
-        e.tracked = null;
-        if (e.trackTimer) clearTimeout(e.trackTimer);
-        void e.channel?.untrack().catch(() => {});
+      const now = this.entries.get(topic);
+      if (now?.listeners === held && !now.watchers.size) {
+        now.tracked = null;
+        if (now.trackTimer) clearTimeout(now.trackTimer);
+        void now.channel?.untrack().catch(() => {});
       }
-      this.release(topic, e);
+      this.release(topic, held);
     };
   }
 
@@ -147,6 +157,7 @@ export class LiveHub {
     this.closed = true;
     for (const [, e] of this.entries) {
       if (e.linger) clearTimeout(e.linger);
+      if (e.retry) clearTimeout(e.retry);
       if (e.trackTimer) clearTimeout(e.trackTimer);
       if (e.channel) void this.client.removeChannel(e.channel);
     }
@@ -171,23 +182,28 @@ export class LiveHub {
     });
   }
 
-  private entry(topic: string, rejoin = false): Entry {
+  // A topic's entry; from, the one a new channel replaces, whose screens it takes.
+  private entry(topic: string, from?: Entry): Entry {
     const found = this.entries.get(topic);
     if (found) {
       if (found.linger) clearTimeout(found.linger);
       found.linger = null;
       return found;
     }
+    if (from?.trackTimer) clearTimeout(from.trackTimer);
     const e: Entry = {
       channel: null,
-      listeners: new Set(),
-      watchers: new Set(),
+      listeners: from?.listeners ?? new Set(),
+      watchers: from?.watchers ?? new Set(),
+      // Set by its first screen; one taking another's screens makes them fetch, so it replays nothing.
       since: null,
       opening: false,
       covers: null,
-      rejoin,
+      rejoin: !!from,
       joins: 0,
       errors: 0,
+      wait: from?.wait ?? RETRY_FIRST_MS,
+      retry: null,
       recent: [],
       trimmed: 0,
       seen: new Set(),
@@ -198,16 +214,32 @@ export class LiveHub {
       trackTimer: null,
     };
     this.entries.set(topic, e);
+    if (from?.tracked) this.track(e, from.tracked);
     const current = () => !this.closed && this.entries.get(topic) === e;
-    // No session on this tab: nothing to join; the page still works on reload.
     void this.freshToken().then(async (token) => {
-      if (!token || !current()) return;
+      if (!current()) return;
+      // Offline, or no session yet: tried again later; the page still works on reload.
+      if (!token) return this.later(topic, e);
       await this.leaving.get(topic);
       if (!current()) return;
       await this.client.setAuth();
       if (current()) this.open(topic, e);
     });
     return e;
+  }
+
+  // A new channel after a wait that doubles each time, while a screen still hears the topic; its join makes them fetch.
+  private later(topic: string, e: Entry) {
+    if (e.retry) return;
+    const wait = e.wait;
+    e.wait = Math.min(wait * 2, RETRY_MAX_MS);
+    e.retry = setTimeout(() => {
+      e.retry = null;
+      if (this.closed || this.entries.get(topic) !== e) return;
+      if (!e.listeners.size && !e.watchers.size) return;
+      this.entries.delete(topic);
+      this.entry(topic, e);
+    }, wait);
   }
 
   private open(topic: string, e: Entry) {
@@ -236,6 +268,7 @@ export class LiveHub {
     channel.subscribe((status) => {
       if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
         e.errors = 0;
+        e.wait = RETRY_FIRST_MS;
         e.joins += 1;
         if (e.joins === 1) e.covers = e.since ?? Date.now() + this.skew;
         // Rejoined after a drop, or a new channel for a closed one: what changed meanwhile is fetched.
@@ -246,19 +279,24 @@ export class LiveHub {
         if (e.tracked) this.send(e, e.tracked);
       } else if (status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR) {
         e.errors += 1;
-        if (e.errors >= MAX_ERRORS) this.drop(topic, e);
+        // Refused or cut that often: Realtime stops retrying it, and a new channel comes later.
+        if (
+          e.errors >= MAX_ERRORS &&
+          this.entries.get(topic) === e &&
+          !e.retry
+        ) {
+          this.leave(topic, e);
+          this.later(topic, e);
+        }
       } else if (
         status === REALTIME_SUBSCRIBE_STATES.CLOSED &&
         this.entries.get(topic) === e &&
+        !e.retry &&
         (e.listeners.size || e.watchers.size)
       ) {
         // Closed by the server (an expired token): Realtime has let it go, so a new channel takes its screens.
         this.entries.delete(topic);
-        const n = this.entry(topic, true);
-        n.since = e.since;
-        for (const l of e.listeners) n.listeners.add(l);
-        for (const w of e.watchers) n.watchers.add(w);
-        if (e.tracked) this.track(n, e.tracked);
+        this.entry(topic, e);
       }
     });
   }
@@ -289,11 +327,13 @@ export class LiveHub {
   private drop(topic: string, e: Entry) {
     if (this.entries.get(topic) !== e) return;
     this.entries.delete(topic);
+    if (e.retry) clearTimeout(e.retry);
     this.leave(topic, e);
   }
 
-  private release(topic: string, e: Entry) {
-    if (e.listeners.size || e.watchers.size || this.entries.get(topic) !== e)
+  private release(topic: string, held: Set<Listener>) {
+    const e = this.entries.get(topic);
+    if (!e || e.listeners !== held || e.listeners.size || e.watchers.size)
       return;
     if (e.linger) clearTimeout(e.linger);
     e.linger = setTimeout(() => {

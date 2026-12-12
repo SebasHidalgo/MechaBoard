@@ -323,6 +323,43 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   ]);
 });
 
+test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer's form stays as typed, and says why", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("usado");
+  const phone = mobile();
+  const olga = await customer(t, "Olga Ñ Repetida", phone);
+  await signIn(page, t.reception.email);
+  await page.goto("/app/recibir/nuevo/vehiculo?placa=BÑT321");
+  const owner = page.getByRole("region", { name: "Dueño" });
+  await owner
+    .getByRole("searchbox", { name: "Buscar al dueño" })
+    .fill("zz nadie");
+  await expect(owner.getByRole("status")).toHaveText("Nadie con «zz nadie».");
+  await owner.getByRole("button", { name: "Cliente nuevo" }).click();
+  const name = page.getByRole("textbox", {
+    name: "Nombre completo",
+    exact: true,
+  });
+  await name.fill("Olga Ñ Otra");
+  await page
+    .getByRole("textbox", { name: "Teléfono", exact: true })
+    .fill(shown(phone));
+  const use = page.getByRole("button", { name: "Usar ese cliente" });
+  await expect(use).toBeVisible();
+  // Another person deletes her meanwhile: this page cannot know until it asks.
+  await db.query("DELETE FROM customers WHERE id = $1", [olga]);
+  await use.click();
+  await expect(
+    toast(page, "alert", "Ese cliente ya no está en el taller.", "warning"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Cliente nuevo" }),
+  ).toBeVisible();
+  await expect(name).toHaveValue("Olga Ñ Otra");
+});
+
 test("an unknown plate's owner among many: the list scrolls in its place, «Cliente nuevo» stays below it; chosen, changed and chosen again", async ({
   page,
 }) => {
@@ -794,6 +831,22 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
     [t.shopId],
   );
   expect(rows[0].n).toBe(0);
+
+  // Another step saved meanwhile is no conflict: this step's own save goes through over it, both kept.
+  await first.goto(step3.replace(/reporte$/, "cliente"));
+  await first.getByText("Lo trae otra persona").click();
+  await first
+    .getByRole("textbox", { name: "Nombre de quien lo trae" })
+    .fill("Pedro Ñ");
+  await next(first);
+  await expect(first).toHaveURL(STEP("reporte"));
+  await words(page).fill("Quinto.");
+  await next(page);
+  await expect(page).toHaveURL(STEP("kilometraje"));
+  expect(await draftOf(car)).toMatchObject({
+    brought_by_name: "Pedro Ñ",
+    reported: "Quinto.",
+  });
 });
 
 test("the browser's back, or «Atrás», shows a step as saved: saving it again is no one else's change", async ({

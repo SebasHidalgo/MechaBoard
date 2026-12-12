@@ -2162,7 +2162,7 @@ SELECT extensions.word_similarity('', '');
 CREATE OR REPLACE FUNCTION app.search_customers(query text, by_phone boolean)
   RETURNS TABLE (customer uuid, kind public.customer_kind, name text, matched text, vehicle uuid, plate text,
                  no_plate boolean, score real)
-  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = '' SET pg_trgm.word_similarity_threshold = 0.5 SET plan_cache_mode = force_custom_plan
   AS $$
 DECLARE
@@ -2173,11 +2173,29 @@ DECLARE
   digits text := CASE WHEN query ~ '^[0-9 +().-]+$'
                       THEN regexp_replace(regexp_replace(query, '[^0-9]', '', 'g'), '^00([0-9]{9,})$', '\1') END;
   short boolean := char_length(whole) < 3;
+  ids public.id_type[] := '{}';
+  typ public.id_type;
+  k text;
 BEGIN
   IF char_length(query) > 120 THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
   END IF;
   IF shop IS NULL OR acting IS NULL OR whole IS NULL THEN RETURN; END IF;
+  IF by_phone AND acting IN ('owner', 'admin') THEN
+    ids := enum_range(NULL::public.id_type);
+  ELSIF by_phone AND acting = 'reception' AND app.phone_e164(query) IS NULL THEN
+    -- Reception's are its checks (F2-E): a number its type's length, each a check; past the limit, not matched.
+    FOREACH typ IN ARRAY ARRAY['cedula_fisica', 'cedula_juridica', 'dimex', 'nite']::public.id_type[] LOOP
+      k := app.id_number_key(typ, query);
+      CONTINUE WHEN k IS NULL OR char_length(k) <> char_length(regexp_replace(query, '[^0-9]', '', 'g'));
+      BEGIN
+        PERFORM app.record_id_check(typ, k);
+        ids := ids || typ;
+      EXCEPTION WHEN SQLSTATE 'MB031' THEN
+        NULL;
+      END;
+    END LOOP;
+  END IF;
   RETURN QUERY
     WITH hits AS (
       SELECT v.customer_id AS who, 1 AS tier, CASE WHEN v.search_plate = whole THEN 1 ELSE 0.9 END::real AS s,
@@ -2190,12 +2208,11 @@ BEGIN
       WHERE by_phone AND acting <> 'mechanic' AND char_length(digits) >= 3
         AND c.shop_id = shop AND c.search_phone LIKE '%' || digits
       UNION ALL
-      -- A whole identification, read as each type would store it: the contacts' rule, as the phone's.
+      -- A whole identification, read as each type allowed above would store it.
       SELECT c.id, 2, 1::real, 'id', NULL::uuid
-      FROM unnest(enum_range(NULL::public.id_type)) AS t(kind)
+      FROM unnest(ids) AS t(kind)
       JOIN public.customers c ON c.shop_id = shop AND c.id_type = t.kind
                              AND c.id_number = app.id_number_key(t.kind, query)
-      WHERE by_phone AND acting <> 'mechanic'
       UNION ALL
       SELECT c.id, 3, CASE WHEN short THEN 1 ELSE extensions.word_similarity(words, c.search_name) END::real,
              'name', NULL::uuid
@@ -2526,8 +2543,8 @@ CREATE OR REPLACE TRIGGER receptions_log AFTER INSERT OR UPDATE OR DELETE ON pub
   FOR EACH ROW EXECUTE FUNCTION app.receptions_log();
 
 -- What a save without scripts typed when another save came first (F2-F2): its person's alone, in the roles that receive.
-GRANT SELECT (shop_id, reception_id, profile_id, step, base_revision, typed, created_at),
-  INSERT (shop_id, reception_id, step, base_revision, typed), UPDATE (step, base_revision, typed), DELETE
+GRANT SELECT (shop_id, reception_id, profile_id, step, typed, created_at),
+  INSERT (shop_id, reception_id, step, typed), UPDATE (step, typed), DELETE
   ON public.reception_conflicts TO app_user;
 DROP POLICY IF EXISTS reception_conflicts_own ON public.reception_conflicts;
 CREATE POLICY reception_conflicts_own ON public.reception_conflicts
@@ -2537,13 +2554,22 @@ CREATE POLICY reception_conflicts_own ON public.reception_conflicts
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND profile_id = (SELECT app.profile_id())
               AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 
--- As the caller: the person and the date are the database's.
+-- The person and the date are the database's; no copy for a reception no longer a draft, read under a lock a receive waits on.
 CREATE OR REPLACE FUNCTION app.reception_conflicts_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = ''
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
+DECLARE
+  st public.reception_status;
 BEGIN
   NEW.profile_id := coalesce(app.profile_id(), NEW.profile_id);
   NEW.created_at := now();
+  SELECT r.status INTO st FROM public.receptions r
+  WHERE r.shop_id = NEW.shop_id AND r.id = NEW.reception_id
+  FOR SHARE;
+  -- Received meanwhile: the receive took those there; any other row is the policy's and the key's to refuse.
+  IF FOUND AND st <> 'draft' THEN
+    RETURN NULL;
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -2629,8 +2655,9 @@ BEGIN
       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
       PERFORM app.live_send('shop:' || shop || ':receptions', 'reception', r.id);
       PERFORM app.live_send('shop:' || shop || ':reception:' || r.id, 'reception', r.id);
-      -- Started, gone or received: a line on its customer's and vehicle's trails.
-      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
+      -- Started, gone, received or «Guardar lo mío»: a line on its customer's and vehicle's trails.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status
+         OR current_setting('app.replacing', true) = 'on' THEN
         PERFORM app.live_send(people, 'customer', r.customer_id);
         PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
       END IF;

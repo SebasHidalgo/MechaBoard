@@ -286,6 +286,18 @@ test("two people on one reception: who else is there, a step updated live, and t
   await expect(dialog).toBeHidden();
   await expect(words(owner)).toHaveValue("Cambio de aceite.");
   await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+
+  // The cursor in a field, nothing typed yet: still not replaced under it, nor taken from it.
+  await words(owner).focus();
+  await lucia.goto(stepUrl(id, "reporte"));
+  await words(lucia).fill("Pastillas gastadas.");
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(
+    owner.getByRole("button", { name: "Ver cambios" }),
+  ).toBeVisible();
+  await expect(words(owner)).toHaveValue("Cambio de aceite.");
+  await expect(words(owner)).toBeFocused();
 });
 
 test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({

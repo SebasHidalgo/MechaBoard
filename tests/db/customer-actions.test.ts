@@ -442,7 +442,8 @@ describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
       phone: shown(phone),
     });
     const answer = await searchOwnersAction(form({ q: "olga ñ dueña" }));
-    expect(answer.ok && answer.data[0]).toEqual({
+    expect(answer.ok && answer.data.idLimited).toBe(false);
+    expect(answer.ok && answer.data.owners[0]).toEqual({
       id,
       kind: "person",
       name: "Olga Ñ Dueña",
@@ -452,7 +453,7 @@ describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
     });
     expect(await searchOwnersAction(form({ q: "  " }))).toEqual({
       ok: true,
-      data: [],
+      data: { owners: [], idLimited: false },
     });
     as("mechanic");
     expect(await searchOwnersAction(form({ q: "olga" }))).toMatchObject({

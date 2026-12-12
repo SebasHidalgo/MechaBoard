@@ -9,14 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import { KeptForm } from "@/components/kept-form";
-import { AnswerToast } from "@/components/ui/toast";
+import { AnswerToast, toast } from "@/components/ui/toast";
 import { flashOf } from "@/lib/flash";
 import { useHydrated } from "@/lib/use-hydrated";
 import type { ActionResult } from "@/shared/result";
 import { ownerAction, searchOwnersAction } from "../clientes/actions";
 import { CustomerForm } from "../clientes/CustomerForm";
 import { fromSearch } from "../clientes/values";
-import type { Owner } from "./owner";
+import type { Found, Owner } from "./owner";
 
 // A vehicle's owner, chosen inside its form (F2-F2; docs/forms.md, "A vehicle's owner"): a search, a card, and «Cliente nuevo» in place.
 
@@ -34,7 +34,7 @@ type Flow = {
   gone: string | null;
   choose: (owner: Owner | null) => void;
   query: string;
-  results: Owner[] | null;
+  results: Found | null;
   search: (q: string) => void;
   searching: boolean;
   failed: boolean;
@@ -76,7 +76,7 @@ export function OwnerFlow({
   chosen: Owner | null;
   gone?: string | null;
   query: string;
-  results: Owner[] | null;
+  results: Found | null;
   adding: boolean;
   newOwner: {
     keptOwner: string;
@@ -219,7 +219,18 @@ export function OwnerFlow({
                   form.set("shopId", shopId);
                   form.set("id", found.id);
                   const answer = await ownerAction(form).catch(() => null);
-                  back(answer?.ok && answer.data ? answer.data : null);
+                  if (answer?.ok && answer.data) return back(answer.data);
+                  // Not reached, or gone since: the form stays as typed, and says why.
+                  if (!answer)
+                    toast.error(
+                      "No se pudo usar ese cliente. Revise la conexión e intente de nuevo.",
+                    );
+                  else
+                    toast.warning(
+                      answer.ok
+                        ? "Ese cliente ya no está en el taller."
+                        : answer.error,
+                    );
                 },
                 onCancel: () => back(null),
               }}

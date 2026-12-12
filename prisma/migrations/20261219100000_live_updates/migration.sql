@@ -7,13 +7,11 @@ CREATE TABLE "reception_conflicts" (
     "reception_id" UUID NOT NULL,
     "profile_id" UUID NOT NULL,
     "step" SMALLINT NOT NULL,
-    "base_revision" INTEGER NOT NULL,
     "typed" JSONB NOT NULL,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
 
     CONSTRAINT "reception_conflicts_pkey" PRIMARY KEY ("reception_id", "profile_id"),
     CONSTRAINT "reception_conflicts_step" CHECK ("step" BETWEEN 2 AND 4),
-    CONSTRAINT "reception_conflicts_base_revision" CHECK ("base_revision" > 0),
     -- The step's own fields as text, each within what its field takes.
     CONSTRAINT "reception_conflicts_typed" CHECK (
       jsonb_typeof("typed") = 'object'

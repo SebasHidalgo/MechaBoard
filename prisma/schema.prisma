@@ -655,8 +655,6 @@ model ReceptionConflict {
   // The person's, set by the database.
   profileId    String    @map("profile_id") @db.Uuid
   step         Int       @db.SmallInt
-  // The revision the person's page showed.
-  baseRevision Int       @map("base_revision")
   // The step's fields as typed, by their form names.
   typed        Json
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

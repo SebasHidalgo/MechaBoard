@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { ID_SEARCH_LIMITED } from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -113,7 +114,8 @@ export function OwnerSlot({
     flow.choose(owner);
   };
   const said = problem ?? flow.gone;
-  const results = flow.results ?? [];
+  const results = flow.results?.owners ?? [];
+  const limited = !flow.failed && !!flow.results?.idLimited;
   const count = results.length;
   const status = flow.failed
     ? ""
@@ -128,6 +130,7 @@ export function OwnerSlot({
       said && `${field}-error`,
       tooLong && "dueno-q-error",
       flow.failed && "dueno-q-failed",
+      limited && "dueno-q-limited",
       "dueno-q-hint",
     ]
       .filter(Boolean)
@@ -251,8 +254,12 @@ export function OwnerSlot({
                 No se pudo buscar. Revise la conexión e intente de nuevo.
               </FieldError>
             )}
+            {limited && (
+              <FieldError id="dueno-q-limited">{ID_SEARCH_LIMITED}</FieldError>
+            )}
             <p id="dueno-q-hint" className="text-app-label text-ink-muted">
-              Por nombre, teléfono o cédula; sin tildes ni guiones.
+              Por nombre, teléfono o cédula; lo encuentra aunque falten tildes o
+              guiones.
             </p>
           </form>
           <div className="grid gap-2">

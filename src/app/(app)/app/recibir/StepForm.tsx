@@ -36,6 +36,7 @@ import {
   NO_VALUES,
   otherOf,
   sameStep,
+  STEP_FIELDS,
   type Other,
   type StepValues,
 } from "@/lib/step-values";
@@ -112,6 +113,7 @@ export function StepForm({
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
   const form = useRef<HTMLFormElement>(null);
+  const fields = useRef<HTMLFieldSetElement>(null);
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
   const [base, setBase] = useState({ revision, initial });
   const [waiting, setWaiting] = useState<{
@@ -165,7 +167,11 @@ export function StepForm({
       setComparing(null);
       return;
     }
-    if (sameStep(step, mine, base.initial)) {
+    // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
+    if (
+      sameStep(step, mine, base.initial) &&
+      !fields.current?.contains(document.activeElement)
+    ) {
       draw({ revision, initial });
       setUpdated(updatedBy?.id === me ? null : other);
       return;
@@ -249,6 +255,15 @@ export function StepForm({
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
       <input type="hidden" name="revision" value={replacing ?? base.revision} />
+      {/* The step as drawn: without scripts, the server tells another step's save from a conflict. */}
+      {STEP_FIELDS[step].map((f) => (
+        <input
+          key={f}
+          type="hidden"
+          name={`base_${f}`}
+          value={base.initial[f]}
+        />
+      ))}
       {replacing !== null && (
         <>
           <input type="hidden" name="replace" value="1" />
@@ -292,7 +307,12 @@ export function StepForm({
           onMine={mineOver}
         />
       )}
-      <fieldset key={drawn} disabled={pending} className="grid gap-6">
+      <fieldset
+        key={drawn}
+        ref={fields}
+        disabled={pending}
+        className="grid gap-6"
+      >
         {step === 2 && (
           <details
             // Open with what it holds, or with a problem to show at its field.

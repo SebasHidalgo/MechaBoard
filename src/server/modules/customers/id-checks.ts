@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { IdType } from "@/lib/customers";
-import { idNumberKey } from "@/lib/normalize";
+import { idNumberKey, phoneE164 } from "@/lib/normalize";
 import { IdCheckLimitError } from "@/server/db";
 import type { Role } from "@/shared/permissions";
 
@@ -14,6 +14,23 @@ export const ID_CHECKS_PER_DAY = 100;
 /** @internal The hash app.record_id_check keeps of an identification checked in a shop, never the number. */
 export const idCheckHash = (shopId: string, idType: IdType, key: string) =>
   createHash("sha256").update(`${shopId}:${idType}:${key}`).digest("hex");
+
+const SEARCHED: IdType[] = [
+  "cedula_fisica",
+  "cedula_juridica",
+  "dimex",
+  "nite",
+];
+
+/** The identifications reception's search checks, as app.search_customers reads them: a number its type's length, never a phone. */
+export function searchedIds(query: string): { type: IdType; key: string }[] {
+  if (phoneE164(query)) return [];
+  const digits = query.replace(/[^0-9]/g, "").length;
+  return SEARCHED.flatMap((type) => {
+    const key = idNumberKey(type, query);
+    return key && key.length === digits ? [{ type, key }] : [];
+  });
+}
 
 /** Reception's count first, by the database's clock; app.record_id_check holds it again (MB031). One already checked today is free. */
 export async function assertIdCheckAllowed(

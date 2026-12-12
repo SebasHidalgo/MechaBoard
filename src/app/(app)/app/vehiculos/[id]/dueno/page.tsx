@@ -16,7 +16,7 @@ import { customerList } from "@/server/modules/customers/list";
 import { vehicleById } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
-import { ownerFrom, ownerOf } from "../../owner";
+import { foundOf, ownerFrom } from "../../owner";
 import { OwnerFlow } from "../../OwnerFlow";
 import { OwnerChange } from "./OwnerChange";
 
@@ -63,9 +63,7 @@ export default async function Page({
       : null;
   const query = text("q").trim().slice(0, LIMITS.name);
   const results =
-    query && !chosen
-      ? (await customerList(ctx, { query })).rows.map(ownerOf)
-      : null;
+    query && !chosen ? foundOf(await customerList(ctx, { query })) : null;
   const adding = text("nuevo") === "1" && !chosen;
   const answer = await carriedAnswer(search);
   return (

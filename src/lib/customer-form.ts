@@ -7,6 +7,10 @@ import type { FieldErrors } from "@/shared/result";
 const LIMITED =
   "Llegó al límite de identificaciones que puede revisar por ahora. Intente más tarde, o pida a quien administra el taller que registre este cliente.";
 
+/** A search past that limit: it still answers, but finds no one by identification. */
+export const ID_SEARCH_LIMITED =
+  "Llegó al límite de identificaciones que puede revisar por ahora: la búsqueda no encuentra a nadie por su identificación. Busque por nombre, teléfono o placa.";
+
 const MESSAGES = {
   kind: "Elija si es una persona o una empresa.",
   name: "Escriba el nombre, hasta 120 letras.",

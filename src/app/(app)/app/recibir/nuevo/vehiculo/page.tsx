@@ -15,7 +15,7 @@ import { catalogMakes } from "@/server/modules/customers/catalog";
 import { customerById } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { can } from "@/shared/permissions";
-import { ownerFrom, ownerOf } from "../../../vehiculos/owner";
+import { foundOf, ownerFrom } from "../../../vehiculos/owner";
 import { OwnerFlow } from "../../../vehiculos/OwnerFlow";
 import { EMPTY } from "../../../vehiculos/values";
 import { VehicleForm } from "../../../vehiculos/VehicleForm";
@@ -57,9 +57,7 @@ export default async function Page({
         .customerId ?? null);
   const query = text("q").trim().slice(0, LIMITS.name);
   const results =
-    query && !chosen
-      ? (await customerList(ctx, { query })).rows.map(ownerOf)
-      : null;
+    query && !chosen ? foundOf(await customerList(ctx, { query })) : null;
   const adding = text("nuevo") === "1" && !chosen;
   const answer = await carriedAnswer(params);
   const owner = `${ctx.profileId}:${ctx.shopId}`;

@@ -49,6 +49,7 @@ async function hears(
   person: string | null,
   topic: string,
   extension: "broadcast" | "presence" = "broadcast",
+  role: "authenticated" | "anon" = "authenticated",
 ) {
   const c = await owner.connect();
   try {
@@ -57,7 +58,7 @@ async function hears(
       "INSERT INTO realtime.messages (topic, extension, private) VALUES ($1, $2, true) RETURNING id",
       [topic, extension],
     );
-    await c.query("SET LOCAL ROLE authenticated");
+    await c.query(`SET LOCAL ROLE ${role}`);
     await c.query(
       "SELECT set_config('request.jwt.claims', $1, true), set_config('realtime.topic', $2, true)",
       [
@@ -67,10 +68,13 @@ async function hears(
         topic,
       ],
     );
-    const seen = await c.query(
-      "SELECT 1 FROM realtime.messages WHERE id = $1",
-      [rows[0].id],
-    );
+    // Refused outright is not hearing either.
+    const seen = await c
+      .query("SELECT 1 FROM realtime.messages WHERE id = $1", [rows[0].id])
+      .catch((e: { code?: string }) => {
+        if (e.code === "42501") return { rowCount: 0 };
+        throw e;
+      });
     return seen.rowCount === 1;
   } finally {
     await c.query("ROLLBACK");
@@ -191,9 +195,12 @@ describe("who hears what", () => {
     }
   });
 
-  it("no session, no topic", async () => {
-    for (const topic of Object.values(topics(shop)))
+  it("no session, no topic: neither with an empty token nor as anon, the role a socket without one has", async () => {
+    for (const topic of Object.values(topics(shop))) {
       expect(await hears(null, topic)).toBe(false);
+      expect(await hears(null, topic, "broadcast", "anon")).toBe(false);
+      expect(await hears(null, topic, "presence", "anon")).toBe(false);
+    }
     expect(await hears(null, `person:${person(shop, "owner")}`)).toBe(false);
   });
 
@@ -365,6 +372,25 @@ describe("signals", () => {
         `${own} reception ${d.id}`,
         `${people} customer ${d.customer}`,
         `${people} vehicle ${d.vehicle}`,
+      ].sort(),
+    );
+  });
+
+  it("«Guardar lo mío» writes a line on the trails: its customer and vehicle hear it too", async () => {
+    const d = await draft();
+    await clear();
+    await as(
+      "app_user",
+      { ...ctx(shop, "reception"), settings: { "app.replacing": "on" } },
+      "UPDATE receptions SET reported = 'Lo mío' WHERE id = $1",
+      [d.id],
+    );
+    expect(said(await sent())).toEqual(
+      [
+        `shop:${shop.shopId}:receptions reception ${d.id}`,
+        `shop:${shop.shopId}:reception:${d.id} reception ${d.id}`,
+        `shop:${shop.shopId}:customers customer ${d.customer}`,
+        `shop:${shop.shopId}:customers vehicle ${d.vehicle}`,
       ].sort(),
     );
   });

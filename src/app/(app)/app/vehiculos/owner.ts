@@ -24,13 +24,24 @@ export const ownerFrom = (c: {
   vehicleCount: 0,
 });
 
-export const ownerOf = (c: Owner): Owner => ({
+const ownerOf = (c: Owner): Owner => ({
   id: c.id,
   kind: c.kind,
   name: c.name,
   phone: c.phone,
   vehicles: c.vehicles,
   vehicleCount: c.vehicleCount,
+});
+
+// A search's owners; idLimited when reception's identifications were past their limit, so none matched by one.
+export type Found = { owners: Owner[]; idLimited: boolean };
+
+export const foundOf = (list: {
+  rows: Owner[];
+  idLimited: boolean;
+}): Found => ({
+  owners: list.rows.map(ownerOf),
+  idLimited: list.idLimited,
 });
 
 // «Cliente nuevo» for a vehicle's owner (F2-F2): what its form sends to say whose, and the flow's hands once scripts run.

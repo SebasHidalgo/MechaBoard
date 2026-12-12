@@ -16,12 +16,12 @@ Built in F2-F2. What's on a screen follows what others in the shop do, without a
    | `shop:<shop>:receptions`            | owner, admin and reception                                  | `reception`                                         |
    | `shop:<shop>:reception:<reception>` | owner, admin and reception, while that reception is a draft | `reception`; presence (who is there, on which step) |
 
-   The role is read when the person joins, from `memberships`, as it is now. Presence is allowed only on a draft's topic; no browser can send a broadcast (there is no policy for it).
+   The role is read when the person joins, from `memberships`, as it is now. Realtime checks a topic when it is joined, not on every message: a member removed, or given a role that may not hear a topic, keeps hearing the topics already joined until the client leaves them or its token expires (at most an hour). The app leaves them at once (the `person` row in "What's live": the page renders again as the server allows), and they carry ids only. Presence is allowed only on a draft's topic; no browser can send a broadcast (there is no policy for it).
 
 4. **The browser asks the server again.** A signal makes the screen call `router.refresh()`: the page reads through `withShop`, with the roles as today. A removed member's refresh is refused like any request of theirs.
 5. **One socket per tab** (`src/components/live/hub.ts`), opened only once a screen listens, with the session's own access token from `/auth/en-vivo` (the proxy refreshes it; the browser never runs Supabase Auth). One channel per topic, however many parts of the screen hear it. A token close to its expiry is fetched again before a join.
 6. **Nothing is missed between the read and the join.** Each live page calls `liveSince()` right after `connection()`, before its reads: the time its data was read, minus 2 s. The channel joins with Broadcast replay from that time (private channels only, 72 h retention, 25 messages; more than that counts as "fetch again"). A channel a screen leaves lingers 30 s, so the next screen of the same topic gets what came meanwhile from its recent signals instead of a new join.
-7. **After a drop, the screen fetches again.** A rejoin, a channel closed by the server, or a replay that hit its limit is heard as `rejoined`, and every screen on that topic refreshes once. Three refusals in a row drop the topic; the next page decides again.
+7. **After a drop, the screen fetches again.** A rejoin, a channel closed by the server, or a replay that hit its limit is heard as `rejoined`, and every screen on that topic refreshes once. Three errors in a row (refusals, or a connection cut while joining) leave the channel, and the topic is tried again 2 s later, then twice as long each time up to 5 minutes, while a screen still hears it; a token that could not be fetched (offline) is tried again the same way. Its join is a rejoin: the screens fetch again, so the new channel replays nothing. A token is judged fresh by the server's clock, from the skew `/auth/en-vivo` gives.
 
 ## What's live
 
@@ -40,8 +40,8 @@ Built in F2-F2. What's on a screen follows what others in the shop do, without a
 
 ### A reception two people share
 
-- **Presence.** Each person on a draft tracks `{ p: <profile id>, step }` (ids only; names come from the page, which already lists the shop's people). The others see «Ana también está en esta recepción, en el paso 2, …» with the step's title (`ReceptionLive.tsx`). Tracking is throttled to one call every 6 s, under Realtime's 5 calls per 30 s.
-- **A step saved by someone else.** With nothing unsaved on this side, the step is drawn again from the new save, with «Ana actualizó este paso.». With unsaved changes, nothing is replaced: a notice says who changed it, with «Ver cambios», which opens the comparison.
+- **Presence.** Each person on a draft tracks `{ p: <profile id>, step }` (ids only; names come from the page, which already lists the shop's people). The others see «Ana también está en esta recepción, en el paso 2, …» with the step's title (`ReceptionLive.tsx`). Tracking is throttled to one call every 6 s, under Realtime's 5 calls per 30 s. The `p` tracked is what the browser sends, so a member could show another's id: presence only says who else is on a draft, grants nothing, and nothing trusts it.
+- **A step saved by someone else.** With nothing unsaved on this side and the cursor in none of its fields, the step is drawn again from the new save, with «Ana actualizó este paso.». With unsaved changes, or the cursor in a field, nothing is replaced: a notice says who changed it, with «Ver cambios», which opens the comparison.
 - **Two saves at once.** The second is refused (the draft's revision), and the dialog shows, field by field, what the other person saved next to what this one typed (`ConflictDialog.tsx`). «Usar lo de Ana» takes theirs and drops what was typed; «Guardar lo mío» saves over theirs, deliberately, and the trail says so («… guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso»). The person stays on the step.
 - **Without scripts,** the refused save lands on `/app/recibir/<id>/<paso>/conflicto`, the same choice as a page; what was typed waits in `reception_conflicts` (that person's, that draft's, until they choose or the draft ends), never in the address.
 
@@ -53,7 +53,7 @@ Built in F2-F2. What's on a screen follows what others in the shop do, without a
 4. **The screen refetches through the server.** `<LiveRefresh topic since ids kinds />` in the page; `since` is `liveSince()`, called after `connection()` and before the page's reads.
 5. **Live is an enhancement.** Without scripts, or with Realtime down, the page works as before on reload. Nothing a person needs depends on a signal arriving.
 6. **On screen:**
-   - never change a field the person is editing, and never move what they are reading: new rows appear in place, briefly marked (`LiveRows`, `[data-live-new]`), and removed ones go;
+   - never change a field the person is editing (one with the cursor in it counts, typed or not), and never move what they are reading: new rows appear in place, briefly marked (`LiveRows`, `[data-live-new]`), and removed ones go;
    - when the record open on screen changes and the person has unsaved changes, a notice says who changed it, with «Ver cambios»; nothing is replaced under them;
    - no toast for every change: a notice only when the change concerns what the person has open.
 

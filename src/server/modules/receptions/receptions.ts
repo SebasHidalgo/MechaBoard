@@ -246,7 +246,7 @@ export async function draftById(ctx: ShopContext, id: string) {
   );
 }
 
-/** The shop's drafts, the latest change first, for «En curso». */
+/** The shop's drafts, by when each started, for «En curso». */
 export async function draftsInProgress(ctx: ShopContext) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
@@ -402,7 +402,6 @@ export async function keepConflict(
   ctx: ShopContext,
   id: string,
   step: 2 | 3 | 4,
-  baseRevision: number,
   form: Form,
 ) {
   const typed: Typed = {};
@@ -413,10 +412,10 @@ export async function keepConflict(
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
     await db.$executeRaw`
-      INSERT INTO reception_conflicts (shop_id, reception_id, step, base_revision, typed)
-      VALUES (app.shop_id(), ${id}::uuid, ${step}, ${Math.max(1, baseRevision)}, ${JSON.stringify(typed)}::jsonb)
+      INSERT INTO reception_conflicts (shop_id, reception_id, step, typed)
+      VALUES (app.shop_id(), ${id}::uuid, ${step}, ${JSON.stringify(typed)}::jsonb)
       ON CONFLICT (reception_id, profile_id)
-      DO UPDATE SET step = EXCLUDED.step, base_revision = EXCLUDED.base_revision, typed = EXCLUDED.typed`;
+      DO UPDATE SET step = EXCLUDED.step, typed = EXCLUDED.typed`;
   });
 }
 

@@ -95,7 +95,6 @@ column public.profiles.role_form: app_self SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
 column public.profiles.updated_at: app_onboarding UPDATE
 column public.profiles.updated_at: app_self UPDATE
-column public.reception_conflicts.base_revision: app_user INSERT, SELECT, UPDATE
 column public.reception_conflicts.created_at: app_user SELECT
 column public.reception_conflicts.profile_id: app_user SELECT
 column public.reception_conflicts.reception_id: app_user INSERT, SELECT

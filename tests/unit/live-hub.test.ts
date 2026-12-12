@@ -11,6 +11,7 @@ class FakeChannel {
   status: ((s: Status) => void) | null = null;
   heard: ((m: Message) => void) | null = null;
   subscribed = 0;
+  untracked = 0;
   constructor(
     public topic: string,
     public params: { config: Record<string, unknown> },
@@ -35,6 +36,7 @@ class FakeChannel {
     return Promise.resolve("ok");
   }
   untrack() {
+    this.untracked += 1;
     return Promise.resolve("ok");
   }
 }
@@ -203,8 +205,98 @@ describe("live hub", () => {
     made[0].status!("CLOSED");
     await settle();
     expect(made).toHaveLength(2);
+    // Its join fetches everything again, so it replays nothing already heard.
+    expect(made[1].params.config).not.toHaveProperty("broadcast");
     made[1].join();
     expect(heard).toEqual(["rejoined"]);
+  });
+
+  it("lets its screens go after the server closed a channel: unheard, untracked, then left", async () => {
+    const shared = `shop:${SHOP}:reception:${CUSTOMER}`;
+    const heard: unknown[] = [];
+    const stop = hub.listen(shared, (h) => heard.push(h), T0 + SKEW);
+    const unwatch = hub.watch(shared, { p: "me", step: 2 }, () => {});
+    await settle();
+    made[0].join();
+    made[0].status!("CLOSED");
+    await settle();
+    made[1].join();
+    stop();
+    unwatch();
+    expect(made[1].untracked).toBe(1);
+    made[1].heard!(signal(OTHER, { id: "late" }));
+    expect(heard).toEqual(["rejoined"]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(removed).toEqual([made[1]]);
+  });
+
+  it("tries a topic again when its token could not be fetched, and its join makes the screen fetch", async () => {
+    const answer = {
+      ok: true,
+      json: async () => ({ token: "t", expiresAt: null, now: Date.now() }),
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValue(answer),
+    );
+    const offline = new LiveHub("http://127.0.0.1:54321", "key", "me");
+    const heard: unknown[] = [];
+    offline.listen(topic, (h) => heard.push(h), T0);
+    await settle();
+    expect(made).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(made).toHaveLength(1);
+    made[0].join();
+    expect(heard).toEqual(["rejoined"]);
+    offline.close();
+  });
+
+  it("leaves a topic after three errors in a row and tries it again later, waiting longer each time", async () => {
+    const heard: unknown[] = [];
+    hub.listen(topic, (h) => heard.push(h), T0 + SKEW);
+    await settle();
+    made[0].join();
+    for (let i = 0; i < 3; i += 1) made[0].status!("CHANNEL_ERROR");
+    expect(removed).toEqual([made[0]]);
+    made[0].status!("CLOSED");
+    leaveDone!();
+    await settle();
+    expect(made).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(made).toHaveLength(2);
+    for (let i = 0; i < 3; i += 1) made[1].status!("CHANNEL_ERROR");
+    leaveDone!();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(made).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(made).toHaveLength(3);
+    made[2].join();
+    expect(heard).toEqual(["rejoined"]);
+  });
+
+  it("reads the token's expiry by the server's clock", async () => {
+    const ahead = 120_000;
+    const fetched = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        token: "t",
+        expiresAt: (Date.now() + ahead) / 1000 + 90,
+        now: Date.now() + ahead,
+      }),
+    }));
+    vi.stubGlobal("fetch", fetched);
+    const behind = new LiveHub("http://127.0.0.1:54321", "key", "me");
+    behind.listen(topic, () => {}, T0);
+    await settle();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(40_000);
+    behind.listen(`shop:${SHOP}:vehicles`, () => {}, Date.now());
+    await settle();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    behind.close();
   });
 
   it("joins nothing without a session", async () => {

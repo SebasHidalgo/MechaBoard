@@ -525,7 +525,7 @@ describe("two people on one draft (F2-F2)", () => {
     as(
       "app_user",
       ctx(shop, role),
-      "INSERT INTO reception_conflicts (shop_id, reception_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, $4) RETURNING profile_id",
+      "INSERT INTO reception_conflicts (shop_id, reception_id, step, typed) VALUES ($1, $2, $3, $4) RETURNING profile_id",
       [shop.shopId, id, step, JSON.stringify(typed)],
     );
   const kept = (id: string) =>
@@ -616,11 +616,28 @@ describe("two people on one draft (F2-F2)", () => {
       await as(
         "app_user",
         ctx(shop, "reception"),
-        "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, 2, '{}')",
+        "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
         [shop.shopId, d.id, shop.ctx.owner.profileId],
       ),
     ).toBe("42501");
     expect(await kept(d.id)).toHaveLength(2);
+  });
+
+  it("is kept only for a draft, even while it is being received", async () => {
+    const d = await draft();
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await receive(d.id, c);
+      const meanwhile = keep(d.id, "reception");
+      await new Promise((r) => setTimeout(r, 300));
+      await c.query("COMMIT");
+      expect(await meanwhile).toEqual([]);
+    } finally {
+      c.release();
+    }
+    expect(await kept(d.id)).toEqual([]);
+    expect(await keep(d.id, "reception")).toEqual([]);
   });
 
   it("holds only the step's own fields, as strings within their lengths, and steps 2 to 4", async () => {
