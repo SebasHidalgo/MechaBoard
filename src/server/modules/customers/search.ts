@@ -2,7 +2,7 @@ import "server-only";
 import type { CUSTOMER_KINDS } from "@/lib/customers";
 import { withShop, type ShopContext } from "@/server/db";
 import { can } from "@/shared/permissions";
-import { idCheckHash, searchedIds } from "./id-checks";
+import { idCheckHash, searchedId } from "./id-checks";
 import { searchSchema, type SearchInput } from "./schemas";
 
 // R11's search (docs/f2.md): app.search_customers ranks it inside the shop; the phone only for roles that see contacts.
@@ -37,17 +37,15 @@ export async function searchCustomers(
     const rows = await db.$queryRaw<Row[]>`
       SELECT customer, kind::text AS kind, name, matched, vehicle, plate, no_plate
       FROM app.search_customers(${query}, ${byPhone})`;
-    const asked =
-      byPhone && me.role === "reception"
-        ? searchedIds(query).map((i) => idCheckHash(ctx.shopId, i.type, i.key))
-        : [];
-    // The database kept each identification it let the search match; one missing was past reception's limit.
-    const [kept] = asked.length
+    const id = byPhone && me.role === "reception" ? searchedId(query) : null;
+    // The database kept the identification it let the search match; none kept was past reception's limit.
+    const [kept] = id
       ? await db.$queryRaw<{ n: number }[]>`
-          SELECT count(DISTINCT id_hash)::int AS n FROM customer_id_checks
+          SELECT count(*)::int AS n FROM customer_id_checks
           WHERE shop_id = ${ctx.shopId}::uuid AND profile_id = ${me.profileId}::uuid
-            AND created_at > now() - interval '1 day' AND id_hash = ANY (${asked})`
-      : [{ n: 0 }];
+            AND created_at > now() - interval '1 day'
+            AND id_hash = ${idCheckHash(ctx.shopId, id.type, id.key)}`
+      : [{ n: 1 }];
     const hits = rows.map((r) => ({
       customerId: r.customer,
       kind: r.kind,
@@ -57,6 +55,6 @@ export async function searchCustomers(
       plate: r.plate,
       noPlate: r.no_plate,
     }));
-    return { hits, idLimited: kept.n < asked.length };
+    return { hits, idLimited: kept.n === 0 };
   });
 }

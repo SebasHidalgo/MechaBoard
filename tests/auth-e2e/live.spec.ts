@@ -287,17 +287,29 @@ test("two people on one reception: who else is there, a step updated live, and t
   await expect(words(owner)).toHaveValue("Cambio de aceite.");
   await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
 
-  // The cursor in a field, nothing typed yet: still not replaced under it, nor taken from it.
+  // The cursor in a field, nothing typed: nothing moves under it and no notice; it follows once the cursor leaves.
   await words(owner).focus();
+  const heard = owner.waitForResponse(
+    (r) =>
+      r.request().headers()["rsc"] === "1" &&
+      !r.request().headers()["next-router-prefetch"] &&
+      new URL(r.url()).pathname === stepUrl(id, "reporte"),
+  );
   await lucia.goto(stepUrl(id, "reporte"));
   await words(lucia).fill("Pastillas gastadas.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(lucia).toHaveURL(/\/kilometraje$/);
-  await expect(
-    owner.getByRole("button", { name: "Ver cambios" }),
-  ).toBeVisible();
+  await heard;
+  // Its answer heard, the page draws it right after.
+  await owner.waitForTimeout(500);
   await expect(words(owner)).toHaveValue("Cambio de aceite.");
   await expect(words(owner)).toBeFocused();
+  await expect(owner.getByRole("button", { name: "Ver cambios" })).toBeHidden();
+  await owner.getByRole("heading", { level: 1 }).click();
+  await expect(words(owner)).toHaveValue("Pastillas gastadas.");
+  await expect(
+    owner.getByText(`${t.reception.name} actualizó este paso.`),
+  ).toBeVisible();
 });
 
 test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({

@@ -236,9 +236,10 @@ export class LiveHub {
     e.retry = setTimeout(() => {
       e.retry = null;
       if (this.closed || this.entries.get(topic) !== e) return;
-      if (!e.listeners.size && !e.watchers.size) return;
       this.entries.delete(topic);
-      this.entry(topic, e);
+      if (e.linger) clearTimeout(e.linger);
+      // No screen left: the next one opens its own.
+      if (e.listeners.size || e.watchers.size) this.entry(topic, e);
     }, wait);
   }
 
@@ -285,8 +286,9 @@ export class LiveHub {
           this.entries.get(topic) === e &&
           !e.retry
         ) {
-          this.leave(topic, e);
+          // The retry first: leaving fires CLOSED at once, which must not open a new channel now.
           this.later(topic, e);
+          this.leave(topic, e);
         }
       } else if (
         status === REALTIME_SUBSCRIBE_STATES.CLOSED &&

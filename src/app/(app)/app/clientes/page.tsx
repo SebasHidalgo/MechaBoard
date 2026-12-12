@@ -73,7 +73,7 @@ export default async function Page({
       <LiveRefresh topic={topics.customers(ctx.shopId)} since={since} />
       <PageHeader
         title="Clientes"
-        lead="Busque por placa, nombre, teléfono o cédula, aunque se escriba mal."
+        lead="Busque por placa, nombre o teléfono, aunque se escriba mal, o por la cédula completa."
         aside={
           <Link
             href="/app/clientes/nuevo"

@@ -336,9 +336,25 @@ describe("reception's whole identifications are its checks: F2-E's limit holds i
     expect(await counted()).toBe(1);
   });
 
+  it("one check a number: a jurídica's 10 digits once, though a NITE has its shape; a física with its leading zero is the same number", async () => {
+    expect(names(await find("3-101-123456", "reception"))).toEqual([
+      "Transportes Ñ S.A.",
+    ]);
+    expect(await counted()).toBe(1);
+    expect(await find("01-0234-0567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await find("0102340567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await counted()).toBe(2);
+  });
+
   it("only a whole number of its type's length: a short física, a word, a plate or a phone is no check", async () => {
     for (const q of [
       "1-234-567",
+      "01-234-5678",
+      "01-0234-056",
       "10234056",
       "Bego",
       "BÑR-482",

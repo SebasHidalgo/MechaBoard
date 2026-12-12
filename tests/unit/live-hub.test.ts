@@ -59,8 +59,11 @@ vi.mock("@supabase/realtime-js", () => ({
     setAuth() {
       return Promise.resolve();
     }
+    // As realtime-js does: the channel's CLOSED comes before removeChannel returns.
     removeChannel(c: FakeChannel) {
       removed.push(c);
+      c.state = "closed";
+      c.status?.("CLOSED");
       return new Promise((resolve) => {
         leaveDone = () => resolve("ok");
       });
@@ -261,7 +264,6 @@ describe("live hub", () => {
     made[0].join();
     for (let i = 0; i < 3; i += 1) made[0].status!("CHANNEL_ERROR");
     expect(removed).toEqual([made[0]]);
-    made[0].status!("CLOSED");
     leaveDone!();
     await settle();
     expect(made).toHaveLength(1);
@@ -275,6 +277,29 @@ describe("live hub", () => {
     expect(made).toHaveLength(3);
     made[2].join();
     expect(heard).toEqual(["rejoined"]);
+  });
+
+  it("a screen that comes back after a retry found none gets a channel", async () => {
+    const answer = {
+      ok: true,
+      json: async () => ({ token: "t", expiresAt: null, now: Date.now() }),
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValue(answer),
+    );
+    const offline = new LiveHub("http://127.0.0.1:54321", "key", "me");
+    const stop = offline.listen(topic, () => {}, T0);
+    await settle();
+    stop();
+    await vi.advanceTimersByTimeAsync(2_000);
+    offline.listen(topic, () => {}, Date.now());
+    await settle();
+    expect(made).toHaveLength(1);
+    offline.close();
   });
 
   it("reads the token's expiry by the server's clock", async () => {

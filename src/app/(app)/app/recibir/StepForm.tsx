@@ -116,10 +116,12 @@ export function StepForm({
   const fields = useRef<HTMLFieldSetElement>(null);
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
   const [base, setBase] = useState({ revision, initial });
+  // Quiet: nothing typed, the cursor in the fields; drawn once it leaves them, a notice once something is typed.
   const [waiting, setWaiting] = useState<{
     revision: number;
     initial: StepValues;
     other: Other;
+    quiet: boolean;
   } | null>(null);
   const [updated, setUpdated] = useState<Other | null>(null);
   const [comparing, setComparing] = useState<StepValues | null>(null);
@@ -167,17 +169,15 @@ export function StepForm({
       setComparing(null);
       return;
     }
+    const quiet = sameStep(step, mine, base.initial);
     // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
-    if (
-      sameStep(step, mine, base.initial) &&
-      !fields.current?.contains(document.activeElement)
-    ) {
+    if (quiet && !fields.current?.contains(document.activeElement)) {
       draw({ revision, initial });
       setUpdated(updatedBy?.id === me ? null : other);
       return;
     }
     setUpdated(null);
-    setWaiting({ revision, initial, other });
+    setWaiting({ revision, initial, other, quiet });
   });
   useLayoutEffect(() => arrived(), [revision]);
   // A save refused because another came first: the choice, at once, with what was sent.
@@ -185,8 +185,10 @@ export function StepForm({
   if (state !== answer) {
     setAnswer(state);
     setReplacing(null);
-    if (state?.ok === false && state.rowChanged)
+    if (state?.ok === false && state.rowChanged) {
       setComparing({ ...NO_VALUES, ...state.values });
+      if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
+    }
   }
   const mineSent = useRef(false);
   useEffect(() => {
@@ -203,6 +205,18 @@ export function StepForm({
   }, [drawn, kept]);
   const theirs = () => {
     if (waiting) draw(waiting);
+  };
+  const typed = () => {
+    if (waiting?.quiet && !sameStep(step, valuesIn(form.current), base.initial))
+      setWaiting({ ...waiting, quiet: false });
+  };
+  const left = (e: React.FocusEvent) => {
+    if (!waiting?.quiet || fields.current?.contains(e.relatedTarget as Node))
+      return;
+    if (!sameStep(step, valuesIn(form.current), base.initial))
+      return setWaiting({ ...waiting, quiet: false });
+    draw(waiting);
+    setUpdated(updatedBy?.id === me ? null : waiting.other);
   };
   const mineOver = () => {
     if (!waiting) return;
@@ -241,7 +255,10 @@ export function StepForm({
     <form
       ref={form}
       action={submit}
-      onInput={onChange}
+      onInput={(e) => {
+        onChange(e);
+        typed();
+      }}
       onChange={onChange}
       onPaste={onPaste}
       className="grid gap-6"
@@ -273,7 +290,7 @@ export function StepForm({
       <input type="hidden" name="formToken" value={formToken} />
       {children}
       <div role="status" className="empty:hidden">
-        {waiting ? (
+        {waiting && !waiting.quiet ? (
           <Notice
             tone="warning"
             title={`${waiting.other.name} guardó este paso mientras usted escribía`}
@@ -310,6 +327,7 @@ export function StepForm({
       <fieldset
         key={drawn}
         ref={fields}
+        onBlur={left}
         disabled={pending}
         className="grid gap-6"
       >

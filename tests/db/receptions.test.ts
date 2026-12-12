@@ -629,8 +629,16 @@ describe("two people on one draft (F2-F2)", () => {
     try {
       await c.query("BEGIN");
       await receive(d.id, c);
+      const pid = (await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
       const meanwhile = keep(d.id, "reception");
-      await new Promise((r) => setTimeout(r, 300));
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await owner.query(
+          "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
+          [pid],
+        );
+        if (rows.length) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       await c.query("COMMIT");
       expect(await meanwhile).toEqual([]);
     } finally {
@@ -638,6 +646,19 @@ describe("two people on one draft (F2-F2)", () => {
     }
     expect(await kept(d.id)).toEqual([]);
     expect(await keep(d.id, "reception")).toEqual([]);
+  });
+
+  it("says nothing of another shop's reception: received or not, the policy refuses", async () => {
+    const d = await draft();
+    await receive(d.id);
+    expect(
+      await as(
+        "app_user",
+        ctx(other, "owner"),
+        "INSERT INTO reception_conflicts (shop_id, reception_id, step, typed) VALUES ($1, $2, 2, '{}') RETURNING profile_id",
+        [shop.shopId, d.id],
+      ),
+    ).toBe("42501");
   });
 
   it("holds only the step's own fields, as strings within their lengths, and steps 2 to 4", async () => {

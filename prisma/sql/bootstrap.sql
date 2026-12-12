@@ -2176,6 +2176,7 @@ DECLARE
   ids public.id_type[] := '{}';
   typ public.id_type;
   k text;
+  checked text;
 BEGIN
   IF char_length(query) > 120 THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
@@ -2184,16 +2185,19 @@ BEGIN
   IF by_phone AND acting IN ('owner', 'admin') THEN
     ids := enum_range(NULL::public.id_type);
   ELSIF by_phone AND acting = 'reception' AND app.phone_e164(query) IS NULL THEN
-    -- Reception's are its checks (F2-E): a number its type's length, each a check; past the limit, not matched.
+    -- Reception's are its checks (F2-D2): a whole number, the key's digits (a física's leading zero too), is one.
     FOREACH typ IN ARRAY ARRAY['cedula_fisica', 'cedula_juridica', 'dimex', 'nite']::public.id_type[] LOOP
       k := app.id_number_key(typ, query);
-      CONTINUE WHEN k IS NULL OR char_length(k) <> char_length(regexp_replace(query, '[^0-9]', '', 'g'));
-      BEGIN
-        PERFORM app.record_id_check(typ, k);
-        ids := ids || typ;
-      EXCEPTION WHEN SQLSTATE 'MB031' THEN
-        NULL;
-      END;
+      CONTINUE WHEN k IS NULL OR regexp_replace(query, '[^0-9]', '', 'g') NOT IN (k, '0' || k);
+      IF checked IS NULL THEN
+        BEGIN
+          PERFORM app.record_id_check(typ, k);
+          checked := k;
+        EXCEPTION WHEN SQLSTATE 'MB031' THEN
+          EXIT;
+        END;
+      END IF;
+      ids := ids || typ;
     END LOOP;
   END IF;
   RETURN QUERY
@@ -2564,7 +2568,7 @@ BEGIN
   NEW.profile_id := coalesce(app.profile_id(), NEW.profile_id);
   NEW.created_at := now();
   SELECT r.status INTO st FROM public.receptions r
-  WHERE r.shop_id = NEW.shop_id AND r.id = NEW.reception_id
+  WHERE r.shop_id = app.shop_id() AND NEW.shop_id = app.shop_id() AND r.id = NEW.reception_id
   FOR SHARE;
   -- Received meanwhile: the receive took those there; any other row is the policy's and the key's to refuse.
   IF FOUND AND st <> 'draft' THEN

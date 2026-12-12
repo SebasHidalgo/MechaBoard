@@ -22,14 +22,17 @@ const SEARCHED: IdType[] = [
   "nite",
 ];
 
-/** The identifications reception's search checks, as app.search_customers reads them: a number its type's length, never a phone. */
-export function searchedIds(query: string): { type: IdType; key: string }[] {
-  if (phoneE164(query)) return [];
-  const digits = query.replace(/[^0-9]/g, "").length;
-  return SEARCHED.flatMap((type) => {
+/** The one identification reception's search checks, as app.search_customers reads it: a whole number, never a phone. */
+export function searchedId(
+  query: string,
+): { type: IdType; key: string } | null {
+  if (phoneE164(query)) return null;
+  const digits = query.replace(/[^0-9]/g, "");
+  for (const type of SEARCHED) {
     const key = idNumberKey(type, query);
-    return key && key.length === digits ? [{ type, key }] : [];
-  });
+    if (key && (digits === key || digits === `0${key}`)) return { type, key };
+  }
+  return null;
 }
 
 /** Reception's count first, by the database's clock; app.record_id_check holds it again (MB031). One already checked today is free. */
