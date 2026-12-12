@@ -40,7 +40,7 @@ async function storedVin(typed: string) {
     );
     const written = await c
       .query(
-        "INSERT INTO vehicles (shop_id, customer_id, plate, vin) VALUES ($1, $2, $3, $4) RETURNING vin",
+        "INSERT INTO vehicles (shop_id, customer_id, plate, vin, type) VALUES ($1, $2, $3, $4, 'automobile') RETURNING vin",
         [SHOP, customer.id, `ÑV${randomInt(10_000_000)}`, typed],
       )
       .then(

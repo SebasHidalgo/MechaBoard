@@ -606,7 +606,7 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
     ).toHaveLength(1);
     const v = await sqlAs(
       role,
-      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, $3) RETURNING id",
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
       [shop.shopId, id, plate()],
     );
     expect(
@@ -636,7 +636,7 @@ describe("the same through SQL as app_user: the database holds it alone", () => 
     expect(
       await sqlAs(
         "mechanic",
-        "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, $3)",
+        "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile')",
         [shop.shopId, known.id, plate()],
       ),
     ).toBe("42501");

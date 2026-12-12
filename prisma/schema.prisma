@@ -344,6 +344,7 @@ enum PhoneLine {
   @@map("phone_line")
 }
 
+// The catalog's coarse family of a model (vehicle_models.kind).
 enum VehicleKind {
   car
   pickup_suv
@@ -354,7 +355,7 @@ enum VehicleKind {
   @@map("vehicle_kind")
 }
 
-// What a vehicle is (F2-E2); kind above stays in step with it until a follow-up drops it.
+// What a vehicle is (F2-E2).
 enum VehicleType {
   automobile
   suv
@@ -476,7 +477,6 @@ model Vehicle {
   // Normalized by the database (BÑR482); a free identifier when noPlate.
   plate       String
   noPlate     Boolean         @default(false) @map("no_plate")
-  kind        VehicleKind     @default(car)
   type        VehicleType
   makeId      String?         @map("make_id")
   makeOther   String?         @map("make_other")

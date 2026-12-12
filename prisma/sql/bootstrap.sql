@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261217100000', true);
+SELECT set_config('app.bootstrap_version', '20261218100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1795,9 +1795,9 @@ GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_numbe
 GRANT UPDATE (kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
   ON public.customers TO app_user;
 GRANT SELECT ON public.vehicles TO app_user;
-GRANT INSERT (shop_id, customer_id, plate, no_plate, kind, type, make_id, make_other, model_id, model_other, year, color,
+GRANT INSERT (shop_id, customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color,
               vin, fuel, engine) ON public.vehicles TO app_user;
-GRANT UPDATE (customer_id, plate, no_plate, kind, type, make_id, make_other, model_id, model_other, year, color, vin, fuel,
+GRANT UPDATE (customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color, vin, fuel,
               engine) ON public.vehicles TO app_user;
 GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models TO app_user;
 
@@ -2049,7 +2049,6 @@ CREATE OR REPLACE FUNCTION app.vehicles_guard() RETURNS trigger
   AS $$
 DECLARE
   moto boolean;
-  old_code boolean;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.created_at := now();
@@ -2058,25 +2057,9 @@ BEGIN
   END IF;
   NEW.updated_at := now();
   NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
-  -- The type and the old kind in step until a follow-up drops kind (F2-E2): a type written sets the kind; a kind written alone, by code from before the type, gives one (a CL plate carga liviana, a C plate carga pesada).
-  old_code := (TG_OP = 'INSERT' AND NEW.type IS NULL)
-              OR (TG_OP = 'UPDATE' AND NEW.type IS NOT DISTINCT FROM OLD.type AND NEW.kind IS DISTINCT FROM OLD.kind);
-  IF old_code THEN
-    NEW.type := (CASE NEW.kind
-      WHEN 'car' THEN 'automobile'
-      WHEN 'pickup_suv' THEN CASE WHEN NOT NEW.no_plate AND NEW.plate ~ '^CL[0-9]' THEN 'pickup' ELSE 'suv' END
-      WHEN 'truck' THEN CASE WHEN NOT NEW.no_plate AND NEW.plate ~ '^C[0-9]' THEN 'heavy_truck' ELSE 'light_truck' END
-      WHEN 'motorcycle' THEN 'motorcycle'
-      ELSE 'other' END)::public.vehicle_type;
-  END IF;
-  NEW.kind := (CASE
-    WHEN NEW.type = 'automobile' THEN 'car'
-    WHEN NEW.type IN ('suv', 'pickup') THEN 'pickup_suv'
-    WHEN NEW.type IN ('motorcycle', 'moped', 'quad') THEN 'motorcycle'
-    WHEN NEW.type IN ('van', 'light_truck', 'heavy_truck', 'tractor_unit') THEN 'truck'
-    ELSE 'other' END)::public.vehicle_kind;
-  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032). Until the follow-up, an update only when it changes the type, which the code from before the type never does.
-  IF NOT old_code AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type) THEN
+  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032), on any write that sets one of the three.
+  IF TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type OR NEW.make_id IS DISTINCT FROM OLD.make_id
+     OR NEW.model_id IS DISTINCT FROM OLD.model_id THEN
     moto := NEW.type IN ('motorcycle', 'moped', 'quad');
     IF EXISTS (SELECT 1 FROM public.vehicle_makes m
                WHERE m.id = NEW.make_id AND NOT (CASE WHEN moto THEN m.motorcycles ELSE m.cars END))

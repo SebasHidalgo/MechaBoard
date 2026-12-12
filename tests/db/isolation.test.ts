@@ -380,7 +380,7 @@ beforeAll(async () => {
     [shopB.customer, B],
   );
   await owner.query(
-    "INSERT INTO vehicles (id, shop_id, customer_id, plate) VALUES ($1, $2, $3, $4)",
+    "INSERT INTO vehicles (id, shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4, 'automobile')",
     [shopB.vehicle, B, shopB.customer, `ÑB${Date.now() % 10_000_000}`],
   );
   await owner.query(
@@ -393,7 +393,7 @@ beforeAll(async () => {
     [shopB.customerA, A],
   );
   await owner.query(
-    "INSERT INTO vehicles (id, shop_id, customer_id, plate) VALUES ($1, $2, $3, $4)",
+    "INSERT INTO vehicles (id, shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4, 'automobile')",
     [shopB.vehicleA, A, shopB.customerA, `ÑA${Date.now() % 10_000_000}`],
   );
   await owner.query(
@@ -496,7 +496,7 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     writable: "year",
     model: "vehicle",
     insertForB: () => ({
-      sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑÑ777')",
+      sql: "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, 'ÑÑ777', 'automobile')",
       params: [B, shopB.customer],
     }),
   },
@@ -647,7 +647,7 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     params: [A, shopB.invitation, randomUUID()],
   }),
   "vehicles.customer_id → customers": () => ({
-    sql: "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑA777')",
+    sql: "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, 'ÑA777', 'automobile')",
     params: [A, shopB.customer],
   }),
   "vehicle_owners.vehicle_id → vehicles": () => ({

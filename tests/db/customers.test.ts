@@ -465,13 +465,13 @@ describe("erasing a customer clears every copy of their personal data (amendment
     const vehicle = (await as(
       "app_user",
       ctx,
-      `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro') RETURNING id`,
+      `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other, type) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro', 'automobile') RETURNING id`,
       [shop.shopId, customer, `ZZ${randomInt(100_000)}`],
     )) as Row[];
     const second = (await as(
       "app_user",
       ctx,
-      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, $3) RETURNING id",
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
       [shop.shopId, customer, `ZY${randomInt(100_000)}`],
     )) as Row[];
     // A received reception, with who brought it and its copy of the name, and a draft still open.

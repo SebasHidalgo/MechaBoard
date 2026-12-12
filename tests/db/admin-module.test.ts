@@ -17,6 +17,7 @@ import {
   shopToInviteFrom,
 } from "@/server/modules/admin/invitations";
 import { openShop, shopOffer } from "@/server/modules/registration/invitation";
+import { HISTORY_CAP } from "@/shared/history";
 import {
   account,
   admin,
@@ -489,8 +490,14 @@ describe("the lists", () => {
     const past = await adminLog(ctx, { page: 999, size: 20 });
     expect(past.page).toBe(past.pages);
     const all = await adminLog(ctx, { size: "todos" });
-    expect(all).toMatchObject({ page: 1, pages: 1, total, capped: false });
-    expect(all.entries).toHaveLength(total);
+    // The log is every test's: «Todos» cut at the cap once a long-lived database passes it.
+    expect(all).toMatchObject({
+      page: 1,
+      pages: 1,
+      total,
+      capped: total > HISTORY_CAP,
+    });
+    expect(all.entries).toHaveLength(Math.min(total, HISTORY_CAP));
   });
 
   it("nothing without the second factor", async () => {
