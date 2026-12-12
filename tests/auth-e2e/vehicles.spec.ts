@@ -466,14 +466,28 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
   await expect(plateClassOf(page)).toHaveText("Clase: Taxi");
   await plate(page).fill("SJB 1234");
   await expect(plateClassOf(page)).toHaveText("Clase: Autobús");
-  // Kept through another type; back in Carga liviana, the letters go and the digits are typed again.
+  // A bus: the provinces' bus classes first, then Particular, then «Otra placa»; SJB takes the plate's digits.
+  await choose(page, "Tipo de vehículo", "Autobús (más de 44 pasajeros)");
+  await expect(classes(page).locator("label")).toHaveText([
+    ...["SJB", "AB", "HB", "CB", "PB", "LB", "GB"],
+    "Particular",
+    "Otra placa",
+  ]);
+  await expect(plateChoice(page, "SJB, San José")).toBeChecked();
+  await expect(plate(page)).toHaveValue("SJB-1234");
+  await expect(plateChoice(page, "PB, Puntarenas")).toBeVisible();
+  await pickClass(page, "PB");
+  await expect(plate(page)).toHaveValue("PB-1234");
+  await pickClass(page, "Otra placa");
+  await plate(page).fill("TSJ 1234");
+  // A taxi plate is kept through another type; in Carga liviana, its letters go and the digits are typed again.
   await choose(
     page,
     "Tipo de vehículo",
     "Camión liviano (menos de 8 toneladas)",
   );
   await expect(plateChoice(page, "Otra placa")).toBeChecked();
-  await expect(plate(page)).toHaveValue("SJB-1234");
+  await expect(plate(page)).toHaveValue("TSJ-1234");
   await pickClass(page, "Carga liviana");
   await expect(plate(page)).toHaveValue("CL-");
   await plate(page).pressSequentially("123456");

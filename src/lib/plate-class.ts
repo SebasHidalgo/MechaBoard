@@ -16,6 +16,8 @@ const BUS: PlateClass = {
   suggests: ["bus", "midibus", "microbus"],
 };
 const DIPLOMATIC: PlateClass = { label: "Diplomático", suggests: [] };
+// One per province: San José, Alajuela, Heredia, Cartago, Puntarenas, Limón, Guanacaste.
+export const BUS_CLASSES = ["SJB", "AB", "HB", "CB", "PB", "LB", "GB"] as const;
 
 // D (Ley 8444) is left out on purpose: it would show a health condition.
 const CLASSES: Record<string, PlateClass> = {
@@ -35,9 +37,7 @@ const CLASSES: Record<string, PlateClass> = {
       SPECIAL_TAXI,
     ]),
   ),
-  ...Object.fromEntries(
-    ["SJB", "AB", "HB", "CB", "PB", "LB", "GB"].map((c) => [c, BUS]),
-  ),
+  ...Object.fromEntries(BUS_CLASSES.map((c) => [c, BUS])),
   ...Object.fromEntries(["CD", "MI", "MD", "CC"].map((c) => [c, DIPLOMATIC])),
   R: { label: "Remolque", suggests: [] },
   S: { label: "Semirremolque", suggests: [] },
@@ -55,9 +55,16 @@ export function plateClass(plate: string): PlateClass | null {
 }
 
 /** A plate's class as the vehicle form offers it beside the plate; «otra» leaves the field free. */
-export type PlateChoice = "particular" | "CL" | "C" | "MOT" | "BM" | "otra";
-type Prefixed = "CL" | "C" | "MOT" | "BM";
-const PREFIXED = new Set<string>(["CL", "C", "MOT", "BM"]);
+export type PlateChoice =
+  | "particular"
+  | "CL"
+  | "C"
+  | "MOT"
+  | "BM"
+  | (typeof BUS_CLASSES)[number]
+  | "otra";
+type Prefixed = Exclude<PlateChoice, "particular" | "otra">;
+const PREFIXED = new Set<string>(["CL", "C", "MOT", "BM", ...BUS_CLASSES]);
 
 // Each type's usual classes (Ley 9078 art. 2: carga liviana under 8 t, pesada from 8 t; docs/f2.md, F2-F).
 export const USUAL_CLASSES: Record<VehicleType, readonly PlateChoice[]> = {
@@ -71,9 +78,9 @@ export const USUAL_CLASSES: Record<VehicleType, readonly PlateChoice[]> = {
   light_truck: ["CL"],
   heavy_truck: ["C"],
   tractor_unit: ["C"],
-  microbus: ["particular"],
-  midibus: ["particular"],
-  bus: ["particular"],
+  microbus: [...BUS_CLASSES, "particular"],
+  midibus: [...BUS_CLASSES, "particular"],
+  bus: [...BUS_CLASSES, "particular"],
   special_equipment: [],
   other: [],
 };

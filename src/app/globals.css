@@ -347,6 +347,18 @@
 :root:has(.top-bar:not([style*="display: none"], [style*="display: none"] *)) {
   --toast-top: calc(var(--top-bar) + 0.5rem);
 }
+/* Below 60rem a toast is wide enough to cover a page's way back (BackLink, first in main): it starts under it. */
+@media (width < 60rem) {
+  :root:has(
+      .top-bar:not([style*="display: none"], [style*="display: none"] *)
+    ):has([data-back-link]:not([style*="display: none"] *)) {
+    /* main's top padding (pt-6, md:pt-10), the link's 44 px, then a gap. */
+    --toast-top: calc(var(--top-bar) + 1.5rem + 2.75rem + 0.25rem);
+    @media (width >= 48rem) {
+      --toast-top: calc(var(--top-bar) + 2.5rem + 2.75rem + 0.25rem);
+    }
+  }
+}
 /* A section link (#cerradas) lands just under the shell's sticky top bar; only the shell's own page, never one the router keeps hidden. */
 .top-bar ~ main [id] {
   scroll-margin-top: var(--top-bar);

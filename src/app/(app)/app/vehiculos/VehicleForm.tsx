@@ -82,7 +82,24 @@ const CHOICE_LABEL: Record<PlateChoice, string> = {
   C: "Carga pesada",
   MOT: "Motocicleta",
   BM: "Bicimoto",
+  SJB: "SJB",
+  AB: "AB",
+  HB: "HB",
+  CB: "CB",
+  PB: "PB",
+  LB: "LB",
+  GB: "GB",
   otra: "Otra placa",
+};
+// A bus's class is its province's letters; the province is said, not shown.
+const PROVINCE: Partial<Record<PlateChoice, string>> = {
+  SJB: "San José",
+  AB: "Alajuela",
+  HB: "Heredia",
+  CB: "Cartago",
+  PB: "Puntarenas",
+  LB: "Limón",
+  GB: "Guanacaste",
 };
 
 // The plate's hint follows «Sin placa», before the scripts too.
@@ -421,6 +438,9 @@ export function VehicleForm({
                         value={c}
                         checked={choice === c}
                         onChange={() => choose(c)}
+                        aria-label={
+                          PROVINCE[c] && `${CHOICE_LABEL[c]}, ${PROVINCE[c]}`
+                        }
                         className="sr-only"
                       />
                       {CHOICE_LABEL[c]}
