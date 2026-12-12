@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { VEHICLE_TYPES } from "@/lib/customers";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 
@@ -88,6 +89,7 @@ async function insert(fields: Row, shopId = shop.shopId) {
     shop_id: shopId,
     customer_id: shopId === shop.shopId ? ana : undefined,
     plate: plate(),
+    type: "automobile",
     ...fields,
   };
   const cols = Object.keys(row).filter((k) => row[k] !== undefined);
@@ -157,8 +159,8 @@ describe("what a vehicle row may hold", () => {
       { make_id: "zz-ninguna" },
       "23503 vehicles_make_id_fkey",
     ],
-    ["a kind not on the list", { kind: "bus" }, "22P02"],
     ["a type not on the list", { type: "truck" }, "22P02"],
+    ["no type", { type: null }, "23502"],
   ] as [string, Row, string][])("refuses %s", async (_, fields, expected) => {
     expect(await refusal(insert(fields))).toBe(expected);
   });
@@ -189,67 +191,22 @@ describe("what a vehicle row may hold", () => {
   });
 });
 
-// F2-E2's expand: the old kind stays, in step, for the code before the type, until a follow-up drops it.
-describe("the type, and the old kind kept in step with it", () => {
-  it.each([
-    ["automobile", "car"],
-    ["suv", "pickup_suv"],
-    ["pickup", "pickup_suv"],
-    ["motorcycle", "motorcycle"],
-    ["moped", "motorcycle"],
-    ["quad", "motorcycle"],
-    ["van", "truck"],
-    ["light_truck", "truck"],
-    ["heavy_truck", "truck"],
-    ["tractor_unit", "truck"],
-    ["microbus", "other"],
-    ["midibus", "other"],
-    ["bus", "other"],
-    ["special_equipment", "other"],
-    ["other", "other"],
-  ])("%s written gives the old kind %s", async (type, kind) => {
-    expect(await insert({ type })).toMatchObject({ type, kind });
+// F2-E2's contract: the type alone says what a vehicle is; the old kind is gone.
+describe("the type, alone", () => {
+  it("vehicles has no kind any more, and a write naming it is refused", async () => {
+    const { rows } = await owner.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'vehicles' AND column_name = 'kind'",
+    );
+    expect(rows).toEqual([]);
+    expect(await refusal(insert({ kind: "car" }))).toBe("42703");
   });
 
-  it.each([
-    [{}, "automobile"],
-    [{ kind: "car" }, "automobile"],
-    [{ kind: "pickup_suv" }, "suv"],
-    [{ kind: "pickup_suv", plate: `CL${randomInt(1e6)}` }, "pickup"],
-    [{ kind: "truck" }, "light_truck"],
-    [{ kind: "truck", plate: `C${randomInt(1e6)}` }, "heavy_truck"],
-    [{ kind: "motorcycle" }, "motorcycle"],
-    [{ kind: "other" }, "other"],
-  ] as [Row, string][])(
-    "a kind written alone, as the code before the type does (%o), gives %s",
-    async (fields, type) => {
-      expect((await insert(fields)).type).toBe(type);
-    },
-  );
-
-  it("a change of type moves the kind; of the kind alone, the type; with both, the type wins", async () => {
-    const r = await insert({ type: "automobile" });
-    const set = async (fields: Row) => {
-      const cols = Object.keys(fields);
-      const { rows } = await owner.query(
-        `UPDATE vehicles SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1 RETURNING type, kind`,
-        [r.id, ...cols.map((c) => fields[c])],
-      );
-      return rows[0];
-    };
-    expect(await set({ type: "van" })).toEqual({ type: "van", kind: "truck" });
-    expect(await set({ kind: "motorcycle" })).toEqual({
-      type: "motorcycle",
-      kind: "motorcycle",
-    });
-    expect(await set({ type: "bus", kind: "car" })).toEqual({
-      type: "bus",
-      kind: "other",
-    });
-    expect(await set({ color: "red" })).toEqual({ type: "bus", kind: "other" });
+  it("keeps the type it is given, every one", async () => {
+    for (const type of VEHICLE_TYPES)
+      expect((await insert({ type })).type).toBe(type);
   });
 
-  it("the trail says the type changed, even within one old kind", async () => {
+  it("the trail says the type changed, even between two types once of one kind", async () => {
     const r = await insert({ type: "suv" });
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       r.id,
@@ -294,22 +251,15 @@ describe("a catalog make or model of the type's family (MB032)", () => {
     expect(await refusal(insert(fields))).toBe("accepted");
   });
 
-  it("spares a write of the kind alone, as production's code before the type, until the follow-up drops kind", async () => {
-    expect(await refusal(insert({ kind: "motorcycle", make_id: make }))).toBe(
-      "accepted",
-    );
-  });
-
-  it("spares a new make or model under the same type, as production's code before the type sends with its kind, until the follow-up", async () => {
+  it("refuses a new make or model of the other family under the same type", async () => {
     const r = await insert({ type: "automobile", make_id: otherMake });
-    expect(
-      await refusal(
-        owner.query(
-          "UPDATE vehicles SET kind = 'car', model_id = $2 WHERE id = $1",
-          [r.id, `${otherMake}-moto`],
-        ),
-      ),
-    ).toBe("accepted");
+    const set = (sql: string, value: string) =>
+      refusal(
+        owner.query(`UPDATE vehicles SET ${sql} WHERE id = $1`, [r.id, value]),
+      );
+    expect(await set("model_id = $2", `${otherMake}-moto`)).toBe("MB032");
+    expect(await set("make_id = $2", motoMake)).toBe("MB032");
+    expect(await set("model_id = $2", `${otherMake}-tuk`)).toBe("accepted");
   });
 
   it("refuses a change of type its make no longer fits, but not another change to such a row", async () => {
@@ -336,7 +286,23 @@ describe("a catalog make or model of the type's family (MB032)", () => {
         owner.query(`UPDATE vehicles SET ${set} WHERE id = $1`, [old.id]),
       );
     expect(await change("color = 'red'")).toBe("accepted");
+    expect(await change(`customer_id = '${beto}'`)).toBe("accepted");
     expect(await change("type = 'suv'")).toBe("MB032");
+    // A catalog model checks the make again, which no longer fits; a free one does not.
+    expect(await change("model_other = 'Otro Ñ'")).toBe("accepted");
+    expect(await change(`model_id = '${make}-hilux'`)).toBe("MB032");
+  });
+
+  it("refuses a make of the other family added where there was none", async () => {
+    const r = await insert({ type: "automobile" });
+    expect(
+      await refusal(
+        owner.query("UPDATE vehicles SET make_id = $2 WHERE id = $1", [
+          r.id,
+          motoMake,
+        ]),
+      ),
+    ).toBe("MB032");
   });
 });
 
@@ -470,7 +436,7 @@ describe("the owners' history (R7)", () => {
     const made = (await as(
       "app_user",
       ctx(),
-      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, $3) RETURNING id",
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
       [shop.shopId, ana, plate()],
     )) as Row[];
     const id = made[0].id;

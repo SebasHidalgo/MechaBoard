@@ -138,7 +138,6 @@ column public.vehicles.color: app_user INSERT, UPDATE
 column public.vehicles.customer_id: app_user INSERT, UPDATE
 column public.vehicles.engine: app_user INSERT, UPDATE
 column public.vehicles.fuel: app_user INSERT, UPDATE
-column public.vehicles.kind: app_user INSERT, UPDATE
 column public.vehicles.make_id: app_user INSERT, UPDATE
 column public.vehicles.make_other: app_user INSERT, UPDATE
 column public.vehicles.model_id: app_user INSERT, UPDATE

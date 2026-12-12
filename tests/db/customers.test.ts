@@ -465,7 +465,7 @@ describe("erasing a customer clears every copy of their personal data (amendment
     const vehicle = (await as(
       "app_user",
       ctx,
-      `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro') RETURNING id`,
+      `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other, type) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro', 'automobile') RETURNING id`,
       [shop.shopId, customer, `ZZ${randomInt(100_000)}`],
     )) as Row[];
     await as("app_user", ctx, "UPDATE customers SET notes = $2 WHERE id = $1", [

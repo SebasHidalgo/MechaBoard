@@ -591,7 +591,7 @@ describe("database refusals, by code", () => {
     );
     const vehicleOf = await customer(s);
     await owner.query(
-      "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ÑRR123')",
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, 'ÑRR123', 'automobile')",
       [s.shopId, vehicleOf],
     );
     const again = (sql: string, params: unknown[]) =>
@@ -613,7 +613,7 @@ describe("database refusals, by code", () => {
     }
     expect(
       await again(
-        "INSERT INTO vehicles (shop_id, customer_id, plate) VALUES ($1, $2, 'ñrr-123')",
+        "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, 'ñrr-123', 'automobile')",
         [s.shopId, vehicleOf],
       ),
     ).toBeInstanceOf(DuplicatePlateError);
