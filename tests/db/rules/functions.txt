@@ -48,6 +48,9 @@ app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, se
 app.is_admin() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.is_member() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.job_kind() → text: sql, stable, invoker, search_path="", owner <owner>
+app.live_allowed(text,text) → boolean: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.live_send(text,text,uuid) → void: plpgsql, volatile, invoker, search_path="", owner <owner>
+app.live_signal() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.manages(role,role) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.mask_email(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.member_contacts() → TABLE(profile_id uuid, phone text, email text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
@@ -67,6 +70,7 @@ app.profiles_account() → trigger: plpgsql, volatile, SECURITY DEFINER, search_
 app.profiles_link() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.prune_auth_log() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.reception_conflicts_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.reception_contacts(uuid[]) → TABLE(reception uuid, brought_by_phone text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.receptions_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.receptions_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

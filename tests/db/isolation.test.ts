@@ -401,6 +401,10 @@ beforeAll(async () => {
     [shopB.reception, B, shopB.vehicle],
   );
   await owner.query(
+    "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, 1, '{}')",
+    [B, shopB.reception, ownerB],
+  );
+  await owner.query(
     "INSERT INTO shop_counters (shop_id) VALUES ($1) ON CONFLICT DO NOTHING",
     [B],
   );
@@ -446,6 +450,7 @@ type ShopTable = {
     | "customerEvent"
     | "customerIdCheck"
     | "reception"
+    | "receptionConflict"
     | "shopCounter";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
@@ -527,6 +532,14 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     insertForB: () => ({
       sql: "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2)",
       params: [B, shopB.vehicle],
+    }),
+  },
+  reception_conflicts: {
+    writable: "typed",
+    model: "receptionConflict",
+    insertForB: () => ({
+      sql: "INSERT INTO reception_conflicts (shop_id, reception_id, step, base_revision, typed) VALUES ($1, $2, 2, 1, '{}')",
+      params: [B, shopB.reception],
     }),
   },
   shop_counters: {
@@ -665,6 +678,10 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "receptions.customer_id → customers": () => ({
     sql: BARE_RECEPTION(A, shopB.vehicleA, shopB.customer),
     params: [],
+  }),
+  "reception_conflicts.reception_id → receptions": () => ({
+    sql: "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, base_revision, typed) VALUES ($1, $2, $3, 2, 1, '{}')",
+    params: [A, shopB.reception, ownerA],
   }),
   "customer_events.customer_id → customers": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",

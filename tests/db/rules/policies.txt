@@ -80,6 +80,9 @@ profiles.profiles_shop_members: SELECT to app_user (permissive)
   using ((id = ( SELECT app.profile_id() AS profile_id)) OR (( SELECT app.is_member() AS is_member) AND (EXISTS ( SELECT 1
    FROM memberships m
   WHERE ((m.profile_id = profiles.id) AND (m.shop_id = ( SELECT app.shop_id() AS shop_id)))))))
+reception_conflicts.reception_conflicts_own: ALL to app_user (permissive)
+  using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (profile_id = ( SELECT app.profile_id() AS profile_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role, 'reception'::role])))
+  check ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (profile_id = ( SELECT app.profile_id() AS profile_id)) AND (( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role, 'reception'::role])))
 receptions.receptions_members: SELECT to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND ((( SELECT app.actor_role() AS actor_role) = ANY (ARRAY['owner'::role, 'admin'::role, 'reception'::role])) OR ((( SELECT app.actor_role() AS actor_role) = 'mechanic'::role) AND (status <> 'draft'::reception_status))))
 receptions.receptions_stale_delete: DELETE to app_job (permissive)

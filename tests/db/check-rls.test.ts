@@ -215,6 +215,44 @@ describe("db:check-rls", () => {
       false,
     ],
     [
+      "a customer's edit no longer signals the screens",
+      ["ALTER TABLE public.customers DISABLE TRIGGER live_signal"],
+      /Trigger customers\.live_signal is missing or disabled/,
+      false,
+    ],
+    [
+      "a signed-in browser can run another function of ours",
+      ["GRANT EXECUTE ON FUNCTION app.is_member() TO authenticated"],
+      /authenticated can run app\.is_member\(\); only what API_FUNCTIONS/,
+      false,
+    ],
+    [
+      "anon can run the live check",
+      ["GRANT EXECUTE ON FUNCTION app.live_allowed(text, text) TO anon"],
+      /anon can run app\.live_allowed\(topic text, extension text\); only/,
+      false,
+    ],
+    [
+      "anon can reach schema app",
+      ["GRANT USAGE ON SCHEMA app TO anon"],
+      /anon can reach schema app/,
+      false,
+    ],
+    [
+      "Realtime's messages have a policy that is not ours",
+      [
+        "CREATE POLICY zz_probe ON realtime.messages FOR SELECT TO authenticated USING (true)",
+      ],
+      /realtime\.messages: policy zz_probe is not ours/,
+      false,
+    ],
+    [
+      "Realtime's messages lost the policy that lets a shop's people hear it",
+      ["DROP POLICY live_hear ON realtime.messages"],
+      /realtime\.messages: policy live_hear is missing/,
+      false,
+    ],
+    [
       "the guard of shop invitations is disabled",
       [
         "ALTER TABLE public.shop_invitations DISABLE TRIGGER shop_invitations_guard",

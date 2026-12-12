@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261218100000', true);
+SELECT set_config('app.bootstrap_version', '20261219100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2328,7 +2328,7 @@ $$;
 -- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
-              fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at)
+              fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
 GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel) ON public.receptions TO app_user;
@@ -2409,7 +2409,7 @@ BEGIN
 END
 $$;
 
--- As the caller: dates, counts revisions, keeps the furthest step, normalizes, follows the vehicle's owner, and numbers on receiving.
+-- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, and numbers on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -2424,8 +2424,10 @@ BEGIN
     NEW.created_at := OLD.created_at;
     NEW.revision := OLD.revision + 1;
     NEW.step := greatest(NEW.step, OLD.step);
+    NEW.updated_by := coalesce(app.profile_id(), OLD.updated_by);
   ELSE
     NEW.created_by := app.profile_id();
+    NEW.updated_by := app.profile_id();
     NEW.created_at := now();
     NEW.revision := 1;
   END IF;
@@ -2474,14 +2476,35 @@ $$;
 CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
 
--- The trail: a draft started, discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
+-- The trail: a draft started, a step saved over another person's on purpose, discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
 CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
+DECLARE
+  changed text;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
     VALUES (NEW.shop_id, app.profile_id(), 'reception.started', NEW.customer_id, NEW.vehicle_id);
+  ELSIF TG_OP = 'UPDATE' THEN
+    -- «Guardar lo mío» (F2-F2): the server says so; only a save over someone else's counts, with what it changed.
+    IF current_setting('app.replacing', true) = 'on' AND OLD.status = 'draft' AND NEW.status = 'draft'
+       AND NEW.updated_by IS NOT NULL AND OLD.updated_by IS DISTINCT FROM NEW.updated_by THEN
+      changed := concat_ws(',',
+        CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
+             THEN 'brought_by' END,
+        CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
+        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
+        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END);
+      IF changed <> '' THEN
+        INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, detail)
+        VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.customer_id, NEW.vehicle_id, changed);
+      END IF;
+    END IF;
+    -- A conflict's copy of what was typed ends with the draft (reception_conflicts).
+    IF OLD.status = 'draft' AND NEW.status <> 'draft' THEN
+      DELETE FROM public.reception_conflicts c WHERE c.shop_id = NEW.shop_id AND c.reception_id = NEW.id;
+    END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
     VALUES (OLD.shop_id, app.profile_id(),
@@ -2492,8 +2515,166 @@ BEGIN
   RETURN NULL;
 END
 $$;
-CREATE OR REPLACE TRIGGER receptions_log AFTER INSERT OR DELETE ON public.receptions
+CREATE OR REPLACE TRIGGER receptions_log AFTER INSERT OR UPDATE OR DELETE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_log();
+
+-- What a save without scripts typed when another save came first (F2-F2): its person's alone, in the roles that receive.
+GRANT SELECT (shop_id, reception_id, profile_id, step, base_revision, typed, created_at),
+  INSERT (shop_id, reception_id, step, base_revision, typed), UPDATE (step, base_revision, typed), DELETE
+  ON public.reception_conflicts TO app_user;
+DROP POLICY IF EXISTS reception_conflicts_own ON public.reception_conflicts;
+CREATE POLICY reception_conflicts_own ON public.reception_conflicts
+  FOR ALL TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND profile_id = (SELECT app.profile_id())
+         AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND profile_id = (SELECT app.profile_id())
+              AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+
+-- As the caller: the person and the date are the database's.
+CREATE OR REPLACE FUNCTION app.reception_conflicts_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  NEW.profile_id := coalesce(app.profile_id(), NEW.profile_id);
+  NEW.created_at := now();
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER reception_conflicts_guard BEFORE INSERT OR UPDATE ON public.reception_conflicts
+  FOR EACH ROW EXECUTE FUNCTION app.reception_conflicts_guard();
+
+-- 19. Live updates (docs/realtime.md): a change sends its kind and id on a private topic, never its data; Realtime asks app.live_allowed who hears it.
+
+-- Whether the JWT's person may hear a topic (and, for presence, be seen on it): theirs, or their shop's by their role now.
+CREATE OR REPLACE FUNCTION app.live_allowed(topic text, extension text) RETURNS boolean
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  id_re constant text := '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  sub text := coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                       nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub');
+  parts text[];
+  acting public.role;
+BEGIN
+  IF sub IS NULL OR sub !~ ('^' || id_re || '$') OR topic IS NULL THEN
+    RETURN false;
+  END IF;
+  IF topic ~ ('^person:' || id_re || '$') THEN
+    RETURN extension = 'broadcast' AND substr(topic, 8) = sub;
+  END IF;
+  parts := regexp_match(topic, '^shop:(' || id_re || '):(receptions|customers|team|reception:(' || id_re || '))$');
+  IF parts IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT m.role INTO acting FROM public.memberships m
+  WHERE m.shop_id = parts[1]::uuid AND m.profile_id = sub::uuid;
+  IF acting IS NULL THEN
+    RETURN false;
+  ELSIF parts[2] = 'customers' THEN
+    RETURN extension = 'broadcast';
+  ELSIF parts[2] = 'team' THEN
+    RETURN extension = 'broadcast' AND acting IN ('owner', 'admin');
+  ELSIF acting NOT IN ('owner', 'admin', 'reception') THEN
+    RETURN false;
+  ELSIF parts[2] = 'receptions' THEN
+    RETURN extension = 'broadcast';
+  END IF;
+  -- A draft of that shop: where its people are seen and its steps change.
+  RETURN EXISTS (SELECT 1 FROM public.receptions r
+                 WHERE r.shop_id = parts[1]::uuid AND r.id = parts[3]::uuid AND r.status = 'draft');
+END
+$$;
+
+-- One signal, from the change's own transaction: Realtime sends it once committed, and an undone change sends none.
+CREATE OR REPLACE FUNCTION app.live_send(topic text, kind text, id uuid) RETURNS void
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  -- A database without Realtime (CI's plain Postgres before its stub) sends nothing.
+  IF id IS NOT NULL AND to_regprocedure('realtime.send(jsonb, text, text, boolean)') IS NOT NULL THEN
+    PERFORM realtime.send(jsonb_build_object('kind', kind, 'id', id), 'changed', topic, true);
+  END IF;
+END
+$$;
+
+-- What changed, by table: the topics that show it, a kind and an id each.
+CREATE OR REPLACE FUNCTION app.live_signal() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  shop text := CASE WHEN TG_OP = 'DELETE' THEN OLD.shop_id ELSE NEW.shop_id END;
+  people text := 'shop:' || shop || ':customers';
+BEGIN
+  IF TG_TABLE_NAME = 'customers' THEN
+    PERFORM app.live_send(people, 'customer', CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END);
+  ELSIF TG_TABLE_NAME = 'vehicles' THEN
+    PERFORM app.live_send(people, 'vehicle', CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END);
+    IF TG_OP <> 'DELETE' THEN
+      PERFORM app.live_send(people, 'customer', NEW.customer_id);
+    END IF;
+    IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND OLD.customer_id IS DISTINCT FROM NEW.customer_id) THEN
+      PERFORM app.live_send(people, 'customer', OLD.customer_id);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'receptions' THEN
+    DECLARE
+      r record;
+    BEGIN
+      IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+      PERFORM app.live_send('shop:' || shop || ':receptions', 'reception', r.id);
+      PERFORM app.live_send('shop:' || shop || ':reception:' || r.id, 'reception', r.id);
+      -- Started, gone or received: a line on its customer's and vehicle's trails.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
+        PERFORM app.live_send(people, 'customer', r.customer_id);
+        PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
+      END IF;
+    END;
+  ELSIF TG_TABLE_NAME = 'memberships' THEN
+    DECLARE
+      m record;
+    BEGIN
+      IF TG_OP = 'DELETE' THEN m := OLD; ELSE m := NEW; END IF;
+      PERFORM app.live_send('shop:' || shop || ':team', 'member', m.profile_id);
+      PERFORM app.live_send('person:' || m.profile_id, 'access', m.shop_id);
+    END;
+  ELSIF TG_TABLE_NAME = 'invitations' THEN
+    PERFORM app.live_send('shop:' || shop || ':team', 'invitation', CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END);
+  ELSIF TG_TABLE_NAME = 'invitation_emails' THEN
+    PERFORM app.live_send('shop:' || shop || ':team', 'invitation',
+                          CASE WHEN TG_OP = 'DELETE' THEN OLD.invitation_id ELSE NEW.invitation_id END);
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.customers
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.vehicles
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.receptions
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitations
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitation_emails
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+
+-- Who hears a topic, and who is seen on a reception's: Realtime's check at each join and new token, as the JWT's role.
+DO $$
+BEGIN
+  IF to_regclass('realtime.messages') IS NOT NULL THEN
+    DROP POLICY IF EXISTS live_hear ON realtime.messages;
+    CREATE POLICY live_hear ON realtime.messages
+      FOR SELECT TO authenticated
+      USING ((realtime.messages.extension = 'broadcast' AND (SELECT app.live_allowed((SELECT realtime.topic()), 'broadcast')))
+             OR (realtime.messages.extension = 'presence' AND (SELECT app.live_allowed((SELECT realtime.topic()), 'presence'))));
+    -- Browsers never broadcast: they only say they are on a reception.
+    DROP POLICY IF EXISTS live_track ON realtime.messages;
+    CREATE POLICY live_track ON realtime.messages
+      FOR INSERT TO authenticated
+      WITH CHECK (realtime.messages.extension = 'presence' AND (SELECT app.live_allowed((SELECT realtime.topic()), 'presence')));
+  END IF;
+END
+$$;
 
 -- Owned by app_onboarding: handed over here, with CREATE on schema app for that moment only.
 GRANT CREATE ON SCHEMA app TO app_onboarding;
@@ -2541,6 +2722,11 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
+-- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
+REVOKE USAGE ON SCHEMA app FROM anon;
+GRANT USAGE ON SCHEMA app TO authenticated;
+GRANT EXECUTE ON FUNCTION app.live_allowed(text, text) TO authenticated;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
