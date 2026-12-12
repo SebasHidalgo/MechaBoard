@@ -14,6 +14,8 @@ pilot_requests: rls on, not forced
 platform_admins: rls on, forced
 profiles: rls on, not forced
 provinces: rls on, not forced
+receptions: rls on, forced
+shop_counters: rls on, forced
 shop_invitation_emails: rls on, forced
 shop_invitations: rls on, forced
 shops: rls on, not forced

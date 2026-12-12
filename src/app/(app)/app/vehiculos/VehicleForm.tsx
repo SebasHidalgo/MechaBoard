@@ -112,7 +112,7 @@ export function VehicleForm({
   cancelHref,
 }: {
   shopId: string;
-  // The plate came from reception's search: filled in, free, and the types its class fits listed first.
+  // Reception's search found nothing (F2-F): the plate filled in, free, the types its class fits first, and saving starts the reception.
   knownPlate?: boolean;
   // New: the customer it is added to, and the form's one-time token; editing: the vehicle.
   customerId?: string;
@@ -342,6 +342,7 @@ export function VehicleForm({
       )}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
+      {knownPlate && <input type="hidden" name="recibir" value="on" />}
       <fieldset disabled={pending} className="grid gap-6">
         <div className="grid gap-1.5 sm:max-w-md">
           <label
@@ -694,7 +695,9 @@ export function VehicleForm({
             ? "Guardando…"
             : vehicleId
               ? "Guardar cambios"
-              : "Guardar vehículo"}
+              : knownPlate
+                ? "Guardar y seguir"
+                : "Guardar vehículo"}
         </Button>
         <Link
           href={cancelHref}

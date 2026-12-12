@@ -187,6 +187,9 @@ describe("which actions carry a one-time token", () => {
       changeOwnerAction: "owner",
       checkPlateAction: null,
       modelsAction: null,
+      startReceptionAction: "reception",
+      saveStepAction: "receptionStep",
+      discardDraftAction: null,
     });
   }, 60_000);
 });
@@ -209,6 +212,8 @@ const ONCE_ACTIONS = [
   "createCustomerAction",
   "createVehicleAction",
   "changeOwnerAction",
+  "startReceptionAction",
+  "saveStepAction",
 ];
 const callers = (dir: string): string[] =>
   (readdirSync(dir, { recursive: true }) as string[])

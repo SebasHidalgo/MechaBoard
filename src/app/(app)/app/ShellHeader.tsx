@@ -24,12 +24,16 @@ export function ShellHeader({
   return (
     <header className="top-bar sticky top-0 z-sticky border-b-2 border-border-strong bg-surface-paper">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6 md:gap-4 lg:px-8">
-        <Link href="/app" className="hidden items-center sm:inline-flex">
+        {/* From md to lg the sections take the wordmark's room, so the shop's name keeps its own. */}
+        <Link
+          href="/app"
+          className="hidden items-center sm:inline-flex md:hidden lg:inline-flex"
+        >
           <Wordmark className="text-[1.625rem]" />
         </Link>
         <span
           aria-hidden="true"
-          className="hidden h-8 w-0.5 bg-border-subtle sm:block"
+          className="hidden h-8 w-0.5 bg-border-subtle sm:block md:hidden lg:block"
         />
         {shops.length > 1 ? (
           <ShopSwitcher active={active} shops={shops} />

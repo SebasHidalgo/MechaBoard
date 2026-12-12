@@ -592,6 +592,28 @@ describe("changing the owner", () => {
     ).toHaveLength(1);
   });
 
+  it("from a reception's step 2, goes back to it; any other way back is ignored", async () => {
+    as("reception");
+    const id = await added({ customerId: ana, plate: plate() });
+    const step = "/app/recibir/0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a/cliente";
+    const change = (ownerId: string, volver: string) =>
+      changeOwnerAction(form({ vehicleId: id, ownerId, volver })).catch(
+        (e: unknown) => e,
+      );
+    expect(landing(await change(beto, step))).toBe(
+      `${step}?aviso=dueno-cambiado`,
+    );
+    expect(landing(await change(ana, "https://example.com/x"))).toBe(
+      `/app/vehiculos/${id}?aviso=dueno-cambiado`,
+    );
+    fake.scripts = false;
+    const refused = await change(ana, step);
+    fake.scripts = true;
+    expect(landing(refused)).toMatch(
+      `/app/vehiculos/${id}/dueno?volver=${encodeURIComponent(step)}&respuesta=`,
+    );
+  });
+
   it("refuses the same owner, an erased customer and another shop's, at the choice", async () => {
     as("reception");
     const id = await added({ customerId: ana, plate: plate() });

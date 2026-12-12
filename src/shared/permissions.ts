@@ -36,7 +36,9 @@ export type Attempt =
   | { action: "readCustomerTrail" }
   | { action: "eraseCustomer" }
   // Clientes, the section (F2-D); a mechanic reaches a vehicle through its reception.
-  | { action: "browseCustomers" };
+  | { action: "browseCustomers" }
+  // Receiving a vehicle and its drafts (F2-F); a mechanic reads a reception once received.
+  | { action: "receiveVehicles" };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -66,6 +68,7 @@ export function can(actor: Role, a: Attempt): boolean {
     case "editCustomers":
     case "viewCustomerContacts":
     case "browseCustomers":
+    case "receiveVehicles":
       return actor !== "mechanic";
     case "viewFullIdNumber":
     case "readCustomerTrail":

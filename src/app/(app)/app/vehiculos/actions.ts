@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FlashCode } from "@/lib/flash";
+import { plateKey } from "@/lib/normalize";
+import { ownerReturn, receptionVehicleHref, resumeHref } from "@/lib/reception";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { modelsOf } from "@/server/modules/customers/catalog";
@@ -21,6 +23,12 @@ const id = (form: FormData, name: string) => {
   return UUID.test(v) ? v : null;
 };
 
+// Reception's new vehicle (F2-F) comes back to its own page, with the plate the person sent.
+function receptionPage(form: FormData, customer: string) {
+  const sent = String(form.get("plate") ?? "");
+  return receptionVehicleHref(plateKey(sent) ?? plateKey(sent, true), customer);
+}
+
 // The form's own page, by what was sent; a customer or vehicle no longer there lands on Clientes.
 function formPage(form: FormData) {
   if (form.has("vehicleId")) {
@@ -28,15 +36,19 @@ function formPage(form: FormData) {
     return v && `/app/vehiculos/${v}/editar`;
   }
   const c = id(form, "customerId");
+  if (c && form.get("recibir") === "on") return receptionPage(form, c);
   return c && `/app/clientes/${c}/vehiculos/nuevo`;
 }
 // «Cambiar dueño»'s page with the search the choice came from, so its list and its problem show again.
 function ownerPage(form: FormData) {
   const v = id(form, "vehicleId");
+  const volver = ownerReturn(form.get("volver"));
   const q = String(form.get("q") ?? "").trim();
-  return (
-    v && `/app/vehiculos/${v}/dueno${q ? `?q=${encodeURIComponent(q)}` : ""}`
-  );
+  const search = new URLSearchParams({
+    ...(volver && { volver }),
+    ...(q && { q }),
+  }).toString();
+  return v && `/app/vehiculos/${v}/dueno${search ? `?${search}` : ""}`;
 }
 const GONE: Partial<Record<string, string>> = {
   "cliente.no-esta": "/app/clientes?aviso=cliente-no-esta",
@@ -65,8 +77,12 @@ export const createVehicleAction = shopAction(
       ctx,
       { customerId: form.customerId ?? "" },
       form,
+      { receive: form.recibir === "on" },
     );
-    return answer.ok ? done(answer.id, "vehiculo-agregado") : refuse(answer);
+    if (!answer.ok) return refuse(answer);
+    return answer.reception
+      ? redirect(resumeHref(answer.reception.id, answer.reception.step))
+      : done(answer.id, "vehiculo-agregado");
   },
 );
 
@@ -86,7 +102,12 @@ export const changeOwnerAction = shopAction(
     const vehicleId = form.vehicleId ?? "";
     if (!UUID.test(vehicleId)) refuse({ codes: ["vehiculo.no-esta"] });
     const answer = await changeOwnerForm(ctx, vehicleId, form.ownerId ?? "");
-    return answer.ok ? done(answer.id, "dueno-cambiado") : refuse(answer);
+    if (!answer.ok) return refuse(answer);
+    // Changed from a reception's step 2 (F2-F): back to it.
+    const volver = ownerReturn(form.volver);
+    return volver
+      ? redirect(`${volver}?aviso=dueno-cambiado`)
+      : done(answer.id, "dueno-cambiado");
   },
 );
 

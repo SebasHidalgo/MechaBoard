@@ -12,7 +12,8 @@ type JobKind =
   | "account_cleanup"
   | "abandoned_account_cleanup"
   | "auth_log_retention"
-  | "code_request_retention";
+  | "code_request_retention"
+  | "reception_drafts";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
 /** One short transaction for a job, with every context's timeouts (docs/tenancy.md, "Contexts"). */

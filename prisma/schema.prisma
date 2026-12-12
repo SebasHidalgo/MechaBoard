@@ -165,6 +165,8 @@ model Shop {
   vehicleOwners  VehicleOwner[]
   customerEvents CustomerEvent[]
   idChecks       CustomerIdCheck[]
+  receptions     Reception[]
+  counter        ShopCounter?
 
   @@index([canton])
   @@map("shops")
@@ -431,6 +433,7 @@ model Customer {
   owned        VehicleOwner[]
   events       CustomerEvent[] @relation("EventCustomer")
   namedIn      CustomerEvent[] @relation("EventOtherCustomer")
+  receptions   Reception[]
 
   @@unique([shopId, id])
   @@unique([shopId, phone])
@@ -495,6 +498,7 @@ model Vehicle {
   model       VehicleModel?   @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
   owners      VehicleOwner[]
   events      CustomerEvent[]
+  receptions  Reception[]
 
   @@unique([shopId, id])
   @@unique([shopId, noPlate, plate])
@@ -587,4 +591,63 @@ model FormSubmission {
 
   @@index([expiresAt])
   @@map("form_submissions")
+}
+
+// A reception's life (R18): a draft step by step (F2-F), received with its number (F2-H), or voided.
+enum ReceptionStatus {
+  draft
+  received
+  voided
+
+  @@map("reception_status")
+}
+
+// A vehicle received at the counter (docs/f2.md, R8 and R18); drafts are saved on the server step by step.
+model Reception {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId           String          @map("shop_id") @db.Uuid
+  // Per shop, from shop_counters once received: R-0142 becomes order 142 in F3.
+  number           Int?
+  status           ReceptionStatus @default(draft)
+  // The furthest step saved, for resuming a draft.
+  step             Int             @default(1) @db.SmallInt
+  // Every save counts one: a save from a page left behind is refused (RowChanged).
+  revision         Int             @default(1)
+  vehicleId        String          @map("vehicle_id") @db.Uuid
+  // The vehicle's owner, set by the database.
+  customerId       String          @map("customer_id") @db.Uuid
+  broughtByName    String?         @map("brought_by_name")
+  broughtByPhone   String?         @map("brought_by_phone")
+  reported         String?
+  odometerKm       Int?            @map("odometer_km")
+  // 0 empty to 4 full.
+  fuel             Int?            @db.SmallInt
+  receivedAt       DateTime?       @map("received_at") @db.Timestamptz(6)
+  plateSnapshot    String?         @map("plate_snapshot")
+  customerSnapshot Json?           @map("customer_snapshot")
+  // Who started it; no foreign key, as the trail's actor_id.
+  createdBy        String?         @map("created_by") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicle          Vehicle         @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  customer         Customer        @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([shopId, id])
+  @@unique([shopId, number])
+  @@unique([shopId, vehicleId], map: "receptions_one_draft_key", where: raw("status = 'draft'::reception_status"))
+  @@index([shopId, vehicleId, receivedAt])
+  @@index([shopId, customerId])
+  @@index([shopId, updatedAt], map: "receptions_drafts_idx", where: raw("status = 'draft'::reception_status"))
+  @@index([updatedAt], map: "receptions_stale_drafts_idx", where: raw("status = 'draft'::reception_status"))
+  @@map("receptions")
+}
+
+// Each shop's next reception number (R18); written only by app.next_reception_number.
+model ShopCounter {
+  shopId        String @id @map("shop_id") @db.Uuid
+  nextReception Int    @default(1) @map("next_reception")
+  shop          Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("shop_counters")
 }

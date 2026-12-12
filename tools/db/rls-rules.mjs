@@ -58,6 +58,8 @@ export const REQUIRED_TRIGGERS = [
   "customers.customers_log",
   "vehicles.vehicles_guard",
   "vehicles.vehicles_log",
+  "receptions.receptions_guard",
+  "receptions.receptions_log",
 ];
 
 // No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the migrations'.
@@ -66,6 +68,7 @@ const READ_ONLY_TABLES = [
   "customer_events",
   "membership_events",
   "platform_admins",
+  "shop_counters",
   "vehicle_catalog_misses",
   "vehicle_makes",
   "vehicle_models",
@@ -110,6 +113,8 @@ export const DEFINER_FUNCTIONS = {
     "app.hold_shop(shop uuid)",
     "app.is_member()",
     "app.member_contacts()",
+    // Refuses any caller but the receptions guard, in the caller's own shop.
+    "app.next_reception_number(shop uuid)",
     // Only counts the caller's own checks, in the caller's own shop.
     "app.record_id_check(id_kind id_type, id_key text)",
     "app.record_invitation_email(email_id uuid, answer invitation_email_status)",

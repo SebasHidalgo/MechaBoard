@@ -1,0 +1,467 @@
+import { randomInt } from "node:crypto";
+import pg from "pg";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Role } from "@/shared/permissions";
+import { teamShop } from "./support/team";
+
+// Receiving a vehicle's actions and module (F2-F), called directly: each rule a step shows, the server holds (docs/tenancy.md).
+
+const fake = vi.hoisted(() => ({
+  session: null as null | {
+    ctx: { profileId: string; shopId: string; role: Role };
+  },
+  scripts: true,
+  jar: new Map<string, string>(),
+}));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  requireShopSession: async () => fake.session,
+  currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
+}));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers(fake.scripts ? { "next-action": "test" } : {}),
+  cookies: async () => ({
+    get: (name: string) =>
+      fake.jar.has(name) ? { name, value: fake.jar.get(name) } : undefined,
+    set: (name: string, value: string) => fake.jar.set(name, value),
+  }),
+}));
+const cache = vi.hoisted(() => ({ paths: [] as string[] }));
+vi.mock("next/cache", () => ({
+  revalidatePath: (path: string) => cache.paths.push(path),
+}));
+
+const { startReceptionAction, saveStepAction, discardDraftAction } =
+  await import("@/app/(app)/app/recibir/actions");
+const { createCustomer, eraseCustomer } =
+  await import("@/server/modules/customers/customers");
+const { createVehicle } = await import("@/server/modules/customers/vehicles");
+const { findPlate, draftById, draftsInProgress } =
+  await import("@/server/modules/receptions/receptions");
+const { deleteStaleDrafts } =
+  await import("@/server/modules/receptions/retention");
+const { carriedAnswer } = await import("@/server/actions/carry");
+const { newFormToken } = await import("@/server/actions/once");
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+// A plate of its own for each test: RÑ and five digits.
+const plate = () => `RÑ${randomInt(10_000, 99_999)}`;
+
+const as = (role: Role, s = shop) => {
+  fake.session = { ctx: s.ctx[role] };
+};
+const form = (fields: Record<string, string>, s = shop) => {
+  const f = new FormData();
+  f.set("shopId", s.shopId);
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const landing = (e: unknown) =>
+  String((e as { digest?: string }).digest ?? "").split(";")[2];
+async function car(name = "Ana Ñ Recibe", s = shop) {
+  const customer = (
+    await createCustomer(s.ctx.owner, { kind: "person", name, phone: mobile() })
+  ).id;
+  const p = plate();
+  const vehicle = (
+    await createVehicle(s.ctx.owner, {
+      customerId: customer,
+      plate: p,
+      noPlate: false,
+      type: "automobile",
+      makeId: null,
+      makeOther: null,
+      modelId: null,
+      modelOther: null,
+      year: null,
+      color: null,
+      vin: null,
+      fuel: null,
+      engine: null,
+    })
+  ).id;
+  return { customer, vehicle, plate: p };
+}
+// «Sí, es este»: the draft's id, from where the action lands.
+async function started(vehicleId: string, s = shop) {
+  const to = landing(
+    await startReceptionAction(form({ vehicleId }, s)).catch((e) => e),
+  );
+  expect(to).toMatch(/^\/app\/recibir\/[0-9a-f-]{36}\/cliente$/);
+  return to.split("/")[3];
+}
+const revisionOf = async (id: string) =>
+  (await owner.query("SELECT revision FROM receptions WHERE id = $1", [id]))
+    .rows[0]?.revision as number | undefined;
+const saved = (id: string, step: number, fields: Record<string, string>) =>
+  revisionOf(id).then((revision) =>
+    saveStepAction(
+      form({
+        receptionId: id,
+        step: String(step),
+        revision: String(revision),
+        ...fields,
+      }),
+    ).catch((e: unknown) => e),
+  );
+
+beforeAll(async () => {
+  shop = await teamShop("Recibir");
+  other = await teamShop("Recibir vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+beforeEach(() => {
+  fake.scripts = true;
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+describe("starting", () => {
+  it("lands on the customer's step, and a second start of the same vehicle on the same draft", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    as("admin");
+    expect(await started(c.vehicle)).toBe(id);
+    expect(
+      (
+        await owner.query(
+          "SELECT count(*)::int AS n FROM receptions WHERE vehicle_id = $1",
+          [c.vehicle],
+        )
+      ).rows[0].n,
+    ).toBe(1);
+  });
+
+  it("is refused to a mechanic, and for another shop's vehicle", async () => {
+    const c = await car();
+    as("mechanic");
+    expect(
+      await startReceptionAction(form({ vehicleId: c.vehicle })),
+    ).toMatchObject({ ok: false });
+    as("owner", other);
+    expect(
+      await startReceptionAction(form({ vehicleId: c.vehicle }, other)),
+    ).toMatchObject({
+      ok: false,
+      error: "Ese vehículo ya no está en el taller.",
+    });
+    fake.scripts = false;
+    expect(
+      landing(
+        await startReceptionAction(form({ vehicleId: c.vehicle }, other)).catch(
+          (e) => e,
+        ),
+      ),
+    ).toBe("/app/recibir?aviso=vehiculo-no-esta");
+  });
+
+  it("twice from one page (a double tap) lands both on the same draft", async () => {
+    const c = await car();
+    as("reception");
+    const formToken = newFormToken();
+    const tap = () =>
+      startReceptionAction(form({ vehicleId: c.vehicle, formToken })).catch(
+        (e: unknown) => landing(e),
+      );
+    const [a, b] = await Promise.all([tap(), tap()]);
+    expect(a).toBe(b);
+  });
+});
+
+describe("each step", () => {
+  it("keeps who brought it, its phone as the database stores it, and goes on to the report", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    expect(
+      landing(
+        await saved(id, 2, {
+          broughtByName: "  Beto Ñ  ",
+          broughtByPhone: "8888-1234",
+        }),
+      ),
+    ).toBe(`/app/recibir/${id}/reporte`);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 2,
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "+50688881234",
+      owner: { id: c.customer, name: "Ana Ñ Recibe" },
+    });
+  });
+
+  it("says at its field a phone without a name, a phone that is none, and a report too long", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    expect(await saved(id, 2, { broughtByPhone: "8888-1234" })).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        broughtByName:
+          "Escriba el nombre de quien lo trae: el teléfono va con un nombre.",
+      },
+    });
+    expect(
+      await saved(id, 2, { broughtByName: "Beto", broughtByPhone: "1234" }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { broughtByPhone: expect.any(String) },
+    });
+    expect(await saved(id, 3, { reported: "ñ".repeat(2001) })).toMatchObject({
+      ok: false,
+      fieldErrors: { reported: expect.any(String) },
+    });
+    expect(landing(await saved(id, 3, { reported: "Frenos. Ruido." }))).toBe(
+      `/app/recibir/${id}/kilometraje`,
+    );
+  });
+
+  it("reads the odometer however it was grouped, holds its limit and the fuel's five levels, then ends at the summary", async () => {
+    const c = await car();
+    as("admin");
+    const id = await started(c.vehicle);
+    expect(
+      await saved(id, 4, { odometer: "45 300 millas", fuel: "5" }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { odometer: expect.any(String), fuel: expect.any(String) },
+    });
+    expect(await saved(id, 4, { odometer: "2.000.001" })).toMatchObject({
+      ok: false,
+      fieldErrors: { odometer: expect.any(String) },
+    });
+    expect(
+      landing(await saved(id, 4, { odometer: "45.300 km", fuel: "3" })),
+    ).toBe(`/app/recibir/${id}`);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 4,
+      odometerKm: 45_300,
+      fuel: 3,
+    });
+  });
+
+  it("refuses a save from a page left behind, and says the draft changed (a second tab)", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    const stale = String(await revisionOf(id));
+    await saved(id, 3, { reported: "Frenos." });
+    expect(
+      await saveStepAction(
+        form({ receptionId: id, step: "3", revision: stale, reported: "Otro" }),
+      ),
+    ).toMatchObject({ ok: false, rowChanged: true });
+    expect((await draftById(shop.ctx.owner, id))?.reported).toBe("Frenos.");
+    // The page is drawn again with the saved revision, so the next save goes through.
+    expect(cache.paths).toContain("/app/recibir");
+  });
+
+  it("an erased owner's vehicle starts, and stops past it until the owner is changed; erasing takes open drafts", async () => {
+    const c = await car("Borrada Ñ Recibe");
+    as("reception");
+    const before = await started(c.vehicle);
+    await eraseCustomer(shop.ctx.owner, c.customer);
+    expect(await draftById(shop.ctx.owner, before)).toBeNull();
+    const id = await started(c.vehicle);
+    expect(await saved(id, 2, {})).toMatchObject({
+      ok: false,
+      error:
+        "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.",
+    });
+    expect((await draftById(shop.ctx.owner, id))?.step).toBe(1);
+  });
+
+  it("a draft no longer there, before the scripts, lands on Recibir with its notice; a refusal on its own step", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    fake.scripts = false;
+    const refused = landing(
+      await saved(id, 2, { broughtByPhone: "8888-1234" }),
+    );
+    expect(refused).toMatch(
+      new RegExp(`^/app/recibir/${id}/cliente\\?respuesta=[\\w-]+$`),
+    );
+    const answer = await carriedAnswer({
+      respuesta: new URL(refused, "http://x").searchParams.get("respuesta")!,
+    });
+    expect(answer).toMatchObject({
+      ok: false,
+      fieldErrors: { broughtByName: expect.any(String) },
+    });
+    await owner.query("DELETE FROM receptions WHERE id = $1", [id]);
+    expect(landing(await saved(id, 3, { reported: "x" }))).toBe(
+      "/app/recibir?aviso=recepcion-no-esta",
+    );
+  });
+
+  it("another shop's draft is not there for this shop's members", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    as("owner", other);
+    expect(
+      await saveStepAction(
+        form(
+          { receptionId: id, step: "3", revision: "1", reported: "Intruso" },
+          other,
+        ),
+      ),
+    ).toMatchObject({ ok: false });
+    expect(await draftById(other.ctx.owner, id)).toBeNull();
+    expect((await draftById(shop.ctx.owner, id))?.reported).toBeNull();
+  });
+});
+
+describe("discarding", () => {
+  it("takes the draft the page showed, not one changed since, and the trail says who", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    const shown = String(await revisionOf(id));
+    await saved(id, 3, { reported: "Frenos." });
+    as("admin");
+    expect(
+      await discardDraftAction(form({ receptionId: id, revision: shown })),
+    ).toMatchObject({ ok: false, rowChanged: true });
+    expect(
+      await discardDraftAction(
+        form({ receptionId: id, revision: String(await revisionOf(id)) }),
+      ),
+    ).toMatchObject({ ok: true });
+    expect(await revisionOf(id)).toBeUndefined();
+    const trail = await owner.query(
+      "SELECT action, actor_id FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%' ORDER BY seq",
+      [c.vehicle],
+    );
+    expect(trail.rows).toEqual([
+      { action: "reception.started", actor_id: shop.ctx.reception.profileId },
+      { action: "reception.discarded", actor_id: shop.ctx.admin.profileId },
+    ]);
+  });
+});
+
+describe("the plate at step 1", () => {
+  it("is found however it was typed, with its owner and its open draft", async () => {
+    const c = await car("Carla Ñ Placa");
+    as("reception");
+    const id = await started(c.vehicle);
+    const typed = `${c.plate.slice(0, 2).toLowerCase()} - ${c.plate.slice(2)}`;
+    const found = await findPlate(shop.ctx.reception, typed);
+    expect(found.exact).toMatchObject({
+      vehicle: { id: c.vehicle, plate: c.plate },
+      owner: { id: c.customer, name: "Carla Ñ Placa", erased: false },
+      lastVisit: null,
+      lastKm: null,
+      draft: { id, step: 1, by: expect.any(String) },
+    });
+  });
+
+  it("finds an erased customer's vehicle, which Clientes' search leaves out", async () => {
+    const c = await car("Dora Ñ Borrada");
+    await eraseCustomer(shop.ctx.owner, c.customer);
+    const found = await findPlate(shop.ctx.admin, c.plate);
+    expect(found.exact?.owner).toEqual({
+      id: c.customer,
+      name: null,
+      kind: "person",
+      erased: true,
+    });
+  });
+
+  it("offers the plates that start so, and a new one when none is it", async () => {
+    const c = await car();
+    const found = await findPlate(shop.ctx.reception, c.plate.slice(0, 5));
+    expect(found.exact).toBeNull();
+    expect(found.near.map((n) => n.vehicle.id)).toContain(c.vehicle);
+    expect(found.plate).toBe(c.plate.slice(0, 5));
+  });
+
+  it("shows the last visit and the last reading, from received receptions only", async () => {
+    const c = await car();
+    as("reception");
+    const first = await started(c.vehicle);
+    await saved(first, 4, { odometer: "45300" });
+    await owner.query(
+      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      [first],
+    );
+    const second = await started(c.vehicle);
+    await saved(second, 3, { reported: "Ruido." });
+    await owner.query(
+      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      [second],
+    );
+    const found = await findPlate(shop.ctx.reception, c.plate);
+    expect(found.exact).toMatchObject({
+      lastVisit: { reported: "Ruido." },
+      lastKm: { km: 45_300 },
+      draft: null,
+    });
+  });
+
+  it("is reception's: a mechanic is refused, and no other shop's vehicle is found", async () => {
+    const c = await car();
+    await expect(findPlate(shop.ctx.mechanic, c.plate)).rejects.toThrow();
+    const found = await findPlate(other.ctx.owner, c.plate);
+    expect(found).toMatchObject({ exact: null, near: [] });
+  });
+});
+
+describe("in progress", () => {
+  it("lists this shop's drafts, the latest change first", async () => {
+    const a = await car();
+    const b = await car();
+    as("reception");
+    const first = await started(a.vehicle);
+    const second = await started(b.vehicle);
+    const ids = (await draftsInProgress(shop.ctx.admin)).map((d) => d.id);
+    expect(ids.indexOf(second)).toBeLessThan(ids.indexOf(first));
+    expect(
+      (await draftsInProgress(other.ctx.owner)).map((d) => d.id),
+    ).not.toContain(first);
+    await expect(draftsInProgress(shop.ctx.mechanic)).rejects.toThrow();
+  });
+});
+
+describe("the daily job", () => {
+  it("deletes the drafts untouched for 7 days, and only those", async () => {
+    const old = await car();
+    const fresh = await car();
+    as("reception");
+    const gone = await started(old.vehicle);
+    const kept = await started(fresh.vehicle);
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET updated_at = now() - interval '8 days' WHERE id = $1",
+        [gone],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    expect(await deleteStaleDrafts()).toBeGreaterThanOrEqual(1);
+    expect(await revisionOf(gone)).toBeUndefined();
+    expect(await revisionOf(kept)).toBe(1);
+  });
+});

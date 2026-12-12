@@ -137,6 +137,14 @@ describe("the actions", () => {
     ]);
   });
 
+  it("receiving a vehicle and its drafts are for every role but a mechanic (docs/f2.md, F2-F)", () => {
+    expect(ROLES.filter((r) => can(r, { action: "receiveVehicles" }))).toEqual([
+      "owner",
+      "admin",
+      "reception",
+    ]);
+  });
+
   it("assertCan refuses with ForbiddenError", () => {
     expect(() => assertCan("mechanic", { action: "editShop" })).toThrow(
       ForbiddenError,

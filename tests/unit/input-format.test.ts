@@ -267,6 +267,37 @@ describe("a VIN", () => {
   });
 });
 
+describe("a mileage (docs/forms.md, «Mileage»)", () => {
+  const km: FieldFormat = { kind: "km" };
+
+  it("groups the digits by thousands as typed, and takes nothing else", () => {
+    expect(typed(km, "45300")).toEqual({ value: "45 300", caret: 6 });
+    expect(typed(km, "1.234.567").value).toBe("1 234 567");
+    expect(typed(km, "12a3 km").value).toBe("123");
+    expect(typed(km, "0").value).toBe("0");
+  });
+
+  it("keeps the caret among the digits, and stops at 7 of them", () => {
+    expect(
+      edit(
+        km,
+        { value: "45 300", start: 2, end: 2 },
+        { type: "insertText", data: "1" },
+      ),
+    ).toMatchObject({ value: "451 300", caret: 3 });
+    expect(
+      edit(
+        km,
+        { value: "1 234 567", start: 9, end: 9 },
+        { type: "insertText", data: "8" },
+      )?.refused,
+    ).toBe(true);
+    expect(paste(km, "12345678")?.problem).toBe(
+      "Tiene 8 dígitos: el kilometraje llega hasta 2 000 000.",
+    );
+  });
+});
+
 describe("the limit before the scripts run", () => {
   it("takes every written form of a value that fits", () => {
     for (const written of [
@@ -299,6 +330,9 @@ describe("the limit before the scripts run", () => {
     );
     expect("JTFDE 1234 5678 901K".length).toBeLessThanOrEqual(
       writtenMax({ kind: "vin" }),
+    );
+    expect("2.000.000 km".length).toBeLessThanOrEqual(
+      writtenMax({ kind: "km" }),
     );
   });
 

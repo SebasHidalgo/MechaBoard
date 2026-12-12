@@ -29,6 +29,7 @@ export function OwnerChoice({
   ownerId,
   formToken,
   query,
+  volver,
   rows,
   answer,
 }: {
@@ -37,6 +38,8 @@ export function OwnerChoice({
   ownerId: string;
   formToken: string;
   query: string;
+  // A reception's step 2 it came from, to go back to.
+  volver: string | null;
   rows: Row[];
   answer: ActionResult<never> | null;
 }) {
@@ -57,6 +60,7 @@ export function OwnerChoice({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="q" value={query} />
+      {volver && <input type="hidden" name="volver" value={volver} />}
       <input type="hidden" name="formToken" value={formToken} />
       <fieldset
         disabled={pending}

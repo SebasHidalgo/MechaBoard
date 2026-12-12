@@ -8,7 +8,9 @@ export type FieldFormat =
   | { kind: "id"; type: IdType | null }
   // noPlate: «Sin placa / extranjera», a free identifier with no hyphen (R5); prefix: the class's letters, fixed (F2-F).
   | { kind: "plate"; noPlate: boolean; prefix?: string | null }
-  | { kind: "vin" };
+  | { kind: "vin" }
+  // A mileage: digits grouped by thousands, «km» shown after the field (F2-F).
+  | { kind: "km" };
 
 type Before = { value: string; start: number; end: number };
 type Change = { type: string; data: string | null };
@@ -182,6 +184,19 @@ function prefixShape(prefix: string, raw: string): Shaped {
   };
 }
 
+// Up to 2,000,000 km, which the server and the database hold.
+const KM_DIGITS = 7;
+function kmShape(raw: string): Shaped {
+  const digits = raw.replace(/[^0-9]/g, "");
+  return {
+    value: digits.replace(/\B(?=([0-9]{3})+$)/g, " "),
+    dropped: 0,
+    count: digits.length,
+    max: KM_DIGITS,
+    world: false,
+  };
+}
+
 const prefixEnd = (format: FieldFormat) =>
   format.kind === "plate" && format.prefix ? format.prefix.length + 1 : 0;
 
@@ -201,6 +216,7 @@ function isSignificant(format: FieldFormat, text: string, i: number) {
   if (format.kind === "plate" && format.prefix) return /[0-9]/.test(ch);
   if (format.kind === "plate") return /[A-Za-zÑñ0-9]/.test(ch);
   if (format.kind === "vin") return /[A-Za-z0-9]/.test(ch);
+  if (format.kind === "km") return /[0-9]/.test(ch);
   if (format.kind === "phone")
     return /[0-9]/.test(ch) || (ch === "+" && text.slice(0, i).trim() === "");
   if (format.type === "passport" || format.type === null)
@@ -226,6 +242,7 @@ export function writtenMax(format: FieldFormat) {
   // «Sin placa» changes no limit before the scripts: the mask holds a plate to its own.
   if (format.kind === "plate") return LIMITS.freePlate + 6;
   if (format.kind === "vin") return LIMITS.vin + 6;
+  if (format.kind === "km") return 12;
   return (format.type ? ID_MAX[format.type] : ID_MAX.passport) + 6;
 }
 
@@ -241,6 +258,8 @@ export function tooLong(format: FieldFormat, count: number, world = false) {
       : `Tiene ${count} letras y números: la placa lleva hasta ${LIMITS.plate}.`;
   if (format.kind === "vin")
     return `Tiene ${count} letras y números: el VIN tiene ${LIMITS.vin}.`;
+  if (format.kind === "km")
+    return `Tiene ${count} dígitos: el kilometraje llega hasta 2 000 000.`;
   switch (format.type) {
     case "cedula_fisica":
       return `Tiene ${count} dígitos: la cédula física tiene 9.`;
@@ -261,6 +280,7 @@ function shaped(format: FieldFormat, raw: string, pasted: boolean) {
     return prefixShape(format.prefix, raw);
   if (format.kind === "plate") return plateShape(raw, format.noPlate);
   if (format.kind === "vin") return vinShape(raw);
+  if (format.kind === "km") return kmShape(raw);
   if (format.type === null)
     return {
       value: raw,

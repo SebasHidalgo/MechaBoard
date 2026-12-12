@@ -11,6 +11,7 @@ import {
   deleteEmptyAccounts,
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
+import { deleteStaleDrafts } from "@/server/modules/receptions/retention";
 import { deleteOldCodeRequests } from "@/server/modules/signin/limit";
 
 /** The daily run of /privacidad's deletions, one transaction each; the accounts and Auth's log last, the only ones in Auth's tables. */
@@ -19,6 +20,7 @@ export async function runRetention(now: Date) {
   const pilotIpHashes = await clearPilotIpHashes();
   const shopInvitations = await deleteExpiredShopInvitations();
   const codeRequests = await deleteOldCodeRequests();
+  const receptionDrafts = await deleteStaleDrafts();
   const accounts = await deleteEmptyAccounts();
   const abandonedAccounts = await deleteAbandonedAccounts();
   const authLog = await pruneAuthLog();
@@ -27,6 +29,7 @@ export async function runRetention(now: Date) {
     pilotIpHashes,
     shopInvitations,
     codeRequests,
+    receptionDrafts,
     accounts,
     abandonedAccounts,
     authLog,

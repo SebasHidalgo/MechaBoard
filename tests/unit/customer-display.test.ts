@@ -293,6 +293,47 @@ describe("a vehicle's trail in words", () => {
   });
 });
 
+describe("a reception's lines in the trails (F2-F)", () => {
+  const vehicle = { plate: "BÑR482", noPlate: false };
+  const at: { actorId: string | null; actorName: string | null; detail: null } =
+    { actorId: "a", actorName: "Ana Ñandú", detail: null };
+  it("says who started it, who discarded it, and that one expired", () => {
+    const customer = (action: string, who = at) =>
+      text(trailLine({ ...who, action, vehicleId: "v", vehicle }));
+    expect(customer("reception.started")).toBe(
+      "Ana Ñandú empezó a recibir el vehículo BÑR-482.",
+    );
+    expect(customer("reception.discarded")).toBe(
+      "Ana Ñandú descartó la recepción en curso del vehículo BÑR-482.",
+    );
+    expect(
+      customer("reception.expired", {
+        ...at,
+        actorId: null,
+        actorName: null,
+      }),
+    ).toBe(
+      `${brand.name} descartó la recepción en curso del vehículo BÑR-482: pasó 7 días sin cambios.`,
+    );
+    const own = (action: string) =>
+      text(
+        vehicleTrailLine({
+          ...at,
+          action,
+          customer: { name: "Beto Ñ" },
+          other: null,
+        }),
+      );
+    expect(own("reception.started")).toBe("Ana Ñandú empezó a recibirlo.");
+    expect(own("reception.discarded")).toBe(
+      "Ana Ñandú descartó la recepción en curso.",
+    );
+    expect(own("reception.expired")).toBe(
+      "Ana Ñandú descartó la recepción en curso: pasó 7 días sin cambios.",
+    );
+  });
+});
+
 describe("a vehicle's plate in a line", () => {
   it("names a plate as one, and a free identifier as no plate", () => {
     expect(plateLine("BÑR482", false)).toBe("Placa BÑR-482");

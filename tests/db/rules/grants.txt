@@ -95,6 +95,17 @@ column public.profiles.role_form: app_self SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
 column public.profiles.updated_at: app_onboarding UPDATE
 column public.profiles.updated_at: app_self UPDATE
+column public.receptions.brought_by_name: app_user UPDATE
+column public.receptions.brought_by_phone: app_user UPDATE
+column public.receptions.fuel: app_user UPDATE
+column public.receptions.id: app_job SELECT
+column public.receptions.odometer_km: app_user UPDATE
+column public.receptions.reported: app_user UPDATE
+column public.receptions.shop_id: app_user INSERT
+column public.receptions.status: app_job SELECT
+column public.receptions.step: app_user UPDATE
+column public.receptions.updated_at: app_job SELECT
+column public.receptions.vehicle_id: app_user INSERT
 column public.shop_invitation_emails.invitation_id: app_operator INSERT
 column public.shop_invitation_emails.status: app_onboarding SELECT
 column public.shop_invitation_emails.token_hash: app_onboarding SELECT
@@ -181,6 +192,7 @@ function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
+function app.next_reception_number(uuid): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
@@ -235,6 +247,9 @@ table public.invitations: app_user SELECT
 table public.membership_events: app_user SELECT
 table public.memberships: app_user DELETE, SELECT
 table public.pilot_requests: app_job DELETE
+table public.receptions: app_job DELETE
+table public.receptions: app_user DELETE, SELECT
+table public.shop_counters: app_user SELECT
 table public.shop_invitation_emails: app_operator SELECT
 table public.shop_invitations: app_job DELETE
 table public.shop_invitations: app_operator SELECT

@@ -211,6 +211,15 @@ export function trailLine(
       return plate
         ? line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} del vehículo ${plate}.`
         : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
+    case "reception.started":
+      return [...line`${actor} empezó a recibir `, ...vehicle, "."];
+    case "reception.discarded":
+    case "reception.expired": {
+      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+      const why =
+        e.action === "reception.expired" ? ": pasó 7 días sin cambios." : ".";
+      return [...line`${actor} descartó la recepción en curso`, ...which, why];
+    }
     default:
       return line`${actor}: ${e.action}.`;
   }
@@ -238,6 +247,12 @@ export function vehicleTrailLine(
       return e.other
         ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`
         : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
+    case "reception.started":
+      return line`${actor} empezó a recibirlo.`;
+    case "reception.discarded":
+      return line`${actor} descartó la recepción en curso.`;
+    case "reception.expired":
+      return line`${actor} descartó la recepción en curso: pasó 7 días sin cambios.`;
     default:
       return line`${actor}: ${e.action}.`;
   }
