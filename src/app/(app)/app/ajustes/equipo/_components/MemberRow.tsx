@@ -40,11 +40,16 @@ export function MemberRow({
   phone: string | null;
   email: string | null;
 }) {
-  const [chosen, setChosen] = useState<Role | null>(null);
-  const [asking, setAsking] = useState(false);
+  // What the row showed as a dialog opened: its words, and the role its action sends, whatever lands under it (docs/realtime.md, rule 6).
+  const [chosen, setChosen] = useState<{
+    to: Role;
+    from: Role;
+    fromLabel: string;
+  } | null>(null);
+  const [asking, setAsking] = useState<Role | null>(null);
   const [gone, setGone] = useState(false);
-  const chosenLabel = options.find((o) => o.value === chosen)?.label ?? "";
-  const diff = chosen ? describeRoleChange(role, chosen) : null;
+  const chosenLabel = options.find((o) => o.value === chosen?.to)?.label ?? "";
+  const diff = chosen ? describeRoleChange(chosen.from, chosen.to) : null;
   return (
     <li
       // A history's link to this person lands here, and the row says so (F2-E2, Group 4).
@@ -93,8 +98,14 @@ export function MemberRow({
               aria-label={`Rol de ${name}`}
               placeholder={roleLabel}
               options={[{ value: role, label: roleLabel }, ...options]}
-              value={chosen ?? role}
-              onValue={(v) => setChosen(v === role ? null : (v as Role))}
+              value={chosen?.to ?? role}
+              onValue={(v) =>
+                setChosen(
+                  v === role
+                    ? null
+                    : { to: v as Role, from: role, fromLabel: roleLabel },
+                )
+              }
               // A choice opens its confirmation: the focus goes there.
               advance={false}
               className="min-h-tap"
@@ -110,7 +121,7 @@ export function MemberRow({
               variant="ghost"
               size="sm"
               aria-label={`Quitar a ${name} del taller`}
-              onClick={(e) => (e.currentTarget.focus(), setAsking(true))}
+              onClick={(e) => (e.currentTarget.focus(), setAsking(role))}
               className="px-3 text-danger"
             >
               Quitar
@@ -123,7 +134,7 @@ export function MemberRow({
         // Cancelling puts the select back where it was.
         onOpenChange={(o) => !o && setChosen(null)}
         title={`Cambiar el rol de ${name}`}
-        description={`${name} pasa de ${roleLabel} a ${chosenLabel}.`}
+        description={`${name} pasa de ${chosen?.fromLabel ?? roleLabel} a ${chosenLabel}.`}
         confirmLabel="Sí, cambiar"
         destructive={!!diff && diff.losses.length > 0}
         eyebrow={
@@ -131,7 +142,12 @@ export function MemberRow({
         }
         onConfirm={() =>
           changeRoleAction(
-            fields({ shopId, membershipId, role: chosen ?? role, from: role }),
+            fields({
+              shopId,
+              membershipId,
+              role: chosen?.to ?? role,
+              from: chosen?.from ?? role,
+            }),
           )
         }
         success={`Rol de ${name} cambiado.`}
@@ -156,15 +172,17 @@ export function MemberRow({
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={asking}
-        onOpenChange={setAsking}
+        open={asking !== null}
+        onOpenChange={(o) => !o && setAsking(null)}
         title={`¿Quitar a ${name} del taller?`}
         description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
         confirmLabel="Sí, quitar"
         destructive
         eyebrow="Sale del taller"
         onConfirm={() =>
-          removeMemberAction(fields({ shopId, membershipId, from: role }))
+          removeMemberAction(
+            fields({ shopId, membershipId, from: asking ?? role }),
+          )
         }
         success={`${name} ya no está en el taller.`}
         onSuccess={() => setGone(true)}

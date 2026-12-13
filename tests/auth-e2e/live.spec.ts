@@ -568,3 +568,82 @@ test("a link followed while a live update is fetched opens at once", async ({
     owner.getByRole("heading", { level: 1, name: "Ajustes" }),
   ).toBeVisible({ timeout: 4_000 });
 });
+
+// A confirmation open on Equipo: the page under it waits, and its action sends the role it was opened with (docs/realtime.md, rule 6).
+test("a confirmation open while the team changes: the page waits for it, and the role sent is the one read", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("espera");
+  const owner = await as(browser, t.owner);
+  const watcher = await owner.context().newPage();
+  // By their mark, not their role: behind an open dialog the page is inert, out of the accessibility tree.
+  const people = (page: Page) => page.locator("li[data-live-key]");
+  const role = (to: string, who: Person) =>
+    written(
+      t.owner,
+      "UPDATE memberships SET role = $3 WHERE shop_id = $1 AND profile_id = $2 RETURNING id",
+      [t.shopId, who.id, to],
+    );
+  await watcher.goto("/app/ajustes/equipo");
+  await owner.goto("/app/ajustes/equipo");
+  const lucia = people(owner).filter({ hasText: t.reception.name });
+  const admin = people(owner).filter({ hasText: t.admin.name });
+  await expect(lucia).toContainText("Recepción");
+
+  // Held while «Quitar» is open: another page shows the change, this one once it closes.
+  await admin
+    .getByRole("button", { name: `Quitar a ${t.admin.name} del taller` })
+    .click();
+  const sheet = owner.getByRole("dialog");
+  await expect(sheet).toContainText("Sale del taller");
+  await role("mechanic", t.reception);
+  await expect(
+    people(watcher).filter({ hasText: t.reception.name }),
+  ).toContainText("Mecánic");
+  await owner.waitForTimeout(2_000);
+  await expect(lucia).toContainText("Recepción");
+  await sheet.getByRole("button", { name: "Cancelar" }).click();
+  await expect(lucia).toContainText("Mecánic");
+
+  // A fetch already under way lands under an open dialog: its words and the role it sends stay as read.
+  let underWay = () => {};
+  const started = new Promise<void>((done) => (underWay = done));
+  let held = false;
+  await owner.route(/\/app\/ajustes\/equipo$/, async (route) => {
+    if (!held && route.request().headers()["next-action"]) {
+      held = true;
+      underWay();
+      await new Promise((done) => setTimeout(done, 3_000));
+    }
+    await route.continue().catch(() => {});
+  });
+  const landed = owner.waitForResponse(
+    (r) =>
+      !!r.request().headers()["next-action"] &&
+      new URL(r.url()).pathname === "/app/ajustes/equipo",
+  );
+  await role("reception", t.reception);
+  await started;
+  await choose(admin, `Rol de ${t.admin.name}`, "Recepción");
+  await expect(sheet).toContainText(/pasa de Administrador.? a Recepción/);
+  await role("mechanic", t.admin);
+  await landed;
+  // Drawn by now: the row's role is the new one; the dialog still says what was read.
+  await owner.waitForTimeout(1_000);
+  await expect(sheet).toContainText(/pasa de Administrador.? a Recepción/);
+  await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
+  await expect(
+    toast(
+      owner,
+      "status",
+      /ahora es Mecánic.*: cambió mientras usted tenía esto abierto\./,
+      "info",
+    ),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT role FROM memberships WHERE shop_id = $1 AND profile_id = $2",
+    [t.shopId, t.admin.id],
+  );
+  expect(rows).toEqual([{ role: "mechanic" }]);
+});

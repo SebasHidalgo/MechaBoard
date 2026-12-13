@@ -24,12 +24,18 @@ const SETTLE_MS = 250;
 const MARK_MS = 4_000;
 const ARRIVAL_MS = 8_000;
 
-// A fetch under way, one asked for meanwhile, the dialogs holding the page, and an end (a deploy, or the provider gone).
-type Fetching = { busy: boolean; again: boolean; holds: number; over: boolean };
+// A fetch under way, one asked for meanwhile, the dialogs holding the page, the provider gone, and a deploy since the page loaded.
+type Fetching = {
+  busy: boolean;
+  again: boolean;
+  holds: number;
+  over: boolean;
+  stale: boolean;
+};
 
 // An action, not router.refresh(): Safari drops a fetch the person leaves, and a dropped refresh loads the page they left.
 function fetchAgain(s: Fetching, at: { current: number }) {
-  if (s.over) return;
+  if (s.over || s.stale) return;
   if (s.busy || s.holds > 0) {
     s.again = true;
     return;
@@ -40,7 +46,7 @@ function fetchAgain(s: Fetching, at: { current: number }) {
   liveRefreshAction(new FormData())
     .catch((e) => {
       if (!isStaleAction(e)) return;
-      s.over = true;
+      s.stale = true;
       staleToast();
     })
     .finally(() => {
@@ -72,6 +78,7 @@ export function LiveProvider({
     again: false,
     holds: 0,
     over: false,
+    stale: false,
   });
   const live = useMemo<Live>(
     () => ({
