@@ -168,6 +168,14 @@ for (const viewport of [
     await expect(
       pending.getByRole("button", { name: "Reenviar" }),
     ).toBeVisible();
+    // Both answers stay until closed, and on a small phone they cover the rows below: closed, as a person would.
+    const closes = owner
+      .getByRole("region", { name: "Avisos" })
+      .getByRole("button", { name: "Cerrar aviso" });
+    await expect(async () => {
+      if (await closes.count()) await closes.first().click({ timeout: 1000 });
+      await expect(closes).toHaveCount(0, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     const row: Locator = owner
       .getByRole("list", { name: "Personas" })
       .getByRole("listitem")

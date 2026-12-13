@@ -129,6 +129,9 @@ const inProgress = (page: Page) =>
   page.getByRole("region", { name: "En curso" });
 const words = (page: Page) =>
   page.getByRole("textbox", { name: "Lo que dice el cliente" });
+// A step's page once it runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
+const running = (page: Page) =>
+  expect(page.getByText("Toque lo que reporta")).toBeVisible();
 const presence = (page: Page) => page.locator("[data-presence]");
 const stepUrl = (id: string, slug: string) => `/app/recibir/${id}/${slug}`;
 
@@ -264,6 +267,7 @@ test("two people on one reception: who else is there, a step updated live, and t
   await words(owner).press("End");
   await words(owner).pressSequentially(" Y frena mal.");
   await lucia.goto(stepUrl(id, "reporte"));
+  await running(lucia);
   await words(lucia).fill("Cambio de aceite.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(lucia).toHaveURL(/\/kilometraje$/);
@@ -289,13 +293,15 @@ test("two people on one reception: who else is there, a step updated live, and t
 
   // The cursor in a field, nothing typed: nothing moves under it and no notice; it follows once the cursor leaves.
   await words(owner).focus();
+  // The live fetch is an action posted to the page (docs/realtime.md); the owner posts nothing else meanwhile.
   const heard = owner.waitForResponse(
     (r) =>
-      r.request().headers()["rsc"] === "1" &&
-      !r.request().headers()["next-router-prefetch"] &&
+      r.request().method() === "POST" &&
+      !!r.request().headers()["next-action"] &&
       new URL(r.url()).pathname === stepUrl(id, "reporte"),
   );
   await lucia.goto(stepUrl(id, "reporte"));
+  await running(lucia);
   await words(lucia).fill("Pastillas gastadas.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(lucia).toHaveURL(/\/kilometraje$/);
@@ -353,6 +359,7 @@ test("both save at once: the dialog, «Guardar lo mío» with its line in the hi
 
   // The other way: their version kept, the step stays.
   await lucia.goto(stepUrl(id, "reporte"));
+  await running(lucia);
   await words(lucia).fill("Otra vez lo de Lucía.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(lucia).toHaveURL(/\/kilometraje$/);
@@ -451,4 +458,47 @@ test("a role changed, then a removal, reach the person's open screen and the tea
     lucia.getByRole("heading", { name: "Usted no tiene un taller" }),
   ).toBeVisible();
   await expect(seen).toHaveCount(0);
+});
+
+// Safari drops what a page is fetching once the person leaves it; a dropped live fetch must never bring them back.
+test("leaving while a live update is fetched: another address, then signing out, both land", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("salida");
+  const owner = await as(browser, t.owner);
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  // Every fetch of Clientes again waits, so the person leaves while one is under way.
+  let underWay = () => {};
+  const fetching = () => new Promise<void>((done) => (underWay = done));
+  await owner.route(/\/app\/clientes(\?_rsc=[^&]*)?$/, async (route) => {
+    const h = route.request().headers();
+    const prefetch =
+      h["next-router-prefetch"] || h["next-router-segment-prefetch"];
+    if (h["next-action"] || (h.rsc && !prefetch)) {
+      underWay();
+      await wait(5_000);
+    }
+    await route.continue().catch(() => {});
+  });
+  // Where the person goes answers slowly: Safari has dropped that fetch while they are still on their way.
+  await owner.route(/\/(app\/perfil|auth\/salir)$/, async (route) => {
+    await wait(1_500);
+    await route.continue().catch(() => {});
+  });
+
+  await owner.goto("/app/clientes");
+  let started = fetching();
+  await customer(t, "Ana Ñ Salida");
+  await started;
+  await owner.goto("/app/perfil");
+  await expect(owner).toHaveURL(/\/app\/perfil$/);
+
+  await owner.goto("/app/clientes");
+  started = fetching();
+  await customer(t, "Beto Ñ Salida");
+  await started;
+  await owner.getByLabel(/Su cuenta/).click();
+  await owner.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(owner).toHaveURL(/\/entrar/);
 });

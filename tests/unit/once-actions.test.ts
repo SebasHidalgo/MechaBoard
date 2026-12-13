@@ -193,6 +193,7 @@ describe("which actions carry a one-time token", () => {
       saveStepAction: "receptionStep",
       dropConflictAction: null,
       discardDraftAction: null,
+      liveRefreshAction: null,
     });
   }, 60_000);
 });

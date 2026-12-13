@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { addAccount } from "../../tools/local/accounts.mjs";
 import { registerShop, signUp } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
@@ -44,7 +45,9 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
     await context.close();
   });
 
+  // With Realtime the page would follow the change itself (docs/realtime.md); without it, the server's refusal answers.
   async function signedIn(page: Page, path: string) {
+    await withoutLive(page);
     await page.context().addCookies(session);
     await page.goto(path);
   }

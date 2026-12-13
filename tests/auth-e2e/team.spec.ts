@@ -5,6 +5,7 @@ import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { emailedLink as sentLink } from "../support/fake-mail";
+import { withoutLive } from "../support/live";
 import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signIn, signUp } from "../support/auth";
@@ -301,6 +302,8 @@ test.describe.serial("the team page", () => {
 
   test("the owner changes the new member's role, then removes them", async () => {
     test.setTimeout(120_000);
+    // Its last step is a page left unreloaded while a second one removes the member: Realtime would follow that itself.
+    await withoutLive(owner);
     await owner.goto("/app/ajustes/equipo");
     const row = members(owner)
       .getByRole("listitem")

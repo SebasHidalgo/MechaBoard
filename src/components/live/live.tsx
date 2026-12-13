@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   createContext,
   useLayoutEffect,
@@ -13,6 +12,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import { liveRefreshAction } from "@/app/(app)/app/actions";
 import { toast } from "@/components/ui/toast";
 import { topics, type LiveKind } from "@/shared/live";
 import { LiveHub, type Heard, type Seen } from "./hub";
@@ -32,6 +32,11 @@ const SETTLE_MS = 250;
 const MARK_MS = 4_000;
 const ARRIVAL_MS = 8_000;
 
+// An action, not router.refresh(): Safari drops a fetch the person leaves, and a dropped refresh loads the page they left.
+const fetchAgain = async () => {
+  await liveRefreshAction(new FormData()).catch(() => {});
+};
+
 export function LiveProvider({
   person,
   shop,
@@ -47,7 +52,6 @@ export function LiveProvider({
   since: number;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const hubRef = useRef<LiveHub | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const again = useRef(false);
@@ -59,9 +63,9 @@ export function LiveProvider({
     if (!pending && again.current) {
       again.current = false;
       refreshedAt.current = Date.now();
-      start(() => router.refresh());
+      start(fetchAgain);
     }
-  }, [pending, router]);
+  }, [pending]);
   const live = useMemo<Live>(
     () => ({
       hub: () => {
@@ -78,11 +82,11 @@ export function LiveProvider({
           timer.current = null;
           refreshedAt.current = Date.now();
           if (pendingRef.current) again.current = true;
-          else start(() => router.refresh());
+          else start(fetchAgain);
         }, SETTLE_MS);
       },
     }),
-    [person, router],
+    [person],
   );
   useEffect(
     () => () => {

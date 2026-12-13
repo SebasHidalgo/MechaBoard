@@ -796,6 +796,8 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   const first = await as(browser, t.owner);
   const saveAs = async (p: Page, text: string) => {
     await p.goto(step3);
+    // Typed once the page runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
+    await expect(p.getByText("Toque lo que reporta")).toBeVisible();
     await words(p).fill(text);
     await next(p);
     await expect(p).toHaveURL(STEP("kilometraje"));

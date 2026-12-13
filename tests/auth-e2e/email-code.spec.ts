@@ -104,9 +104,15 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
     if (scheme && scheme !== here.protocol) return false;
     return where.startsWith(`${here.host}/`);
   };
+  // Another device cannot reach the stack's Realtime at 127.0.0.1 (playwright.auth.config.ts): only that socket's failure is ignored.
+  const realtime = `WebSocket connection to '${process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/^http/, "ws")}/realtime/v1/websocket?`;
+  const unreachable = (text: string) =>
+    test.info().project.name === "other-device" &&
+    text.startsWith(realtime) &&
+    text.endsWith("net::ERR_NAME_NOT_RESOLVED");
   page.on("console", (m) => {
     const text = m.text();
-    if (m.type() === "error" && !cancelledHere(text))
+    if (m.type() === "error" && !cancelledHere(text) && !unreachable(text))
       problems.push(text.slice(0, 200));
   });
   page.on("pageerror", (e) => {
