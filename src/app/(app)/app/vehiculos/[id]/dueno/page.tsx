@@ -1,24 +1,24 @@
-import { UserPlus } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { buttonVariants } from "@/components/ui/button";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
 import { plateLine } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { ownerReturn } from "@/lib/reception";
+import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
+import { customerById } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { vehicleById } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
-import { CustomerSearch } from "../../../clientes/CustomerSearch";
 import { NoAccess } from "../../../clientes/NoAccess";
-import { OwnerChoice } from "./OwnerChoice";
+import { foundOf, ownerFrom } from "../../owner";
+import { OwnerFlow } from "../../OwnerFlow";
+import { OwnerChange } from "./OwnerChange";
 
 export const metadata: Metadata = {
   title: "Cambiar dueño",
@@ -27,12 +27,12 @@ export const metadata: Metadata = {
 export const instant = false;
 
 const HOW = [
-  "Busque al nuevo dueño por nombre, teléfono o placa, y elíjalo.",
+  "Busque al nuevo dueño por nombre, teléfono, cédula o placa, y elíjalo. Si no es cliente todavía, agréguelo aquí mismo.",
   "El vehículo pasa a ese cliente. El historial de cada uno lo anota, con la fecha.",
   "La página del vehículo guarda la lista de sus dueños anteriores.",
 ];
 
-// «Cambiar dueño» (F2-E; docs/f2.md, R7): the search over the shop's customers, then one chosen.
+// «Cambiar dueño» (F2-E, F2-F2; docs/f2.md, R7): the owner search over the shop's customers, «Cliente nuevo» in place, then the change.
 export default async function Page({
   params,
   searchParams,
@@ -49,13 +49,23 @@ export default async function Page({
   const v = await vehicleById(ctx, id);
   if (!v) notFound();
   const search = await searchParams;
-  const query =
-    typeof search.q === "string" ? search.q.trim().slice(0, LIMITS.name) : "";
-  const rows = query ? (await customerList(ctx, { query, page: 1 })).rows : [];
-  const answer = await carriedAnswer(search);
-  const path = `/app/vehiculos/${v.id}/dueno`;
+  const text = (k: string) => (typeof search[k] === "string" ? search[k] : "");
   // From a reception's step 2 (F2-F): its way back, kept through the search and the choice.
   const volver = ownerReturn(search.volver);
+  const named = text("dueno");
+  const c =
+    named && named !== v.owner.id ? await customerById(ctx, named) : null;
+  const chosen = c && !c.erasedAt ? ownerFrom(c) : null;
+  const gone =
+    named && named !== v.owner.id && !chosen
+      ? (vehicleFieldErrors([c ? "ownerId.borrado" : "ownerId.no-esta"])
+          .ownerId ?? null)
+      : null;
+  const query = text("q").trim().slice(0, LIMITS.name);
+  const results =
+    query && !chosen ? foundOf(await customerList(ctx, { query })) : null;
+  const adding = text("nuevo") === "1" && !chosen;
+  const answer = await carriedAnswer(search);
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -70,41 +80,33 @@ export default async function Page({
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-6 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
-          <CustomerSearch
-            query={query}
-            path={path}
+          <OwnerFlow
+            shopId={ctx.shopId}
+            param="dueno"
+            path={`/app/vehiculos/${v.id}/dueno`}
             keep={volver ? { volver } : {}}
             label="Buscar al nuevo dueño"
-          />
-          {rows.length > 0 ? (
-            <OwnerChoice
+            current={v.owner.id}
+            chosen={chosen}
+            gone={gone}
+            query={query}
+            results={results}
+            adding={adding}
+            newOwner={{
+              keptOwner: `${ctx.profileId}:${ctx.shopId}`,
+              formToken: newFormToken(),
+              fields: { paraVehiculo: v.id, ...(volver && { volver }) },
+              answer: adding ? answer : null,
+            }}
+          >
+            <OwnerChange
               shopId={ctx.shopId}
               vehicleId={v.id}
-              ownerId={v.owner.id}
               formToken={newFormToken()}
-              query={query}
               volver={volver}
-              rows={rows}
-              answer={answer}
+              answer={adding ? null : answer}
             />
-          ) : (
-            query && (
-              <div className="grid justify-items-start gap-3 rounded-control border-2 border-dashed border-border-field bg-surface-paper p-5">
-                <p className="font-bold break-words">Nadie con «{query}»</p>
-                <p className="text-app-label text-ink-muted">
-                  Si el nuevo dueño no es cliente todavía, agréguelo y vuelva a
-                  este vehículo.
-                </p>
-                <Link
-                  href={`/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`}
-                  className={buttonVariants({ variant: "ink", size: "sm" })}
-                >
-                  <UserPlus aria-hidden="true" weight="bold" />
-                  Agregarlo como cliente
-                </Link>
-              </div>
-            )
-          )}
+          </OwnerFlow>
         </div>
         <HowItWorks lines={HOW} />
       </div>

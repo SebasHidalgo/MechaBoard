@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
-import { codes, freshMinute, latestCode, signUp } from "../support/auth";
+import {
+  codes,
+  createAccount,
+  freshMinute,
+  latestCode,
+  named,
+  signIn,
+  signUp,
+} from "../support/auth";
+import { shopWithOwner } from "../support/shops";
 import { totp } from "../support/totp";
 import { expect, test } from "../support/test";
 
@@ -82,4 +91,47 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
   const back = await place(other);
   expect(back.top, "the hidden panel's top bar").toBeCloseTo(0.5 * back.rem, 0);
   await other.context().close();
+});
+
+test("on a phone, a toast starts under the page's way back, never over it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const email = `toast-atras+${Date.now()}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, "Sofía Ñ");
+  const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  await db.end();
+  await shopWithOwner(rows[0].id, {
+    name: "Taller Ñ Atrás",
+    canton: "103",
+    phone: "2222-3333",
+  });
+  await signIn(page, email);
+
+  // A page with its way back: the toast lands under it, and the link still takes the tap.
+  await page.goto("/app/clientes/nuevo?aviso=cliente-agregado");
+  // The scripts' own toast, once it has taken the server's place; its region holds still while the card drops in.
+  const region = page.locator("[data-toaster]");
+  const card = region
+    .getByRole("status")
+    .filter({ hasText: "Cliente agregado." });
+  const top = () => region.evaluate((r) => r.getBoundingClientRect().top);
+  await expect(card).toBeVisible();
+  const back = page.getByRole("main").getByRole("link", { name: "Clientes" });
+  const link = (await back.boundingBox())!;
+  expect(await top()).toBeGreaterThanOrEqual(link.y + link.height);
+  await back.click({ trial: true });
+
+  // Without one, it stays just under the top bar.
+  await page.goto("/app/clientes?aviso=cliente-agregado");
+  await expect(card).toBeVisible();
+  const under = await page
+    .locator(".top-bar")
+    .evaluate((b) => b.getBoundingClientRect().bottom);
+  expect(await top()).toBeCloseTo(under + 8, 0);
 });

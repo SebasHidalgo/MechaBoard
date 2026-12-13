@@ -10,11 +10,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { LiveRefresh, LiveRows } from "@/components/live/live";
+import { liveSince, topics } from "@/shared/live";
 import { buttonVariants } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { ShopShown } from "@/components/session-guard";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { ID_SEARCH_LIMITED } from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { requireShopSession } from "@/server/auth/session";
 import {
@@ -34,6 +38,7 @@ export const instant = false;
 const MATCHED: Record<NonNullable<CustomerRow["matched"]>, string> = {
   plate: "Por la placa: abre el vehículo",
   phone: "Por el teléfono",
+  id: "Por la identificación",
   name: "Por el nombre",
   vehicle: "Por el vehículo",
 };
@@ -46,6 +51,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/clientes">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "browseCustomers" }))
     return (
@@ -63,9 +69,11 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* New, edited, a vehicle's new owner, erased: the list follows (docs/realtime.md). */}
+      <LiveRefresh topic={topics.customers(ctx.shopId)} since={since} />
       <PageHeader
         title="Clientes"
-        lead="Busque por placa, nombre o teléfono, aunque se escriba mal."
+        lead="Busque por placa, nombre o teléfono, aunque se escriba mal, o por la cédula completa."
         aside={
           <Link
             href="/app/clientes/nuevo"
@@ -103,25 +111,29 @@ export default async function Page({
                 : `${list.total} clientes`}
           </p>
         </div>
-        {count ? (
-          <Rows rows={list.rows} searched={!!query} />
-        ) : query ? (
-          <Empty
-            icon="search"
-            title={`Nadie con «${query}»`}
-            line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
-            action={{
-              href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
-              label: "Agregarlo como cliente",
-            }}
-          />
-        ) : (
-          <Empty
-            icon="none"
-            title="Todavía no hay clientes"
-            line="Cada cliente que agregue queda aquí, con sus vehículos."
-          />
-        )}
+        {list.idLimited && <Notice tone="warning">{ID_SEARCH_LIMITED}</Notice>}
+        {/* Mounted while empty too: the first row that arrives is marked. */}
+        <LiveRows>
+          {count ? (
+            <Rows rows={list.rows} searched={!!query} />
+          ) : query ? (
+            <Empty
+              icon="search"
+              title={`Nadie con «${query}»`}
+              line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
+              action={{
+                href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
+                label: "Agregarlo como cliente",
+              }}
+            />
+          ) : (
+            <Empty
+              icon="none"
+              title="Todavía no hay clientes"
+              line="Cada cliente que agregue queda aquí, con sus vehículos."
+            />
+          )}
+        </LiveRows>
         {!query && (
           <Pagination
             label="Páginas de clientes"
@@ -154,7 +166,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
       </div>
       <ul className="divide-y-2 divide-border-subtle">
         {rows.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} data-live-key={r.id}>
             <Link
               href={
                 r.matchedVehicle

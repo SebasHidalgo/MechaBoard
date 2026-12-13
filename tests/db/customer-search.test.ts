@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import {
   createCustomer,
   eraseCustomer,
 } from "@/server/modules/customers/customers";
+import { ID_CHECKS_PER_HOUR } from "@/server/modules/customers/id-checks";
 import { searchCustomers } from "@/server/modules/customers/search";
 import { createVehicle } from "@/server/modules/customers/vehicles";
 import type { Role } from "@/shared/permissions";
@@ -41,8 +42,8 @@ async function person(
 }
 
 const names = (hits: { name: string | null }[]) => hits.map((h) => h.name);
-const find = (query: string, role: Role = "owner", at = shop) =>
-  searchCustomers(at.ctx[role], { query });
+const find = async (query: string, role: Role = "owner", at = shop) =>
+  (await searchCustomers(at.ctx[role], { query })).hits;
 const sql = (role: Role, query: string, byPhone = true) =>
   as(
     "app_user",
@@ -81,6 +82,45 @@ beforeAll(async () => {
       `7000-${String(i).padStart(4, "0")}`,
     );
   await person("neighbour", "Begoña Núñez Rojas", "8812-9999", [], other);
+  // An identification, whole (F2-F2): the owner's search in a vehicle's form finds by it.
+  for (const [key, at, kind, name, phone, idType, idNumber] of [
+    [
+      "fisica",
+      shop,
+      "person",
+      "Irene Solís",
+      "2290-9191",
+      "cedula_fisica",
+      "1-0234-0567",
+    ],
+    [
+      "juridica",
+      shop,
+      "company",
+      "Transportes Ñ S.A.",
+      "2290-9292",
+      "cedula_juridica",
+      "3-101-123456",
+    ],
+    [
+      "twin",
+      other,
+      "person",
+      "Irene Vecina",
+      "2290-9393",
+      "cedula_fisica",
+      "102340567",
+    ],
+  ] as const) {
+    const { id } = await createCustomer(at.ctx.owner, {
+      kind,
+      name,
+      phone,
+      idType,
+      idNumber,
+    });
+    who[key] = id;
+  }
 });
 afterAll(async () => {
   await shop.cleanUp();
@@ -227,6 +267,139 @@ describe("R12: the phone only for the roles that see contacts", () => {
   });
 });
 
+describe("an identification, whole, for the roles that see contacts (F2-F2)", () => {
+  it.each(["1-0234-0567", "1-234-567", "102340567", " 1 0234 0567 "])(
+    "%s finds the person whose cédula it is",
+    async (query) => {
+      expect(await find(query)).toMatchObject([
+        { customerId: who.fisica, matched: "id" },
+      ]);
+    },
+  );
+
+  it("a cédula jurídica finds its company", async () => {
+    expect(names(await find("3-101-123456", "reception"))).toEqual([
+      "Transportes Ñ S.A.",
+    ]);
+  });
+
+  it("only the whole number: a part finds no one by it", async () => {
+    expect(names(await find("0234-0567"))).not.toContain("Irene Solís");
+    expect(names(await find("10234056"))).not.toContain("Irene Solís");
+  });
+
+  it("never for a mechanic, through the server or by SQL", async () => {
+    expect(await find("1-0234-0567", "mechanic")).toEqual([]);
+    expect(await sql("mechanic", "102340567")).toEqual([]);
+    expect(await sql("owner", "102340567", false)).toEqual([]);
+    expect(await sql("reception", "102340567")).toEqual([
+      { name: "Irene Solís", matched: "id" },
+    ]);
+  });
+
+  it("only in the current shop", async () => {
+    expect(
+      (await find("102340567", "owner", other)).map((h) => h.customerId),
+    ).toEqual([who.twin]);
+  });
+});
+
+describe("reception's whole identifications are its checks: F2-E's limit holds in the search", () => {
+  const counted = async () =>
+    (
+      await owner.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM customer_id_checks WHERE shop_id = $1 AND profile_id = $2",
+        [shop.shopId, shop.ctx.reception.profileId],
+      )
+    ).rows[0].n;
+  const fill = (n: number) =>
+    owner.query(
+      `INSERT INTO customer_id_checks (shop_id, profile_id, id_hash, created_at)
+       SELECT $1, $2, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - interval '1 minute'
+       FROM generate_series(1, $3)`,
+      [shop.shopId, shop.ctx.reception.profileId, n],
+    );
+  beforeEach(async () => {
+    await owner.query("DELETE FROM customer_id_checks WHERE shop_id = $1", [
+      shop.shopId,
+    ]);
+  });
+
+  it("a whole cédula is one check, and the same number again that day is free", async () => {
+    expect(await find("1-0234-0567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await counted()).toBe(1);
+    expect(await find("102340567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await counted()).toBe(1);
+  });
+
+  it("one check a number: a jurídica's 10 digits once, though a NITE has its shape; a física with its leading zero is the same number", async () => {
+    expect(names(await find("3-101-123456", "reception"))).toEqual([
+      "Transportes Ñ S.A.",
+    ]);
+    expect(await counted()).toBe(1);
+    expect(await find("01-0234-0567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await find("0102340567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await counted()).toBe(2);
+  });
+
+  it("only a whole number of its type's length: a short física, a word, a plate or a phone is no check", async () => {
+    for (const q of [
+      "1-234-567",
+      "01-234-5678",
+      "01-0234-056",
+      "10234056",
+      "Bego",
+      "BÑR-482",
+      "6044-8812",
+      "00506 6044 8812",
+      "+506 6044 8812",
+    ])
+      await find(q, "reception");
+    expect(await counted()).toBe(0);
+    expect(names(await find("1-234-567", "reception"))).not.toContain(
+      "Irene Solís",
+    );
+    expect(names(await find("1-234-567"))).toContain("Irene Solís");
+  });
+
+  it("past the limit the search still answers, by name and phone, and says why no identification matched", async () => {
+    await fill(ID_CHECKS_PER_HOUR);
+    expect(
+      await searchCustomers(shop.ctx.reception, { query: "1-0234-0567" }),
+    ).toEqual({ hits: [], idLimited: true });
+    expect(await sql("reception", "102340567")).toEqual([]);
+    expect(
+      await searchCustomers(shop.ctx.reception, { query: "Irene Solís" }),
+    ).toMatchObject({ hits: [{ customerId: who.fisica }], idLimited: false });
+    expect(await counted()).toBe(ID_CHECKS_PER_HOUR);
+    expect(
+      await searchCustomers(shop.ctx.owner, { query: "1-0234-0567" }),
+    ).toMatchObject({
+      hits: [{ customerId: who.fisica, matched: "id" }],
+      idLimited: false,
+    });
+  });
+
+  it("past the limit, a number already checked that day still finds", async () => {
+    await find("3-101-123456", "reception");
+    await fill(ID_CHECKS_PER_HOUR);
+    expect(
+      await searchCustomers(shop.ctx.reception, { query: "3101123456" }),
+    ).toMatchObject({
+      hits: [{ customerId: who.juridica, matched: "id" }],
+      idLimited: false,
+    });
+  });
+});
+
 describe("isolation", () => {
   it("sees only the current shop's customers", async () => {
     expect((await find("nunez")).map((h) => h.customerId)).not.toContain(
@@ -305,7 +478,7 @@ describe("speed", () => {
     for (let round = 0; round < 5; round++)
       for (const q of queries) {
         const t = performance.now();
-        const hits = await searchCustomers(big.ctx.reception, { query: q });
+        const { hits } = await searchCustomers(big.ctx.reception, { query: q });
         times.push(performance.now() - t);
         expect(hits.length).toBeLessThanOrEqual(20);
       }
@@ -317,7 +490,9 @@ describe("speed", () => {
     );
     expect(p95).toBeLessThan(500);
     expect(
-      names(await searchCustomers(big.ctx.reception, { query: "0004321" })),
+      names(
+        (await searchCustomers(big.ctx.reception, { query: "0004321" })).hits,
+      ),
     ).toEqual([expect.stringMatching(/ 4321$/)]);
   }, 120_000);
 });

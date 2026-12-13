@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   useActionState,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
@@ -33,7 +35,7 @@ import {
   createCustomerAction,
   updateCustomerAction,
 } from "./actions";
-import { receptionVehicleHref } from "@/lib/reception";
+import type { NewOwnerOf } from "../vehiculos/owner";
 
 const FIELDS = [
   "kind",
@@ -131,7 +133,7 @@ export function CustomerForm({
   initial,
   keptId,
   cancelHref,
-  receivePlate,
+  forOwner,
 }: {
   shopId: string;
   // Editing: the customer; new: none, and the form's one-time token instead.
@@ -141,8 +143,8 @@ export function CustomerForm({
   // Reception's edit: the stored identification it only sees the end of (or nothing of), kept unless changed.
   keptId: string | null;
   cancelHref: string;
-  // Reception's new customer (F2-F): the plate its search did not find; saving goes on to its vehicle.
-  receivePlate?: string;
+  // A vehicle's new owner (F2-F2): saved, it is chosen in the vehicle's form.
+  forOwner?: NewOwnerOf;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -163,6 +165,14 @@ export function CustomerForm({
   );
   const [phone, setPhone] = useState(v.phone);
   const live = useHydrated();
+  // In place, with scripts: the vehicle's form waits beside it and takes the answer.
+  const inPlace = live ? forOwner : undefined;
+  const [leaving, setLeaving] = useState(false);
+  const created = state?.ok ? state.data : undefined;
+  const onCreated = useEffectEvent(() => {
+    if (created) inPlace?.onCreated(created);
+  });
+  useEffect(() => onCreated(), [created]);
   // Who has what was typed, as the live check found it; gone when its field changes.
   const [found, setFound] = useState<Partial<Record<Field, Existing>>>({});
   const asked = useRef<Partial<Record<Field, string>>>({});
@@ -264,20 +274,31 @@ export function CustomerForm({
       errors[name] && (
         <div className="grid justify-items-start gap-2">
           <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
-          {who && (
-            <Link
-              href={
-                receivePlate
-                  ? receptionVehicleHref(receivePlate, who.id)
-                  : `/app/clientes/${who.id}`
-              }
-              data-leaves-form
-              className={buttonVariants({ variant: "ink", size: "sm" })}
-            >
-              Usar ese cliente
-              <ArrowRight aria-hidden="true" weight="bold" />
-            </Link>
-          )}
+          {who &&
+            (inPlace ? (
+              <Button
+                type="button"
+                variant="ink"
+                size="sm"
+                onClick={() => inPlace.onUse(who)}
+              >
+                Usar ese cliente
+                <ArrowRight aria-hidden="true" weight="bold" />
+              </Button>
+            ) : (
+              <Link
+                href={
+                  forOwner
+                    ? forOwner.chosenHref(who.id)
+                    : `/app/clientes/${who.id}`
+                }
+                data-leaves-form
+                className={buttonVariants({ variant: "ink", size: "sm" })}
+              >
+                Usar ese cliente
+                <ArrowRight aria-hidden="true" weight="bold" />
+              </Link>
+            ))}
         </div>
       )
     );
@@ -302,9 +323,11 @@ export function CustomerForm({
         <input type="hidden" name="customerId" value={customerId} />
       )}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
-      {receivePlate && (
-        <input type="hidden" name="recibir" value={receivePlate} />
-      )}
+      {forOwner &&
+        Object.entries(forOwner.fields).map(([k, value]) => (
+          <input key={k} type="hidden" name={k} value={value} />
+        ))}
+      {inPlace && <input type="hidden" name="enSitio" value="1" />}
       <fieldset disabled={pending} className="grid gap-6">
         <fieldset className="grid gap-2" {...field("kind")}>
           <legend className={legendClass}>Es</legend>
@@ -618,21 +641,43 @@ export function CustomerForm({
             ? "Guardando…"
             : customerId
               ? "Guardar cambios"
-              : receivePlate
-                ? "Guardar y seguir"
-                : "Guardar cliente"}
+              : "Guardar cliente"}
         </Button>
-        <Link
-          href={cancelHref}
-          className={buttonVariants({
-            variant: "ghost",
-            size: "lg",
-            className: "w-full sm:w-auto",
-          })}
-        >
-          Cancelar
-        </Link>
+        {inPlace ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="w-full sm:w-auto"
+            onClick={() =>
+              kept.dirty() ? setLeaving(true) : inPlace.onCancel()
+            }
+          >
+            Cancelar
+          </Button>
+        ) : (
+          <Link
+            href={cancelHref}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "lg",
+              className: "w-full sm:w-auto",
+            })}
+          >
+            Cancelar
+          </Link>
+        )}
       </div>
+      <ConfirmDialog
+        open={leaving}
+        onOpenChange={setLeaving}
+        eyebrow="Se pierden los cambios"
+        title="¿Dejar este cliente sin guardar?"
+        description="El vehículo sigue como estaba."
+        confirmLabel="Dejarlo"
+        cancelLabel="Seguir con el cliente"
+        onSuccess={() => inPlace?.onCancel()}
+      />
     </form>
   );
 }

@@ -340,6 +340,35 @@ describe("a reception's lines in the trails (F2-F)", () => {
   });
 });
 
+describe("«Guardar lo mío» in the trails (F2-F2)", () => {
+  it("says who saved over someone else's, and what", () => {
+    const at = {
+      actorId: "a",
+      actorName: "Ana Ñandú",
+      action: "reception.replaced",
+      detail: "reported,fuel",
+    };
+    expect(
+      text(
+        trailLine({
+          ...at,
+          vehicleId: "v",
+          vehicle: { plate: "BÑR482", noPlate: false },
+        }),
+      ),
+    ).toBe(
+      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso del vehículo BÑR-482: lo que dice el cliente y el combustible.",
+    );
+    expect(
+      text(
+        vehicleTrailLine({ ...at, customer: { name: "Beto Ñ" }, other: null }),
+      ),
+    ).toBe(
+      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: lo que dice el cliente y el combustible.",
+    );
+  });
+});
+
 describe("a vehicle's plate in a line", () => {
   it("names a plate as one, and a free identifier as no plate", () => {
     expect(plateLine("BÑR482", false)).toBe("Placa BÑR-482");

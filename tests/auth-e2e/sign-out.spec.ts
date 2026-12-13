@@ -6,6 +6,7 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { registerShop, signUp } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
 
@@ -209,17 +210,22 @@ test("a person's page the browser brings back from its cache shows nothing until
     [`Persona ${tag} Ñ`, `Taller Ñ ${tag}`],
   );
   const who = await owner(page, tag);
+  // Chrome keeps no copy of a page that opened a socket or fetched a token marked no-store: live updates kept out, so the copy tested exists.
+  await withoutLive(page);
+  await page.route("**/auth/en-vivo", (r) => r.fulfill({ json: {} }));
   await page.goto("/app/perfil");
   // A full load away and back: the cache brings the whole document back, as it left.
   await page.goto("/privacidad");
   await forget();
   await page.goBack(back);
   await expect(page).toHaveURL(/\/app\/perfil$/);
+  // Then a new document, the server's answer, shows the page again; the restored one, hidden, holds the field too.
+  await expect(async () => {
+    const [restored, ...after] = await shown();
+    expect(restored).toMatchObject({ persisted: true, rendered: false });
+    expect(after.at(-1)).toMatchObject({ persisted: false, rendered: true });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByLabel("Nombre y apellido")).toHaveValue(who.name);
-  const [restored, ...after] = await shown();
-  expect(restored).toMatchObject({ persisted: true, rendered: false });
-  // Then a new document, the server's answer, shows the page again.
-  expect(after.at(-1)).toMatchObject({ persisted: false, rendered: true });
   await browser.close();
 });
 

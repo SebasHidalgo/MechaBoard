@@ -3,6 +3,7 @@
 import { CircleNotch } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { useCallback, useRef } from "react";
+import { useLiveHold } from "@/components/live/context";
 import { useAction } from "@/lib/use-action";
 import { withEmails } from "./email";
 import { isToastEvent } from "./toast";
@@ -47,6 +48,8 @@ export function ConfirmDialog({
     { success },
   );
   const pending = confirm.pending;
+  // Open, the page under it stays as read: its confirmation reaches the server as the person saw it.
+  useLiveHold(open);
   const change = (next: boolean) => {
     if (pending) return;
     onOpenChange(next);

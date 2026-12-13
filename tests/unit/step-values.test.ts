@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { differing, sameStep, shownValue } from "@/lib/step-values";
+
+// F2-F2: what a step holds, compared as saved: the screen never replaces typing, and a conflict shows only what differs.
+const empty = {
+  broughtByName: "",
+  broughtByPhone: "",
+  reported: "",
+  odometer: "",
+  fuel: "",
+};
+
+describe("a step's values", () => {
+  it("are the same however the phone, the kilometres and the line breaks were written", () => {
+    expect(
+      sameStep(
+        2,
+        { ...empty, broughtByName: " Luis ", broughtByPhone: "8888 1234" },
+        { ...empty, broughtByName: "Luis", broughtByPhone: "8888-1234" },
+      ),
+    ).toBe(true);
+    expect(
+      sameStep(
+        4,
+        { ...empty, odometer: "45300" },
+        { ...empty, odometer: "45 300" },
+      ),
+    ).toBe(true);
+    expect(
+      sameStep(
+        3,
+        { ...empty, reported: "Frena mal\r\n" },
+        { ...empty, reported: "Frena mal" },
+      ),
+    ).toBe(true);
+  });
+
+  it("count only the step's own fields", () => {
+    expect(
+      sameStep(3, { ...empty, odometer: "1" }, { ...empty, odometer: "2" }),
+    ).toBe(true);
+    expect(
+      differing(4, { ...empty, fuel: "2" }, { ...empty, fuel: "3" }),
+    ).toEqual(["fuel"]);
+  });
+
+  it("show what each field holds in words, nothing as «Nada»", () => {
+    expect(shownValue("fuel", "2")).toBe("½");
+    expect(shownValue("reported", "")).toBe("Nada");
+    expect(shownValue("odometer", "45300")).toBe("45 300 km");
+  });
+});

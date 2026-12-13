@@ -104,5 +104,5 @@ Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a wor
 - [docs/later.md](docs/later.md): what F1 left to later phases, and why.
 - [docs/f2.md](docs/f2.md): F2's source of truth: its decisions, data model and the checklist every F2 prompt updates.
 - [docs/forms.md](docs/forms.md): why no form sends the same thing twice: a redirect after posting, and one-time tokens.
-- [docs/realtime.md](docs/realtime.md): how live board updates could reach only a shop's members (a design for F3).
+- [docs/realtime.md](docs/realtime.md): live updates: how a change reaches only the shop's screens that may hear it, what's live, and the rules for a new live screen.
 - [docs/design-system.md](docs/design-system.md): tokens and UI rules.

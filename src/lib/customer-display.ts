@@ -213,6 +213,14 @@ export function trailLine(
         : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
     case "reception.started":
       return [...line`${actor} empezó a recibir `, ...vehicle, "."];
+    case "reception.replaced": {
+      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+      return [
+        ...line`${actor} ${REPLACED}`,
+        ...which,
+        `: ${fields(e.detail, RECEPTION_FIELDS)}.`,
+      ];
+    }
     case "reception.discarded":
     case "reception.erased":
     case "reception.expired": {
@@ -227,6 +235,16 @@ export function trailLine(
       return line`${actor}: ${e.action}.`;
   }
 }
+
+// What «Guardar lo mío» saved over another person's (reception_log's detail).
+const RECEPTION_FIELDS: Record<string, string> = {
+  brought_by: "quién lo trae",
+  reported: "lo que dice el cliente",
+  odometer: "el kilometraje",
+  fuel: "el combustible",
+};
+const REPLACED =
+  "guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso";
 
 const WHY_DISCARDED: Record<string, string> = {
   "reception.discarded": ".",
@@ -258,6 +276,8 @@ export function vehicleTrailLine(
         : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
     case "reception.started":
       return line`${actor} empezó a recibirlo.`;
+    case "reception.replaced":
+      return line`${actor} ${REPLACED}: ${fields(e.detail, RECEPTION_FIELDS)}.`;
     case "reception.discarded":
     case "reception.erased":
     case "reception.expired":

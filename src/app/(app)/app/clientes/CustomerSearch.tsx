@@ -13,26 +13,19 @@ import { cn } from "@/lib/utils";
 // R11's pause after typing.
 const PAUSE_MS = 200;
 
-// The address with the query and what the page keeps beside it (reception's plate, the way back).
-function target(
-  path: string,
-  param: string,
-  keep: Record<string, string>,
-  q: string,
-) {
-  const search = new URLSearchParams(keep);
-  if (q.trim()) search.set(param, q.trim());
-  const s = search.toString();
-  return s ? `${path}?${s}` : path;
+// The address with the query.
+function target(path: string, param: string, q: string) {
+  return q.trim()
+    ? `${path}?${new URLSearchParams({ [param]: q.trim() })}`
+    : path;
 }
 
-// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', «Cambiar dueño»'s and reception's.
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes' and reception's plate.
 export function CustomerSearch({
   query,
   path = "/app/clientes",
   label = "Buscar por placa, nombre o teléfono",
   param = "q",
-  keep = {},
   name = "Clientes",
   placeholder = "Ej.: ABC-123, Mora o 8888-1234",
   hint = "Lo encuentra sin tildes ni guiones, y aunque tenga un error.",
@@ -42,7 +35,6 @@ export function CustomerSearch({
   path?: string;
   label?: string;
   param?: string;
-  keep?: Record<string, string>;
   // The search's accessible name.
   name?: string;
   placeholder?: string;
@@ -65,9 +57,7 @@ export function CustomerSearch({
   const box = useRef<HTMLInputElement>(null);
   const go = (q: string) => {
     setSent(q);
-    start(() =>
-      router.replace(target(path, param, keep, q), { scroll: false }),
-    );
+    start(() => router.replace(target(path, param, q), { scroll: false }));
   };
   useEffect(() => {
     // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
@@ -92,9 +82,6 @@ export function CustomerSearch({
       }}
       className="grid gap-2"
     >
-      {Object.entries(keep).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
       <label htmlFor={param} className="text-app-label font-bold">
         {label}
       </label>

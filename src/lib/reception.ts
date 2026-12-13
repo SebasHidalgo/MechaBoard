@@ -38,6 +38,10 @@ export function stepHref(id: string, n: number) {
   return step ? `/app/recibir/${id}/${step.slug}` : `/app/recibir/${id}`;
 }
 
+/** A save without scripts that met another person's: the choice between both (F2-F2). */
+export const conflictHref = (id: string, n: number) =>
+  `${stepHref(id, n)}/conflicto`;
+
 /** Where a draft resumes: the step after the last one saved. */
 export const resumeHref = (id: string, saved: number) =>
   stepHref(id, saved + 1);
@@ -49,13 +53,27 @@ const STEP_2 =
 export const ownerReturn = (sent: unknown) =>
   typeof sent === "string" && STEP_2.test(sent) ? sent : null;
 
-/** An unknown plate's vehicle, added to its owner before its reception starts. */
-export const receptionVehicleHref = (plate: string | null, customer: string) =>
-  `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ ...(plate && { placa: plate }), cliente: customer })}`;
+/** An unknown plate's vehicle and its owner, chosen or not yet, before its reception starts (F2-F2). */
+export const receptionVehicleHref = (
+  plate: string | null,
+  customer: string | null,
+  more: Record<string, string> = {},
+) =>
+  `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ ...(plate && { placa: plate }), ...(customer && { cliente: customer }), ...more })}`;
+
+/** «Cambiar dueño»'s page, its way back to a reception's step 2 kept. */
+export const ownerChangeHref = (
+  vehicle: string,
+  volver: string | null,
+  more: Record<string, string> = {},
+) => {
+  const search = new URLSearchParams({ ...(volver && { volver }), ...more });
+  return `/app/vehiculos/${vehicle}/dueno${search.size ? `?${search}` : ""}`;
+};
 
 /** A draft untouched this long is discarded by the daily job (bootstrap.sql, section 18). */
 export const DRAFT_DAYS = 7;
-/** «En curso» lists this many, the latest change first. */
+/** «En curso» lists this many, the latest started first. */
 export const IN_PROGRESS_MAX = 100;
 export const REPORTED_MAX = 2000;
 export const ODOMETER_MAX = 2_000_000;

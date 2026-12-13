@@ -43,6 +43,7 @@ import {
   TYPE_OPTIONS,
 } from "@/lib/vehicle-options";
 import type { Existing } from "@/shared/result";
+import { OwnerSlot } from "./OwnerSlot";
 import {
   checkPlateAction,
   createVehicleAction,
@@ -73,6 +74,8 @@ const LINKED = {
   make: ["model"],
 } as const;
 const VIN = { kind: "vin" } as const;
+// The vehicle's form when «Dueño» sits outside it (OwnerSlot's field names it).
+const OWNER_FORM = "vehiculo-form";
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
 
@@ -82,7 +85,24 @@ const CHOICE_LABEL: Record<PlateChoice, string> = {
   C: "Carga pesada",
   MOT: "Motocicleta",
   BM: "Bicimoto",
+  SJB: "SJB",
+  AB: "AB",
+  HB: "HB",
+  CB: "CB",
+  PB: "PB",
+  LB: "LB",
+  GB: "GB",
   otra: "Otra placa",
+};
+// A bus's class is its province's letters; the province is said, not shown.
+const PROVINCE: Partial<Record<PlateChoice, string>> = {
+  SJB: "San José",
+  AB: "Alajuela",
+  HB: "Heredia",
+  CB: "Cartago",
+  PB: "Puntarenas",
+  LB: "Limón",
+  GB: "Guanacaste",
 };
 
 // The plate's hint follows «Sin placa», before the scripts too.
@@ -110,6 +130,7 @@ export function VehicleForm({
   models: firstModels,
   lastYear,
   cancelHref,
+  withOwner = false,
 }: {
   shopId: string;
   // Reception's search found nothing (F2-F): the plate filled in, free, the types its class fits first, and saving starts the reception.
@@ -124,13 +145,15 @@ export function VehicleForm({
   models: Model[];
   lastYear: number;
   cancelHref: string;
+  // Reception's unknown plate (F2-F2): «Dueño» is chosen in the form, inside an OwnerFlow.
+  withOwner?: boolean;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(vehicleId ? updateVehicleAction : createVehicleAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
+  const { errors, onChange, onPaste, setProblem, clear } = useFieldErrors(
     state,
     LINKED,
   );
@@ -223,7 +246,10 @@ export function VehicleForm({
     (state?.ok === false && state.existing?.field === "plate"
       ? state.existing
       : null);
-  const refused = refusalToast(state, FIELDS);
+  const refused = refusalToast(
+    state,
+    withOwner ? [...FIELDS, "customerId"] : FIELDS,
+  );
 
   const checkPlate = (value: string, free: boolean, left: boolean) => {
     clearTimeout(timer.current);
@@ -323,8 +349,9 @@ export function VehicleForm({
           : "No está en la lista: se guarda como «Otro».";
   const vinCount = vin.replace(/[^0-9A-Za-z]/g, "").length;
 
-  return (
+  const form = (
     <form
+      id={withOwner ? OWNER_FORM : undefined}
       action={submit}
       onInput={changed}
       onPaste={onPaste}
@@ -337,7 +364,7 @@ export function VehicleForm({
         state?.ok === false && <ToastGone id="vehiculo" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
-      {customerId && (
+      {customerId && !withOwner && (
         <input type="hidden" name="customerId" value={customerId} />
       )}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
@@ -421,6 +448,9 @@ export function VehicleForm({
                         value={c}
                         checked={choice === c}
                         onChange={() => choose(c)}
+                        aria-label={
+                          PROVINCE[c] && `${CHOICE_LABEL[c]}, ${PROVINCE[c]}`
+                        }
                         className="sr-only"
                       />
                       {CHOICE_LABEL[c]}
@@ -711,6 +741,27 @@ export function VehicleForm({
         </Link>
       </div>
     </form>
+  );
+  return withOwner ? (
+    <div className="grid gap-8">
+      <OwnerSlot
+        form={OWNER_FORM}
+        field="customerId"
+        problem={errors.customerId}
+        onChosen={() => clear("customerId")}
+      />
+      <section aria-labelledby="vehiculo-titulo" className="grid gap-3">
+        <h2
+          id="vehiculo-titulo"
+          className="font-display text-app-heading font-extrabold"
+        >
+          Vehículo
+        </h2>
+        {form}
+      </section>
+    </div>
+  ) : (
+    form
   );
 }
 

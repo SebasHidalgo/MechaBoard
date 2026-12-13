@@ -12,6 +12,7 @@ export function BackLink({
   return (
     <Link
       href={href}
+      data-back-link
       className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-pill px-2 font-bold text-ink-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
     >
       <CaretLeft aria-hidden="true" weight="bold" className="size-5" />

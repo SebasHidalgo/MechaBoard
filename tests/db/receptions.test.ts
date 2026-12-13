@@ -495,3 +495,210 @@ describe("the daily job", () => {
     ).toEqual([]);
   });
 });
+
+describe("two people on one draft (F2-F2)", () => {
+  const trail = (vehicleId: string) =>
+    owner
+      .query(
+        "SELECT action, actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY seq",
+        [vehicleId],
+      )
+      .then((r) => r.rows);
+  const replacing = (
+    id: string,
+    step: string,
+    role: Role,
+    set = "reported = 'Lo mío'",
+  ) =>
+    as(
+      "app_user",
+      { ...ctx(shop, role), settings: { "app.replacing": step } },
+      `UPDATE receptions SET ${set} WHERE id = $1 RETURNING updated_by`,
+      [id],
+    );
+  const keep = (
+    id: string,
+    role: Role,
+    typed: object = { reported: "Lo que escribí" },
+    step = 2,
+  ) =>
+    as(
+      "app_user",
+      ctx(shop, role),
+      "INSERT INTO reception_conflicts (shop_id, reception_id, step, typed) VALUES ($1, $2, $3, $4) RETURNING profile_id",
+      [shop.shopId, id, step, JSON.stringify(typed)],
+    );
+  const kept = (id: string) =>
+    owner
+      .query(
+        "SELECT profile_id FROM reception_conflicts WHERE reception_id = $1",
+        [id],
+      )
+      .then((r) => r.rows.map((x) => x.profile_id));
+
+  it("knows who saved it last: the database sets it, no role writes it, the roles that write read it", async () => {
+    const d = await draft();
+    expect((await row(d.id)).updated_by).toBe(shop.ctx.reception.profileId);
+    expect(await save(d.id, "reported = 'Frenos'", [], "admin")).toEqual([
+      expect.objectContaining({ id: d.id }),
+    ]);
+    expect((await row(d.id)).updated_by).toBe(shop.ctx.admin.profileId);
+    expect(
+      await save(d.id, `updated_by = '${shop.ctx.reception.profileId}'`),
+    ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        "SELECT updated_by FROM receptions WHERE id = $1",
+        [d.id],
+      ),
+    ).toEqual([{ updated_by: shop.ctx.admin.profileId }]);
+  });
+
+  it("«Guardar lo mío» over another person's save goes in the trail with what it changed; over one's own, a plain save or no change, nothing", async () => {
+    const d = await draft();
+    expect(await replacing(d.id, "on", "owner")).toEqual([
+      { updated_by: shop.ctx.owner.profileId },
+    ]);
+    expect(await trail(d.vehicle)).toEqual([
+      {
+        action: "reception.replaced",
+        actor_id: shop.ctx.owner.profileId,
+        detail: "reported",
+      },
+    ]);
+    await replacing(d.id, "on", "owner", "reported = 'Otra vez'");
+    await save(d.id, "reported = 'De recepción'");
+    for (const flag of ["off", "3", ""])
+      await replacing(d.id, flag, "owner", "reported = 'Sin bandera'");
+    await save(d.id, "reported = 'Otra de recepción'");
+    await replacing(d.id, "on", "owner", "fuel = 2");
+    await save(d.id, "fuel = 3");
+    await replacing(d.id, "on", "owner", "fuel = 3");
+    expect((await trail(d.vehicle)).map((e) => e.detail)).toEqual([
+      "reported",
+      "fuel",
+    ]);
+  });
+
+  it("a conflict's copy of what was typed is its person's alone, in the roles that receive", async () => {
+    const d = await draft();
+    expect(await keep(d.id, "reception")).toEqual([
+      { profile_id: shop.ctx.reception.profileId },
+    ]);
+    expect(await keep(d.id, "admin")).toEqual([
+      { profile_id: shop.ctx.admin.profileId },
+    ]);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        "SELECT profile_id, typed FROM reception_conflicts WHERE reception_id = $1",
+        [d.id],
+      ),
+    ).toEqual([
+      {
+        profile_id: shop.ctx.reception.profileId,
+        typed: { reported: "Lo que escribí" },
+      },
+    ]);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "owner"),
+        "DELETE FROM reception_conflicts WHERE reception_id = $1 RETURNING profile_id",
+        [d.id],
+      ),
+    ).toEqual([]);
+    expect(await keep(d.id, "mechanic")).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
+        [shop.shopId, d.id, shop.ctx.owner.profileId],
+      ),
+    ).toBe("42501");
+    expect(await kept(d.id)).toHaveLength(2);
+  });
+
+  it("is kept only for a draft, even while it is being received", async () => {
+    const d = await draft();
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await receive(d.id, c);
+      const pid = (await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+      const meanwhile = keep(d.id, "reception");
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await owner.query(
+          "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
+          [pid],
+        );
+        if (rows.length) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await c.query("COMMIT");
+      expect(await meanwhile).toEqual([]);
+    } finally {
+      c.release();
+    }
+    expect(await kept(d.id)).toEqual([]);
+    expect(await keep(d.id, "reception")).toEqual([]);
+  });
+
+  it("says nothing of another shop's reception: received or not, the policy refuses", async () => {
+    const d = await draft();
+    await receive(d.id);
+    expect(
+      await as(
+        "app_user",
+        ctx(other, "owner"),
+        "INSERT INTO reception_conflicts (shop_id, reception_id, step, typed) VALUES ($1, $2, 2, '{}') RETURNING profile_id",
+        [shop.shopId, d.id],
+      ),
+    ).toBe("42501");
+  });
+
+  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 4", async () => {
+    const d = await draft();
+    for (const typed of [
+      { plate: "ABC123" },
+      { reported: 7 },
+      { reported: "x".repeat(2001) },
+      { broughtByName: "x".repeat(121) },
+      { odometer: "1".repeat(21) },
+      { fuel: "12" },
+      [],
+    ])
+      expect(await keep(d.id, "reception", typed)).toBe("23514");
+    for (const step of [1, 5])
+      expect(await keep(d.id, "reception", {}, step)).toBe("23514");
+    expect(
+      await keep(d.id, "reception", {
+        broughtByName: "Luis",
+        broughtByPhone: "8888 8888",
+        reported: "Ruido",
+        odometer: "120000",
+        fuel: "3",
+      }),
+    ).toEqual([{ profile_id: shop.ctx.reception.profileId }]);
+  });
+
+  it("goes with its draft: discarded, received or expired", async () => {
+    const discarded = await draft();
+    const received = await draft();
+    await keep(discarded.id, "reception");
+    await keep(received.id, "admin");
+    await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "DELETE FROM receptions WHERE id = $1",
+      [discarded.id],
+    );
+    await receive(received.id);
+    expect(await kept(discarded.id)).toEqual([]);
+    expect(await kept(received.id)).toEqual([]);
+  });
+});

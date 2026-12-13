@@ -427,3 +427,94 @@ describe("editing a customer", () => {
     );
   });
 });
+
+const { ownerAction, searchOwnersAction } =
+  await import("@/app/(app)/app/clientes/actions");
+const { eraseCustomer } = await import("@/server/modules/customers/customers");
+
+describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
+  it("is searched in R11's order as the role sees them; a mechanic is refused", async () => {
+    as("reception");
+    const phone = mobile();
+    const id = await created({
+      kind: "person",
+      name: "Olga Ñ Dueña",
+      phone: shown(phone),
+    });
+    const answer = await searchOwnersAction(form({ q: "olga ñ dueña" }));
+    expect(answer.ok && answer.data.idLimited).toBe(false);
+    expect(answer.ok && answer.data.owners[0]).toEqual({
+      id,
+      kind: "person",
+      name: "Olga Ñ Dueña",
+      phone: `+506${phone}`,
+      vehicles: [],
+      vehicleCount: 0,
+    });
+    expect(await searchOwnersAction(form({ q: "  " }))).toEqual({
+      ok: true,
+      data: { owners: [], idLimited: false },
+    });
+    as("mechanic");
+    expect(await searchOwnersAction(form({ q: "olga" }))).toMatchObject({
+      ok: false,
+      error: "Su rol no permite esta acción.",
+    });
+    expect(await ownerAction(form({ id }))).toMatchObject({ ok: false });
+  });
+
+  it("«Usar ese cliente» gets the one found, never an erased one or another shop's", async () => {
+    as("owner");
+    const id = await created({
+      kind: "company",
+      name: "Ñ Flotas",
+      phone: shown(mobile()),
+      companyId: juridica(),
+    });
+    expect(await ownerAction(form({ id }))).toMatchObject({
+      ok: true,
+      data: { id, kind: "company", name: "Ñ Flotas" },
+    });
+    as("owner", other);
+    expect(await ownerAction(form({ id }, other))).toEqual({
+      ok: true,
+      data: null,
+    });
+    as("owner");
+    await eraseCustomer(shop.ctx.owner, id);
+    expect(await ownerAction(form({ id }))).toEqual({ ok: true, data: null });
+  });
+
+  it("a new customer saved in place answers with the owner; without it, lands chosen in the vehicle's page", async () => {
+    as("reception");
+    const phone = mobile();
+    const inPlace = await createCustomerAction(
+      form({
+        kind: "person",
+        name: "Ñ En Sitio",
+        phone: shown(phone),
+        recibir: "BTR482",
+        enSitio: "1",
+      }),
+    );
+    expect(inPlace).toMatchObject({
+      ok: true,
+      data: { kind: "person", name: "Ñ En Sitio", phone: `+506${phone}` },
+    });
+    const vehicle = "0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a";
+    const thrown = await createCustomerAction(
+      form({
+        kind: "person",
+        name: "Ñ Por Dirección",
+        phone: shown(mobile()),
+        paraVehiculo: vehicle,
+        volver: "https://example.com/x",
+      }),
+    ).catch((e: unknown) => e);
+    expect(landing(thrown)).toMatch(
+      new RegExp(
+        `^/app/vehiculos/${vehicle}/dueno\\?dueno=[0-9a-f-]{36}&aviso=cliente-agregado$`,
+      ),
+    );
+  });
+});

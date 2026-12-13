@@ -6,6 +6,7 @@ import { FUEL_LEVELS, kmShown, STEPS, stepHref } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import type { Draft } from "@/server/modules/receptions/receptions";
 import { DiscardDraft } from "./DiscardDraft";
+import { PresenceLine } from "./ReceptionLive";
 import { ownerName } from "./parts";
 
 /** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet. */
@@ -77,6 +78,7 @@ export function Frame({
           )
         }
       />
+      <PresenceLine />
       <div className="grid items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:gap-10">
         <nav
           aria-label="Pasos"

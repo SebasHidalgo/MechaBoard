@@ -5,6 +5,7 @@ import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
 import { emailedLink as sentLink } from "../support/fake-mail";
+import { withoutLive } from "../support/live";
 import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signIn, signUp } from "../support/auth";
@@ -301,50 +302,53 @@ test.describe.serial("the team page", () => {
 
   test("the owner changes the new member's role, then removes them", async () => {
     test.setTimeout(120_000);
-    await owner.goto("/app/ajustes/equipo");
-    const row = members(owner)
+    // Its last step is a page left unreloaded while a second one removes the member: Realtime would follow that itself, so its own page keeps it out.
+    const page = await owner.context().newPage();
+    await withoutLive(page);
+    await page.goto("/app/ajustes/equipo");
+    const row = members(page)
       .getByRole("listitem")
       .filter({ hasText: "Toño Ibáñez" });
     await expect(row).toContainText("Mecánico");
     const select = row.getByRole("combobox", { name: "Rol de Toño Ibáñez" });
     // Choosing a role opens the confirmation; nothing applies yet.
     await choose(row, "Rol de Toño Ibáñez", "Administrador");
-    const dialog = owner.getByRole("dialog");
+    const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Cambiar el rol de Toño Ibáñez");
     await expect(dialog).toContainText("Podrá");
     await expect(dialog).toContainText(
       "invitar y quitar personas con el rol Recepción",
     );
-    await shot(owner, "dialogo-rol");
+    await shot(page, "dialogo-rol");
     await dialog.getByRole("button", { name: "Cancelar" }).click();
     await expect(dialog).toBeHidden();
     await expect(select).toHaveText("Mecánico");
     // Confirming applies it and says so.
     await choose(row, "Rol de Toño Ibáñez", "Recepción");
-    await expect(owner.getByRole("dialog")).toContainText(
+    await expect(page.getByRole("dialog")).toContainText(
       "Sus permisos no cambian",
     );
-    await owner
+    await page
       .getByRole("dialog")
       .getByRole("button", { name: "Sí, cambiar" })
       .click();
-    await expect(owner.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
-    await shot(owner, "toast-exito");
+    await expect(page.getByText("Rol de Toño Ibáñez cambiado.")).toBeVisible();
+    await shot(page, "toast-exito");
     // The mode and role are chosen first: a re-render would put the controlled hidden field back.
-    await owner.getByRole("radio", { name: "Por enlace" }).click();
-    await choose(owner, "Rol de la persona invitada", "Mecánico");
-    await owner.evaluate(() => {
+    await page.getByRole("radio", { name: "Por enlace" }).click();
+    await choose(page, "Rol de la persona invitada", "Mecánico");
+    await page.evaluate(() => {
       const field = document.querySelector<HTMLInputElement>(
         'input[name="shopId"]',
       );
       if (field) field.value = "00000000-0000-4000-8000-000000000000";
     });
-    await owner.getByRole("button", { name: "Crear enlace" }).click();
+    await page.getByRole("button", { name: "Crear enlace" }).click();
     await expect(
-      owner.getByText("Esta página es de otro taller. Vuelva a cargarla."),
+      page.getByText("Esta página es de otro taller. Vuelva a cargarla."),
     ).toBeVisible();
-    await shot(owner, "toast-error");
-    await owner.reload();
+    await shot(page, "toast-error");
+    await page.reload();
     await expect(row).toContainText("Recepción");
     await expect(select).toHaveText("Recepción");
     // Recepción reads the same for everyone: their profile offers no choice.
@@ -357,16 +361,16 @@ test.describe.serial("the team page", () => {
     await shot(otherPage, "perfil-recepcion", true);
     // Removing asks in the destructive dialog; cancelling changes nothing.
     await row.getByRole("button", { name: /^Quitar/ }).click();
-    await expect(owner.getByRole("dialog")).toContainText("Sale del taller");
-    await shot(owner, "dialogo-quitar");
-    await owner
+    await expect(page.getByRole("dialog")).toContainText("Sale del taller");
+    await shot(page, "dialogo-quitar");
+    await page
       .getByRole("dialog")
       .getByRole("button", { name: "Cancelar" })
       .click();
-    await expect(owner.getByRole("dialog")).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeHidden();
     await expect(row).toBeVisible();
     // Removed from a second page while this one still shows them.
-    const second = await owner.context().newPage();
+    const second = await page.context().newPage();
     await second.goto("/app/ajustes/equipo");
     const there = members(second)
       .getByRole("listitem")
@@ -383,19 +387,19 @@ test.describe.serial("the team page", () => {
     await second.close();
     // On the first page, unreloaded, the change is refused: the row and its sheet go, and a toast says why.
     await choose(row, "Rol de Toño Ibáñez", "Mecánico");
-    const sheet = owner.getByRole("dialog");
+    const sheet = page.getByRole("dialog");
     await sheet.getByRole("button", { name: "Sí, cambiar" }).click();
     const refusal = toast(
-      owner,
+      page,
       "status",
       "Esa persona ya no está en el taller: salió o la quitaron mientras usted tenía esto abierto.",
       "info",
     );
     await expect(refusal).toBeVisible();
-    await shot(owner, "dialogo-rechazo", true);
+    await shot(page, "dialogo-rechazo", true);
     await expect(sheet).toBeHidden();
     await expect(
-      members(owner).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
+      members(page).getByRole("listitem").filter({ hasText: "Toño Ibáñez" }),
     ).toHaveCount(0);
     // The removed person's next request gets a notice, not a redirect from inside the streamed page.
     await otherPage.goto("/app");
@@ -404,6 +408,7 @@ test.describe.serial("the team page", () => {
     ).toBeVisible();
     await otherPage.getByRole("link", { name: "Seguir" }).click();
     await expect(otherPage).toHaveURL(/\/sin-taller$/);
+    await page.close();
   });
 
   test("an admin may invite reception or mechanics only, and cannot act on owners or admins", async () => {

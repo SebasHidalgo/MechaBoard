@@ -60,6 +60,13 @@ export const REQUIRED_TRIGGERS = [
   "vehicles.vehicles_log",
   "receptions.receptions_guard",
   "receptions.receptions_log",
+  "reception_conflicts.reception_conflicts_guard",
+  "customers.live_signal",
+  "vehicles.live_signal",
+  "receptions.live_signal",
+  "memberships.live_signal",
+  "invitations.live_signal",
+  "invitation_emails.live_signal",
 ];
 
 // No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the migrations'.
@@ -108,6 +115,14 @@ const ONBOARDING = [
   "app.shop_invitation_offer(link_hash text)",
 ];
 const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
+
+// What the Data API's roles may run of ours: Realtime's policies ask the one (docs/realtime.md).
+export const API_FUNCTIONS = {
+  anon: [],
+  authenticated: ["app.live_allowed(topic text, extension text)"],
+};
+// Our policies on Realtime's messages, when Realtime is there; any other would widen who hears what.
+const LIVE_POLICIES = ["live_hear", "live_track"];
 
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
 export const DEFINER_FUNCTIONS = {
@@ -522,6 +537,52 @@ export async function findProblems(db) {
       )
     ORDER BY 1`);
   for (const f of runners.rows) problems.push(`PUBLIC can run ${f.name}.`);
+
+  // The Data API's roles run only their few functions of ours, and anon cannot even reach schema app.
+  const apiRuns = await db.query(
+    `SELECT r.rolname AS role,
+       n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN pg_roles r
+     WHERE n.nspname IN ('app', 'public') AND r.rolname = ANY($1)
+       AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+       AND NOT EXISTS (
+         SELECT 1 FROM pg_depend d
+         WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+     ORDER BY 1, 2`,
+    [API_ROLES],
+  );
+  for (const f of apiRuns.rows)
+    if (!API_FUNCTIONS[f.role].includes(f.name))
+      problems.push(
+        `${f.role} can run ${f.name}; only what API_FUNCTIONS in tools/db/rls-rules.mjs lists.`,
+      );
+  const anonApp = await db.query(
+    `SELECT 1 FROM pg_namespace n, pg_roles r
+     WHERE n.nspname = 'app' AND r.rolname = 'anon' AND has_schema_privilege(r.oid, n.oid, 'USAGE')`,
+  );
+  if (anonApp.rows.length) problems.push("anon can reach schema app.");
+
+  // Realtime's messages, when Realtime is there, are heard and tracked only through our policies.
+  const live = await db.query(
+    "SELECT to_regclass('realtime.messages')::oid AS oid",
+  );
+  if (live.rows[0].oid) {
+    const policies = (
+      await db.query("SELECT polname FROM pg_policy WHERE polrelid = $1", [
+        live.rows[0].oid,
+      ])
+    ).rows.map((r) => r.polname);
+    for (const p of LIVE_POLICIES)
+      if (!policies.includes(p))
+        problems.push(
+          `realtime.messages: policy ${p} is missing; run the bootstrap.`,
+        );
+    for (const p of policies)
+      if (!LIVE_POLICIES.includes(p))
+        problems.push(
+          `realtime.messages: policy ${p} is not ours; it may let someone hear another shop.`,
+        );
+  }
 
   // Each role the app runs as may run only the SECURITY DEFINER functions on its list.
   const definers = await db.query(

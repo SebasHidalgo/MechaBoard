@@ -12,7 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 import { phoneShown } from "@/lib/customer-display";
-import { kmGrouped, resumeHref, stepBySlug, stepHref } from "@/lib/reception";
+import { resumeHref, stepBySlug, stepHref } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -20,22 +20,20 @@ import { draftById, type Draft } from "@/server/modules/receptions/receptions";
 import { can } from "@/shared/permissions";
 import { ActionBar } from "../../ActionBar";
 import { Frame } from "../../Frame";
-import { dayOf, ownerName, ReceiveNoAccess, VehicleCard } from "../../parts";
-import { StepForm, type StepValues } from "../../StepForm";
+import {
+  dayOf,
+  ownerName,
+  ReceiveNoAccess,
+  valuesOf,
+  VehicleCard,
+} from "../../parts";
+import { StepForm } from "../../StepForm";
 
 export const metadata: Metadata = {
   title: "Recibir",
   robots: { index: false },
 };
 export const instant = false;
-
-const valuesOf = (d: Draft): StepValues => ({
-  broughtByName: d.broughtByName ?? "",
-  broughtByPhone: d.broughtByPhone ? phoneShown(d.broughtByPhone) : "",
-  reported: d.reported ?? "",
-  odometer: d.odometerKm === null ? "" : kmGrouped(d.odometerKm),
-  fuel: d.fuel === null ? "" : String(d.fuel),
-});
 
 // «Cambiar dueño» from step 2, back to it once changed.
 const ownerHref = (d: Draft) =>
@@ -120,6 +118,8 @@ export default async function Page({
             revision={d.revision}
             formToken={newFormToken()}
             initial={valuesOf(d)}
+            updatedBy={d.updatedBy}
+            me={ctx.profileId}
             backHref={stepHref(d.id, n - 1)}
             lastKm={
               d.lastKm && { km: d.lastKm.km, at: dayOf.format(d.lastKm.at) }

@@ -95,6 +95,12 @@ column public.profiles.role_form: app_self SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
 column public.profiles.updated_at: app_onboarding UPDATE
 column public.profiles.updated_at: app_self UPDATE
+column public.reception_conflicts.created_at: app_user SELECT
+column public.reception_conflicts.profile_id: app_user SELECT
+column public.reception_conflicts.reception_id: app_user INSERT, SELECT
+column public.reception_conflicts.shop_id: app_user INSERT, SELECT
+column public.reception_conflicts.step: app_user INSERT, SELECT, UPDATE
+column public.reception_conflicts.typed: app_user INSERT, SELECT, UPDATE
 column public.receptions.brought_by_name: app_user SELECT, UPDATE
 column public.receptions.brought_by_phone: app_user UPDATE
 column public.receptions.created_at: app_user SELECT
@@ -116,6 +122,7 @@ column public.receptions.status: app_user SELECT
 column public.receptions.step: app_user SELECT, UPDATE
 column public.receptions.updated_at: app_job SELECT
 column public.receptions.updated_at: app_user SELECT
+column public.receptions.updated_by: app_user SELECT
 column public.receptions.vehicle_id: app_user INSERT, SELECT
 column public.shop_invitation_emails.invitation_id: app_operator INSERT
 column public.shop_invitation_emails.status: app_onboarding SELECT
@@ -200,6 +207,7 @@ function app.invitations_per_hour(): app_user EXECUTE
 function app.is_admin(): app_operator EXECUTE
 function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE
+function app.live_allowed(text,text): authenticated EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.next_reception_number(uuid): app_user EXECUTE
@@ -239,6 +247,7 @@ schema app: app_operator USAGE
 schema app: app_pilot USAGE
 schema app: app_self USAGE
 schema app: app_user USAGE
+schema app: authenticated USAGE
 schema app: supabase_auth_admin USAGE
 schema public: PUBLIC USAGE
 schema public: app_form USAGE
@@ -258,6 +267,7 @@ table public.invitations: app_user SELECT
 table public.membership_events: app_user SELECT
 table public.memberships: app_user DELETE, SELECT
 table public.pilot_requests: app_job DELETE
+table public.reception_conflicts: app_user DELETE
 table public.receptions: app_job DELETE
 table public.receptions: app_user DELETE
 table public.shop_counters: app_user SELECT

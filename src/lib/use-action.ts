@@ -16,7 +16,7 @@ import type { ActionResult } from "@/shared/result";
 const NO_ANSWER = "No pudimos guardar el cambio. Intente de nuevo.";
 
 // The page is from an older version: a toast that stays until the person reloads.
-function staleToast() {
+export function staleToast() {
   reportStale();
   toast.warning(STALE_VERSION, {
     id: "version-nueva",

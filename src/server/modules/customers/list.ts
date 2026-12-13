@@ -73,7 +73,9 @@ export async function customerList(
 ) {
   assertCan(ctx.role, { action: "browseCustomers" });
   // R11's order comes from the search; the rows are read in a second step, as the database's role sees them now.
-  const hits = query?.trim() ? await searchCustomers(ctx, { query }) : null;
+  const found = query?.trim() ? await searchCustomers(ctx, { query }) : null;
+  const hits = found?.hits ?? null;
+  const idLimited = found?.idLimited ?? false;
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "browseCustomers" });
     if (hits) {
@@ -94,7 +96,7 @@ export async function customerList(
         base,
         new Map(hits.map((h) => [h.customerId, h])),
       );
-      return { rows, total: rows.length, page: 1, pages: 1 };
+      return { rows, total: rows.length, page: 1, pages: 1, idLimited };
     }
     const live = { erasedAt: null };
     const total = await db.customer.count({ where: live });
@@ -113,6 +115,6 @@ export async function customerList(
       base.map((c) => ({ ...c, name: c.name ?? "" })),
       new Map(),
     );
-    return { rows, total, page: at, pages };
+    return { rows, total, page: at, pages, idLimited };
   });
 }

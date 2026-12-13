@@ -15,7 +15,13 @@ const drafts = (n: number) =>
     owner: { name: "Beto Ñ" },
   }));
 const html = (n: number) =>
-  renderToStaticMarkup(createElement(InProgress, { drafts: drafts(n) }));
+  renderToStaticMarkup(
+    createElement(InProgress, {
+      shopId: "00000000-0000-4000-8000-00000000000a",
+      since: 0,
+      drafts: drafts(n),
+    }),
+  );
 const CAPPED = `Se muestran las ${IN_PROGRESS_MAX} más recientes.`;
 
 describe("«En curso»", () => {

@@ -177,6 +177,8 @@ describe("which actions carry a one-time token", () => {
       revokeAction: null,
       changeRoleAction: null,
       checkRepeatAction: null,
+      searchOwnersAction: null,
+      ownerAction: null,
       removeMemberAction: null,
       handOverAction: null,
       leaveAction: null,
@@ -189,7 +191,9 @@ describe("which actions carry a one-time token", () => {
       modelsAction: null,
       startReceptionAction: "reception",
       saveStepAction: "receptionStep",
+      dropConflictAction: null,
       discardDraftAction: null,
+      liveRefreshAction: null,
     });
   }, 60_000);
 });

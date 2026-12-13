@@ -1,0 +1,105 @@
+"use client";
+
+import { CircleNotch, X } from "@phosphor-icons/react/dist/ssr";
+import { Dialog } from "radix-ui";
+import { Button } from "@/components/ui/button";
+import { type Other, type StepField, type StepValues } from "@/lib/step-values";
+import { CompareList } from "./CompareList";
+
+// Two saves of one step (F2-F2): field by field, theirs next to what this person typed; closing keeps both on screen.
+export function ConflictDialog({
+  open,
+  onOpenChange,
+  other,
+  fields,
+  theirs,
+  mine,
+  saving,
+  onTheirs,
+  onMine,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  other: Other;
+  fields: StepField[];
+  theirs: StepValues;
+  mine: StepValues;
+  saving: boolean;
+  onTheirs: () => void;
+  onMine: () => void;
+}) {
+  const hold = (e: Event) => saving && e.preventDefault();
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
+        <Dialog.Content
+          onEscapeKeyDown={hold}
+          onPointerDownOutside={hold}
+          onInteractOutside={hold}
+          className="surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-5 overflow-y-auto rounded-t-panel border-2 border-border-strong bg-surface-paper px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in sm:inset-0 sm:m-auto sm:h-fit sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-panel sm:p-7 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in"
+        >
+          <div className="flex items-start gap-3">
+            <div className="grid min-w-0 flex-1 gap-2">
+              <p className="text-app-meta font-bold tracking-[0.12em] text-ink-muted uppercase">
+                Elija con cuál se queda
+              </p>
+              <Dialog.Title className="font-display text-app-title font-extrabold text-balance wrap-break-word">
+                {other.name} guardó este paso mientras usted escribía
+              </Dialog.Title>
+              <Dialog.Description className="text-ink-muted">
+                Lo que usted escribió sigue aquí. Nada cambia hasta que elija.
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                disabled={saving}
+                aria-label="Decidir después"
+                className="-mt-1 -mr-2 px-2"
+              >
+                <X aria-hidden="true" weight="bold" />
+              </Button>
+            </Dialog.Close>
+          </div>
+          <CompareList
+            other={other}
+            fields={fields}
+            theirs={theirs}
+            mine={mine}
+          />
+          <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={saving}
+              onClick={onTheirs}
+            >
+              Usar lo de {other.of}
+            </Button>
+            <Button
+              type="button"
+              size="md"
+              disabled={saving}
+              aria-busy={saving || undefined}
+              onClick={onMine}
+              className="disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground"
+            >
+              {saving && (
+                <CircleNotch
+                  aria-hidden="true"
+                  weight="bold"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              )}
+              {saving ? "Guardando…" : "Guardar lo mío"}
+            </Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

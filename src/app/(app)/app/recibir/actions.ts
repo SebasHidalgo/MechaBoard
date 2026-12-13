@@ -1,16 +1,27 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { receptionFieldErrors, resumeHref, stepHref } from "@/lib/reception";
+import {
+  conflictHref,
+  receptionFieldErrors,
+  resumeHref,
+  stepHref,
+} from "@/lib/reception";
+import { sameStep, STEP_FIELDS } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { NotFoundError } from "@/server/modules/customers/errors";
 import {
   discardDraft,
+  draftById,
+  dropConflict,
+  keepConflict,
   saveStep,
   startReception,
 } from "@/server/modules/receptions/receptions";
+import { valuesOf } from "./parts";
 
 // Receiving a vehicle (F2-F): each step saves the draft on the server; a refusal says each at its field, before the scripts too.
 
@@ -85,7 +96,7 @@ export const startReceptionAction = shopAction(
 // The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
 const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
 
-// «Seguir»: the step as the page showed it (its revision), then the next step.
+// «Seguir»: the step as the page showed it (its revision), then the next step. «Guardar lo mío» (replace, stay): over another's save, on the same step.
 export const saveStepAction = shopAction(
   {
     schema: sent,
@@ -98,10 +109,65 @@ export const saveStepAction = shopAction(
   async (form, { ctx }) => {
     const id = form.receptionId ?? "";
     const step = Number(form.step);
-    const answer = await saveStep(ctx, id, step, form);
+    const stay = form.stay === "1";
+    let answer = await saveStep(ctx, id, step, form, form.replace === "1");
+    const noScripts = !(await headers()).has("next-action");
+    const stale = (a: typeof answer) =>
+      !a.ok &&
+      a.codes.includes("recepcion.cambio") &&
+      [2, 3, 4].includes(step) &&
+      noScripts;
+    if (stale(answer)) {
+      const n = step as 2 | 3 | 4;
+      const d = await draftById(ctx, id);
+      const base = Object.fromEntries(
+        STEP_FIELDS[n].map((f) => [f, form[`base_${f}`]]),
+      );
+      // Another step saved meanwhile: this one is as the page drew it, so no conflict; saved over the newer revision.
+      if (
+        d &&
+        Object.values(base).every((v) => v !== undefined) &&
+        sameStep(n, valuesOf(d), base)
+      )
+        answer = await saveStep(
+          ctx,
+          id,
+          step,
+          { ...form, revision: String(d.revision) },
+          false,
+        );
+    }
+    // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
+    if (stale(answer)) {
+      await keepConflict(ctx, id, step as 2 | 3 | 4, form);
+      redirect(conflictHref(id, step));
+    }
     if (!answer.ok) refuse(answer.codes);
     revalidatePath(...FLOW);
-    redirect(stepHref(id, step + 1));
+    if (!stay) redirect(stepHref(id, step + 1));
+    // The page with scripts stays as it is; without them it opens the step again, saved.
+    if (noScripts) redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
+    return null;
+  },
+);
+
+// «Usar lo de …» without scripts: the copy of what was typed goes, the step opens as the other person saved it.
+export const dropConflictAction = shopAction(
+  {
+    schema: z.object({
+      receptionId: z.uuid(),
+      step: z.coerce.number().int().min(2).max(4),
+    }),
+    // Its only form is the page without scripts: a refusal comes back there, said.
+    page: (form) => {
+      const id = String(form.get("receptionId") ?? "");
+      const n = Number(form.get("step"));
+      return UUID.test(id) && n >= 2 && n <= 4 ? conflictHref(id, n) : null;
+    },
+  },
+  async ({ receptionId, step }, { ctx }) => {
+    await dropConflict(ctx, receptionId);
+    redirect(`${stepHref(receptionId, step)}?aviso=recepcion-lo-otro`);
   },
 );
 

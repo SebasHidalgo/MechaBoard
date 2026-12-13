@@ -73,6 +73,7 @@ describe("plateClass", () => {
 });
 
 // The plate after the type (docs/f2.md, F2-F): each type's usual classes, the prefix, and the plate kept or cleared.
+const BUSES = ["SJB", "AB", "HB", "CB", "PB", "LB", "GB"] as const;
 describe("a type's usual classes", () => {
   it.each([
     ["automobile", ["particular"]],
@@ -84,9 +85,9 @@ describe("a type's usual classes", () => {
     ["light_truck", ["CL"]],
     ["heavy_truck", ["C"]],
     ["tractor_unit", ["C"]],
-    ["microbus", ["particular"]],
-    ["midibus", ["particular"]],
-    ["bus", ["particular"]],
+    ["microbus", [...BUSES, "particular"]],
+    ["midibus", [...BUSES, "particular"]],
+    ["bus", [...BUSES, "particular"]],
     ["quad", []],
     ["special_equipment", []],
     ["other", []],
@@ -105,6 +106,8 @@ describe("a type's usual classes", () => {
     ["other", "otra"],
     ["pickup", null],
     ["van", null],
+    ["microbus", null],
+    ["bus", null],
   ] as [VehicleType, PlateChoice | null][])(
     "%s starts with %s",
     (type, choice) => {
@@ -112,12 +115,20 @@ describe("a type's usual classes", () => {
     },
   );
 
-  it("only the four prefixed classes have a prefix", () => {
+  it("only the prefixed classes have a prefix: carga, motos and the buses", () => {
     expect(
       (["particular", "CL", "C", "MOT", "BM", "otra", null] as const).map(
         prefixOf,
       ),
     ).toEqual([null, "CL", "C", "MOT", "BM", null, null]);
+    expect(BUSES.map(prefixOf)).toEqual(BUSES);
+  });
+
+  it("a bus's classes are the buses' first, then Particular", () => {
+    expect(USUAL_CLASSES.bus.slice(0, BUSES.length)).toEqual(BUSES);
+    expect(BUSES.map((b) => plateClass(`${b}1234`)?.label)).toEqual(
+      BUSES.map(() => "Autobús"),
+    );
   });
 });
 
@@ -134,6 +145,10 @@ describe("a plate and the type's classes", () => {
     ["automobile", "BÑR", null],
     ["quad", "BÑR-482", null],
     ["pickup", "", null],
+    ["bus", "SJB-12345", "SJB"],
+    ["midibus", "PB-1234", "PB"],
+    ["microbus", "BÑR-482", "particular"],
+    ["automobile", "SJB-12345", null],
   ] as [VehicleType, string, PlateChoice | null][])(
     "%s with %s fits %s",
     (type, plate, choice) => {
@@ -153,6 +168,9 @@ describe("a plate and the type's classes", () => {
     ["light_truck", "C123456", "otra"],
     ["quad", "", "otra"],
     ["automobile", "", "particular"],
+    ["bus", "GB1234", "GB"],
+    ["bus", "TSJ1234", "otra"],
+    ["bus", "", null],
   ] as [VehicleType, string, PlateChoice | null][])(
     "a stored %s with %s shows as %s",
     (type, plate, choice) => {
@@ -175,6 +193,9 @@ describe("the plate when its class changes", () => {
     ["123456", "particular", "123456"],
     ["MOT-482", "otra", "MOT482"],
     ["MOT-", "otra", ""],
+    ["SJB-12345", "AB", "AB12345"],
+    ["SJB-", "otra", ""],
+    ["SJB-12345", "particular", ""],
   ] as [string, PlateChoice, string][])(
     "%s to %s is %o",
     (plate, to, expected) => {

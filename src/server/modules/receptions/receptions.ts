@@ -10,6 +10,7 @@ import {
   ODOMETER_MAX,
   REPORTED_MAX,
 } from "@/lib/reception";
+import { STEP_FIELDS, type StepField } from "@/lib/step-values";
 import { withShop, type ShopContext } from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
@@ -195,6 +196,7 @@ export async function draftById(ctx: ShopContext, id: string) {
           step: true,
           revision: true,
           createdBy: true,
+          updatedBy: true,
           createdAt: true,
           updatedAt: true,
           broughtByName: true,
@@ -208,7 +210,7 @@ export async function draftById(ctx: ShopContext, id: string) {
       const owner = ownerOf(d.vehicle);
       const seesContacts = can(me.role, { action: "viewCustomerContacts" });
       const [names, contacts, brought, history] = await Promise.all([
-        namesOf(db, [d.createdBy]),
+        namesOf(db, [d.createdBy, d.updatedBy]),
         owner.erased || !seesContacts
           ? null
           : contactsOf(db, [owner.id], false),
@@ -226,6 +228,10 @@ export async function draftById(ctx: ShopContext, id: string) {
         createdAt: d.createdAt,
         updatedAt: d.updatedAt,
         by: (d.createdBy && names.get(d.createdBy)) ?? null,
+        // Who saved it last (F2-F2): a step updated live names them.
+        updatedBy: d.updatedBy
+          ? { id: d.updatedBy, name: names.get(d.updatedBy) ?? null }
+          : null,
         vehicle: vehicleOf(d.vehicle),
         owner: { ...owner, phone: contacts?.get(owner.id)?.phone ?? null },
         broughtByName: d.broughtByName,
@@ -240,13 +246,14 @@ export async function draftById(ctx: ShopContext, id: string) {
   );
 }
 
-/** The shop's drafts, the latest change first, for «En curso». */
+/** The shop's drafts, by when each started, for «En curso». */
 export async function draftsInProgress(ctx: ShopContext) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
     const rows = await db.reception.findMany({
       where: { status: "draft" },
-      orderBy: { updatedAt: "desc" },
+      // By when it started: a save never moves a row someone is reading (docs/realtime.md).
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       take: IN_PROGRESS_MAX,
       select: {
         id: true,
@@ -314,12 +321,13 @@ function fieldsOf(step: number, form: Form): Fields | string[] {
     : { odometerKm: km, fuel: fuel ? Number(fuel) : null };
 }
 
-/** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten. */
+/** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten unless `replacing` («Guardar lo mío»). */
 export async function saveStep(
   ctx: ShopContext,
   id: string,
   step: number,
   form: Form,
+  replacing = false,
 ): Promise<StepAnswer> {
   // A revision that is none matches no row: the draft is either gone or changed.
   const revision = Number.isSafeInteger(Number(form.revision))
@@ -343,13 +351,17 @@ export async function saveStep(
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
+    // The trail's «guardó lo suyo sobre lo de otra persona» (bootstrap.sql, receptions_log).
+    if (replacing)
+      await db.$executeRaw`SELECT set_config('app.replacing', 'on', true)`;
     const { count } = await db.reception.updateMany({
       where: { id, revision, status: "draft" },
       data: { ...fields, step },
     });
-    return count === 1
-      ? { ok: true, step }
-      : { ok: false, codes: ["recepcion.cambio"] };
+    if (count !== 1) return { ok: false, codes: ["recepcion.cambio"] };
+    // A conflict's copy of what was typed (no scripts) is done with once saved.
+    await db.receptionConflict.deleteMany({ where: { receptionId: id } });
+    return { ok: true, step };
   });
 }
 
@@ -372,5 +384,78 @@ export async function discardDraft(
       ok: false,
       codes: [still ? "recepcion.cambio" : "recepcion.no-esta"],
     };
+  });
+}
+
+type Typed = Partial<Record<StepField, string>>;
+// The database's own limits on a copy (reception_conflicts_typed).
+const TYPED_MAX = {
+  broughtByName: BROUGHT_BY_MAX,
+  broughtByPhone: 40,
+  reported: REPORTED_MAX,
+  odometer: 20,
+  fuel: 1,
+} as const;
+
+/** Keeps what a save without scripts typed when another save came first, for the conflict's page (F2-F2). */
+export async function keepConflict(
+  ctx: ShopContext,
+  id: string,
+  step: 2 | 3 | 4,
+  form: Form,
+) {
+  const typed: Typed = {};
+  for (const f of STEP_FIELDS[step]) {
+    const v = [...(form[f] ?? "")].slice(0, TYPED_MAX[f]).join("");
+    if (v) typed[f] = v;
+  }
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    await db.$executeRaw`
+      INSERT INTO reception_conflicts (shop_id, reception_id, step, typed)
+      VALUES (app.shop_id(), ${id}::uuid, ${step}, ${JSON.stringify(typed)}::jsonb)
+      ON CONFLICT (reception_id, profile_id)
+      DO UPDATE SET step = EXCLUDED.step, typed = EXCLUDED.typed`;
+  });
+}
+
+/** This person's copy of what they typed on a draft, or null. */
+export async function conflictOf(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return null;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const c = await db.receptionConflict.findFirst({
+      where: { receptionId: id },
+      select: { step: true, typed: true },
+    });
+    if (!c) return null;
+    const typed = (c.typed ?? {}) as Record<string, unknown>;
+    const values: Record<string, string> = {};
+    for (const [k, v] of Object.entries(typed))
+      if (typeof v === "string") values[k] = v;
+    return { step: c.step, typed: values };
+  });
+}
+
+/** Drops this person's copy: «Usar lo de …» without scripts. */
+export async function dropConflict(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return;
+  await withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    await db.receptionConflict.deleteMany({ where: { receptionId: id } });
+  });
+}
+
+/** The names of the shop's people who receive: who is shown on a reception with someone else (presence carries ids only). */
+export async function receivers(ctx: ShopContext) {
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const rows = await db.membership.findMany({
+      where: { role: { in: ["owner", "admin", "reception"] } },
+      select: { profileId: true, profile: { select: { name: true } } },
+    });
+    return Object.fromEntries(
+      rows.map((r) => [r.profileId, r.profile.name ?? "Alguien"]),
+    );
   });
 }

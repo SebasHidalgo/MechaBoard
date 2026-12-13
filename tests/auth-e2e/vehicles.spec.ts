@@ -466,14 +466,28 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
   await expect(plateClassOf(page)).toHaveText("Clase: Taxi");
   await plate(page).fill("SJB 1234");
   await expect(plateClassOf(page)).toHaveText("Clase: Autobús");
-  // Kept through another type; back in Carga liviana, the letters go and the digits are typed again.
+  // A bus: the provinces' bus classes first, then Particular, then «Otra placa»; SJB takes the plate's digits.
+  await choose(page, "Tipo de vehículo", "Autobús (más de 44 pasajeros)");
+  await expect(classes(page).locator("label")).toHaveText([
+    ...["SJB", "AB", "HB", "CB", "PB", "LB", "GB"],
+    "Particular",
+    "Otra placa",
+  ]);
+  await expect(plateChoice(page, "SJB, San José")).toBeChecked();
+  await expect(plate(page)).toHaveValue("SJB-1234");
+  await expect(plateChoice(page, "PB, Puntarenas")).toBeVisible();
+  await pickClass(page, "PB");
+  await expect(plate(page)).toHaveValue("PB-1234");
+  await pickClass(page, "Otra placa");
+  await plate(page).fill("TSJ 1234");
+  // A taxi plate is kept through another type; in Carga liviana, its letters go and the digits are typed again.
   await choose(
     page,
     "Tipo de vehículo",
     "Camión liviano (menos de 8 toneladas)",
   );
   await expect(plateChoice(page, "Otra placa")).toBeChecked();
-  await expect(plate(page)).toHaveValue("SJB-1234");
+  await expect(plate(page)).toHaveValue("TSJ-1234");
   await pickClass(page, "Carga liviana");
   await expect(plate(page)).toHaveValue("CL-");
   await plate(page).pressSequentially("123456");
@@ -618,14 +632,19 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
     await expect(page).toHaveURL(/\?q=ana$/, { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
   // The current owner is listed, but cannot be chosen.
-  await expect(page.getByRole("radio", { name: /Ana Ñ Vende/ })).toBeDisabled();
-  await expect(page.getByText("Es el dueño ahora")).toBeVisible();
-  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  const found = page.getByRole("list", { name: "Clientes encontrados" });
   await expect(
-    page.getByRole("group", { name: "Quién queda como dueño" }),
-  ).toHaveAccessibleDescription("Elija el cliente que queda como dueño.");
+    found.getByRole("listitem").filter({ hasText: "Ana Ñ Vende" }),
+  ).toContainText("Es el dueño ahora");
+  await expect(found.getByRole("button", { name: /Ana Ñ Vende/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(search).toHaveAccessibleDescription(
+    /^Elija el cliente que queda como dueño\./,
+  );
   await shots(page, "vehiculo-dueno");
-  await page.getByRole("radio", { name: /Ana Ñ Compra/ }).check();
+  await found.getByRole("button", { name: /Ana Ñ Compra/ }).click();
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(page).toHaveURL(`/app/vehiculos/${id}`);
   await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
@@ -894,8 +913,8 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
     }, anaA);
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(
-    page.getByRole("group", { name: "Quién queda como dueño" }),
-  ).toHaveAccessibleDescription("Ese cliente ya no está en el taller.");
+    page.getByRole("searchbox", { name: "Buscar al nuevo dueño" }),
+  ).toHaveAccessibleDescription(/^Ese cliente ya no está en el taller\./);
   const { rows } = await db.query(
     "SELECT id, customer_id, year FROM vehicles WHERE id = ANY($1::uuid[]) ORDER BY plate",
     [[theirs, ours]],
@@ -998,7 +1017,10 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await page.getByLabel("Buscar al nuevo dueño").fill("luis");
   await page.getByRole("button", { name: "Buscar" }).click();
   await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno?q=luis`);
-  await page.getByRole("radio", { name: /Luis Ñ Sin Guion/ }).check();
+  await page.getByRole("link", { name: /Luis Ñ Sin Guion/ }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/app/vehiculos/${id}/dueno\\?dueno=[0-9a-f-]{36}$`),
+  );
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=dueno-cambiado`);
   await expect(

@@ -47,6 +47,7 @@ type ShopModel =
   | "CustomerEvent"
   | "CustomerIdCheck"
   | "Reception"
+  | "ReceptionConflict"
   | "ShopCounter";
 const SHOP_COLUMN: Record<string, string> = {
   Shop: "id",
@@ -61,6 +62,7 @@ const SHOP_COLUMN: Record<string, string> = {
   CustomerIdCheck: "shopId",
   Reception: "shopId",
   ShopCounter: "shopId",
+  ReceptionConflict: "shopId",
 } satisfies Record<ShopModel, string>;
 
 type Args = Record<string, unknown> & {

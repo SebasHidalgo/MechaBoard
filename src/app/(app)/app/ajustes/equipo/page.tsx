@@ -16,6 +16,8 @@ import { InvitePanel } from "./_components/InvitePanel";
 import { MemberRow } from "./_components/MemberRow";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
+import { LiveRefresh, LiveRows } from "@/components/live/live";
+import { liveSince, topics } from "@/shared/live";
 
 export const metadata: Metadata = {
   title: "Equipo",
@@ -32,6 +34,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/ajustes/equipo">) {
   await connection();
+  const since = liveSince();
   const { ctx, active } = await requireShopSession();
   const answer = await carriedAnswer(await searchParams);
   if (!can(ctx.role, { action: "viewTeam" }))
@@ -55,6 +58,8 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Invitations accepted, sent or revoked, roles changed, people removed (docs/realtime.md). */}
+      <LiveRefresh topic={topics.team(ctx.shopId)} since={since} />
       <PageHeader
         back={{ href: "/app/ajustes", label: "Ajustes" }}
         title="Equipo"
@@ -83,53 +88,55 @@ export default async function Page({
               <span>Rol</span>
               <span />
             </div>
-            <ul
-              aria-labelledby="members-title"
-              className="divide-y-2 divide-border-subtle"
-            >
-              {team.members.map((m) => {
-                const self = m.profileId === me.profileId;
-                // A sole owner cannot step down (the shop would lose its owner): no select at all.
-                const soleOwner =
-                  self && me.role === "owner" && team.owners === 1;
-                const options = soleOwner
-                  ? []
-                  : ROLES.filter(
-                      (r) =>
-                        r !== m.role &&
-                        can(me.role, {
-                          action: "changeRole",
-                          target: m.role,
-                          to: r,
-                          self,
-                        }),
-                    ).map((r) => ({
-                      value: r,
-                      label: roleLabel(r, m.roleForm),
-                    }));
-                const canRemove = can(me.role, {
-                  action: "removeMember",
-                  target: m.role,
-                  self,
-                });
-                return (
-                  <MemberRow
-                    key={m.id}
-                    shopId={ctx.shopId}
-                    membershipId={m.id}
-                    profileId={m.profileId}
-                    name={m.name}
-                    role={m.role}
-                    roleLabel={roleLabel(m.role, m.roleForm)}
-                    options={options}
-                    canRemove={canRemove}
-                    self={self}
-                    phone={m.phone}
-                    email={m.email}
-                  />
-                );
-              })}
-            </ul>
+            <LiveRows>
+              <ul
+                aria-labelledby="members-title"
+                className="divide-y-2 divide-border-subtle"
+              >
+                {team.members.map((m) => {
+                  const self = m.profileId === me.profileId;
+                  // A sole owner cannot step down (the shop would lose its owner): no select at all.
+                  const soleOwner =
+                    self && me.role === "owner" && team.owners === 1;
+                  const options = soleOwner
+                    ? []
+                    : ROLES.filter(
+                        (r) =>
+                          r !== m.role &&
+                          can(me.role, {
+                            action: "changeRole",
+                            target: m.role,
+                            to: r,
+                            self,
+                          }),
+                      ).map((r) => ({
+                        value: r,
+                        label: roleLabel(r, m.roleForm),
+                      }));
+                  const canRemove = can(me.role, {
+                    action: "removeMember",
+                    target: m.role,
+                    self,
+                  });
+                  return (
+                    <MemberRow
+                      key={m.id}
+                      shopId={ctx.shopId}
+                      membershipId={m.id}
+                      profileId={m.profileId}
+                      name={m.name}
+                      role={m.role}
+                      roleLabel={roleLabel(m.role, m.roleForm)}
+                      options={options}
+                      canRemove={canRemove}
+                      self={self}
+                      phone={m.phone}
+                      email={m.email}
+                    />
+                  );
+                })}
+              </ul>
+            </LiveRows>
           </div>
         </section>
 
@@ -173,28 +180,30 @@ export default async function Page({
             title="Invitaciones pendientes"
             count={team.invitations.length}
           />
-          {team.invitations.length === 0 ? (
-            <Notice>No hay invitaciones esperando respuesta.</Notice>
-          ) : (
-            <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
-              {team.invitations.map((i) => (
-                <InvitationRow
-                  key={i.id}
-                  formToken={newFormToken()}
-                  shopId={ctx.shopId}
-                  invitationId={i.id}
-                  roleLabel={roleName(i.role)}
-                  email={i.email}
-                  emailFailed={i.emailFailed}
-                  detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
-                  canRevoke={can(me.role, {
-                    action: "revokeInvitation",
-                    role: i.role,
-                  })}
-                />
-              ))}
-            </ul>
-          )}
+          <LiveRows>
+            {team.invitations.length === 0 ? (
+              <Notice>No hay invitaciones esperando respuesta.</Notice>
+            ) : (
+              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+                {team.invitations.map((i) => (
+                  <InvitationRow
+                    key={i.id}
+                    formToken={newFormToken()}
+                    shopId={ctx.shopId}
+                    invitationId={i.id}
+                    roleLabel={roleName(i.role)}
+                    email={i.email}
+                    emailFailed={i.emailFailed}
+                    detail={`${i.email ? "Por correo" : "Por enlace"} · invitó ${i.invitedByName ?? "alguien que ya no está"} · vence el ${day.format(i.expiresAt)}`}
+                    canRevoke={can(me.role, {
+                      action: "revokeInvitation",
+                      role: i.role,
+                    })}
+                  />
+                ))}
+              </ul>
+            )}
+          </LiveRows>
         </section>
 
         {events && (

@@ -6,7 +6,7 @@ import { SUPABASE_CLI, stackEnv } from "./stack-env.mjs";
 import { writeFilled } from "./template.mjs";
 
 const EXCLUDE =
-  "studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,postgrest";
+  "studio,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,postgrest";
 const run = (args, env = {}) =>
   pnpm(args, { stdio: "inherit", env: { ...process.env, ...env } });
 
