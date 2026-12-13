@@ -3,6 +3,10 @@
 Software for small and mid-size auto repair shops in Costa Rica: a public landing with a pilot sign-up form, and the shop app under `/app`.
 Next.js 16 on Vercel, Postgres and Auth on Supabase, email through Resend, errors to Sentry, usage to PostHog, a daily job on Vercel Cron.
 
+**All rights reserved.** This repository is public so its code can be read; it has no license. Copying, modifying, distributing or using this code, in whole or in part, needs its owner's written permission. Being public grants only what GitHub's Terms of Service give every user of a public repository: viewing it and forking it on GitHub.
+
+**Reporting a vulnerability.** Please don't open an issue, a pull request or a discussion about it. Report it privately through GitHub: the repository's **Security** tab → **Advisories** → **Report a vulnerability**. Only the maintainer sees the report.
+
 ## Prerequisites
 
 - Node 24.

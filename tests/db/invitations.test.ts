@@ -826,7 +826,7 @@ describe("an invitation by email", () => {
     const { id, emailId } = await inviteMember(
       s.asOwner,
       "reception",
-      "marta@gmail.com",
+      "marta@example.com",
     );
     await deliverInvitationEmail(s.asOwner, emailId!, async () => {});
     const again = await resendInvitation(s.asOwner, id);
@@ -838,14 +838,14 @@ describe("an invitation by email", () => {
       )
     ).rows;
     expect(rows.map((e) => [e.action, e.detail])).toEqual([
-      ["invitation.created", "m•••@gmail.com"],
-      ["invitation.emailed", "m•••@gmail.com"],
-      ["invitation.emailed", "m•••@gmail.com"],
+      ["invitation.created", "m•••@example.com"],
+      ["invitation.emailed", "m•••@example.com"],
+      ["invitation.emailed", "m•••@example.com"],
     ]);
     const stored = await owner.query(
       "SELECT email FROM invitations WHERE id = $1",
       [id],
     );
-    expect(stored.rows[0].email).toBe("marta@gmail.com");
+    expect(stored.rows[0].email).toBe("marta@example.com");
   });
 });
