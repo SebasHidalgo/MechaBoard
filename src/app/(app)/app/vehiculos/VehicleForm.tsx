@@ -25,8 +25,11 @@ import { plateKey } from "@/lib/normalize";
 import {
   USUAL_CLASSES,
   choiceOf,
+  classMisfit,
   firstChoice,
   fitOf,
+  fitsClass,
+  isPlateChoice,
   movedPlate,
   plateClass,
   prefixOf,
@@ -70,7 +73,8 @@ type Model = { name: string; kind: string | null };
 // A change to one field also takes away the errors it decided.
 const LINKED = {
   noPlate: ["plate"],
-  type: ["make", "model"],
+  type: ["make", "model", "plate"],
+  plateClass: ["plate"],
   make: ["model"],
 } as const;
 const VIN = { kind: "vin" } as const;
@@ -109,6 +113,13 @@ const PROVINCE: Partial<Record<PlateChoice, string>> = {
 const plateOnly = "group-has-[[name=noPlate]:checked]/form:hidden";
 const freeOnly = "hidden group-has-[[name=noPlate]:checked]/form:inline";
 
+// The plate as it stands when React takes the page over: typed before the scripts, it counts.
+const typedBefore = (live: boolean) => {
+  if (live || typeof document === "undefined") return "";
+  const el = document.getElementById("plate");
+  return el instanceof HTMLInputElement ? el.value.trim() : "";
+};
+
 const label = (name: string, optional = false) => (
   <>
     {name}
@@ -133,7 +144,7 @@ export function VehicleForm({
   withOwner = false,
 }: {
   shopId: string;
-  // Reception's search found nothing (F2-F): the plate filled in, free, the types its class fits first, and saving starts the reception.
+  // Reception's search found nothing (F2-F, F2-F3): the plate waits for its type and class, the types its class fits first, and saving starts the reception.
   knownPlate?: boolean;
   // New: the customer it is added to, and the form's one-time token; editing: the vehicle.
   customerId?: string;
@@ -180,25 +191,40 @@ export function VehicleForm({
       : [];
   const knownModel = models.some((m) => fold(m.name) === fold(model));
   const live = useHydrated();
-  // The plate's class beside it (docs/f2.md, F2-F): chosen, or read from a stored plate; «otra» leaves it free.
+  // The plate's class beside it (docs/f2.md, F2-F): chosen, sent back, or read from a stored plate; «otra» leaves it free.
   const [choice, setChoice] = useState<PlateChoice | null>(() => {
     const t = isVehicleType(v.type) ? v.type : null;
-    return knownPlate ? "otra" : t ? choiceOf(t, v.plate) : null;
+    const back = sent?.plateClass;
+    if (!t) return null;
+    return isPlateChoice(back) ? back : choiceOf(t, v.plate);
   });
+  // A plate out of its field until its class is chosen (F2-F3): reception's search (`from` null, taken whole), or one whose new type has several classes.
+  const [held, setHeld] = useState<{
+    plate: string;
+    from: PlateChoice | null;
+  } | null>(() =>
+    knownPlate && !isVehicleType(v.type) && v.noPlate !== "on"
+      ? { plate: typedBefore(live) || v.plate, from: null }
+      : null,
+  );
   const choices =
     kind && USUAL_CLASSES[kind].length && !noPlate
       ? [...USUAL_CLASSES[kind], "otra" as const]
       : [];
   const prefix = noPlate ? null : prefixOf(choice);
-  const waits =
-    knownPlate && !kind
-      ? false
-      : !kind
-        ? "Primero elija el tipo"
-        : !noPlate && !choice && "Primero elija la clase";
+  const waits = !kind
+    ? "Primero elija el tipo"
+    : !noPlate && !choice && "Primero elija la clase";
   // Free, its class is read from what is typed.
-  const free = !noPlate && (choice === "otra" || (knownPlate && !kind));
+  const free = !noPlate && choice === "otra";
   const plated = free ? plateClass(plate) : null;
+  const suggested = held ? plateClass(held.plate) : plated;
+  // Kept when it no longer fits its class: said at the field, never cleared (docs/forms.md).
+  const misfit =
+    !noPlate && !held && choice && plate && !fitsClass(plate, choice)
+      ? classMisfit(choice)
+      : null;
+  const shown = misfit && !errors.plate ? { ...errors, plate: misfit } : errors;
   // A plate moved by its class's change, written once the mask has the new prefix.
   const moved = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -212,10 +238,44 @@ export function VehicleForm({
     )?.set?.call(el, to);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  // Once the scripts arrive the search leaves the field, as the page drew it too: nothing changed yet.
+  const first = useRef(held);
+  useLayoutEffect(() => {
+    const el = document.getElementById("plate");
+    if (!first.current || !(el instanceof HTMLInputElement)) return;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(el, "");
+    el.defaultValue = "";
+  }, []);
   const choose = (next: PlateChoice | null) => {
-    if (next === choice) return;
+    if (next === choice && !held) return;
     setChoice(next);
-    if (!noPlate) moved.current = next ? movedPlate(plate, next) : "";
+    const at = held ?? { plate, from: choice };
+    if (noPlate) {
+      if (held) moved.current = held.plate;
+      setHeld(null);
+      return;
+    }
+    if (next === null) {
+      if (!held) moved.current = "";
+      setHeld(at);
+      return;
+    }
+    setHeld(null);
+    moved.current = movedPlate(at.plate, at.from, next);
+  };
+  // «Sin placa» takes a plate waiting as it is; without it, one with no class yet waits again.
+  const onNoPlate = (on: boolean, value: string) => {
+    setNoPlate(on);
+    if (on && held) {
+      setHeld(null);
+      moved.current = held.plate;
+    } else if (!on && kind && !choice) {
+      setHeld({ plate: value, from: null });
+      moved.current = "";
+    }
   };
 
   // The models of the make typed or chosen, once it is the catalog's.
@@ -282,12 +342,18 @@ export function VehicleForm({
     setPlate(value);
     checkPlate(value, noPlate, false);
   };
-  // The plate keeps a class the new type has, «Otra placa» stays; a make or a model of the other family goes.
+  // The plate keeps a class the new type has, «Otra placa» stays; a search placed only by the prefix it already has; a make or a model of the other family goes.
   const onType = (next: string) => {
     setType(next);
     if (!isVehicleType(next)) return;
+    const at = held ?? { plate, from: choice };
+    const fit = fitOf(next, at.plate);
     choose(
-      fitOf(next, plate) ?? (choice === "otra" ? "otra" : firstChoice(next)),
+      held && held.from === null
+        ? fit && prefixOf(fit)
+          ? fit
+          : firstChoice(next)
+        : (fit ?? (at.from === "otra" ? "otra" : firstChoice(next))),
     );
     const listed = makes.find((m) => fold(m.name) === fold(make));
     if (listed && !makeFits(listed, next)) {
@@ -308,18 +374,18 @@ export function VehicleForm({
   };
 
   const field = (name: Field, hint = false) => ({
-    "aria-invalid": errors[name] ? true : undefined,
+    "aria-invalid": shown[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint && `${name}-hint`]
+      [shown[name] && `${name}-error`, hint && `${name}-hint`]
         .filter(Boolean)
         .join(" ") || undefined,
   });
   const err = (name: Field) => {
     const who = name === "plate" && errors.plate ? existing : null;
     return (
-      errors[name] && (
+      shown[name] && (
         <div className="grid justify-items-start gap-2">
-          <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+          <FieldError id={`${name}-error`}>{shown[name]}</FieldError>
           {who && (
             <Link
               href={`/app/vehiculos/${who.id}`}
@@ -390,8 +456,8 @@ export function VehicleForm({
             shown={[COMMON_TYPES]}
             more="Más tipos"
             first={
-              knownPlate && plated?.suggests.length
-                ? { label: "Según la placa", values: plated.suggests }
+              knownPlate && suggested?.suggests.length
+                ? { label: "Según la placa", values: suggested.suggests }
                 : undefined
             }
             search={false}
@@ -416,7 +482,7 @@ export function VehicleForm({
               format={{ kind: "plate", noPlate, prefix }}
               autoComplete="off"
               spellCheck={false}
-              defaultValue={v.plate}
+              defaultValue={live && held ? "" : v.plate}
               disabled={live && !!waits}
               placeholder={
                 live && waits
@@ -432,9 +498,9 @@ export function VehicleForm({
               onProblem={(p) => setProblem("plate", p)}
               {...field("plate", noPlate)}
             />
-            {/* Needs the scripts; without them the plate is one plain field. The server never reads it. */}
+            {/* Needs the scripts; without them the plate is one plain field, and no class is sent. */}
             {choices.length > 0 && (
-              <fieldset hidden={!live}>
+              <fieldset hidden={!live} disabled={!live}>
                 <legend className="sr-only">Clase de placa</legend>
                 <div className="flex flex-wrap gap-2">
                   {choices.map((c) => (
@@ -490,10 +556,10 @@ export function VehicleForm({
               defaultChecked={v.noPlate === "on"}
               onChange={(e) => {
                 const free = e.currentTarget.checked;
-                setNoPlate(free);
                 const p = e.currentTarget.form?.elements.namedItem("plate");
-                if (p instanceof HTMLInputElement)
-                  checkPlate(p.value, free, true);
+                const value = p instanceof HTMLInputElement ? p.value : "";
+                onNoPlate(free, value);
+                if (value) checkPlate(value, free, true);
               }}
               className="size-6 shrink-0 cursor-pointer accent-ink"
             />

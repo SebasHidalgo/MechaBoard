@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { VehicleType } from "@/lib/customers";
 import {
   choiceOf,
+  classMisfit,
   firstChoice,
   fitOf,
+  fitsClass,
   movedPlate,
   plateClass,
   prefixOf,
@@ -179,27 +181,69 @@ describe("a plate and the type's classes", () => {
   );
 });
 
+// F2-F3 (Guillermo's design): only the prefix changes; the rest of the plate stays, fitting or not.
 describe("the plate when its class changes", () => {
   it.each([
-    ["MOT-482", "BM", "BM482"],
-    ["MOT-482", "MOT", "MOT482"],
-    ["MOT-", "CL", "CL"],
-    ["BÑR-482", "MOT", "MOT"],
-    ["123456", "C", "C"],
-    ["", "MOT", "MOT"],
-    ["MOT-482", "particular", ""],
-    ["TSJ-1234", "particular", ""],
-    ["BÑR-482", "particular", "BÑR482"],
-    ["123456", "particular", "123456"],
-    ["MOT-482", "otra", "MOT482"],
-    ["MOT-", "otra", ""],
-    ["SJB-12345", "AB", "AB12345"],
-    ["SJB-", "otra", ""],
-    ["SJB-12345", "particular", ""],
-  ] as [string, PlateChoice, string][])(
-    "%s to %s is %o",
-    (plate, to, expected) => {
-      expect(movedPlate(plate, to)).toBe(expected);
+    // From reception's search, nothing chosen before: the prefix and the plate, never doubled.
+    ["mot123456", null, "MOT", "MOT123456"],
+    ["ABC123", null, "MOT", "MOTABC123"],
+    ["ABC123", null, "SJB", "SJBABC123"],
+    ["cl-482", null, "CL", "CL482"],
+    ["CL123456", null, "particular", "CL123456"],
+    ["ABC123", null, "otra", "ABC123"],
+    // Moves between classes.
+    ["MOT-482", "MOT", "BM", "BM482"],
+    ["MOT-482", "MOT", "MOT", "MOT482"],
+    ["MOT-", "MOT", "CL", "CL"],
+    ["BÑR-482", "particular", "MOT", "MOTBÑR482"],
+    ["123456", "particular", "C", "C123456"],
+    ["", "particular", "MOT", "MOT"],
+    ["MOT-482", "MOT", "particular", "482"],
+    ["BÑR-482", "particular", "particular", "BÑR482"],
+    ["SJB-12345", "SJB", "AB", "AB12345"],
+    ["SJB-12345", "SJB", "particular", "12345"],
+    // «Otra placa» has no fixed prefix: the plate moves whole, and comes whole.
+    ["MOT-482", "MOT", "otra", "MOT482"],
+    ["MOT-", "MOT", "otra", ""],
+    ["TSJ-1234", "otra", "particular", "TSJ1234"],
+    ["CL-123", "otra", "MOT", "MOTCL123"],
+    ["MOT-123", "otra", "MOT", "MOT123"],
+  ] as [string, PlateChoice | null, PlateChoice, string][])(
+    "%s from %s to %s is %o",
+    (plate, from, to, expected) => {
+      expect(movedPlate(plate, from, to)).toBe(expected);
     },
   );
+});
+
+describe("whether a plate fits its class", () => {
+  it.each([
+    ["MOT-123", "MOT", true],
+    ["MOT-", "MOT", true],
+    ["MOT-ABC123", "MOT", false],
+    ["SJB-ABC123", "SJB", false],
+    ["BÑR-482", "particular", true],
+    ["123456", "particular", true],
+    ["AB", "particular", true],
+    ["CL-123456", "particular", false],
+    ["TSJ-1234", "particular", false],
+    ["ÑÑ-4821", "particular", true],
+    ["ABCD-123", "particular", true],
+    ["TSJ-1234", "otra", true],
+    ["", null, true],
+  ] as [string, PlateChoice | null, boolean][])(
+    "%s in %s: %s",
+    (plate, choice, fits) => {
+      expect(fitsClass(plate, choice)).toBe(fits);
+    },
+  );
+
+  it("says what does not fit, and the way out", () => {
+    expect(classMisfit("MOT")).toBe(
+      "Después de «MOT-» van solo números. Si la placa es de otra clase, elija «Otra placa».",
+    );
+    expect(classMisfit("particular")).toBe(
+      "Esa placa no es particular. Si es de otra clase, elija «Otra placa».",
+    );
+  });
 });

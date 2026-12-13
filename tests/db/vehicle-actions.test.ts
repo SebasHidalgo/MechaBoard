@@ -318,6 +318,42 @@ describe("a new vehicle", () => {
     });
   });
 
+  it("refuses a plate that does not fit the class sent beside it, at the plate; without a class, the plate alone", async () => {
+    as("reception");
+    const n = randomInt(1000, 9999);
+    for (const [plateClass, sent, type] of [
+      ["MOT", `MOT-AB${n}`, "motorcycle"],
+      ["SJB", `SJB-${n}X`, "bus"],
+      ["particular", `TSJ-${n}`, "automobile"],
+    ])
+      expect(
+        await createVehicleAction(
+          form({ customerId: ana, plate: sent, type, plateClass }),
+        ),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          plate:
+            plateClass === "particular"
+              ? "Esa placa no es particular. Si es de otra clase, elija «Otra placa»."
+              : `Después de «${plateClass}-» van solo números. Si la placa es de otra clase, elija «Otra placa».`,
+        },
+      });
+    await added({
+      customerId: ana,
+      plate: `MOT-${n}`,
+      type: "motorcycle",
+      plateClass: "MOT",
+    });
+    await added({ customerId: ana, plate: `MOTAB${n}`, type: "motorcycle" });
+    await added({
+      customerId: ana,
+      plate: `ZZ${n}`,
+      type: "motorcycle",
+      plateClass: "otra",
+    });
+  });
+
   it("refuses a plate already in the shop at the plate, naming the vehicle and its owner", async () => {
     as("reception");
     const p = plate();
