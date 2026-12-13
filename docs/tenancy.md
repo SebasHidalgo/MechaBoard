@@ -28,6 +28,8 @@ Every rule about who may do what, and about what the data may hold, is checked i
 - **Realtime's policies.** Who hears a shop's live signals is decided by `app.live_allowed`, from `memberships` as they are when the person joins, through the policies on `realtime.messages` (`docs/realtime.md`); a signal carries a kind and an id, and the screen then reads through `withShop` like any page. `reception_conflicts`, a no-scripts conflict's copy of what was typed, is its person's alone (forced RLS on `app.shop_id()` and `app.profile_id()`).
 - **`SECURITY DEFINER` functions.** A check the caller's role may not make itself runs as the function's owner (a row RLS hides from the caller, a count across shops), for the request's own shop and person only ("The database's safety net").
 
+One exception, by design: a vehicle's plate class (F2-F3, `docs/forms.md`) is not data, only how the form shows the plate, so the server checks the plate against the class its form sends and the database holds the plate's own rule (R5), not a class.
+
 A rule's test skips the screen: it calls the server action, or writes the SQL as the context's role, and fails on code without the rule.
 
 ## Transactions

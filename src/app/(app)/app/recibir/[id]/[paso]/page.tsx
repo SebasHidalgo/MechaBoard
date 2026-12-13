@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 import { phoneShown } from "@/lib/customer-display";
-import { resumeHref, stepBySlug, stepHref } from "@/lib/reception";
+import { GONE_PAGE, resumeHref, stepBySlug, stepHref } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -40,8 +40,6 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 export const instant = false;
-
-const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
 
 // «Cambiar dueño» from step 2, back to it once changed.
 const ownerHref = (d: Draft) =>

@@ -2184,7 +2184,7 @@ BEGIN
   END IF;
   IF shop IS NULL OR acting IS NULL OR whole IS NULL THEN RETURN; END IF;
   -- An identification only when the person asked for it (F2-F3): Enter or «Buscar», never while typing.
-  IF NOT by_id THEN
+  IF by_id IS NOT TRUE THEN
     NULL;
   ELSIF by_phone AND acting IN ('owner', 'admin') THEN
     ids := enum_range(NULL::public.id_type);

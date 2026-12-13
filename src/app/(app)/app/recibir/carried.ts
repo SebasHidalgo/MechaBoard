@@ -16,6 +16,10 @@ export const holdTyped = (id: string, typed: Typed) => {
   typing.set(id, typed);
 };
 export const heldTyped = (id: string) => typing.get(id) ?? null;
+// Sent by this person (a save, a discard): not text the draft's end would lose; a refusal holds it again.
+export const sentTyped = (id: string) => {
+  typing.delete(id);
+};
 
 /** «Empezar otra con esto»: the text goes to the new draft's step, taken once. */
 export function carryTyped(id: string, step: number, values: StepValues) {

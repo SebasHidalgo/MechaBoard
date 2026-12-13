@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
   conflictHref,
+  GONE_PAGE,
   receptionFieldErrors,
   resumeHref,
   stepHref,
@@ -28,7 +29,6 @@ import { valuesOf } from "./parts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sent = z.record(z.string(), z.string());
-const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
 
 const CHANGED =
   "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.";

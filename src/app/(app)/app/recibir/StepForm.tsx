@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { ConflictDialog } from "./ConflictDialog";
-import { holdTyped, takeTyped } from "./carried";
+import { holdTyped, sentTyped, takeTyped } from "./carried";
 
 const FIELDS = [
   "broughtByName",
@@ -302,6 +302,7 @@ export function StepForm({
       }}
       onChange={onChange}
       onPaste={onPaste}
+      onSubmit={() => sentTyped(receptionId)}
       className="grid gap-6"
     >
       {refused ? (

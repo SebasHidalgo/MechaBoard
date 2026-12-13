@@ -399,7 +399,11 @@ test("a reception discarded or received while someone types: what they typed sta
   await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
     third,
   ]);
-  await expect(lucia).toHaveURL(/\/app\/recibir\?aviso=recepcion-no-esta$/);
+  // The address carries the notice until it shows, then drops it.
+  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/);
+  await expect(
+    toast(lucia, "alert", /^Esa recepción ya no está/),
+  ).toBeVisible();
 });
 
 test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({

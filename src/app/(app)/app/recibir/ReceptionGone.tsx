@@ -10,13 +10,11 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { FUEL_LEVELS, stepHref } from "@/lib/reception";
+import { FUEL_LEVELS, GONE_PAGE, stepHref } from "@/lib/reception";
 import { FIELD_NAMES, sameStep, STEP_FIELDS } from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
 import { carryTyped, heldTyped } from "./carried";
-
-const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
 
 // A step whose draft was discarded or finished while someone typed in it (F2-F3; docs/realtime.md): what they typed stays, to copy or to start again.
 export function ReceptionGone({
@@ -39,7 +37,9 @@ export function ReceptionGone({
     const t = heldTyped(receptionId);
     if (!t || t.step !== step || ![2, 3, 4].includes(step)) return null;
     const n = step as 2 | 3 | 4;
-    return sameStep(n, t.values, t.saved) ? null : { ...t, step: n };
+    // Only erased text is nothing to copy.
+    const kept = STEP_FIELDS[n].some((f) => t.values[f].trim());
+    return !kept || sameStep(n, t.values, t.saved) ? null : { ...t, step: n };
   });
   // Nothing typed: as before, Recibir says it is gone.
   useEffect(() => {
@@ -88,7 +88,12 @@ export function ReceptionGone({
         return;
       }
       const at = reached + 1;
-      if (at === step) carryTyped(id, step, typed.values);
+      // Its step may come later (the owner was erased): the text waits for it in this tab.
+      carryTyped(id, step, typed.values);
+      if (at !== step)
+        toast.info(
+          "Primero elija el cliente: lo que escribió vuelve en su paso.",
+        );
       router.push(stepHref(id, at));
     });
 

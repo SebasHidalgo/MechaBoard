@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { IdType } from "@/lib/customers";
-import { idNumberKey, phoneE164 } from "@/lib/normalize";
+import { EDGES, idNumberKey, phoneE164 } from "@/lib/normalize";
 import { IdCheckLimitError } from "@/server/db";
 import type { Role } from "@/shared/permissions";
 
@@ -33,7 +33,8 @@ export function searchedId(
   const digits = query.replace(/[^0-9]/g, "");
   for (const type of SEARCHED) {
     const key = idNumberKey(type, query);
-    const grouped = type === "cedula_fisica" && GROUPED.test(query.trim());
+    const grouped =
+      type === "cedula_fisica" && GROUPED.test(query.replace(EDGES, ""));
     if (key && (grouped || digits === key || digits === `0${key}`))
       return { type, key };
   }

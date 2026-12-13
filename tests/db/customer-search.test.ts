@@ -298,6 +298,8 @@ describe("an identification, whole, for the roles that see contacts (F2-F2)", ()
     expect(await sql("owner", "102340567", true)).toEqual([
       { name: "Irene Solís", matched: "id" },
     ]);
+    // A NULL is not a «Buscar».
+    expect(await sql("owner", "102340567", true, null as never)).toEqual([]);
     // Typed, a name or a phone still finds.
     expect(names(await find("Irene", "reception", shop, false))).toEqual([
       "Irene Solís",
@@ -305,6 +307,17 @@ describe("an identification, whole, for the roles that see contacts (F2-F2)", ()
     expect(names(await find("2290-9191", "reception", shop, false))).toEqual([
       "Irene Solís",
     ]);
+  });
+
+  it("main's two-argument call, during a deploy, still matches an identification", async () => {
+    expect(
+      await as(
+        "app_user",
+        { person: shop.ctx.owner.profileId, shop: shop.shopId },
+        "SELECT name, matched FROM app.search_customers($1, $2)",
+        ["102340567", true],
+      ),
+    ).toEqual([{ name: "Irene Solís", matched: "id" }]);
   });
 
   it("a passport: owner and administrator find it; reception does not, as it reads like a plate", async () => {
