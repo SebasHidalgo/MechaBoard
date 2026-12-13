@@ -6,19 +6,16 @@ const NO_STORE = { "Cache-Control": "no-store, private" };
 // The session's own token for Realtime (docs/realtime.md): the proxy refreshed it; the browser never runs Supabase Auth.
 export async function GET() {
   const supabase = await supabaseServer();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims?.sub)
-    return NextResponse.json({}, { status: 401, headers: NO_STORE });
+  // The token handed out is the one getClaims verifies: getSession() alone is never trusted on the server.
   const { data: found } = await supabase.auth.getSession();
-  const session = found.session;
-  if (!session || session.user.id !== data.claims.sub)
+  const token = found.session?.access_token;
+  const { data } = token
+    ? await supabase.auth.getClaims(token)
+    : { data: null };
+  if (!token || !data?.claims?.sub)
     return NextResponse.json({}, { status: 401, headers: NO_STORE });
   return NextResponse.json(
-    {
-      token: session.access_token,
-      expiresAt: session.expires_at ?? null,
-      now: Date.now(),
-    },
+    { token, expiresAt: data.claims.exp ?? null, now: Date.now() },
     { headers: NO_STORE },
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  createContext,
   useLayoutEffect,
   useContext,
   useEffect,
@@ -9,22 +8,15 @@ import {
   useMemo,
   useRef,
   useState,
-  useTransition,
   type ReactNode,
 } from "react";
 import { liveRefreshAction } from "@/app/(app)/app/actions";
 import { toast } from "@/components/ui/toast";
+import { isStaleAction } from "@/lib/stale-action";
+import { staleToast } from "@/lib/use-action";
 import { topics, type LiveKind } from "@/shared/live";
+import { LiveContext, type Live } from "./context";
 import { LiveHub, type Heard, type Seen } from "./hub";
-
-// Live updates on screen (docs/realtime.md): a signal makes the screen fetch again through the server.
-type Live = {
-  hub: () => LiveHub | null;
-  refresh: () => void;
-  // When a signal last made the screen fetch: rows that arrive with it are marked.
-  refreshedAt: { current: number };
-};
-const LiveContext = createContext<Live | null>(null);
 
 // Bursts (a vehicle and both its owners) make one refresh; one more if a signal came while it ran.
 const SETTLE_MS = 250;
@@ -32,10 +24,30 @@ const SETTLE_MS = 250;
 const MARK_MS = 4_000;
 const ARRIVAL_MS = 8_000;
 
+// A fetch under way, one asked for meanwhile, the dialogs holding the page, and an end (a deploy, or the provider gone).
+type Fetching = { busy: boolean; again: boolean; holds: number; over: boolean };
+
 // An action, not router.refresh(): Safari drops a fetch the person leaves, and a dropped refresh loads the page they left.
-const fetchAgain = async () => {
-  await liveRefreshAction(new FormData()).catch(() => {});
-};
+function fetchAgain(s: Fetching, at: { current: number }) {
+  if (s.over) return;
+  if (s.busy || s.holds > 0) {
+    s.again = true;
+    return;
+  }
+  s.busy = true;
+  s.again = false;
+  at.current = Date.now();
+  liveRefreshAction(new FormData())
+    .catch((e) => {
+      if (!isStaleAction(e)) return;
+      s.over = true;
+      staleToast();
+    })
+    .finally(() => {
+      s.busy = false;
+      if (s.again) fetchAgain(s, at);
+    });
+}
 
 export function LiveProvider({
   person,
@@ -54,18 +66,13 @@ export function LiveProvider({
 }) {
   const hubRef = useRef<LiveHub | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const again = useRef(false);
-  const [pending, start] = useTransition();
-  const pendingRef = useRef(pending);
   const refreshedAt = useRef(0);
-  useEffect(() => {
-    pendingRef.current = pending;
-    if (!pending && again.current) {
-      again.current = false;
-      refreshedAt.current = Date.now();
-      start(fetchAgain);
-    }
-  }, [pending]);
+  const state = useRef<Fetching>({
+    busy: false,
+    again: false,
+    holds: 0,
+    over: false,
+  });
   const live = useMemo<Live>(
     () => ({
       hub: () => {
@@ -80,22 +87,30 @@ export function LiveProvider({
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
           timer.current = null;
-          refreshedAt.current = Date.now();
-          if (pendingRef.current) again.current = true;
-          else start(fetchAgain);
+          fetchAgain(state.current, refreshedAt);
         }, SETTLE_MS);
+      },
+      hold: () => {
+        const s = state.current;
+        s.holds += 1;
+        return () => {
+          s.holds -= 1;
+          if (s.holds === 0 && s.again) fetchAgain(s, refreshedAt);
+        };
       },
     }),
     [person],
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const s = state.current;
+    s.over = false;
+    return () => {
+      s.over = true;
       if (timer.current) clearTimeout(timer.current);
       hubRef.current?.close();
       hubRef.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
   return (
     <LiveContext value={live}>
       <OwnAccess

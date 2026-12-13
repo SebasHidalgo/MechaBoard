@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import pg from "pg";
+import { brand } from "../../src/lib/brand";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
@@ -501,4 +502,69 @@ test("leaving while a live update is fetched: another address, then signing out,
   await owner.getByLabel(/Su cuenta/).click();
   await owner.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(owner).toHaveURL(/\/entrar/);
+});
+
+// A deploy while the page is open: the server no longer knows its live fetch, as in tests/auth-e2e/stale-version.spec.ts.
+test("after a deploy, a live update asks for a reload once, and fetches nothing more", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("version");
+  const owner = await as(browser, t.owner);
+  await owner.goto("/app/clientes");
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Clientes" }),
+  ).toBeVisible();
+  let posted = 0;
+  await owner.route("**/*", (route) => {
+    const r = route.request();
+    if (r.method() !== "POST" || !r.headers()["next-action"])
+      return route.continue();
+    posted += 1;
+    return route.fulfill({
+      status: 404,
+      headers: { "x-nextjs-action-not-found": "1" },
+      contentType: "text/plain",
+      body: "Server action not found.",
+    });
+  });
+  await customer(t, "Ana Ñ Versión");
+  const warning = toast(
+    owner,
+    "alert",
+    `Hay una versión nueva de ${brand.name}. Recargue la página para seguir.`,
+  );
+  await expect(warning).toBeVisible();
+  await expect(warning.getByRole("button", { name: "Recargar" })).toBeVisible();
+  await customer(t, "Beto Ñ Versión");
+  await owner.waitForTimeout(3_000);
+  expect(posted).toBe(1);
+});
+
+// The person's own way through the app never waits for a live fetch under way.
+test("a link followed while a live update is fetched opens at once", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("enlace");
+  const owner = await as(browser, t.owner);
+  let underWay = () => {};
+  const started = new Promise<void>((done) => (underWay = done));
+  await owner.route(/\/app\/clientes$/, async (route) => {
+    if (route.request().headers()["next-action"]) {
+      underWay();
+      await new Promise((done) => setTimeout(done, 8_000));
+    }
+    await route.continue().catch(() => {});
+  });
+  await owner.goto("/app/clientes");
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Clientes" }),
+  ).toBeVisible();
+  await customer(t, "Ana Ñ Enlace");
+  await started;
+  await owner.getByRole("link", { name: "Ajustes" }).first().click();
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Ajustes" }),
+  ).toBeVisible({ timeout: 4_000 });
 });
