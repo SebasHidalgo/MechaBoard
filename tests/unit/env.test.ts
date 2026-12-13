@@ -115,6 +115,17 @@ describe("app environment", () => {
     },
   );
 
+  // Previews run on production's database, so a preview with the fakes would sign with the public test salt.
+  it.each(["production", "preview", "development"])(
+    "refuses the e2e fake PILOT_FAKE on a Vercel %s deploy, allows it off Vercel",
+    (VERCEL_ENV) => {
+      expect(() =>
+        appEnv({ ...production, VERCEL_ENV, PILOT_FAKE: "1" }),
+      ).toThrow(/PILOT_FAKE: not allowed on Vercel/);
+      expect(appEnv({ ...base, PILOT_FAKE: "1" })).toBeDefined();
+    },
+  );
+
   it("takes a PostHog project key only", () => {
     expect(() =>
       appEnv({ ...base, NEXT_PUBLIC_POSTHOG_KEY: "phx_personal" }),

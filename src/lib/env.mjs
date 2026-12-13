@@ -256,6 +256,9 @@ export function appEnv(source = process.env) {
   for (const test of ["NEXT_PUBLIC_ANALYTICS_TEST"])
     if (source[test] === "1" && production)
       extra.push(`  ${test}: not allowed when VERCEL_ENV=production`);
+  // Previews share production's database: the fakes' public salt would seal their cookies.
+  if (source.PILOT_FAKE === "1" && source.VERCEL_ENV)
+    extra.push("  PILOT_FAKE: not allowed on Vercel");
   // A production build stops here instead of shipping without them; previews and this machine never need them.
   if (production) {
     for (const key of PRODUCTION_ONLY)
