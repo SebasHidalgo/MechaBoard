@@ -42,7 +42,7 @@
 - A verification step that checks a server refusal or a log uses a case the screen cannot block by itself (a second tab, a second account, a page left open while the other changes), never one the interface already prevents before calling the server.
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
 - The hosted project is reached only through `pnpm db:deploy:hosted` and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §2.1).
-- CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (hero, form, in-page links) and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. Minutes are counted: about 53 a code push, and 53 for a merge's run on `main` (PR #33); the budget is in `docs/deploy.md` §5.10.
+- CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (hero, form, in-page links) and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks` alone. The repository is public, so CI minutes are not counted; a code push still waits about 15 minutes for its checks.
 - Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it in three parallel shards on every pull request push and on `main` after a merge (10 to 14 min each, PR #33). Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
 - Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
 
@@ -51,7 +51,7 @@
 - **While working:** only the tests for what you're changing, red first.
 - **Before pushing:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm knip`, `pnpm env:check`; the full unit and DB suites (`pnpm test`, `pnpm db:test`); `pnpm build` with its trace check; the e2e and auth-e2e specs you added or touched, on Chromium only.
 - **CI is the authority** for the full e2e and auth-e2e suites on both engines: never run those full suites locally too.
-- **Push once per PR,** when the work is done; push again only to fix a CI failure.
+- **Push once per PR,** when the work is done; push again only to fix a CI failure: every push waits for CI again.
 - **One review round;** a second only if the first found something Critical or Important.
 - **Screenshots** only of new or changed screens, at 390 and 1440 px, and only when a design report will compare them.
 
@@ -81,7 +81,7 @@
 
 ## Git safety
 
-GitHub cannot enforce branch protection on this private repo with the free plan, so the rule lives here:
+The repository is public. `main` is protected by its ruleset (Settings → Rules → Rulesets → `main`): a pull request with the required checks green, no force-push, no deletion. The rules hold here too:
 
 - Never push to `main`; it changes only through merged PRs.
 - Never force-push, never rewrite history and never delete branches without Guillermo's yes.
