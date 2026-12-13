@@ -15,6 +15,7 @@ import {
   shopInvitationLink,
   signUp,
 } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { expect, test } from "../support/test";
 
 // Nothing is created or sent twice, not even by a double tap the screen cannot stop.
@@ -184,6 +185,8 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   const stamp = Date.now();
   const shop = `Taller Ñ Enlace ${stamp}`;
   await ownerWithShop(page, `enlace-uno+${stamp}@mechaboard.test`, shop);
+  // A live update is an action posted to the page too (docs/realtime.md): kept out, so only the taps are counted.
+  await withoutLive(page);
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("radio", { name: "Por enlace" }).click();
   await choose(page, "Rol de la persona invitada", "Mecánico");

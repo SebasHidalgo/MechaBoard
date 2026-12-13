@@ -95,10 +95,11 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const email = `nandu+${Date.now()}@mechaboard.test`;
   // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
-  // WebKit logs a same-site prefetch that a navigation cancels; only this exact origin is ignored.
+  // WebKit logs a same-site fetch that a navigation cancels (a prefetch, or live updates' token); only this exact origin is ignored.
   const cancelledHere = (text: string) => {
     const url = text.match(/(\S+) due to access control/)?.[1];
-    if (!url?.includes("_rsc=")) return false;
+    if (!url?.includes("_rsc=") && !url?.endsWith("/auth/en-vivo"))
+      return false;
     const here = new URL(page.url());
     const [, scheme, where] = url.match(/^(?:(https?:))?\/*(.*)$/) ?? [];
     if (scheme && scheme !== here.protocol) return false;
