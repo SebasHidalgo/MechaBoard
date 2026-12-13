@@ -69,6 +69,7 @@ async function checkSheet(
 }
 
 for (const viewport of [
+  { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 390, height: 844 },
 ]) {
@@ -168,14 +169,30 @@ for (const viewport of [
     await expect(
       pending.getByRole("button", { name: "Reenviar" }),
     ).toBeVisible();
-    // Both answers stay until closed, and on a small phone they cover the rows below: closed, as a person would.
-    const closes = owner
-      .getByRole("region", { name: "Avisos" })
-      .getByRole("button", { name: "Cerrar aviso" });
-    await expect(async () => {
-      if (await closes.count()) await closes.first().click({ timeout: 1000 });
-      await expect(closes).toHaveCount(0, { timeout: 500 });
-    }).toPass({ timeout: 15_000 });
+    // Both answers stay until closed, and never cover a row's buttons (M6): each takes the tap meant for it.
+    await expect(
+      owner.getByRole("region", { name: "Avisos" }).getByRole("alert"),
+    ).toHaveCount(2);
+    for (const b of [
+      failed.getByRole("button", { name: "Reintentar" }),
+      pending.getByRole("button", { name: "Reenviar" }),
+    ])
+      await expect
+        .poll(
+          () =>
+            b.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              const x = r.left + r.width / 2;
+              const y = r.top + r.height / 2;
+              return (
+                y < 0 ||
+                y > innerHeight ||
+                el.contains(document.elementFromPoint(x, y))
+              );
+            }),
+          { message: "a toast over a row's button", timeout: 3000 },
+        )
+        .toBe(true);
     const row: Locator = owner
       .getByRole("list", { name: "Personas" })
       .getByRole("listitem")

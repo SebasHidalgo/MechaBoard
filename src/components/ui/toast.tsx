@@ -26,6 +26,7 @@ import {
   type ToastVariant,
 } from "@/lib/toast-store";
 import { withEmails } from "./email";
+import { useToastDock } from "./toast-dock";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ const LOOK: Record<ToastVariant, { Icon: Icon; card: string; icon: string }> = {
   },
 };
 
-// The same spot at every width: the top, under a shell's top bar (--toast-top, globals.css), where no keyboard covers it.
+// The top, under a shell's top bar (--toast-top, globals.css); on a phone, the scripts dock it over the bottom bars (toast-dock.ts).
 const REGION =
   "pointer-events-none fixed right-0 left-(--toast-left) top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
 const CLOSE =
@@ -173,10 +174,13 @@ export const isToastEvent = (e: Event) => fromToasts.has(e);
 export function Toaster() {
   const toasts = useSyncExternalStore(store.subscribe, store.list, () => none);
   const hydrated = useHydrated();
+  const region = useRef<HTMLElement>(null);
+  useToastDock(region, toasts.at(-1)?.key);
   if (!hydrated) return null;
   return createPortal(
     // aria-live keeps it readable behind a modal (aria-hidden skips live regions).
     <section
+      ref={region}
       data-toaster
       aria-label="Avisos"
       aria-live="off"

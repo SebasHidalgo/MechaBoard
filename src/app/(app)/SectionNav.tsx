@@ -102,6 +102,7 @@ export function TabBar({
     return null;
   return (
     <nav
+      data-tab-bar
       aria-label="Secciones"
       className={cn(
         "fixed inset-x-0 bottom-0 z-sticky border-t-2 border-border-strong bg-surface-paper pb-[env(safe-area-inset-bottom)]",
