@@ -261,6 +261,80 @@ test("the customer search keeps what was typed before the scripts arrived, and s
   await expect(search).toHaveValue("nunez");
 });
 
+test("a filled text area keeps what was typed before the scripts arrived: a step's report, a customer's notes", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("notas");
+  const id = await customer(t, {
+    name: "Begoña Notas",
+    phone: `+506${mobile()}`,
+  });
+  const owned = async (sql: string, params: unknown[]) => {
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.profile_id', $1, true)", [
+        t.owner.id,
+      ]);
+      const { rows } = await client.query<{ id: string }>(sql, params);
+      await client.query("COMMIT");
+      return rows[0].id;
+    } finally {
+      client.release();
+    }
+  };
+  await owned(
+    "UPDATE customers SET notes = 'Nota guardada.' WHERE id = $1 RETURNING id",
+    [id],
+  );
+  const car = await owned(
+    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
+     VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+    [t.shopId, id, `NT${randomInt(100_000, 999_999)}`],
+  );
+  const draft = await owned(
+    `INSERT INTO receptions (shop_id, vehicle_id, step, reported)
+     VALUES ($1, $2, 2, 'Guardado antes.') RETURNING id`,
+    [t.shopId, car],
+  );
+  await signIn(page, t.owner.email);
+  for (const [path, box] of [
+    [`/app/recibir/${draft}/reporte`, "#reported"],
+    [`/app/clientes/${id}/editar`, "#notes"],
+  ] as const) {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(NO_SCRIPTS, async (r) => {
+      await held;
+      await r.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    const area = page.locator(box);
+    await area.fill("Escrito antes de los scripts.");
+    release();
+    await page.waitForFunction(
+      (sel) =>
+        Object.keys(document.querySelector(sel) ?? {}).some((k) =>
+          k.startsWith("__reactProps"),
+        ),
+      box,
+    );
+    await expect(area).toHaveValue("Escrito antes de los scripts.");
+    // Kept as a change: leaving asks first.
+    await page
+      .getByRole("link", { name: /^(Atrás|Cancelar)$/ })
+      .first()
+      .click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Tiene cambios sin guardar",
+    );
+    await page.getByRole("button", { name: "Seguir editando" }).click();
+    await expect(area).toHaveValue("Escrito antes de los scripts.");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
 // Each one-line field's height, and the gap under each label or a choice's legend, as the page lays them out.
 const layout = (page: Page) =>
   page.locator("main form").evaluateAll((forms) =>

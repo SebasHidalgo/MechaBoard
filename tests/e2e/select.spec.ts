@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { choose } from "../support/select";
 
 // The one select and the year picker, on the living guide (docs/forms.md, "One select").
 
@@ -14,6 +15,24 @@ const native = (page: Page, name: string) =>
 
 test.describe("with scripts", () => {
   test.beforeEach(async ({ page }) => open(page));
+
+  // F2-F3: where the list shows is where a person taps, clicks or reads it; nothing clips or covers it.
+  for (const how of ["pointer", "keyboard"] as const)
+    test(`every kind of select opens and picks by ${how}`, async ({ page }) => {
+      await choose(page, /^Combustible/, "Híbrido", how);
+      await expect(native(page, "fuel")).toHaveValue("hybrid");
+      await choose(page, "Cantón", "Escazú", how);
+      await choose(page, "Tipo de vehículo", /^Pickup/, how);
+      await choose(page, /^Color/, "Rojo", how);
+      await choose(page, "Marca", "Toyota", how);
+      await choose(page, "Modelo", "Hilux", how);
+      await expect(page.locator("#d-listas input[name=model]")).toHaveValue(
+        "Hilux",
+      );
+      await page.goto("/#demo");
+      await choose(page, "Mecánicos en el taller", "1 a 2", how);
+      await expect(page.locator("select[name=mecanicos]")).not.toHaveValue("");
+    });
 
   test("a short list: named, opened and picked by keyboard; the focus moves on", async ({
     page,

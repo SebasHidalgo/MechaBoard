@@ -196,6 +196,64 @@ function Label({
   );
 }
 
+// The top layer, where no box that clips its field (a row, a panel) can cut the list (F2-F3).
+const canPop = () =>
+  typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+
+// The gap to the field, the room kept from the window's edge, the list's tallest (max-h-80) and least before the page moves.
+const GAP = 4;
+const EDGE = 8;
+const TALLEST = 320;
+const LEAST = 160;
+
+/** Places an open list under its field, or over it when there is more room there, as the page scrolls or the keyboard opens; returns its stop. */
+function follow(list: HTMLElement) {
+  const field = list.parentElement;
+  if (!field) return;
+  let moved = false;
+  const place = () => {
+    const at = field.getBoundingClientRect();
+    const view = window.visualViewport;
+    const top = view?.offsetTop ?? 0;
+    const bottom = top + (view?.height ?? innerHeight);
+    const below = bottom - at.bottom - GAP - EDGE;
+    const above = at.top - top - GAP - EDGE;
+    // Neither side has room for a few options (a phone's keyboard open): the page brings the field up, once.
+    if (!moved && Math.max(below, above) < LEAST) {
+      moved = true;
+      scrollBy(0, at.top - top - (bottom - top) / 4);
+      return place();
+    }
+    const tall = Math.min(TALLEST, list.scrollHeight + 4);
+    const up = below < tall && above > below;
+    const s = list.style;
+    s.left = `${at.left}px`;
+    s.width = `${at.width}px`;
+    s.maxHeight = `${Math.max(Math.min(TALLEST, up ? above : below), 0)}px`;
+    s.top = up ? "auto" : `${at.bottom + GAP}px`;
+    s.bottom = up
+      ? `${document.documentElement.clientHeight - at.top + GAP}px`
+      : "auto";
+  };
+  place();
+  let frame = 0;
+  const later = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(place);
+  };
+  addEventListener("scroll", later, true);
+  addEventListener("resize", later);
+  window.visualViewport?.addEventListener("resize", later);
+  window.visualViewport?.addEventListener("scroll", later);
+  return () => {
+    cancelAnimationFrame(frame);
+    removeEventListener("scroll", later, true);
+    removeEventListener("resize", later);
+    window.visualViewport?.removeEventListener("resize", later);
+    window.visualViewport?.removeEventListener("scroll", later);
+  };
+}
+
 // The open list: its options under their groups' headers, the active one sunken.
 function List({
   id,
@@ -217,16 +275,37 @@ function List({
   onPick: (i: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shown = open && items.length > 0;
+  const [layer] = useState(canPop);
+  // The active option in view, by the list's own scroll: scrollIntoView would also scroll a box that clips the field.
   useEffect(() => {
-    if (!open || active < 0) return;
-    ref.current
-      ?.querySelector(`#${CSS.escape(`${id}-${active}`)}`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [open, active, id]);
-  // A list that opens under the fold comes into view.
-  useEffect(() => {
-    if (open) ref.current?.scrollIntoView({ block: "nearest" });
-  }, [open]);
+    const list = ref.current;
+    if (!shown || active < 0 || !list) return;
+    const o = list.querySelector<HTMLElement>(
+      `#${CSS.escape(`${id}-${active}`)}`,
+    );
+    if (!o) return;
+    const top =
+      o.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (top < 0) list.scrollTop += top;
+    else if (top + o.offsetHeight > list.clientHeight)
+      list.scrollTop += top + o.offsetHeight - list.clientHeight;
+  }, [shown, active, id]);
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    // No top layer (an old browser): below the field, brought into view.
+    if (!layer) {
+      if (shown) list.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (!shown) {
+      if (list.matches(":popover-open")) list.hidePopover();
+      return;
+    }
+    if (!list.matches(":popover-open")) list.showPopover();
+    return follow(list);
+  }, [shown, layer, items.length]);
 
   const blocks: { group?: string; at: number[] }[] = [];
   items.forEach((item, i) => {
@@ -269,8 +348,14 @@ function List({
       role="listbox"
       aria-labelledby={labelId}
       aria-label={labelId ? undefined : label}
-      hidden={!open || items.length === 0}
-      className="absolute inset-x-0 top-full z-popover mt-1 max-h-80 overflow-y-auto overscroll-contain rounded-control border-2 border-border-strong bg-surface-raised p-1 shadow-lifted"
+      popover={layer ? "manual" : undefined}
+      hidden={layer ? undefined : !shown}
+      className={cn(
+        "max-h-80 overflow-y-auto overscroll-contain rounded-control border-2 border-border-strong bg-surface-raised p-1 text-ink shadow-lifted",
+        layer
+          ? "fixed inset-auto m-0"
+          : "absolute inset-x-0 top-full z-popover mt-1",
+      )}
     >
       {blocks.map((b, n) =>
         b.group ? (
