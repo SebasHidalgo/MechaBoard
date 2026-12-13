@@ -75,7 +75,7 @@ describe("every email the app sends", () => {
   it("an invitation to open a shop: the address it works with, when it ends, and whom to ask", async () => {
     real();
     await sendShopInvitationEmail({
-      to: "marta.nunez@gmail.com",
+      to: "marta.nunez@example.com",
       personName: "Marta Ñúñez",
       shopName: "Taller <Ñandú>",
       link: "https://www.mechaboard.com/registro/abc",
@@ -83,9 +83,9 @@ describe("every email the app sends", () => {
     });
     expect(sent).toEqual([expect.objectContaining(envelope)]);
     expect(sent[0]).toMatchObject({
-      to: "marta.nunez@gmail.com",
+      to: "marta.nunez@example.com",
       subject: "Guillermo le invita a abrir Taller <Ñandú> en MechaBoard",
-      text: expect.stringContaining("marta.nunez@gmail.com"),
+      text: expect.stringContaining("marta.nunez@example.com"),
     });
     const html = String(sent[0].html);
     expect(html).toContain("Taller &lt;Ñandú&gt;");
@@ -100,7 +100,7 @@ describe("every email the app sends", () => {
   it("an existing account's invitation: for another shop, with no name and no «sus datos»", async () => {
     real();
     await sendShopInvitationEmail({
-      to: "marta.nunez@gmail.com",
+      to: "marta.nunez@example.com",
       personName: null,
       shopName: "Taller Ñandú Dos",
       link: "https://www.mechaboard.com/registro/abc",
@@ -123,7 +123,7 @@ describe("every email the app sends", () => {
     real();
     await sendShopInvitationNotice({
       to: "guillermo@example.com",
-      invitee: "marta.nunez@gmail.com",
+      invitee: "marta.nunez@example.com",
       shopName: "Taller Ñandú",
       resent: false,
     });
@@ -133,7 +133,7 @@ describe("every email the app sends", () => {
       subject: "Se mandó una invitación para abrir Taller Ñandú",
     });
     const all = `${String(sent[0].html)}${String(sent[0].text)}`;
-    expect(all).toContain("m•••@gmail.com");
+    expect(all).toContain("m•••@example.com");
     expect(all).not.toContain("marta.nunez");
     expect(all).not.toContain("/registro/");
   });
@@ -153,7 +153,7 @@ describe("long links and addresses in the emails", () => {
       expiresAt: new Date(),
     });
     await sendShopInvitationEmail({
-      to: "marta.nunez@gmail.com",
+      to: "marta.nunez@example.com",
       personName: "Marta Ñúñez",
       shopName: "Taller Ñandú",
       link,
@@ -161,7 +161,7 @@ describe("long links and addresses in the emails", () => {
     });
     await sendShopInvitationNotice({
       to: "guillermo@example.com",
-      invitee: "marta.nunez@gmail.com",
+      invitee: "marta.nunez@example.com",
       shopName: "Taller Ñandú",
       resent: true,
     });
@@ -190,6 +190,6 @@ describe("long links and addresses in the emails", () => {
 
   it("break an address before its @ and its dots", async () => {
     const [, shop] = await all();
-    expect(shop).toContain("marta<wbr>.nunez<wbr>@gmail<wbr>.com");
+    expect(shop).toContain("marta<wbr>.nunez<wbr>@example<wbr>.com");
   });
 });

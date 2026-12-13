@@ -649,9 +649,11 @@ Todo check requerido siempre reporta: `checks` corre en cada cambio; `db` y `e2e
    - **Code Security → CodeQL analysis → Set up → Default → Enable CodeQL**.
 2. **Actions → General:**
    - **Actions permissions:** marque **Require actions to be pinned to a full-length commit SHA** y **Save**. CI ya fija cada acción a un commit (`tests/unit/ci-workflow.test.ts` lo vigila).
-   - **Approval for running fork pull request workflows from contributors:** **Require approval for all external contributors** y **Save**. CI corre el pull request de un fork solo después de que usted lea su código y lo apruebe; aun así corre sin secretos y con el token de solo lectura (`permissions` en `.github/workflows/ci.yml`).
+   - **Approval for running fork pull request workflows from contributors:** **Require approval for all external contributors** y **Save**. CI corre el pull request de un fork solo después de que usted lea su código y lo apruebe; aun así corre su propia copia del flujo, sin secretos y con un token de solo lectura, que GitHub impone a todo fork.
    - **Workflow permissions:** que quede marcado el permiso de solo lectura (**Read repository contents and packages permissions**) y desmarcado **Allow GitHub Actions to create and approve pull requests**; **Save** si cambió algo.
 3. **Vercel**, el proyecto → **Settings → Security** → **Git Fork Protection**: encendida (el rótulo exacto del interruptor no se pudo confirmar). Nunca autorice el despliegue que Vercel ofrece en el pull request de un fork: su código correría con las variables de Preview, que llegan a la base de datos de producción (2.12).
+
+**Un pull request de un fork se lee en GitHub o con `gh pr diff <número>`, nunca en esta máquina.** Bajarlo (`gh pr checkout`, `git fetch` de su rama) y correr `pnpm install`, las pruebas o el build, o abrir Claude Code en esa carpeta, ejecuta su código junto a `.env.hosted` y `.env.local`, con sus propios `.claude/settings.json` (los hooks, la guarda de lo alojado incluida), `CLAUDE.md` y `AGENTS.md`. Si hace falta correrlo, en otra máquina o en un contenedor sin esos archivos.
 
 **Cómo verificar:** **Settings → Advanced Security** muestra los cuatro encendidos; **Security → Advisories** ofrece **Report a vulnerability** en una ventana privada con otra cuenta de GitHub; **Actions** muestra la primera corrida de **CodeQL**.
 

@@ -12,7 +12,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Every job only reads the repository; a fork's pull request gets nothing more.
+# Read-only for pushes, manual runs and this repository's own pull requests; a fork's runs its own copy, read-only by GitHub's rule.
 permissions:
   contents: read
 

@@ -130,7 +130,7 @@ test.describe("a long email wraps inside its box", () => {
       const row = page
         .getByRole("list", { name: "Pendientes" })
         .getByRole("listitem")
-        .filter({ hasText: "pruebaaaa" });
+        .filter({ hasText: LONG });
       await fits(row, `${width}: the pending row`);
       await row.getByRole("button", { name: "Reenviar" }).click();
       const dialog = page.getByRole("dialog");

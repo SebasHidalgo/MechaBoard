@@ -135,7 +135,7 @@ describe("the CI workflow", () => {
   });
 });
 
-// The repository is public: a fork's pull request runs this workflow with whatever it grants.
+// The repository is public: what this workflow grants its own runs, and what a fork's code could find on disk.
 describe("the workflow in a public repository", () => {
   const FILES = [
     ".github/workflows/ci.yml",
