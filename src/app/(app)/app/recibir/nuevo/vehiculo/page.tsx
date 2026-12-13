@@ -56,8 +56,11 @@ export default async function Page({
     : (vehicleFieldErrors([c ? "customerId.borrado" : "customerId.no-esta"])
         .customerId ?? null);
   const query = text("q").trim().slice(0, LIMITS.name);
+  const asked = text("buscar") === "1";
   const results =
-    query && !chosen ? foundOf(await customerList(ctx, { query })) : null;
+    query && !chosen
+      ? foundOf(await customerList(ctx, { query, byId: asked }))
+      : null;
   const adding = text("nuevo") === "1" && !chosen;
   const answer = await carriedAnswer(params);
   const owner = `${ctx.profileId}:${ctx.shopId}`;
@@ -79,6 +82,7 @@ export default async function Page({
           chosen={chosen}
           gone={chosen ? null : gone}
           query={query}
+          asked={asked}
           results={results}
           adding={adding}
           newOwner={{

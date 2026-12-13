@@ -1,0 +1,166 @@
+"use client";
+
+import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
+import { FUEL_LEVELS, stepHref } from "@/lib/reception";
+import { FIELD_NAMES, sameStep, STEP_FIELDS } from "@/lib/step-values";
+import { ActionBar } from "./ActionBar";
+import { restartReceptionAction } from "./actions";
+import { carryTyped, heldTyped } from "./carried";
+
+const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
+
+// A step whose draft was discarded or finished while someone typed in it (F2-F3; docs/realtime.md): what they typed stays, to copy or to start again.
+export function ReceptionGone({
+  shopId,
+  receptionId,
+  step,
+  how,
+  formToken,
+}: {
+  shopId: string;
+  receptionId: string;
+  step: number;
+  how: "discarded" | "received";
+  formToken: string;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  // Read once, as the page is drawn again: what the step's form held then, if it differs from what was saved.
+  const [typed] = useState(() => {
+    const t = heldTyped(receptionId);
+    if (!t || t.step !== step || ![2, 3, 4].includes(step)) return null;
+    const n = step as 2 | 3 | 4;
+    return sameStep(n, t.values, t.saved) ? null : { ...t, step: n };
+  });
+  // Nothing typed: as before, Recibir says it is gone.
+  useEffect(() => {
+    if (!typed) router.replace(GONE_PAGE);
+  }, [typed, router]);
+
+  const back = (
+    <Link
+      href="/app/recibir"
+      className={buttonVariants({ variant: "outline", size: "lg" })}
+    >
+      <ArrowLeft aria-hidden="true" weight="bold" />
+      Recibir
+    </Link>
+  );
+  if (!typed)
+    return (
+      <div className="grid gap-6">
+        <Notice tone="warning" title="Esta recepción ya no está">
+          La descartaron, o pasó 7 días sin cambios.
+        </Notice>
+        <div>{back}</div>
+      </div>
+    );
+
+  const restart = () =>
+    start(async () => {
+      const form = new FormData();
+      form.set("shopId", shopId);
+      form.set("vehicleId", typed.vehicleId);
+      form.set("step", String(step));
+      form.set("formToken", formToken);
+      const answer = await restartReceptionAction(form).catch(() => null);
+      if (!answer?.ok) {
+        toast.error(
+          answer?.error ??
+            "No se pudo empezar otra. Revise la conexión e intente de nuevo.",
+        );
+        return;
+      }
+      const { id, step: reached, fresh } = answer.data;
+      if (!fresh) {
+        toast.warning(
+          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Recibir.",
+        );
+        return;
+      }
+      const at = reached + 1;
+      if (at === step) carryTyped(id, step, typed.values);
+      router.push(stepHref(id, at));
+    });
+
+  const fields = STEP_FIELDS[typed.step].filter((f) => typed.values[f].trim());
+  const fuel = FUEL_LEVELS.find((f) => String(f.value) === typed.values.fuel);
+  return (
+    <div className="grid gap-6 md:gap-8">
+      <PageHeader
+        title={
+          how === "received"
+            ? "Esta recepción ya se recibió"
+            : "Esta recepción ya no está"
+        }
+      />
+      <Notice
+        tone="warning"
+        title={
+          how === "received"
+            ? "La terminaron de recibir mientras usted escribía"
+            : "La descartaron mientras usted escribía"
+        }
+      >
+        {how === "received"
+          ? "Lo que usted escribió no se guardó, pero sigue aquí para copiarlo."
+          : "Lo que usted escribió no se guardó, pero sigue aquí: cópielo, o empiece otra recepción con esto."}
+      </Notice>
+      <section aria-label="Lo que usted escribió" className="grid gap-6">
+        {fields.map((f) => (
+          <div key={f} className="grid gap-1.5">
+            <label htmlFor={`kept-${f}`} className="text-app-label font-bold">
+              {FIELD_NAMES[f]}
+            </label>
+            {f === "reported" ? (
+              <Textarea
+                id={`kept-${f}`}
+                readOnly
+                rows={5}
+                defaultValue={typed.values[f]}
+              />
+            ) : f === "fuel" ? (
+              <Input
+                id={`kept-${f}`}
+                readOnly
+                defaultValue={fuel?.name ?? ""}
+              />
+            ) : (
+              <Input
+                id={`kept-${f}`}
+                readOnly
+                defaultValue={typed.values[f]}
+                className="sm:max-w-md"
+              />
+            )}
+          </div>
+        ))}
+      </section>
+      <ActionBar>
+        {back}
+        {how === "discarded" && (
+          <Button
+            type="button"
+            size="lg"
+            onClick={restart}
+            disabled={pending}
+            aria-busy={pending || undefined}
+            className="flex-1 lg:flex-none"
+          >
+            {pending ? "Empezando…" : "Empezar otra con esto"}
+            {!pending && <ArrowRight aria-hidden="true" weight="bold" />}
+          </Button>
+        )}
+      </ActionBar>
+    </div>
+  );
+}

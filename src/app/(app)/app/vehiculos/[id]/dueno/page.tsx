@@ -62,8 +62,11 @@ export default async function Page({
           .ownerId ?? null)
       : null;
   const query = text("q").trim().slice(0, LIMITS.name);
+  const asked = text("buscar") === "1";
   const results =
-    query && !chosen ? foundOf(await customerList(ctx, { query })) : null;
+    query && !chosen
+      ? foundOf(await customerList(ctx, { query, byId: asked }))
+      : null;
   const adding = text("nuevo") === "1" && !chosen;
   const answer = await carriedAnswer(search);
   return (
@@ -90,6 +93,7 @@ export default async function Page({
             chosen={chosen}
             gone={gone}
             query={query}
+            asked={asked}
             results={results}
             adding={adding}
             newOwner={{

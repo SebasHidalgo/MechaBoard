@@ -228,7 +228,7 @@ function app.reception_contacts(uuid[]): app_user EXECUTE
 function app.record_id_check(id_type,text): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE
-function app.search_customers(text,boolean): app_user EXECUTE
+function app.search_customers(text,boolean,boolean): app_user EXECUTE
 function app.search_key(text): app_user EXECUTE
 function app.shop_id(): app_user EXECUTE
 function app.shop_invitation_emails_per_hour(): app_operator EXECUTE

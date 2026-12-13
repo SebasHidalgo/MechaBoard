@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { ConflictDialog } from "./ConflictDialog";
+import { holdTyped, takeTyped } from "./carried";
 
 const FIELDS = [
   "broughtByName",
@@ -71,6 +72,29 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
   };
 }
 
+// Writes values as typing would, so the form, its masks and the leave prompt hear them.
+function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
+  for (const [name, value] of Object.entries(values)) {
+    const f = form?.elements.namedItem(name);
+    if (f instanceof RadioNodeList) {
+      const radio = [...f].find(
+        (r): r is HTMLInputElement =>
+          r instanceof HTMLInputElement && r.value === value,
+      );
+      radio?.click();
+    } else if (
+      f instanceof HTMLInputElement ||
+      f instanceof HTMLTextAreaElement
+    ) {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(f),
+        "value",
+      )?.set?.call(f, value);
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+}
+
 const PHONE = { kind: "phone", world: true } as const;
 const KM = { kind: "km" } as const;
 
@@ -78,6 +102,7 @@ const KM = { kind: "km" } as const;
 export function StepForm({
   shopId,
   receptionId,
+  vehicleId,
   step,
   revision,
   formToken,
@@ -91,6 +116,7 @@ export function StepForm({
 }: {
   shopId: string;
   receptionId: string;
+  vehicleId: string;
   step: 2 | 3 | 4;
   // The draft as the page showed it: a save from a page left behind is refused.
   revision: number;
@@ -144,6 +170,20 @@ export function StepForm({
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
   const [km, setKm] = useState(v.odometer);
+  // What is typed, for the page drawn again once the draft is gone (ReceptionGone).
+  const hold = () =>
+    holdTyped(receptionId, {
+      step,
+      vehicleId,
+      values: valuesIn(form.current),
+      saved: base.initial,
+    });
+  useEffect(hold);
+  // «Empezar otra con esto»: what was typed in the draft that went, back in its step's fields, not saved yet.
+  useLayoutEffect(() => {
+    const carried = takeTyped(receptionId, step);
+    if (carried) put(form.current, carried);
+  }, [receptionId, step]);
 
   const draw = (next: { revision: number; initial: StepValues }) => {
     setBase(next);
@@ -258,6 +298,7 @@ export function StepForm({
       onInput={(e) => {
         onChange(e);
         typed();
+        hold();
       }}
       onChange={onChange}
       onPaste={onPaste}

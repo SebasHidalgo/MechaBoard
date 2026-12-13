@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
+import { ID_SEARCH_HINT, idWaits } from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { cn } from "@/lib/utils";
@@ -13,16 +14,17 @@ import { cn } from "@/lib/utils";
 // R11's pause after typing.
 const PAUSE_MS = 200;
 
-// The address with the query.
-function target(path: string, param: string, q: string) {
+// The address with the query; `buscar` once Enter or «Buscar» sent it, which matches an identification (F2-F3).
+function target(path: string, param: string, q: string, sent: boolean) {
   return q.trim()
-    ? `${path}?${new URLSearchParams({ [param]: q.trim() })}`
+    ? `${path}?${new URLSearchParams({ [param]: q.trim(), ...(sent && { buscar: "1" }) })}`
     : path;
 }
 
 // A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes' and reception's plate.
 export function CustomerSearch({
   query,
+  asked,
   path = "/app/clientes",
   label = "Buscar por placa, nombre o teléfono",
   param = "q",
@@ -32,6 +34,8 @@ export function CustomerSearch({
   maxLength = LIMITS.name,
 }: {
   query: string;
+  // Clientes': the query was sent by Enter or «Buscar»; reception's plate has no identification to wait for.
+  asked?: boolean;
   path?: string;
   label?: string;
   param?: string;
@@ -55,9 +59,13 @@ export function CustomerSearch({
   const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const box = useRef<HTMLInputElement>(null);
-  const go = (q: string) => {
+  const go = (q: string, byId = false) => {
     setSent(q);
-    start(() => router.replace(target(path, param, q), { scroll: false }));
+    start(() =>
+      router.replace(target(path, param, q, byId && asked !== undefined), {
+        scroll: false,
+      }),
+    );
   };
   useEffect(() => {
     // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
@@ -78,7 +86,7 @@ export function CustomerSearch({
       onSubmit={(e) => {
         e.preventDefault();
         clearTimeout(timer.current);
-        go(value);
+        go(value, true);
       }}
       className="grid gap-2"
     >
@@ -132,8 +140,12 @@ export function CustomerSearch({
         </Button>
       </div>
       {problem && <FieldError id={`${param}-error`}>{problem}</FieldError>}
+      {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
+      {asked !== undefined && <input type="hidden" name="buscar" value="1" />}
       <p id={`${param}-hint`} className="text-app-label text-ink-muted">
-        {hint}
+        {asked !== undefined && idWaits(value, asked ? query : null)
+          ? ID_SEARCH_HINT
+          : hint}
       </p>
     </form>
   );

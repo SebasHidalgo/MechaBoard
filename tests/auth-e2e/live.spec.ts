@@ -319,6 +319,89 @@ test("two people on one reception: who else is there, a step updated live, and t
   ).toBeVisible();
 });
 
+test("a reception discarded or received while someone types: what they typed stays to copy, and «Empezar otra con esto» starts again with it", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("idas");
+  const car = await vehicle(t, await customer(t, "Rita Ñ Ida"));
+  const first = await draft(t, car);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+
+  // Discarded under Lucía's typing: the page stays, says why, and keeps the text, read-only.
+  await lucia.goto(stepUrl(first, "reporte"));
+  await running(lucia);
+  await words(lucia).fill("Chilla al frenar en bajada.");
+  await owner.goto(stepUrl(first, "reporte"));
+  await owner.getByRole("button", { name: "Descartar recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Descartar", exact: true })
+    .click();
+  await expect(owner).toHaveURL(/\/app\/recibir$/);
+  await expect(
+    lucia.getByRole("heading", { level: 1, name: "Esta recepción ya no está" }),
+  ).toBeVisible();
+  await expect(lucia).toHaveURL(new RegExp(`${stepUrl(first, "reporte")}$`));
+  await expect(lucia.locator("[data-notice]")).toContainText(
+    "La descartaron mientras usted escribía",
+  );
+  const kept = lucia.getByRole("textbox", { name: "Lo que dice el cliente" });
+  await expect(kept).toHaveValue("Chilla al frenar en bajada.");
+  await expect(kept).not.toBeEditable();
+
+  // «Empezar otra con esto»: a new draft, on the same step, the text in its field and not saved until «Seguir».
+  await lucia
+    .getByRole("button", { name: "Empezar otra con esto", exact: true })
+    .click();
+  // The gone page has the old draft's address: wait for another.
+  await expect(lucia).toHaveURL(
+    (url) =>
+      /^\/app\/recibir\/[0-9a-f-]{36}\/reporte$/.test(url.pathname) &&
+      !url.pathname.includes(first),
+  );
+  const second = lucia.url().split("/")[5];
+  await expect(words(lucia)).toHaveValue("Chilla al frenar en bajada.");
+  expect(await saved(second)).toMatchObject({ reported: null });
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  expect(await saved(second)).toMatchObject({
+    reported: "Chilla al frenar en bajada.",
+  });
+
+  // Received under her typing: the text stays to copy, and nothing starts again.
+  await lucia.goto(stepUrl(second, "reporte"));
+  await running(lucia);
+  await words(lucia).fill("Ahora también vibra.");
+  await written(
+    t.owner,
+    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING id",
+    [second],
+  );
+  await expect(
+    lucia.getByRole("heading", {
+      level: 1,
+      name: "Esta recepción ya se recibió",
+    }),
+  ).toBeVisible();
+  await expect(
+    lucia.getByRole("textbox", { name: "Lo que dice el cliente" }),
+  ).toHaveValue("Ahora también vibra.");
+  await expect(
+    lucia.getByRole("button", { name: "Empezar otra con esto" }),
+  ).toHaveCount(0);
+
+  // Nothing typed: Recibir says it is gone, as before.
+  const third = await draft(t, car);
+  await lucia.goto(stepUrl(third, "reporte"));
+  await running(lucia);
+  await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
+    third,
+  ]);
+  await expect(lucia).toHaveURL(/\/app\/recibir\?aviso=recepcion-no-esta$/);
+});
+
 test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({
   browser,
 }) => {

@@ -34,8 +34,10 @@ type Flow = {
   gone: string | null;
   choose: (owner: Owner | null) => void;
   query: string;
+  // The query was sent by Enter or «Buscar»: an identification matched (F2-F3).
+  asked: boolean;
   results: Found | null;
-  search: (q: string) => void;
+  search: (q: string, asked?: boolean) => void;
   searching: boolean;
   failed: boolean;
   add: () => void;
@@ -44,6 +46,8 @@ type Flow = {
 };
 
 const FlowContext = createContext<Flow | null>(null);
+// The address's mark of a search sent by Enter or «Buscar».
+const sent = (asked: boolean) => (asked ? "1" : "");
 
 export function useOwnerFlow() {
   const flow = useContext(FlowContext);
@@ -61,6 +65,7 @@ export function OwnerFlow({
   chosen: first,
   gone: firstGone = null,
   query: firstQuery,
+  asked: firstAsked = false,
   results: firstResults,
   adding: firstAdding,
   newOwner,
@@ -76,6 +81,7 @@ export function OwnerFlow({
   chosen: Owner | null;
   gone?: string | null;
   query: string;
+  asked?: boolean;
   results: Found | null;
   adding: boolean;
   newOwner: {
@@ -89,6 +95,7 @@ export function OwnerFlow({
   const [chosen, setChosen] = useState(first);
   const [gone, setGone] = useState(firstGone);
   const [query, setQuery] = useState(firstQuery);
+  const [asked, setAsked] = useState(firstAsked);
   const [results, setResults] = useState(firstResults);
   const [adding, setAdding] = useState(firstAdding);
   const [searching, setSearching] = useState(false);
@@ -99,7 +106,7 @@ export function OwnerFlow({
   const added = flashOf("cliente-agregado");
   const move = (to: "search" | "card") =>
     setFocus((f) => ({ to, n: (f?.n ?? 0) + 1 }));
-  const asked = useRef(0);
+  const last = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const link = (set: Record<string, string>) =>
@@ -107,7 +114,7 @@ export function OwnerFlow({
   // The address follows the flow, so a reload or Back finds it as it was; the router keeps its page.
   const mirror = (set: Record<string, string>) => {
     const url = new URL(location.href);
-    for (const k of [param, "q", "nuevo"]) url.searchParams.delete(k);
+    for (const k of [param, "q", "buscar", "nuevo"]) url.searchParams.delete(k);
     for (const [k, v] of Object.entries(set)) if (v) url.searchParams.set(k, v);
     window.history.replaceState(null, "", url);
   };
@@ -115,14 +122,15 @@ export function OwnerFlow({
     setChosen(owner);
     if (owner) setGone(null);
     move(owner ? "card" : "search");
-    mirror(owner ? { [param]: owner.id } : { q: query });
+    mirror(owner ? { [param]: owner.id } : { q: query, buscar: sent(asked) });
   };
-  const search = async (typed: string) => {
+  const search = async (typed: string, byId = false) => {
     const q = typed.trim();
-    const n = ++asked.current;
+    const n = ++last.current;
     setQuery(q);
+    setAsked(byId);
     setFailed(false);
-    mirror({ q });
+    mirror({ q, buscar: sent(byId) });
     if (!q) {
       setResults(null);
       setSearching(false);
@@ -132,23 +140,24 @@ export function OwnerFlow({
     const form = new FormData();
     form.set("shopId", shopId);
     form.set("q", q);
+    if (byId) form.set("buscar", "1");
     const answer = await searchOwnersAction(form).catch(() => null);
     // Typed again meanwhile: this answer is about a search no longer there.
-    if (n !== asked.current) return;
+    if (n !== last.current) return;
     setSearching(false);
     if (answer?.ok) setResults(answer.data);
     else setFailed(true);
   };
   const add = () => {
     setAdding(true);
-    mirror({ nuevo: "1", q: query });
+    mirror({ nuevo: "1", q: query, buscar: sent(asked) });
   };
   const back = (owner: Owner | null) => {
     setAdding(false);
     if (owner) choose(owner);
     else {
       move("search");
-      mirror({ q: query });
+      mirror({ q: query, buscar: sent(asked) });
     }
   };
   useEffect(() => {
@@ -167,8 +176,9 @@ export function OwnerFlow({
     gone,
     choose,
     query,
+    asked,
     results,
-    search: (q) => void search(q),
+    search: (q, byId) => void search(q, byId),
     searching,
     failed,
     add,

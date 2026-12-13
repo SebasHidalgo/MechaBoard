@@ -40,13 +40,17 @@ vi.mock("next/cache", () => ({
   revalidatePath: (path: string) => cache.paths.push(path),
 }));
 
-const { startReceptionAction, saveStepAction, discardDraftAction } =
-  await import("@/app/(app)/app/recibir/actions");
+const {
+  startReceptionAction,
+  saveStepAction,
+  discardDraftAction,
+  restartReceptionAction,
+} = await import("@/app/(app)/app/recibir/actions");
 const { createCustomer, eraseCustomer } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, changeVehicleOwner } =
   await import("@/server/modules/customers/vehicles");
-const { findPlate, draftById, draftsInProgress, openDraft } =
+const { findPlate, draftById, draftsInProgress, goneAs, openDraft } =
   await import("@/server/modules/receptions/receptions");
 const { withShop } = await import("@/server/db/tenant");
 const { deleteStaleDrafts } =
@@ -401,6 +405,77 @@ describe("discarding", () => {
       { action: "reception.started", actor_id: shop.ctx.reception.profileId },
       { action: "reception.discarded", actor_id: shop.ctx.admin.profileId },
     ]);
+  });
+});
+
+describe("starting again with what was typed (F2-F3)", () => {
+  const restart = (vehicleId: string, step: string, s = shop) =>
+    restartReceptionAction(form({ vehicleId, step }, s));
+
+  it("a new draft of the vehicle, reaching the step before the one typed; the text never goes through the server", async () => {
+    const c = await car();
+    as("owner");
+    const answer = await restart(c.vehicle, "4");
+    expect(answer).toMatchObject({ ok: true, data: { step: 3, fresh: true } });
+    const id = answer.ok ? answer.data.id : "";
+    const { rows } = await owner.query(
+      "SELECT status, step, reported, odometer_km FROM receptions WHERE id = $1",
+      [id],
+    );
+    expect(rows).toEqual([
+      { status: "draft", step: 3, reported: null, odometer_km: null },
+    ]);
+  });
+
+  it("another draft open since is answered, never written over; a mechanic and another shop's vehicle are refused", async () => {
+    const c = await car();
+    as("reception");
+    const open = await started(c.vehicle);
+    await saved(open, 3, { reported: "Lo de la otra persona." });
+    expect(await restart(c.vehicle, "3")).toMatchObject({
+      ok: true,
+      data: { id: open, fresh: false },
+    });
+    expect(
+      (
+        await owner.query("SELECT reported FROM receptions WHERE id = $1", [
+          open,
+        ])
+      ).rows[0].reported,
+    ).toBe("Lo de la otra persona.");
+    as("mechanic");
+    expect(await restart(c.vehicle, "3")).toMatchObject({ ok: false });
+    const theirs = await car("Otro Ñ Taller", other);
+    as("reception");
+    expect(await restart(theirs.vehicle, "3")).toMatchObject({
+      ok: false,
+      error: "Ese vehículo ya no está en el taller.",
+    });
+  });
+
+  it("an erased owner's vehicle starts at step 2, where the owner is changed first", async () => {
+    const c = await car();
+    await eraseCustomer(shop.ctx.owner, c.customer);
+    as("reception");
+    expect(await restart(c.vehicle, "4")).toMatchObject({
+      ok: true,
+      data: { step: 1, fresh: true },
+    });
+  });
+
+  it("says why a reception is no longer a draft: received, or discarded", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await owner.query(
+      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      [id],
+    );
+    expect(await goneAs(shop.ctx.reception, id)).toBe("received");
+    expect(await goneAs(shop.ctx.reception, crypto.randomUUID())).toBe(
+      "discarded",
+    );
+    expect(await goneAs(other.ctx.reception, id)).toBe("discarded");
   });
 });
 

@@ -180,6 +180,45 @@ export async function startReception(ctx: ShopContext, vehicleId: string) {
   });
 }
 
+/** «Empezar otra con esto» (F2-F3): a new draft of the vehicle, reaching the step before the one typed; another open since is answered, never written over. */
+export async function restartReception(
+  ctx: ShopContext,
+  vehicleId: string,
+  step: 2 | 3 | 4,
+) {
+  if (!uuid.safeParse(vehicleId).success) throw new NotFoundError("vehicle");
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const open = await openDraftOf(db, vehicleId);
+    if (open) return { id: open.id, step: open.step, fresh: false };
+    const d = await openDraft(db, ctx.shopId, vehicleId);
+    // An erased owner stops it at step 2 (MB029): it is changed there first.
+    const car = await db.vehicle.findFirst({
+      where: { id: vehicleId },
+      select: { customer: { select: { erasedAt: true } } },
+    });
+    const reach = car?.customer.erasedAt ? 1 : step - 1;
+    if (reach > d.step)
+      await db.reception.updateMany({
+        where: { id: d.id },
+        data: { step: reach },
+      });
+    return { id: d.id, step: Math.max(reach, d.step), fresh: true };
+  });
+}
+
+/** Why a reception is no longer a draft: received, or gone (discarded or expired). */
+export async function goneAs(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return "discarded" as const;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const received = await db.reception.count({
+      where: { id, status: "received" },
+    });
+    return received ? ("received" as const) : ("discarded" as const);
+  });
+}
+
 export type Draft = NonNullable<Awaited<ReturnType<typeof draftById>>>;
 
 /** A draft as its steps show it, with the vehicle's last visit and reading; null once received, discarded or expired. */

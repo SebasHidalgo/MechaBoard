@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261219100000', true);
+SELECT set_config('app.bootstrap_version', '20261220100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2159,7 +2159,8 @@ WHERE v.search_plate IS DISTINCT FROM replace(app.search_key(v.plate), ' ', '')
 SELECT extensions.word_similarity('', '');
 
 -- R11's one box, inside the current shop; why each tier, threshold and setting is so: docs/f2.md, "Search".
-CREATE OR REPLACE FUNCTION app.search_customers(query text, by_phone boolean)
+DROP FUNCTION IF EXISTS app.search_customers(text, boolean);
+CREATE OR REPLACE FUNCTION app.search_customers(query text, by_phone boolean, by_id boolean DEFAULT true)
   RETURNS TABLE (customer uuid, kind public.customer_kind, name text, matched text, vehicle uuid, plate text,
                  no_plate boolean, score real)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -2182,13 +2183,18 @@ BEGIN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'MB012';
   END IF;
   IF shop IS NULL OR acting IS NULL OR whole IS NULL THEN RETURN; END IF;
-  IF by_phone AND acting IN ('owner', 'admin') THEN
+  -- An identification only when the person asked for it (F2-F3): Enter or «Buscar», never while typing.
+  IF NOT by_id THEN
+    NULL;
+  ELSIF by_phone AND acting IN ('owner', 'admin') THEN
     ids := enum_range(NULL::public.id_type);
   ELSIF by_phone AND acting = 'reception' AND app.phone_e164(query) IS NULL THEN
-    -- Reception's are its checks (F2-D2): a whole number, the key's digits (a física's leading zero too), is one.
+    -- Reception's are its checks (F2-D2): a whole number (a física's leading zero too), or a física's short groups, completed, is one.
     FOREACH typ IN ARRAY ARRAY['cedula_fisica', 'cedula_juridica', 'dimex', 'nite']::public.id_type[] LOOP
       k := app.id_number_key(typ, query);
-      CONTINUE WHEN k IS NULL OR regexp_replace(query, '[^0-9]', '', 'g') NOT IN (k, '0' || k);
+      CONTINUE WHEN k IS NULL OR (regexp_replace(query, '[^0-9]', '', 'g') NOT IN (k, '0' || k)
+        AND NOT (typ = 'cedula_fisica'
+                 AND btrim(query, E' \t\r\n' || chr(160)) ~ '^(0?[0-9])[ -]([0-9]{1,4})[ -]([0-9]{1,4})$'));
       IF checked IS NULL THEN
         BEGIN
           PERFORM app.record_id_check(typ, k);
@@ -2756,7 +2762,7 @@ GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_h
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
   app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
   app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
-  app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean) TO app_user;
+  app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;

@@ -22,7 +22,10 @@ const SEARCHED: IdType[] = [
   "nite",
 ];
 
-/** The one identification reception's search checks, as app.search_customers reads it: a whole number, never a phone. */
+// A física in its short groups (1-234-567), as app.id_number_key completes it.
+const GROUPED = /^(0?[0-9])[ -]([0-9]{1,4})[ -]([0-9]{1,4})$/;
+
+/** The one identification reception's search checks, as app.search_customers reads it: a whole number or a física's groups, never a phone. */
 export function searchedId(
   query: string,
 ): { type: IdType; key: string } | null {
@@ -30,7 +33,9 @@ export function searchedId(
   const digits = query.replace(/[^0-9]/g, "");
   for (const type of SEARCHED) {
     const key = idNumberKey(type, query);
-    if (key && (digits === key || digits === `0${key}`)) return { type, key };
+    const grouped = type === "cedula_fisica" && GROUPED.test(query.trim());
+    if (key && (grouped || digits === key || digits === `0${key}`))
+      return { type, key };
   }
   return null;
 }

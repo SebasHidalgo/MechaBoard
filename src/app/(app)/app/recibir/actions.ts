@@ -18,6 +18,7 @@ import {
   draftById,
   dropConflict,
   keepConflict,
+  restartReception,
   saveStep,
   startReception,
 } from "@/server/modules/receptions/receptions";
@@ -83,6 +84,28 @@ export const startReceptionAction = shopAction(
     try {
       const draft = await startReception(ctx, vehicleId);
       return redirect(resumeHref(draft.id, draft.step));
+    } catch (e) {
+      if (e instanceof NotFoundError)
+        throw new Refusal("Ese vehículo ya no está en el taller.", {
+          reason: "vehiculo.no-esta",
+        });
+      throw e;
+    }
+  },
+);
+
+// «Empezar otra con esto» (F2-F3): the draft to go on in; the typed text goes with the page, never through the server.
+export const restartReceptionAction = shopAction(
+  {
+    schema: z.object({
+      vehicleId: z.string().max(40),
+      step: z.enum(["2", "3", "4"]),
+    }),
+    once: "receptionRestart",
+  },
+  async ({ vehicleId, step }, { ctx }) => {
+    try {
+      return await restartReception(ctx, vehicleId, Number(step) as 2 | 3 | 4);
     } catch (e) {
       if (e instanceof NotFoundError)
         throw new Refusal("Ese vehículo ya no está en el taller.", {

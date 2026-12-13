@@ -42,14 +42,19 @@ async function person(
 }
 
 const names = (hits: { name: string | null }[]) => hits.map((h) => h.name);
-const find = async (query: string, role: Role = "owner", at = shop) =>
-  (await searchCustomers(at.ctx[role], { query })).hits;
-const sql = (role: Role, query: string, byPhone = true) =>
+// Sent by Enter or «Buscar» unless the test types it (F2-F3).
+const find = async (
+  query: string,
+  role: Role = "owner",
+  at = shop,
+  byId = true,
+) => (await searchCustomers(at.ctx[role], { query, byId })).hits;
+const sql = (role: Role, query: string, byPhone = true, byId = true) =>
   as(
     "app_user",
     { person: shop.ctx[role].profileId, shop: shop.shopId },
-    "SELECT name, matched FROM app.search_customers($1, $2)",
-    [query, byPhone],
+    "SELECT name, matched FROM app.search_customers($1, $2, $3)",
+    [query, byPhone, byId],
   );
 
 beforeAll(async () => {
@@ -101,6 +106,15 @@ beforeAll(async () => {
       "2290-9292",
       "cedula_juridica",
       "3-101-123456",
+    ],
+    [
+      "pasaporte",
+      shop,
+      "person",
+      "Paula Viajera",
+      "2290-9494",
+      "passport",
+      "XK48213",
     ],
     [
       "twin",
@@ -277,6 +291,34 @@ describe("an identification, whole, for the roles that see contacts (F2-F2)", ()
     },
   );
 
+  it("only when sent by Enter or «Buscar»: typed, it matches no identification, through the server or by SQL", async () => {
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(names(await find("1-0234-0567", role, shop, false))).toEqual([]);
+    expect(await sql("owner", "102340567", true, false)).toEqual([]);
+    expect(await sql("owner", "102340567", true)).toEqual([
+      { name: "Irene Solís", matched: "id" },
+    ]);
+    // Typed, a name or a phone still finds.
+    expect(names(await find("Irene", "reception", shop, false))).toEqual([
+      "Irene Solís",
+    ]);
+    expect(names(await find("2290-9191", "reception", shop, false))).toEqual([
+      "Irene Solís",
+    ]);
+  });
+
+  it("a passport: owner and administrator find it; reception does not, as it reads like a plate", async () => {
+    for (const role of ["owner", "admin"] as const)
+      expect(await find("XK48213", role)).toMatchObject([
+        { customerId: who.pasaporte, matched: "id" },
+      ]);
+    expect(await find("xk-48213")).toMatchObject([
+      { customerId: who.pasaporte, matched: "id" },
+    ]);
+    expect(await find("XK48213", "reception")).toEqual([]);
+    expect(await sql("reception", "XK48213")).toEqual([]);
+  });
+
   it("a cédula jurídica finds its company", async () => {
     expect(names(await find("3-101-123456", "reception"))).toEqual([
       "Transportes Ñ S.A.",
@@ -350,11 +392,28 @@ describe("reception's whole identifications are its checks: F2-E's limit holds i
     expect(await counted()).toBe(2);
   });
 
-  it("only a whole number of its type's length: a short física, a word, a plate or a phone is no check", async () => {
+  it("a física's short groups are completed to its 9 digits: it finds, and is one check, the same as the whole number", async () => {
+    expect(await find("1-234-567", "reception")).toMatchObject([
+      { customerId: who.fisica, matched: "id" },
+    ]);
+    expect(await counted()).toBe(1);
+    for (const q of ["1 234 567", "01-0234-0567", "102340567"])
+      expect(await find(q, "reception")).toMatchObject([
+        { customerId: who.fisica, matched: "id" },
+      ]);
+    expect(await counted()).toBe(1);
+  });
+
+  it("typed, not sent, an identification is no check", async () => {
+    for (const q of ["1-234-567", "102340567", "3-101-123456"])
+      await find(q, "reception", shop, false);
+    expect(await counted()).toBe(0);
+  });
+
+  it("only a whole number of its type's length or a física's groups: a part, a word, a plate, a passport or a phone is no check", async () => {
     for (const q of [
-      "1-234-567",
-      "01-234-5678",
-      "01-0234-056",
+      "1234567",
+      "XK48213",
       "10234056",
       "Bego",
       "BÑR-482",
@@ -364,16 +423,15 @@ describe("reception's whole identifications are its checks: F2-E's limit holds i
     ])
       await find(q, "reception");
     expect(await counted()).toBe(0);
-    expect(names(await find("1-234-567", "reception"))).not.toContain(
-      "Irene Solís",
-    );
-    expect(names(await find("1-234-567"))).toContain("Irene Solís");
   });
 
   it("past the limit the search still answers, by name and phone, and says why no identification matched", async () => {
     await fill(ID_CHECKS_PER_HOUR);
     expect(
-      await searchCustomers(shop.ctx.reception, { query: "1-0234-0567" }),
+      await searchCustomers(shop.ctx.reception, {
+        query: "1-0234-0567",
+        byId: true,
+      }),
     ).toEqual({ hits: [], idLimited: true });
     expect(await sql("reception", "102340567")).toEqual([]);
     expect(
@@ -381,7 +439,10 @@ describe("reception's whole identifications are its checks: F2-E's limit holds i
     ).toMatchObject({ hits: [{ customerId: who.fisica }], idLimited: false });
     expect(await counted()).toBe(ID_CHECKS_PER_HOUR);
     expect(
-      await searchCustomers(shop.ctx.owner, { query: "1-0234-0567" }),
+      await searchCustomers(shop.ctx.owner, {
+        query: "1-0234-0567",
+        byId: true,
+      }),
     ).toMatchObject({
       hits: [{ customerId: who.fisica, matched: "id" }],
       idLimited: false,
@@ -392,7 +453,10 @@ describe("reception's whole identifications are its checks: F2-E's limit holds i
     await find("3-101-123456", "reception");
     await fill(ID_CHECKS_PER_HOUR);
     expect(
-      await searchCustomers(shop.ctx.reception, { query: "3101123456" }),
+      await searchCustomers(shop.ctx.reception, {
+        query: "3101123456",
+        byId: true,
+      }),
     ).toMatchObject({
       hits: [{ customerId: who.juridica, matched: "id" }],
       idLimited: false,

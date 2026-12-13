@@ -463,6 +463,21 @@ describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
     expect(await ownerAction(form({ id }))).toMatchObject({ ok: false });
   });
 
+  it("an identification is matched only when «Buscar» sent it, never while typing (F2-F3)", async () => {
+    as("owner");
+    const company = juridica();
+    const id = await created({
+      kind: "company",
+      name: "Ñ Cédula Buscada",
+      phone: shown(mobile()),
+      companyId: company,
+    });
+    const typed = await searchOwnersAction(form({ q: company }));
+    expect(typed.ok && typed.data.owners.map((o) => o.id)).not.toContain(id);
+    const sent = await searchOwnersAction(form({ q: company, buscar: "1" }));
+    expect(sent.ok && sent.data.owners.map((o) => o.id)).toEqual([id]);
+  });
+
   it("«Usar ese cliente» gets the one found, never an erased one or another shop's", async () => {
     as("owner");
     const id = await created({
