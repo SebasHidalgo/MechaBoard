@@ -416,7 +416,7 @@ describe("starting again with what was typed (F2-F3)", () => {
     const c = await car();
     as("owner");
     const answer = await restart(c.vehicle, "4");
-    expect(answer).toMatchObject({ ok: true, data: { step: 3, fresh: true } });
+    expect(answer).toMatchObject({ ok: true, data: { step: 3 } });
     const id = answer.ok ? answer.data.id : "";
     const { rows } = await owner.query(
       "SELECT status, step, reported, odometer_km FROM receptions WHERE id = $1",
@@ -427,14 +427,16 @@ describe("starting again with what was typed (F2-F3)", () => {
     ]);
   });
 
-  it("another draft open since is answered, never written over; a mechanic and another shop's vehicle are refused", async () => {
+  it("another draft open since is refused as a warning, never written over; a mechanic and another shop's vehicle are refused", async () => {
     const c = await car();
     as("reception");
     const open = await started(c.vehicle);
     await saved(open, 3, { reported: "Lo de la otra persona." });
     expect(await restart(c.vehicle, "3")).toMatchObject({
-      ok: true,
-      data: { id: open, fresh: false },
+      ok: false,
+      tone: "warning",
+      error:
+        "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
     });
     expect(
       (
@@ -453,13 +455,33 @@ describe("starting again with what was typed (F2-F3)", () => {
     });
   });
 
+  it("the same page's token, refused while another draft was open, starts one once that draft is gone (F2-F4)", async () => {
+    const c = await car();
+    as("reception");
+    const open = await started(c.vehicle);
+    const formToken = newFormToken();
+    const again = () =>
+      restartReceptionAction(
+        form({ vehicleId: c.vehicle, step: "3", formToken }),
+      );
+    expect(await again()).toMatchObject({ ok: false, tone: "warning" });
+    as("admin");
+    await discardDraftAction(
+      form({ receptionId: open, revision: String(await revisionOf(open)) }),
+    );
+    as("reception");
+    const answer = await again();
+    expect(answer).toMatchObject({ ok: true, data: { step: 2 } });
+    expect(answer.ok && answer.data.id).not.toBe(open);
+  });
+
   it("an erased owner's vehicle starts at step 2, where the owner is changed first", async () => {
     const c = await car();
     await eraseCustomer(shop.ctx.owner, c.customer);
     as("reception");
     expect(await restart(c.vehicle, "4")).toMatchObject({
       ok: true,
-      data: { step: 1, fresh: true },
+      data: { step: 1 },
     });
   });
 

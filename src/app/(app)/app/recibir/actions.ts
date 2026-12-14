@@ -105,7 +105,18 @@ export const restartReceptionAction = shopAction(
   },
   async ({ vehicleId, step }, { ctx }) => {
     try {
-      return await restartReception(ctx, vehicleId, Number(step) as 2 | 3 | 4);
+      const d = await restartReception(
+        ctx,
+        vehicleId,
+        Number(step) as 2 | 3 | 4,
+      );
+      // A refusal, not an answer: the page's token is given back, so a later tap finds the draft gone (F2-F4).
+      if (!d.fresh)
+        throw new Refusal(
+          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
+          { reason: "recepcion.otra-abierta", tone: "warning" },
+        );
+      return { id: d.id, step: d.step };
     } catch (e) {
       if (e instanceof NotFoundError)
         throw new Refusal("Ese vehículo ya no está en el taller.", {
