@@ -34,7 +34,28 @@ export type NavItem = {
   icon: keyof typeof ICONS;
   exact?: boolean;
   also?: string[];
+  // «En curso» on «Recibir» (F2-F5): shown above zero.
+  count?: number;
 };
+
+// The count as seen beside a section; a screen reader hears it in the link's name (named).
+function Count({ count, className }: { count?: number; className: string }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid h-5 min-w-5 place-items-center rounded-pill bg-surface-inverse px-1.5 numeric text-app-meta leading-none font-bold text-ink-inverse",
+        className,
+      )}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+const named = (label: string, count?: number) =>
+  count ? `${label}, ${count} en curso` : undefined;
 
 // The width from which the sections sit in the top bar; below it, the tab bar.
 type From = "md" | "lg";
@@ -60,11 +81,12 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
   return (
     <nav aria-label="Secciones" className={TOP[from]}>
       <ul className="flex items-center gap-1">
-        {nav.map(({ href, label, Icon, current }) => (
+        {nav.map(({ href, label, Icon, current, count }) => (
           <li key={href}>
             <Link
               href={href}
               aria-current={current ? "page" : undefined}
+              aria-label={named(label, count)}
               className={cn(
                 "flex min-h-tap items-center gap-2 rounded-pill border-2 pr-4 pl-3 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
                 current
@@ -78,6 +100,7 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
                 className="size-5"
               />
               {label}
+              <Count count={count} className="-mr-1" />
             </Link>
           </li>
         ))}
@@ -112,16 +135,17 @@ export function TabBar({
       <ul
         className={cn("mx-auto flex", nav.length > 2 ? "max-w-xl" : "max-w-md")}
       >
-        {nav.map(({ href, label, Icon, current }) => (
+        {nav.map(({ href, label, Icon, current, count }) => (
           <li key={href} className="min-w-0 flex-1">
             <Link
               href={href}
               aria-current={current ? "page" : undefined}
+              aria-label={named(label, count)}
               className="group flex min-h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-app-meta font-bold text-ink focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus"
             >
               <span
                 className={cn(
-                  "grid h-8 w-14 place-items-center rounded-pill border-[1.5px] group-active:bg-surface-sunken",
+                  "relative grid h-8 w-14 place-items-center rounded-pill border-[1.5px] group-active:bg-surface-sunken",
                   current
                     ? "border-border-strong bg-accent group-active:bg-accent-press"
                     : "border-transparent",
@@ -132,6 +156,7 @@ export function TabBar({
                   weight={current ? "fill" : "bold"}
                   className="size-5.5"
                 />
+                <Count count={count} className="absolute -top-2 -right-1.5" />
               </span>
               <span className="max-w-full truncate">{label}</span>
             </Link>

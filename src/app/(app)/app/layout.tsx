@@ -2,8 +2,9 @@ import { connection } from "next/server";
 import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { type ShopSessionMissing, shopSession } from "@/server/auth/session";
-import { LiveProvider } from "@/components/live/live";
-import { liveSince } from "@/shared/live";
+import { LiveProvider, LiveRefresh } from "@/components/live/live";
+import { draftCount } from "@/server/modules/receptions/receptions";
+import { liveSince, topics } from "@/shared/live";
 import { Detour } from "../Detour";
 import { CreatedToast } from "./CreatedToast";
 import { Identity } from "./Identity";
@@ -54,6 +55,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     roleLabel: roleLabel(m.role, s.person.roleForm),
   });
   const receives = can(s.ctx.role, { action: "receiveVehicles" });
+  const inProgress = receives ? await draftCount(s.ctx) : 0;
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home", exact: true },
     // The most-used screen (F2-F), right after Inicio; a mechanic does not receive.
@@ -63,6 +65,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
             href: "/app/recibir",
             label: "Recibir",
             icon: "receive",
+            count: inProgress,
           } satisfies NavItem,
         ]
       : []),
@@ -88,6 +91,14 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
       roleName={roleLabel(s.ctx.role, s.person.roleForm)}
       since={since}
     >
+      {/* A draft started, gone or received anywhere in the shop: the count on «Recibir». */}
+      {receives && (
+        <LiveRefresh
+          topic={topics.receptions(s.ctx.shopId)}
+          since={since}
+          kinds={["draft"]}
+        />
+      )}
       <div className="flex min-h-svh flex-col">
         <Identity profileId={s.ctx.profileId} shopId={s.ctx.shopId} />
         <ShellHeader

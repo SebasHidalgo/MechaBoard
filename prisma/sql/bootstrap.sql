@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261220100000', true);
+SELECT set_config('app.bootstrap_version', '20261221100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2487,6 +2487,10 @@ BEGIN
     RAISE EXCEPTION 'reception_vehicle' USING ERRCODE = 'foreign_key_violation',
       CONSTRAINT = 'receptions_shop_id_vehicle_id_fkey';
   END IF;
+  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach in the transaction that starts it (F2-F3).
+  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND OLD.created_at <> now() THEN
+    RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
+  END IF;
   -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).
   NEW.customer_id := owner_id;
   IF erased AND (NEW.step >= 2 OR NEW.status <> 'draft') THEN
@@ -2665,6 +2669,10 @@ BEGIN
       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
       PERFORM app.live_send('shop:' || shop || ':receptions', 'reception', r.id);
       PERFORM app.live_send('shop:' || shop || ':reception:' || r.id, 'reception', r.id);
+      -- A draft started, gone or received: «En curso»'s count on «Recibir» (F2-F5).
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
+        PERFORM app.live_send('shop:' || shop || ':receptions', 'draft', r.id);
+      END IF;
       -- Started, gone, received or «Guardar lo mío»: a line on its customer's and vehicle's trails.
       IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status
          OR current_setting('app.replacing', true) = 'on' THEN

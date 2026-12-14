@@ -139,6 +139,8 @@ const REFUSALS: Record<string, () => Error> = {
   MB030: () => new ForbiddenError("customer_contacts_not_allowed"),
   // The server checks first (liveCustomer); only an erasure meanwhile meets this.
   MB029: () => new CustomerErasedError("customer_erased"),
+  // The server checks the draft's step first; only a forged request meets this.
+  MB033: () => new ForbiddenError("reception_step_order"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).

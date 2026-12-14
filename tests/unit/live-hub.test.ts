@@ -306,6 +306,25 @@ describe("live hub", () => {
     expect(heard).toEqual(["rejoined"]);
   });
 
+  it("makes its screens fetch once when a topic it had joined is refused after a drop (F2-F5)", async () => {
+    const reason =
+      "Unauthorized: You do not have permissions to read from this Channel topic";
+    const refused = () => new Error(reason, { cause: { reason } });
+    const heard: unknown[] = [];
+    hub.listen(topic, (h) => heard.push(h), T0 + SKEW);
+    await settle();
+    made[0].join();
+    made[0].status!(
+      "CHANNEL_ERROR",
+      new Error("socket closed: 1006", { cause: { code: 1006, reason: "" } }),
+    );
+    expect(heard).toEqual([]);
+    made[0].status!("CHANNEL_ERROR", refused());
+    expect(heard).toEqual(["rejoined"]);
+    made[0].status!("CHANNEL_ERROR", refused());
+    expect(heard).toEqual(["rejoined"]);
+  });
+
   it("a screen that comes back after a retry found none gets a channel", async () => {
     const answer = {
       ok: true,

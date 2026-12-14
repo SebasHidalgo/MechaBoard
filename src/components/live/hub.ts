@@ -27,7 +27,7 @@ type Entry = {
   rejoin: boolean;
   joins: number;
   errors: number;
-  // Its first refusal made the screens fetch: once is enough.
+  // A refusal made the screens fetch: once is enough until the topic joins again, a retry's channel too.
   refused: boolean;
   // The next wait before the topic is tried again, and its timer while it waits.
   wait: number;
@@ -209,7 +209,7 @@ export class LiveHub {
       rejoin: !!from,
       joins: 0,
       errors: 0,
-      refused: false,
+      refused: from?.refused ?? false,
       wait: from?.wait ?? RETRY_FIRST_MS,
       retry: null,
       recent: [],
@@ -277,6 +277,7 @@ export class LiveHub {
     channel.subscribe((status, err) => {
       if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
         e.errors = 0;
+        e.refused = false;
         e.wait = RETRY_FIRST_MS;
         e.joins += 1;
         if (e.joins === 1) e.covers = e.since ?? Date.now() + this.skew;
@@ -288,8 +289,8 @@ export class LiveHub {
         if (e.tracked) this.send(e, e.tracked);
       } else if (status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR) {
         e.errors += 1;
-        // The screens' first channel refused before it ever joined (a draft gone as its page opened): they ask the server, once.
-        if (!e.joins && !e.rejoin && !e.refused && refusal(err)) {
+        // Refused (a draft gone as its page opened, or while the channel was down): the screens ask the server, once until it joins again.
+        if (!e.refused && refusal(err)) {
           e.refused = true;
           for (const l of e.listeners) l("rejoined");
         }

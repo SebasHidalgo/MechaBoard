@@ -51,8 +51,8 @@ export default defineConfig({
   projects: [
     {
       name: "other-device",
-      // Live updates need the stack's Realtime, at 127.0.0.1, which this device cannot reach: the desktops run them.
-      testIgnore: /(team-dialog|live)\.spec/,
+      // Live updates need the stack's Realtime, at 127.0.0.1, which this device cannot reach: the desktops and phone-chromium run them.
+      testIgnore: /(team-dialog|live|live-actions|live-fetches)\.spec/,
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
@@ -69,6 +69,12 @@ export default defineConfig({
       testIgnore: /(team-dialog|live)\.spec/,
       grepInvert: COPY,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
+    },
+    // A person's own actions and what a live signal fetches, at phone size, on Chromium too (F2-F5).
+    {
+      name: "phone-chromium",
+      testMatch: /live-(actions|fetches)\.spec/,
+      use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
     },
     // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.
     ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({

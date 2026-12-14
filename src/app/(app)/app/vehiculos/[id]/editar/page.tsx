@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
@@ -16,6 +15,7 @@ import { NoAccess } from "../../../clientes/NoAccess";
 import { HOW } from "../../how";
 import { valuesOf } from "../../values";
 import { VehicleForm } from "../../VehicleForm";
+import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Editar vehículo",
@@ -38,7 +38,7 @@ export default async function Page({
     );
   const { id } = await params;
   const v = await vehicleById(ctx, id);
-  if (!v) notFound();
+  if (!v) return <NotFoundHere />;
   const back = { href: `/app/vehiculos/${v.id}`, label: "Vehículo" };
   const answer = await carriedAnswer(await searchParams);
   return (

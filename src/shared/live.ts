@@ -2,7 +2,13 @@
 export const LIVE_EVENT = "changed";
 
 export type LiveKind =
-  "access" | "customer" | "vehicle" | "reception" | "member" | "invitation";
+  | "access"
+  | "customer"
+  | "vehicle"
+  | "reception"
+  | "draft"
+  | "member"
+  | "invitation";
 export type Signal = { kind: LiveKind; id: string };
 
 const KINDS = new Set<string>([
@@ -10,6 +16,7 @@ const KINDS = new Set<string>([
   "customer",
   "vehicle",
   "reception",
+  "draft",
   "member",
   "invitation",
 ]);

@@ -133,6 +133,15 @@ export function focusNext(from: HTMLElement) {
   all[last + 1]?.focus();
 }
 
+// Once the list is gone; a busy phone draws that frame late, and a person already in another field keeps it there.
+function focusNextSoon(from: HTMLElement) {
+  requestAnimationFrame(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body && !from.contains(now)) return;
+    focusNext(from);
+  });
+}
+
 // The groups in the order given; the ones past `shown` only once opened up.
 function arrange(
   options: readonly SelectOption[],
@@ -482,10 +491,7 @@ function ListedSelect({
     const el = native.current;
     close();
     if (el) setNative(el, item.value);
-    if (advance && wrap.current) {
-      const from = wrap.current;
-      requestAnimationFrame(() => focusNext(from));
-    }
+    if (advance && wrap.current) focusNextSoon(wrap.current);
   };
   const clear = () => {
     const el = native.current;
@@ -812,10 +818,7 @@ function FreeSelect({
     if (!item) return;
     close();
     put(item.value);
-    if (advance && wrap.current) {
-      const from = wrap.current;
-      requestAnimationFrame(() => focusNext(from));
-    }
+    if (advance && wrap.current) focusNextSoon(wrap.current);
   };
   // Through the field itself, so the form hears it as a change (KeptForm, useFieldErrors).
   const put = (v: string) => {

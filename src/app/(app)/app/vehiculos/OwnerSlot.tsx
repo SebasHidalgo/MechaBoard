@@ -281,9 +281,10 @@ export function OwnerSlot({
               {status}
             </p>
             {count > 0 && (
+              // Four rows and half of the fifth: the cut row says the list scrolls (F2-F5).
               <ul
                 aria-label="Clientes encontrados"
-                className="grid max-h-100 gap-2 overflow-y-auto overscroll-contain rounded-control border-2 border-border-subtle bg-surface-sunken p-2"
+                className="grid max-h-92 gap-2 overflow-y-auto overscroll-contain rounded-control border-2 border-border-subtle bg-surface-sunken p-2"
               >
                 {results.map((r) => (
                   <li key={r.id}>

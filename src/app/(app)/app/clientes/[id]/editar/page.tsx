@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { HowItWorks } from "@/components/ui/how-it-works";
@@ -19,6 +18,7 @@ import { can } from "@/shared/permissions";
 import { CustomerForm, type CustomerValues } from "../../CustomerForm";
 import { HOW } from "../../how";
 import { NoAccess } from "../../NoAccess";
+import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Editar cliente",
@@ -41,7 +41,7 @@ export default async function Page({
     );
   const { id } = await params;
   const c = await customerById(ctx, id);
-  if (!c) notFound();
+  if (!c) return <NotFoundHere />;
   const back = { href: `/app/clientes/${c.id}`, label: "Cliente" };
   if (c.erasedAt || !c.contacts)
     return (

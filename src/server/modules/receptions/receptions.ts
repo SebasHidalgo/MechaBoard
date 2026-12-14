@@ -292,6 +292,15 @@ export async function draftById(ctx: ShopContext, id: string) {
   );
 }
 
+/** How many drafts the shop has open: «En curso»'s count on «Recibir» (F2-F5); none for a role that does not receive. */
+export async function draftCount(ctx: ShopContext) {
+  return withShop(ctx, async (db, me) =>
+    can(me.role, { action: "receiveVehicles" })
+      ? db.reception.count({ where: { status: "draft" } })
+      : 0,
+  );
+}
+
 /** The shop's drafts, by when each started, for «En curso». */
 export async function draftsInProgress(ctx: ShopContext) {
   return withShop(ctx, async (db, me) => {
@@ -390,10 +399,14 @@ export async function saveStep(
     const d = await db.reception.findFirst({
       where: { id, status: "draft" },
       select: {
+        step: true,
         vehicle: { select: { customer: { select: { erasedAt: true } } } },
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
+    // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
+    if (step > 2 && d.step < 2)
+      return { ok: false, codes: ["recepcion.orden"] };
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };

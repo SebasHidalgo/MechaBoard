@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
@@ -19,6 +18,7 @@ import { CodeForm } from "../CodeForm";
 import { ListHead, date } from "../(panel)/parts";
 import { EnrolButton } from "./EnrolButton";
 import { FactorRow } from "./FactorRow";
+import { NotFoundPage } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Seguridad",
@@ -33,7 +33,7 @@ export default async function Page({
   await connection();
   const found = await listedAdmin("/admin/seguridad");
   if (!found.ok) {
-    if (!found.to) notFound();
+    if (!found.to) return <NotFoundPage />;
     return (
       <Detour
         title="Su sesión terminó"

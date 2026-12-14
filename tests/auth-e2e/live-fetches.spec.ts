@@ -1,0 +1,212 @@
+import { randomInt } from "node:crypto";
+import type { Browser, Page } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { liveFetches } from "../support/live";
+import { shopWithOwner } from "../support/shops";
+import { expect, test } from "../support/test";
+
+// F2-F5: what a live signal fetches: «En curso»'s count on «Recibir» (live, by role, none at zero), and the plate step only for what it shows.
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+type Person = { email: string; id: string };
+async function person(tag: string, name: string): Promise<Person> {
+  const email = `cuenta-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, name);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  return { email, id: rows[0].id };
+}
+
+async function team(tag: string) {
+  const owner = await person(`${tag}-d`, `Dueña ${tag}`);
+  const reception = await person(`${tag}-r`, `Recepción ${tag}`);
+  const mechanic = await person(`${tag}-m`, `Mecánico ${tag}`);
+  const { id: shopId } = await shopWithOwner(owner.id, {
+    name: `Taller Ñ ${tag}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  for (const [p, role] of [
+    [reception, "reception"],
+    [mechanic, "mechanic"],
+  ] as const)
+    await db.query(
+      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
+      [shopId, p.id, role],
+    );
+  return { shopId, owner, reception, mechanic };
+}
+type Team = Awaited<ReturnType<typeof team>>;
+
+// As the database's owner, by the shop's owner (the trail's actor).
+async function written(t: Team, sql: string, params: unknown[]) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      t.owner.id,
+    ]);
+    const { rows } = await client.query<{ id: string }>(sql, params);
+    await client.query("COMMIT");
+    return rows[0].id;
+  } finally {
+    client.release();
+  }
+}
+const plate = () => `LF${randomInt(100_000, 999_999)}`;
+const customer = (t: Team) =>
+  written(
+    t,
+    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
+     VALUES ($1, 'person', 'Ana Ñ Cuenta', $2, true) RETURNING id`,
+    [t.shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
+  );
+const vehicle = (t: Team, customerId: string, p = plate()) =>
+  written(
+    t,
+    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
+     VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+    [t.shopId, customerId, p],
+  );
+const started = (t: Team, vehicleId: string) =>
+  written(
+    t,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, vehicleId],
+  );
+// A save that is no start, end nor discard: the receptions topic hears «reception», not «draft».
+const saved = (t: Team, draft: string) =>
+  written(
+    t,
+    "UPDATE receptions SET brought_by_name = $2 WHERE id = $1 RETURNING id",
+    [draft, `Beto ${randomInt(1000)}`],
+  );
+
+// Signals sent before a page loads are replayed to it from its read minus 2 s (liveSince): its counts start past them.
+const replayed = () => new Promise((r) => setTimeout(r, 2_500));
+
+async function as(browser: Browser, who: Person) {
+  const page = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 } })
+  ).newPage();
+  await signIn(page, who.email);
+  return page;
+}
+// «Recibir» in whichever navigation is in view: the tab bar on a phone, the menu on a computer.
+const recibir = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("link", { name: /^Recibir/ });
+
+test("«Recibir» counts the drafts in progress, live, on a phone and a computer, and shows nothing at zero", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("viva");
+  const ana = await customer(t);
+  const [a, b] = [await vehicle(t, ana), await vehicle(t, ana)];
+  const page = await as(browser, t.reception);
+  await page.goto("/app/clientes");
+  const link = recibir(page);
+  await expect(link).toHaveAccessibleName("Recibir");
+  await expect(link.getByText(/^\d+$/)).toHaveCount(0);
+
+  const first = await started(t, a);
+  await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
+  await expect(link.getByText("1", { exact: true })).toBeVisible();
+  const second = await started(t, b);
+  await expect(link).toHaveAccessibleName("Recibir, 2 en curso");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(link).toHaveAccessibleName("Recibir, 2 en curso");
+  await expect(link.getByText("2", { exact: true })).toBeVisible();
+  await written(t, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
+    first,
+  ]);
+  await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
+  await written(
+    t,
+    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING id",
+    [second],
+  );
+  await expect(link).toHaveAccessibleName("Recibir");
+  await expect(link.getByText(/^\d+$/)).toHaveCount(0);
+});
+
+test("only the roles that receive see the count: a mechanic sees neither «Recibir» nor any count", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("roles");
+  const ana = await customer(t);
+  await started(t, await vehicle(t, ana));
+  const owner = await as(browser, t.owner);
+  await owner.goto("/app/clientes");
+  await expect(recibir(owner)).toHaveAccessibleName("Recibir, 1 en curso");
+
+  const mechanic = await as(browser, t.mechanic);
+  const nav = mechanic.getByRole("navigation", { name: "Secciones" });
+  await expect(nav.getByRole("link", { name: "Inicio" })).toBeVisible();
+  await expect(recibir(mechanic)).toHaveCount(0);
+  await started(t, await vehicle(t, ana));
+  await expect(recibir(owner)).toHaveAccessibleName("Recibir, 2 en curso");
+  await expect(nav.getByText(/en curso|^\d+$/)).toHaveCount(0);
+});
+
+test("the plate step fetches only when a signal concerns what it shows", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("placa");
+  // The plate's owner (its vehicles signal her) and someone else.
+  const [ana, beto] = [await customer(t), await customer(t)];
+  const mine = plate();
+  const [d1, d2] = [
+    await started(t, await vehicle(t, ana, mine)),
+    await started(t, await vehicle(t, beto)),
+  ];
+  const page = await as(browser, t.owner);
+
+  // The plate typed has a draft: only that draft's saves.
+  await replayed();
+  await page.goto(`/app/recibir?placa=${mine}`);
+  await expect(
+    page.getByRole("link", { name: "Seguir con esa recepción" }),
+  ).toBeVisible();
+  const exact = liveFetches(page);
+  await saved(t, d2);
+  await vehicle(t, beto);
+  await page.waitForTimeout(2_000);
+  expect(exact()).toBe(0);
+  await saved(t, d1);
+  await expect.poll(exact).toBeGreaterThan(0);
+
+  // A plate the shop does not have: only a vehicle added, which may be it.
+  await replayed();
+  await page.goto(`/app/recibir?placa=${plate()}`);
+  await expect(page.getByText("Placa nueva aquí.")).toBeAttached();
+  const none = liveFetches(page);
+  await saved(t, d1);
+  await saved(t, d2);
+  await page.waitForTimeout(2_000);
+  expect(none()).toBe(0);
+  await vehicle(t, beto);
+  await expect.poll(none).toBeGreaterThan(0);
+
+  // Nothing typed: nothing to fetch for.
+  await replayed();
+  await page.goto("/app/recibir");
+  await expect(
+    page.getByRole("searchbox", { name: "Placa del vehículo" }),
+  ).toBeVisible();
+  const empty = liveFetches(page);
+  await saved(t, d1);
+  await vehicle(t, beto);
+  await page.waitForTimeout(2_000);
+  expect(empty()).toBe(0);
+});

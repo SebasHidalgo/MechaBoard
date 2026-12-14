@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { listedAdmin } from "@/server/modules/admin/access";
 import { Detour } from "../../Detour";
 import { CodeForm } from "../CodeForm";
+import { NotFoundPage } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Código de seguridad",
@@ -27,7 +27,7 @@ export default async function Page({
   const next = inside(params.next);
   const found = await listedAdmin(`/admin/verificar?next=${next}`);
   if (!found.ok) {
-    if (!found.to) notFound();
+    if (!found.to) return <NotFoundPage />;
     return (
       <Detour
         title="Su sesión terminó"

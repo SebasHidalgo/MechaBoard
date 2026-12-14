@@ -62,6 +62,10 @@ function refuse(codes: string[]): never {
     });
   if (codes.includes("cliente.borrado"))
     throw new Refusal(ERASED, { reason: "cliente.borrado" });
+  if (codes.includes("recepcion.orden"))
+    throw new Refusal("Primero confirme el cliente, en el paso 2.", {
+      reason: "recepcion.orden",
+    });
   const fieldErrors = receptionFieldErrors(codes);
   throw new Refusal(Object.values(fieldErrors)[0] ?? "", {
     fieldErrors,

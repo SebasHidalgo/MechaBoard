@@ -62,6 +62,33 @@ test.describe("with scripts", () => {
     await expect(page.getByRole("combobox", { name: "Cantón" })).toBeFocused();
   });
 
+  // F2-F5: a busy phone draws the frame after a choice late; by then the person may be typing elsewhere (CI's lost invitation).
+  test("the focus moves on after a choice only if the person has not moved on first", async ({
+    page,
+  }) => {
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    await fuel.click();
+    const list = page.getByRole("listbox", { name: /^Combustible/ });
+    await expect(list).toBeVisible();
+    await page.evaluate(() => {
+      const w = window as Window & { late?: FrameRequestCallback[] };
+      w.late = [];
+      window.requestAnimationFrame = (cb) => w.late!.push(cb);
+    });
+    await list.getByRole("option", { name: "Diésel" }).click();
+    // Playwright's fill in its two steps, the late frame between them: a tap on the field, then typing.
+    const name = page.getByLabel("Nombre del cliente");
+    await name.evaluate((el: HTMLInputElement) => el.focus());
+    await page.evaluate(() => {
+      const w = window as Window & { late?: FrameRequestCallback[] };
+      for (const cb of w.late!.splice(0)) cb(performance.now());
+    });
+    await page.keyboard.insertText("Ana Mora");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("Ana Mora");
+    await expect(native(page, "fuel")).toHaveValue("diesel");
+  });
+
   test("the keys: Alt+↓, Home, End, typing a letter, Escape, and clearing", async ({
     page,
   }) => {

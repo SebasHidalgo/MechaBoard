@@ -48,7 +48,23 @@ export async function PlateStep({
       title={STEPS[0].title}
       lead={STEPS[0].lead}
     >
-      <LiveRefresh topic={topics.receptions(ctx.shopId)} since={since} />
+      {/* What it shows (F2-F5): its draft's saves (started, gone or received come by its vehicle, PlateResult); else a vehicle added that may be the plate. */}
+      {exact?.draft ? (
+        <LiveRefresh
+          topic={topics.receptions(ctx.shopId)}
+          since={since}
+          ids={[exact.draft.id]}
+        />
+      ) : (
+        typed &&
+        !exact && (
+          <LiveRefresh
+            topic={topics.customers(ctx.shopId)}
+            since={since}
+            kinds={["vehicle"]}
+          />
+        )
+      )}
       <CustomerSearch
         face
         query={typed}

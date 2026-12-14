@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
@@ -18,6 +17,7 @@ import { NoAccess } from "../../../clientes/NoAccess";
 import { foundOf, ownerFrom } from "../../owner";
 import { OwnerFlow } from "../../OwnerFlow";
 import { OwnerChange } from "./OwnerChange";
+import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Cambiar dueño",
@@ -46,7 +46,7 @@ export default async function Page({
     );
   const { id } = await params;
   const v = await vehicleById(ctx, id);
-  if (!v) notFound();
+  if (!v) return <NotFoundHere />;
   const search = await searchParams;
   const text = (k: string) => (typeof search[k] === "string" ? search[k] : "");
   const named = text("dueno");
