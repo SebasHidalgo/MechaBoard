@@ -409,8 +409,48 @@ test("a reception discarded or received while someone types: what they typed sta
   await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
     third,
   ]);
-  // The address carries the notice until it shows, then drops it.
-  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/);
+  // The address carries the notice until it shows; gone before the page joined, Realtime refuses after about 5 s.
+  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/, {
+    timeout: 15_000,
+  });
+  await expect(
+    toast(lucia, "alert", /^Esa recepción ya no está/),
+  ).toBeVisible();
+});
+
+test("a draft gone before its page joins: the refused join fetches the page, and Recibir says it is gone", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("negada");
+  const id = await draft(t, await vehicle(t, await customer(t, "Nora Ñ")));
+  const lucia = await as(browser, t.reception);
+  // The page's join for the draft waits until the draft is gone: Realtime refuses it.
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  let joining = false;
+  await lucia.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage(async (m) => {
+      if (
+        String(m).includes(`:reception:${id}`) &&
+        String(m).includes("phx_join")
+      ) {
+        joining = true;
+        await held;
+      }
+      server.send(m);
+    });
+  });
+  await lucia.goto(stepUrl(id, 3));
+  await expect.poll(() => joining).toBe(true);
+  await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
+    id,
+  ]);
+  release();
+  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/, {
+    timeout: 15_000,
+  });
   await expect(
     toast(lucia, "alert", /^Esa recepción ya no está/),
   ).toBeVisible();

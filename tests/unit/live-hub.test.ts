@@ -8,7 +8,7 @@ type Message = {
 };
 class FakeChannel {
   state = "closed";
-  status: ((s: Status) => void) | null = null;
+  status: ((s: Status, err?: Error) => void) | null = null;
   heard: ((m: Message) => void) | null = null;
   subscribed = 0;
   untracked = 0;
@@ -20,7 +20,7 @@ class FakeChannel {
     if (type === "broadcast") this.heard = cb;
     return this;
   }
-  subscribe(cb: (s: Status) => void) {
+  subscribe(cb: (s: Status, err?: Error) => void) {
     this.subscribed += 1;
     this.status = cb;
     return this;
@@ -276,6 +276,33 @@ describe("live hub", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(made).toHaveLength(3);
     made[2].join();
+    expect(heard).toEqual(["rejoined"]);
+  });
+
+  it("makes its screens fetch once when a topic is refused before it ever joined (a draft gone as its page opened)", async () => {
+    // As realtime-js reports a join the topic's policy refuses, and a socket that failed.
+    const reason =
+      "Unauthorized: You do not have permissions to read from this Channel topic";
+    const refused = () => new Error(reason, { cause: { reason } });
+    const heard: unknown[] = [];
+    hub.listen(topic, (h) => heard.push(h), T0 + SKEW);
+    await settle();
+    made[0].status!(
+      "CHANNEL_ERROR",
+      new Error("socket closed: 1006", { cause: { code: 1006, reason: "" } }),
+    );
+    made[0].status!(
+      "CHANNEL_ERROR",
+      new Error("channel error: connection lost"),
+    );
+    expect(heard).toEqual([]);
+    made[0].status!("CHANNEL_ERROR", refused());
+    expect(heard).toEqual(["rejoined"]);
+    made[0].status!("CHANNEL_ERROR", refused());
+    leaveDone!();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(made).toHaveLength(2);
+    made[1].status!("CHANNEL_ERROR", refused());
     expect(heard).toEqual(["rejoined"]);
   });
 
