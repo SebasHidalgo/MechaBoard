@@ -163,7 +163,7 @@ export function Frame({
         <div className="grid gap-3 lg:hidden">
           <div className="flex items-center justify-between gap-3">
             <p className="numeric font-bold">
-              {current < SUMMARY ? `Paso ${current} de ${last}` : "Lo anotado"}
+              {current < SUMMARY ? `Paso ${current} de ${last}` : "Resumen"}
             </p>
             <Link href="/app" className={cn(outLink, "-mr-2")}>
               {out}

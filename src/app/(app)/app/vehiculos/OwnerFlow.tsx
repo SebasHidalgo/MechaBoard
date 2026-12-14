@@ -74,6 +74,7 @@ export function OwnerFlow({
   results: firstResults,
   adding: firstAdding,
   newOwner,
+  kept = "Lo que escribió del vehículo sigue ahí.",
   children,
 }: {
   shopId: string;
@@ -97,6 +98,8 @@ export function OwnerFlow({
     fields: Record<string, string>;
     answer: ActionResult<never> | null;
   };
+  // What else typed stays while the new customer is written: the vehicle's form, a step's, or nothing.
+  kept?: string | null;
   children: ReactNode;
 }) {
   const [chosen, setChosen] = useState(first);
@@ -212,8 +215,8 @@ export function OwnerFlow({
               Cliente nuevo
             </Heading>
             <p className="text-app-label text-ink-muted">
-              Al guardarlo queda como dueño de este vehículo. Lo que escribió
-              del vehículo sigue ahí.
+              Al guardarlo queda como dueño de este vehículo.
+              {kept && ` ${kept}`}
             </p>
           </div>
           <KeptForm

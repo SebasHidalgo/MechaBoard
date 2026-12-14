@@ -30,7 +30,7 @@ export function StartForm({
   );
   const refused = refusalToast(state);
   return (
-    <form action={submit} className="flex flex-1 lg:flex-none">
+    <form action={submit} className="flex flex-1">
       {refused ? (
         <AnswerToast {...refused} id="recibir" stamp={state} />
       ) : (

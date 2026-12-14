@@ -600,7 +600,7 @@ export function VehicleForm({
             size="lg"
             disabled={pending}
             aria-busy={pending || undefined}
-            className="flex-1 px-4 sm:px-7 lg:flex-none"
+            className="flex-1 px-4 sm:px-7"
           >
             {pending ? "Guardando…" : "Guardar y seguir"}
             {!pending && (

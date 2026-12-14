@@ -107,7 +107,7 @@ export function CustomerSearch({
       {...(face && { autoFocus: !query, autoCapitalize: "characters" })}
       className={
         face
-          ? "w-full min-w-0 bg-transparent text-center plate-text text-[clamp(2.5rem,12vw,3.75rem)] leading-none text-ink uppercase outline-none placeholder:font-sans placeholder:text-app-heading placeholder:font-semibold placeholder:tracking-normal placeholder:text-ink-placeholder placeholder:normal-case [&::-webkit-search-cancel-button]:hidden"
+          ? "w-full min-w-0 bg-transparent text-center plate-text text-[2.75rem] leading-none text-ink uppercase outline-none placeholder:font-sans placeholder:text-app-heading placeholder:font-semibold placeholder:tracking-normal placeholder:text-ink-placeholder placeholder:normal-case sm:text-[3.75rem] [&::-webkit-search-cancel-button]:hidden"
           : cn(fieldClass, "min-h-14 pr-3 pl-11")
       }
     />

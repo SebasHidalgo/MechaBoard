@@ -108,7 +108,7 @@ export async function DraftView({
             href={stepHref(d.id, 2)}
             className={buttonVariants({
               size: "lg",
-              className: "flex-1 lg:flex-none",
+              className: "flex-1",
             })}
           >
             Seguir
@@ -128,7 +128,7 @@ export async function DraftView({
       key={`${d.id}:${step}`}
       owner={owner}
       name={`paso-${step}`}
-      answer={answer}
+      answer={step === 2 && params.cambiar === "1" ? null : answer}
     >
       <StepForm
         shopId={ctx.shopId}
@@ -211,7 +211,7 @@ async function Owner({
   draft: Draft;
   params: Params;
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
-  // The step's own form, under the owner; hidden while a new customer is written.
+  // The step's own form, under the owner.
   children: React.ReactNode;
 }) {
   const back = stepHref(d.id, 2);
@@ -221,18 +221,28 @@ async function Owner({
       Dueño
     </h3>
   );
-  if (!changing)
-    return (
-      <>
-        <section aria-labelledby="dueno" className="grid gap-3">
-          {heading}
-          <OwnerCard draft={d} />
-          <Link href={ownerChangeHref(d.vehicle.id, back)} className={linkish}>
-            El vehículo cambió de dueño
-          </Link>
-        </section>
+  // The step's form stays where it is as the change opens and closes, so what was typed stays; hidden while a new customer is written.
+  const withForm = (area: React.ReactNode) => (
+    <div className="group/dueno contents">
+      {area}
+      <div className="contents group-has-[#nuevo-dueno]/dueno:hidden">
         {children}
-      </>
+      </div>
+    </div>
+  );
+  if (!changing)
+    return withForm(
+      <section aria-labelledby="dueno" className="grid gap-3">
+        {heading}
+        <OwnerCard draft={d} />
+        <Link
+          href={ownerChangeHref(d.vehicle.id, back)}
+          className={linkish}
+          data-keeps-form
+        >
+          El vehículo cambió de dueño
+        </Link>
+      </section>,
     );
   const text = (k: string) => (typeof params[k] === "string" ? params[k] : "");
   const named = text("dueno");
@@ -251,8 +261,8 @@ async function Owner({
       ? foundOf(await customerList(ctx, { query, byId: asked }))
       : null;
   const adding = text("nuevo") === "1" && !chosen;
-  return (
-    <>
+  return withForm(
+    <div className="grid gap-5">
       {d.owner.erased ? (
         <Notice tone="warning" title="Su dueño fue borrado">
           Antes de seguir, elija o agregue al dueño de ahora.
@@ -284,26 +294,27 @@ async function Owner({
           fields: { paraVehiculo: d.vehicle.id, volver: back },
           answer: adding ? answer : null,
         }}
+        kept="Lo que escribió en este paso sigue ahí."
       >
-        <div className="grid gap-5">
-          <div className="grid gap-4 rounded-control border-2 border-border-subtle bg-surface-paper p-4">
-            <OwnerChange
-              shopId={ctx.shopId}
-              vehicleId={d.vehicle.id}
-              formToken={newFormToken()}
-              volver={back}
-              answer={adding ? null : answer}
-            />
-            {!d.owner.erased && (
-              <Link href={back} className={linkish}>
-                Sigue siendo de {ownerName(d.owner).split(" ")[0]}
-              </Link>
-            )}
-          </div>
-          {children}
+        <div className="grid gap-4 rounded-control border-2 border-border-subtle bg-surface-paper p-4">
+          <OwnerChange
+            shopId={ctx.shopId}
+            vehicleId={d.vehicle.id}
+            formToken={newFormToken()}
+            volver={back}
+            answer={params.cambiar === "1" && !adding ? answer : null}
+          />
+          {!d.owner.erased && (
+            <Link href={back} className={linkish} data-keeps-form>
+              Sigue siendo de{" "}
+              {d.owner.kind === "company"
+                ? ownerName(d.owner)
+                : ownerName(d.owner).split(" ")[0]}
+            </Link>
+          )}
         </div>
       </OwnerFlow>
-    </>
+    </div>,
   );
 }
 
@@ -445,7 +456,7 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
           href="/app"
           className={buttonVariants({
             size: "lg",
-            className: "flex-1 lg:flex-none",
+            className: "flex-1",
           })}
         >
           <Check aria-hidden="true" weight="bold" />

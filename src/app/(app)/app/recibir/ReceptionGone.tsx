@@ -154,7 +154,7 @@ export function ReceptionGone({
             onClick={restart}
             disabled={pending}
             aria-busy={pending || undefined}
-            className="flex-1 lg:flex-none"
+            className="flex-1"
           >
             {pending ? "Empezando…" : "Empezar otra con esto"}
             {!pending && <ArrowRight aria-hidden="true" weight="bold" />}

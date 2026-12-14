@@ -95,6 +95,7 @@ export default async function Page({
               fields: { paraVehiculo: v.id },
               answer: adding ? answer : null,
             }}
+            kept={null}
           >
             <OwnerChange
               shopId={ctx.shopId}

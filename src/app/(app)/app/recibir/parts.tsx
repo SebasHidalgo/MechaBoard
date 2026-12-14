@@ -132,7 +132,7 @@ function Match({
         aria-labelledby="es-este"
         className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5"
       >
-        {/* Its vehicle or owner edited; a draft someone else starts comes with «En curso»'s topic. */}
+        {/* Its vehicle or owner edited; a draft someone else starts comes with step 1's receptions topic (PlateStep). */}
         <LiveRefresh
           topic={topics.customers(shopId)}
           since={since}
@@ -195,7 +195,7 @@ function Match({
             href={resumeHref(draft.id, draft.step)}
             className={buttonVariants({
               size: "lg",
-              className: "flex-1 lg:flex-none",
+              className: "flex-1",
             })}
           >
             Seguir con esa recepción
@@ -280,7 +280,7 @@ export function PlateResult({
               href={receptionVehicleHref(fresh, null)}
               className={buttonVariants({
                 size: "lg",
-                className: "flex-1 lg:flex-none",
+                className: "flex-1",
               })}
             >
               <Plus aria-hidden="true" weight="bold" />

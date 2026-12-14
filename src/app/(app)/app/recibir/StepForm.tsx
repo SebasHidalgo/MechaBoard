@@ -66,6 +66,11 @@ type Field = (typeof FIELDS)[number];
 
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
 const BROUGHT = "broughtBy";
+// What a sent step means, as the server reads it: the switch off, no one brings it.
+const meant = (values: Record<string, string> | undefined) =>
+  values && values[BROUGHT] !== "1"
+    ? { ...values, broughtByName: "", broughtByPhone: "" }
+    : values;
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
   return f instanceof HTMLInputElement && f.checked;
@@ -188,7 +193,7 @@ export function StepForm({
     state.rowChanged &&
     (!!waiting ||
       (!sameStep(step, initial, base.initial) &&
-        !sameStep(step, { ...NO_VALUES, ...sent }, initial)));
+        !sameStep(step, { ...NO_VALUES, ...meant(sent) }, initial)));
   const refused = conflict ? null : refusalToast(state, FIELDS);
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
@@ -249,7 +254,7 @@ export function StepForm({
     setAnswer(state);
     setReplacing(null);
     if (state?.ok === false && state.rowChanged) {
-      setComparing({ ...NO_VALUES, ...state.values });
+      setComparing({ ...NO_VALUES, ...meant(state.values) });
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
     }
   }
@@ -652,7 +657,7 @@ export function StepForm({
           size="lg"
           disabled={pending}
           aria-busy={pending || undefined}
-          className="flex-1 lg:flex-none"
+          className="flex-1"
         >
           {pending ? "Guardando…" : "Seguir"}
           {!pending && <ArrowRight aria-hidden="true" weight="bold" />}
