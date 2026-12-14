@@ -54,6 +54,7 @@ export function NotFoundHere() {
 
 /** The router follows redirect(); a full load, whose 200 already left, follows its own refresh. */
 export async function moved(to: string) {
+  // `to` goes into the refresh unquoted: only an address the server built, never one a request carried.
   const h = await headers();
   if (h.has("rsc") || h.has("next-action")) redirect(to);
   return (

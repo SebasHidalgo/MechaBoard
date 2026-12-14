@@ -323,6 +323,11 @@ describe("live hub", () => {
     expect(heard).toEqual(["rejoined"]);
     made[0].status!("CHANNEL_ERROR", refused());
     expect(heard).toEqual(["rejoined"]);
+    // Joined again, then refused: a new refusal, so the screens fetch once more.
+    made[0].join();
+    const joined = heard.length;
+    made[0].status!("CHANNEL_ERROR", refused());
+    expect(heard.slice(joined)).toEqual(["rejoined"]);
   });
 
   it("a screen that comes back after a retry found none gets a channel", async () => {

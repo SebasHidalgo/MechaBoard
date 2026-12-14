@@ -2487,8 +2487,8 @@ BEGIN
     RAISE EXCEPTION 'reception_vehicle' USING ERRCODE = 'foreign_key_violation',
       CONSTRAINT = 'receptions_shop_id_vehicle_id_fkey';
   END IF;
-  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach in the transaction that starts it (F2-F3).
-  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND OLD.created_at <> now() THEN
+  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach, step 3 at most, in the transaction that starts it (F2-F3).
+  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND (OLD.created_at <> now() OR NEW.step > 3) THEN
     RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
   END IF;
   -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).

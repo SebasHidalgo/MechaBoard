@@ -223,6 +223,19 @@ describe("starting", () => {
     expect(id).not.toBe(gone);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({ step: 1 });
   });
+
+  it("says whether it made the draft, so a restart never writes over one another person opened (F2-F5)", async () => {
+    const c = await car();
+    as("reception");
+    const made = await withShop(shop.ctx.reception, (db) =>
+      openDraft(db, shop.shopId, c.vehicle),
+    );
+    expect(made.made).toBe(true);
+    const met = await withShop(shop.ctx.reception, (db) =>
+      openDraft(db, shop.shopId, c.vehicle),
+    );
+    expect(met).toMatchObject({ id: made.id, made: false });
+  });
 });
 
 describe("each step", () => {

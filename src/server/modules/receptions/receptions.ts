@@ -168,15 +168,16 @@ export async function openDraft(
     ON CONFLICT (shop_id, vehicle_id) WHERE status = 'draft' DO NOTHING
     RETURNING id, step`;
   const [made] = await insert();
-  if (made) return made;
+  if (made) return { ...made, made: true };
+  const open = await db.reception.findFirst({
+    where: { vehicleId, status: "draft" },
+    select: { id: true, step: true },
+  });
+  if (open) return { ...open, made: false };
   // The open one gone since (discarded, expired, received): started again, once.
-  const open =
-    (await db.reception.findFirst({
-      where: { vehicleId, status: "draft" },
-      select: { id: true, step: true },
-    })) ?? (await insert())[0];
-  if (!open) throw new Error("reception: no draft to open");
-  return open;
+  const [again] = await insert();
+  if (!again) throw new Error("reception: no draft to open");
+  return { ...again, made: true };
 }
 
 export async function startReception(ctx: ShopContext, vehicleId: string) {
@@ -199,6 +200,8 @@ export async function restartReception(
     const open = await openDraftOf(db, vehicleId);
     if (open) return { id: open.id, step: open.step, fresh: false };
     const d = await openDraft(db, ctx.shopId, vehicleId);
+    // Another person's start, committed since the check above: theirs is answered, never pushed on.
+    if (!d.made) return { id: d.id, step: d.step, fresh: false };
     // An erased owner stops it at step 2 (MB029): it is changed there first.
     const car = await db.vehicle.findFirst({
       where: { id: vehicleId },

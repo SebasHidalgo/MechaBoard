@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { liveFetches } from "../support/live";
@@ -54,6 +54,9 @@ async function written(t: Team, sql: string, params: unknown[]) {
     const { rows } = await client.query<{ id: string }>(sql, params);
     await client.query("COMMIT");
     return rows[0].id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }
@@ -90,10 +93,15 @@ const saved = (t: Team, draft: string) =>
 // Signals sent before a page loads are replayed to it from its read minus 2 s (liveSince): its counts start past them.
 const replayed = () => new Promise((r) => setTimeout(r, 2_500));
 
+// Each person in a context of the project's device, closed after the test: an open page keeps hearing and fetching.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
 async function as(browser: Browser, who: Person) {
-  const page = await (
-    await browser.newContext({ viewport: { width: 390, height: 844 } })
-  ).newPage();
+  const context = await browser.newContext();
+  opened.push(context);
+  const page = await context.newPage();
   await signIn(page, who.email);
   return page;
 }
@@ -158,7 +166,7 @@ test("only the roles that receive see the count: a mechanic sees neither «Recib
   await expect(nav.getByText(/en curso|^\d+$/)).toHaveCount(0);
 });
 
-test("the plate step fetches only when a signal concerns what it shows", async ({
+test("the plate step hears what it shows: its draft's saves, or a vehicle added when no plate matched, never others' saves", async ({
   browser,
 }) => {
   test.setTimeout(120_000);

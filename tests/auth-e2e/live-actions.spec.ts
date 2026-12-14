@@ -40,6 +40,9 @@ async function written(by: Owner, sql: string, params: unknown[]) {
     const { rows } = await client.query<{ id: string }>(sql, params);
     await client.query("COMMIT");
     return rows[0]?.id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }

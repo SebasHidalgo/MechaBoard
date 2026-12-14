@@ -217,6 +217,21 @@ describe("a draft", () => {
       ]);
       await client.query("COMMIT");
       expect(await row(rows[0].id)).toMatchObject({ step: 3 });
+      // A restart carries step 3 at most (it restarts steps 2 to 4): further, even then, is refused.
+      await client.query("BEGIN");
+      const again = await client.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [shop.shopId, (await car()).vehicle],
+      );
+      await expect(
+        client.query("UPDATE receptions SET step = 4 WHERE id = $1", [
+          again.rows[0].id,
+        ]),
+      ).rejects.toMatchObject({ code: "MB033" });
+      await client.query("ROLLBACK");
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
     } finally {
       client.release();
     }
