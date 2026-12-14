@@ -318,40 +318,38 @@ describe("a new vehicle", () => {
     });
   });
 
-  it("refuses a plate that does not fit the class sent beside it, at the plate; without a class, the plate alone", async () => {
+  it("takes every Costa Rican plate under any type: the plate and the type are independent (F2-F4)", async () => {
     as("reception");
-    const n = randomInt(1000, 9999);
-    for (const [plateClass, sent, type] of [
-      ["MOT", `MOT-AB${n}`, "motorcycle"],
-      ["SJB", `SJB-${n}X`, "bus"],
-      ["particular", `TSJ-${n}`, "automobile"],
-    ])
-      expect(
-        await createVehicleAction(
-          form({ customerId: ana, plate: sent, type, plateClass }),
-        ),
-      ).toMatchObject({
-        ok: false,
-        fieldErrors: {
-          plate:
-            plateClass === "particular"
-              ? "Esa placa no es particular. Si es de otra clase, elija «Otra placa»."
-              : `Después de «${plateClass}-» van solo números. Si la placa es de otra clase, elija «Otra placa».`,
-        },
+    const n = () => randomInt(1000, 9999);
+    const plates = [
+      `CL-${n()}`,
+      `C-${n()}${n()}`.slice(0, 8),
+      `MOT-${n()}`,
+      `BM-${n()}`,
+      `TSJ-${n()}`,
+      `SESJ-${n()}`,
+      `SJB-${n()}`,
+      `AB-${n()}`,
+      `CD-${n()}`,
+      `R-${n()}`,
+      `VH-${n()}`,
+      `${n()}${n()}`.slice(0, 6),
+      `ZÑQ-${n()}`.slice(0, 7),
+    ];
+    for (const [i, sent] of plates.entries()) {
+      const type = i % 2 ? "motorcycle" : "automobile";
+      // A class sent beside the plate by a page from before F2-F4 is no longer read.
+      const id = await added({
+        customerId: ana,
+        plate: sent,
+        type,
+        plateClass: "MOT",
       });
-    await added({
-      customerId: ana,
-      plate: `MOT-${n}`,
-      type: "motorcycle",
-      plateClass: "MOT",
-    });
-    await added({ customerId: ana, plate: `MOTAB${n}`, type: "motorcycle" });
-    await added({
-      customerId: ana,
-      plate: `ZZ${n}`,
-      type: "motorcycle",
-      plateClass: "otra",
-    });
+      expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
+        plate: sent.replace("-", ""),
+        type,
+      });
+    }
   });
 
   it("refuses a plate already in the shop at the plate, naming the vehicle and its owner", async () => {

@@ -59,8 +59,6 @@ type Listed = Common & {
   // The groups shown on opening; the rest wait behind `more`.
   shown?: readonly string[];
   more?: string;
-  // Values listed first, under their own header (a plate's likely types).
-  first?: { label: string; values: readonly string[] };
   "aria-label"?: string;
 };
 
@@ -134,26 +132,17 @@ export function focusNext(from: HTMLElement) {
   all[last + 1]?.focus();
 }
 
-// The groups in the order given, `first` before them; the ones past `shown` only once opened up.
+// The groups in the order given; the ones past `shown` only once opened up.
 function arrange(
   options: readonly SelectOption[],
-  first: Listed["first"],
   shown: readonly string[] | undefined,
   more: string | undefined,
   all: boolean,
 ): Item[] {
-  const lead = first?.values.length
-    ? first.values
-        .map((v) => options.find((o) => o.value === v))
-        .filter((o): o is SelectOption => !!o)
-        .map((o) => ({ ...o, group: first.label }))
-    : [];
-  const rest = options.filter((o) => !lead.some((l) => l.value === o.value));
-  if (!shown || !more || all) return [...lead, ...rest];
-  const open = rest.filter((o) => o.group && shown.includes(o.group));
-  const hidden = rest.length - open.length;
+  if (!shown || !more || all) return [...options];
+  const open = options.filter((o) => o.group && shown.includes(o.group));
+  const hidden = options.length - open.length;
   return [
-    ...lead,
     ...open,
     ...(hidden > 0 ? [{ value: "", label: more, more: true as const }] : []),
   ];
@@ -442,7 +431,6 @@ function ListedSelect({
   search,
   shown,
   more,
-  first,
   "aria-label": ariaLabel,
 }: Listed) {
   const live = useHydrated();
@@ -512,7 +500,7 @@ function ListedSelect({
   const items: Item[] =
     typed !== null && typed.trim()
       ? matching(options, typed)
-      : arrange(options, first, shown, more, all || typed !== null);
+      : arrange(options, shown, more, all || typed !== null);
   const at = active < items.length ? active : -1;
 
   const close = () => {
@@ -530,7 +518,7 @@ function ListedSelect({
   // On the choice, the list opened up when it is one of «Más tipos».
   const openOnCurrent = (otherwise: number) => {
     const i = indexOfCurrent();
-    const every = arrange(options, first, shown, more, true);
+    const every = arrange(options, shown, more, true);
     const hidden = every.findIndex((o) => o.value === current);
     if (i < 0 && current && hidden >= 0) {
       setAll(true);
@@ -541,7 +529,7 @@ function ListedSelect({
     const item = items[i];
     if (!item) return;
     if (item.more) {
-      const firstHidden = arrange(options, first, shown, more, true).findIndex(
+      const firstHidden = arrange(options, shown, more, true).findIndex(
         (o) => !items.some((s) => !s.more && s.value === o.value),
       );
       setAll(true);
@@ -569,7 +557,7 @@ function ListedSelect({
     const text =
       (now - ahead.current.at < TYPEAHEAD_MS ? ahead.current.text : "") + key;
     ahead.current = { text, at: now };
-    const every = arrange(options, first, shown, more, true);
+    const every = arrange(options, shown, more, true);
     const one = [...text].every((c) => c === text[0]);
     const look = fold(one ? text[0] : text);
     const on = items[at]?.more ? undefined : items[at]?.value;

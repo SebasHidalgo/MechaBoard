@@ -11,7 +11,7 @@ export const ID_TYPES = [
 ] as const;
 export type IdType = (typeof ID_TYPES)[number];
 
-// What the vehicle is (docs/f2.md, F2-E2); how it is registered is its plate's class (plate-class.ts).
+// What the vehicle is (docs/f2.md, F2-E2); the plate is written apart from it, whole (F2-F4).
 export const VEHICLE_TYPES = [
   "automobile",
   "suv",

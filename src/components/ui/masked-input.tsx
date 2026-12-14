@@ -184,13 +184,11 @@ export function useMask(
       : format.kind === "id"
         ? `id:${format.type}`
         : format.kind === "plate"
-          ? `plate:${format.noPlate}:${format.prefix ?? ""}`
+          ? `plate:${format.noPlate}`
           : format.kind;
-  const prefixed = format.kind === "plate" && !!format.prefix;
   useEffect(() => {
-    const el = ref.current;
-    if (el?.value || prefixed) reshape.current();
-  }, [kind, prefixed]);
+    if (ref.current?.value) reshape.current();
+  }, [kind]);
 
   return ref;
 }

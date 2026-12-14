@@ -95,7 +95,7 @@ export default async function Page({
           <KeptForm owner={owner} answer={adding ? null : answer}>
             <VehicleForm
               shopId={ctx.shopId}
-              knownPlate
+              receive
               withOwner
               formToken={newFormToken()}
               initial={{ ...EMPTY, plate: shown }}

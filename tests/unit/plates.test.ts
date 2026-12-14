@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { board, order } from "@/lib/sample";
+import { plateExample } from "@/lib/vehicle-form";
 
 // Plates on screen are fictitious: Ñ is never issued by the Registro Nacional. An example («Ej.: ABC-123») shows a format, never with Ñ (docs/forms.md).
 const SAMPLE = join("src", "lib", "sample.ts");
@@ -58,5 +59,18 @@ describe("plates", () => {
   it("every sample plate carries Ñ", () => {
     for (const p of [order.plate, ...board.map((r) => r.plate)])
       expect(p).toContain("Ñ");
+  });
+});
+
+describe("the plate field's example by type (F2-F4)", () => {
+  it("shows the type's letters, the whole plate written; every other type and none yet «Ej.: ABC-123»", () => {
+    expect(plateExample("motorcycle")).toBe("Ej.: MOT-123456");
+    expect(plateExample("moped")).toBe("Ej.: BM-123456");
+    expect(plateExample("light_truck")).toBe("Ej.: CL-123456");
+    expect(plateExample("heavy_truck")).toBe("Ej.: C-123456");
+    expect(plateExample("tractor_unit")).toBe("Ej.: C-123456");
+    for (const other of ["automobile", "pickup", "bus", "quad"] as const)
+      expect(plateExample(other)).toBe("Ej.: ABC-123");
+    expect(plateExample(null)).toBe("Ej.: ABC-123");
   });
 });
