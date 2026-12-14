@@ -32,6 +32,7 @@ export function CustomerSearch({
   placeholder = "Ej.: ABC-123, Mora o 8888-1234",
   hint = "Lo encuentra sin tildes ni guiones, y aunque tenga un error.",
   maxLength = LIMITS.name,
+  face = false,
 }: {
   query: string;
   // Clientes': the query was sent by Enter or «Buscar»; reception's plate has no identification to wait for.
@@ -44,6 +45,8 @@ export function CustomerSearch({
   placeholder?: string;
   hint?: string;
   maxLength?: number;
+  // Reception's step 1 (F2-F4, as the prototype): drawn as the plate itself, it searches as one types; Enter sends it before the scripts.
+  face?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -77,6 +80,38 @@ export function CustomerSearch({
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
   }, []);
+  const input = (
+    <input
+      ref={box}
+      id={param}
+      name={param}
+      type="search"
+      value={value}
+      onPaste={pasteGuard((_, text) => setProblem(text))}
+      onChange={(e) => {
+        setProblem(null);
+        setValue(e.target.value);
+        clearTimeout(timer.current);
+        const q = e.target.value;
+        timer.current = setTimeout(() => go(q), PAUSE_MS);
+      }}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      autoComplete="off"
+      enterKeyHint="search"
+      spellCheck={false}
+      aria-invalid={problem ? true : undefined}
+      aria-describedby={
+        problem ? `${param}-error ${param}-hint` : `${param}-hint`
+      }
+      {...(face && { autoFocus: !query, autoCapitalize: "characters" })}
+      className={
+        face
+          ? "w-full min-w-0 bg-transparent text-center plate-text text-[2.75rem] leading-none text-ink uppercase outline-none placeholder:font-sans placeholder:text-app-heading placeholder:font-semibold placeholder:tracking-normal placeholder:text-ink-placeholder placeholder:normal-case sm:text-[3.75rem] [&::-webkit-search-cancel-button]:hidden"
+          : cn(fieldClass, "min-h-14 pr-3 pl-11")
+      }
+    />
+  );
   return (
     <form
       action={path}
@@ -93,52 +128,47 @@ export function CustomerSearch({
       <label htmlFor={param} className="text-app-label font-bold">
         {label}
       </label>
-      <div className="flex gap-2">
-        <span className="relative block min-w-0 flex-1">
-          {/* While it searches, the spinner takes the glass's place: the right side stays the text's. */}
-          {pending ? (
+      {face ? (
+        <span className="relative grid cursor-text justify-items-center rounded-plate border-[3px] border-border-strong bg-surface-raised px-4 pt-2.5 pb-3 transition-colors duration-(--duration-fast) has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus has-aria-invalid:border-danger has-aria-invalid:bg-danger-soft">
+          <span
+            aria-hidden="true"
+            className="text-app-meta font-bold tracking-[0.28em] text-ink-muted uppercase"
+          >
+            Costa Rica
+          </span>
+          {input}
+          {pending && (
             <CircleNotch
               aria-hidden="true"
               weight="bold"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 animate-spin text-ink-muted motion-reduce:animate-none"
-            />
-          ) : (
-            <MagnifyingGlass
-              aria-hidden="true"
-              weight="bold"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
+              className="pointer-events-none absolute top-3 right-3 size-5.5 animate-spin text-ink-muted motion-reduce:animate-none"
             />
           )}
-          <input
-            ref={box}
-            id={param}
-            name={param}
-            type="search"
-            value={value}
-            onPaste={pasteGuard((_, text) => setProblem(text))}
-            onChange={(e) => {
-              setProblem(null);
-              setValue(e.target.value);
-              clearTimeout(timer.current);
-              const q = e.target.value;
-              timer.current = setTimeout(() => go(q), PAUSE_MS);
-            }}
-            maxLength={maxLength}
-            placeholder={placeholder}
-            autoComplete="off"
-            enterKeyHint="search"
-            spellCheck={false}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={
-              problem ? `${param}-error ${param}-hint` : `${param}-hint`
-            }
-            className={cn(fieldClass, "min-h-14 pr-3 pl-11")}
-          />
         </span>
-        <Button type="submit" variant="ink" size="lg" className="min-h-14">
-          Buscar
-        </Button>
-      </div>
+      ) : (
+        <div className="flex gap-2">
+          <span className="relative block min-w-0 flex-1">
+            {/* While it searches, the spinner takes the glass's place: the right side stays the text's. */}
+            {pending ? (
+              <CircleNotch
+                aria-hidden="true"
+                weight="bold"
+                className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 animate-spin text-ink-muted motion-reduce:animate-none"
+              />
+            ) : (
+              <MagnifyingGlass
+                aria-hidden="true"
+                weight="bold"
+                className="pointer-events-none absolute top-1/2 left-3.5 size-5.5 -translate-y-1/2 text-ink-muted"
+              />
+            )}
+            {input}
+          </span>
+          <Button type="submit" variant="ink" size="lg" className="min-h-14">
+            Buscar
+          </Button>
+        </div>
+      )}
       {problem && <FieldError id={`${param}-error`}>{problem}</FieldError>}
       {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
       {asked !== undefined && <input type="hidden" name="buscar" value="1" />}

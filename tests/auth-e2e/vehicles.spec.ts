@@ -7,7 +7,7 @@ import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// The vehicle screens (F2-E, F2-E2; docs/f2.md R4 to R7): new and edit, the plate and its class, the type's catalog, the owner, each role's view, isolation, no scripts.
+// The vehicle screens (F2-E, F2-E2; docs/f2.md R4 to R7): new and edit, the plate and the type, the type's catalog, the owner, each role's view, isolation, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
@@ -110,15 +110,15 @@ async function choose(page: Page, field: RegExp | string, name: string) {
     .getByRole("option", { name, exact: true })
     .click();
 }
-// The class read from the plate, beside it, under «Otra placa».
-const plateClassOf = (page: Page) => page.locator("#plate-class");
-// The plate's class, chosen beside it (F2-F): the type's usual ones and «Otra placa».
-const classes = (page: Page) =>
-  page.getByRole("group", { name: "Clase de placa" });
-const plateChoice = (page: Page, name: string) =>
-  classes(page).getByRole("radio", { name, exact: true });
-const pickClass = (page: Page, name: string) =>
-  classes(page).getByText(name, { exact: true }).click();
+// A type from the whole list, «Más tipos» opened when it is one of them.
+async function pickType(page: Page, name: string) {
+  await kindOf(page).and(page.locator(":not(select)")).click();
+  const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
+  const found = list.getByRole("option", { name, exact: true });
+  if (!(await found.isVisible()))
+    await list.getByRole("option", { name: "Más tipos" }).click();
+  await found.click();
+}
 const save = (page: Page) =>
   page.getByRole("button", { name: "Guardar vehículo" }).click();
 const saved = (t: Team, id: string) =>
@@ -159,22 +159,16 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
     page.getByRole("heading", { level: 1, name: "Nuevo vehículo" }),
   ).toBeVisible();
 
-  // The type first (F2-F): the plate and the make wait for it.
+  // The plate typed any way, shown as it reads (R5); the make waits for the type.
   await expect(kindOf(page)).toHaveText("Elija el tipo");
-  for (const waiting of [plate(page), make(page)]) {
-    await expect(waiting).toBeDisabled();
-    await expect(waiting).toHaveAttribute(
-      "placeholder",
-      "Primero elija el tipo",
-    );
-  }
-  // A car's plate is Particular, chosen already: the focus goes on to the plate, typed any way, shown as it reads (R5).
-  await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
-  await expect(plateChoice(page, "Particular")).toBeChecked();
-  await expect(plate(page)).toBeFocused();
-  await expect(plateChoice(page, "Otra placa")).not.toBeChecked();
+  await expect(make(page)).toBeDisabled();
+  await expect(make(page)).toHaveAttribute(
+    "placeholder",
+    "Primero elija el tipo",
+  );
   await plate(page).pressSequentially("bñr 482");
   await expect(plate(page)).toHaveValue("BÑR-482");
+  await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
   await expect(model(page)).toHaveAttribute(
     "placeholder",
     "Primero elija la marca",
@@ -217,7 +211,6 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
   // A make the catalog lacks is «Otra», and its model «Otro»: both kept as typed, and recorded as misses.
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await choose(page, "Tipo de vehículo", "Pickup");
-  await pickClass(page, "Otra placa");
   await plate(page).fill("CÑ123456");
   await expect(plate(page)).toHaveValue("CÑ-123456");
   await make(page).fill(otra);
@@ -314,18 +307,18 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   // The make waited for the type: it comes back once the type has.
   await expect(kindOf(page)).toHaveText("Motocicleta");
   await expect(make(page)).toHaveValue("Hon");
-  // A plate again: the motorcycle's MOT, the digits kept.
+  // A plate again, shaped as one; the person writes it whole, its letters included (F2-F4).
   await page.getByText("Sin placa / extranjera").click();
-  await expect(plateChoice(page, "Motocicleta")).toBeChecked();
+  await expect(plate(page)).toHaveValue("ÑM-4821");
+  await plate(page).fill("mot 4821");
   await expect(plate(page)).toHaveValue("MOT-4821");
 
-  // Yamaha makes only motorcycles: it is offered for one, and goes when the type becomes a car's; a make the catalog lacks stays.
+  // Yamaha makes only motorcycles: it is offered for one, and goes when the type becomes a car's; a make the catalog lacks stays; the plate never moves.
   await make(page).fill("yama");
   await option(page, "Yamaha").click();
-  // Another type changes only the prefix (F2-F3): a car's particular plate keeps the digits, and the motorcycle's MOT comes back before them.
   await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
   await expect(make(page)).toHaveValue("");
-  await expect(plate(page)).toHaveValue("4821");
+  await expect(plate(page)).toHaveValue("MOT-4821");
   await make(page).fill("Ñ Marca Libre");
   await choose(page, "Tipo de vehículo", "Motocicleta");
   await expect(make(page)).toHaveValue("Ñ Marca Libre");
@@ -363,7 +356,7 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
 
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await choose(page, "Tipo de vehículo", "Motocicleta");
-  await plate(page).fill("4822");
+  await plate(page).fill("MOT-4822");
   await make(page).fill("Yamaha");
   await model(page).fill(trail);
   await save(page);
@@ -379,151 +372,77 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   ]);
 });
 
-test("the type gives the plate its class: a fixed prefix, a choice of two, «Otra placa» free with its class read", async ({
+test("the plate and the type are independent: the whole plate as written, an example by type, no prefix and no class", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  const t = await team("clase");
-  const ana = await customer(t, "Ana Ñ Clase");
-  const moto = await vehicle(t, ana, "BÑR484");
-  await db.query(
-    "UPDATE vehicles SET type = 'motorcycle', make_id = NULL, model_id = NULL WHERE id = $1",
-    [moto],
-  );
+  const t = await team("placa");
+  const ana = await customer(t, "Ana Ñ Placa");
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
 
-  // Motocicleta: MOT, fixed; what is typed goes after it, digits only, and Backspace never takes it.
-  await choose(page, "Tipo de vehículo", "Motocicleta");
-  await expect(plateChoice(page, "Motocicleta")).toBeChecked();
-  await expect(plate(page)).toHaveValue("MOT-");
-  await plate(page).pressSequentially("12a3");
-  await expect(plate(page)).toHaveValue("MOT-123");
-  for (let i = 0; i < 5; i++) await plate(page).press("Backspace");
-  await expect(plate(page)).toHaveValue("MOT-");
-  await plate(page).press("Home");
-  await plate(page).pressSequentially("123456");
-  await expect(plate(page)).toHaveValue("MOT-123456");
-  await make(page).fill("kawa");
-  await option(page, "Kawasaki").click();
-
-  // A pickup is Particular or Carga liviana: none chosen, the plate waits for one, out of the field; the other family's make goes.
-  await choose(page, "Tipo de vehículo", "Pickup");
-  await expect(classes(page).locator("label")).toHaveText([
-    "Particular",
-    "Carga liviana",
-    "Otra placa",
-  ]);
-  for (const name of ["Particular", "Carga liviana", "Otra placa"])
-    await expect(plateChoice(page, name)).not.toBeChecked();
-  await expect(plate(page)).toBeDisabled();
-  await expect(plate(page)).toHaveAttribute(
-    "placeholder",
-    "Primero elija la clase",
-  );
-  await expect(make(page)).toHaveValue("");
+  // The plate first, enabled from the start, with what to write; the type a select of its own.
+  await expect(plate(page)).toBeEnabled();
   await expect(plate(page)).toHaveValue("");
-  await shots(page, "vehiculo-clase");
-  // Chosen, only the prefix changes: MOT's digits come back after CL.
-  await pickClass(page, "Carga liviana");
-  await expect(plate(page)).toHaveValue("CL-123456");
-
-  // Only the reception's search lists types by the plate (F2-F): here the list is the usual one.
-  await kindOf(page).click();
-  const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
-  await expect(list.getByRole("group", { name: "Según la placa" })).toHaveCount(
+  await expect(plate(page)).toHaveAttribute("placeholder", "Ej.: ABC-123");
+  await expect(plate(page)).toHaveAccessibleDescription(
+    "Escríbala completa, como está en la placa, con sus letras.",
+  );
+  await expect(kindOf(page)).toHaveText("Elija el tipo");
+  // Nothing is left of the classes (F2-F4): no choice beside the plate, no class read, no «Otra placa».
+  await expect(page.getByRole("group", { name: "Clase de placa" })).toHaveCount(
     0,
   );
-  await list.getByRole("option", { name: "Más tipos" }).click();
-  await list
-    .getByRole("option", {
-      name: "Camión liviano (menos de 8 toneladas)",
-      exact: true,
-    })
-    .click();
-  // A class the new type has keeps the plate whole; a long type stays on one line, cut short.
-  await expect(plateChoice(page, "Carga liviana")).toBeChecked();
-  await expect(plate(page)).toHaveValue("CL-123456");
-  await expect(kindOf(page)).toHaveText(
-    "Camión liviano (menos de 8 toneladas)",
-  );
-  expect(
-    await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    ),
-  ).toBe(0);
-  // Camión pesado is C: the digits go with it.
-  await choose(page, "Tipo de vehículo", "Camión pesado (8 toneladas o más)");
-  await expect(plateChoice(page, "Carga pesada")).toBeChecked();
-  await expect(plate(page)).toHaveValue("C-123456");
+  await expect(page.getByText("Otra placa")).toHaveCount(0);
+  await expect(page.locator("#plate-class")).toHaveCount(0);
 
-  // «Otra placa»: the field is free, and its class is read from what is typed.
-  await pickClass(page, "Otra placa");
-  await expect(plate(page)).toHaveValue("C-123456");
-  await expect(plateClassOf(page)).toHaveText("Clase: Carga pesada");
-  await plate(page).fill("TSJ 1234");
-  await expect(plateClassOf(page)).toHaveText("Clase: Taxi");
-  await plate(page).fill("SJB 1234");
-  await expect(plateClassOf(page)).toHaveText("Clase: Autobús");
-  // A bus: the provinces' bus classes first, then Particular, then «Otra placa»; SJB takes the plate's digits.
-  await choose(page, "Tipo de vehículo", "Autobús (más de 44 pasajeros)");
-  await expect(classes(page).locator("label")).toHaveText([
-    ...["SJB", "AB", "HB", "CB", "PB", "LB", "GB"],
-    "Particular",
-    "Otra placa",
-  ]);
-  await expect(plateChoice(page, "SJB, San José")).toBeChecked();
-  await expect(plate(page)).toHaveValue("SJB-1234");
-  await expect(plateChoice(page, "PB, Puntarenas")).toBeVisible();
-  await pickClass(page, "PB");
-  await expect(plate(page)).toHaveValue("PB-1234");
-  await pickClass(page, "Otra placa");
-  await plate(page).fill("TSJ 1234");
-  // A taxi plate is kept through another type; in Carga liviana it stays whole after CL, said at the field until it fits.
-  await choose(
-    page,
-    "Tipo de vehículo",
-    "Camión liviano (menos de 8 toneladas)",
-  );
-  await expect(plateChoice(page, "Otra placa")).toBeChecked();
+  // Written whole, letters included; no type moves or refuses it, only its example follows the type.
+  await plate(page).pressSequentially("mot123456");
+  await expect(plate(page)).toHaveValue("MOT-123456");
+  for (const [type, example] of [
+    ["Motocicleta", "Ej.: MOT-123456"],
+    ["Bicimoto (hasta 50 cc)", "Ej.: BM-123456"],
+    ["Camión liviano (menos de 8 toneladas)", "Ej.: CL-123456"],
+    ["Camión pesado (8 toneladas o más)", "Ej.: C-123456"],
+    ["Cabezal (jala un semirremolque)", "Ej.: C-123456"],
+    ["Autobús (más de 44 pasajeros)", "Ej.: ABC-123"],
+    ["Pickup", "Ej.: ABC-123"],
+  ]) {
+    await pickType(page, type);
+    await expect(plate(page)).toHaveAttribute("placeholder", example);
+    await expect(plate(page)).toHaveValue("MOT-123456");
+    await expect(plate(page)).not.toHaveAttribute("aria-invalid", "true");
+  }
+  // The type's list is the usual one: no plate suggests a type.
+  await kindOf(page).click();
+  await expect(
+    page
+      .getByRole("listbox", { name: "Tipo de vehículo" })
+      .getByRole("group", { name: "Según la placa" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await shots(page, "vehiculo-placa");
+
+  // A taxi's plate under a car's type, saved as written; the vehicle's page shows the plate alone.
+  await plate(page).fill("tsj 1234");
   await expect(plate(page)).toHaveValue("TSJ-1234");
-  await pickClass(page, "Carga liviana");
-  await expect(plate(page)).toHaveValue("CL-TSJ1234");
-  await expect(plate(page)).toHaveAttribute("aria-invalid", "true");
-  await expect(plate(page)).toHaveAccessibleDescription(
-    "Después de «CL-» van solo números. Si la placa es de otra clase, elija «Otra placa».",
-  );
-  await plate(page).fill("CL-123456");
-  await expect(plate(page)).not.toHaveAttribute("aria-invalid", "true");
-  await make(page).fill("isu");
-  await option(page, "Isuzu").click();
-  await model(page).fill("elf");
-  await option(page, "Elf").click();
+  await pickType(page, "Automóvil (sedán o hatchback)");
+  await make(page).fill("toyo");
+  await option(page, "Toyota").click();
   await page.getByRole("button", { name: "Elegir el año" }).click();
   await expect(
     page.getByRole("dialog", { name: "Elegir el año" }),
   ).toBeVisible();
-  await shots(page, "vehiculo-anio");
   await page.keyboard.press("Escape");
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
   expect(await saved(t, idOf(page))).toMatchObject({
-    plate: "CL123456",
-    type: "light_truck",
-    make_id: "isuzu",
-    model_id: "isuzu-elf",
+    plate: "TSJ1234",
+    type: "automobile",
+    make_id: "toyota",
   });
-  const data = page.getByRole("region", { name: "Datos" });
-  await expect(data.getByText("Camión liviano", { exact: true })).toBeVisible();
-  await expect(data.getByText("Clase: Carga liviana")).toBeVisible();
-
-  // Editing: a stored plate whose class the type lacks shows as «Otra placa», whole.
-  await page.goto(`/app/vehiculos/${moto}/editar`);
-  await expect(plateChoice(page, "Otra placa")).toBeChecked();
-  await expect(plate(page)).toHaveValue("BÑR-484");
-  await expect(plateClassOf(page)).toHaveText("Clase: Particular");
+  await expect(page.getByText(/^Clase/)).toHaveCount(0);
+  await expect(page.getByText("Taxi", { exact: true })).toHaveCount(0);
 });
 
 test("a repeated plate is found while typing, «Ver ese vehículo» opens it, and «Sin placa» takes the problem away", async ({
@@ -537,7 +456,6 @@ test("a repeated plate is found while typing, «Ver ese vehículo» opens it, an
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await choose(page, "Tipo de vehículo", "Pickup");
-  await pickClass(page, "Particular");
   await plate(page).pressSequentially("bñr482");
   await expect(plate(page)).toHaveAccessibleDescription(
     /Ya existe un vehículo con esta placa: Toyota Rush 2020 · Rojo, de Ana Ñ Repetida\./,
@@ -580,7 +498,6 @@ test("the owner edits a vehicle, and its trail says what changed", async ({
   await page.getByRole("link", { name: "Editar vehículo" }).click();
   await expect(page).toHaveURL(`/app/vehiculos/${id}/editar`);
   await expect(plate(page)).toHaveValue("BÑR-483");
-  await expect(plateChoice(page, "Particular")).toBeChecked();
   await expect(make(page)).toHaveValue("Toyota");
   await expect(model(page)).toHaveValue("Rush");
   await shots(page, "vehiculo-editar");

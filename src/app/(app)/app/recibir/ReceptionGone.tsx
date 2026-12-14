@@ -74,19 +74,14 @@ export function ReceptionGone({
       form.set("formToken", formToken);
       const answer = await restartReceptionAction(form).catch(() => null);
       if (!answer?.ok) {
-        toast.error(
-          answer?.error ??
+        if (answer) toast[answer.tone ?? "error"](answer.error);
+        else
+          toast.error(
             "No se pudo empezar otra. Revise la conexión e intente de nuevo.",
-        );
+          );
         return;
       }
-      const { id, step: reached, fresh } = answer.data;
-      if (!fresh) {
-        toast.warning(
-          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Recibir.",
-        );
-        return;
-      }
+      const { id, step: reached } = answer.data;
       const at = reached + 1;
       // Its step may come later (the owner was erased): the text waits for it in this tab.
       carryTyped(id, step, typed.values);
@@ -159,7 +154,7 @@ export function ReceptionGone({
             onClick={restart}
             disabled={pending}
             aria-busy={pending || undefined}
-            className="flex-1 lg:flex-none"
+            className="flex-1"
           >
             {pending ? "Empezando…" : "Empezar otra con esto"}
             {!pending && <ArrowRight aria-hidden="true" weight="bold" />}

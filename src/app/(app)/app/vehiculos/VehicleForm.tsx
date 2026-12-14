@@ -1,17 +1,15 @@
 "use client";
 
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
@@ -22,23 +20,14 @@ import { YearPicker } from "@/components/ui/year-picker";
 import { refusalToast } from "@/lib/answer";
 import { LIMITS, isVehicleType, makeFits, modelFits } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
-import {
-  USUAL_CLASSES,
-  choiceOf,
-  classMisfit,
-  firstChoice,
-  fitOf,
-  fitsClass,
-  isPlateChoice,
-  movedPlate,
-  plateClass,
-  prefixOf,
-  type PlateChoice,
-} from "@/lib/plate-class";
 import { staleSafe } from "@/lib/stale-action";
-import { useHydrated } from "@/lib/use-hydrated";
 import { useFieldErrors } from "@/lib/use-field-errors";
-import { fold, vehicleFieldErrors } from "@/lib/vehicle-form";
+import {
+  PLATE_HINT,
+  fold,
+  plateExample,
+  vehicleFieldErrors,
+} from "@/lib/vehicle-form";
 import {
   COLOR_OPTIONS,
   COMMON_TYPES,
@@ -46,6 +35,7 @@ import {
   TYPE_OPTIONS,
 } from "@/lib/vehicle-options";
 import type { Existing } from "@/shared/result";
+import { ActionBar } from "../recibir/ActionBar";
 import { OwnerSlot } from "./OwnerSlot";
 import {
   checkPlateAction,
@@ -73,8 +63,7 @@ type Model = { name: string; kind: string | null };
 // A change to one field also takes away the errors it decided.
 const LINKED = {
   noPlate: ["plate"],
-  type: ["make", "model", "plate"],
-  plateClass: ["plate"],
+  type: ["make", "model"],
   make: ["model"],
 } as const;
 const VIN = { kind: "vin" } as const;
@@ -83,42 +72,9 @@ const OWNER_FORM = "vehiculo-form";
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
 
-const CHOICE_LABEL: Record<PlateChoice, string> = {
-  particular: "Particular",
-  CL: "Carga liviana",
-  C: "Carga pesada",
-  MOT: "Motocicleta",
-  BM: "Bicimoto",
-  SJB: "SJB",
-  AB: "AB",
-  HB: "HB",
-  CB: "CB",
-  PB: "PB",
-  LB: "LB",
-  GB: "GB",
-  otra: "Otra placa",
-};
-// A bus's class is its province's letters; the province is said, not shown.
-const PROVINCE: Partial<Record<PlateChoice, string>> = {
-  SJB: "San José",
-  AB: "Alajuela",
-  HB: "Heredia",
-  CB: "Cartago",
-  PB: "Puntarenas",
-  LB: "Limón",
-  GB: "Guanacaste",
-};
-
 // The plate's hint follows «Sin placa», before the scripts too.
 const plateOnly = "group-has-[[name=noPlate]:checked]/form:hidden";
 const freeOnly = "hidden group-has-[[name=noPlate]:checked]/form:inline";
-
-// The plate as it stands when React takes the page over: typed before the scripts, it counts.
-const typedBefore = (live: boolean) => {
-  if (live || typeof document === "undefined") return "";
-  const el = document.getElementById("plate");
-  return el instanceof HTMLInputElement ? el.value.trim() : "";
-};
 
 const label = (name: string, optional = false) => (
   <>
@@ -129,14 +85,14 @@ const label = (name: string, optional = false) => (
   </>
 );
 
-// New and edit vehicle (F2-E, F2-E2, F2-F; docs/f2.md R4 to R6): the type first, then the plate in its class, the type's catalog.
+// New and edit vehicle (F2-E, F2-E2, F2-F4; docs/f2.md R4 to R6): the plate written whole, the type apart, the type's catalog.
 export function VehicleForm({
   shopId,
   customerId,
   vehicleId,
   formToken,
   initial,
-  knownPlate = false,
+  receive = false,
   makes,
   models: firstModels,
   lastYear,
@@ -144,8 +100,8 @@ export function VehicleForm({
   withOwner = false,
 }: {
   shopId: string;
-  // Reception's search found nothing (F2-F, F2-F3): the plate waits for its type and class, the types its class fits first, and saving starts the reception.
-  knownPlate?: boolean;
+  // Reception's search found nothing (F2-F): the plate comes as searched, and saving starts the reception.
+  receive?: boolean;
   // New: the customer it is added to, and the form's one-time token; editing: the vehicle.
   customerId?: string;
   vehicleId?: string;
@@ -173,7 +129,6 @@ export function VehicleForm({
     ? { ...initial, ...sent, noPlate: sent.noPlate ?? "" }
     : initial;
   const [type, setType] = useState(v.type);
-  const [plate, setPlate] = useState(v.plate);
   const [noPlate, setNoPlate] = useState(v.noPlate === "on");
   const [make, setMake] = useState(v.make);
   const [model, setModel] = useState(v.model);
@@ -190,93 +145,6 @@ export function VehicleForm({
       ? loaded.list.filter((m) => modelFits(m.kind, kind))
       : [];
   const knownModel = models.some((m) => fold(m.name) === fold(model));
-  const live = useHydrated();
-  // The plate's class beside it (docs/f2.md, F2-F): chosen, sent back, or read from a stored plate; «otra» leaves it free.
-  const [choice, setChoice] = useState<PlateChoice | null>(() => {
-    const t = isVehicleType(v.type) ? v.type : null;
-    const back = sent?.plateClass;
-    if (!t) return null;
-    return isPlateChoice(back) ? back : choiceOf(t, v.plate);
-  });
-  // A plate out of its field until its class is chosen (F2-F3): reception's search (`from` null, taken whole), or one whose new type has several classes.
-  const [held, setHeld] = useState<{
-    plate: string;
-    from: PlateChoice | null;
-  } | null>(() =>
-    knownPlate && !isVehicleType(v.type) && v.noPlate !== "on"
-      ? { plate: typedBefore(live) || v.plate, from: null }
-      : null,
-  );
-  const choices =
-    kind && USUAL_CLASSES[kind].length && !noPlate
-      ? [...USUAL_CLASSES[kind], "otra" as const]
-      : [];
-  const prefix = noPlate ? null : prefixOf(choice);
-  const waits = !kind
-    ? "Primero elija el tipo"
-    : !noPlate && !choice && "Primero elija la clase";
-  // Free, its class is read from what is typed.
-  const free = !noPlate && choice === "otra";
-  const plated = free ? plateClass(plate) : null;
-  const suggested = held ? plateClass(held.plate) : plated;
-  // Kept when it no longer fits its class: said at the field, never cleared (docs/forms.md).
-  const misfit =
-    !noPlate && !held && choice && plate && !fitsClass(plate, choice)
-      ? classMisfit(choice)
-      : null;
-  const shown = misfit && !errors.plate ? { ...errors, plate: misfit } : errors;
-  // A plate moved by its class's change, written once the mask has the new prefix.
-  const moved = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const to = moved.current;
-    const el = document.getElementById("plate");
-    moved.current = null;
-    if (to === null || !(el instanceof HTMLInputElement)) return;
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set?.call(el, to);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  // Once the scripts arrive the search leaves the field, as the page drew it too: nothing changed yet.
-  const first = useRef(held);
-  useLayoutEffect(() => {
-    const el = document.getElementById("plate");
-    if (!first.current || !(el instanceof HTMLInputElement)) return;
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set?.call(el, "");
-    el.defaultValue = "";
-  }, []);
-  const choose = (next: PlateChoice | null) => {
-    if (next === choice && !held) return;
-    setChoice(next);
-    const at = held ?? { plate, from: choice };
-    if (noPlate) {
-      if (held) moved.current = held.plate;
-      setHeld(null);
-      return;
-    }
-    if (next === null) {
-      if (!held) moved.current = "";
-      setHeld(at);
-      return;
-    }
-    setHeld(null);
-    moved.current = movedPlate(at.plate, at.from, next);
-  };
-  // «Sin placa» takes a plate waiting as it is; without it, one with no class yet waits again.
-  const onNoPlate = (on: boolean, value: string) => {
-    setNoPlate(on);
-    if (on && held) {
-      setHeld(null);
-      moved.current = held.plate;
-    } else if (!on && kind && !choice) {
-      setHeld({ plate: value, from: null });
-      moved.current = "";
-    }
-  };
 
   // The models of the make typed or chosen, once it is the catalog's.
   const makeId = known?.id ?? null;
@@ -338,23 +206,11 @@ export function VehicleForm({
       left ? 0 : PAUSE,
     );
   };
-  const onPlate = (value: string) => {
-    setPlate(value);
-    checkPlate(value, noPlate, false);
-  };
-  // The plate keeps a class the new type has, «Otra placa» stays; a search placed only by the prefix it already has; a make or a model of the other family goes.
+  const onPlate = (value: string) => checkPlate(value, noPlate, false);
+  // The plate never follows the type (F2-F4); a make or a model of the other family goes.
   const onType = (next: string) => {
     setType(next);
     if (!isVehicleType(next)) return;
-    const at = held ?? { plate, from: choice };
-    const fit = fitOf(next, at.plate);
-    choose(
-      held && held.from === null
-        ? fit && prefixOf(fit)
-          ? fit
-          : firstChoice(next)
-        : (fit ?? (at.from === "otra" ? "otra" : firstChoice(next))),
-    );
     const listed = makes.find((m) => fold(m.name) === fold(make));
     if (listed && !makeFits(listed, next)) {
       setMake("");
@@ -374,18 +230,18 @@ export function VehicleForm({
   };
 
   const field = (name: Field, hint = false) => ({
-    "aria-invalid": shown[name] ? true : undefined,
+    "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [shown[name] && `${name}-error`, hint && `${name}-hint`]
+      [errors[name] && `${name}-error`, hint && `${name}-hint`]
         .filter(Boolean)
         .join(" ") || undefined,
   });
   const err = (name: Field) => {
     const who = name === "plate" && errors.plate ? existing : null;
     return (
-      shown[name] && (
+      errors[name] && (
         <div className="grid justify-items-start gap-2">
-          <FieldError id={`${name}-error`}>{shown[name]}</FieldError>
+          <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
           {who && (
             <Link
               href={`/app/vehiculos/${who.id}`}
@@ -435,8 +291,55 @@ export function VehicleForm({
       )}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
-      {knownPlate && <input type="hidden" name="recibir" value="on" />}
+      {receive && <input type="hidden" name="recibir" value="on" />}
       <fieldset disabled={pending} className="grid gap-6">
+        <div className="grid gap-1.5">
+          <label htmlFor="plate" className="text-app-label font-bold">
+            <span className={plateOnly}>Placa</span>
+            <span className={freeOnly}>Identificación del vehículo</span>
+          </label>
+          <MaskedInput
+            id="plate"
+            name="plate"
+            format={{ kind: "plate", noPlate }}
+            autoComplete="off"
+            spellCheck={false}
+            defaultValue={v.plate}
+            placeholder={noPlate ? undefined : plateExample(kind)}
+            required
+            className="plate-text text-app-heading uppercase placeholder:font-normal placeholder:normal-case sm:max-w-xs"
+            onChange={(e) => onPlate(e.currentTarget.value)}
+            onBlur={(e) => checkPlate(e.currentTarget.value, noPlate, true)}
+            onProblem={(p) => setProblem("plate", p)}
+            {...field("plate", true)}
+          />
+          {/* One hint, switched with «Sin placa» by CSS, before the scripts too. */}
+          <p id="plate-hint" className="text-app-label text-ink-muted">
+            <span className={plateOnly}>{PLATE_HINT}</span>
+            <span className={freeOnly}>
+              De 1 a {LIMITS.freePlate} letras y números: un permiso temporal,
+              una placa extranjera o el VIN.
+            </span>
+          </p>
+          {err("plate")}
+          <label className="flex min-h-tap cursor-pointer items-center gap-3 self-start">
+            <input
+              type="checkbox"
+              name="noPlate"
+              defaultChecked={v.noPlate === "on"}
+              onChange={(e) => {
+                const free = e.currentTarget.checked;
+                const p = e.currentTarget.form?.elements.namedItem("plate");
+                const value = p instanceof HTMLInputElement ? p.value : "";
+                setNoPlate(free);
+                if (value) checkPlate(value, free, true);
+              }}
+              className="size-6 shrink-0 cursor-pointer accent-ink"
+            />
+            <span className="font-semibold">Sin placa / extranjera</span>
+          </label>
+        </div>
+
         <div className="grid gap-1.5 sm:max-w-md">
           <label
             id="type-label"
@@ -455,11 +358,6 @@ export function VehicleForm({
             options={TYPE_OPTIONS}
             shown={[COMMON_TYPES]}
             more="Más tipos"
-            first={
-              knownPlate && suggested?.suggests.length
-                ? { label: "Según la placa", values: suggested.suggests }
-                : undefined
-            }
             search={false}
             value={type}
             onValue={onType}
@@ -468,103 +366,6 @@ export function VehicleForm({
             describedBy={errors.type ? "type-error" : undefined}
           />
           {err("type")}
-        </div>
-
-        <div className="grid gap-1.5">
-          <label htmlFor="plate" className="text-app-label font-bold">
-            <span className={plateOnly}>Placa</span>
-            <span className={freeOnly}>Identificación del vehículo</span>
-          </label>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <MaskedInput
-              id="plate"
-              name="plate"
-              format={{ kind: "plate", noPlate, prefix }}
-              autoComplete="off"
-              spellCheck={false}
-              defaultValue={live && held ? "" : v.plate}
-              disabled={live && !!waits}
-              placeholder={
-                live && waits
-                  ? waits
-                  : noPlate || prefix
-                    ? undefined
-                    : "Ej.: ABC-123"
-              }
-              required
-              className="plate-text text-app-heading uppercase placeholder:font-normal placeholder:normal-case sm:max-w-xs"
-              onChange={(e) => onPlate(e.currentTarget.value)}
-              onBlur={(e) => checkPlate(e.currentTarget.value, noPlate, true)}
-              onProblem={(p) => setProblem("plate", p)}
-              {...field("plate", noPlate)}
-            />
-            {/* Needs the scripts; without them the plate is one plain field, and no class is sent. */}
-            {choices.length > 0 && (
-              <fieldset hidden={!live} disabled={!live}>
-                <legend className="sr-only">Clase de placa</legend>
-                <div className="flex flex-wrap gap-2">
-                  {choices.map((c) => (
-                    <label
-                      key={c}
-                      className="flex min-h-tap cursor-pointer items-center justify-center rounded-control border-2 border-border-strong bg-surface-raised px-4 font-bold transition-colors duration-(--duration-fast) ease-standard has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
-                    >
-                      <input
-                        type="radio"
-                        name="plateClass"
-                        value={c}
-                        checked={choice === c}
-                        onChange={() => choose(c)}
-                        aria-label={
-                          PROVINCE[c] && `${CHOICE_LABEL[c]}, ${PROVINCE[c]}`
-                        }
-                        className="sr-only"
-                      />
-                      {CHOICE_LABEL[c]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {/* Read from the plate, never asked: said as it changes. */}
-            <p
-              id="plate-class"
-              aria-live="polite"
-              className={free ? "min-h-7.5" : undefined}
-            >
-              {plated && (
-                <>
-                  <span className="sr-only">Clase: </span>
-                  <Badge tone="plain" tail={false}>
-                    {plated.label}
-                  </Badge>
-                </>
-              )}
-            </p>
-          </div>
-          <p
-            id="plate-hint"
-            className={`text-app-label text-ink-muted ${freeOnly}`}
-          >
-            De 1 a {LIMITS.freePlate} letras y números: un permiso temporal, una
-            placa extranjera o el VIN.
-          </p>
-          {err("plate")}
-          <label className="flex min-h-tap cursor-pointer items-center gap-3 self-start">
-            <input
-              type="checkbox"
-              name="noPlate"
-              defaultChecked={v.noPlate === "on"}
-              onChange={(e) => {
-                const free = e.currentTarget.checked;
-                const p = e.currentTarget.form?.elements.namedItem("plate");
-                const value = p instanceof HTMLInputElement ? p.value : "";
-                onNoPlate(free, value);
-                if (value) checkPlate(value, free, true);
-              }}
-              className="size-6 shrink-0 cursor-pointer accent-ink"
-            />
-            <span className="font-semibold">Sin placa / extranjera</span>
-          </label>
         </div>
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
@@ -779,33 +580,65 @@ export function VehicleForm({
         </div>
       </fieldset>
 
-      <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
-          type="submit"
-          size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
-          className="w-full sm:w-auto"
-        >
-          {pending
-            ? "Guardando…"
-            : vehicleId
-              ? "Guardar cambios"
-              : knownPlate
-                ? "Guardar y seguir"
+      {receive ? (
+        // Reception's step 1 (F2-F4): «Atrás» to the search and the save at the thumb.
+        <ActionBar>
+          <Link
+            href={cancelHref}
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "px-4 sm:px-5",
+            })}
+          >
+            <ArrowLeft aria-hidden="true" weight="bold" />
+            Atrás
+          </Link>
+          {/* Both fit a 360 px phone: the arrow from 384 px. */}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            className="flex-1 px-4 sm:px-7"
+          >
+            {pending ? "Guardando…" : "Guardar y seguir"}
+            {!pending && (
+              <ArrowRight
+                aria-hidden="true"
+                weight="bold"
+                className="hidden min-[24rem]:block"
+              />
+            )}
+          </Button>
+        </ActionBar>
+      ) : (
+        <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            className="w-full sm:w-auto"
+          >
+            {pending
+              ? "Guardando…"
+              : vehicleId
+                ? "Guardar cambios"
                 : "Guardar vehículo"}
-        </Button>
-        <Link
-          href={cancelHref}
-          className={buttonVariants({
-            variant: "ghost",
-            size: "lg",
-            className: "w-full sm:w-auto",
-          })}
-        >
-          Cancelar
-        </Link>
-      </div>
+          </Button>
+          <Link
+            href={cancelHref}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "lg",
+              className: "w-full sm:w-auto",
+            })}
+          >
+            Cancelar
+          </Link>
+        </div>
+      )}
     </form>
   );
   return withOwner ? (
@@ -817,12 +650,13 @@ export function VehicleForm({
         onChosen={() => clear("customerId")}
       />
       <section aria-labelledby="vehiculo-titulo" className="grid gap-3">
-        <h2
+        {/* With its owner only in reception's step 1, under the step's title (F2-F4). */}
+        <h3
           id="vehiculo-titulo"
           className="font-display text-app-heading font-extrabold"
         >
           Vehículo
-        </h2>
+        </h3>
         {form}
       </section>
     </div>

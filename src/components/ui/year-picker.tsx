@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -16,6 +17,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
 import { focusNext } from "./select";
+import { canPop, follow } from "./top-layer";
 
 // A year: typed, or picked from a dozen at a time (docs/forms.md, "The year"); before the scripts, a number field.
 
@@ -61,6 +63,8 @@ export function YearPicker({
   const wrap = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [layer] = useState(canPop);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [focus, setFocus] = useState<number | null>(null);
@@ -78,8 +82,24 @@ export function YearPicker({
     if (!open || focus === null) return;
     grid.current
       ?.querySelector<HTMLButtonElement>(`[data-year="${focus}"]`)
-      ?.focus();
-  }, [open, focus, page]);
+      ?.focus({ preventScroll: layer });
+  }, [open, focus, page, layer]);
+
+  // In the top layer as the Select's list, whole where it shows (F2-F4); else below the field, brought into view.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (!layer) {
+      if (open) el.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (!open) {
+      if (el.matches(":popover-open")) el.hidePopover();
+      return;
+    }
+    if (!el.matches(":popover-open")) el.showPopover();
+    return follow(el);
+  }, [open, layer]);
 
   const show = () => {
     const p = chosen ? pageOf(chosen, last) : 0;
@@ -187,12 +207,19 @@ export function YearPicker({
             />
           </button>
           <div
+            ref={box}
             id={dialog}
             role="dialog"
             aria-label="Elegir el año"
-            hidden={!open}
+            popover={layer ? "manual" : undefined}
+            hidden={layer ? undefined : !open}
             onMouseDown={(e) => e.preventDefault()}
-            className="absolute inset-x-0 top-full z-popover mt-1 rounded-control border-2 border-border-strong bg-surface-raised p-2 shadow-lifted sm:max-w-sm"
+            className={cn(
+              "rounded-control border-2 border-border-strong bg-surface-raised p-2 text-ink shadow-lifted sm:max-w-sm",
+              layer
+                ? "fixed inset-auto m-0 overflow-y-auto overscroll-contain"
+                : "absolute inset-x-0 top-full z-popover mt-1",
+            )}
           >
             <div className="flex items-center justify-between gap-2">
               <button

@@ -7,16 +7,18 @@ import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// Receiving a vehicle (F2-F; docs/f2.md, R8): the plate first, steps 1 to 4 saved on the server, each role, isolation, no scripts.
+// Receiving a vehicle (F2-F, F2-F4; docs/f2.md, R8): one page, the plate as step 1, steps saved on the server, each role, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
-const STEP = (slug: string) =>
-  new RegExp(`/app/recibir/([0-9a-f-]{36})/${slug}(\\?aviso=[\\w-]+)?$`);
-const SUMMARY = /\/app\/recibir\/([0-9a-f-]{36})$/;
+const STEP = (n: number) =>
+  new RegExp(
+    `/app/recibir\\?recepcion=([0-9a-f-]{36})&paso=${n}(&aviso=[\\w-]+)?$`,
+  );
+const SUMMARY = /\/app\/recibir\?recepcion=([0-9a-f-]{36})&paso=resumen$/;
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
@@ -113,13 +115,17 @@ async function as(browser: Browser, who: Person) {
 }
 
 const search = (page: Page) =>
-  page.getByRole("searchbox", { name: "Placa", exact: true });
+  page.getByRole("searchbox", { name: "Placa del vehículo" });
+// The step's title; the page's own, «Recibir un vehículo», is the h1.
 const heading = (page: Page, name: string | RegExp) =>
-  page.getByRole("heading", { level: 1, name });
+  page.getByRole("heading", { level: 2, name });
 const next = (page: Page) =>
   page.getByRole("button", { name: "Seguir", exact: true }).click();
+// «En curso» is on Inicio (F2-F4).
 const inProgress = (page: Page) =>
   page.getByRole("region", { name: "En curso" });
+const counted = (page: Page, text: string) =>
+  page.getByText(text, { exact: true }).filter({ visible: true });
 
 test("a known plate, from the search to the draft's summary, on a phone", async ({
   page,
@@ -130,9 +136,19 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   const car = await vehicle(t, marta, "BÑT482");
   await visited(t, car);
   await signIn(page, t.reception.email);
-  await page.getByRole("link", { name: "Recibir" }).first().click();
-  await expect(heading(page, "Recibir un vehículo")).toBeVisible();
   await expect(inProgress(page)).toContainText("Ninguna.");
+  await page.getByRole("link", { name: "Recibir" }).first().click();
+
+  // One page, the plate its step 1: the tab bar gives the screen to the steps.
+  await expect(page).toHaveURL(/\/app\/recibir$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Recibir un vehículo" }),
+  ).toHaveCount(1);
+  await expect(heading(page, "Placa")).toBeVisible();
+  await expect(counted(page, "Paso 1 de 4")).toHaveCount(1);
+  await expect(search(page)).toBeFocused();
+  await expect(page.locator("[data-tab-bar]")).toHaveCount(0);
+  await shots(page, "recibir-placa");
 
   // Typed as it comes: lower case, a space for the hyphen.
   await search(page).fill("bñt 482");
@@ -143,13 +159,19 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   await page.getByRole("button", { name: "Sí, es este" }).click();
 
   // Step 2: the owner, and who brings it.
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await expect(heading(page, "Cliente")).toBeVisible();
-  await expect(page.getByText("Paso 2 de 4")).toBeVisible();
+  await expect(counted(page, "Paso 2 de 4")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Marta Ñ Conocida",
   );
+  const brought = page.getByRole("switch", { name: /^Lo trae otra persona/ });
+  await expect(brought).not.toBeChecked();
+  await expect(
+    page.getByRole("textbox", { name: "Nombre de quien lo trae" }),
+  ).toBeHidden();
   await page.getByText("Lo trae otra persona").click();
+  await expect(brought).toBeChecked();
   await page
     .getByRole("textbox", { name: "Nombre de quien lo trae" })
     .fill("Beto Ñ Trae");
@@ -164,8 +186,9 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   await next(page);
 
   // Step 3: a shortcut writes for the person; the last visit's words below.
-  await expect(page).toHaveURL(STEP("reporte"));
-  await expect(heading(page, "Qué reporta el cliente")).toBeVisible();
+  await expect(page).toHaveURL(STEP(3));
+  // The step's title takes the focus, as the page itself does not change (F2-F4).
+  await expect(heading(page, "Qué reporta el cliente")).toBeFocused();
   await expect(page.getByText(/«Cambio de aceite\.»/)).toBeVisible();
   const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
   await page.getByRole("button", { name: "Frenos" }).click();
@@ -179,10 +202,15 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   await shots(page, "recibir-reporte");
   await next(page);
 
-  // Step 4: a reading under the last one warns, and lets it through.
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  // Step 4: a reading far past the last one, or under it, warns, and lets it through.
+  await expect(page).toHaveURL(STEP(4));
   await expect(page.getByText(/^Última vez: 52 000 km/)).toBeVisible();
   const km = page.getByRole("textbox", { name: "Kilometraje" });
+  await km.pressSequentially("152000");
+  await expect(
+    page.getByRole("status").filter({ hasText: "más que la última vez" }),
+  ).toContainText("Son 100 000 km más que la última vez.");
+  await km.clear();
   await km.pressSequentially("48000");
   await expect(km).toHaveValue("48 000");
   await expect(
@@ -218,9 +246,9 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
     fuel: 2,
   });
 
-  // It waits in «En curso».
+  // It waits in «En curso», on Inicio.
   await page.getByRole("link", { name: "Listo" }).click();
-  await expect(page).toHaveURL(/\/app\/recibir$/);
+  await expect(page).toHaveURL(/\/app$/);
   await expect(inProgress(page)).toContainText("BÑT-482");
   await expect(inProgress(page)).toContainText("Lista para revisar");
   await shots(page, "recibir-en-curso");
@@ -237,29 +265,24 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   const fresh = page.getByRole("region", { name: "CL-248133 es nuevo aquí" });
   await expect(fresh).toBeVisible();
   await shots(page, "recibir-nueva");
-  await fresh.getByRole("link", { name: "Agregar vehículo" }).click();
+  await page.getByRole("link", { name: "Agregar vehículo" }).click();
 
-  // The vehicle: the plate waits for its type (F2-F3), the types its class suggests first (F2-F, point 6).
-  await expect(page).toHaveURL(
-    /\/app\/recibir\/nuevo\/vehiculo\?placa=CL248133$/,
-  );
-  await expect(heading(page, "Nuevo vehículo: CL-248133")).toBeVisible();
+  // Still step 1, on the same page: the plate as searched, filled in and enabled (F2-F4); the type a select of its own.
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=CL248133&agregar=1$/);
+  await expect(heading(page, "CL-248133 es nuevo aquí")).toBeVisible();
+  await expect(counted(page, "Paso 1 de 4")).toHaveCount(1);
   const plate = page.getByRole("textbox", { name: "Placa", exact: true });
-  await expect(plate).toBeDisabled();
-  await expect(plate).toHaveValue("");
+  await expect(plate).toBeEnabled();
+  await expect(plate).toHaveValue("CL-248133");
   const kind = page
     .getByRole("combobox", { name: "Tipo de vehículo" })
     .and(page.locator(":not(select)"));
   await kind.click();
   const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
-  const suggested = list.getByRole("group", { name: "Según la placa" });
-  await expect(suggested.getByRole("option")).toHaveText([
-    "Pickup",
-    /^Panel o furgoneta/,
-    /^Camión liviano/,
-  ]);
-  await suggested.getByRole("option", { name: "Pickup" }).click();
-  // A pickup has two classes; the search's CL names one, so the plate shows in it.
+  await expect(list.getByRole("group", { name: "Según la placa" })).toHaveCount(
+    0,
+  );
+  await list.getByRole("option", { name: "Pickup" }).click();
   await expect(plate).toHaveValue("CL-248133");
   const year = page.getByRole("textbox", { name: /^Año/ });
   await year.fill("2021");
@@ -311,7 +334,7 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   await page.getByRole("button", { name: "Guardar y seguir" }).click();
 
   // Saved together with its draft: the reception goes on at step 2, which knows the owner.
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Rosa Ñ Nueva",
   );
@@ -325,22 +348,41 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   ]);
 });
 
-// Reception's new vehicle for a searched plate, straight to its form.
-const unknown = (page: Page, searched: string) =>
-  page.goto(
-    `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ placa: searched })}`,
+// The prototype's «Sin placa / extranjera» in reception: a search that is no plate adds the vehicle by how it is known (R5, F2-F4).
+test("a search that is no plate: «Agregarlo sin placa» opens the vehicle without a plate, known by what was typed", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("libre");
+  await customer(t, "Sara Ñ Libre");
+  await signIn(page, t.reception.email);
+  await page.goto("/app/recibir");
+  await search(page).fill("temporal 4821");
+  await expect(page.getByText("Nada con «temporal 4821»")).toBeVisible();
+  await page.getByRole("link", { name: "Agregarlo sin placa" }).click();
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=TEMPORAL4821&agregar=1$/);
+  await expect(heading(page, "TEMPORAL4821 es nuevo aquí")).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: "Sin placa / extranjera" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("textbox", { name: "Identificación del vehículo" }),
+  ).toHaveValue("TEMPORAL4821");
+  await pickType(page, /^Pickup/);
+  const owner = page.getByRole("region", { name: "Dueño" });
+  await owner.getByRole("searchbox", { name: "Buscar al dueño" }).fill("sara");
+  await owner.getByRole("button", { name: /Sara Ñ Libre/ }).click();
+  await page.getByRole("button", { name: "Guardar y seguir" }).click();
+  await expect(page).toHaveURL(STEP(2));
+  const { rows } = await db.query(
+    "SELECT v.plate, v.no_plate FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.shop_id = $1 AND r.status = 'draft'",
+    [t.shopId],
   );
+  expect(rows).toEqual([{ plate: "TEMPORAL4821", no_plate: true }]);
+});
+
 const plateField = (page: Page) =>
   page.getByRole("textbox", { name: "Placa", exact: true });
-const plateClass = (page: Page, name: string) =>
-  page
-    .getByRole("group", { name: "Clase de placa" })
-    .getByRole("radio", { name, exact: true });
-const pickClass = (page: Page, name: string) =>
-  page
-    .getByRole("group", { name: "Clase de placa" })
-    .getByText(name, { exact: true })
-    .click();
 // A type from the list, behind «Más tipos» when it is not among the common ones.
 async function pickType(page: Page, name: RegExp) {
   await page
@@ -354,101 +396,47 @@ async function pickType(page: Page, name: RegExp) {
     await list.getByRole("option", { name: "Más tipos" }).click();
   await wanted.click();
 }
-const waitsFor = async (page: Page, what: "el tipo" | "la clase") => {
-  await expect(plateField(page)).toBeDisabled();
-  await expect(plateField(page)).toHaveValue("");
-  await expect(plateField(page)).toHaveAttribute(
-    "placeholder",
-    `Primero elija ${what}`,
-  );
-};
-const misfit = (prefix: string) =>
-  `Después de «${prefix}-» van solo números. Si la placa es de otra clase, elija «Otra placa».`;
 
-test("an unknown plate waits for its type and class: the prefix added once, the rest as searched, through a reload and «Cliente nuevo»", async ({
+test("from «Recibir», an unknown plate comes filled in as searched, and no type moves it, through a reload and «Cliente nuevo»", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
-  const t = await team("espera");
+  test.setTimeout(180_000);
+  const t = await team("llena");
   await signIn(page, t.reception.email);
   const plate = plateField(page);
 
-  // MOT: the search had it already, so it is not doubled; kept through a reload, before the type and after it.
+  // Searched any way, normalized: enabled from the start, with what to write and its example.
   await page.goto("/app/recibir");
-  await search(page).fill("mot123456");
-  await page
-    .getByRole("region", { name: /es nuevo aquí$/ })
-    .getByRole("link", { name: "Agregar vehículo" })
-    .click();
-  await expect(page).toHaveURL(/\?placa=MOT123456$/);
-  await waitsFor(page, "el tipo");
-  await page.reload();
-  await waitsFor(page, "el tipo");
-  await pickType(page, /^Motocicleta/);
-  await expect(plateClass(page, "Motocicleta")).toBeChecked();
+  await search(page).fill("mot 123456");
+  await expect(
+    page.getByRole("region", { name: /es nuevo aquí$/ }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Agregar vehículo" }).click();
   await expect(plate).toBeEnabled();
   await expect(plate).toHaveValue("MOT-123456");
+  await expect(plate).toHaveAccessibleDescription(
+    "Escríbala completa, como está en la placa, con sus letras.",
+  );
+  await page.reload();
+  await expect(plate).toHaveValue("MOT-123456");
+  await pickType(page, /^Motocicleta/);
+  await expect(plate).toHaveAttribute("placeholder", "Ej.: MOT-123456");
+  await pickType(page, /^Autobús/);
+  await expect(plate).toHaveValue("MOT-123456");
+  await expect(plate).not.toHaveAttribute("aria-invalid", "true");
+  await pickType(page, /^Motocicleta/);
   await page.waitForTimeout(400);
   await page.reload();
   await expect(plate).toHaveValue("MOT-123456");
-  await expect(plateClass(page, "Motocicleta")).toBeChecked();
 
-  // A plate MOT does not fit: MOT before it, and the field says so; another type changes only the prefix, and one that fits keeps it.
-  await unknown(page, "ABC123");
-  await waitsFor(page, "el tipo");
-  await pickType(page, /^Motocicleta/);
-  await expect(plate).toHaveValue("MOT-ABC123");
-  await expect(plate).toHaveAttribute("aria-invalid", "true");
-  await expect(plate).toHaveAccessibleDescription(misfit("MOT"));
-  await pickType(page, /^Pickup/);
-  await waitsFor(page, "la clase");
-  await pickClass(page, "Particular");
-  await expect(plate).toHaveValue("ABC-123");
-  await expect(plate).not.toHaveAttribute("aria-invalid", "true");
-  await pickType(page, /^Panel o furgoneta/);
-  await expect(plateClass(page, "Particular")).toBeChecked();
-  await expect(plate).toHaveValue("ABC-123");
-  await pickClass(page, "Otra placa");
-  await expect(plate).toHaveValue("ABC-123");
-  await pickClass(page, "Carga liviana");
-  await expect(plate).toHaveValue("CL-ABC123");
-  await expect(plate).toHaveAccessibleDescription(misfit("CL"));
-
-  // A bus waits for its class too: SJB before the digits searched, never instead of them.
-  await unknown(page, "4821");
-  await pickType(page, /^Buseta/);
-  await waitsFor(page, "la clase");
-  await pickClass(page, "SJB");
-  await expect(plate).toHaveValue("SJB-4821");
-  await pickClass(page, "HB");
-  await expect(plate).toHaveValue("HB-4821");
-  await pickClass(page, "Particular");
-  await expect(plate).toHaveValue("4821");
-
-  // CL, Particular and «Otra placa»: each with the plate as searched.
-  await unknown(page, "248135");
-  await pickType(page, /^Camión liviano/);
-  await expect(plateClass(page, "Carga liviana")).toBeChecked();
-  await expect(plate).toHaveValue("CL-248135");
-  await unknown(page, "BÑR482");
-  await pickType(page, /^Automóvil/);
-  await expect(plateClass(page, "Particular")).toBeChecked();
-  await expect(plate).toHaveValue("BÑR-482");
-  await unknown(page, "TSJ1234");
-  await pickType(page, /^Cuadraciclo/);
-  await expect(plate).toHaveValue("TSJ-1234");
-  await expect(page.locator("#plate-class")).toHaveText("Clase: Taxi");
-
-  // «Cliente nuevo» and back, cancelled and then saved: the search still waits for its type.
-  await unknown(page, "SJB5678");
-  await waitsFor(page, "el tipo");
+  // «Cliente nuevo» and back, cancelled and then saved: the plate as it was.
   const owner = page.getByRole("region", { name: "Dueño" });
   await owner
     .getByRole("searchbox", { name: "Buscar al dueño" })
-    .fill("Marta Ñ Espera");
+    .fill("Marta Ñ Llena");
   await owner.getByRole("button", { name: "Cliente nuevo" }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
-  await waitsFor(page, "el tipo");
+  await expect(plate).toHaveValue("MOT-123456");
   await owner.getByRole("button", { name: "Cliente nuevo" }).click();
   await page
     .getByRole("textbox", { name: "Teléfono", exact: true })
@@ -456,17 +444,14 @@ test("an unknown plate waits for its type and class: the prefix added once, the 
   await page.getByRole("button", { name: "Guardar cliente" }).click();
   await expect(toast(page, "status", "Cliente agregado.")).toBeVisible();
   await expect(page).toHaveURL(/[?&]cliente=[0-9a-f-]{36}/);
-  await waitsFor(page, "el tipo");
-  await pickType(page, /^Autobús/);
-  await expect(plateClass(page, "SJB, San José")).toBeChecked();
-  await expect(plate).toHaveValue("SJB-5678");
+  await expect(plate).toHaveValue("MOT-123456");
   await page.getByRole("button", { name: "Guardar y seguir" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   const { rows } = await db.query(
     "SELECT plate, type FROM vehicles WHERE shop_id = $1",
     [t.shopId],
   );
-  expect(rows).toEqual([{ plate: "SJB5678", type: "bus" }]);
+  expect(rows).toEqual([{ plate: "MOT123456", type: "motorcycle" }]);
 });
 
 test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer's form stays as typed, and says why", async ({
@@ -477,7 +462,7 @@ test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer
   const phone = mobile();
   const olga = await customer(t, "Olga Ñ Repetida", phone);
   await signIn(page, t.reception.email);
-  await page.goto("/app/recibir/nuevo/vehiculo?placa=BÑT321");
+  await page.goto("/app/recibir?placa=BÑT321&agregar=1");
   const owner = page.getByRole("region", { name: "Dueño" });
   await owner
     .getByRole("searchbox", { name: "Buscar al dueño" })
@@ -514,7 +499,7 @@ test("an unknown plate's owner among many: the list scrolls in its place, «Clie
   for (let i = 1; i <= 25; i++)
     await customer(t, `Mora Ñ ${String(i).padStart(2, "0")}`);
   await signIn(page, t.reception.email);
-  await page.goto("/app/recibir/nuevo/vehiculo?placa=BTR482");
+  await page.goto("/app/recibir?placa=BTR482&agregar=1");
   const owner = page.getByRole("region", { name: "Dueño" });
   const find = owner.getByRole("searchbox", { name: "Buscar al dueño" });
   await find.fill("mora");
@@ -576,7 +561,7 @@ test("an unknown plate's owner among many: the list scrolls in its place, «Clie
     .getByRole("option", { name: "Automóvil (sedán o hatchback)", exact: true })
     .click();
   await page.getByRole("button", { name: "Guardar y seguir" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Mora Ñ 12",
   );
@@ -590,12 +575,13 @@ test("without scripts: an unknown plate's owner, refused when missing, then sear
   await signIn(page, t.reception.email);
   await page.route(NO_SCRIPTS, (r) => r.abort());
   await page.goto("/app/recibir");
+  // The plate's face has no «Buscar»: Enter sends it.
+  await expect(page.getByRole("button", { name: "Buscar" })).toHaveCount(0);
   await search(page).fill("cl 248134");
-  await page.getByRole("button", { name: "Buscar" }).click();
+  await search(page).press("Enter");
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=cl\+248134$/);
   await page.getByRole("link", { name: "Agregar vehículo" }).click();
-  await expect(page).toHaveURL(
-    /\/app\/recibir\/nuevo\/vehiculo\?placa=CL248134$/,
-  );
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=CL248134&agregar=1$/);
 
   // The plate is one plain field, filled with the search (F2-F3).
   await expect(
@@ -637,12 +623,12 @@ test("without scripts: an unknown plate's owner, refused when missing, then sear
     .fill("Rosa Ñ Sin");
   await page.getByRole("button", { name: "Guardar cliente" }).click();
   await expect(page).toHaveURL(
-    /\/app\/recibir\/nuevo\/vehiculo\?placa=CL248134&cliente=[0-9a-f-]{36}&aviso=cliente-agregado$/,
+    /\/app\/recibir\?placa=CL248134&agregar=1&cliente=[0-9a-f-]{36}&aviso=cliente-agregado$/,
   );
   await expect(owner.getByRole("group", { name: /Rosa Ñ Sin/ })).toBeVisible();
   await page.getByLabel("Tipo de vehículo").selectOption("pickup");
   await page.getByRole("button", { name: "Guardar y seguir" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Rosa Ñ Sin",
   );
@@ -658,24 +644,28 @@ test("a draft resumes after the page is closed, on another phone and by another 
   const first = await as(browser, t.reception);
   await first.goto("/app/recibir?placa=BÑT-483");
   await first.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(first).toHaveURL(STEP("cliente"));
+  await expect(first).toHaveURL(STEP(2));
   await first.getByText("Lo trae otra persona").click();
   await first
     .getByRole("textbox", { name: "Nombre de quien lo trae" })
     .fill("Ana Ñ Trae");
   await next(first);
-  await expect(first).toHaveURL(STEP("reporte"));
+  await expect(first).toHaveURL(STEP(3));
   await first.context().close();
 
-  // The same person on another phone: «En curso» opens where it stopped.
+  // The same person on another phone: «En curso», on Inicio, opens Recibir where it stopped.
   const again = await as(browser, t.reception);
-  await again.goto("/app/recibir");
+  await again.goto("/app");
   const row = inProgress(again).getByRole("link", { name: /BÑT-483/ });
   await expect(row).toContainText("Sigue en: Qué reporta el cliente");
   await row.click();
-  await expect(again).toHaveURL(STEP("reporte"));
+  await expect(again).toHaveURL(STEP(3));
+  await expect(heading(again, "Qué reporta el cliente")).toBeVisible();
   await again.getByRole("link", { name: "Atrás" }).click();
-  await expect(again).toHaveURL(STEP("cliente"));
+  await expect(again).toHaveURL(STEP(2));
+  await expect(
+    again.getByRole("switch", { name: /^Lo trae otra persona/ }),
+  ).toBeChecked();
   await expect(
     again.getByRole("textbox", { name: "Nombre de quien lo trae" }),
   ).toHaveValue("Ana Ñ Trae");
@@ -694,7 +684,7 @@ test("a draft resumes after the page is closed, on another phone and by another 
   );
   await shots(owner, "recibir-abierta");
   await owner.getByRole("link", { name: "Seguir con esa recepción" }).click();
-  await expect(owner).toHaveURL(STEP("reporte"));
+  await expect(owner).toHaveURL(STEP(3));
   expect((await draftOf(car)).step).toBe(2);
 });
 
@@ -714,8 +704,12 @@ test("a mechanic does not receive: no section, and a reception's address says so
   await expect(page.getByRole("link", { name: "Recibir" })).toHaveCount(0);
   for (const path of [
     "/app/recibir?placa=BÑT484",
+    `/app/recibir?recepcion=${draft}&paso=2`,
+    `/app/recibir?recepcion=${draft}`,
+    `/app/recibir?recepcion=${draft}&paso=3&conflicto=1`,
+    "/app/recibir?placa=BÑT999&agregar=1",
+    // The addresses before F2-F4 lead to the same page.
     `/app/recibir/${draft}/cliente`,
-    `/app/recibir/${draft}`,
     "/app/recibir/nuevo/vehiculo?placa=BÑT999",
   ]) {
     await page.goto(path);
@@ -723,6 +717,8 @@ test("a mechanic does not receive: no section, and a reception's address says so
       page.getByText("Recibir es para Dueño, Administración y Recepción"),
     ).toBeVisible();
     await expect(page.getByText("Ana Ñ Rol")).toHaveCount(0);
+    // No steps here: the tab bar stays.
+    await expect(page.locator("[data-tab-bar]")).toBeVisible();
   }
   await shots(page, "recibir-mecanico");
 });
@@ -743,7 +739,7 @@ test("another shop's drafts and vehicles are out of reach, even sent by hand", a
   const luis = await customer(b, "Luis Ñ Propio");
   const ours = await vehicle(b, luis, "BÑT486");
   const page = await as(browser, b.reception);
-  await page.goto(`/app/recibir/${draft}/reporte`);
+  await page.goto(`/app/recibir?recepcion=${draft}&paso=3`);
   await expect(page).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/);
   await expect(
     toast(
@@ -752,7 +748,7 @@ test("another shop's drafts and vehicles are out of reach, even sent by hand", a
       "Esa recepción ya no está: la descartaron, o pasó 7 días sin cambios.",
     ),
   ).toBeVisible();
-  await expect(inProgress(page)).toContainText("Ninguna.");
+  await expect(page.getByText("Ana Ñ Ajena")).toHaveCount(0);
   await search(page).fill("BÑT485");
   await expect(
     page.getByRole("region", { name: "BÑT-485 es nuevo aquí" }),
@@ -791,25 +787,31 @@ test("without scripts: the search, each step, a refusal at its field and the sum
 
   await page.goto("/app/recibir");
   await search(page).fill("bñt 487");
-  await page.getByRole("button", { name: "Buscar" }).click();
+  await search(page).press("Enter");
   await expect(page).toHaveURL(/\/app\/recibir\?placa=/);
   await page.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
 
-  // A phone with no name: back at its field, nothing saved.
+  // The switch is a checkbox: its fields show with it, before the scripts too.
+  const name = page.getByRole("textbox", { name: "Nombre de quien lo trae" });
+  await expect(name).toBeHidden();
   await page.getByText("Lo trae otra persona").click();
+  await expect(name).toBeVisible();
+
+  // A phone with no name: back at its field, the switch still on, nothing saved.
   await page
     .getByRole("textbox", { name: "Su teléfono" })
     .fill(shown(mobile()));
   await next(page);
   await expect(page).toHaveURL(
-    /\/app\/recibir\/[0-9a-f-]{36}\/cliente\?respuesta=[\w-]+$/,
+    /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=2&respuesta=[\w-]+$/,
   );
-  await expect(
-    page.getByRole("textbox", { name: "Nombre de quien lo trae" }),
-  ).toHaveAccessibleDescription(
+  await expect(name).toHaveAccessibleDescription(
     "Escriba el nombre de quien lo trae: el teléfono va con un nombre.",
   );
+  await expect(
+    page.getByRole("switch", { name: /^Lo trae otra persona/ }),
+  ).toBeChecked();
   expect((await draftOf(car)).step).toBe(1);
   await page
     .getByRole("textbox", { name: "Nombre de quien lo trae" })
@@ -817,13 +819,13 @@ test("without scripts: the search, each step, a refusal at its field and the sum
   await next(page);
 
   // No shortcuts without scripts: the text alone.
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   await expect(page.getByRole("button", { name: "Frenos" })).toHaveCount(0);
   await page
     .getByRole("textbox", { name: "Lo que dice el cliente" })
     .fill("Ruido atrás.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
   await page.getByRole("textbox", { name: "Kilometraje" }).fill("48 000");
   await page.getByText("Lleno", { exact: true }).click();
   await next(page);
@@ -845,6 +847,80 @@ test("without scripts: the search, each step, a refusal at its field and the sum
   });
 });
 
+// Step 2 holds three forms (the step, «Cambiar dueño», «Cliente nuevo»): a refusal carried before the scripts reaches only the one that sent it (F2-F4).
+test("without scripts, step 2's change of owner: opened, searched, chosen and saved through the page's addresses (F2-F4)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("dueno-sin");
+  const ana = await customer(t, "Ana Ñ Primera");
+  await customer(t, "Luis Ñ Segundo");
+  const car = await vehicle(t, ana, "BÑT493");
+  const draft = await written(
+    t,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, car],
+  );
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto(`/app/recibir?recepcion=${draft}&paso=2`);
+  await page.getByRole("link", { name: "El vehículo cambió de dueño" }).click();
+  await expect(page).toHaveURL(/&paso=2&cambiar=1$/);
+  const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
+  const find = owner.getByRole("searchbox", { name: "Buscar al nuevo dueño" });
+  await find.fill("luis");
+  await find.press("Enter");
+  await expect(page).toHaveURL(/&paso=2&cambiar=1&q=luis/);
+  await owner.getByRole("link", { name: /Luis Ñ Segundo/ }).click();
+  await expect(page).toHaveURL(/&paso=2&cambiar=1&dueno=[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`recepcion=${draft}&paso=2&aviso=dueno-cambiado$`),
+  );
+  await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
+    "Luis Ñ Segundo",
+  );
+  expect(
+    (
+      await db.query(
+        "SELECT c.name FROM vehicles v JOIN customers c ON c.id = v.customer_id WHERE v.id = $1",
+        [car],
+      )
+    ).rows,
+  ).toEqual([{ name: "Luis Ñ Segundo" }]);
+});
+
+test("without scripts, step 2 with its owner erased: the step's refusal is said once", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("borra");
+  const ana = await customer(t, "Ana Ñ Borrada");
+  const car = await vehicle(t, ana, "BÑT489");
+  // Erasing takes the owner's drafts with it: this one starts after, as step 1 still allows.
+  await written(
+    t,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [ana],
+  );
+  const draft = await written(
+    t,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, car],
+  );
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto(`/app/recibir?recepcion=${draft}&paso=2`);
+  await expect(page.getByText("Su dueño fue borrado")).toBeVisible();
+  await page.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(page).toHaveURL(/&paso=2&respuesta=[\w-]+$/);
+  await expect(
+    page.getByText(
+      "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.",
+    ),
+  ).toHaveCount(1);
+});
+
 test("two saves of one step: the second asks which stays; the owner changed from step 2; a draft discarded", async ({
   browser,
 }) => {
@@ -856,9 +932,9 @@ test("two saves of one step: the second asks which stays; the owner changed from
   const page = await as(browser, t.reception);
   await page.goto("/app/recibir?placa=BÑT488");
   await page.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await next(page);
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
 
   // Two tabs on step 3, both typing: the second save meets the first's, and asks, never overwriting it.
   const other = await page.context().newPage();
@@ -868,7 +944,7 @@ test("two saves of one step: the second asks which stays; the owner changed from
   await words(other).fill("Segundo.");
   await words(page).fill("Primero.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
   await next(other);
   const choice = other.getByRole("dialog", {
     name: "Otra pestaña suya guardó este paso mientras usted escribía",
@@ -878,18 +954,35 @@ test("two saves of one step: the second asks which stays; the owner changed from
   // «Guardar lo mío»: over the other's, deliberately, and on the same step.
   await choice.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(toast(other, "status", "Se guardó lo suyo.")).toBeVisible();
-  await expect(other).toHaveURL(STEP("reporte"));
+  await expect(other).toHaveURL(STEP(3));
   await expect(words(other)).toHaveValue("Segundo.");
   expect((await draftOf(car)).reported).toBe("Segundo.");
   await other.close();
 
-  // «Cambiar dueño» from step 2, and back to it.
-  await page.goto(page.url().replace(/kilometraje$/, "cliente"));
-  await page.getByRole("link", { name: "Cambiar dueño" }).click();
+  // The owner changed in step 2 itself (F2-F4): opened, left as it was, opened again, around who brings it, typed and not saved.
+  await page.goto(page.url().replace(/paso=4$/, "paso=2"));
+  await page.getByText("Lo trae otra persona").click();
+  const bringer = page.getByRole("textbox", {
+    name: "Nombre de quien lo trae",
+  });
+  await bringer.fill("Beto Ñ Trae");
+  const changed = page.getByRole("link", {
+    name: "El vehículo cambió de dueño",
+  });
+  await changed.click();
   await expect(page).toHaveURL(
-    /\/app\/vehiculos\/[0-9a-f-]{36}\/dueno\?volver=/,
+    /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=2&cambiar=1$/,
   );
-  const owner = page.getByRole("region", { name: "Dueño" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(bringer).toHaveValue("Beto Ñ Trae");
+  await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
+    "Ana Ñ Antes",
+  );
+  await page.getByRole("link", { name: "Sigue siendo de Ana" }).click();
+  await expect(page).toHaveURL(STEP(2));
+  await expect(bringer).toHaveValue("Beto Ñ Trae");
+  await changed.click();
+  const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
   const find = owner.getByRole("searchbox", { name: "Buscar al nuevo dueño" });
   await find.fill("luis");
   await owner.getByRole("button", { name: /Luis Ñ Después/ }).click();
@@ -901,6 +994,7 @@ test("two saves of one step: the second asks which stays; the owner changed from
   await find.fill("marta");
   await expect(owner.getByRole("status")).toHaveText("Nadie con «marta».");
   await owner.getByRole("button", { name: "Cliente nuevo" }).click();
+  await expect(bringer).toBeHidden();
   await page
     .getByRole("textbox", { name: "Nombre completo", exact: true })
     .fill("Marta Ñ Nueva");
@@ -911,13 +1005,19 @@ test("two saves of one step: the second asks which stays; the owner changed from
   await expect(
     owner.getByRole("group", { name: /Marta Ñ Nueva/ }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/dueno\?volver=[^&]+&dueno=[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/&paso=2&cambiar=1&dueno=[0-9a-f-]{36}$/);
+  await shots(page, "recibir-cambia-dueno");
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Marta Ñ Nueva",
   );
+  await expect(changed).toBeVisible();
+  await expect(bringer).toHaveValue("Beto Ñ Trae");
+  await next(page);
+  await expect(page).toHaveURL(STEP(3));
+  expect((await draftOf(car)).brought_by_name).toBe("Beto Ñ Trae");
 
   // Discarded from any step, through its confirmation.
   await page.getByRole("button", { name: "Descartar recepción" }).click();
@@ -926,8 +1026,48 @@ test("two saves of one step: the second asks which stays; the owner changed from
   await dialog.getByRole("button", { name: "Descartar" }).click();
   await expect(page).toHaveURL(/\/app\/recibir$/);
   await expect(toast(page, "status", "Recepción descartada.")).toBeVisible();
-  await expect(inProgress(page)).toContainText("Ninguna.");
+  await expect(heading(page, "Placa")).toBeVisible();
   expect(await draftOf(car)).toBeUndefined();
+  await page.goto("/app");
+  await expect(inProgress(page)).toContainText("Ninguna.");
+});
+
+test("two saves of step 2: with «Lo trae otra persona» off, the choice shows no one as bringing it (F2-F4)", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const t = await team("apaga");
+  const ana = await customer(t, "Ana Ñ Apaga");
+  const car = await vehicle(t, ana, "BÑT491");
+  const draft = await written(
+    t,
+    "INSERT INTO receptions (shop_id, vehicle_id, brought_by_name) VALUES ($1, $2, 'Carlos Ñ Antes') RETURNING id",
+    [t.shopId, car],
+  );
+  const page = await as(browser, t.reception);
+  // This tab hears nothing live: its save itself meets the other's.
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+    ws.close({ code: 1006 }),
+  );
+  const other = await page.context().newPage();
+  for (const p of [page, other])
+    await p.goto(`/app/recibir?recepcion=${draft}&paso=2`);
+  const bringer = (p: Page) =>
+    p.getByRole("textbox", { name: "Nombre de quien lo trae" });
+  // Switched off, its field still holding the saved name: the server keeps no one, and the choice says so.
+  await expect(bringer(page)).toHaveValue("Carlos Ñ Antes");
+  await page.getByText("Lo trae otra persona").click();
+  await expect(bringer(page)).toBeHidden();
+  await bringer(other).fill("Lucía Ñ Trae");
+  await next(other);
+  await expect(other).toHaveURL(STEP(3));
+  await next(page);
+  const choice = page.getByRole("dialog", {
+    name: "Otra pestaña suya guardó este paso mientras usted escribía",
+  });
+  await expect(choice).toContainText("Lucía Ñ Trae");
+  await expect(choice).not.toContainText("Carlos Ñ Antes");
+  expect((await draftOf(car)).brought_by_name).toBe("Lucía Ñ Trae");
 });
 
 test("without scripts, two saves of one step: the choice comes as a page, «Guardar lo mío» then «Usar lo de …»", async ({
@@ -941,9 +1081,9 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   await page.route(NO_SCRIPTS, (r) => r.abort());
   await page.goto("/app/recibir?placa=BÑT489");
   await page.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await next(page);
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   const step3 = page.url();
   const words = (p: Page) =>
     p.getByRole("textbox", { name: "Lo que dice el cliente" });
@@ -954,14 +1094,14 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
     await expect(p.getByText("Toque lo que reporta")).toBeVisible();
     await words(p).fill(text);
     await next(p);
-    await expect(p).toHaveURL(STEP("kilometraje"));
+    await expect(p).toHaveURL(STEP(4));
   };
 
   // The owner saves step 3 first; this page, read before, saves over nothing: the choice, as a page.
   await saveAs(first, "Primero.");
   await words(page).fill("Segundo.");
   await next(page);
-  await expect(page).toHaveURL(/\/reporte\/conflicto$/);
+  await expect(page).toHaveURL(/&paso=3&conflicto=1$/);
   await expect(
     heading(page, "Dueña choque guardó este paso antes que usted"),
   ).toBeVisible();
@@ -969,7 +1109,7 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   await expect(page.getByText("Segundo.")).toBeVisible();
   expect((await draftOf(car)).reported).toBe("Primero.");
   await page.getByRole("button", { name: "Guardar lo mío" }).click();
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   await expect(words(page)).toHaveValue("Segundo.");
   expect((await draftOf(car)).reported).toBe("Segundo.");
 
@@ -977,9 +1117,9 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   await saveAs(first, "Tercero.");
   await words(page).fill("Cuarto.");
   await next(page);
-  await expect(page).toHaveURL(/\/reporte\/conflicto$/);
+  await expect(page).toHaveURL(/&paso=3&conflicto=1$/);
   await page.getByRole("button", { name: /^Usar lo de / }).click();
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   await expect(words(page)).toHaveValue("Tercero.");
   expect((await draftOf(car)).reported).toBe("Tercero.");
   const { rows } = await db.query(
@@ -989,16 +1129,16 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   expect(rows[0].n).toBe(0);
 
   // Another step saved meanwhile is no conflict: this step's own save goes through over it, both kept.
-  await first.goto(step3.replace(/reporte$/, "cliente"));
+  await first.goto(step3.replace(/paso=3$/, "paso=2"));
   await first.getByText("Lo trae otra persona").click();
   await first
     .getByRole("textbox", { name: "Nombre de quien lo trae" })
     .fill("Pedro Ñ");
   await next(first);
-  await expect(first).toHaveURL(STEP("reporte"));
+  await expect(first).toHaveURL(STEP(3));
   await words(page).fill("Quinto.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
   expect(await draftOf(car)).toMatchObject({
     brought_by_name: "Pedro Ñ",
     reported: "Quinto.",
@@ -1015,27 +1155,105 @@ test("the browser's back, or «Atrás», shows a step as saved: saving it again 
   const page = await as(browser, t.reception);
   await page.goto("/app/recibir?placa=BÑT489");
   await page.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(page).toHaveURL(STEP("cliente"));
+  await expect(page).toHaveURL(STEP(2));
   await next(page);
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
   await words.fill("Primero.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
 
   await page.goBack();
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   await expect(words).toHaveValue("Primero.");
   await words.fill("Segundo.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
   expect((await draftOf(car)).reported).toBe("Segundo.");
 
   await page.getByRole("link", { name: "Atrás" }).click();
-  await expect(page).toHaveURL(STEP("reporte"));
+  await expect(page).toHaveURL(STEP(3));
   await expect(words).toHaveValue("Segundo.");
   await words.fill("Tercero.");
   await next(page);
-  await expect(page).toHaveURL(STEP("kilometraje"));
+  await expect(page).toHaveURL(STEP(4));
   expect((await draftOf(car)).reported).toBe("Tercero.");
+});
+
+test("one page, each step its own address: a reload keeps the step, Back walks the steps, and the old addresses lead here (F2-F4)", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("pasos");
+  const ana = await customer(t, "Ana Ñ Pasos");
+  const car = await vehicle(t, ana, "BÑT490");
+  const page = await as(browser, t.reception);
+  await page.goto("/app/recibir?placa=BÑT490");
+  await page.getByRole("button", { name: "Sí, es este" }).click();
+  const at = async (n: number | "resumen", title: string) => {
+    await expect(page).toHaveURL(n === "resumen" ? SUMMARY : STEP(n));
+    await expect(heading(page, title)).toBeVisible();
+    await expect(page).toHaveTitle(/^Recibir/);
+  };
+  const name = page.getByRole("textbox", { name: "Nombre de quien lo trae" });
+  const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
+  const km = page.getByRole("textbox", { name: "Kilometraje" });
+
+  // Forward, each step reloaded on the way: the same step, as saved.
+  await at(2, "Cliente");
+  await page.reload();
+  await at(2, "Cliente");
+  await page.getByText("Lo trae otra persona").click();
+  await name.fill("Eva Ñ Trae");
+  await next(page);
+  await at(3, "Qué reporta el cliente");
+  await page.reload();
+  await at(3, "Qué reporta el cliente");
+  await words.fill("Ruido.");
+  await next(page);
+  await at(4, "Kilometraje y combustible");
+  await page.reload();
+  await at(4, "Kilometraje y combustible");
+  await km.fill("30 000");
+  await next(page);
+  await at("resumen", "Lo anotado");
+  await page.reload();
+  await at("resumen", "Lo anotado");
+
+  // Back, step by step, each as saved; then the search the reception started from.
+  await page.goBack();
+  await at(4, "Kilometraje y combustible");
+  await expect(km).toHaveValue("30 000");
+  await page.goBack();
+  await at(3, "Qué reporta el cliente");
+  await expect(words).toHaveValue("Ruido.");
+  await page.goBack();
+  await at(2, "Cliente");
+  await expect(name).toHaveValue("Eva Ñ Trae");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=B%C3%91T490$/);
+  await expect(page.getByText("Ya tiene una recepción en curso")).toBeVisible();
+
+  // Step 1 of the draft: the vehicle being received, and on.
+  await page.goForward();
+  await at(2, "Cliente");
+  await page.getByRole("link", { name: "Atrás" }).click();
+  await at(1, "Placa");
+  await expect(page.getByText("De Ana Ñ Pasos")).toBeVisible();
+  await page.getByRole("link", { name: "Seguir", exact: true }).click();
+  await at(2, "Cliente");
+
+  // The addresses before F2-F4, a step not built and none: all on this page.
+  const { id } = await draftOf(car);
+  await page.goto(`/app/recibir/${id}/reporte`);
+  await at(3, "Qué reporta el cliente");
+  await page.goto(`/app/recibir/${id}/reporte/conflicto`);
+  await at(3, "Qué reporta el cliente");
+  await page.goto(`/app/recibir/${id}`);
+  await at("resumen", "Lo anotado");
+  await page.goto(`/app/recibir?recepcion=${id}&paso=9`);
+  await at("resumen", "Lo anotado");
+  await page.goto("/app/recibir/nuevo/vehiculo?placa=BÑT999");
+  await expect(page).toHaveURL(/\/app\/recibir\?placa=B%C3%91T999&agregar=1$/);
+  await expect(heading(page, "BÑT-999 es nuevo aquí")).toBeVisible();
 });

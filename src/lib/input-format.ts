@@ -6,8 +6,8 @@ export type FieldFormat =
   // world: another country's number, with + and its code, is accepted too.
   | { kind: "phone"; world: boolean }
   | { kind: "id"; type: IdType | null }
-  // noPlate: «Sin placa / extranjera», a free identifier with no hyphen (R5); prefix: the class's letters, fixed (F2-F).
-  | { kind: "plate"; noPlate: boolean; prefix?: string | null }
+  // noPlate: «Sin placa / extranjera», a free identifier with no hyphen (R5).
+  | { kind: "plate"; noPlate: boolean }
   | { kind: "vin" }
   // A mileage: digits grouped by thousands, «km» shown after the field (F2-F).
   | { kind: "km" };
@@ -171,24 +171,6 @@ function plateShape(raw: string, noPlate: boolean): Shaped {
   };
 }
 
-// The prefix and a hyphen, then the rest as it is (F2-F3: what does not fit is the field's error, never cut); another class's letters before the digits are the prefix's.
-function prefixShape(prefix: string, raw: string): Shaped {
-  const chars = raw.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
-  let rest = chars.startsWith(prefix)
-    ? chars.slice(prefix.length)
-    : chars.replace(/^[A-ZÑ]+/, "");
-  // A paste of the whole plate after the prefix: never twice.
-  if (new RegExp(`^${prefix}[0-9]`).test(rest))
-    rest = rest.slice(prefix.length);
-  return {
-    value: `${prefix}-${rest}`,
-    dropped: 0,
-    count: prefix.length + rest.length,
-    max: LIMITS.plate,
-    world: false,
-  };
-}
-
 // Up to 2,000,000 km, which the server and the database hold.
 const KM_DIGITS = 7;
 function kmShape(raw: string): Shaped {
@@ -201,9 +183,6 @@ function kmShape(raw: string): Shaped {
     world: false,
   };
 }
-
-const prefixEnd = (format: FieldFormat) =>
-  format.kind === "plate" && format.prefix ? format.prefix.length + 1 : 0;
 
 function vinShape(raw: string): Shaped {
   const value = raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
@@ -218,12 +197,6 @@ function vinShape(raw: string): Shaped {
 
 function isSignificant(format: FieldFormat, text: string, i: number) {
   const ch = text[i];
-  if (format.kind === "plate" && format.prefix) {
-    if (!/[A-Za-zÑñ0-9]/.test(ch)) return false;
-    // Shown with its prefix: everything after it counts; else the letters before the first digit are the prefix's.
-    if (text.startsWith(`${format.prefix}-`)) return i > format.prefix.length;
-    return /[0-9]/.test(ch) || /[0-9]/.test(text.slice(0, i));
-  }
   if (format.kind === "plate") return /[A-Za-zÑñ0-9]/.test(ch);
   if (format.kind === "vin") return /[A-Za-z0-9]/.test(ch);
   if (format.kind === "km") return /[0-9]/.test(ch);
@@ -286,8 +259,6 @@ export function tooLong(format: FieldFormat, count: number, world = false) {
 
 function shaped(format: FieldFormat, raw: string, pasted: boolean) {
   if (format.kind === "phone") return phoneShape(raw, format.world);
-  if (format.kind === "plate" && format.prefix)
-    return prefixShape(format.prefix, raw);
   if (format.kind === "plate") return plateShape(raw, format.noPlate);
   if (format.kind === "vin") return vinShape(raw);
   if (format.kind === "km") return kmShape(raw);
@@ -313,7 +284,7 @@ export function shape(
   const before = significant(format, raw.slice(0, caret)) - s.dropped;
   return {
     value: s.value,
-    caret: Math.max(prefixEnd(format), caretAfter(format, s.value, before)),
+    caret: caretAfter(format, s.value, before),
     count: s.count,
     max: s.max,
     problem: s.count > s.max ? tooLong(format, s.count, s.world) : null,
@@ -334,28 +305,11 @@ export function edit(
   before: Before,
   change: Change,
 ): Edited | null {
-  const { value } = before;
-  // Nothing before a fixed prefix's end is the person's to change.
-  const fixed =
-    format.kind === "plate" &&
-    format.prefix &&
-    value.startsWith(`${format.prefix}-`)
-      ? prefixEnd(format)
-      : 0;
-  const start = Math.max(before.start, fixed);
-  const end = Math.max(before.end, fixed);
+  const { value, start, end } = before;
   let raw: string;
   let caret: number;
   let multi = false;
   if (INSERTS.has(change.type) && change.data !== null) {
-    // After a fixed prefix a key types digits only; a text put in whole is shaped, its letters said by the form.
-    if (
-      fixed &&
-      change.type === "insertText" &&
-      [...change.data].length === 1 &&
-      /[^0-9]/.test(change.data)
-    )
-      return { value, caret: start, refused: true, problem: null };
     raw = value.slice(0, start) + change.data + value.slice(end);
     caret = start + change.data.length;
     multi = change.type !== "insertText" || [...change.data].length > 1;
@@ -365,11 +319,8 @@ export function edit(
   } else if (change.type === "deleteContentBackward") {
     // Across a hyphen, Backspace takes the character before it.
     let i = start - 1;
-    while (i >= fixed && !isSignificant(format, value, i)) i--;
-    if (i < fixed)
-      return fixed
-        ? { value, caret: fixed, refused: false, problem: null }
-        : null;
+    while (i >= 0 && !isSignificant(format, value, i)) i--;
+    if (i < 0) return null;
     raw = value.slice(0, i) + value.slice(start);
     caret = i;
   } else if (change.type === "deleteContentForward") {

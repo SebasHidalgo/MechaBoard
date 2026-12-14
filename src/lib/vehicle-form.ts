@@ -1,6 +1,5 @@
 import type { FieldErrors } from "@/shared/result";
-import { LIMITS } from "./customers";
-import { classMisfit, isPlateChoice } from "./plate-class";
+import { LIMITS, type VehicleType } from "./customers";
 
 // The vehicle forms' answers (F2-E): one code per problem, `field` or `field.variant`, said at its field.
 
@@ -11,6 +10,23 @@ export const fold = (s: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
+
+// The plate's example by type, only copy: the person writes the whole plate, its letters included (F2-F4).
+const PLATE_EXAMPLE: Partial<Record<VehicleType, string>> = {
+  motorcycle: "Ej.: MOT-123456",
+  moped: "Ej.: BM-123456",
+  light_truck: "Ej.: CL-123456",
+  heavy_truck: "Ej.: C-123456",
+  tractor_unit: "Ej.: C-123456",
+};
+
+/** The plate field's placeholder for the type chosen, or none yet. */
+export const plateExample = (type: VehicleType | null) =>
+  (type && PLATE_EXAMPLE[type]) ?? "Ej.: ABC-123";
+
+/** What to write in the plate field, under it. */
+export const PLATE_HINT =
+  "Escríbala completa, como está en la placa, con sus letras.";
 
 // The year's last, by the reader's clock; the database holds the same by its own.
 export const lastYear = () => new Date().getFullYear() + 1;
@@ -50,9 +66,7 @@ export function vehicleFieldErrors(
   const out: FieldErrors = {};
   for (const code of codes) {
     const [field] = code.split(".");
-    const cls = code.startsWith("plate.clase.") ? code.slice(12) : null;
-    if (isPlateChoice(cls)) out.plate ??= classMisfit(cls);
-    else if (code === "plate.repetido")
+    if (code === "plate.repetido")
       out.plate ??= existing?.name
         ? `Ya existe un vehículo con esta placa: ${existing.name}.`
         : "Ya existe un vehículo con esta placa.";

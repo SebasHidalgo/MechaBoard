@@ -106,8 +106,9 @@ async function started(vehicleId: string, s = shop) {
   const to = landing(
     await startReceptionAction(form({ vehicleId }, s)).catch((e) => e),
   );
-  expect(to).toMatch(/^\/app\/recibir\/[0-9a-f-]{36}\/cliente$/);
-  return to.split("/")[3];
+  const id = /^\/app\/recibir\?recepcion=([0-9a-f-]{36})&paso=2$/.exec(to)?.[1];
+  expect(id).toBeDefined();
+  return id!;
 }
 const revisionOf = async (id: string) =>
   (await owner.query("SELECT revision FROM receptions WHERE id = $1", [id]))
@@ -227,11 +228,12 @@ describe("each step", () => {
     expect(
       landing(
         await saved(id, 2, {
+          broughtBy: "1",
           broughtByName: "  Beto Ñ  ",
           broughtByPhone: "8888-1234",
         }),
       ),
-    ).toBe(`/app/recibir/${id}/reporte`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=3`);
     // Drawn again: the step the router keeps (the browser's back) shows what was saved.
     expect(cache.paths).toContain("/app/recibir");
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
@@ -242,11 +244,40 @@ describe("each step", () => {
     });
   });
 
+  it("«Lo trae otra persona» off keeps no one, whatever its fields hold, before the scripts too (F2-F4)", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await saved(id, 2, {
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "8888-1234",
+    });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      broughtByName: null,
+      broughtByPhone: null,
+    });
+    await saved(id, 2, {
+      broughtBy: "1",
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "8888-1234",
+    });
+    await saved(id, 2, {
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "8888-1234",
+    });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      broughtByName: null,
+      broughtByPhone: null,
+    });
+  });
+
   it("says at its field a phone without a name, a phone that is none, and a report too long", async () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
-    expect(await saved(id, 2, { broughtByPhone: "8888-1234" })).toMatchObject({
+    expect(
+      await saved(id, 2, { broughtBy: "1", broughtByPhone: "8888-1234" }),
+    ).toMatchObject({
       ok: false,
       fieldErrors: {
         broughtByName:
@@ -254,7 +285,11 @@ describe("each step", () => {
       },
     });
     expect(
-      await saved(id, 2, { broughtByName: "Beto", broughtByPhone: "1234" }),
+      await saved(id, 2, {
+        broughtBy: "1",
+        broughtByName: "Beto",
+        broughtByPhone: "1234",
+      }),
     ).toMatchObject({
       ok: false,
       fieldErrors: { broughtByPhone: expect.any(String) },
@@ -264,7 +299,7 @@ describe("each step", () => {
       fieldErrors: { reported: expect.any(String) },
     });
     expect(landing(await saved(id, 3, { reported: "Frenos. Ruido." }))).toBe(
-      `/app/recibir/${id}/kilometraje`,
+      `/app/recibir?recepcion=${id}&paso=4`,
     );
   });
 
@@ -284,7 +319,7 @@ describe("each step", () => {
     });
     expect(
       landing(await saved(id, 4, { odometer: "45.300 km", fuel: "3" })),
-    ).toBe(`/app/recibir/${id}`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=resumen`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 4,
       odometerKm: 45_300,
@@ -331,7 +366,9 @@ describe("each step", () => {
       })
     ).id;
     await changeVehicleOwner(shop.ctx.reception, c.vehicle, luis);
-    expect(landing(await saved(id, 2, {}))).toBe(`/app/recibir/${id}/reporte`);
+    expect(landing(await saved(id, 2, {}))).toBe(
+      `/app/recibir?recepcion=${id}&paso=3`,
+    );
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 2,
       owner: { id: luis, name: "Luis Ñ Nuevo" },
@@ -344,10 +381,10 @@ describe("each step", () => {
     const id = await started(c.vehicle);
     fake.scripts = false;
     const refused = landing(
-      await saved(id, 2, { broughtByPhone: "8888-1234" }),
+      await saved(id, 2, { broughtBy: "1", broughtByPhone: "8888-1234" }),
     );
     expect(refused).toMatch(
-      new RegExp(`^/app/recibir/${id}/cliente\\?respuesta=[\\w-]+$`),
+      new RegExp(`^/app/recibir\\?recepcion=${id}&paso=2&respuesta=[\\w-]+$`),
     );
     const answer = await carriedAnswer({
       respuesta: new URL(refused, "http://x").searchParams.get("respuesta")!,
@@ -416,7 +453,7 @@ describe("starting again with what was typed (F2-F3)", () => {
     const c = await car();
     as("owner");
     const answer = await restart(c.vehicle, "4");
-    expect(answer).toMatchObject({ ok: true, data: { step: 3, fresh: true } });
+    expect(answer).toMatchObject({ ok: true, data: { step: 3 } });
     const id = answer.ok ? answer.data.id : "";
     const { rows } = await owner.query(
       "SELECT status, step, reported, odometer_km FROM receptions WHERE id = $1",
@@ -427,14 +464,16 @@ describe("starting again with what was typed (F2-F3)", () => {
     ]);
   });
 
-  it("another draft open since is answered, never written over; a mechanic and another shop's vehicle are refused", async () => {
+  it("another draft open since is refused as a warning, never written over; a mechanic and another shop's vehicle are refused", async () => {
     const c = await car();
     as("reception");
     const open = await started(c.vehicle);
     await saved(open, 3, { reported: "Lo de la otra persona." });
     expect(await restart(c.vehicle, "3")).toMatchObject({
-      ok: true,
-      data: { id: open, fresh: false },
+      ok: false,
+      tone: "warning",
+      error:
+        "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
     });
     expect(
       (
@@ -453,13 +492,33 @@ describe("starting again with what was typed (F2-F3)", () => {
     });
   });
 
+  it("the same page's token, refused while another draft was open, starts one once that draft is gone (F2-F4)", async () => {
+    const c = await car();
+    as("reception");
+    const open = await started(c.vehicle);
+    const formToken = newFormToken();
+    const again = () =>
+      restartReceptionAction(
+        form({ vehicleId: c.vehicle, step: "3", formToken }),
+      );
+    expect(await again()).toMatchObject({ ok: false, tone: "warning" });
+    as("admin");
+    await discardDraftAction(
+      form({ receptionId: open, revision: String(await revisionOf(open)) }),
+    );
+    as("reception");
+    const answer = await again();
+    expect(answer).toMatchObject({ ok: true, data: { step: 2 } });
+    expect(answer.ok && answer.data.id).not.toBe(open);
+  });
+
   it("an erased owner's vehicle starts at step 2, where the owner is changed first", async () => {
     const c = await car();
     await eraseCustomer(shop.ctx.owner, c.customer);
     as("reception");
     expect(await restart(c.vehicle, "4")).toMatchObject({
       ok: true,
-      data: { step: 1, fresh: true },
+      data: { step: 1 },
     });
   });
 
@@ -480,15 +539,24 @@ describe("starting again with what was typed (F2-F3)", () => {
 });
 
 describe("the plate at step 1", () => {
-  it("is found however it was typed, with its owner and its open draft", async () => {
+  it("is found however it was typed, with its owner, their phone and its open draft", async () => {
     const c = await car("Carla Ñ Placa");
     as("reception");
     const id = await started(c.vehicle);
     const typed = `${c.plate.slice(0, 2).toLowerCase()} - ${c.plate.slice(2)}`;
     const found = await findPlate(shop.ctx.reception, typed);
+    const { rows } = await owner.query(
+      "SELECT phone FROM customers WHERE id = $1",
+      [c.customer],
+    );
     expect(found.exact).toMatchObject({
       vehicle: { id: c.vehicle, plate: c.plate },
-      owner: { id: c.customer, name: "Carla Ñ Placa", erased: false },
+      owner: {
+        id: c.customer,
+        name: "Carla Ñ Placa",
+        erased: false,
+        phone: rows[0].phone,
+      },
       lastVisit: null,
       lastKm: null,
       draft: { id, step: 1, by: expect.any(String) },
@@ -504,6 +572,7 @@ describe("the plate at step 1", () => {
       name: null,
       kind: "person",
       erased: true,
+      phone: null,
     });
   });
 

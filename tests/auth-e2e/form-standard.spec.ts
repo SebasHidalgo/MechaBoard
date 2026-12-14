@@ -300,7 +300,7 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
   );
   await signIn(page, t.owner.email);
   for (const [path, box] of [
-    [`/app/recibir/${draft}/reporte`, "#reported"],
+    [`/app/recibir?recepcion=${draft}&paso=3`, "#reported"],
     [`/app/clientes/${id}/editar`, "#notes"],
   ] as const) {
     let release = () => {};

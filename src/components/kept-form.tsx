@@ -239,6 +239,8 @@ export function KeptForm({
       if (a.target || a.hasAttribute("download")) return;
       // The form's own answer («Usar ese cliente»): the person chose to drop it.
       if (a.hasAttribute("data-leaves-form")) return;
+      // Another view around the form that keeps it on screen (step 2's change of owner).
+      if (a.hasAttribute("data-keeps-form")) return;
       const to = new URL(a.href);
       if (to.origin !== location.origin) return;
       if (to.pathname === location.pathname && to.search === location.search)

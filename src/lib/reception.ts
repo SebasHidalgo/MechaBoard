@@ -6,71 +6,78 @@ import type { FieldErrors } from "@/shared/result";
 export const STEPS = [
   {
     n: 1,
-    slug: "vehiculo",
     title: "Placa",
     lead: "Escriba la placa como venga: el sistema la acomoda.",
   },
   {
     n: 2,
-    slug: "cliente",
     title: "Cliente",
-    lead: "El dueño, y quién lo trae si es otra persona.",
+    lead: "El dueño del vehículo, y quién lo trae si es otra persona.",
   },
   {
     n: 3,
-    slug: "reporte",
     title: "Qué reporta el cliente",
     lead: "Con sus palabras; los botones escriben por usted.",
   },
   {
     n: 4,
-    slug: "kilometraje",
     title: "Kilometraje y combustible",
     lead: "Lo que marca el tablero al recibirlo.",
   },
 ] as const;
 
-export const stepBySlug = (slug: string) => STEPS.find((s) => s.slug === slug);
+/** The draft's summary, past the last step built so far. */
+export const SUMMARY = STEPS.length + 1;
 
-/** A step's page, or the draft's summary past the last one. */
-export function stepHref(id: string, n: number) {
-  const step = STEPS.find((s) => s.n === n);
-  return step ? `/app/recibir/${id}/${step.slug}` : `/app/recibir/${id}`;
+/** Recibir's one page: the plate's search is step 1, and every step of a draft is an address of it (F2-F4). */
+export const RECIBIR = "/app/recibir";
+
+/** The step an address names (`paso`): a built step, the summary, or none. */
+export function stepOf(paso: unknown) {
+  if (paso === "resumen") return SUMMARY;
+  if (typeof paso !== "string" || !/^[1-9]$/.test(paso)) return null;
+  const n = Number(paso);
+  return n <= STEPS.length ? n : null;
 }
+
+/** A step's address, or the draft's summary past the last one. */
+export const stepHref = (id: string, n: number) =>
+  `${RECIBIR}?${new URLSearchParams({ recepcion: id, paso: n < SUMMARY ? String(n) : "resumen" })}`;
 
 /** A save without scripts that met another person's: the choice between both (F2-F2). */
 export const conflictHref = (id: string, n: number) =>
-  `${stepHref(id, n)}/conflicto`;
+  `${stepHref(id, n)}&conflicto=1`;
 
 /** Recibir, saying the draft is gone (discarded, expired or received). */
-export const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
+export const GONE_PAGE = `${RECIBIR}?aviso=recepcion-no-esta`;
 
 /** Where a draft resumes: the step after the last one saved. */
 export const resumeHref = (id: string, saved: number) =>
   stepHref(id, saved + 1);
 
 const STEP_2 =
-  /^\/app\/recibir\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/cliente$/i;
+  /^\/app\/recibir\?recepcion=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&paso=2$/i;
 
 /** «Cambiar dueño»'s way back to a reception's step 2, when it came from there; nothing else is followed. */
 export const ownerReturn = (sent: unknown) =>
   typeof sent === "string" && STEP_2.test(sent) ? sent : null;
 
-/** An unknown plate's vehicle and its owner, chosen or not yet, before its reception starts (F2-F2). */
+/** An unknown plate's vehicle and its owner, chosen or not yet, in step 1 before its reception starts (F2-F2). */
 export const receptionVehicleHref = (
   plate: string | null,
   customer: string | null,
   more: Record<string, string> = {},
 ) =>
-  `/app/recibir/nuevo/vehiculo?${new URLSearchParams({ ...(plate && { placa: plate }), ...(customer && { cliente: customer }), ...more })}`;
+  `${RECIBIR}?${new URLSearchParams({ ...(plate && { placa: plate }), agregar: "1", ...(customer && { cliente: customer }), ...more })}`;
 
-/** «Cambiar dueño»'s page, its way back to a reception's step 2 kept. */
+/** «Cambiar dueño»: in a reception's step 2 itself, or on the vehicle's own page. */
 export const ownerChangeHref = (
   vehicle: string,
   volver: string | null,
   more: Record<string, string> = {},
 ) => {
-  const search = new URLSearchParams({ ...(volver && { volver }), ...more });
+  const search = new URLSearchParams(more);
+  if (volver) return `${volver}&cambiar=1${search.size ? `&${search}` : ""}`;
   return `/app/vehiculos/${vehicle}/dueno${search.size ? `?${search}` : ""}`;
 };
 
@@ -80,6 +87,8 @@ export const DRAFT_DAYS = 7;
 export const IN_PROGRESS_MAX = 100;
 export const REPORTED_MAX = 2000;
 export const ODOMETER_MAX = 2_000_000;
+/** A reading this far past the last one asks to check it (as the prototype): only a warning. */
+export const KM_JUMP = 60_000;
 export const BROUGHT_BY_MAX = 120;
 
 /** Five levels, stored 0 to 4; the name is what a screen reader says. */

@@ -13,11 +13,14 @@ const SETTLE = 250;
 
 // The control last pressed, and the field in use: a toast never lands on them.
 let pressed: Element | null = null;
+// A control or a field, never the box around it: a sheet holding the focus is no field in use.
+const controlOf = (el: Element | null) =>
+  el?.closest(`${CONTROLS}, input, textarea, select`) ?? null;
 const press = (e: Event) => {
   const at = e.target instanceof Element ? e.target : null;
   if (at?.closest("[data-toaster]")) return;
   // A tap between rows or a scroll's start presses no control.
-  pressed = at?.closest(`${CONTROLS}, input, textarea, select`) ?? null;
+  pressed = controlOf(at);
 };
 const enter = (e: KeyboardEvent) => {
   if (e.key === "Enter" || e.key === " ") press(e);
@@ -33,14 +36,16 @@ const shown = (el: Element | null): el is Element =>
     el.getClientRects().length > 0);
 
 // How far above the layout viewport's bottom a toast stands: over the keyboard and every bar docked there.
-function floor() {
+function floor(room: number) {
   const h = window.innerHeight;
   const view = window.visualViewport;
   let gap = view ? h - (view.offsetTop + view.height) : 0;
   for (const dock of document.querySelectorAll(DOCKS)) {
     if (!shown(dock) || getComputedStyle(dock).position !== "fixed") continue;
     const r = dock.getBoundingClientRect();
-    if (r.bottom >= h - 1 && r.top < h) gap = Math.max(gap, h - r.top);
+    // A sheet reaching above `room` leaves the toast no place over it: the toast goes on it, clear of its buttons (F2-F4).
+    if (r.bottom >= h - 1 && r.top < h && r.top >= room)
+      gap = Math.max(gap, h - r.top);
   }
   return Math.max(0, gap) + GAP;
 }
@@ -92,16 +97,19 @@ function follow(el: HTMLElement) {
     );
     const edge = bar ? bar.getBoundingClientRect().bottom : 0;
     const lo = edge + GAP;
-    const hi = window.innerHeight - floor();
+    const hi = window.innerHeight - floor(lo + height + GAP);
     const fits = at !== null && at >= edge && at + height <= hi;
     // While the page under it moves it holds still; settled, it takes the lowest place that covers nothing.
     if (!fits || performance.now() - scrolled >= SETTLE) {
       const all: Band[] = [];
       for (const c of document.querySelectorAll(CONTROLS)) {
-        const b = c.closest("[inert]") ? null : band(c, edge, hi);
+        // Behind a sheet: `inert` (ConfirmDialog) or hidden by a dialog's own `aria-hidden` (Radix), it cannot be pressed.
+        const b = c.closest("[inert], [aria-hidden=true]")
+          ? null
+          : band(c, edge, hi);
         if (b) all.push(b);
       }
-      const used = [pressed, document.activeElement]
+      const used = [pressed, controlOf(document.activeElement)]
         .map((e) => band(e, edge, hi))
         .filter((b) => b !== null);
       const low = hi - height;

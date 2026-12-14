@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { choose } from "../support/select";
+import { choose, expectReachable } from "../support/select";
 
 // The one select and the year picker, on the living guide (docs/forms.md, "One select").
 
@@ -123,6 +123,39 @@ test.describe("with scripts", () => {
     await canton.blur();
     await expect(canton).toHaveValue("Escazú");
     await expect(native(page, "canton")).toHaveValue("102");
+  });
+
+  // F2-F4: a 360 × 640 phone with its keyboard open leaves 360 px; a sheet locks the page, so only the sheet can bring the field up.
+  test("in a sheet that locks the page, with the keyboard open, the list still shows a few options", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 360 });
+    const canton = page.getByRole("combobox", { name: "Cantón" });
+    await canton.evaluate((field) => {
+      const sheet = field.closest<HTMLElement>("#d-listas")!;
+      Object.assign(sheet.style, {
+        position: "fixed",
+        inset: "auto 0 0 0",
+        maxHeight: "calc(100svh - 2rem)",
+        overflowY: "auto",
+        background: "white",
+      });
+      document.body.style.overflow = "hidden";
+      // Where the browser leaves a field it focuses for the keyboard: mid-window.
+      const r = field.getBoundingClientRect();
+      sheet.scrollTop += r.top + r.height / 2 - innerHeight / 2;
+    });
+    await canton.click();
+    const list = page.getByRole("listbox", { name: "Cantón" });
+    await expect(list).toBeVisible();
+    const room = await list.evaluate((l) => {
+      const r = l.getBoundingClientRect();
+      return { height: r.height, top: r.top, bottom: r.bottom };
+    });
+    expect(room.height, "the list's height").toBeGreaterThanOrEqual(160);
+    expect(room.top).toBeGreaterThanOrEqual(0);
+    expect(room.bottom).toBeLessThanOrEqual(360);
+    await expectReachable(list.getByRole("option").nth(2));
   });
 
   test("the type: the common ones first, «Más tipos» the rest by group, typing finds any", async ({

@@ -1,48 +1,86 @@
 import { describe, expect, it } from "vitest";
 import {
+  conflictHref,
   kmOf,
   kmGrouped,
   kmShown,
+  ownerChangeHref,
   ownerReturn,
   receptionFieldErrors,
+  receptionVehicleHref,
   resumeHref,
   STEPS,
   stepHref,
+  stepOf,
+  SUMMARY,
   toggleShortcut,
 } from "@/lib/reception";
 
 // The reception flow's shared rules (docs/f2.md, R8; F2-F).
 
 describe("the steps", () => {
-  it("are 1 to 4 so far, each with its own page", () => {
-    expect(STEPS.map((s) => [s.n, s.slug])).toEqual([
-      [1, "vehiculo"],
-      [2, "cliente"],
-      [3, "reporte"],
-      [4, "kilometraje"],
+  it("are 1 to 4 so far, on Recibir's one page (F2-F4)", () => {
+    expect(STEPS.map((s) => [s.n, s.title])).toEqual([
+      [1, "Placa"],
+      [2, "Cliente"],
+      [3, "Qué reporta el cliente"],
+      [4, "Kilometraje y combustible"],
     ]);
   });
 
-  it("resume after the last one saved, and end at the draft's summary", () => {
-    expect(resumeHref("r", 1)).toBe("/app/recibir/r/cliente");
-    expect(resumeHref("r", 3)).toBe("/app/recibir/r/kilometraje");
-    expect(resumeHref("r", 4)).toBe("/app/recibir/r");
-    expect(stepHref("r", 1)).toBe("/app/recibir/r/vehiculo");
+  it("each keep their own address, resume after the last one saved, and end at the draft's summary", () => {
+    expect(stepHref("r", 1)).toBe("/app/recibir?recepcion=r&paso=1");
+    expect(resumeHref("r", 1)).toBe("/app/recibir?recepcion=r&paso=2");
+    expect(resumeHref("r", 3)).toBe("/app/recibir?recepcion=r&paso=4");
+    expect(resumeHref("r", 4)).toBe("/app/recibir?recepcion=r&paso=resumen");
+    expect(conflictHref("r", 3)).toBe(
+      "/app/recibir?recepcion=r&paso=3&conflicto=1",
+    );
+  });
+
+  it("read a step from the address, and nothing else", () => {
+    expect(stepOf("1")).toBe(1);
+    expect(stepOf("4")).toBe(4);
+    expect(stepOf("resumen")).toBe(SUMMARY);
+    for (const sent of ["0", "5", "2.0", " 2", "cliente", "", undefined, ["2"]])
+      expect(stepOf(sent)).toBeNull();
+  });
+
+  it("add an unknown plate's vehicle in step 1, its owner and its search kept", () => {
+    expect(receptionVehicleHref("ABC123", null)).toBe(
+      "/app/recibir?placa=ABC123&agregar=1",
+    );
+    expect(receptionVehicleHref("ABC123", "c", { nuevo: "1" })).toBe(
+      "/app/recibir?placa=ABC123&agregar=1&cliente=c&nuevo=1",
+    );
+  });
+
+  it("change the owner in step 2 itself, or on the vehicle's own page", () => {
+    const back = stepHref("r", 2);
+    expect(ownerChangeHref("v", back)).toBe(`${back}&cambiar=1`);
+    expect(ownerChangeHref("v", back, { dueno: "d", aviso: "x" })).toBe(
+      `${back}&cambiar=1&dueno=d&aviso=x`,
+    );
+    expect(ownerChangeHref("v", null)).toBe("/app/vehiculos/v/dueno");
+    expect(ownerChangeHref("v", null, { nuevo: "1" })).toBe(
+      "/app/vehiculos/v/dueno?nuevo=1",
+    );
   });
 
   it("take «Cambiar dueño» back to step 2 only: never another address", () => {
     const id = "0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a";
-    expect(ownerReturn(`/app/recibir/${id}/cliente`)).toBe(
-      `/app/recibir/${id}/cliente`,
-    );
+    const step2 = `/app/recibir?recepcion=${id}&paso=2`;
+    expect(ownerReturn(step2)).toBe(step2);
     for (const sent of [
-      `/app/recibir/${id}/kilometraje`,
-      `https://example.com/app/recibir/${id}/cliente`,
-      `//example.com/app/recibir/${id}/cliente`,
-      `/app/recibir/${id}/cliente?x=1`,
-      "/app/recibir/nuevo/cliente",
+      `/app/recibir?recepcion=${id}&paso=4`,
+      `/app/recibir?paso=2&recepcion=${id}`,
+      `https://example.com${step2}`,
+      `//example.com${step2}`,
+      `${step2}&x=1`,
+      `/app/recibir/${id}/cliente`,
+      "/app/recibir?recepcion=nuevo&paso=2",
       undefined,
-      ["/app/recibir"],
+      [step2],
     ])
       expect(ownerReturn(sent)).toBeNull();
   });

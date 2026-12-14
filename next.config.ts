@@ -8,6 +8,9 @@ import { onVercel } from "./tools/env/files.mjs";
 // variables, instead of pages failing later (docs/deploy.md §3).
 appEnv();
 
+// A reception's id in an old address.
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
 const nextConfig: NextConfig = {
   // pnpm auth:e2e builds into its own folder, so it never replaces the build pnpm start serves.
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -29,17 +32,38 @@ const nextConfig: NextConfig = {
         destination: "/sin-taller",
         permanent: false,
       },
-      // An unknown plate's owner is chosen in its vehicle's form now (F2-F2): an address left open still lands there.
+      // Recibir is one page (F2-F4): an address of its old pages, left open or on another phone, lands where it was.
+      ...["vehiculo", "cliente", "reporte", "kilometraje"].flatMap(
+        (slug, i) => [
+          {
+            source: `/app/recibir/:id(${UUID})/${slug}/conflicto`,
+            destination: `/app/recibir?recepcion=:id&paso=${i + 1}&conflicto=1`,
+            permanent: false,
+          },
+          {
+            source: `/app/recibir/:id(${UUID})/${slug}`,
+            destination: `/app/recibir?recepcion=:id&paso=${i + 1}`,
+            permanent: false,
+          },
+        ],
+      ),
       {
-        source: "/app/recibir/nuevo",
-        destination: "/app/recibir/nuevo/vehiculo",
+        source: `/app/recibir/:id(${UUID})`,
+        destination: "/app/recibir?recepcion=:id",
         permanent: false,
       },
       {
         source: "/app/recibir/nuevo/cliente",
-        destination: "/app/recibir/nuevo/vehiculo?nuevo=1",
+        destination: "/app/recibir?agregar=1&nuevo=1",
         permanent: false,
       },
+      ...["/app/recibir/nuevo", "/app/recibir/nuevo/vehiculo"].map(
+        (source) => ({
+          source,
+          destination: "/app/recibir?agregar=1",
+          permanent: false,
+        }),
+      ),
     ];
   },
   turbopack: {

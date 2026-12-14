@@ -318,40 +318,38 @@ describe("a new vehicle", () => {
     });
   });
 
-  it("refuses a plate that does not fit the class sent beside it, at the plate; without a class, the plate alone", async () => {
+  it("takes every Costa Rican plate under any type: the plate and the type are independent (F2-F4)", async () => {
     as("reception");
-    const n = randomInt(1000, 9999);
-    for (const [plateClass, sent, type] of [
-      ["MOT", `MOT-AB${n}`, "motorcycle"],
-      ["SJB", `SJB-${n}X`, "bus"],
-      ["particular", `TSJ-${n}`, "automobile"],
-    ])
-      expect(
-        await createVehicleAction(
-          form({ customerId: ana, plate: sent, type, plateClass }),
-        ),
-      ).toMatchObject({
-        ok: false,
-        fieldErrors: {
-          plate:
-            plateClass === "particular"
-              ? "Esa placa no es particular. Si es de otra clase, elija «Otra placa»."
-              : `Después de «${plateClass}-» van solo números. Si la placa es de otra clase, elija «Otra placa».`,
-        },
+    const n = () => randomInt(1000, 9999);
+    const plates = [
+      `CL-${n()}`,
+      `C-${n()}${n()}`.slice(0, 8),
+      `MOT-${n()}`,
+      `BM-${n()}`,
+      `TSJ-${n()}`,
+      `SESJ-${n()}`,
+      `SJB-${n()}`,
+      `AB-${n()}`,
+      `CD-${n()}`,
+      `R-${n()}`,
+      `VH-${n()}`,
+      `${n()}${n()}`.slice(0, 6),
+      `ZÑQ-${n()}`.slice(0, 7),
+    ];
+    for (const [i, sent] of plates.entries()) {
+      const type = i % 2 ? "motorcycle" : "automobile";
+      // A class sent beside the plate by a page from before F2-F4 is no longer read.
+      const id = await added({
+        customerId: ana,
+        plate: sent,
+        type,
+        plateClass: "MOT",
       });
-    await added({
-      customerId: ana,
-      plate: `MOT-${n}`,
-      type: "motorcycle",
-      plateClass: "MOT",
-    });
-    await added({ customerId: ana, plate: `MOTAB${n}`, type: "motorcycle" });
-    await added({
-      customerId: ana,
-      plate: `ZZ${n}`,
-      type: "motorcycle",
-      plateClass: "otra",
-    });
+      expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
+        plate: sent.replace("-", ""),
+        type,
+      });
+    }
   });
 
   it("refuses a plate already in the shop at the plate, naming the vehicle and its owner", async () => {
@@ -631,13 +629,14 @@ describe("changing the owner", () => {
   it("from a reception's step 2, goes back to it; any other way back is ignored", async () => {
     as("reception");
     const id = await added({ customerId: ana, plate: plate() });
-    const step = "/app/recibir/0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a/cliente";
+    const step =
+      "/app/recibir?recepcion=0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a&paso=2";
     const change = (ownerId: string, volver: string) =>
       changeOwnerAction(form({ vehicleId: id, ownerId, volver })).catch(
         (e: unknown) => e,
       );
     expect(landing(await change(beto, step))).toBe(
-      `${step}?aviso=dueno-cambiado`,
+      `${step}&aviso=dueno-cambiado`,
     );
     expect(landing(await change(ana, "https://example.com/x"))).toBe(
       `/app/vehiculos/${id}?aviso=dueno-cambiado`,
@@ -645,9 +644,9 @@ describe("changing the owner", () => {
     fake.scripts = false;
     const refused = await change(ana, step);
     fake.scripts = true;
-    // The choice comes back with the way back, so its card and its problem show again.
+    // The choice comes back to step 2's own owner change, so its card and its problem show again (F2-F4).
     expect(landing(refused)).toMatch(
-      `/app/vehiculos/${id}/dueno?volver=${encodeURIComponent(step)}&dueno=${ana}&respuesta=`,
+      `${step}&cambiar=1&dueno=${ana}&respuesta=`,
     );
   });
 

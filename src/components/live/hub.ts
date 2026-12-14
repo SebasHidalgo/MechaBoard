@@ -27,6 +27,8 @@ type Entry = {
   rejoin: boolean;
   joins: number;
   errors: number;
+  // Its first refusal made the screens fetch: once is enough.
+  refused: boolean;
   // The next wait before the topic is tried again, and its timer while it waits.
   wait: number;
   retry: ReturnType<typeof setTimeout> | null;
@@ -47,6 +49,11 @@ const TRACK_EVERY_MS = 6_000;
 const TOKEN_MARGIN_S = 60;
 // After this many errors in a row the channel is left, and the topic tried again later.
 const MAX_ERRORS = 3;
+// The server's answer to a join (app.live_allowed said no): realtime-js keeps its reply as the cause; a closed socket's has a code.
+const refusal = (err?: Error) => {
+  const c = err?.cause as { reason?: unknown; code?: unknown } | undefined;
+  return typeof c?.reason === "string" && c.code === undefined;
+};
 // A topic that could not join waits this long, then twice as long each time, up to the most.
 const RETRY_FIRST_MS = 2_000;
 const RETRY_MAX_MS = 5 * 60_000;
@@ -202,6 +209,7 @@ export class LiveHub {
       rejoin: !!from,
       joins: 0,
       errors: 0,
+      refused: false,
       wait: from?.wait ?? RETRY_FIRST_MS,
       retry: null,
       recent: [],
@@ -266,7 +274,7 @@ export class LiveHub {
         const others = this.others(e);
         for (const w of e.watchers) w(others);
       });
-    channel.subscribe((status) => {
+    channel.subscribe((status, err) => {
       if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
         e.errors = 0;
         e.wait = RETRY_FIRST_MS;
@@ -280,6 +288,11 @@ export class LiveHub {
         if (e.tracked) this.send(e, e.tracked);
       } else if (status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR) {
         e.errors += 1;
+        // The screens' first channel refused before it ever joined (a draft gone as its page opened): they ask the server, once.
+        if (!e.joins && !e.rejoin && !e.refused && refusal(err)) {
+          e.refused = true;
+          for (const l of e.listeners) l("rejoined");
+        }
         // Refused or cut that often: Realtime stops retrying it, and a new channel comes later.
         if (
           e.errors >= MAX_ERRORS &&

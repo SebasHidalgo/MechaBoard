@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { plateKey } from "@/lib/normalize";
 import {
   DRAFT_DAYS,
   IN_PROGRESS_MAX,
@@ -16,11 +17,16 @@ import {
   STEPS,
 } from "@/lib/reception";
 import type { StepValues } from "@/lib/step-values";
+import type { requireShopSession } from "@/server/auth/session";
 import type { Draft, PlateFound } from "@/server/modules/receptions/receptions";
 import { topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
+import { ActionBar } from "./ActionBar";
 
 // Recibir's pieces the server renders (F2-F; docs/f2.md, R8).
+
+/** The person and the shop a Recibir view reads for. */
+export type ReceiveCtx = Awaited<ReturnType<typeof requireShopSession>>["ctx"];
 
 const zone = { timeZone: "America/Costa_Rica" } as const;
 export const dayOf = new Intl.DateTimeFormat("es-CR", {
@@ -105,7 +111,9 @@ export function VehicleCard({
 
 type Exact = NonNullable<PlateFound["exact"]>;
 
-// «¿Es este?»: the owner, the last visit and reading, and an open draft first (amendment 6).
+const term = "text-app-meta font-semibold text-ink-muted";
+
+// «¿Es este?» (as the prototype): what it is, its owner, the last visit and reading; an open draft first (amendment 6).
 function Match({
   shopId,
   since,
@@ -119,64 +127,92 @@ function Match({
 }) {
   const { vehicle, owner, lastVisit, lastKm, draft } = found;
   return (
-    <section aria-labelledby="es-este" className="grid gap-4">
-      {/* Its vehicle or owner edited; a draft someone else starts comes with «En curso»'s topic. */}
-      <LiveRefresh
-        topic={topics.customers(shopId)}
-        since={since}
-        ids={[vehicle.id, owner.id]}
-      />
-      <h2 id="es-este" className="font-display text-app-heading font-extrabold">
-        ¿Es este?
-      </h2>
-      <VehicleCard vehicle={vehicle} owner={owner}>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-t-2 border-border-subtle pt-3 text-app-label">
-          <dt className="text-ink-muted">Dueño</dt>
-          <dd className="font-bold break-words">{ownerName(owner)}</dd>
-          <dt className="text-ink-muted">Última visita</dt>
-          <dd className="numeric">
-            {lastVisit ? dayOf.format(lastVisit.at) : "Ninguna"}
-          </dd>
-          <dt className="text-ink-muted">Último kilometraje</dt>
-          <dd className="numeric">{lastKm ? kmShown(lastKm.km) : "—"}</dd>
+    <>
+      <section
+        aria-labelledby="es-este"
+        className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5"
+      >
+        {/* Its vehicle or owner edited; a draft someone else starts comes with step 1's receptions topic (PlateStep). */}
+        <LiveRefresh
+          topic={topics.customers(shopId)}
+          since={since}
+          ids={[vehicle.id, owner.id]}
+        />
+        <h3 id="es-este" className="font-display text-app-title font-extrabold">
+          ¿Es este?
+        </h3>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <PlateBadge plate={plateShown(vehicle.plate, vehicle.noPlate)} />
+          <p className="min-w-0 font-display text-app-heading font-extrabold break-words">
+            {vehicle.line}
+          </p>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 border-t-2 border-border-subtle pt-3 sm:grid-cols-3">
+          <div className="col-span-2 grid content-start gap-0.5 sm:col-span-1">
+            <dt className={term}>Dueño</dt>
+            <dd className="font-bold break-words">{ownerName(owner)}</dd>
+            {owner.phone && (
+              <dd className="numeric text-app-label text-ink-muted">
+                {phoneShown(owner.phone)}
+              </dd>
+            )}
+          </div>
+          <div className="grid content-start gap-0.5">
+            <dt className={term}>Última visita</dt>
+            <dd className="numeric font-bold">
+              {lastVisit ? dayOf.format(lastVisit.at) : "Ninguna"}
+            </dd>
+          </div>
+          <div className="grid content-start gap-0.5">
+            <dt className={term}>Último kilometraje</dt>
+            <dd className="numeric font-bold">
+              {lastKm ? kmShown(lastKm.km) : "—"}
+            </dd>
+          </div>
         </dl>
-      </VehicleCard>
-      {draft ? (
-        <>
+        {draft ? (
           <Notice tone="warning" title="Ya tiene una recepción en curso">
             {draft.by ?? "Alguien que ya no está"} la empezó; el último cambio
             fue el {whenOf.format(draft.updatedAt)} y sigue donde quedó. No se
             abre otra para el mismo vehículo.
           </Notice>
+        ) : (
+          <>
+            {owner.erased && (
+              <Notice tone="warning" title="Su dueño fue borrado">
+                Puede recibirlo; en el paso 2 se le asigna el dueño de ahora.
+              </Notice>
+            )}
+            <p className="text-app-label text-ink-muted">
+              Si es este, siga. Si el dueño cambió, lo cambia en el paso 2.
+            </p>
+          </>
+        )}
+      </section>
+      <ActionBar>
+        {draft ? (
           <Link
             href={resumeHref(draft.id, draft.step)}
             className={buttonVariants({
               size: "lg",
-              className: "w-full sm:w-auto",
+              className: "flex-1",
             })}
           >
             Seguir con esa recepción
             <ArrowRight aria-hidden="true" weight="bold" />
           </Link>
-        </>
-      ) : (
-        <>
-          {owner.erased && (
-            <Notice tone="warning" title="Su dueño fue borrado">
-              Puede recibirlo; en el paso 2 se le asigna el dueño de ahora.
-            </Notice>
-          )}
-          {start}
-          <p className="text-app-label text-ink-muted">
-            Si es este, siga. Si el dueño cambió, lo cambia en el paso 2.
-          </p>
-        </>
-      )}
-    </section>
+        ) : (
+          start
+        )}
+      </ActionBar>
+    </>
   );
 }
 
-// What the plate found: the vehicle, plates that start so, or a new one added without leaving the flow.
+const chip =
+  "inline-flex min-h-tap items-center gap-2 rounded-control border-2 border-border-field bg-surface-raised px-2.5 py-1 hover:border-border-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-surface-sunken";
+
+// What the plate found: the vehicle, plates that start so, or a new one added in this same step.
 export function PlateResult({
   shopId,
   since,
@@ -195,37 +231,27 @@ export function PlateResult({
       <Match shopId={shopId} since={since} found={found.exact} start={start} />
     );
   const fresh = found.plate;
+  // Not a plate: a vehicle without one, or with a foreign plate, is added by how it is known (R5).
+  const free = fresh ? null : plateKey(typed, true);
   return (
-    <div className="grid gap-5">
+    <>
       {found.near.length > 0 && (
-        <section aria-labelledby="alguna" className="grid gap-3">
-          <h2 id="alguna" className="text-app-label font-bold">
+        <section aria-labelledby="alguna" className="grid gap-2">
+          <h3 id="alguna" className="text-app-label font-bold text-ink-muted">
             ¿Alguna de estas?
-          </h2>
-          <ul className="grid gap-2">
-            {found.near.map(({ vehicle, owner }) => (
+          </h3>
+          <ul className="flex flex-wrap gap-2">
+            {found.near.map(({ vehicle }) => (
               <li key={vehicle.id}>
                 <Link
                   href={`/app/recibir?${new URLSearchParams({ placa: plateShown(vehicle.plate, vehicle.noPlate) })}`}
-                  className="flex min-h-tap-lg items-center gap-3 rounded-control border-2 border-border-strong bg-surface-paper px-3 py-2 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  className={chip}
                 >
                   <PlateBadge
                     size="sm"
                     plate={plateShown(vehicle.plate, vehicle.noPlate)}
                   />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">
-                      {vehicle.line}
-                    </span>
-                    <span className="block truncate text-app-label text-ink-muted">
-                      De {ownerName(owner)}
-                    </span>
-                  </span>
-                  <ArrowRight
-                    aria-hidden="true"
-                    weight="bold"
-                    className="size-5 shrink-0"
-                  />
+                  <span className="text-app-label">{vehicle.line}</span>
                 </Link>
               </li>
             ))}
@@ -233,37 +259,57 @@ export function PlateResult({
         </section>
       )}
       {fresh ? (
-        <section
-          aria-labelledby="nuevo"
-          className="grid justify-items-start gap-3 rounded-control border-2 border-dashed border-border-field bg-surface-paper p-4 sm:p-5"
-        >
-          <h2 id="nuevo" className="font-bold">
-            <PlateBadge size="sm" plate={plateShown(fresh, false)} /> es nuevo
-            aquí
-          </h2>
-          <p className="text-app-label text-ink-muted">
-            Se agrega con su dueño en un solo formulario, y sigue la recepción.
-          </p>
-          <Link
-            href={receptionVehicleHref(fresh, null)}
-            className={buttonVariants({
-              size: "lg",
-              className: "w-full sm:w-auto",
-            })}
+        <>
+          <section
+            aria-labelledby="nuevo"
+            className="grid gap-1 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5"
           >
-            <Plus aria-hidden="true" weight="bold" />
-            Agregar vehículo
-          </Link>
-        </section>
+            <h3
+              id="nuevo"
+              className="font-display text-app-title font-extrabold break-words"
+            >
+              {plateShown(fresh, false)} es nuevo aquí
+            </h3>
+            <p className="text-app-label text-ink-muted">
+              Los datos del vehículo y de quién es, en este mismo paso. Lo demás
+              se puede completar después.
+            </p>
+          </section>
+          <ActionBar>
+            <Link
+              href={receptionVehicleHref(fresh, null)}
+              className={buttonVariants({
+                size: "lg",
+                className: "flex-1",
+              })}
+            >
+              <Plus aria-hidden="true" weight="bold" />
+              Agregar vehículo
+            </Link>
+          </ActionBar>
+        </>
       ) : (
         found.near.length === 0 && (
           <Notice title={`Nada con «${typed.trim()}»`}>
-            Revise lo escrito. Un vehículo sin placa se busca por cómo se
-            registró.
+            <span className="grid justify-items-start gap-3">
+              <span>
+                Revise lo escrito. Un vehículo sin placa se busca por cómo se
+                registró.
+              </span>
+              {free && (
+                <Link
+                  href={receptionVehicleHref(free, null)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Plus aria-hidden="true" weight="bold" />
+                  Agregarlo sin placa
+                </Link>
+              )}
+            </span>
           </Notice>
         )
       )}
-    </div>
+    </>
   );
 }
 

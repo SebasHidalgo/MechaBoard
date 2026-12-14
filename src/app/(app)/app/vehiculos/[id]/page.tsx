@@ -8,7 +8,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -28,7 +27,6 @@ import { customerById } from "@/server/modules/customers/customers";
 import { vehicleById, vehicleTrail } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { TrailText } from "@/components/ui/trail-text";
-import { plateClass } from "@/lib/plate-class";
 import { cn } from "@/lib/utils";
 import { COLOR_SWATCH } from "@/lib/vehicle-options";
 import { roleName } from "@/shared/roles";
@@ -265,7 +263,6 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
   const beside = "border-l-2 border-border-subtle";
   const make = v.make?.name ?? v.makeOther;
   const model = v.model?.name ?? v.modelOther;
-  const cls = v.noPlate ? null : plateClass(v.plate);
   return (
     <section
       aria-labelledby="datos"
@@ -287,16 +284,8 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
           term={v.noPlate ? "Sin placa / extranjera" : "Placa"}
           className={cn(line, "col-span-2")}
         >
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="plate-text font-semibold wrap-anywhere">
-              {plateShown(v.plate, v.noPlate)}
-            </span>
-            {cls && (
-              <Badge tone="plain" tail={false} size="sm">
-                <span className="sr-only">Clase: </span>
-                {cls.label}
-              </Badge>
-            )}
+          <span className="plate-text font-semibold wrap-anywhere">
+            {plateShown(v.plate, v.noPlate)}
           </span>
         </Row>
         <Row term="Tipo" className={cn(line, "col-span-2")}>

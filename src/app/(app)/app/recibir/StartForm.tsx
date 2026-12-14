@@ -9,7 +9,7 @@ import { staleSafe } from "@/lib/stale-action";
 import type { ActionResult } from "@/shared/result";
 import { startReceptionAction } from "./actions";
 
-// «Sí, es este»: the vehicle's reception starts, or the open one resumes; a plain form before the scripts.
+// «Sí, es este», at the thumb: the vehicle's reception starts, or the open one resumes; a plain form before the scripts.
 export function StartForm({
   shopId,
   vehicleId,
@@ -30,7 +30,7 @@ export function StartForm({
   );
   const refused = refusalToast(state);
   return (
-    <form action={submit}>
+    <form action={submit} className="flex flex-1">
       {refused ? (
         <AnswerToast {...refused} id="recibir" stamp={state} />
       ) : (
@@ -45,7 +45,7 @@ export function StartForm({
         size="lg"
         disabled={pending}
         aria-busy={pending || undefined}
-        className="w-full sm:w-auto"
+        className="flex-1"
       >
         {pending ? "Empezando…" : "Sí, es este"}
         {!pending && <ArrowRight aria-hidden="true" weight="bold" />}

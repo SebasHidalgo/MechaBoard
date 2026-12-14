@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
-import { choose, sent, type How } from "../support/select";
+import { choose, expectReachable, sent, type How } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 
@@ -124,5 +124,40 @@ test("a customer's and a vehicle's selects", async ({ page }) => {
     await expect(page.locator("input[name=model]")).toHaveValue("Hilux");
     await expect(sent(page, "color")).toHaveValue("red");
     await expect(sent(page, "fuel")).toHaveValue("diesel");
+  }
+});
+
+// The year's picker as the Select's list (F2-F4): every year where a person taps it, the field low in the window, over Recibir's bar too.
+test("the year picker opens where every year can be tapped, in each vehicle form", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const s = await shop(`an${randomInt(1000)}`);
+  await signIn(page, s.owner.email);
+  // The picker's first page: the last year allowed (next year) and the eleven before it.
+  const last = new Date().getFullYear() + 1;
+  for (const path of [
+    `/app/clientes/${s.customerId}/vehiculos/nuevo`,
+    `/app/recibir?placa=BÑT${randomInt(100, 999)}&agregar=1`,
+  ]) {
+    await page.goto(path);
+    const year = page.getByRole("textbox", { name: /^Año/ });
+    const open = page.getByRole("button", { name: "Elegir el año" });
+    await expect(open).toBeVisible();
+    // A year already chosen in the first row: the focus goes there, and the rows under it must show too.
+    await year.fill(String(last - 11));
+    await year.evaluate((el) =>
+      scrollBy(0, el.getBoundingClientRect().bottom - (innerHeight - 130)),
+    );
+    await expectReachable(open);
+    const box = (await open.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const grid = page.getByRole("dialog", { name: "Elegir el año" });
+    await expect(grid).toBeVisible();
+    for (const b of await grid.getByRole("button").all())
+      if (await b.isEnabled()) await expectReachable(b);
+    await grid.getByRole("button", { name: String(last), exact: true }).click();
+    await expect(year).toHaveValue(String(last));
+    await expect(grid).toBeHidden();
   }
 });

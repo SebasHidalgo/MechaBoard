@@ -105,7 +105,18 @@ export const restartReceptionAction = shopAction(
   },
   async ({ vehicleId, step }, { ctx }) => {
     try {
-      return await restartReception(ctx, vehicleId, Number(step) as 2 | 3 | 4);
+      const d = await restartReception(
+        ctx,
+        vehicleId,
+        Number(step) as 2 | 3 | 4,
+      );
+      // A refusal, not an answer: the page's token is given back, so a later tap finds the draft gone (F2-F4).
+      if (!d.fresh)
+        throw new Refusal(
+          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
+          { reason: "recepcion.otra-abierta", tone: "warning" },
+        );
+      return { id: d.id, step: d.step };
     } catch (e) {
       if (e instanceof NotFoundError)
         throw new Refusal("Ese vehículo ya no está en el taller.", {
@@ -129,9 +140,14 @@ export const saveStepAction = shopAction(
     // A save refused as stale draws the page again with the saved revision.
     revalidate: [FLOW],
   },
-  async (form, { ctx }) => {
-    const id = form.receptionId ?? "";
-    const step = Number(form.step);
+  async (sentForm, { ctx }) => {
+    const id = sentForm.receptionId ?? "";
+    const step = Number(sentForm.step);
+    // «Lo trae otra persona» off: whoever brings it is the owner, whatever its hidden fields hold (F2-F4).
+    const form =
+      step === 2 && sentForm.broughtBy !== "1"
+        ? { ...sentForm, broughtByName: "", broughtByPhone: "" }
+        : sentForm;
     const stay = form.stay === "1";
     let answer = await saveStep(ctx, id, step, form, form.replace === "1");
     const noScripts = !(await headers()).has("next-action");
@@ -169,7 +185,7 @@ export const saveStepAction = shopAction(
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, step + 1));
     // The page with scripts stays as it is; without them it opens the step again, saved.
-    if (noScripts) redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
+    if (noScripts) redirect(`${stepHref(id, step)}&aviso=recepcion-lo-suyo`);
     return null;
   },
 );
@@ -190,7 +206,7 @@ export const dropConflictAction = shopAction(
   },
   async ({ receptionId, step }, { ctx }) => {
     await dropConflict(ctx, receptionId);
-    redirect(`${stepHref(receptionId, step)}?aviso=recepcion-lo-otro`);
+    redirect(`${stepHref(receptionId, step)}&aviso=recepcion-lo-otro`);
   },
 );
 

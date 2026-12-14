@@ -65,7 +65,7 @@ export function Notice({
         className={cn("mt-0.5 size-5.5 shrink-0", t.icon)}
       />
       <div className="min-w-0 flex-1">
-        {title && <p className="font-bold">{title}</p>}
+        {title && <p className="font-bold text-pretty">{title}</p>}
         <div className={title ? "mt-0.5 text-ink-muted" : undefined}>
           {children}
         </div>
