@@ -1,0 +1,10 @@
+# Updates for the actions pinned to a commit only; npm security comes from Dependabot alerts.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5

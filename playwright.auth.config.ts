@@ -73,7 +73,7 @@ export default defineConfig({
     // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.
     ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
       name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
-      testMatch: /(team-dialog|history|live)\.spec/,
+      testMatch: /(team-dialog|history|live|selects)\.spec/,
       // Only WebKit skips the wording-only tests.
       ...(device === "Desktop Safari" && { grepInvert: COPY }),
       use: {

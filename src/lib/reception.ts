@@ -42,6 +42,9 @@ export function stepHref(id: string, n: number) {
 export const conflictHref = (id: string, n: number) =>
   `${stepHref(id, n)}/conflicto`;
 
+/** Recibir, saying the draft is gone (discarded, expired or received). */
+export const GONE_PAGE = "/app/recibir?aviso=recepcion-no-esta";
+
 /** Where a draft resumes: the step after the last one saved. */
 export const resumeHref = (id: string, saved: number) =>
   stepHref(id, saved + 1);

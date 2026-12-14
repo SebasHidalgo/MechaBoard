@@ -124,10 +124,15 @@ const blank = (v: unknown) => (v === "" ? undefined : v);
 
 // A vehicle's owner search (F2-F2): R11's order, as the role may see it; no page moves, so a form beside it keeps what was typed.
 export const searchOwnersAction = shopAction(
-  { schema: z.object({ q: z.string().max(LIMITS.name) }) },
-  async ({ q }, { ctx }): Promise<Found> =>
+  {
+    schema: z.object({
+      q: z.string().max(LIMITS.name),
+      buscar: z.literal("1").optional(),
+    }),
+  },
+  async ({ q, buscar }, { ctx }): Promise<Found> =>
     q.trim()
-      ? foundOf(await customerList(ctx, { query: q }))
+      ? foundOf(await customerList(ctx, { query: q, byId: !!buscar }))
       : { owners: [], idLimited: false },
 );
 

@@ -61,9 +61,11 @@ export default async function Page({
     );
   const params = await searchParams;
   const query = one(params.q).trim().slice(0, LIMITS.name);
+  const asked = one(params.buscar) === "1";
   const list = await customerList(ctx, {
     query,
     page: Number(one(params.pagina)) || 1,
+    byId: asked,
   });
   const count = list.rows.length;
   return (
@@ -73,7 +75,7 @@ export default async function Page({
       <LiveRefresh topic={topics.customers(ctx.shopId)} since={since} />
       <PageHeader
         title="Clientes"
-        lead="Busque por placa, nombre o teléfono, aunque se escriba mal, o por la cédula completa."
+        lead="Busque por placa, nombre o teléfono, aunque se escriba mal; por la cédula completa, con «Buscar»."
         aside={
           <Link
             href="/app/clientes/nuevo"
@@ -88,7 +90,7 @@ export default async function Page({
         }
       />
       <div className="max-w-3xl">
-        <CustomerSearch query={query} />
+        <CustomerSearch query={query} asked={asked} />
       </div>
       <section aria-labelledby="lista" className="grid gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

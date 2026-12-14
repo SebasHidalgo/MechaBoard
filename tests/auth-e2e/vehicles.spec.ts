@@ -322,14 +322,14 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   // Yamaha makes only motorcycles: it is offered for one, and goes when the type becomes a car's; a make the catalog lacks stays.
   await make(page).fill("yama");
   await option(page, "Yamaha").click();
+  // Another type changes only the prefix (F2-F3): a car's particular plate keeps the digits, and the motorcycle's MOT comes back before them.
   await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
   await expect(make(page)).toHaveValue("");
-  await expect(plate(page)).toHaveValue("");
+  await expect(plate(page)).toHaveValue("4821");
   await make(page).fill("Ñ Marca Libre");
   await choose(page, "Tipo de vehículo", "Motocicleta");
   await expect(make(page)).toHaveValue("Ñ Marca Libre");
-  await expect(plate(page)).toHaveValue("MOT-");
-  await plate(page).pressSequentially("4821");
+  await expect(plate(page)).toHaveValue("MOT-4821");
   // Honda makes both, and a car of Honda's is not offered.
   await make(page).fill("hond");
   await option(page, "Honda").click();
@@ -407,7 +407,7 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
   await make(page).fill("kawa");
   await option(page, "Kawasaki").click();
 
-  // A pickup is Particular or Carga liviana: none chosen, the plate waits for one; the other family's make goes.
+  // A pickup is Particular or Carga liviana: none chosen, the plate waits for one, out of the field; the other family's make goes.
   await choose(page, "Tipo de vehículo", "Pickup");
   await expect(classes(page).locator("label")).toHaveText([
     "Particular",
@@ -422,10 +422,11 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
     "Primero elija la clase",
   );
   await expect(make(page)).toHaveValue("");
+  await expect(plate(page)).toHaveValue("");
   await shots(page, "vehiculo-clase");
+  // Chosen, only the prefix changes: MOT's digits come back after CL.
   await pickClass(page, "Carga liviana");
-  await expect(plate(page)).toHaveValue("CL-");
-  await plate(page).pressSequentially("123456");
+  await expect(plate(page)).toHaveValue("CL-123456");
 
   // Only the reception's search lists types by the plate (F2-F): here the list is the usual one.
   await kindOf(page).click();
@@ -480,7 +481,7 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
   await expect(plate(page)).toHaveValue("PB-1234");
   await pickClass(page, "Otra placa");
   await plate(page).fill("TSJ 1234");
-  // A taxi plate is kept through another type; in Carga liviana, its letters go and the digits are typed again.
+  // A taxi plate is kept through another type; in Carga liviana it stays whole after CL, said at the field until it fits.
   await choose(
     page,
     "Tipo de vehículo",
@@ -489,8 +490,13 @@ test("the type gives the plate its class: a fixed prefix, a choice of two, «Otr
   await expect(plateChoice(page, "Otra placa")).toBeChecked();
   await expect(plate(page)).toHaveValue("TSJ-1234");
   await pickClass(page, "Carga liviana");
-  await expect(plate(page)).toHaveValue("CL-");
-  await plate(page).pressSequentially("123456");
+  await expect(plate(page)).toHaveValue("CL-TSJ1234");
+  await expect(plate(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(plate(page)).toHaveAccessibleDescription(
+    "Después de «CL-» van solo números. Si la placa es de otra clase, elija «Otra placa».",
+  );
+  await plate(page).fill("CL-123456");
+  await expect(plate(page)).not.toHaveAttribute("aria-invalid", "true");
   await make(page).fill("isu");
   await option(page, "Isuzu").click();
   await model(page).fill("elf");
@@ -626,13 +632,39 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
   ).toBeVisible();
   // Typed until the address follows: typing before the page's scripts searches only on «Buscar».
   const search = page.getByLabel("Buscar al nuevo dueño");
+  const found = page.getByRole("list", { name: "Clientes encontrados" });
+  // An identification only on «Buscar» (F2-F3): typed, the box says so and finds no one by it.
+  const cedula = `1${randomInt(10_000_000, 99_999_999)}`;
+  await written(
+    t,
+    "UPDATE customers SET id_type = 'cedula_fisica', id_number = $2 WHERE id = $1 RETURNING id",
+    [luis, cedula],
+  );
+  await expect(async () => {
+    await search.fill("");
+    await search.fill(cedula);
+    await expect(page).toHaveURL(new RegExp(`\\?q=${cedula}$`), {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByText(`Nadie con «${cedula}».`)).toBeVisible();
+  await expect(search).toHaveAccessibleDescription(
+    /Toque Buscar para buscar por cédula\./,
+  );
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?q=${cedula}&buscar=1$`));
+  await expect(
+    found.getByRole("button", { name: /Ana Ñ Compra/ }),
+  ).toBeVisible();
+  await expect(search).not.toHaveAccessibleDescription(
+    /Toque Buscar para buscar por cédula\./,
+  );
   await expect(async () => {
     await search.fill("");
     await search.fill("ana");
     await expect(page).toHaveURL(/\?q=ana$/, { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
   // The current owner is listed, but cannot be chosen.
-  const found = page.getByRole("list", { name: "Clientes encontrados" });
   await expect(
     found.getByRole("listitem").filter({ hasText: "Ana Ñ Vende" }),
   ).toContainText("Es el dueño ahora");
@@ -1016,7 +1048,7 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await page.getByRole("link", { name: "Cambiar dueño" }).click();
   await page.getByLabel("Buscar al nuevo dueño").fill("luis");
   await page.getByRole("button", { name: "Buscar" }).click();
-  await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno?q=luis`);
+  await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno?q=luis&buscar=1`);
   await page.getByRole("link", { name: /Luis Ñ Sin Guion/ }).click();
   await expect(page).toHaveURL(
     new RegExp(`/app/vehiculos/${id}/dueno\\?dueno=[0-9a-f-]{36}$`),

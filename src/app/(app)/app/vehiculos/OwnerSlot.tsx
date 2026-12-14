@@ -12,7 +12,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { phoneShown, plateShown } from "@/lib/customer-display";
-import { ID_SEARCH_LIMITED } from "@/lib/customer-form";
+import {
+  ID_SEARCH_HINT,
+  ID_SEARCH_LIMITED,
+  idWaits,
+} from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -190,7 +194,7 @@ export function OwnerSlot({
             onSubmit={(e) => {
               e.preventDefault();
               clearTimeout(timer.current);
-              flow.search(value);
+              flow.search(value, true);
             }}
             className="grid gap-2"
           >
@@ -257,9 +261,12 @@ export function OwnerSlot({
             {limited && (
               <FieldError id="dueno-q-limited">{ID_SEARCH_LIMITED}</FieldError>
             )}
+            {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
+            <input type="hidden" name="buscar" value="1" />
             <p id="dueno-q-hint" className="text-app-label text-ink-muted">
-              Por nombre, teléfono o cédula; lo encuentra aunque falten tildes o
-              guiones.
+              {idWaits(value, flow.asked ? flow.query : null)
+                ? ID_SEARCH_HINT
+                : "Por nombre, teléfono o cédula; lo encuentra aunque falten tildes o guiones."}
             </p>
           </form>
           <div className="grid gap-2">

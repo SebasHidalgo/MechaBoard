@@ -2,6 +2,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { isVehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
+import { fitsClass, isPlateChoice } from "@/lib/plate-class";
 import {
   CustomerErasedError,
   DuplicatePlateError,
@@ -73,6 +74,15 @@ export async function saveVehicleForm(
       fuel: (text(form.fuel) as VehicleInput["fuel"]) ?? null,
       engine: text(form.engine),
     };
+    // The class chosen beside the plate (F2-F3); sent only with the scripts, the plate alone without them.
+    const cls = form.plateClass;
+    if (
+      !input.noPlate &&
+      isPlateChoice(cls) &&
+      input.plate.trim() &&
+      !fitsClass(input.plate, cls)
+    )
+      return { ok: false, codes: [`plate.clase.${cls}`] };
     if ("customerId" in target)
       return {
         ok: true,

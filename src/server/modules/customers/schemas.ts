@@ -186,6 +186,9 @@ export const vehicleSchema = z
   });
 export type VehicleInput = z.input<typeof vehicleSchema>;
 
-// The search box (R11): no longer than a name, as app.search_customers holds it.
-export const searchSchema = z.object({ query: required(LIMITS.name) });
+// The search box (R11): no longer than a name, as app.search_customers holds it; byId once the person pressed Enter or «Buscar» (F2-F3).
+export const searchSchema = z.object({
+  query: required(LIMITS.name),
+  byId: z.boolean().default(false),
+});
 export type SearchInput = z.input<typeof searchSchema>;

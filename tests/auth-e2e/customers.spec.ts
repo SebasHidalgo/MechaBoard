@@ -52,7 +52,12 @@ async function team(label: string) {
 // A customer as the database's owner writes it, by the shop's owner (the trail's actor).
 async function customer(
   t: Awaited<ReturnType<typeof team>>,
-  c: { name: string; phone: string; idNumber?: string },
+  c: {
+    name: string;
+    phone: string;
+    idNumber?: string;
+    idType?: "cedula_fisica" | "passport";
+  },
 ) {
   const client = await db.connect();
   try {
@@ -67,7 +72,7 @@ async function customer(
         t.shopId,
         c.name,
         `+506${c.phone}`,
-        c.idNumber ? "cedula_fisica" : null,
+        c.idNumber ? (c.idType ?? "cedula_fisica") : null,
         c.idNumber ?? null,
       ],
     );
@@ -185,6 +190,86 @@ test("reception adds a person and a company, finds them while typing, and edits 
     [t.shopId, "Begoña Núñez Rojas"],
   );
   expect(rows).toEqual([{ id_number: cedula }]);
+});
+
+test("an identification is found only on «Buscar»: a short física completed, one check for reception; a passport the owner's alone", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const t = await team("cedula");
+  const [a, b] = [randomInt(100, 999), randomInt(100, 999)];
+  const cedula = `10${a}0${b}`;
+  const passport = `XK${randomInt(100_000, 999_999)}`;
+  await customer(t, {
+    name: "Irene Ñ Cédula",
+    phone: mobile(),
+    idNumber: cedula,
+  });
+  await customer(t, {
+    name: "Paula Ñ Pasaporte",
+    phone: mobile(),
+    idNumber: passport,
+    idType: "passport",
+  });
+  const checks = async () =>
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM customer_id_checks WHERE shop_id = $1 AND profile_id = $2",
+        [t.shopId, t.reception.id],
+      )
+    ).rows[0].n;
+  const box = (page: Page) =>
+    page.getByLabel("Buscar por placa, nombre o teléfono");
+  const hit = (page: Page, name: string) =>
+    page.getByRole("link", { name: new RegExp(name) });
+
+  // Typed, the whole number finds no one and says how: no check is spent.
+  const lucia = await as(browser, t.reception);
+  await lucia.goto("/app/clientes");
+  const full = `1-0${a}-0${b}`;
+  await expect(async () => {
+    await box(lucia).fill("");
+    await box(lucia).fill(full);
+    await expect(lucia).toHaveURL(/\?q=[^&]+$/, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(lucia.getByText(`Nadie con «${full}»`)).toBeVisible();
+  await expect(box(lucia)).toHaveAccessibleDescription(
+    "Toque Buscar para buscar por cédula.",
+  );
+  expect(await checks()).toBe(0);
+
+  // «Buscar»: found by it, one check; its short groups are the same number, no second check.
+  await lucia.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(lucia).toHaveURL(/&buscar=1$/);
+  await expect(hit(lucia, "Irene Ñ Cédula")).toContainText(
+    "Por la identificación",
+  );
+  await expect(box(lucia)).not.toHaveAccessibleDescription(
+    "Toque Buscar para buscar por cédula.",
+  );
+  expect(await checks()).toBe(1);
+  await box(lucia).fill(`1-${a}-${b}`);
+  await box(lucia).press("Enter");
+  await expect(lucia).toHaveURL(/&buscar=1$/);
+  await expect(hit(lucia, "Irene Ñ Cédula")).toContainText(
+    "Por la identificación",
+  );
+  expect(await checks()).toBe(1);
+
+  // A passport reads like a plate: reception does not find by it, the owner does.
+  await box(lucia).fill(passport);
+  await box(lucia).press("Enter");
+  await expect(lucia.getByText(`Nadie con «${passport}»`)).toBeVisible();
+  expect(await checks()).toBe(1);
+  const owner = await as(browser, t.owner);
+  await owner.goto(
+    `/app/clientes?${new URLSearchParams({ q: passport, buscar: "1" })}`,
+  );
+  await expect(hit(owner, "Paula Ñ Pasaporte")).toContainText(
+    "Por la identificación",
+  );
+  await owner.goto(`/app/clientes?${new URLSearchParams({ q: passport })}`);
+  await expect(owner.getByText(`Nadie con «${passport}»`)).toBeVisible();
 });
 
 test("a repeated phone is refused at its field, and «Usar ese cliente» opens the one who has it", async ({
@@ -334,7 +419,7 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await page.goto("/app/clientes");
   await page.getByLabel("Buscar por placa, nombre o teléfono").fill("begona");
   await page.getByRole("button", { name: "Buscar" }).click();
-  await expect(page).toHaveURL(/\/app\/clientes\?q=begona$/);
+  await expect(page).toHaveURL(/\/app\/clientes\?q=begona&buscar=1$/);
   await expect(
     page.getByRole("link", { name: /Begoña Sin Guion/ }),
   ).toBeVisible();

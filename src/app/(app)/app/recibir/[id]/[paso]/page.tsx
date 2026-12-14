@@ -5,6 +5,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
@@ -12,11 +13,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 import { phoneShown } from "@/lib/customer-display";
-import { resumeHref, stepBySlug, stepHref } from "@/lib/reception";
+import { GONE_PAGE, resumeHref, stepBySlug, stepHref } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { draftById, type Draft } from "@/server/modules/receptions/receptions";
+import {
+  draftById,
+  goneAs,
+  type Draft,
+} from "@/server/modules/receptions/receptions";
 import { can } from "@/shared/permissions";
 import { ActionBar } from "../../ActionBar";
 import { Frame } from "../../Frame";
@@ -27,6 +32,7 @@ import {
   valuesOf,
   VehicleCard,
 } from "../../parts";
+import { ReceptionGone } from "../../ReceptionGone";
 import { StepForm } from "../../StepForm";
 
 export const metadata: Metadata = {
@@ -56,7 +62,23 @@ export default async function Page({
   const step = stepBySlug(paso);
   if (!step) notFound();
   const d = await draftById(ctx, id);
-  if (!d) redirect("/app/recibir?aviso=recepcion-no-esta");
+  // Opened anew, it lands on Recibir; drawn again under someone typing (a live update, a save), the page keeps what they typed (F2-F3).
+  if (!d) {
+    const h = await headers();
+    if (!h.has("rsc") && !h.has("next-action")) redirect(GONE_PAGE);
+    return (
+      <>
+        <ShopShown shopId={ctx.shopId} />
+        <ReceptionGone
+          shopId={ctx.shopId}
+          receptionId={id}
+          step={step.n}
+          how={await goneAs(ctx, id)}
+          formToken={newFormToken()}
+        />
+      </>
+    );
+  }
   // A step not reached yet opens where the draft stopped.
   if (step.n > d.step + 1) redirect(resumeHref(d.id, d.step));
 
@@ -114,6 +136,7 @@ export default async function Page({
           <StepForm
             shopId={ctx.shopId}
             receptionId={d.id}
+            vehicleId={d.vehicle.id}
             step={n}
             revision={d.revision}
             formToken={newFormToken()}

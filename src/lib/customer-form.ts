@@ -11,6 +11,11 @@ const LIMITED =
 export const ID_SEARCH_LIMITED =
   "Llegó al límite de identificaciones que puede revisar por ahora: la búsqueda no encuentra a nadie por su identificación. Busque por nombre, teléfono o placa.";
 
+/** Only digits typed, not yet sent: an identification is matched on Enter or «Buscar» only (F2-F3). */
+export const ID_SEARCH_HINT = "Toque Buscar para buscar por cédula.";
+export const idWaits = (typed: string, asked: string | null) =>
+  /^[0-9][0-9 -]*$/.test(typed.trim()) && typed.trim() !== asked;
+
 const MESSAGES = {
   kind: "Elija si es una persona o una empresa.",
   name: "Escriba el nombre, hasta 120 letras.",

@@ -3,7 +3,7 @@ import type { IdType } from "./customers";
 // Each rule here is the database's too (app.plate_key, app.phone_e164, app.phone_line, app.id_number_key, vehicles_guard's VIN; tests/db/normalize-parity.test.ts).
 
 const SEPARATORS = /[ \t\r\n ().-]/g;
-const EDGES = /^[ \t\r\n ]+|[ \t\r\n ]+$/g;
+export const EDGES = /^[ \t\r\n ]+|[ \t\r\n ]+$/g;
 const strip = (s: string) => s.replace(SEPARATORS, "");
 
 /** A plate as stored (BÑR482), or null; without a plate, any free identifier of letters and digits. */

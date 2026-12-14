@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { registerShop, signIn, signUp } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
 
@@ -162,6 +163,8 @@ test.describe("a shared computer", () => {
     const shopId = await shopOf(owner.id);
     const memberContext = await browser.newContext();
     const tab = await memberContext.newPage();
+    // What is tested is the next request; a live removal (docs/realtime.md) would race it.
+    await withoutLive(tab);
     const member = await person(tab, "quitada");
     await join(shopId, member.id);
     await work(tab);
@@ -196,6 +199,7 @@ test.describe("a shared computer", () => {
     await secondContext.close();
     const memberContext = await browser.newContext();
     const tab = await memberContext.newPage();
+    await withoutLive(tab);
     const member = await person(tab, "en-dos");
     await join(firstShop, member.id);
     await join(await shopOf(second.id), member.id);

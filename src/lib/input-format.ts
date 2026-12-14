@@ -171,14 +171,19 @@ function plateShape(raw: string, noPlate: boolean): Shaped {
   };
 }
 
-// The prefix and a hyphen, then digits only: whatever letters were typed or pasted first are the prefix's.
+// The prefix and a hyphen, then the rest as it is (F2-F3: what does not fit is the field's error, never cut); another class's letters before the digits are the prefix's.
 function prefixShape(prefix: string, raw: string): Shaped {
   const chars = raw.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
-  const digits = chars.replace(/^[A-ZÑ]+/, "").replace(/\D/g, "");
+  let rest = chars.startsWith(prefix)
+    ? chars.slice(prefix.length)
+    : chars.replace(/^[A-ZÑ]+/, "");
+  // A paste of the whole plate after the prefix: never twice.
+  if (new RegExp(`^${prefix}[0-9]`).test(rest))
+    rest = rest.slice(prefix.length);
   return {
-    value: `${prefix}-${digits}`,
+    value: `${prefix}-${rest}`,
     dropped: 0,
-    count: prefix.length + digits.length,
+    count: prefix.length + rest.length,
     max: LIMITS.plate,
     world: false,
   };
@@ -213,7 +218,12 @@ function vinShape(raw: string): Shaped {
 
 function isSignificant(format: FieldFormat, text: string, i: number) {
   const ch = text[i];
-  if (format.kind === "plate" && format.prefix) return /[0-9]/.test(ch);
+  if (format.kind === "plate" && format.prefix) {
+    if (!/[A-Za-zÑñ0-9]/.test(ch)) return false;
+    // Shown with its prefix: everything after it counts; else the letters before the first digit are the prefix's.
+    if (text.startsWith(`${format.prefix}-`)) return i > format.prefix.length;
+    return /[0-9]/.test(ch) || /[0-9]/.test(text.slice(0, i));
+  }
   if (format.kind === "plate") return /[A-Za-zÑñ0-9]/.test(ch);
   if (format.kind === "vin") return /[A-Za-z0-9]/.test(ch);
   if (format.kind === "km") return /[0-9]/.test(ch);
@@ -338,6 +348,14 @@ export function edit(
   let caret: number;
   let multi = false;
   if (INSERTS.has(change.type) && change.data !== null) {
+    // After a fixed prefix a key types digits only; a text put in whole is shaped, its letters said by the form.
+    if (
+      fixed &&
+      change.type === "insertText" &&
+      [...change.data].length === 1 &&
+      /[^0-9]/.test(change.data)
+    )
+      return { value, caret: start, refused: true, problem: null };
     raw = value.slice(0, start) + change.data + value.slice(end);
     caret = start + change.data.length;
     multi = change.type !== "insertText" || [...change.data].length > 1;

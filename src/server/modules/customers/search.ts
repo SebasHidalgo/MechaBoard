@@ -5,7 +5,7 @@ import { can } from "@/shared/permissions";
 import { idCheckHash, searchedId } from "./id-checks";
 import { searchSchema, type SearchInput } from "./schemas";
 
-// R11's search (docs/f2.md): app.search_customers ranks it inside the shop; the phone only for roles that see contacts.
+// R11's search (docs/f2.md): app.search_customers ranks it inside the shop; the phone only for roles that see contacts, an identification only when asked (F2-F3).
 
 export type SearchHit = {
   customerId: string;
@@ -31,13 +31,14 @@ export async function searchCustomers(
   ctx: ShopContext,
   input: SearchInput,
 ): Promise<{ hits: SearchHit[]; idLimited: boolean }> {
-  const { query } = searchSchema.parse(input);
+  const { query, byId } = searchSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     const byPhone = can(me.role, { action: "viewCustomerContacts" });
     const rows = await db.$queryRaw<Row[]>`
       SELECT customer, kind::text AS kind, name, matched, vehicle, plate, no_plate
-      FROM app.search_customers(${query}, ${byPhone})`;
-    const id = byPhone && me.role === "reception" ? searchedId(query) : null;
+      FROM app.search_customers(${query}, ${byPhone}, ${byId})`;
+    const id =
+      byId && byPhone && me.role === "reception" ? searchedId(query) : null;
     // The database kept the identification it let the search match; none kept was past reception's limit.
     const [kept] = id
       ? await db.$queryRaw<{ n: number }[]>`

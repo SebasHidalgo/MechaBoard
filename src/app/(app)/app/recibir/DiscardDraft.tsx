@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useHydrated } from "@/lib/use-hydrated";
 import { discardDraftAction } from "./actions";
+import { sentTyped } from "./carried";
 
 // «Descartar recepción»: through its confirmation, so it needs the scripts; untouched, a draft goes by itself after 7 days.
 export function DiscardDraft({
@@ -49,6 +50,7 @@ export function DiscardDraft({
           form.set("shopId", shopId);
           form.set("receptionId", receptionId);
           form.set("revision", String(revision));
+          sentTyped(receptionId);
           return discardDraftAction(form);
         }}
         success="Recepción descartada."

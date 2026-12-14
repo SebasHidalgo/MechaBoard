@@ -365,15 +365,33 @@ describe("a plate with its class's fixed prefix (F2-F)", () => {
     end,
   });
 
-  it("shows the prefix and its hyphen from the start, and keeps only digits after it", () => {
+  it("shows the prefix and its hyphen from the start; another class's letters before the digits are the prefix's", () => {
     expect(shape(MOT, "", 0)).toMatchObject({ value: "MOT-", caret: 4 });
     expect(shape(MOT, "48", 2)).toMatchObject({ value: "MOT-48", caret: 6 });
     expect(shape(MOT, "MOT-48", 6).value).toBe("MOT-48");
-    expect(shape(MOT, "mot 48a9", 8)).toMatchObject({
-      value: "MOT-489",
-      caret: 7,
-    });
     expect(shape(MOT, "BM-482", 6).value).toBe("MOT-482");
+  });
+
+  // F2-F3: a plate moved to another class keeps all of itself; what no longer fits is the field's error, never cut.
+  it("keeps the letters of a plate that does not fit, and never doubles the prefix", () => {
+    expect(shape(MOT, "MOT-ABC123", 10)).toMatchObject({
+      value: "MOT-ABC123",
+      caret: 10,
+    });
+    expect(shape(MOT, "mot 48a9", 8)).toMatchObject({
+      value: "MOT-48A9",
+      caret: 8,
+    });
+    expect(shape(MOT, "MOT-MOT123456", 13).value).toBe("MOT-123456");
+    expect(
+      edit(MOT, at("MOT-AB12", 8), { type: "insertText", data: "3" }),
+    ).toMatchObject({ value: "MOT-AB123", caret: 9 });
+    expect(
+      edit(MOT, at("MOT-AB12", 6), {
+        type: "deleteContentBackward",
+        data: null,
+      }),
+    ).toMatchObject({ value: "MOT-A12", caret: 5 });
   });
 
   it("never lets Backspace, Delete or a selection take the prefix", () => {
@@ -404,6 +422,14 @@ describe("a plate with its class's fixed prefix (F2-F)", () => {
     expect(
       edit(MOT, at("MOT-", 4), { type: "insertFromPaste", data: "MOT-123" }),
     ).toMatchObject({ value: "MOT-123", caret: 7 });
+    // A whole text put in at once (a keyboard's suggestion, a fill) is shaped, not refused.
+    expect(
+      edit(
+        MOT,
+        { value: "MOT-AB12", start: 0, end: 8 },
+        { type: "insertText", data: "MOT-123456" },
+      ),
+    ).toMatchObject({ value: "MOT-123456", refused: false });
   });
 
   it("holds the whole plate to ten letters and digits", () => {

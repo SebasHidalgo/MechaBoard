@@ -69,11 +69,17 @@ async function rowsOf(
 /** The list (by name, 20 a page, never an erased customer) or, with a query, the search's order; not for a mechanic. */
 export async function customerList(
   ctx: ShopContext,
-  { query, page = 1 }: { query?: string; page?: number },
+  {
+    query,
+    page = 1,
+    byId = false,
+  }: { query?: string; page?: number; byId?: boolean },
 ) {
   assertCan(ctx.role, { action: "browseCustomers" });
   // R11's order comes from the search; the rows are read in a second step, as the database's role sees them now.
-  const found = query?.trim() ? await searchCustomers(ctx, { query }) : null;
+  const found = query?.trim()
+    ? await searchCustomers(ctx, { query, byId })
+    : null;
   const hits = found?.hits ?? null;
   const idLimited = found?.idLimited ?? false;
   return withShop(ctx, async (db, me) => {

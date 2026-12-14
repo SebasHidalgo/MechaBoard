@@ -66,6 +66,11 @@ export type PlateChoice =
 type Prefixed = Exclude<PlateChoice, "particular" | "otra">;
 const PREFIXED = new Set<string>(["CL", "C", "MOT", "BM", ...BUS_CLASSES]);
 
+/** A class as a form sent it. */
+export const isPlateChoice = (s: unknown): s is PlateChoice =>
+  typeof s === "string" &&
+  (s === "particular" || s === "otra" || PREFIXED.has(s));
+
 // Each type's usual classes (Ley 9078 art. 2: carga liviana under 8 t, pesada from 8 t; docs/f2.md, F2-F).
 export const USUAL_CLASSES: Record<VehicleType, readonly PlateChoice[]> = {
   automobile: ["particular"],
@@ -115,11 +120,38 @@ export function fitOf(type: VehicleType, plate: string): PlateChoice | null {
 export const choiceOf = (type: VehicleType, plate: string) =>
   plate ? (fitOf(type, plate) ?? "otra") : firstChoice(type);
 
-/** The plate once its class changes: a prefixed one keeps its digits, «otra» all of it, Particular only a particular plate. */
-export function movedPlate(plate: string, to: PlateChoice): string {
-  const key = plate.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
-  const letters = lettersOf(key);
-  if (to === "otra") return PREFIXED.has(key) ? "" : key;
-  if (to === "particular") return isParticular(key) ? key : "";
-  return PREFIXED.has(letters) ? to + key.slice(letters.length) : to;
+const keyOf = (plate: string) =>
+  plate.replace(/[^A-Za-zÑñ0-9]/g, "").toUpperCase();
+
+/** The plate once its class changes (F2-F3): only the prefix changes, the rest stays; `from` null is reception's search, taken whole. */
+export function movedPlate(
+  plate: string,
+  from: PlateChoice | null,
+  to: PlateChoice,
+): string {
+  const key = keyOf(plate);
+  const old = prefixOf(from);
+  const rest = old && key.startsWith(old) ? key.slice(old.length) : key;
+  // «Otra placa» has no fixed prefix: the plate as it reads, a lone prefix being nothing typed.
+  if (to === "otra") return rest ? key : "";
+  if (to === "particular") return rest;
+  // The search had the prefix already («mot123456»): never twice.
+  const again = lettersOf(rest) === to ? rest.slice(to.length) : rest;
+  return to + again;
 }
+
+/** Whether a plate is of its class: digits after a prefix; a particular one unless its letters name another class; one not finished yet fits. */
+export function fitsClass(plate: string, choice: PlateChoice | null) {
+  const key = keyOf(plate);
+  const p = prefixOf(choice);
+  if (p) return key.startsWith(p) && /^[0-9]*$/.test(key.slice(p.length));
+  if (choice !== "particular" || !/[0-9]/.test(key)) return true;
+  const read = plateClass(key);
+  return !read || read === PARTICULAR;
+}
+
+/** The field's error for a plate its class does not have. */
+export const classMisfit = (choice: PlateChoice) =>
+  prefixOf(choice)
+    ? `Después de «${choice}-» van solo números. Si la placa es de otra clase, elija «Otra placa».`
+    : "Esa placa no es particular. Si es de otra clase, elija «Otra placa».";

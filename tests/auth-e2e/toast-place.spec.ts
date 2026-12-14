@@ -93,7 +93,8 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
   await other.context().close();
 });
 
-test("on a phone, a toast starts under the page's way back, never over it", async ({
+// A phone docks toasts at the bottom (toast-dock.spec.ts); a tablet keeps them at the top.
+test("on a tablet, a toast starts under the page's way back, never over it", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -112,6 +113,7 @@ test("on a phone, a toast starts under the page's way back, never over it", asyn
     phone: "2222-3333",
   });
   await signIn(page, email);
+  await page.setViewportSize({ width: 800, height: 1000 });
 
   // A page with its way back: the toast lands under it, and the link still takes the tap.
   await page.goto("/app/clientes/nuevo?aviso=cliente-agregado");

@@ -1,5 +1,6 @@
 import type { FieldErrors } from "@/shared/result";
 import { LIMITS } from "./customers";
+import { classMisfit, isPlateChoice } from "./plate-class";
 
 // The vehicle forms' answers (F2-E): one code per problem, `field` or `field.variant`, said at its field.
 
@@ -49,7 +50,9 @@ export function vehicleFieldErrors(
   const out: FieldErrors = {};
   for (const code of codes) {
     const [field] = code.split(".");
-    if (code === "plate.repetido")
+    const cls = code.startsWith("plate.clase.") ? code.slice(12) : null;
+    if (isPlateChoice(cls)) out.plate ??= classMisfit(cls);
+    else if (code === "plate.repetido")
       out.plate ??= existing?.name
         ? `Ya existe un vehículo con esta placa: ${existing.name}.`
         : "Ya existe un vehículo con esta placa.";
