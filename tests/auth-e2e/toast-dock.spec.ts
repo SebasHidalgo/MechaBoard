@@ -132,7 +132,7 @@ for (const size of [
        SELECT $1, v.id, v.customer_id, 3 FROM v RETURNING id`,
       [shopId, `DCK${size.width}`],
     );
-    await page.goto(`/app/recibir/${rows[0].id}/reporte`);
+    await page.goto(`/app/recibir?recepcion=${rows[0].id}&paso=3`);
     await page
       .getByRole("textbox", { name: "Lo que dice el cliente" })
       .fill("Ruido al frenar.");
@@ -168,6 +168,40 @@ for (const size of [
     await page.context().setOffline(false);
     await sheet.getByRole("button", { name: "Cancelar" }).click();
     await expect(sheet).toBeHidden();
+
+    // A sheet as tall as the screen (two long reports to compare): a refusal over it covers none of its buttons, its top's included (F2-F4).
+    const long = (word: string) => `${word} `.repeat(150).trim();
+    await page.goto(`/app/recibir?recepcion=${rows[0].id}&paso=3`);
+    await expect(page.getByText("Toque lo que reporta")).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "Lo que dice el cliente" })
+      .fill(long("Mío"));
+    await db.query("UPDATE receptions SET reported = $2 WHERE id = $1", [
+      rows[0].id,
+      long("Suyo"),
+    ]);
+    await page.getByRole("button", { name: "Seguir", exact: true }).click();
+    const tall = page.getByRole("dialog");
+    await expect(tall).toContainText(
+      "guardó este paso mientras usted escribía",
+    );
+    await tall.evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished)),
+    );
+    expect((await tall.boundingBox())!.y).toBeLessThan(size.height / 8);
+    await page.context().setOffline(true);
+    await tall.getByRole("button", { name: "Guardar lo mío" }).click();
+    // Low on the sheet, by the thumb: never at its top, under the header.
+    const over = await landed(toast(page, "alert", /No hay conexión/));
+    expect(over.y).toBeGreaterThan(size.height / 2);
+    await clear(over, tall.getByRole("button"), "the tall sheet");
+    // Read from its top again, its close button in view: still clear of every button.
+    await tall.evaluate((el) => el.scrollTo(0, 0));
+    await page.waitForTimeout(600);
+    const after = await landed(toast(page, "alert", /No hay conexión/));
+    expect(after.y).toBeGreaterThan(size.height / 2);
+    await clear(after, tall.getByRole("button"), "the tall sheet's top");
+    await page.context().setOffline(false);
     await page.context().close();
   });
 }

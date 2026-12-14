@@ -91,6 +91,7 @@ export function OwnerSlot({
   onChosen?: () => void;
 }) {
   const flow = useOwnerFlow();
+  const Heading = flow.level === 3 ? "h3" : "h2";
   const live = useHydrated();
   const [value, setValue] = useState(flow.query);
   // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
@@ -142,12 +143,12 @@ export function OwnerSlot({
 
   return (
     <section aria-labelledby="dueno-titulo" className="grid gap-3">
-      <h2
+      <Heading
         id="dueno-titulo"
         className="font-display text-app-heading font-extrabold"
       >
-        Dueño
-      </h2>
+        {flow.title}
+      </Heading>
       {said && <FieldError id={`${field}-error`}>{said}</FieldError>}
       <input
         type="hidden"

@@ -629,13 +629,14 @@ describe("changing the owner", () => {
   it("from a reception's step 2, goes back to it; any other way back is ignored", async () => {
     as("reception");
     const id = await added({ customerId: ana, plate: plate() });
-    const step = "/app/recibir/0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a/cliente";
+    const step =
+      "/app/recibir?recepcion=0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a&paso=2";
     const change = (ownerId: string, volver: string) =>
       changeOwnerAction(form({ vehicleId: id, ownerId, volver })).catch(
         (e: unknown) => e,
       );
     expect(landing(await change(beto, step))).toBe(
-      `${step}?aviso=dueno-cambiado`,
+      `${step}&aviso=dueno-cambiado`,
     );
     expect(landing(await change(ana, "https://example.com/x"))).toBe(
       `/app/vehiculos/${id}?aviso=dueno-cambiado`,
@@ -643,9 +644,9 @@ describe("changing the owner", () => {
     fake.scripts = false;
     const refused = await change(ana, step);
     fake.scripts = true;
-    // The choice comes back with the way back, so its card and its problem show again.
+    // The choice comes back to step 2's own owner change, so its card and its problem show again (F2-F4).
     expect(landing(refused)).toMatch(
-      `/app/vehiculos/${id}/dueno?volver=${encodeURIComponent(step)}&dueno=${ana}&respuesta=`,
+      `${step}&cambiar=1&dueno=${ana}&respuesta=`,
     );
   });
 

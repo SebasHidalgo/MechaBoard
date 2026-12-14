@@ -111,14 +111,21 @@ export async function findPlate(ctx: ShopContext, typed: string) {
     const hit =
       rows.find((v) => !v.noPlate && v.plate === plate) ??
       rows.find((v) => v.noPlate && v.plate === free);
-    const exact = hit
-      ? {
-          vehicle: vehicleOf(hit),
-          owner: ownerOf(hit),
-          ...(await historyOf(db, hit.id)),
-          draft: await openDraftOf(db, hit.id),
-        }
-      : null;
+    const owner = hit && ownerOf(hit);
+    // «¿Es este?» says the owner's phone to the roles that see contacts (R12).
+    const contacts =
+      owner && !owner.erased && can(me.role, { action: "viewCustomerContacts" })
+        ? await contactsOf(db, [owner.id], false)
+        : null;
+    const exact =
+      hit && owner
+        ? {
+            vehicle: vehicleOf(hit),
+            owner: { ...owner, phone: contacts?.get(owner.id)?.phone ?? null },
+            ...(await historyOf(db, hit.id)),
+            draft: await openDraftOf(db, hit.id),
+          }
+        : null;
     const near = ids
       .map((r) => rows.find((v) => v.id === r.id))
       .filter((v): v is VehicleRow => !!v && v !== hit)

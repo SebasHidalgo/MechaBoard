@@ -53,10 +53,11 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
     shopName: m.shopName,
     roleLabel: roleLabel(m.role, s.person.roleForm),
   });
+  const receives = can(s.ctx.role, { action: "receiveVehicles" });
   const items: NavItem[] = [
     { href: "/app", label: "Inicio", icon: "home", exact: true },
     // The most-used screen (F2-F), right after Inicio; a mechanic does not receive.
-    ...(can(s.ctx.role, { action: "receiveVehicles" })
+    ...(receives
       ? [
           {
             href: "/app/recibir",
@@ -100,8 +101,12 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
           <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
           {children}
         </main>
-        {/* A reception's steps keep «Atrás» and «Seguir» at the thumb instead. */}
-        <TabBar items={items} from="md" hiddenUnder={["/app/recibir/"]} />
+        {/* Recibir's steps keep «Atrás» and «Seguir» at the thumb instead; a mechanic's notice there keeps the bar. */}
+        <TabBar
+          items={items}
+          from="md"
+          hiddenUnder={receives ? ["/app/recibir"] : []}
+        />
       </div>
     </LiveProvider>
   );

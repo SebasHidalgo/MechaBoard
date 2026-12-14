@@ -14,6 +14,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fold } from "@/lib/vehicle-form";
 import { fieldClass, selectClass } from "./field";
+import { canPop, follow } from "./top-layer";
 
 // One select for every form (docs/forms.md, "One select"): a native one before the scripts, our own after.
 
@@ -183,64 +184,6 @@ function Label({
       </span>
     </>
   );
-}
-
-// The top layer, where no box that clips its field (a row, a panel) can cut the list (F2-F3).
-const canPop = () =>
-  typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
-
-// The gap to the field, the room kept from the window's edge, the list's tallest (max-h-80) and least before the page moves.
-const GAP = 4;
-const EDGE = 8;
-const TALLEST = 320;
-const LEAST = 160;
-
-/** Places an open list under its field, or over it when there is more room there, as the page scrolls or the keyboard opens; returns its stop. */
-function follow(list: HTMLElement) {
-  const field = list.parentElement;
-  if (!field) return;
-  let moved = false;
-  const place = () => {
-    const at = field.getBoundingClientRect();
-    const view = window.visualViewport;
-    const top = view?.offsetTop ?? 0;
-    const bottom = top + (view?.height ?? innerHeight);
-    const below = bottom - at.bottom - GAP - EDGE;
-    const above = at.top - top - GAP - EDGE;
-    // Neither side has room for a few options (a phone's keyboard open): the page brings the field up, once.
-    if (!moved && Math.max(below, above) < LEAST) {
-      moved = true;
-      scrollBy(0, at.top - top - (bottom - top) / 4);
-      return place();
-    }
-    const tall = Math.min(TALLEST, list.scrollHeight + 4);
-    const up = below < tall && above > below;
-    const s = list.style;
-    s.left = `${at.left}px`;
-    s.width = `${at.width}px`;
-    s.maxHeight = `${Math.max(Math.min(TALLEST, up ? above : below), 0)}px`;
-    s.top = up ? "auto" : `${at.bottom + GAP}px`;
-    s.bottom = up
-      ? `${document.documentElement.clientHeight - at.top + GAP}px`
-      : "auto";
-  };
-  place();
-  let frame = 0;
-  const later = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(place);
-  };
-  addEventListener("scroll", later, true);
-  addEventListener("resize", later);
-  window.visualViewport?.addEventListener("resize", later);
-  window.visualViewport?.addEventListener("scroll", later);
-  return () => {
-    cancelAnimationFrame(frame);
-    removeEventListener("scroll", later, true);
-    removeEventListener("resize", later);
-    window.visualViewport?.removeEventListener("resize", later);
-    window.visualViewport?.removeEventListener("scroll", later);
-  };
 }
 
 // The open list: its options under their groups' headers, the active one sunken.

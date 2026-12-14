@@ -1,45 +1,45 @@
 "use client";
 
 import { UsersThree } from "@phosphor-icons/react/dist/ssr";
-import { useSelectedLayoutSegment } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 import { LiveRefresh, usePresence } from "@/components/live/live";
 import type { Seen } from "@/components/live/hub";
-import { STEPS, stepBySlug } from "@/lib/reception";
+import { STEPS, stepOf, SUMMARY } from "@/lib/reception";
 import { topics } from "@/shared/live";
 
-// A reception two people share (F2-F2): who else has it open and on which step; any save draws it again.
+// A reception two people share (F2-F2): who else has it open and on which step, read from Recibir's address (F2-F4).
 const Others = createContext<{
   others: Seen[];
   people: Record<string, string>;
 } | null>(null);
 
-// The summary, past the last step.
-const SUMMARY = STEPS.length + 1;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function ReceptionLive({
   shopId,
-  receptionId,
   person,
   since,
   people,
   children,
 }: {
   shopId: string;
-  receptionId: string;
   person: string;
+  // When the layout read: older than a draft opened later, which only fetches more.
   since: number;
   // The names of the shop's people who receive: presence carries ids only.
   people: Record<string, string>;
   children: ReactNode;
 }) {
-  const segment = useSelectedLayoutSegment();
-  const step = (segment && stepBySlug(segment)?.n) || SUMMARY;
-  const topic = topics.reception(shopId, receptionId);
+  const params = useSearchParams();
+  const id = params.get("recepcion") ?? "";
+  const topic = UUID.test(id) ? topics.reception(shopId, id) : null;
+  const step = stepOf(params.get("paso")) ?? SUMMARY;
   const others = usePresence(topic, person, step);
   return (
     <Others value={{ others, people }}>
-      <LiveRefresh topic={topic} since={since} />
+      {/* Heard before presence opens the channel: a listener that comes later fetches the page again. */}
+      {topic && <LiveRefresh key={topic} topic={topic} since={since} />}
       {children}
     </Others>
   );

@@ -140,9 +140,14 @@ export const saveStepAction = shopAction(
     // A save refused as stale draws the page again with the saved revision.
     revalidate: [FLOW],
   },
-  async (form, { ctx }) => {
-    const id = form.receptionId ?? "";
-    const step = Number(form.step);
+  async (sentForm, { ctx }) => {
+    const id = sentForm.receptionId ?? "";
+    const step = Number(sentForm.step);
+    // «Lo trae otra persona» off: whoever brings it is the owner, whatever its hidden fields hold (F2-F4).
+    const form =
+      step === 2 && sentForm.broughtBy !== "1"
+        ? { ...sentForm, broughtByName: "", broughtByPhone: "" }
+        : sentForm;
     const stay = form.stay === "1";
     let answer = await saveStep(ctx, id, step, form, form.replace === "1");
     const noScripts = !(await headers()).has("next-action");
@@ -180,7 +185,7 @@ export const saveStepAction = shopAction(
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, step + 1));
     // The page with scripts stays as it is; without them it opens the step again, saved.
-    if (noScripts) redirect(`${stepHref(id, step)}?aviso=recepcion-lo-suyo`);
+    if (noScripts) redirect(`${stepHref(id, step)}&aviso=recepcion-lo-suyo`);
     return null;
   },
 );
@@ -201,7 +206,7 @@ export const dropConflictAction = shopAction(
   },
   async ({ receptionId, step }, { ctx }) => {
     await dropConflict(ctx, receptionId);
-    redirect(`${stepHref(receptionId, step)}?aviso=recepcion-lo-otro`);
+    redirect(`${stepHref(receptionId, step)}&aviso=recepcion-lo-otro`);
   },
 );
 

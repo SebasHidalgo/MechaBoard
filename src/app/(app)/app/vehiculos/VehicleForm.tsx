@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
@@ -35,6 +35,7 @@ import {
   TYPE_OPTIONS,
 } from "@/lib/vehicle-options";
 import type { Existing } from "@/shared/result";
+import { ActionBar } from "../recibir/ActionBar";
 import { OwnerSlot } from "./OwnerSlot";
 import {
   checkPlateAction,
@@ -579,33 +580,65 @@ export function VehicleForm({
         </div>
       </fieldset>
 
-      <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
-          type="submit"
-          size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
-          className="w-full sm:w-auto"
-        >
-          {pending
-            ? "Guardando…"
-            : vehicleId
-              ? "Guardar cambios"
-              : receive
-                ? "Guardar y seguir"
+      {receive ? (
+        // Reception's step 1 (F2-F4): «Atrás» to the search and the save at the thumb.
+        <ActionBar>
+          <Link
+            href={cancelHref}
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "px-4 sm:px-5",
+            })}
+          >
+            <ArrowLeft aria-hidden="true" weight="bold" />
+            Atrás
+          </Link>
+          {/* Both fit a 360 px phone: the arrow from 384 px. */}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            className="flex-1 px-4 sm:px-7 lg:flex-none"
+          >
+            {pending ? "Guardando…" : "Guardar y seguir"}
+            {!pending && (
+              <ArrowRight
+                aria-hidden="true"
+                weight="bold"
+                className="hidden min-[24rem]:block"
+              />
+            )}
+          </Button>
+        </ActionBar>
+      ) : (
+        <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            className="w-full sm:w-auto"
+          >
+            {pending
+              ? "Guardando…"
+              : vehicleId
+                ? "Guardar cambios"
                 : "Guardar vehículo"}
-        </Button>
-        <Link
-          href={cancelHref}
-          className={buttonVariants({
-            variant: "ghost",
-            size: "lg",
-            className: "w-full sm:w-auto",
-          })}
-        >
-          Cancelar
-        </Link>
-      </div>
+          </Button>
+          <Link
+            href={cancelHref}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "lg",
+              className: "w-full sm:w-auto",
+            })}
+          >
+            Cancelar
+          </Link>
+        </div>
+      )}
     </form>
   );
   return withOwner ? (
@@ -617,12 +650,13 @@ export function VehicleForm({
         onChosen={() => clear("customerId")}
       />
       <section aria-labelledby="vehiculo-titulo" className="grid gap-3">
-        <h2
+        {/* With its owner only in reception's step 1, under the step's title (F2-F4). */}
+        <h3
           id="vehiculo-titulo"
           className="font-display text-app-heading font-extrabold"
         >
           Vehículo
-        </h2>
+        </h3>
         {form}
       </section>
     </div>

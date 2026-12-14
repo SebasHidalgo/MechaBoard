@@ -1,6 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  GasPump,
+  Warning,
+} from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
@@ -13,7 +19,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { groupLegendClass, legendClass } from "@/components/ui/field";
+import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -24,6 +30,7 @@ import { refusalToast } from "@/lib/answer";
 import {
   BROUGHT_BY_MAX,
   FUEL_LEVELS,
+  KM_JUMP,
   kmOf,
   kmShown,
   REPORT_SHORTCUTS,
@@ -57,15 +64,23 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 
+// «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
+const BROUGHT = "broughtBy";
+const broughtOn = (form: HTMLFormElement | null) => {
+  const f = form?.elements.namedItem(BROUGHT);
+  return f instanceof HTMLInputElement && f.checked;
+};
+
 // What the form holds now, disabled or not (a save in flight disables it).
 function valuesIn(form: HTMLFormElement | null): StepValues {
   const get = (name: Field) => {
     const f = form?.elements.namedItem(name);
     return f && "value" in f ? String(f.value) : "";
   };
+  const brought = (name: Field) => (broughtOn(form) ? get(name) : "");
   return {
-    broughtByName: get("broughtByName"),
-    broughtByPhone: get("broughtByPhone"),
+    broughtByName: brought("broughtByName"),
+    broughtByPhone: brought("broughtByPhone"),
     reported: get("reported"),
     odometer: get("odometer"),
     fuel: get("fuel"),
@@ -74,6 +89,13 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
 
 // Writes values as typing would, so the form, its masks and the leave prompt hear them.
 function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
+  const sw = form?.elements.namedItem(BROUGHT);
+  if (
+    sw instanceof HTMLInputElement &&
+    !sw.checked &&
+    (values.broughtByName || values.broughtByPhone)
+  )
+    sw.click();
   for (const [name, value] of Object.entries(values)) {
     const f = form?.elements.namedItem(name);
     if (f instanceof RadioNodeList) {
@@ -112,7 +134,6 @@ export function StepForm({
   backHref,
   lastKm,
   lastReported,
-  children,
 }: {
   shopId: string;
   receptionId: string;
@@ -129,8 +150,6 @@ export function StepForm({
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
   lastReported: { text: string; at: string } | null;
-  // What the step shows above its fields (step 2's owner).
-  children?: React.ReactNode;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -159,6 +178,10 @@ export function StepForm({
   const sent =
     state?.ok === false && state !== dropped ? state.values : undefined;
   const v: StepValues = sent ? { ...base.initial, ...sent } : base.initial;
+  // On with someone saved, with a problem at its fields, or as it was sent.
+  const brought = sent
+    ? sent[BROUGHT] === "1"
+    : !!(base.initial.broughtByName || base.initial.broughtByPhone);
   // Refused because another save came first, over this step's own fields: the dialog answers, not a toast.
   const conflict =
     state?.ok === false &&
@@ -288,8 +311,9 @@ export function StepForm({
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const typedKm = kmOf(km);
-  const lower =
-    lastKm && typedKm !== null && !Number.isNaN(typedKm) && typedKm < lastKm.km;
+  const read = typedKm !== null && !Number.isNaN(typedKm) ? typedKm : null;
+  const lower = lastKm && read !== null && read < lastKm.km;
+  const jump = lastKm && read !== null && read - lastKm.km > KM_JUMP;
 
   return (
     <form
@@ -330,7 +354,6 @@ export function StepForm({
         </>
       )}
       <input type="hidden" name="formToken" value={formToken} />
-      {children}
       <div role="status" className="empty:hidden">
         {waiting && !waiting.quiet ? (
           <Notice
@@ -374,25 +397,37 @@ export function StepForm({
         className="grid gap-6"
       >
         {step === 2 && (
-          <details
-            // Open with what it holds, or with a problem to show at its field.
-            open={
-              !!(
-                v.broughtByName ||
-                v.broughtByPhone ||
-                errors.broughtByName ||
-                errors.broughtByPhone
-              ) || undefined
-            }
-            className="group rounded-control border-2 border-border-strong bg-surface-paper"
-          >
-            <summary className="flex min-h-tap-lg cursor-pointer items-center gap-3 px-4 font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
-              Lo trae otra persona
-              <span className="ml-auto text-app-label font-normal text-ink-muted group-open:hidden">
-                Opcional
+          <div className="group/brought grid gap-4 border-t-2 border-border-subtle pt-5">
+            <label
+              htmlFor={BROUGHT}
+              className="flex min-h-tap-lg w-full cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-border-strong bg-surface-raised px-4 active:bg-surface-sunken has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+            >
+              <span className="grid gap-0.5 py-2">
+                <span className="font-bold">Lo trae otra persona</span>
+                <span className="text-app-meta text-ink-muted">
+                  El dueño sigue siendo el cliente.
+                </span>
               </span>
-            </summary>
-            <div className="grid gap-x-4 gap-y-6 border-t-2 border-border-subtle p-4 sm:grid-cols-2">
+              <input
+                id={BROUGHT}
+                type="checkbox"
+                role="switch"
+                name={BROUGHT}
+                value="1"
+                defaultChecked={
+                  brought || !!(errors.broughtByName || errors.broughtByPhone)
+                }
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className="relative h-8 w-14 shrink-0 rounded-pill border-2 border-border-strong bg-surface-sunken transition-colors duration-(--duration-fast) peer-checked:bg-surface-inverse"
+              >
+                <span className="absolute top-0.5 left-0.5 size-6 rounded-pill border-2 border-border-strong bg-surface-raised transition-[left] duration-(--duration-fast) ease-standard group-has-checked/brought:left-6.5" />
+              </span>
+            </label>
+            {/* Shown while the switch is on, before the scripts too. */}
+            <div className="hidden gap-x-4 gap-y-6 group-has-checked/brought:grid sm:grid-cols-2">
               <div className="grid content-start gap-1.5">
                 <label
                   htmlFor="broughtByName"
@@ -404,6 +439,7 @@ export function StepForm({
                   id="broughtByName"
                   name="broughtByName"
                   autoComplete="off"
+                  autoCapitalize="words"
                   defaultValue={v.broughtByName}
                   maxLength={BROUGHT_BY_MAX}
                   {...field("broughtByName")}
@@ -437,7 +473,7 @@ export function StepForm({
                 </p>
               </div>
             </div>
-          </details>
+          </div>
         )}
 
         {step === 3 && (
@@ -457,12 +493,19 @@ export function StepForm({
                         aria-pressed={on}
                         onClick={() => shortcut(s)}
                         className={cn(
-                          "min-h-tap rounded-pill border-2 border-border-strong px-4 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                          "inline-flex min-h-tap cursor-pointer items-center justify-center gap-1.5 rounded-pill border-2 px-4 font-bold transition-colors duration-(--duration-fast) ease-standard select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
                           on
-                            ? "bg-surface-inverse text-ink-inverse"
-                            : "bg-surface-raised hover:bg-surface-sunken",
+                            ? "border-border-strong bg-surface-inverse text-ink-inverse"
+                            : "border-border-field bg-surface-raised hover:border-border-strong active:bg-surface-sunken",
                         )}
                       >
+                        {on && (
+                          <Check
+                            aria-hidden="true"
+                            weight="bold"
+                            className="size-4.5 shrink-0"
+                          />
+                        )}
                         {s}
                       </button>
                     );
@@ -478,6 +521,7 @@ export function StepForm({
                 id="reported"
                 name="reported"
                 rows={5}
+                className="min-h-36"
                 defaultValue={v.reported}
                 maxLength={REPORTED_MAX}
                 placeholder="Ej.: Chilla al frenar en bajada; la luz del ABS se enciende a ratos."
@@ -495,8 +539,8 @@ export function StepForm({
         )}
 
         {step === 4 && (
-          <>
-            <div className="grid gap-1.5 sm:max-w-xs">
+          <div className="grid gap-7">
+            <div className="grid gap-1.5 sm:max-w-sm">
               <label htmlFor="odometer" className="text-app-label font-bold">
                 Kilometraje
               </label>
@@ -508,42 +552,65 @@ export function StepForm({
                   autoComplete="off"
                   defaultValue={v.odometer}
                   placeholder="Ej.: 45 300"
-                  className="min-h-14 pr-12 numeric text-app-heading"
+                  className="min-h-tap-lg pr-14 plate-text text-app-title"
                   onChange={(e) => setKm(e.currentTarget.value)}
                   onProblem={(p) => setProblem("odometer", p)}
                   {...field("odometer", true)}
                 />
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-bold text-ink-muted"
+                  className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-bold text-ink-muted"
                 >
                   km
                 </span>
               </div>
               {err("odometer")}
               <p id="odometer-hint" className="text-app-label text-ink-muted">
-                {lastKm
-                  ? `Última vez: ${kmShown(lastKm.km)} (${lastKm.at}).`
-                  : "Primera visita: no hay lectura anterior."}
+                {lastKm ? (
+                  <>
+                    Última vez:{" "}
+                    <span className="numeric font-bold text-ink">
+                      {kmShown(lastKm.km)}
+                    </span>{" "}
+                    ({lastKm.at}).
+                  </>
+                ) : (
+                  "Primera visita: no hay lectura anterior."
+                )}
               </p>
-              {lower && (
-                <p
-                  role="status"
-                  className="rounded-control border-2 border-warning bg-warning-soft px-3 py-2 text-app-label font-bold"
-                >
-                  Es menos que la última vez ({kmShown(lastKm.km)}). Revise el
-                  número; si cambiaron el tablero, siga.
-                </p>
-              )}
+              <div role="status" className="empty:hidden">
+                {lastKm && read !== null && (lower || jump) && (
+                  <p className="flex items-start gap-2 rounded-control border-2 border-warning bg-warning-soft px-3 py-2.5 text-app-label">
+                    <Warning
+                      aria-hidden="true"
+                      weight="bold"
+                      className="mt-0.5 size-4.5 shrink-0 text-warning"
+                    />
+                    <span>
+                      {lower
+                        ? `Es menos que la última vez (${kmShown(lastKm.km)}). Revise el número; si cambiaron el tablero, siga.`
+                        : `Son ${kmShown(read - lastKm.km)} más que la última vez. Revise que no sobre un número.`}
+                    </span>
+                  </p>
+                )}
+              </div>
             </div>
-            <fieldset className="grid gap-2" {...field("fuel")}>
-              <legend className={groupLegendClass}>Combustible</legend>
+            <fieldset className="grid gap-3" {...field("fuel")}>
+              <legend className="mb-3 flex items-center gap-2 text-app-label font-bold">
+                <GasPump aria-hidden="true" weight="bold" className="size-5" />
+                Combustible
+              </legend>
               <div className="grid grid-cols-5 overflow-hidden rounded-control border-2 border-border-strong">
                 {FUEL_LEVELS.map((f) => (
                   <label
                     key={f.value}
                     // The level chosen and every one under it filled, as a gauge reads; no scripts needed.
-                    className="relative flex min-h-18 cursor-pointer items-end justify-center border-l-2 border-border-strong bg-surface-raised pb-2 font-bold first:border-l-0 has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:-outline-offset-4 has-focus-visible:outline-focus [&:has(~label_input:checked)]:bg-surface-inverse [&:has(~label_input:checked)]:text-ink-inverse"
+                    className={cn(
+                      "group/level relative grid min-h-18 cursor-pointer place-items-center border-l-2 border-border-strong bg-surface-raised font-bold transition-colors duration-(--duration-fast) first:border-l-0 hover:bg-surface-paper active:bg-surface-sunken has-checked:border-l-border-subtle has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:-outline-offset-4 has-focus-visible:outline-focus [&:has(~label_input:checked)]:border-l-border-subtle [&:has(~label_input:checked)]:bg-surface-inverse [&:has(~label_input:checked)]:text-ink-inverse",
+                      f.value === 0 || f.value === 4
+                        ? "text-app-label"
+                        : "text-app-title",
+                    )}
                   >
                     <input
                       type="radio"
@@ -553,20 +620,29 @@ export function StepForm({
                       aria-label={f.name}
                       className="sr-only"
                     />
-                    <span aria-hidden="true">{f.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className="decoration-accent decoration-[3px] underline-offset-6 group-has-checked/level:underline"
+                    >
+                      {f.label}
+                    </span>
                   </label>
                 ))}
               </div>
               {err("fuel")}
             </fieldset>
-          </>
+          </div>
         )}
       </fieldset>
 
       <ActionBar>
         <Link
           href={backHref}
-          className={buttonVariants({ variant: "outline", size: "lg" })}
+          className={buttonVariants({
+            variant: "outline",
+            size: "lg",
+            className: "px-5",
+          })}
         >
           <ArrowLeft aria-hidden="true" weight="bold" />
           Atrás

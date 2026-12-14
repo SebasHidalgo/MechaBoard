@@ -22,6 +22,9 @@ import type { Found, Owner } from "./owner";
 
 type Flow = {
   label: string;
+  // The choice's heading: «Dueño» on its own page, a level down inside a reception's step (F2-F4).
+  title: string;
+  level: 2 | 3;
   // The owner now, when the vehicle has one: shown, never chosen again.
   current: string | null;
   // Before the scripts, each choice is an address of this page.
@@ -61,6 +64,8 @@ export function OwnerFlow({
   path,
   keep,
   label,
+  title = "Dueño",
+  level = 2,
   current = null,
   chosen: first,
   gone: firstGone = null,
@@ -77,6 +82,8 @@ export function OwnerFlow({
   path: string;
   keep: Record<string, string>;
   label: string;
+  title?: string;
+  level?: 2 | 3;
   current?: string | null;
   chosen: Owner | null;
   gone?: string | null;
@@ -165,8 +172,11 @@ export function OwnerFlow({
   }, [adding]);
 
   const live = useHydrated();
+  const Heading = level === 3 ? "h3" : "h2";
   const flow: Flow = {
     label,
+    title,
+    level,
     current,
     param,
     path,
@@ -193,14 +203,14 @@ export function OwnerFlow({
       {adding && (
         <section aria-labelledby="nuevo-dueno" className="grid gap-6">
           <div className="grid gap-1">
-            <h2
+            <Heading
               id="nuevo-dueno"
               ref={heading}
               tabIndex={-1}
               className="font-display text-app-heading font-extrabold outline-none"
             >
               Cliente nuevo
-            </h2>
+            </Heading>
             <p className="text-app-label text-ink-muted">
               Al guardarlo queda como dueño de este vehículo. Lo que escribió
               del vehículo sigue ahí.

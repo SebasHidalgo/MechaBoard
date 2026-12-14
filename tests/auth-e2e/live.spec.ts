@@ -98,10 +98,13 @@ const saved = (id: string) =>
     .query("SELECT reported, updated_by FROM receptions WHERE id = $1", [id])
     .then((r) => r.rows[0]);
 
-async function as(browser: Browser, who: Person) {
-  const page = await (
-    await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  ).newPage();
+const PHONE = { width: 390, height: 844 };
+async function as(
+  browser: Browser,
+  who: Person,
+  viewport = { width: 1440, height: 900 },
+) {
+  const page = await (await browser.newContext({ viewport })).newPage();
   await signIn(page, who.email);
   return page;
 }
@@ -134,7 +137,10 @@ const words = (page: Page) =>
 const running = (page: Page) =>
   expect(page.getByText("Toque lo que reporta")).toBeVisible();
 const presence = (page: Page) => page.locator("[data-presence]");
-const stepUrl = (id: string, slug: string) => `/app/recibir/${id}/${slug}`;
+const stepUrl = (id: string, n: number) =>
+  `/app/recibir?recepcion=${id}&paso=${n}`;
+const atStep = (id: string, n: number) =>
+  new RegExp(`/app/recibir\\?recepcion=${id}&paso=${n}$`);
 
 test("«En curso» and «¿Es este?» follow what another person starts, saves and discards", async ({
   browser,
@@ -152,13 +158,16 @@ test("«En curso» and «¿Es este?» follow what another person starts, saves a
   await expect(
     owner.getByRole("button", { name: "Sí, es este" }),
   ).toBeVisible();
-  await expect(inProgress(owner)).toContainText("Ninguna.");
+  // «En curso» is on Inicio (F2-F4): the owner has it open in another tab.
+  const home = await owner.context().newPage();
+  await home.goto("/app");
+  await expect(inProgress(home)).toContainText("Ninguna.");
 
   // Lucía starts it: the owner's «En curso» gets the row, marked, and «¿Es este?» says it is open.
   await lucia.goto(`/app/recibir?placa=${p}`);
   await lucia.getByRole("button", { name: "Sí, es este" }).click();
-  await expect(lucia).toHaveURL(/\/cliente$/);
-  const row = inProgress(owner)
+  await expect(lucia).toHaveURL(/&paso=2$/);
+  const row = inProgress(home)
     .getByRole("listitem")
     .filter({ hasText: shown(p) });
   await expect(row).toContainText("Sigue en: Cliente");
@@ -170,24 +179,20 @@ test("«En curso» and «¿Es este?» follow what another person starts, saves a
 
   // A step saved moves nothing: the same row says where it goes on.
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/reporte$/);
+  await expect(lucia).toHaveURL(/&paso=3$/);
   await expect(row).toContainText("Sigue en: Qué reporta el cliente");
 
-  // Inicio has «En curso» too; a discarded draft leaves it.
-  await owner.goto("/app");
-  const home = inProgress(owner)
-    .getByRole("listitem")
-    .filter({
-      hasText: shown(p),
-    });
-  await expect(home).toBeVisible();
+  // A discarded draft leaves «En curso», and «¿Es este?» offers it again.
   await lucia.getByRole("button", { name: "Descartar recepción" }).click();
   await lucia
     .getByRole("dialog")
     .getByRole("button", { name: "Descartar", exact: true })
     .click();
-  await expect(home).toHaveCount(0);
-  await expect(inProgress(owner)).toContainText("Ninguna.");
+  await expect(row).toHaveCount(0);
+  await expect(inProgress(home)).toContainText("Ninguna.");
+  await expect(
+    owner.getByRole("button", { name: "Sí, es este" }),
+  ).toBeVisible();
 });
 
 test("a customer's edit reaches their page, the list and their vehicle's page", async ({
@@ -232,16 +237,16 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
   await expect(fresh).toHaveAttribute("data-live-new", "");
 });
 
-test("two people on one reception: who else is there, a step updated live, and typing never replaced", async ({
+test("two people on one reception, on phones: who else is there, a step updated live, and typing never replaced", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
   const t = await team("juntos");
   const id = await draft(t, await vehicle(t, await customer(t, "Beto Ñ")));
-  const owner = await as(browser, t.owner);
-  const lucia = await as(browser, t.reception);
-  await owner.goto(stepUrl(id, "reporte"));
-  await lucia.goto(stepUrl(id, "reporte"));
+  const owner = await as(browser, t.owner, PHONE);
+  const lucia = await as(browser, t.reception, PHONE);
+  await owner.goto(stepUrl(id, 3));
+  await lucia.goto(stepUrl(id, 3));
 
   // Presence: each sees the other, and on which step.
   await expect(presence(owner)).toHaveText(
@@ -254,7 +259,7 @@ test("two people on one reception: who else is there, a step updated live, and t
   // Nothing unsaved on the owner's side: the step updates quietly, and says who.
   await words(lucia).fill("Ruido en el motor.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   await expect(words(owner)).toHaveValue("Ruido en el motor.");
   await expect(
     owner.getByText(`${t.reception.name} actualizó este paso.`),
@@ -267,11 +272,11 @@ test("two people on one reception: who else is there, a step updated live, and t
   // The owner is typing: another save replaces nothing, and a notice offers the changes.
   await words(owner).press("End");
   await words(owner).pressSequentially(" Y frena mal.");
-  await lucia.goto(stepUrl(id, "reporte"));
+  await lucia.goto(stepUrl(id, 3));
   await running(lucia);
   await words(lucia).fill("Cambio de aceite.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   await expect(
     owner.getByText(
       `${t.reception.name} guardó este paso mientras usted escribía`,
@@ -290,7 +295,7 @@ test("two people on one reception: who else is there, a step updated live, and t
     .click();
   await expect(dialog).toBeHidden();
   await expect(words(owner)).toHaveValue("Cambio de aceite.");
-  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+  await expect(owner).toHaveURL(atStep(id, 3));
 
   // The cursor in a field, nothing typed: nothing moves under it and no notice; it follows once the cursor leaves.
   await words(owner).focus();
@@ -299,20 +304,23 @@ test("two people on one reception: who else is there, a step updated live, and t
     (r) =>
       r.request().method() === "POST" &&
       !!r.request().headers()["next-action"] &&
-      new URL(r.url()).pathname === stepUrl(id, "reporte"),
+      `${new URL(r.url()).pathname}${new URL(r.url()).search}` ===
+        stepUrl(id, 3),
   );
-  await lucia.goto(stepUrl(id, "reporte"));
+  await lucia.goto(stepUrl(id, 3));
   await running(lucia);
   await words(lucia).fill("Pastillas gastadas.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   await heard;
   // Its answer heard, the page draws it right after.
   await owner.waitForTimeout(500);
   await expect(words(owner)).toHaveValue("Cambio de aceite.");
   await expect(words(owner)).toBeFocused();
   await expect(owner.getByRole("button", { name: "Ver cambios" })).toBeHidden();
-  await owner.getByRole("heading", { level: 1 }).click();
+  await owner
+    .getByRole("heading", { level: 2, name: "Qué reporta el cliente" })
+    .click();
   await expect(words(owner)).toHaveValue("Pastillas gastadas.");
   await expect(
     owner.getByText(`${t.reception.name} actualizó este paso.`),
@@ -330,10 +338,10 @@ test("a reception discarded or received while someone types: what they typed sta
   const lucia = await as(browser, t.reception);
 
   // Discarded under Lucía's typing: the page stays, says why, and keeps the text, read-only.
-  await lucia.goto(stepUrl(first, "reporte"));
+  await lucia.goto(stepUrl(first, 3));
   await running(lucia);
   await words(lucia).fill("Chilla al frenar en bajada.");
-  await owner.goto(stepUrl(first, "reporte"));
+  await owner.goto(stepUrl(first, 3));
   await owner.getByRole("button", { name: "Descartar recepción" }).click();
   await owner
     .getByRole("dialog")
@@ -343,7 +351,7 @@ test("a reception discarded or received while someone types: what they typed sta
   await expect(
     lucia.getByRole("heading", { level: 1, name: "Esta recepción ya no está" }),
   ).toBeVisible();
-  await expect(lucia).toHaveURL(new RegExp(`${stepUrl(first, "reporte")}$`));
+  await expect(lucia).toHaveURL(atStep(first, 3));
   await expect(lucia.locator("[data-notice]")).toContainText(
     "La descartaron mientras usted escribía",
   );
@@ -358,20 +366,22 @@ test("a reception discarded or received while someone types: what they typed sta
   // The gone page has the old draft's address: wait for another.
   await expect(lucia).toHaveURL(
     (url) =>
-      /^\/app\/recibir\/[0-9a-f-]{36}\/reporte$/.test(url.pathname) &&
-      !url.pathname.includes(first),
+      url.pathname === "/app/recibir" &&
+      url.searchParams.get("paso") === "3" &&
+      /^[0-9a-f-]{36}$/.test(url.searchParams.get("recepcion") ?? "") &&
+      url.searchParams.get("recepcion") !== first,
   );
-  const second = lucia.url().split("/")[5];
+  const second = new URL(lucia.url()).searchParams.get("recepcion")!;
   await expect(words(lucia)).toHaveValue("Chilla al frenar en bajada.");
   expect(await saved(second)).toMatchObject({ reported: null });
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   expect(await saved(second)).toMatchObject({
     reported: "Chilla al frenar en bajada.",
   });
 
   // Received under her typing: the text stays to copy, and nothing starts again.
-  await lucia.goto(stepUrl(second, "reporte"));
+  await lucia.goto(stepUrl(second, 3));
   await running(lucia);
   await words(lucia).fill("Ahora también vibra.");
   await written(
@@ -394,7 +404,7 @@ test("a reception discarded or received while someone types: what they typed sta
 
   // Nothing typed: Recibir says it is gone, as before.
   const third = await draft(t, car);
-  await lucia.goto(stepUrl(third, "reporte"));
+  await lucia.goto(stepUrl(third, 3));
   await running(lucia);
   await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
     third,
@@ -406,23 +416,23 @@ test("a reception discarded or received while someone types: what they typed sta
   ).toBeVisible();
 });
 
-test("both save at once: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({
+test("both save at once, on phones: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
   const t = await team("choque");
   const car = await vehicle(t, await customer(t, "Carla Ñ"));
   const id = await draft(t, car);
-  const owner = await as(browser, t.owner);
+  const owner = await as(browser, t.owner, PHONE);
   // The owner's screen hears nothing: the save itself meets the other one.
   await (await cable(owner)).cut();
-  const lucia = await as(browser, t.reception);
-  await owner.goto(stepUrl(id, "reporte"));
-  await lucia.goto(stepUrl(id, "reporte"));
+  const lucia = await as(browser, t.reception, PHONE);
+  await owner.goto(stepUrl(id, 3));
+  await lucia.goto(stepUrl(id, 3));
 
   await words(lucia).fill("Lo de Lucía.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   await words(owner).fill("Lo de la dueña.");
   await owner.getByRole("button", { name: "Seguir", exact: true }).click();
   const dialog = owner.getByRole("dialog");
@@ -433,7 +443,7 @@ test("both save at once: the dialog, «Guardar lo mío» with its line in the hi
   await expect(dialog).toContainText("Lo de la dueña.");
   await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(toast(owner, "status", "Se guardó lo suyo.")).toBeVisible();
-  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+  await expect(owner).toHaveURL(atStep(id, 3));
   await expect(words(owner)).toHaveValue("Lo de la dueña.");
   expect(await saved(id)).toEqual({
     reported: "Lo de la dueña.",
@@ -446,11 +456,11 @@ test("both save at once: the dialog, «Guardar lo mío» with its line in the hi
   expect(rows).toEqual([{ actor_id: t.owner.id, detail: "reported" }]);
 
   // The other way: their version kept, the step stays.
-  await lucia.goto(stepUrl(id, "reporte"));
+  await lucia.goto(stepUrl(id, 3));
   await running(lucia);
   await words(lucia).fill("Otra vez lo de Lucía.");
   await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(lucia).toHaveURL(/\/kilometraje$/);
+  await expect(lucia).toHaveURL(/&paso=4$/);
   await words(owner).fill("Otra vez lo de la dueña.");
   await owner.getByRole("button", { name: "Seguir", exact: true }).click();
   await dialog
@@ -458,7 +468,7 @@ test("both save at once: the dialog, «Guardar lo mío» with its line in the hi
     .click();
   await expect(dialog).toBeHidden();
   await expect(words(owner)).toHaveValue("Otra vez lo de Lucía.");
-  await expect(owner).toHaveURL(new RegExp(`${stepUrl(id, "reporte")}$`));
+  await expect(owner).toHaveURL(atStep(id, 3));
   expect((await saved(id)).reported).toBe("Otra vez lo de Lucía.");
 });
 

@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
 import { plateLine } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
-import { ownerReturn } from "@/lib/reception";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
@@ -50,8 +49,6 @@ export default async function Page({
   if (!v) notFound();
   const search = await searchParams;
   const text = (k: string) => (typeof search[k] === "string" ? search[k] : "");
-  // From a reception's step 2 (F2-F): its way back, kept through the search and the choice.
-  const volver = ownerReturn(search.volver);
   const named = text("dueno");
   const c =
     named && named !== v.owner.id ? await customerById(ctx, named) : null;
@@ -73,11 +70,7 @@ export default async function Page({
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
       <PageHeader
-        back={
-          volver
-            ? { href: volver, label: "Recepción" }
-            : { href: `/app/vehiculos/${v.id}`, label: "Vehículo" }
-        }
+        back={{ href: `/app/vehiculos/${v.id}`, label: "Vehículo" }}
         title="Cambiar dueño"
         lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${v.owner.name ?? "un cliente borrado"}.`}
       />
@@ -87,7 +80,7 @@ export default async function Page({
             shopId={ctx.shopId}
             param="dueno"
             path={`/app/vehiculos/${v.id}/dueno`}
-            keep={volver ? { volver } : {}}
+            keep={{}}
             label="Buscar al nuevo dueño"
             current={v.owner.id}
             chosen={chosen}
@@ -99,7 +92,7 @@ export default async function Page({
             newOwner={{
               keptOwner: `${ctx.profileId}:${ctx.shopId}`,
               formToken: newFormToken(),
-              fields: { paraVehiculo: v.id, ...(volver && { volver }) },
+              fields: { paraVehiculo: v.id },
               answer: adding ? answer : null,
             }}
           >
@@ -107,7 +100,7 @@ export default async function Page({
               shopId={ctx.shopId}
               vehicleId={v.id}
               formToken={newFormToken()}
-              volver={volver}
+              volver={null}
               answer={adding ? null : answer}
             />
           </OwnerFlow>

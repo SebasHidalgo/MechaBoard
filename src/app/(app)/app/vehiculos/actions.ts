@@ -4,7 +4,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FlashCode } from "@/lib/flash";
 import { plateKey } from "@/lib/normalize";
-import { ownerReturn, receptionVehicleHref, resumeHref } from "@/lib/reception";
+import {
+  ownerChangeHref,
+  ownerReturn,
+  receptionVehicleHref,
+  resumeHref,
+} from "@/lib/reception";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { modelsOf } from "@/server/modules/customers/catalog";
@@ -42,14 +47,16 @@ function formPage(form: FormData) {
 // «Cambiar dueño»'s page with the choice and the search it came from, so its card or list and its problem show again.
 function ownerPage(form: FormData) {
   const v = id(form, "vehicleId");
-  const volver = ownerReturn(form.get("volver"));
   const q = String(form.get("q") ?? "").trim();
   const dueno = id(form, "ownerId");
-  const search = new URLSearchParams({
-    ...(volver && { volver }),
-    ...(dueno ? { dueno } : q && { q }),
-  }).toString();
-  return v && `/app/vehiculos/${v}/dueno${search ? `?${search}` : ""}`;
+  return (
+    v &&
+    ownerChangeHref(
+      v,
+      ownerReturn(form.get("volver")),
+      dueno ? { dueno } : q ? { q } : {},
+    )
+  );
 }
 const GONE: Partial<Record<string, string>> = {
   "cliente.no-esta": "/app/clientes?aviso=cliente-no-esta",
@@ -121,7 +128,7 @@ export const changeOwnerAction = shopAction(
     // Changed from a reception's step 2 (F2-F): back to it.
     const volver = ownerReturn(form.volver);
     return volver
-      ? redirect(`${volver}?aviso=dueno-cambiado`)
+      ? redirect(`${volver}&aviso=dueno-cambiado`)
       : done(answer.id, "dueno-cambiado");
   },
 );
