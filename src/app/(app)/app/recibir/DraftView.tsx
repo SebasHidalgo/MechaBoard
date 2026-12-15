@@ -13,6 +13,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import {
+  belongingFields,
+  belongingsFrom,
+  belongingShown,
+  belongingsShown,
+} from "@/lib/belongings";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { damageFields, damagesFrom, kindLabel, zoneLabel } from "@/lib/damage";
@@ -71,10 +77,13 @@ export async function DraftView({
   ctx,
   id,
   params,
+  since,
 }: {
   ctx: ReceiveCtx;
   id: string;
   params: Params;
+  // When the page read: the draft's vehicle and owner are heard from then (docs/realtime.md).
+  since: number;
 }) {
   const n = stepOf(params.paso);
   const d = await draftById(ctx, id);
@@ -101,7 +110,7 @@ export async function DraftView({
       resumeHref(d.id, d.step),
       "Lo llevamos a la recepción, al paso donde quedó.",
     );
-  const frame = { draft: d, shopId: ctx.shopId };
+  const frame = { draft: d, shopId: ctx.shopId, since };
 
   if (n === SUMMARY) return <Summary {...frame} />;
   if (n === 1)
@@ -134,7 +143,9 @@ export async function DraftView({
   const step = n as FormStep;
   const answer = await carriedAnswer(params);
   if (params.conflicto === "1")
-    return <Conflict ctx={ctx} draft={d} step={step} answer={answer} />;
+    return (
+      <Conflict ctx={ctx} draft={d} step={step} answer={answer} since={since} />
+    );
   const owner = `${ctx.profileId}:${ctx.shopId}`;
   const form = (
     <KeptForm
@@ -339,11 +350,13 @@ async function Conflict({
   draft: d,
   step,
   answer,
+  since,
 }: {
   ctx: ReceiveCtx;
   draft: Draft;
   step: FormStep;
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
+  since: number;
 }) {
   const kept = await conflictOf(ctx, d.id);
   if (!kept || kept.step !== step)
@@ -360,6 +373,7 @@ async function Conflict({
     <Frame
       draft={d}
       shopId={ctx.shopId}
+      since={since}
       current={step}
       title={`${other.name} guardó este paso antes que usted`}
       lead="Elija con cuál se queda. Lo que usted escribió no se ha perdido."
@@ -398,11 +412,18 @@ async function Conflict({
           {step === 2 &&
             (mine.broughtByName || mine.broughtByPhone) &&
             hidden("broughtBy", "1")}
-          {/* The marks go as the step's own fields: a kind and a note per zone. */}
+          {/* The marks and the list go as their steps' own fields: a kind and a note per zone, a checkbox per item. */}
           {Object.entries(
             step === 5
               ? damageFields(damagesFrom(mine.damages))
-              : Object.fromEntries(STEP_FIELDS[step].map((f) => [f, mine[f]])),
+              : step === 6
+                ? {
+                    ...belongingFields(belongingsFrom(mine.belongings)),
+                    belongingsNote: mine.belongingsNote,
+                  }
+                : Object.fromEntries(
+                    STEP_FIELDS[step].map((f) => [f, mine[f]]),
+                  ),
           ).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
@@ -416,7 +437,15 @@ async function Conflict({
 }
 
 // A draft past its last step built so far (F2-F): what it holds, each step changed from here; it waits in «En curso».
-function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
+function Summary({
+  draft: d,
+  shopId,
+  since,
+}: {
+  draft: Draft;
+  shopId: string;
+  since: number;
+}) {
   const last = STEPS.length;
   const plate = plateShown(d.vehicle.plate, d.vehicle.noPlate);
   const lower =
@@ -427,6 +456,7 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
     <Frame
       draft={d}
       shopId={shopId}
+      since={since}
       current={SUMMARY}
       title="Lo anotado"
       lead={`${plate}, ${d.vehicle.line}. Queda en «En curso», en Inicio, para seguirla desde cualquier teléfono; cada paso se puede cambiar.`}
@@ -497,6 +527,26 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
                     </li>
                   ))}
                 </ol>
+              </dd>
+            ) : s.n === 6 && (d.belongings?.length || d.belongingsNote) ? (
+              // Each thing on its line, then the note.
+              <dd className="grid gap-1.5 pb-1">
+                {d.belongings && (
+                  <ul className="grid gap-0.5 font-semibold break-words">
+                    {d.belongings.length === 0 ? (
+                      <li>{belongingsShown(d.belongings)}</li>
+                    ) : (
+                      d.belongings.map((b) => (
+                        <li key={b.item}>{belongingShown(b)}</li>
+                      ))
+                    )}
+                  </ul>
+                )}
+                {d.belongingsNote && (
+                  <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
+                    Nota: {d.belongingsNote}
+                  </p>
+                )}
               </dd>
             ) : (
               <dd className="font-semibold break-words whitespace-pre-line">

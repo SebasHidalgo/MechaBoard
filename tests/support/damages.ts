@@ -1,11 +1,11 @@
 import { randomInt } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type pg from "pg";
 import { zoneLabel } from "../../src/lib/damage";
 import { createAccount, named } from "./auth";
 import { shopWithOwner } from "./shops";
 
-// Step 5's specs (F2-G): a shop's people, a vehicle of a type, its draft ready for the step, and the drawing's zones.
+// Step 5's and step 6's specs (F2-G, F2-G2): a shop's people, a vehicle of a type, its draft ready for the step, and the drawing's zones.
 
 export type Person = { email: string; id: string; name: string };
 export type Team = Awaited<ReturnType<ReturnType<typeof arranged>["team"]>>;
@@ -56,7 +56,7 @@ export function arranged(db: pg.Pool) {
       await client.query("COMMIT");
       return rows[0]?.id;
     } catch (e) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw e;
     } finally {
       client.release();
@@ -88,14 +88,24 @@ export function arranged(db: pg.Pool) {
       );
     return { id: id!, vehicle: vehicle! };
   }
+  /** The same with step 5 saved as «Sin daños visibles»: step 6 is next. */
+  async function draftPast5(t: Team, type = "automobile") {
+    const d = await draft(t, type);
+    await written(
+      t.reception,
+      "UPDATE receptions SET damages = '[]', step = 5 WHERE id = $1 RETURNING id",
+      [d.id],
+    );
+    return d;
+  }
   const saved = (id: string) =>
     db
       .query(
-        "SELECT step, damage_drawing, damages, updated_by FROM receptions WHERE id = $1",
+        "SELECT step, damage_drawing, damages, belongings, belongings_note, updated_by FROM receptions WHERE id = $1",
         [id],
       )
       .then((r) => r.rows[0]);
-  return { team, written, draft, saved };
+  return { team, written, draft, draftPast5, saved };
 }
 
 export const stepUrl = (id: string, n = 5) =>
@@ -103,6 +113,15 @@ export const stepUrl = (id: string, n = 5) =>
 export const SUMMARY = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=resumen$/;
 export const next = (page: Page) =>
   page.getByRole("button", { name: "Seguir", exact: true }).click();
+/** Step 6's address: where step 5's «Seguir» lands. */
+export const STEP_6 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=6$/;
+/** «Seguir» on step 5, then on step 6 as it stands: the summary. */
+export async function toSummary(page: Page) {
+  await next(page);
+  await expect(page).toHaveURL(STEP_6);
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+}
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A zone's own button: its name, and its kind once marked («Capó: golpe»). */

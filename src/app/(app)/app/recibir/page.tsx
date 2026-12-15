@@ -31,7 +31,12 @@ export default async function Page({
   const params = await searchParams;
   const view =
     typeof params.recepcion === "string" ? (
-      <DraftView ctx={ctx} id={params.recepcion} params={params} />
+      <DraftView
+        ctx={ctx}
+        id={params.recepcion}
+        params={params}
+        since={since}
+      />
     ) : params.agregar === "1" ? (
       <NewVehicle ctx={ctx} params={params} />
     ) : (

@@ -10,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { belongingsFrom, belongingsShown } from "@/lib/belongings";
 import { damagesFrom, damagesShown } from "@/lib/damage";
 import { FUEL_LEVELS, GONE_PAGE, stepHref } from "@/lib/reception";
 import {
@@ -90,17 +91,23 @@ export function ReceptionGone({
       const at = reached + 1;
       // Its step may come later (the owner was erased): the text waits for it in this tab.
       carryTyped(id, step, typed.values);
+      // Or after the damages' step, which is required and never carried.
       if (at !== step)
         toast.info(
-          "Primero elija el cliente: lo que escribió vuelve en su paso.",
+          at === 2
+            ? "Primero elija el cliente: lo que escribió vuelve en su paso."
+            : "Primero anote los daños: lo que escribió vuelve en su paso.",
         );
       router.push(stepHref(id, at));
     });
 
   const fields = STEP_FIELDS[typed.step].filter((f) => typed.values[f].trim());
   const fuel = FUEL_LEVELS.find((f) => String(f.value) === typed.values.fuel);
-  // The marks in words, a line each.
-  const marked = damagesShown(damagesFrom(typed.values.damages));
+  // The marks and the belongings in words, a line each.
+  const lists: Partial<Record<string, string>> = {
+    damages: damagesShown(damagesFrom(typed.values.damages)),
+    belongings: belongingsShown(belongingsFrom(typed.values.belongings)),
+  };
   return (
     <div className="grid gap-6 md:gap-8">
       <PageHeader
@@ -128,12 +135,19 @@ export function ReceptionGone({
             <label htmlFor={`kept-${f}`} className="text-app-label font-bold">
               {FIELD_NAMES[f]}
             </label>
-            {f === "reported" || f === "damages" ? (
+            {lists[f] !== undefined ? (
               <Textarea
                 id={`kept-${f}`}
                 readOnly
-                rows={f === "damages" ? marked.split("\n").length + 1 : 5}
-                defaultValue={f === "damages" ? marked : typed.values[f]}
+                rows={lists[f].split("\n").length + 1}
+                defaultValue={lists[f]}
+              />
+            ) : f === "reported" || f === "belongingsNote" ? (
+              <Textarea
+                id={`kept-${f}`}
+                readOnly
+                rows={f === "reported" ? 5 : 3}
+                defaultValue={typed.values[f]}
               />
             ) : f === "fuel" ? (
               <Input

@@ -19,14 +19,19 @@ export function VehicleDrawing({
   marks,
   active,
   focused,
+  hovered,
   onZone,
+  onHover,
   className,
 }: {
   drawing: Drawing;
   marks: readonly Mark[];
   active?: string | null;
   focused?: string | null;
+  // The zone under a mouse, as the caller heard it from `onHover`: every shape of it is tinted, from its hit area too.
+  hovered?: string | null;
   onZone?: (zone: string) => void;
+  onHover?: (zone: string | null) => void;
   className?: string;
 }) {
   const id = useId().replace(/[^\w-]/g, "");
@@ -37,12 +42,9 @@ export function VehicleDrawing({
   const fill = (zone: string) =>
     numbers.has(zone)
       ? "fill-danger-soft"
-      : zone === active
+      : zone === active || zone === hovered
         ? "fill-surface-sunken"
-        : cn(
-            "fill-surface-raised",
-            onZone && "hover:fill-surface-sunken active:fill-surface-sunken",
-          );
+        : cn("fill-surface-raised", onZone && "active:fill-surface-sunken");
   // A ring inside a shape's own edge: a stroke twice as wide, cut to the shape.
   const ring = (shape: ZoneShape, i: number, strokes: [string, number][]) => (
     <g key={i} clipPath={cut(shape)}>
@@ -73,6 +75,16 @@ export function VehicleDrawing({
           if (zone?.dataset.zone) onZone(zone.dataset.zone);
         })
       }
+      onPointerOver={
+        onHover &&
+        ((e) => {
+          // A finger hovers over nothing: its tint would stay after the tap.
+          if (e.pointerType !== "mouse") return;
+          const zone = (e.target as Element).closest<SVGElement>("[data-zone]");
+          onHover(zone?.dataset.zone ?? null);
+        })
+      }
+      onPointerLeave={onHover && (() => onHover(null))}
     >
       <defs>
         {g.clips.map((d, i) => (

@@ -66,7 +66,7 @@ async function written(t: Team, sql: string, params: unknown[]) {
     await client.query("COMMIT");
     return rows[0].id;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();
@@ -96,7 +96,7 @@ async function visited(t: Team, vehicleId: string) {
     [t.shopId, vehicleId],
   );
   await db.query(
-    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING id",
     [id],
   );
 }
@@ -155,7 +155,7 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
     page.getByRole("heading", { level: 1, name: "Recibir un vehículo" }),
   ).toHaveCount(1);
   await expect(heading(page, "Placa")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 5")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 6")).toHaveCount(1);
   await expect(search(page)).toBeFocused();
   await expect(page.locator("[data-tab-bar]")).toHaveCount(0);
   await shots(page, "recibir-placa");
@@ -171,7 +171,7 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   // Step 2: the owner, and who brings it.
   await expect(page).toHaveURL(STEP(2));
   await expect(heading(page, "Cliente")).toBeVisible();
-  await expect(counted(page, "Paso 2 de 5")).toHaveCount(1);
+  await expect(counted(page, "Paso 2 de 6")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Marta Ñ Conocida",
   );
@@ -234,8 +234,14 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   // Step 5: none to mark, in one tap (its own spec marks them: damages.spec.ts).
   await expect(page).toHaveURL(STEP(5));
   await expect(heading(page, "Daños visibles")).toBeFocused();
-  await expect(counted(page, "Paso 5 de 5")).toHaveCount(1);
+  await expect(counted(page, "Paso 5 de 6")).toHaveCount(1);
   await page.getByRole("button", { name: "Sin daños visibles" }).click();
+  await next(page);
+
+  // Step 6: nothing left in it, and on (its own spec fills it: belongings.spec.ts).
+  await expect(page).toHaveURL(STEP(6));
+  await expect(heading(page, "Pertenencias")).toBeFocused();
+  await expect(counted(page, "Paso 6 de 6")).toHaveCount(1);
   await next(page);
 
   await expect(page).toHaveURL(SUMMARY);
@@ -249,13 +255,14 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
     "Frenos. Chilla al frenar.",
     "48 000 km · Combustible: ½",
     "Sin daños visibles",
+    "Nada anotado",
   ])
     await expect(
       page.getByRole("definition").filter({ hasText: text }),
     ).toHaveCount(1);
   await shots(page, "recibir-resumen");
   expect(await draftOf(car)).toMatchObject({
-    step: 5,
+    step: 6,
     damages: [],
     customer_id: marta,
     brought_by_name: "Beto Ñ Trae",
@@ -289,7 +296,7 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   // Still step 1, on the same page: the plate as searched, filled in and enabled (F2-F4); the type a select of its own.
   await expect(page).toHaveURL(/\/app\/recibir\?placa=CL248133&agregar=1$/);
   await expect(heading(page, "CL-248133 es nuevo aquí")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 5")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 6")).toHaveCount(1);
   const plate = page.getByRole("textbox", { name: "Placa", exact: true });
   await expect(plate).toBeEnabled();
   await expect(plate).toHaveValue("CL-248133");
@@ -865,6 +872,9 @@ test("without scripts: the search, each step, a refusal at its field and the sum
     .getByRole("combobox", { name: "Capó: daño" })
     .selectOption("Golpe");
   await next(page);
+  // Step 6 is optional: on, with nothing chosen.
+  await expect(page).toHaveURL(STEP(6));
+  await next(page);
 
   // The lower reading, said by the server; discarding needs its confirmation, so the scripts.
   await expect(page).toHaveURL(SUMMARY);
@@ -875,7 +885,7 @@ test("without scripts: the search, each step, a refusal at its field and the sum
     page.getByRole("button", { name: "Descartar recepción" }),
   ).toHaveCount(0);
   expect(await draftOf(car)).toMatchObject({
-    step: 5,
+    step: 6,
     brought_by_name: "Beto Ñ Sin",
     reported: "Ruido atrás.",
     odometer_km: 48000,
@@ -1259,11 +1269,17 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   const none = page.getByRole("button", { name: "Sin daños visibles" });
   await none.click();
   await next(page);
+  await at(6, "Pertenencias");
+  await page.reload();
+  await at(6, "Pertenencias");
+  await next(page);
   await at("resumen", "Lo anotado");
   await page.reload();
   await at("resumen", "Lo anotado");
 
   // Back, step by step, each as saved; then the search the reception started from.
+  await page.goBack();
+  await at(6, "Pertenencias");
   await page.goBack();
   await at(5, "Daños visibles");
   await expect(none).toHaveAttribute("aria-pressed", "true");

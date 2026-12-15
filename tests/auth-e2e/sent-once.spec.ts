@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { toast } from "../support/toasts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -22,6 +22,17 @@ import { expect, test } from "../support/test";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const scripts = "**/_next/static/chunks/**/*.js";
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 const count = async (sql: string, value: string) =>
   Number((await db.query(sql, [value])).rows[0].n);
@@ -209,8 +220,7 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   ).toBe(1);
 
   // The link shown is the one that works.
-  const other = await browser.newContext();
-  const guest = await other.newPage();
+  const guest = await (await newContext(browser)).newPage();
   await signUp(
     guest,
     `acepta-uno+${stamp}@mechaboard.test`,
@@ -219,7 +229,6 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   );
   await guest.getByRole("button", { name: "Aceptar" }).click();
   await expect(guest).toHaveURL(/\/app$/);
-  await other.close();
 });
 
 test("before the scripts, a second tap on 'Aceptar' while the first is slow lands in the shop", async ({
@@ -238,8 +247,7 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   await page.getByRole("button", { name: "Crear enlace" }).click();
   const link = await page.getByLabel("Enlace de invitación").inputValue();
 
-  const other = await browser.newContext();
-  const guest = await other.newPage();
+  const guest = await (await newContext(browser)).newPage();
   const email = `acepta-lento+${stamp}@mechaboard.test`;
   await signUp(guest, email, "Invitada Lenta", pathOf(link));
   await expect(guest.getByRole("button", { name: "Aceptar" })).toBeVisible();
@@ -255,7 +263,6 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
       email,
     ),
   ).toBe(1);
-  await other.close();
 });
 
 test("with the scripts, each 'Otro código' is a new send: the form takes a new token", async ({

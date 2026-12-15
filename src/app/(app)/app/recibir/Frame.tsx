@@ -1,5 +1,7 @@
 import { Check, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { LiveRefresh } from "@/components/live/live";
+import { belongingsShown } from "@/lib/belongings";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesShown } from "@/lib/damage";
 import {
@@ -10,6 +12,7 @@ import {
   SUMMARY,
 } from "@/lib/reception";
 import { cn } from "@/lib/utils";
+import { topics } from "@/shared/live";
 import type { Draft } from "@/server/modules/receptions/receptions";
 import { DiscardDraft } from "./DiscardDraft";
 import { PresenceLine } from "./ReceptionLive";
@@ -42,6 +45,12 @@ export function summaryOf(d: Draft, n: number): React.ReactNode {
       damagesShown(d.damages).replaceAll("\n", " · ") ||
       (saved ? "Nada anotado" : "")
     );
+  if (n === 6)
+    return (
+      [belongingsShown(d.belongings).replaceAll("\n", " · "), d.belongingsNote]
+        .filter(Boolean)
+        .join(" · ") || (saved ? "Nada anotado" : "")
+    );
   const fuel = FUEL_LEVELS.find((f) => f.value === d.fuel);
   const read = [
     d.odometerKm !== null && kmShown(d.odometerKm),
@@ -60,6 +69,7 @@ export function Frame({
   title,
   lead,
   shopId,
+  since,
   children,
 }: {
   // None yet in step 1: the plate's search, or an unknown plate's vehicle.
@@ -69,6 +79,8 @@ export function Frame({
   title: string;
   lead: string;
   shopId: string;
+  // When a draft's page read: its vehicle and owner are heard from then.
+  since?: number;
   children: React.ReactNode;
 }) {
   const last = STEPS.length;
@@ -82,6 +94,14 @@ export function Frame({
   return (
     // The page's end clears the fixed «Atrás» and «Seguir»: under md the shell's own room does.
     <div className="items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+      {/* A step hears its vehicle too: its type (step 5's drawing), its plate, its owner, edited from another screen. */}
+      {draft && since !== undefined && (
+        <LiveRefresh
+          topic={topics.customers(shopId)}
+          since={since}
+          ids={[draft.vehicle.id, draft.owner.id]}
+        />
+      )}
       <aside className="grid gap-4 lg:sticky lg:top-6">
         <div className="flex items-center justify-between gap-3">
           <h1 className="sr-only font-display text-app-title font-extrabold lg:not-sr-only">

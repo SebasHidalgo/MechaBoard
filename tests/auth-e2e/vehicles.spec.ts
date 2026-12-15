@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shots } from "../support/shots";
@@ -62,7 +62,7 @@ async function written<T>(t: Team, sql: string, params: unknown[]) {
     await client.query("COMMIT");
     return rows[0].id;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();
@@ -86,10 +86,17 @@ const vehicle = (t: Team, customerId: string, plate: string) =>
     [t.shopId, customerId, plate],
   );
 
+// Each person in a context of their own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
 async function as(browser: Browser, who: Person) {
-  const page = await (
-    await browser.newContext({ viewport: { width: 390, height: 844 } })
-  ).newPage();
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  opened.push(context);
+  const page = await context.newPage();
   await signIn(page, who.email);
   return page;
 }

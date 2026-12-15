@@ -46,7 +46,7 @@ async function shop(label: string) {
     await client.query("COMMIT");
     return { owner, lucia, shopId, customerId: rows[0].id };
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();

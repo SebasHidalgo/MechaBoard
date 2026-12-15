@@ -107,6 +107,10 @@ export class CustomerErasedError extends Error {
 export class IdCheckLimitError extends Error {
   name = "IdCheckLimitError";
 }
+// A vehicle's type changed under a save of its marks: they are another drawing's now (the guard's own check).
+export class DamageDrawingError extends Error {
+  name = "DamageDrawingError";
+}
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027, MB032) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
@@ -141,6 +145,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB029: () => new CustomerErasedError("customer_erased"),
   // The server refuses it first (saveStep); this holds it for any other writer.
   MB033: () => new ForbiddenError("reception_step_order"),
+  MB034: () => new ForbiddenError("reception_damages_missing"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
@@ -229,6 +234,14 @@ export function mapDbError(e: unknown): unknown {
   if (!cause) return e;
   const refusal = REFUSALS[cause.originalCode ?? ""];
   if (refusal) return Object.assign(refusal(), { cause: e });
+  // The server reads the type first (saveStep); only a change between that and its write meets this.
+  if (
+    cause.originalCode === "23514" &&
+    cause.originalMessage === "reception_damages"
+  )
+    return Object.assign(new DamageDrawingError("reception_damages"), {
+      cause: e,
+    });
   const known =
     cause.kind === "UniqueConstraintViolation"
       ? UNIQUE[cause.constraint?.index ?? ""]

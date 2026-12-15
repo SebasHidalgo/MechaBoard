@@ -72,6 +72,42 @@ describe("a step's values", () => {
     expect(shownValue("damages", "")).toBe("Nada");
   });
 
+  it("take step 6's list as one value, the same in any order, none apart from not recorded; its note is its own", () => {
+    const tire = '{"item":"spare_tire","qty":2}';
+    const own = '{"item":"other","text":"Lentes"}';
+    expect(
+      sameStep(
+        6,
+        { ...empty, belongings: `[${tire},${own}]`, belongingsNote: "a\r\nb" },
+        {
+          ...empty,
+          belongings: ` [${own}, ${tire}] `,
+          belongingsNote: "a\nb ",
+        },
+      ),
+    ).toBe(true);
+    expect(
+      differing(
+        6,
+        { ...empty, belongings: "[]" },
+        { ...empty, belongingsNote: "En la cajuela" },
+      ),
+    ).toEqual(["belongings", "belongingsNote"]);
+    expect(
+      differing(
+        6,
+        { ...empty, belongings: `[${tire}]` },
+        { ...empty, belongings: `[${tire.replace("2", "3")}]` },
+      ),
+    ).toEqual(["belongings"]);
+    expect(shownValue("belongings", `[${tire},${own}]`)).toBe(
+      "Llanta de repuesto (2)\nLentes",
+    );
+    expect(shownValue("belongings", "[]")).toBe("No deja nada");
+    expect(shownValue("belongings", "")).toBe("Nada");
+    expect(shownValue("belongingsNote", "")).toBe("Nada");
+  });
+
   it("show what each field holds in words, nothing as «Nada»", () => {
     expect(shownValue("fuel", "2")).toBe("½");
     expect(shownValue("reported", "")).toBe("Nada");

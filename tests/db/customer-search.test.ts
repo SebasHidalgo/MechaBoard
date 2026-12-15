@@ -243,6 +243,11 @@ describe("the order and the limits", () => {
     expect(await find(" . ")).toEqual([]);
   });
 
+  it("a NUL in the query is no character: the database's text takes none (F2-G2)", async () => {
+    expect(names(await find("Be\0go"))).toEqual(["Begoña Núñez Rojas"]);
+    await expect(find("\0")).rejects.toBeInstanceOf(ZodError);
+  });
+
   it("the server takes 1 to 120 characters; the database refuses more", async () => {
     await expect(find("   ")).rejects.toBeInstanceOf(ZodError);
     await expect(find("a".repeat(121))).rejects.toBeInstanceOf(ZodError);

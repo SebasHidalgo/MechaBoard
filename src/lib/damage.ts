@@ -209,11 +209,11 @@ const trimmed = (v: string | undefined) => (v ?? "").trim();
 const mark = (zone: string, kind: DamageKind, note: string): Mark =>
   note ? { zone, kind, note } : { zone, kind };
 
-/** The step's form as the database stores it, or each field's code of what does not pass. */
+/** The step's form as the database stores it, or each field's code of what does not pass; the step is required (R8). */
 export function damagesOf(
   form: Record<string, string | undefined>,
   drawing: Drawing,
-): { damages: Damages } | { codes: string[] } {
+): { damages: Mark[] } | { codes: string[] } {
   const marks: Mark[] = [];
   const codes: string[] = [];
   for (const zone of DRAWINGS[drawing]) {
@@ -229,7 +229,8 @@ export function damagesOf(
   if (none && (marks.length || codes.length))
     return { codes: [`${NO_DAMAGE}.ambos`] };
   if (codes.length) return { codes };
-  return { damages: marks.length ? marks : none ? [] : null };
+  if (!marks.length && !none) return { codes: [`${NO_DAMAGE}.falta`] };
+  return { damages: marks };
 }
 
 const MESSAGES: Record<string, string> = {
@@ -238,6 +239,8 @@ const MESSAGES: Record<string, string> = {
   note: `La nota lleva hasta ${DAMAGE_NOTE_MAX} letras.`,
   [`${NO_DAMAGE}.ambos`]:
     "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
+  [`${NO_DAMAGE}.falta`]:
+    "Marque al menos un daño, o elija «Sin daños visibles».",
 };
 
 /** A code's field and its words, or null when the code is not this step's. */

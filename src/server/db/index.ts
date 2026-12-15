@@ -15,6 +15,7 @@ export {
   AdminOnlyError,
   BusyError,
   CustomerErasedError,
+  DamageDrawingError,
   DuplicateCustomerError,
   DuplicatePlateError,
   IdCheckLimitError,

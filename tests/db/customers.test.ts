@@ -492,7 +492,7 @@ describe("erasing a customer clears every copy of their personal data (amendment
       ).toHaveLength(1);
     }
     const received = await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE vehicle_id = $1 RETURNING customer_snapshot",
+      "UPDATE receptions SET damages = '[]', status = 'received' WHERE vehicle_id = $1 RETURNING customer_snapshot",
       [vehicle[0].id],
     );
     expect(received.rows[0].customer_snapshot.name).toContain(token);

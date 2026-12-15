@@ -111,7 +111,7 @@ export default async function Page({
       {log.total ? (
         <div className="grid gap-6">
           {/* Where the list is and how many per page, above it, as Historial's. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b-2 border-border-subtle pb-4 sm:rounded-panel sm:border-2 sm:border-border-strong sm:bg-surface-paper sm:p-3 sm:pl-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-panel border-2 border-border-strong bg-surface-paper p-3 pl-4">
             <p className="self-center numeric font-semibold" aria-live="polite">
               Mostrando {log.first}–{log.last} de {log.total}
             </p>

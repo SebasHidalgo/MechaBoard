@@ -75,11 +75,16 @@ describe("the drawings", () => {
 describe("a step's form", () => {
   const form = (fields: Record<string, string>) => damagesOf(fields, "car");
 
-  it("is not recorded when nothing is marked", () => {
-    expect(form({})).toEqual({ damages: null });
+  it("is required (R8): nothing marked, and no «Sin daños visibles», is refused at that choice", () => {
+    const missing = { codes: ["noDamage.falta"] };
+    expect(form({})).toEqual(missing);
     expect(
       form({ [kindField("hood")]: "", [noteField("hood")]: "  " }),
-    ).toEqual({ damages: null });
+    ).toEqual(missing);
+    expect(damageError("noDamage.falta")).toEqual([
+      NO_DAMAGE,
+      "Marque al menos un daño, o elija «Sin daños visibles».",
+    ]);
   });
 
   it("is «Sin daños visibles» as an empty list", () => {
@@ -107,7 +112,9 @@ describe("a step's form", () => {
   });
 
   it("ignores a zone the drawing lacks", () => {
-    expect(form({ [kindField("bed")]: "dent" })).toEqual({ damages: null });
+    expect(form({ [kindField("bed")]: "dent" })).toEqual({
+      codes: ["noDamage.falta"],
+    });
     expect(damagesOf({ [kindField("bed")]: "dent" }, "pickup")).toEqual({
       damages: [{ zone: "bed", kind: "dent" }],
     });

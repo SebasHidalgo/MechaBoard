@@ -38,6 +38,7 @@ import {
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
+import { write } from "./write";
 
 // Step 5's fields (F2-G): a kind and a note per zone, always in the form (the step without scripts); with scripts the drawing writes them.
 
@@ -65,23 +66,6 @@ function typedIn(root: ParentNode | null) {
 /** The marks a step's form holds now, as the step's value. */
 export const damagesIn = (form: HTMLFormElement | null) =>
   damagesText(typedDamages(typedIn(form)));
-
-// Writes a field as a person would: the form, its kept draft and the drawing all hear it.
-function write(f: Element | null | undefined, value: string) {
-  if (f instanceof HTMLInputElement && f.type === "checkbox") {
-    if (f.checked !== (value === "1")) f.click();
-  } else if (
-    (f instanceof HTMLInputElement || f instanceof HTMLSelectElement) &&
-    f.value !== value
-  ) {
-    Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(f),
-      "value",
-    )?.set?.call(f, value);
-    f.dispatchEvent(new Event("input", { bubbles: true }));
-    f.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-}
 
 /** Marks written into a step's fields: what was marked in a draft that went (F2-F3). */
 export function putDamages(form: HTMLFormElement | null, text: string) {
@@ -153,6 +137,7 @@ export function DamageFields({
   const none = value?.length === 0;
   const [zone, setZone] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const { pending } = useFormStatus();
   // Both chosen in the list before the scripts: the marks stay, and «Sin daños visibles» goes.
   useEffect(() => {
@@ -203,38 +188,47 @@ export function DamageFields({
             <p className="text-app-label text-ink-muted">
               Toque la parte del vehículo donde ve un daño.
             </p>
-            <div className="relative mx-auto w-full max-w-96 sm:max-w-none">
-              <VehicleDrawing
-                drawing={drawing}
-                marks={marks}
-                active={zone}
-                focused={focused}
-                onZone={open}
-              />
-              {zones.map((z) => {
-                const m = marks.find((x) => x.zone === z);
-                return (
-                  <button
-                    key={z}
-                    ref={(el) => {
-                      if (el) buttons.current.set(z, el);
-                      else buttons.current.delete(z);
-                    }}
-                    type="button"
-                    style={zoneAt(drawing, z)}
-                    // A tap leaves no ring: only the keyboard's focus is drawn.
-                    onFocus={(e) =>
-                      e.currentTarget.matches(":focus-visible") && setFocused(z)
-                    }
-                    onBlur={() => setFocused(null)}
-                    onClick={() => open(z)}
-                    className="pointer-events-none sr-only"
-                  >
-                    {zoneLabel(z)}
-                    {m && `: ${kindLabel(m.kind).toLowerCase()}`}
-                  </button>
-                );
-              })}
+            {/* On a phone the drawing takes the screen's whole width: room for a thumb on its small parts. */}
+            <div className="-mx-4 sm:mx-0">
+              <div
+                data-drawing
+                className="relative mx-auto w-full max-w-104 sm:max-w-none"
+              >
+                <VehicleDrawing
+                  drawing={drawing}
+                  marks={marks}
+                  active={zone}
+                  focused={focused}
+                  hovered={hovered}
+                  onZone={open}
+                  onHover={setHovered}
+                />
+                {zones.map((z) => {
+                  const m = marks.find((x) => x.zone === z);
+                  return (
+                    <button
+                      key={z}
+                      ref={(el) => {
+                        if (el) buttons.current.set(z, el);
+                        else buttons.current.delete(z);
+                      }}
+                      type="button"
+                      style={zoneAt(drawing, z)}
+                      // A tap leaves no ring: only the keyboard's focus is drawn.
+                      onFocus={(e) =>
+                        e.currentTarget.matches(":focus-visible") &&
+                        setFocused(z)
+                      }
+                      onBlur={() => setFocused(null)}
+                      onClick={() => open(z)}
+                      className="pointer-events-none sr-only"
+                    >
+                      {zoneLabel(z)}
+                      {m && `: ${kindLabel(m.kind).toLowerCase()}`}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <p
               aria-hidden="true"
@@ -326,7 +320,11 @@ export function DamageFields({
                 aria-pressed={none}
                 // Off, not disabled: the keyboard still reaches it and hears why.
                 aria-disabled={marks.length > 0 || undefined}
-                aria-describedby={marks.length ? "sin-danos-nota" : undefined}
+                aria-describedby={
+                  marks.length
+                    ? "sin-danos-nota"
+                    : errors[NO_DAMAGE] && "sin-danos-error"
+                }
                 onClick={() =>
                   marks.length || write(field(NO_DAMAGE), none ? "" : "1")
                 }
@@ -357,6 +355,12 @@ export function DamageFields({
                     ? "Para elegirlo, quite primero el daño marcado."
                     : `Para elegirlo, quite primero los ${marks.length} daños marcados.`}
                 </p>
+              )}
+              {/* The step is required (R8): its refusal, at the choice that settles it. */}
+              {errors[NO_DAMAGE] && (
+                <FieldError id="sin-danos-error">
+                  {errors[NO_DAMAGE]}
+                </FieldError>
               )}
             </div>
           </div>

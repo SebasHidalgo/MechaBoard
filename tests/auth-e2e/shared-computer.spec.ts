@@ -1,4 +1,9 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+} from "@playwright/test";
 import pg from "pg";
 import { registerShop, signIn, signUp } from "../support/auth";
 import { withoutLive } from "../support/live";
@@ -8,6 +13,17 @@ import { expect, test } from "../support/test";
 // Shop computers are shared: when a session ends, by any road, nothing of the person stays in any tab's document.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  opened.push(context);
+  return context;
+}
 
 type Person = { email: string; name: string; id: string };
 
@@ -161,7 +177,7 @@ test.describe("a shared computer", () => {
   }) => {
     const owner = await withShop(page, "duena-quita");
     const shopId = await shopOf(owner.id);
-    const memberContext = await browser.newContext();
+    const memberContext = await newContext(browser);
     const tab = await memberContext.newPage();
     // What is tested is the next request; a live removal (docs/realtime.md) would race it.
     await withoutLive(tab);
@@ -185,7 +201,6 @@ test.describe("a shared computer", () => {
     await tab.getByLabel(/Teléfono del taller/).fill("2551-0001");
     await tab.getByRole("button", { name: "Guardar cambios" }).click();
     await fresh(tab, [owner.shop, owner.name], /\/sin-taller/);
-    await memberContext.close();
   });
 
   test("a removed membership with another shop left: the next page is a full load of that shop's, nothing of the first", async ({
@@ -194,10 +209,10 @@ test.describe("a shared computer", () => {
   }) => {
     const first = await withShop(page, "primero");
     const firstShop = await shopOf(first.id);
-    const secondContext = await browser.newContext();
+    const secondContext = await newContext(browser);
     const second = await withShop(await secondContext.newPage(), "segundo");
     await secondContext.close();
-    const memberContext = await browser.newContext();
+    const memberContext = await newContext(browser);
     const tab = await memberContext.newPage();
     await withoutLive(tab);
     const member = await person(tab, "en-dos");
@@ -213,7 +228,6 @@ test.describe("a shared computer", () => {
     await goToSettings(tab);
     await fresh(tab, [first.shop, first.name], /\/app\/ajustes/);
     await expect(tab.getByText(second.shop).first()).toBeVisible();
-    await memberContext.close();
   });
 
   test("leaving the shop: the new document keeps the page's toast", async ({
@@ -221,7 +235,7 @@ test.describe("a shared computer", () => {
     browser,
   }) => {
     const owner = await withShop(page, "deja");
-    const memberContext = await browser.newContext();
+    const memberContext = await newContext(browser);
     const tab = await memberContext.newPage();
     const member = await person(tab, "se-va");
     await join(await shopOf(owner.id), member.id);
@@ -235,7 +249,6 @@ test.describe("a shared computer", () => {
       .click();
     await fresh(tab, [owner.shop], /\/sin-taller/);
     await expect(toast(tab, "status", "Salió del taller.")).toBeVisible();
-    await memberContext.close();
   });
 
   test("a tab that never showed a person's page stays when another tab reaches sign-in", async ({
@@ -257,7 +270,7 @@ test.describe("a shared computer", () => {
     browser,
   }) => {
     const owner = await withShop(page, "atras");
-    const context = await browser.newContext();
+    const context = await newContext(browser);
     // A returning person: the code step sits right behind the shop in this tab's history.
     const tab = await context.newPage();
     await signIn(tab, owner.email);
@@ -270,7 +283,6 @@ test.describe("a shared computer", () => {
     expect(
       await other.evaluate(() => (window as { __before?: true }).__before),
     ).toBe(true);
-    await context.close();
   });
 
   test("without scripts, the server refuses the next request once the membership or the session ends", async ({
@@ -279,10 +291,10 @@ test.describe("a shared computer", () => {
   }) => {
     const owner = await withShop(page, "sin-scripts");
     const shopId = await shopOf(owner.id);
-    const memberContext = await browser.newContext();
+    const memberContext = await newContext(browser);
     const member = await person(await memberContext.newPage(), "sin-scripts-m");
     await join(shopId, member.id);
-    const off = await browser.newContext({ javaScriptEnabled: false });
+    const off = await newContext(browser, { javaScriptEnabled: false });
     await off.addCookies(await memberContext.cookies());
     await memberContext.close();
     const tab = await off.newPage();
@@ -301,7 +313,6 @@ test.describe("a shared computer", () => {
     await tab.goto("/app/ajustes");
     await expect(tab).toHaveURL(/\/entrar\?next=%2Fapp%2Fajustes$/);
     expect(await tab.content()).not.toContain(member.name);
-    await off.close();
   });
 
   // A page left open while the session ended elsewhere: what the screen cannot know before it posts.
@@ -347,7 +358,7 @@ test.describe("a shared computer", () => {
     browser,
   }) => {
     const owner = await withShop(page, "guarda-tarde-ss");
-    const off = await browser.newContext({ javaScriptEnabled: false });
+    const off = await newContext(browser, { javaScriptEnabled: false });
     await off.addCookies(await page.context().cookies());
     const tab = await off.newPage();
     await tab.goto("/app/perfil");
@@ -357,6 +368,5 @@ test.describe("a shared computer", () => {
     });
     await savedAfterTheEnd(tab, owner);
     expect(answers).toEqual([303]);
-    await off.close();
   });
 });

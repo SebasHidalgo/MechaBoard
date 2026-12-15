@@ -55,7 +55,7 @@ async function written(t: Team, sql: string, params: unknown[]) {
     await client.query("COMMIT");
     return rows[0].id;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();
@@ -139,7 +139,7 @@ test("«Recibir» counts the drafts in progress, live, on a phone and a computer
   await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
   await written(
     t,
-    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING id",
     [second],
   );
   await expect(link).toHaveAccessibleName("Recibir");

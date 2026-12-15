@@ -11,6 +11,13 @@ import {
   REPORTED_MAX,
 } from "@/lib/reception";
 import {
+  BELONGINGS_NOTE_MAX,
+  belongingsOf,
+  belongingsText,
+  storedBelongings,
+  typedBelongings,
+} from "@/lib/belongings";
+import {
   damagesOf,
   damagesText,
   type Drawing,
@@ -24,7 +31,7 @@ import {
   STEP_FIELDS,
   type StepField,
 } from "@/lib/step-values";
-import { withShop, type ShopContext } from "@/server/db";
+import { DamageDrawingError, withShop, type ShopContext } from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
@@ -104,7 +111,8 @@ export type PlateFound = Awaited<ReturnType<typeof findPlate>>;
 
 /** Step 1: the plate as typed finds its vehicle, an erased customer's too (docs/f2.md, F2-C), with its owner, history and open draft. */
 export async function findPlate(ctx: ShopContext, typed: string) {
-  const query = typed.trim().slice(0, PLATE_QUERY_MAX);
+  // A NUL is no character of a plate, and the database's text takes none.
+  const query = typed.replaceAll("\0", "").trim().slice(0, PLATE_QUERY_MAX);
   const plate = plateKey(query);
   if (!query) return { plate, exact: null, near: [] };
   return withShop(ctx, async (db, me) => {
@@ -201,6 +209,9 @@ export async function startReception(ctx: ShopContext, vehicleId: string) {
   });
 }
 
+// A restart reaches the reading's step at most: the damages' is required, and never carried (the database's MB033, MB034).
+const RESTART_REACH = 4;
+
 /** «Empezar otra con esto» (F2-F3): a new draft of the vehicle, reaching the step before the one typed; another open since is answered, never written over. */
 export async function restartReception(
   ctx: ShopContext,
@@ -220,7 +231,9 @@ export async function restartReception(
       where: { id: vehicleId },
       select: { customer: { select: { erasedAt: true } } },
     });
-    const reach = car?.customer.erasedAt ? 1 : step - 1;
+    const reach = car?.customer.erasedAt
+      ? 1
+      : Math.min(step - 1, RESTART_REACH);
     if (reach > d.step)
       await db.reception.updateMany({
         where: { id: d.id },
@@ -266,6 +279,8 @@ export async function draftById(ctx: ShopContext, id: string) {
           odometerKm: true,
           fuel: true,
           damages: true,
+          belongings: true,
+          belongingsNote: true,
           vehicle: { select: vehicleSelect },
         },
       });
@@ -309,6 +324,8 @@ export async function draftById(ctx: ShopContext, id: string) {
         drawing,
         damages,
         damagesLeft: stored - (damages?.length ?? 0),
+        belongings: storedBelongings(d.belongings),
+        belongingsNote: d.belongingsNote,
         ...history,
       };
     },
@@ -367,6 +384,8 @@ type Fields = Pick<
   | "odometerKm"
   | "fuel"
   | "damages"
+  | "belongings"
+  | "belongingsNote"
 >;
 
 const trimmed = (v: string | undefined) => (v ?? "").trim();
@@ -381,9 +400,16 @@ function fieldsOf(
   if (step === 5) {
     if (!drawing) return null;
     const read = damagesOf(form, drawing);
+    return "codes" in read ? read.codes : { damages: read.damages };
+  }
+  if (step === 6) {
+    const read = belongingsOf(form);
     return "codes" in read
       ? read.codes
-      : { damages: read.damages ?? Prisma.DbNull };
+      : {
+          belongings: read.belongings ?? Prisma.DbNull,
+          belongingsNote: read.note,
+        };
   }
   if (step === 2) {
     const name = trimmed(form.broughtByName);
@@ -433,12 +459,13 @@ export async function saveStep(
   if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
   const typed = fieldsOf(step, form);
   if (Array.isArray(typed)) return { ok: false, codes: typed };
-  return withShop(ctx, async (db, me) => {
+  const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
       where: { id, status: "draft" },
       select: {
         step: true,
+        damages: true,
         vehicle: {
           select: { type: true, customer: { select: { erasedAt: true } } },
         },
@@ -453,6 +480,9 @@ export async function saveStep(
       return { ok: false, codes: ["cliente.borrado"] };
     // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
     const drawing = drawingOf(d.vehicle.type);
+    // The damages' step is required before any later one, on the drawing the vehicle has now (R8, F2-G2; the database's MB034).
+    if (step > 5 && storedDamages(d.damages, drawing) === null)
+      return { ok: false, codes: ["recepcion.danos"] };
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
@@ -470,6 +500,12 @@ export async function saveStep(
     // A conflict's copy of what was typed (no scripts) is done with once saved.
     await db.receptionConflict.deleteMany({ where: { receptionId: id } });
     return { ok: true, step };
+  });
+  // The type changed between the read above and the write: the guard refused the marks, and the page draws the new drawing.
+  return save.catch((e: unknown) => {
+    if (e instanceof DamageDrawingError)
+      return { ok: false, codes: ["recepcion.dibujo"] };
+    throw e;
   });
 }
 
@@ -504,7 +540,14 @@ const TYPED_MAX = {
   odometer: 20,
   fuel: 1,
   damages: 12_000,
+  belongings: 2000,
+  belongingsNote: BELONGINGS_NOTE_MAX,
 } as const;
+// The lists go as one value, whole or not at all: a cut one would be none.
+const LISTS: Partial<Record<StepField, (form: Form) => string>> = {
+  damages: (form) => damagesText(typedDamages(form)),
+  belongings: (form) => belongingsText(typedBelongings(form)),
+};
 
 /** Keeps what a save without scripts typed when another save came first, for the conflict's page (F2-F2). */
 export async function keepConflict(
@@ -515,10 +558,10 @@ export async function keepConflict(
 ) {
   const typed: Typed = {};
   for (const f of STEP_FIELDS[step]) {
-    // The marks go as one value, whole or not at all: a cut list would be none.
-    const sent = f === "damages" ? damagesText(typedDamages(form)) : form[f];
+    const list = LISTS[f];
+    const sent = list ? list(form) : form[f];
     const v = [...(sent ?? "")].slice(0, TYPED_MAX[f]).join("");
-    if (v && (f !== "damages" || v === sent)) typed[f] = v;
+    if (v && (!list || v === sent)) typed[f] = v;
   }
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });

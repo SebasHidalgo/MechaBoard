@@ -5,6 +5,7 @@ import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { belongingsText } from "@/lib/belongings";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesText } from "@/lib/damage";
 import { plateKey } from "@/lib/normalize";
@@ -48,6 +49,8 @@ export const valuesOf = (d: Draft): StepValues => ({
   odometer: d.odometerKm === null ? "" : kmGrouped(d.odometerKm),
   fuel: d.fuel === null ? "" : String(d.fuel),
   damages: damagesText(d.damages),
+  belongings: belongingsText(d.belongings),
+  belongingsNote: d.belongingsNote ?? "",
 });
 
 /** An erased customer keeps no name (R16). */

@@ -1,3 +1,4 @@
+import type { Browser, BrowserContext } from "@playwright/test";
 import pg from "pg";
 import {
   codes,
@@ -14,6 +15,17 @@ import { expect, test } from "../support/test";
 // The app asks how each person's role is written, and then writes it that way (D5, D19).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 test(
   "a person who chose «Dueña» is never told «dueño»",
@@ -53,7 +65,7 @@ test(
     );
 
     // Someone to hand the shop over to.
-    const other = await (await browser.newContext()).newPage();
+    const other = await (await newContext(browser)).newPage();
     const otherEmail = `traspaso+${stamp}@mechaboard.test`;
     await signUp(other, otherEmail, "Carlos Traspaso");
     await expect(other).toHaveURL(/\/sin-taller/);

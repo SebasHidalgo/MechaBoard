@@ -54,7 +54,7 @@ export default async function Page({
       />
       <div className="mx-auto grid w-full max-w-4xl gap-5">
         {/* Where the list is and how many per page, above it: in view on arrival (E3). */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b-2 border-border-subtle pb-4 sm:rounded-panel sm:border-2 sm:border-border-strong sm:bg-surface-paper sm:p-3 sm:pl-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-panel border-2 border-border-strong bg-surface-paper p-3 pl-4">
           {page.total > 0 && (
             <p className="self-center numeric font-semibold" aria-live="polite">
               Mostrando {page.first}–{page.last} de {page.total}

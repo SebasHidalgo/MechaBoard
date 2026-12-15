@@ -71,10 +71,10 @@ const events = (vehicleId: string) =>
       [vehicleId],
     )
     .then((r) => r.rows);
-// As the database's owner, as F2-H's acceptance will: a received reception.
+// As the database's owner, as F2-H's acceptance will: a received reception, its damages recorded (step 5 is required).
 const receive = (id: string, db: pg.Pool | pg.PoolClient = owner) =>
   db.query(
-    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING number, received_at, plate_snapshot, customer_snapshot",
+    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING number, received_at, plate_snapshot, customer_snapshot",
     [id],
   );
 
@@ -168,7 +168,7 @@ describe("a draft", () => {
     expect(await save(d.id, "step = 2")).toEqual([
       expect.objectContaining({ step: 3, revision: 4 }),
     ]);
-    expect(await save(d.id, "step = 9")).toBe("23514");
+    expect(await save(d.id, "damages = '[]', step = 9")).toBe("23514");
     const other = await car();
     for (const set of [
       `vehicle_id = '${other.vehicle}'`,
@@ -708,7 +708,7 @@ describe("two people on one draft (F2-F2)", () => {
     ).toBe("42501");
   });
 
-  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 5", async () => {
+  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 6", async () => {
     const d = await draft();
     for (const typed of [
       { plate: "ABC123" },
@@ -722,7 +722,7 @@ describe("two people on one draft (F2-F2)", () => {
       [],
     ])
       expect(await keep(d.id, "reception", typed)).toBe("23514");
-    for (const step of [1, 6])
+    for (const step of [1, 7])
       expect(await keep(d.id, "reception", {}, step)).toBe("23514");
     expect(
       await keep(d.id, "reception", {
