@@ -71,8 +71,7 @@ type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-// A plate of its own for each test: RÑ and five digits.
-// Never the same plate twice: of 38 random ones in a shop, two were sometimes the same.
+// A plate of its own for each test, RÑ and five digits, never the same twice: of 38 random ones, two sometimes were.
 const plates = new Set<string>();
 function plate() {
   for (;;) {
