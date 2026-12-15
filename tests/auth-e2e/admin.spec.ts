@@ -132,7 +132,6 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   page,
   browser,
 }) => {
-  test.setTimeout(300_000);
   const admin = `admin+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
 
@@ -435,7 +434,6 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
 test("an authenticator app is removed from Seguridad, never the last one", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const admin = `admin-quitar+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);
@@ -491,7 +489,6 @@ test("an authenticator app is removed from Seguridad, never the last one", async
 test("an invitation whose email does not go out says so, and can be retried", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const admin = `admin-fallo+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);
@@ -572,7 +569,6 @@ test("an existing account is invited to another shop: from its row in Talleres, 
   page,
   browser,
 }) => {
-  test.setTimeout(300_000);
   const admin = `admin-otro+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);

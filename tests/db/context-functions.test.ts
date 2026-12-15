@@ -51,7 +51,7 @@ async function call(
     await c.query("COMMIT");
     return rows;
   } catch (e) {
-    await c.query("ROLLBACK");
+    await c.query("ROLLBACK").catch(() => {});
     return (e as { code?: string }).code;
   } finally {
     c.release();

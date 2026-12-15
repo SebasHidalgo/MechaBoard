@@ -26,7 +26,6 @@ async function newContext(browser: Browser) {
 
 // Text comes from the reason code, never matched words; an unexpected failure keeps the offer.
 test("the invitation page speaks by reason code", async ({ page }) => {
-  test.setTimeout(120_000);
   await registerShop(
     page,
     `razones+${Date.now()}@mechaboard.test`,
@@ -95,7 +94,6 @@ test("the invitation page speaks by reason code", async ({ page }) => {
 test("a shop deleted while the person accepted: the page says the shop is gone", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await registerShop(
     page,
     `borrado+${Date.now()}@mechaboard.test`,
@@ -141,7 +139,6 @@ async function shopInviting(page: Page, to: string) {
 test("someone else's invitation: «Entrar con otro correo» signs out and the right address lands back on it", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const stamp = Date.now();
   const invited = `invitada+${stamp}@mechaboard.test`;
   const owner = await (await newContext(browser)).newPage();
@@ -182,7 +179,6 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
 test("the offer names the shop in the ink band, and says how the person will appear without assuming", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const stamp = Date.now();
   const owner = await (await newContext(browser)).newPage();
   await registerShop(

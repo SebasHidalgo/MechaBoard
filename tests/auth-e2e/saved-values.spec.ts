@@ -81,7 +81,6 @@ const field = (page: Page, label: string | RegExp) =>
 test("a customer's edit shows the saved name, phone, identification and notes when opened again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const s = await shop("cli");
   const id = await customer(s, "Ana Ñ Antes");
   await signIn(page, s.owner.email);
@@ -106,7 +105,6 @@ test("a customer's edit shows the saved name, phone, identification and notes wh
 test("a vehicle's edit shows the saved type, make, model and year when opened again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const s = await shop("veh");
   const id = await vehicle(s, await customer(s, "Ana Ñ"), "BÑR490");
   await signIn(page, s.owner.email);
@@ -135,7 +133,6 @@ test("a vehicle's edit shows the saved type, make, model and year when opened ag
 });
 
 test("«Cambiar dueño» opened again knows the new owner", async ({ page }) => {
-  test.setTimeout(120_000);
   const s = await shop("due");
   const ana = await customer(s, "Ana Ñ Vende");
   await customer(s, "Ana Ñ Compra");
@@ -171,7 +168,6 @@ test("«Cambiar dueño» opened again knows the new owner", async ({ page }) => 
 test("Ajustes shows the shop's saved data, and Equipo the role just changed, when opened again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const s = await shop("aju");
   const toño = await person("aju-m", "Toño Ñ Rol");
   await db.query(
@@ -227,7 +223,6 @@ test("Ajustes shows the shop's saved data, and Equipo the role just changed, whe
 test("Mi perfil shows the saved name, phone and role's form when opened again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const s = await shop("per");
   await signIn(page, s.owner.email);
   const menu = page.getByLabel(/Su cuenta/);
@@ -266,7 +261,6 @@ test("Mi perfil shows the saved name, phone and role's form when opened again", 
 test("a reception's step shows what was saved when it is opened again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const s = await shop("rec");
   const car = await vehicle(s, await customer(s, "Ana Ñ Recibe"), "BÑR492");
   const draft = await written(

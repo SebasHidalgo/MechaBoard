@@ -8,7 +8,6 @@ import { expect, test } from "../support/test";
 test("the team page's dialogs stay centred from the first frame", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const stamp = Date.now();
   await registerShop(
     page,

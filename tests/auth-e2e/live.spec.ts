@@ -160,7 +160,6 @@ const atStep = (id: string, n: number) =>
 test("«En curso» and «¿Es este?» follow what another person starts, saves and discards", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("encurso");
   const p = plate();
   await vehicle(t, await customer(t, "Marta Ñ Viva"), p);
@@ -213,7 +212,6 @@ test("«En curso» and «¿Es este?» follow what another person starts, saves a
 test("a customer's edit reaches their page, the list and their vehicle's page", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("cliente");
   const marta = await customer(t, "Marta Ñ Antes");
   const car = await vehicle(t, marta);
@@ -255,7 +253,6 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
 test("two people on one reception, on phones: who else is there, a step updated live, and typing never replaced", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("juntos");
   const id = await draft(t, await vehicle(t, await customer(t, "Beto Ñ")));
   const owner = await as(browser, t.owner, PHONE);
@@ -345,7 +342,6 @@ test("two people on one reception, on phones: who else is there, a step updated 
 test("a reception discarded or received while someone types: what they typed stays to copy, and «Empezar otra con esto» starts again with it", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("idas");
   const car = await vehicle(t, await customer(t, "Rita Ñ Ida"));
   const first = await draft(t, car);
@@ -436,7 +432,6 @@ test("a reception discarded or received while someone types: what they typed sta
 test("a draft gone before its page joins: the refused join fetches the page, and Recibir says it is gone", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("negada");
   const id = await draft(t, await vehicle(t, await customer(t, "Nora Ñ")));
   const lucia = await as(browser, t.reception);
@@ -474,7 +469,6 @@ test("a draft gone before its page joins: the refused join fetches the page, and
 test("both save at once, on phones: the dialog, «Guardar lo mío» with its line in the history, then «Usar lo de …»", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("choque");
   const car = await vehicle(t, await customer(t, "Carla Ñ"));
   const id = await draft(t, car);
@@ -530,7 +524,6 @@ test("both save at once, on phones: the dialog, «Guardar lo mío» with its lin
 test("a change made while the connection was down appears once it is back", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("vuelve");
   const marta = await customer(t, "Marta Ñ Sin Red");
   const owner = await as(browser, t.owner);
@@ -567,7 +560,6 @@ test("a change made while the connection was down appears once it is back", asyn
 test("a role changed, then a removal, reach the person's open screen and the team's", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("rol");
   const owner = await as(browser, t.owner);
   const admin = await as(browser, t.admin);
@@ -617,7 +609,6 @@ test("a role changed, then a removal, reach the person's open screen and the tea
 test("leaving while a live update is fetched: another address, then signing out, both land", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("salida");
   const owner = await as(browser, t.owner);
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -660,7 +651,6 @@ test("leaving while a live update is fetched: another address, then signing out,
 test("after a deploy, a live update asks for a reload once, and fetches nothing more", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("version");
   const owner = await as(browser, t.owner);
   await owner.goto("/app/clientes");
@@ -697,7 +687,6 @@ test("after a deploy, a live update asks for a reload once, and fetches nothing 
 test("a link followed while a live update is fetched opens at once", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("enlace");
   const owner = await as(browser, t.owner);
   let underWay = () => {};
@@ -725,7 +714,6 @@ test("a link followed while a live update is fetched opens at once", async ({
 test("a confirmation open while the team changes: the page waits for it, and the role sent is the one read", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("espera");
   const owner = await as(browser, t.owner);
   const watcher = await owner.context().newPage();

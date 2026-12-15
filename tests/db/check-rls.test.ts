@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
+import { rollback } from "./support/rollback";
 
 // db:check-rls ends every deploy; each bad state is made in a transaction that is rolled back.
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -24,8 +25,7 @@ async function problemsAs(on: pg.Pool, statements: string[]) {
     for (const s of statements) await c.query(s);
     return await findProblems(c);
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 

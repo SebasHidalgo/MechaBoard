@@ -93,7 +93,6 @@ for (const viewport of [
   test(`every sheet at ${viewport.width}×${viewport.height}, then a mechanic leaves`, async ({
     browser,
   }) => {
-    test.setTimeout(180_000);
     const stamp = `${Date.now()}-${viewport.width}`;
     const use = { ...test.info().project.use, viewport };
     const owner = await (await newContext(browser, use)).newPage();

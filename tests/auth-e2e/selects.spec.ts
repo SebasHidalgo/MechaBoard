@@ -56,7 +56,6 @@ async function shop(label: string) {
 const ways: How[] = ["pointer", "keyboard"];
 
 test("the shop's, the team's and the history's selects", async ({ page }) => {
-  test.setTimeout(240_000);
   const s = await shop(`eq${randomInt(1000)}`);
   await signIn(page, s.owner.email);
 
@@ -108,7 +107,6 @@ test("the shop's, the team's and the history's selects", async ({ page }) => {
 });
 
 test("a customer's and a vehicle's selects", async ({ page }) => {
-  test.setTimeout(240_000);
   const s = await shop(`cv${randomInt(1000)}`);
   await signIn(page, s.owner.email);
   for (const how of ways) {
@@ -134,7 +132,6 @@ test("a customer's and a vehicle's selects", async ({ page }) => {
 test("the year picker opens where every year can be tapped, in each vehicle form", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const s = await shop(`an${randomInt(1000)}`);
   await signIn(page, s.owner.email);
   // The picker's first page: the last year allowed (next year) and the eleven before it.

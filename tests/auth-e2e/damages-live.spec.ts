@@ -46,7 +46,6 @@ async function mark(page: Page, zone: string, name: string, kind: string) {
 test("two phones on the damages' step: a mark made on one appears on the other; an editor left open is never drawn over, and «Ver cambios» compares", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("vivo");
   const d = await draft(t, "suv");
   const owner = await as(browser, t.owner);
@@ -122,7 +121,6 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
 test("both save the damages at once, on phones: the dialog, and «Usar lo de …» draws theirs", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("choque");
   const d = await draft(t);
   const owner = await as(browser, t.owner);
@@ -167,7 +165,6 @@ test("both save the damages at once, on phones: the dialog, and «Usar lo de …
 test("on a computer, a zone's editor open beside the drawing is never drawn over, wherever the cursor is", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("panel");
   const d = await draft(t);
   const owner = await as(browser, t.owner, { width: 1280, height: 900 });
@@ -204,7 +201,6 @@ test("on a computer, a zone's editor open beside the drawing is never drawn over
 test("a reception discarded while someone marks: the marks stay to read, and «Empezar otra con esto» starts again with them", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("idas");
   const d = await draft(t);
   const owner = await as(browser, t.owner);
@@ -252,7 +248,6 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
 test("the vehicle's type changed on another screen while someone marks: the drawing follows at once, and says what went", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("tipo");
   const d = await draft(t);
   const lucia = await as(browser, t.reception);

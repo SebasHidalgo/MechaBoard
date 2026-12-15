@@ -248,6 +248,7 @@ function app.sign_in_allowed(text): app_guest EXECUTE
 function app.strip_separators(text): app_user EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
+function app.without_key(jsonb,text): app_user EXECUTE
 schema app: app_form USAGE
 schema app: app_guest USAGE
 schema app: app_job USAGE

@@ -39,7 +39,6 @@ const running = (page: Page) =>
 test("two phones on the belongings' step: a thing added on one appears on the other; what is being chosen is never drawn over, and «Ver cambios» compares", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("vivo6");
   const d = await draftPast5(t);
   const owner = await as(browser, t.owner);
@@ -119,7 +118,6 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
 test("both save the belongings at once, on phones: the dialog, and «Usar lo de …» draws theirs", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("choque6");
   const d = await draftPast5(t);
   const owner = await as(browser, t.owner);
@@ -161,7 +159,6 @@ test("both save the belongings at once, on phones: the dialog, and «Usar lo de 
 test("a reception discarded while someone chooses the belongings: they stay to read, and «Empezar otra con esto» brings them back after the damages' step", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("idas6");
   const d = await draftPast5(t);
   const owner = await as(browser, t.owner);

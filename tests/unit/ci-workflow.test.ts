@@ -54,6 +54,16 @@ describe("the CI workflow", () => {
     );
   });
 
+  // A job cut off by its time limit still leaves the traces of the tests that failed before (F2-G3).
+  it.each(["e2e", "auth-e2e-shard"])(
+    "%s uploads its traces when it fails or is cancelled",
+    (name) => {
+      expect(job(name)).toMatch(
+        /\n {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[0-9.]+\n {8}if: failure\(\) \|\| cancelled\(\)\n/,
+      );
+    },
+  );
+
   it.each(["e2e", "auth-e2e-shard"])(
     "%s installs its browsers through the cached action",
     (name) => {
@@ -98,7 +108,7 @@ describe("the CI workflow", () => {
   it("shards the sign-in e2e, every shard running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
-      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/,
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5\]\n/,
     );
     expect(shards).toContain(
       "playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}",

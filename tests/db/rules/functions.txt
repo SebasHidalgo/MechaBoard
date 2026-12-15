@@ -103,3 +103,4 @@ app.vehicles_guard() → trigger: plpgsql, volatile, invoker, search_path="", ow
 app.vehicles_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.verified_email() → text: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.was_removed() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.without_key(jsonb,text) → jsonb: sql, immutable, invoker, search_path="", owner <owner>

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { rollback } from "./support/rollback";
 
 // The vehicles table's own rules, its owners' history and the catalog's misses (docs/f2.md, "The data model").
 
@@ -353,8 +354,7 @@ async function refusalInside(sql: string, params: unknown[]) {
     await c.query("BEGIN");
     return await refusal(c.query(sql, params));
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 
@@ -694,8 +694,7 @@ describe("the type's migration", () => {
         "MOT123 motorcycle",
       ]);
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   });
 });

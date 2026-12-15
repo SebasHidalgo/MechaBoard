@@ -32,7 +32,6 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
   page,
   browser,
 }) => {
-  test.setTimeout(180_000);
   const admin = `admin-lugar+${Date.now()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -97,7 +96,6 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
 test("on a tablet, a toast starts under the page's way back, never over it", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const email = `toast-atras+${Date.now()}@mechaboard.test`;
   await createAccount(email);
   await named(email, "Sofía Ñ");

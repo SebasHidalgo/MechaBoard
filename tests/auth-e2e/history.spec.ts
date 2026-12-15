@@ -85,7 +85,6 @@ async function inFirstView(page: Page) {
 test("numbered pages, the rows per page, and a page past the end", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   await ownerWithHistory(page);
   await page.goto(HERE);
   await showing(page, "Mostrando 1–5 de 134");
@@ -205,7 +204,6 @@ test("numbered pages, the rows per page, and a page past the end", async ({
 test("«Todos» past its cap shows the newest and says how to see the rest", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const shopId = await ownerWithHistory(page);
   await db.query(
     `INSERT INTO membership_events (shop_id, action, detail)
@@ -225,7 +223,6 @@ test("«Todos» past its cap shows the newest and says how to see the rest", asy
 test("choosing the size with the keyboard keeps the focus", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await ownerWithHistory(page);
   await page.goto(HERE);
   const select = skin(page, "Registros por página");
@@ -242,7 +239,6 @@ test("choosing the size with the keyboard keeps the focus", async ({
 test("a member's name links to their row in Equipo, which the address marks, without scripts too", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await ownerWithHistory(page);
   await page.route(scripts, (r) => r.abort());
   await page.goto(HERE);

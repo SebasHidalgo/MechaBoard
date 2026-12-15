@@ -1,4 +1,5 @@
 import type {
+  Browser,
   Page,
   PlaywrightTestOptions,
   PlaywrightWorkerArgs,
@@ -9,6 +10,12 @@ import { registerShop, signUp } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
+
+// Each browser a test launches closes after it, pass or fail.
+const launched: Browser[] = [];
+test.afterEach(async () => {
+  await Promise.all(launched.splice(0).map((b) => b.close()));
+});
 
 // Shop computers are shared: signing out is a full page load, so the next person finds nothing.
 async function fresh(page: Page, leftovers: string[]) {
@@ -29,7 +36,6 @@ const mark = (page: Page) =>
 test("signing out from the shop leaves nothing of the person's pages in the document", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const email = `compartida+${Date.now()}@mechaboard.test`;
   await registerShop(page, email, "Persona Compartida", "Taller Ñ Compartido");
   // A few of the shop's pages, as a day's work leaves them in the browser.
@@ -47,7 +53,6 @@ test("signing out from the shop leaves nothing of the person's pages in the docu
 test("a sign-out posted with another site's origin is refused: the person stays, and an error toast says to try again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const email = `rechazada+${Date.now()}@mechaboard.test`;
   await registerShop(page, email, "Salida Rechazada", "Taller Ñ Rechazo");
   // What the screen cannot block: another site's page posts the sign-out form.
@@ -105,6 +110,7 @@ async function personBrowser(
     ...(browserName === "chromium" && { channel: "chromium" }),
     ignoreDefaultArgs: ["--disable-back-forward-cache"],
   });
+  launched.push(browser);
   const context = await browser.newContext({
     baseURL: device.baseURL,
     viewport: device.viewport,
@@ -137,7 +143,7 @@ async function personBrowser(
     )) as Shown[];
   const forget = () =>
     page.evaluate(() => sessionStorage.setItem("shown", "[]"));
-  return { browser, page, shown, forget };
+  return { page, shown, forget };
 }
 
 async function owner(page: Page, tag: string) {
@@ -161,10 +167,9 @@ test("after signing out, Back and Forward never show the person's pages, from th
   browserName,
   extraHTTPHeaders,
 }, testInfo) => {
-  test.setTimeout(150_000);
   const tag = `atras${Date.now()}`;
   const words = [`Persona ${tag} Ñ`, `Taller Ñ ${tag}`];
-  const { browser, page, shown, forget } = await personBrowser(
+  const { page, shown, forget } = await personBrowser(
     { playwright, browserName, extraHTTPHeaders },
     testInfo,
     words,
@@ -190,7 +195,6 @@ test("after signing out, Back and Forward never show the person's pages, from th
       expect(html).not.toContain(word);
   }
   expect((await shown()).filter((s) => s.rendered && s.person)).toEqual([]);
-  await browser.close();
 });
 
 test("a person's page the browser brings back from its cache shows nothing until the server answers again", async ({
@@ -202,9 +206,8 @@ test("a person's page the browser brings back from its cache shows nothing until
     browserName === "webkit",
     "Playwright's WebKit keeps no back-forward cache; Safari does, and runs the same code",
   );
-  test.setTimeout(150_000);
   const tag = `cache${Date.now()}`;
-  const { browser, page, shown, forget } = await personBrowser(
+  const { page, shown, forget } = await personBrowser(
     { playwright, browserName, extraHTTPHeaders },
     testInfo,
     [`Persona ${tag} Ñ`, `Taller Ñ ${tag}`],
@@ -226,13 +229,11 @@ test("a person's page the browser brings back from its cache shows nothing until
     expect(after.at(-1)).toMatchObject({ persisted: false, rendered: true });
   }).toPass({ timeout: 15_000 });
   await expect(page.getByLabel("Nombre y apellido")).toHaveValue(who.name);
-  await browser.close();
 });
 
 test("signing out blanks the page as the form leaves, before the browser keeps any picture of it", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   await owner(page, `salida${Date.now()}`);
   // Heard after the page's own listeners: what the page was as the sign-out left it.
   await page.evaluate(() =>
@@ -256,7 +257,6 @@ test("signing out blanks the page as the form leaves, before the browser keeps a
 });
 
 test("a sign-out the person stops shows the page again", async ({ page }) => {
-  test.setTimeout(150_000);
   await owner(page, `parada${Date.now()}`);
   await page.clock.install();
   // As the browser's Stop: the post ends with no new document, and this one stays.

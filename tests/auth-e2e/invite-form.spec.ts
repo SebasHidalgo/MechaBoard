@@ -12,7 +12,6 @@ const roleOf = async (email: string) =>
     .rows[0]?.role as string | undefined;
 
 test("two invitations in a row keep the role chosen", async ({ page }) => {
-  test.setTimeout(120_000);
   const stamp = Date.now();
   await registerShop(
     page,

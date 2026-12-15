@@ -155,7 +155,6 @@ const idOf = (page: Page) => VEHICLE.exec(new URL(page.url()).pathname)![1];
 test("reception adds a car from the catalog and one with «Otra» and «Otro», the plate shaped as typed", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("carro");
   const ana = await customer(t, "Ana Ñ Solano");
   const n = unique();
@@ -291,7 +290,6 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
 test("reception adds a motorcycle: the makes and models are the motorcycles', «Otro» for one missing", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("moto");
   const luis = await customer(t, "Luis Ñ Brenes");
   const trail = `Ñ Trail ${unique()}`;
@@ -385,7 +383,6 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
 test("the plate and the type are independent: the whole plate as written, an example by type, no prefix and no class", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("placa");
   const ana = await customer(t, "Ana Ñ Placa");
   await signIn(page, t.reception.email);
@@ -542,7 +539,6 @@ test("the owner edits a vehicle, and its trail says what changed", async ({
 test("changing the owner moves the vehicle, and both owners' trails and the vehicle's say so", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("dueno");
   const ana = await customer(t, "Ana Ñ Vende");
   const luis = await customer(t, "Ana Ñ Compra");
@@ -735,7 +731,6 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
 test("each role's view of a vehicle: the owner everything, reception no trail, a mechanic the vehicle without contacts or actions", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("roles");
   const number = mobile();
   const ana = await customer(t, "Ana Ñ Roles", number);
@@ -813,7 +808,6 @@ test("each role's view of a vehicle: the owner everything, reception no trail, a
 test("another shop's vehicles stay out of reach through the screens, and its server refuses forged forms", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const a = await team("isla-a");
   const b = await team("isla-b");
   const anaA = await customer(a, "Ana Ñ Ajena");
@@ -887,7 +881,6 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
 test("without scripts: a new vehicle with make and model typed, a repeated plate, an edit and an owner change", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("sin");
   const ana = await customer(t, "Ana Ñ Sin Guion");
   const luis = await customer(t, "Luis Ñ Sin Guion");

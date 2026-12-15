@@ -131,8 +131,6 @@ async function hourLater(context: BrowserContext, refresh?: string) {
 }
 
 test.describe("a shared computer", () => {
-  test.setTimeout(150_000);
-
   test("signing out in one tab takes every other tab out of the person's pages, with a full page load", async ({
     page,
   }) => {

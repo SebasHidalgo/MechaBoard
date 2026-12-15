@@ -49,7 +49,6 @@ const running = (page: Page) =>
 test("things added from the chips and in the person's own words, changed and taken out, on a phone; the summary shows them", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("cosas");
   const d = await draftPast5(t);
   const page = await as(browser, t.reception);
@@ -138,7 +137,6 @@ test("things added from the chips and in the person's own words, changed and tak
 test("«No deja nada» in one tap, apart from nothing recorded and never with things; the step may be left out", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("nada");
   const d = await draftPast5(t);
   const page = await as(browser, t.admin);
@@ -195,7 +193,6 @@ test("«No deja nada» in one tap, apart from nothing recorded and never with th
 test("by keyboard on a computer: each chip a checkbox, the count typed, and Enter goes on", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("teclas");
   const d = await draftPast5(t);
   const page = await as(browser, t.owner, { width: 1440, height: 900 });
@@ -240,7 +237,6 @@ test("by keyboard on a computer: each chip a checkbox, the count typed, and Ente
 test("without scripts the same chips and fields; a problem at its field; a save that meets another's, the choice", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("sinscripts6");
   const d = await draftPast5(t);
   await signIn(page, t.reception.email);
@@ -337,7 +333,6 @@ test("without scripts the same chips and fields; a problem at its field; a save 
 test("owner, admin and reception record belongings; a mechanic does not open the step; the step waits for the damages'", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("roles6");
   const d = await draftPast5(t);
   const things = {

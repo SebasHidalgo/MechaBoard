@@ -6,6 +6,7 @@ import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
+import { rollback } from "./support/rollback";
 
 // The shop's details in Ajustes: owners and admins edit them, every change is in the history.
 
@@ -113,8 +114,7 @@ describe("the shop's details", () => {
           c.query("UPDATE shops SET name = 'Otro' WHERE id = $1", [ctx.shopId]),
         ).rejects.toThrow(/shop_edit_not_allowed/);
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
       expect(await stored(ctx.shopId)).toEqual(details);
     },
@@ -147,8 +147,7 @@ describe("the shop's details", () => {
           ]),
         ).rejects.toMatchObject({ code: "23514" });
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
     },
   );

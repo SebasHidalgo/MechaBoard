@@ -29,6 +29,7 @@ import {
   hash,
   shopInvitation,
 } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 // Each trigger refusal has its own SQLSTATE (class MB, docs/tenancy.md).
 
@@ -150,10 +151,7 @@ async function raised(s: Shop, st: Statement) {
       message: (e as Error).message,
     };
   } finally {
-    await c.query("ROLLBACK").then(
-      () => c.release(),
-      (e: Error) => c.release(e),
-    );
+    await rollback(c);
   }
 }
 

@@ -25,6 +25,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from "@/server/modules/shops/members";
+import { rollback } from "./support/rollback";
 
 // Invitation links and the audit trail, against the local test database.
 
@@ -110,10 +111,7 @@ async function asAppUser<T>(
     await c.query("SET LOCAL ROLE app_user");
     return await fn(c);
   } finally {
-    await c.query("ROLLBACK").then(
-      () => c.release(),
-      (e: Error) => c.release(e),
-    );
+    await rollback(c);
   }
 }
 
@@ -743,8 +741,7 @@ describe("an invitation by email", () => {
         ]);
         lockedMeanwhile = true;
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
     });
     expect(lockedMeanwhile).toBe(true);

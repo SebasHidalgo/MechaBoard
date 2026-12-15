@@ -53,8 +53,6 @@ async function signInFromDeepPage(page: Page, email: string) {
 }
 
 test.describe("where a person belongs, before the scripts", () => {
-  test.setTimeout(180_000);
-
   test("no profile yet: the code, the address's invitation, its two steps, then the shop", async ({
     page,
   }) => {

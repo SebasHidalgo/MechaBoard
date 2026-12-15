@@ -19,6 +19,7 @@ import {
   removeMember,
   revokeInvitation,
 } from "@/server/modules/shops/members";
+import { rollback } from "./support/rollback";
 
 // Both layers must match the permission map; the server's are called as a forged request would.
 
@@ -127,10 +128,7 @@ async function asMember<T>(
     return await fn(c);
   } finally {
     // A client whose rollback fails is discarded, never returned to the pool.
-    await c.query("ROLLBACK").then(
-      () => c.release(),
-      (e: Error) => c.release(e),
-    );
+    await rollback(c);
   }
 }
 

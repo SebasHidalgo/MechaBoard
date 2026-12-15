@@ -11,6 +11,7 @@ import {
   shopInvitation,
 } from "./support/contexts";
 import { teamInvitation } from "./support/invitations";
+import { rollback } from "./support/rollback";
 
 // Auth's Before User Created hook: an account only for an invitation's address, or a team link the server just allowed (docs/tenancy.md, "Sign-in codes").
 const adminUrl = new URL(
@@ -78,7 +79,7 @@ async function asAuth(sql: string, params: unknown[] = []) {
     await c.query("COMMIT");
     return rows;
   } catch (e) {
-    await c.query("ROLLBACK");
+    await c.query("ROLLBACK").catch(() => {});
     return (e as { code?: string }).code ?? String(e);
   } finally {
     c.release();
@@ -201,7 +202,7 @@ describe("app.before_user_created refuses", () => {
       );
       expect(rows[0].n).toBe(200);
     } finally {
-      await c.query("ROLLBACK");
+      await c.query("ROLLBACK").catch(() => {});
       await c.end();
     }
   });
@@ -353,8 +354,7 @@ describe("who runs what", () => {
           code: "42501",
         });
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
       return;
     }

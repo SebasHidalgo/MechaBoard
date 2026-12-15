@@ -33,7 +33,6 @@ async function landsUnderBar(page: Page, path: string) {
 test("a section link in the shop app lands under the top bar", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await registerShop(
     page,
     `seccion+${Date.now()}@mechaboard.test`,
@@ -44,7 +43,6 @@ test("a section link in the shop app lands under the top bar", async ({
 });
 
 test("Administración's #cerradas lands under the top bar", async ({ page }) => {
-  test.setTimeout(120_000);
   const admin = `admin-seccion+${Date.now()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });

@@ -50,7 +50,6 @@ test.describe("a long email wraps inside its box", () => {
   test("Equipo: the toast, the pending row and the resend dialog", async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     await registerShop(
       page,
       `correo-largo+${Date.now()}@mechaboard.test`,
@@ -89,7 +88,6 @@ test.describe("a long email wraps inside its box", () => {
   test("Administración: the review, the table's cells, the dialog and the toast", async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
     // A pending one from an earlier run would refuse this address.
     await db.query(

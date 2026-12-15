@@ -114,7 +114,6 @@ const recibir = (page: Page) =>
 test("«Recibir» counts the drafts in progress, live, on a phone and a computer, and shows nothing at zero", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("viva");
   const ana = await customer(t);
   const [a, b] = [await vehicle(t, ana), await vehicle(t, ana)];
@@ -149,7 +148,6 @@ test("«Recibir» counts the drafts in progress, live, on a phone and a computer
 test("only the roles that receive see the count: a mechanic sees neither «Recibir» nor any count", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("roles");
   const ana = await customer(t);
   await started(t, await vehicle(t, ana));
@@ -169,7 +167,6 @@ test("only the roles that receive see the count: a mechanic sees neither «Recib
 test("the plate step hears what it shows: its draft's saves, or a vehicle added when no plate matched, never others' saves", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("placa");
   // The plate's owner (its vehicles signal her) and someone else.
   const [ana, beto] = [await customer(t), await customer(t)];

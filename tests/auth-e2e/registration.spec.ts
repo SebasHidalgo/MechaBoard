@@ -37,7 +37,6 @@ const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 test("the link: the code to its address shown masked, Sus datos, Su taller, and the shop opens", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const email = `marta+${stamp()}@mechaboard.test`;
   const link = await shopInvitationLink(email, "Taller Ñandú", "Marta Ñúñez");
   await page.goto(link);
@@ -105,7 +104,6 @@ async function codeAtEntrar(page: Page, email: string) {
 }
 
 test("the link picks up where the person left off", async ({ page }) => {
-  test.setTimeout(120_000);
   const email = `vuelve+${stamp()}@mechaboard.test`;
   const link = await shopInvitationLink(email, "Frenos La Ñ", "Ana Muñoz");
   const seen = (await codes(email)).length;
@@ -150,7 +148,6 @@ test("a team invitation sent to the address is taken from /sin-taller, without i
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
   const owner = await (await newContext(browser)).newPage();
   await registerShop(
     owner,
@@ -193,7 +190,6 @@ test("a team invitation sent to the address is taken from /sin-taller, without i
 test("another account signed in (R6): its own way on, or sign out back to the invitation, which waits", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const invited = `invitada+${stamp()}@mechaboard.test`;
   const other = `otra+${stamp()}@mechaboard.test`;
   const link = await shopInvitationLink(invited, "Taller Ñ Otro");
@@ -284,7 +280,6 @@ test("an expired or annulled link says so and how to get another (R7)", async ({
 test("an owner's second shop (R10): its own steps, and the way back to the first", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const email = `dos+${stamp()}@mechaboard.test`;
   await registerShop(page, email, "Pedro Ñamendi", "Taller Uno Ñ");
   await page.goto(await shopInvitationLink(email, "Taller Dos Ñ"));
@@ -347,7 +342,6 @@ test("removed from a shop (R9): the notice says how to come back", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
   const ownerEmail = `duena-r9+${stamp()}@mechaboard.test`;
   const owner = await (await newContext(browser)).newPage();
   await registerShop(owner, ownerEmail, "Dueña Ñ", "Taller Quita Ñ");

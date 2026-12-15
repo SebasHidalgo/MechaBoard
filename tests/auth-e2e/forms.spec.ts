@@ -41,7 +41,6 @@ function addresses(page: Page) {
 test("opening a shop, the profile and the shop's details work before the scripts", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const seen = addresses(page);
   const email = `formas+${Date.now()}@mechaboard.test`;
   await signUp(page, email, "Formas Ñandú");
@@ -85,7 +84,6 @@ test("signing in with a code works before the scripts: the email, the code page,
   page,
   context,
 }) => {
-  test.setTimeout(120_000);
   const seen = addresses(page);
   const email = `sincodigo+${Date.now()}@mechaboard.test`;
   await createAccount(email);
@@ -182,7 +180,6 @@ test("before the scripts, a signed-out person on a deep page signs in and lands 
   page,
   context,
 }) => {
-  test.setTimeout(150_000);
   const email = `vuelta+${Date.now()}@mechaboard.test`;
   await registerShop(page, email, "Vuelta Ñandú", "Taller Ñ Vuelta");
   await context.clearCookies();
@@ -214,7 +211,6 @@ test("before the scripts, a signed-out person on a deep page signs in and lands 
 test("a refusal keeps what was typed, with the reason beside its field", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill("no-es-un-correo");
   await page.getByRole("button", { name: "Enviarme un código" }).click();

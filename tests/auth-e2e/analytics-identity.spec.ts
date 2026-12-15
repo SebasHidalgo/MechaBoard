@@ -83,7 +83,6 @@ const path = (e: Sent) => String(e.properties.$pathname);
 test("a signed-in full load sends one page view, as the person and the shop, and no identify", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const me = await ownerWithShops(page, ["Taller Ñ Señal"]);
   const sent = await listen(page);
   const since = Date.now();
@@ -106,7 +105,6 @@ test("a signed-in full load sends one page view, as the person and the shop, and
 test("switching shops changes the group from the next event on", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const me = await ownerWithShops(page, ["Taller Ñ Uno", "Taller Ñ Otro"]);
   const sent = await listen(page);
   const since = Date.now();
@@ -132,7 +130,6 @@ test("switching shops changes the group from the next event on", async ({
 test("after signing out, nothing is attributed to the person who left", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const me = await ownerWithShops(page, ["Taller Ñ Salida"]);
   const sent = await listen(page);
   const since = Date.now();
@@ -166,7 +163,6 @@ test("after signing out, nothing is attributed to the person who left", async ({
 test("signing in without a reload: the shop's first page view is already the person's, with the shop", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   // From the invitation's page on: the code, the name and the new shop all arrive without a reload.
   const sent = await listen(page);
   const me = await ownerWithShops(page, ["Taller Ñ Entrada"]);
@@ -181,7 +177,6 @@ test("a shop's page that shows a notice instead of a shop still counts the visit
   page,
   baseURL,
 }) => {
-  test.setTimeout(120_000);
   await signUp(page, `sin-taller+${Date.now()}@mechaboard.test`, "Señal Sin");
   await expect(page).toHaveURL(/\/sin-taller/);
   // A shop remembered from a previous person: /app shows its notice, with no shop to be in.

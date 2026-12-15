@@ -29,19 +29,21 @@ test.describe("a dialog on a row that changed meanwhile closes and says what hap
   let shopId = "";
   let ownerId = "";
   test.beforeAll(async ({ browser }) => {
-    test.setTimeout(120_000);
     const context = await browser.newContext();
-    const page = await context.newPage();
-    const email = `dueno-filas+${Date.now()}@mechaboard.test`;
-    await registerShop(page, email, "Dueño Filas", "Taller Ñ Filas");
-    session = await context.cookies();
-    const { rows } = await db.query(
-      `SELECT m.shop_id, m.profile_id FROM memberships m JOIN auth.users u ON u.id = m.profile_id
+    try {
+      const page = await context.newPage();
+      const email = `dueno-filas+${Date.now()}@mechaboard.test`;
+      await registerShop(page, email, "Dueño Filas", "Taller Ñ Filas");
+      session = await context.cookies();
+      const { rows } = await db.query(
+        `SELECT m.shop_id, m.profile_id FROM memberships m JOIN auth.users u ON u.id = m.profile_id
        WHERE u.email = $1`,
-      [email],
-    );
-    ({ shop_id: shopId, profile_id: ownerId } = rows[0]);
-    await context.close();
+        [email],
+      );
+      ({ shop_id: shopId, profile_id: ownerId } = rows[0]);
+    } finally {
+      await context.close();
+    }
   });
 
   async function signedIn(page: Page, path: string) {

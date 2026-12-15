@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { owner } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 // The SQL docs/deploy.md §2.17 gives for the first administrator, run as the SQL editor runs it.
 const FIRST_ADMIN = /```sql\n\s*(-- Crea el perfil[\s\S]*?)\n\s*```/.exec(
@@ -35,8 +36,7 @@ describe("the first administrator's SQL", () => {
       );
       expect(memberships.rowCount).toBe(0);
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   });
 });

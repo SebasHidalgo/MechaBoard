@@ -23,7 +23,6 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(180_000);
   const stamp = Date.now();
   const email = `ana-rev+${stamp}@mechaboard.test`;
   await registerShop(page, email, "Ana Revisión", "Taller Ñ Revisión");

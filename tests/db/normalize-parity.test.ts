@@ -17,6 +17,7 @@ import {
   VINS,
 } from "../support/normalize-cases";
 import seed from "../../prisma/seed.json";
+import { rollback } from "./support/rollback";
 
 // The server and the database normalize alike (docs/f2.md, "Normalization"): one answer per input.
 
@@ -52,8 +53,7 @@ async function storedVin(typed: string) {
       return null;
     throw written;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 

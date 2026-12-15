@@ -38,7 +38,6 @@ test.describe.serial("an invitation link shows once", () => {
   };
 
   test("by link", async () => {
-    test.setTimeout(120_000);
     await registerShop(
       page,
       `enlace-una-vez+${Date.now()}@mechaboard.test`,

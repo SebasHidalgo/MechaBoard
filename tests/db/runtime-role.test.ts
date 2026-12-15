@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
+import { rollback } from "./support/rollback";
 
 // The app's login role, which may only switch to its contexts' roles (docs/tenancy.md).
 
@@ -23,8 +24,7 @@ async function asRuntime(steps: string[], query: string) {
   } catch (e) {
     return (e as { code?: string }).code;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 const inShop = (shop: string, profile: string) => [

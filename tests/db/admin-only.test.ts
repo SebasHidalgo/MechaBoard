@@ -16,6 +16,7 @@ import {
   owner,
   shopInvitation,
 } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 // An admin's account is Administración's only: never a shop's member (docs/tenancy.md, "The platform operator").
 afterAll(cleanUp);
@@ -99,9 +100,8 @@ describe("an admin holds no membership", () => {
       await first.query("COMMIT");
       expect(await listing).toBe("MB025");
     } finally {
-      await second.query("ROLLBACK");
       first.release();
-      second.release();
+      await rollback(second);
     }
   });
 
@@ -189,8 +189,7 @@ describe("the admin-only migration", () => {
     } catch (e) {
       return (e as Error).message;
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   }
 

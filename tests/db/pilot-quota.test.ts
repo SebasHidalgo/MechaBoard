@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { BusyError } from "@/server/db";
 import { saveWithinQuota } from "@/server/modules/pilot/deps";
+import { rollback } from "./support/rollback";
 
 // The real quota on the local test database (pnpm db:test), in CI too.
 describe("pilot quota on Postgres", () => {
@@ -61,8 +62,7 @@ describe("pilot quota on Postgres", () => {
       ).rejects.toBeInstanceOf(BusyError);
       expect(Date.now() - t0).toBeLessThan(3_500);
     } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
+      await rollback(holder);
     }
     expect(await saved()).toBe(before);
     // The lock gone, the next request goes through.

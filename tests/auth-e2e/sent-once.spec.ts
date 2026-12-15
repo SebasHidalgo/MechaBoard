@@ -142,7 +142,6 @@ test("before the scripts, a second tap while the first is slow creates one shop"
   browserName,
 }) => {
   test.skip(browserName !== "webkit", "Chromium never sends the second tap");
-  test.setTimeout(120_000);
   const email = `uno-taller+${Date.now()}@mechaboard.test`;
   await signUp(page, email, "Dueña Una Vez");
   await page.goto(await shopInvitationLink(email, "Taller Ñ Una Vez"));
@@ -160,7 +159,6 @@ test("before the scripts, a second tap while the first is slow creates one shop"
 test("before the scripts, an invitation lands on a plain page: a reload sends nothing again", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const stamp = Date.now();
   await ownerWithShop(
     page,
@@ -192,7 +190,6 @@ test("a double tap on 'Crear enlace' creates one invitation, and its link works"
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
   const stamp = Date.now();
   const shop = `Taller Ñ Enlace ${stamp}`;
   await ownerWithShop(page, `enlace-uno+${stamp}@mechaboard.test`, shop);
@@ -237,7 +234,6 @@ test("before the scripts, a second tap on 'Aceptar' while the first is slow land
   browserName,
 }) => {
   test.skip(browserName !== "webkit", "Chromium never sends the second tap");
-  test.setTimeout(150_000);
   const stamp = Date.now();
   const shop = `Taller Ñ Acepta ${stamp}`;
   await ownerWithShop(page, `acepta-duena+${stamp}@mechaboard.test`, shop);

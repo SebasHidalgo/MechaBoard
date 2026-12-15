@@ -2017,9 +2017,11 @@ BEGIN
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
-    UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL
-    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id
-      AND (r.brought_by_name IS NOT NULL OR r.customer_snapshot IS NOT NULL);
+    -- Their words go too; the chips, the marks and the mileage stay (R16).
+    UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
+      reported = NULL, belongings_note = NULL,
+      belongings = app.without_key(r.belongings, 'text'), damages = app.without_key(r.damages, 'note')
+    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id;
   ELSE
     changed := concat_ws(',',
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
@@ -2538,6 +2540,16 @@ CREATE OR REPLACE FUNCTION app.belongings_ok(belongings jsonb) RETURNS boolean
   END
   $$;
 
+-- A list of objects without one key, in its order: an erased customer's words out of the marks and the belongings (R16).
+CREATE OR REPLACE FUNCTION app.without_key(list jsonb, key text) RETURNS jsonb
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE WHEN jsonb_typeof(list) = 'array'
+    THEN (SELECT coalesce(jsonb_agg(e - key ORDER BY n), '[]'::jsonb)
+          FROM jsonb_array_elements(list) WITH ORDINALITY AS t (e, n))
+    ELSE list END
+  $$;
+
 -- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2567,15 +2579,16 @@ BEGIN
   NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
   NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
-  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too.
-  IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings) THEN
+  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too, its «Otro» wordless after an erasure (R16).
+  IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings)
+     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.belongings = app.without_key(OLD.belongings, 'text')) THEN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
-  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy.
+  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy and the marks' notes.
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
     NEW.customer_id := OLD.customer_id;
     NEW.damage_drawing := OLD.damage_drawing;
-    NEW.damages := OLD.damages;
+    NEW.damages := CASE WHEN NEW.damages = app.without_key(OLD.damages, 'note') THEN NEW.damages ELSE OLD.damages END;
     NEW.number := OLD.number;
     NEW.received_at := OLD.received_at;
     NEW.plate_snapshot := OLD.plate_snapshot;
@@ -2896,7 +2909,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
-  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb) TO app_user;
+  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
