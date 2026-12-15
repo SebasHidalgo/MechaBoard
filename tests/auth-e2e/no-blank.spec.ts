@@ -111,7 +111,9 @@ test("a page that redirects takes the browser there, without scripts", async ({
   await signIn(page, owner.email);
   await noScripts(page);
   const resume = `/app/recibir?recepcion=${draft}&paso=3`;
-  const at = (path: string) => new RegExp(`${path.replace(/[?]/g, "\\?")}$`);
+  // The address landed on, compared whole: its path and its query.
+  const at = (to: string) => (url: URL) =>
+    `${url.pathname}${url.search}` === to;
   for (const [path, to] of [
     // No step, a step not reached yet, one that does not exist: where the draft stopped.
     [`/app/recibir?recepcion=${draft}`, resume],
