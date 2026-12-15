@@ -515,10 +515,18 @@ test("an unknown plate's owner among many: the list scrolls in its place, «Clie
   const before = await add.boundingBox();
   const box = await found.evaluate((el) => {
     const row = el.querySelector("li")!.getBoundingClientRect().height;
+    // F2-F5: the row at the bottom edge shows about half of itself, a sign that the list scrolls.
+    const edge =
+      el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+    const cut = [...el.querySelectorAll("li")]
+      .map((l) => l.getBoundingClientRect())
+      .find((r) => r.top < edge && r.bottom > edge);
+    const half = cut ? (edge - cut.top) / cut.height : 0;
     const top = window.scrollY;
     el.scrollTo(0, el.scrollHeight);
     const last = el.querySelector("li:last-child")!.getBoundingClientRect();
     return {
+      half,
       rows: el.clientHeight / row,
       scrolls: el.scrollHeight > el.clientHeight,
       bottom: el.getBoundingClientRect().bottom,
@@ -527,6 +535,8 @@ test("an unknown plate's owner among many: the list scrolls in its place, «Clie
     };
   });
   expect(box.scrolls).toBe(true);
+  expect(box.half).toBeGreaterThan(0.3);
+  expect(box.half).toBeLessThan(0.7);
   expect(box.rows).toBeGreaterThan(4);
   expect(box.rows).toBeLessThan(6.5);
   expect(box.moved).toBe(false);

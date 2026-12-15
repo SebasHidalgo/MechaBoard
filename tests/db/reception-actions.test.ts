@@ -50,8 +50,14 @@ const { createCustomer, eraseCustomer } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, changeVehicleOwner } =
   await import("@/server/modules/customers/vehicles");
-const { findPlate, draftById, draftsInProgress, goneAs, openDraft } =
-  await import("@/server/modules/receptions/receptions");
+const {
+  findPlate,
+  draftById,
+  draftCount,
+  draftsInProgress,
+  goneAs,
+  openDraft,
+} = await import("@/server/modules/receptions/receptions");
 const { withShop } = await import("@/server/db/tenant");
 const { deleteStaleDrafts } =
   await import("@/server/modules/receptions/retention");
@@ -217,6 +223,19 @@ describe("starting", () => {
     expect(id).not.toBe(gone);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({ step: 1 });
   });
+
+  it("says whether it made the draft, so a restart never writes over one another person opened (F2-F5)", async () => {
+    const c = await car();
+    as("reception");
+    const made = await withShop(shop.ctx.reception, (db) =>
+      openDraft(db, shop.shopId, c.vehicle),
+    );
+    expect(made.made).toBe(true);
+    const met = await withShop(shop.ctx.reception, (db) =>
+      openDraft(db, shop.shopId, c.vehicle),
+    );
+    expect(met).toMatchObject({ id: made.id, made: false });
+  });
 });
 
 describe("each step", () => {
@@ -294,6 +313,7 @@ describe("each step", () => {
       ok: false,
       fieldErrors: { broughtByPhone: expect.any(String) },
     });
+    await saved(id, 2, {});
     expect(await saved(id, 3, { reported: "ñ".repeat(2001) })).toMatchObject({
       ok: false,
       fieldErrors: { reported: expect.any(String) },
@@ -307,6 +327,7 @@ describe("each step", () => {
     const c = await car();
     as("admin");
     const id = await started(c.vehicle);
+    await saved(id, 2, {});
     expect(
       await saved(id, 4, { odometer: "45 300 millas", fuel: "5" }),
     ).toMatchObject({
@@ -327,10 +348,38 @@ describe("each step", () => {
     });
   });
 
+  it("keeps the steps in order: none past the customer's before it, the report and the reading still optional (R8, F2-F5)", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    for (const step of [3, 4])
+      expect(await saved(id, step, { reported: "Frenos." })).toMatchObject({
+        ok: false,
+        error: "Primero confirme el cliente, en el paso 2.",
+      });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 1,
+      reported: null,
+    });
+    expect(landing(await saved(id, 2, {}))).toBe(
+      `/app/recibir?recepcion=${id}&paso=3`,
+    );
+    // The report left out: the reading's step goes on to the summary.
+    expect(landing(await saved(id, 4, {}))).toBe(
+      `/app/recibir?recepcion=${id}&paso=resumen`,
+    );
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 4,
+      reported: null,
+      odometerKm: null,
+    });
+  });
+
   it("refuses a save from a page left behind, and says the draft changed (a second tab)", async () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
+    await saved(id, 2, {});
     const stale = String(await revisionOf(id));
     await saved(id, 3, { reported: "Frenos." });
     cache.paths.length = 0;
@@ -422,6 +471,7 @@ describe("discarding", () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
+    await saved(id, 2, {});
     const shown = String(await revisionOf(id));
     await saved(id, 3, { reported: "Frenos." });
     as("admin");
@@ -468,6 +518,7 @@ describe("starting again with what was typed (F2-F3)", () => {
     const c = await car();
     as("reception");
     const open = await started(c.vehicle);
+    await saved(open, 2, {});
     await saved(open, 3, { reported: "Lo de la otra persona." });
     expect(await restart(c.vehicle, "3")).toMatchObject({
       ok: false,
@@ -588,12 +639,14 @@ describe("the plate at step 1", () => {
     const c = await car();
     as("reception");
     const first = await started(c.vehicle);
+    await saved(first, 2, {});
     await saved(first, 4, { odometer: "45300" });
     await owner.query(
       "UPDATE receptions SET status = 'received' WHERE id = $1",
       [first],
     );
     const second = await started(c.vehicle);
+    await saved(second, 2, {});
     await saved(second, 3, { reported: "Ruido." });
     await owner.query(
       "UPDATE receptions SET status = 'received' WHERE id = $1",
@@ -628,6 +681,18 @@ describe("in progress", () => {
       (await draftsInProgress(other.ctx.owner)).map((d) => d.id),
     ).not.toContain(first);
     await expect(draftsInProgress(shop.ctx.mechanic)).rejects.toThrow();
+  });
+
+  it("counts this shop's drafts for «Recibir», and none for a mechanic (F2-F5)", async () => {
+    const before = await draftCount(shop.ctx.owner);
+    const elsewhere = await draftCount(other.ctx.owner);
+    as("reception");
+    const id = await started((await car()).vehicle);
+    expect(await draftCount(shop.ctx.reception)).toBe(before + 1);
+    expect(await draftCount(other.ctx.owner)).toBe(elsewhere);
+    expect(await draftCount(shop.ctx.mechanic)).toBe(0);
+    await owner.query("DELETE FROM receptions WHERE id = $1", [id]);
+    expect(await draftCount(shop.ctx.admin)).toBe(before);
   });
 });
 

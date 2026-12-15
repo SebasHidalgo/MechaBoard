@@ -132,7 +132,7 @@ function Match({
         aria-labelledby="es-este"
         className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5"
       >
-        {/* Its vehicle or owner edited; a draft someone else starts comes with step 1's receptions topic (PlateStep). */}
+        {/* Its vehicle or owner edited, or a draft of it started, gone or received; its draft's saves come by PlateStep. */}
         <LiveRefresh
           topic={topics.customers(shopId)}
           since={since}

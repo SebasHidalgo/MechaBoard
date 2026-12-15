@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
 
+// Fixed steps, as the plate face: a title that grows with the window reads as a different plate (F2-F5).
 const sizes = {
   sm: "rounded-[0.375rem] border-[1.5px] px-[0.45em] py-[0.12em] text-[0.9375rem]",
   md: "rounded-plate border-2 px-[0.4em] pt-[0.16em] pb-[0.12em] text-[1.75rem]",
-  lg: "rounded-plate border-2 px-[0.4em] pt-[0.16em] pb-[0.12em] text-[clamp(2.25rem,4.4vw,3.5rem)]",
+  lg: "rounded-plate border-2 px-[0.4em] pt-[0.16em] pb-[0.12em] text-[2.25rem] md:text-[2.75rem] lg:text-[3.5rem]",
 } as const;
 
 // Costa Rican plate: white field, ink frame, mono lettering; optional vermilion last digit.

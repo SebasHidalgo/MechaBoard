@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { adminSession } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
 import { Detour } from "../../Detour";
 import { AdminFrame } from "../AdminFrame";
+import { NotFoundPage } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   await connection();
   const gate = await adminSession();
   if (!gate.ok) {
-    if (!gate.to) notFound();
+    if (!gate.to) return <NotFoundPage />;
     return gate.to.startsWith("/admin/seguridad") ? (
       <Detour
         title="Primero, su segundo factor"

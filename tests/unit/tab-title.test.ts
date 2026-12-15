@@ -61,10 +61,17 @@ const TITLES: Record<string, string> = {
 // Pages that only throw, to show the error page and its own title.
 const THROWS = ["dev/error/page.tsx", "dev/error-global/page.tsx"];
 const LANDING = "(marketing)/page.tsx";
-const titleOf = (f: string) =>
-  metadataOf(readFileSync(join(APP, f), "utf8"))?.match(
-    /^\s{2}title: "([^"]+)",$/m,
-  )?.[1];
+// The not-found answers share one title (src/components/page-answers.tsx).
+const NOT_FOUND_TITLE = readFileSync(
+  join(__dirname, "../../src/components/page-answers.tsx"),
+  "utf8",
+).match(/NOT_FOUND_TITLE = "([^"]+)"/)?.[1];
+const titleOf = (f: string) => {
+  const meta = metadataOf(readFileSync(join(APP, f), "utf8"));
+  if (meta && /^\s{2}title: NOT_FOUND_TITLE,$/m.test(meta))
+    return NOT_FOUND_TITLE;
+  return meta?.match(/^\s{2}title: "([^"]+)",$/m)?.[1];
+};
 
 describe("the tab's title", () => {
   it("finds a page's own title in a sample", () => {

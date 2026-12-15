@@ -8,7 +8,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -38,6 +37,7 @@ import { can } from "@/shared/permissions";
 import { TrailText } from "@/components/ui/trail-text";
 import { roleName } from "@/shared/roles";
 import { Heading, None, PhoneActions, Row } from "../parts";
+import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
   title: "Cliente",
@@ -65,7 +65,7 @@ export default async function Page({
   const { ctx } = await requireShopSession();
   const { id } = await params;
   const c = await customerById(ctx, id);
-  if (!c) notFound();
+  if (!c) return <NotFoundHere />;
   const vehicles = await vehiclesOf(ctx, c.id);
   const page = Number((await searchParams).historial) || 1;
   const trail = can(ctx.role, { action: "readCustomerTrail" })

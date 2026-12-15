@@ -7,7 +7,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -54,6 +53,7 @@ import {
 } from "./parts";
 import { ReceptionGone } from "./ReceptionGone";
 import { StepForm } from "./StepForm";
+import { moved } from "@/components/page-answers";
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -72,7 +72,7 @@ export async function DraftView({
   // Opened anew, it lands on Recibir; drawn again under someone typing (a live update, a save), the page keeps what they typed (F2-F3).
   if (!d) {
     const h = await headers();
-    if (!n || (!h.has("rsc") && !h.has("next-action"))) redirect(GONE_PAGE);
+    if (!n || (!h.has("rsc") && !h.has("next-action"))) return moved(GONE_PAGE);
     return (
       <ReceptionGone
         key={`${id}:${n}`}
@@ -87,7 +87,7 @@ export async function DraftView({
   const last = STEPS.length;
   // No step, or one not reached yet: where the draft stopped.
   if (!n || (n < SUMMARY ? n > d.step + 1 : d.step < last))
-    redirect(resumeHref(d.id, d.step));
+    return moved(resumeHref(d.id, d.step));
   const frame = { draft: d, shopId: ctx.shopId };
 
   if (n === SUMMARY) return <Summary {...frame} />;
@@ -331,7 +331,7 @@ async function Conflict({
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
 }) {
   const kept = await conflictOf(ctx, d.id);
-  if (!kept || kept.step !== step) redirect(stepHref(d.id, step));
+  if (!kept || kept.step !== step) return moved(stepHref(d.id, step));
   const theirs = valuesOf(d);
   const mine = { ...NO_VALUES, ...kept.typed };
   const differ = differing(step, theirs, mine);

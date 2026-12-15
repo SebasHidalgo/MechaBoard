@@ -344,6 +344,8 @@ describe("signals", () => {
     expect(started).toEqual(
       expect.arrayContaining([
         `${list} reception ${d.id}`,
+        // «En curso»'s count on «Recibir» (F2-F5): a draft started, gone or received.
+        `${list} draft ${d.id}`,
         `${own} reception ${d.id}`,
         `${people} customer ${d.customer}`,
         `${people} vehicle ${d.vehicle}`,
@@ -353,7 +355,7 @@ describe("signals", () => {
     await as(
       "app_user",
       ctx(shop, "reception"),
-      "UPDATE receptions SET reported = 'Ruido', step = 3 WHERE id = $1",
+      "UPDATE receptions SET brought_by_name = 'Beto', step = 2 WHERE id = $1",
       [d.id],
     );
     expect(said(await sent())).toEqual(
@@ -369,6 +371,7 @@ describe("signals", () => {
     expect(said(await sent())).toEqual(
       [
         `${list} reception ${d.id}`,
+        `${list} draft ${d.id}`,
         `${own} reception ${d.id}`,
         `${people} customer ${d.customer}`,
         `${people} vehicle ${d.vehicle}`,

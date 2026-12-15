@@ -161,11 +161,12 @@ describe("a draft", () => {
   it("counts every save in its revision, keeps the furthest step reached, and never moves its vehicle, author or dates", async () => {
     const d = await draft();
     const before = await row(d.id);
+    await save(d.id, "step = 2");
     expect(await save(d.id, "step = 3")).toEqual([
-      expect.objectContaining({ step: 3, revision: 2 }),
+      expect.objectContaining({ step: 3, revision: 3 }),
     ]);
     expect(await save(d.id, "step = 2")).toEqual([
-      expect.objectContaining({ step: 3, revision: 3 }),
+      expect.objectContaining({ step: 3, revision: 4 }),
     ]);
     expect(await save(d.id, "step = 9")).toBe("23514");
     const other = await car();
@@ -188,6 +189,52 @@ describe("a draft", () => {
     expect(after.updated_at.getTime()).toBeGreaterThan(
       before.updated_at.getTime(),
     );
+  });
+
+  it("reaches past the customer's step only from it; the report and the reading may be left out (R8, F2-F5)", async () => {
+    const d = await draft();
+    for (const step of [3, 4, 5])
+      expect(await save(d.id, `step = ${step}`)).toBe("MB033");
+    expect(await row(d.id)).toMatchObject({ step: 1, revision: 1 });
+    await save(d.id, "step = 2");
+    expect(await save(d.id, "step = 4")).toEqual([
+      expect.objectContaining({ step: 4 }),
+    ]);
+    // «Empezar otra con esto» (F2-F3): the draft it starts carries the reach of the one gone, in the same transaction.
+    const c = await car();
+    const client = await owner.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.profile_id', $1, true)", [
+        shop.ctx.reception.profileId,
+      ]);
+      const { rows } = await client.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [shop.shopId, c.vehicle],
+      );
+      await client.query("UPDATE receptions SET step = 3 WHERE id = $1", [
+        rows[0].id,
+      ]);
+      await client.query("COMMIT");
+      expect(await row(rows[0].id)).toMatchObject({ step: 3 });
+      // A restart carries step 3 at most (it restarts steps 2 to 4): further, even then, is refused.
+      await client.query("BEGIN");
+      const again = await client.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [shop.shopId, (await car()).vehicle],
+      );
+      await expect(
+        client.query("UPDATE receptions SET step = 4 WHERE id = $1", [
+          again.rows[0].id,
+        ]),
+      ).rejects.toMatchObject({ code: "MB033" });
+      await client.query("ROLLBACK");
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
   });
 
   it("follows the vehicle's owner; an erased owner stops it past the first step", async () => {

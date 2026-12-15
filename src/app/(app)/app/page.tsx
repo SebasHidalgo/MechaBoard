@@ -72,10 +72,10 @@ export default async function Page() {
             {shop.name} · hoy
           </p>
         </div>
-        {/* Every column with its count: one list on phones, three across from 768 px, where the longest state fits. */}
+        {/* Every column with its count: one list on phones, two across from 768 px and three from 1024 px, so a long state keeps room for its count (F2-F5). */}
         <ol
           aria-label="Columnas de la pizarra, sin carros"
-          className="grid gap-0.5 border-b-2 border-border-subtle bg-border-subtle md:grid-cols-3"
+          className="grid gap-0.5 border-b-2 border-border-subtle bg-border-subtle md:grid-cols-2 lg:grid-cols-3"
         >
           {STATES.map((state) => (
             <li
@@ -125,7 +125,7 @@ export default async function Page() {
 
       <aside
         aria-labelledby="shop-title"
-        className="grid overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised md:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]"
+        className="grid overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]"
       >
         <div className="surface-inverse bg-surface-inverse px-5 py-4">
           <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
@@ -142,7 +142,7 @@ export default async function Page() {
           {facts.map(([term, value]) => (
             <div
               key={term}
-              className="grid content-center gap-0.5 border-t-2 border-border-subtle px-5 py-4 first:border-t-0 sm:border-t-0 sm:border-l-2 sm:first:border-l-0 md:first:border-l-2"
+              className="grid content-start gap-0.5 border-t-2 border-border-subtle px-5 py-4 first:border-t-0 sm:border-t-0 sm:border-l-2 sm:first:border-l-0 lg:first:border-l-2"
             >
               <dt className="text-app-label text-ink-muted">{term}</dt>
               <dd

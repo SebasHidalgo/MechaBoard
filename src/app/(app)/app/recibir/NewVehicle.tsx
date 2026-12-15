@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { KeptForm } from "@/components/kept-form";
 import { plateShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
@@ -16,6 +15,7 @@ import { EMPTY } from "../vehiculos/values";
 import { VehicleForm } from "../vehiculos/VehicleForm";
 import { Frame } from "./Frame";
 import type { ReceiveCtx } from "./parts";
+import { moved } from "@/components/page-answers";
 
 // Step 1 with a plate the search did not find (F2-F2; in Recibir itself since F2-F4): its owner, then the vehicle; saving starts its reception.
 export async function NewVehicle({
@@ -30,7 +30,7 @@ export async function NewVehicle({
   // A key that is no plate is how a vehicle without one is known (R5).
   const plated = plateKey(sent);
   const plate = plated ?? plateKey(sent, true);
-  if (!plate) redirect(RECIBIR);
+  if (!plate) return moved(RECIBIR);
   const shown = plated ? plateShown(plate, false) : plate;
   const back = `${RECIBIR}?${new URLSearchParams({ placa: shown })}`;
   // The owner the address names; one gone or erased since is said at «Dueño», and another is chosen.
