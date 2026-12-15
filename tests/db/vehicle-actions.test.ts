@@ -39,7 +39,6 @@ vi.mock("next/headers", () => ({
 // Outside Next "use cache" is a plain string: the catalog is read from the database each time.
 vi.mock("next/cache", () => ({
   revalidatePath: () => {},
-  cacheTag: () => {},
   cacheLife: () => {},
 }));
 

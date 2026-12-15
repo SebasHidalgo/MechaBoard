@@ -11,6 +11,15 @@ const KIND = {
   other: "other",
 };
 
+/** Whether the deploy loads its dataset over the database's: only forward, from a checkout that built the loaded one. @param {string} loaded @param {string[]} history prisma/catalog/versions.txt */
+export function loadsOver(loaded, history) {
+  if (loaded === history.at(-1)) return false;
+  if (history.includes(loaded)) return true;
+  throw new Error(
+    `db:catalog: the database holds the catalog's ${loaded}, which this checkout never built; deploy from a branch that has it (merge main first, docs/deploy.md §5.1).`,
+  );
+}
+
 /** F2-B's kind, which main's code reads until its contract (docs/deploy.md §5.1). @param {string[]} types */
 export function legacyKind(types) {
   const moto = types.filter((t) => TWO_WHEELS.has(t));
@@ -69,6 +78,41 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     gone.filter((d) => !d.used).map((d) => d.id),
   ]);
 
+  const goneMakes = (
+    await q(
+      `SELECT m.id, m.name FROM public.vehicle_makes m
+       WHERE ($1::text[] IS NULL OR m.id = ANY ($1)) AND m.id <> ALL ($2)`,
+      [scoped, makeIds],
+    )
+  ).rows;
+  const usedMakes = (
+    await q(
+      `SELECT m.name FROM public.vehicle_makes m WHERE m.id = ANY ($1)
+       AND (EXISTS (SELECT 1 FROM public.vehicles v WHERE v.make_id = m.id
+                    AND (v.model_id IS NULL OR v.model_id <> ALL ($2)))
+            OR EXISTS (SELECT 1 FROM public.vehicle_catalog_misses s WHERE s.make_id = m.id))`,
+      [goneMakes.map((m) => m.id), [...sources]],
+    )
+  ).rows;
+  if (usedMakes.length)
+    throw new Error(
+      `db:catalog: vehicles or misses name ${usedMakes.map((m) => m.name).join(", ")}; keep each make in the dataset.`,
+    );
+
+  // A row that changes or leaves its name steps aside first, so another may take that name in the same load.
+  for (const [table, scopeColumn, rows] of [
+    ["vehicle_makes", "id", catalog.makes],
+    ["vehicle_models", "make_id", catalog.models],
+  ])
+    await q(
+      `UPDATE public.${table} r SET name = left('~' || r.id, 60)
+       FROM public.${table} o
+       LEFT JOIN jsonb_to_recordset($2::jsonb) AS x(id text, name text) ON x.id = o.id
+       WHERE r.id = o.id AND ($1::text[] IS NULL OR o.${scopeColumn} = ANY ($1))
+         AND o.name IS DISTINCT FROM x.name`,
+      [scoped, json(rows.map((m) => ({ id: m.id, name: m.name })))],
+    );
+
   const has = new Map();
   for (const m of catalog.models)
     for (const t of m.types)
@@ -116,7 +160,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     ],
   );
 
-  // A merge keeps each vehicle as it was, on the merged row: no guard, no trail line, as the workshop wrote nothing.
+  // A merge moves each vehicle to the merged row with no guard and no trail line, as the workshop wrote nothing.
   let merged = 0;
   const repoint = gone.filter((d) => d.used && sources.has(d.id));
   if (repoint.length) {
@@ -140,25 +184,6 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     ]);
   }
 
-  const goneMakes = (
-    await q(
-      `SELECT m.id, m.name FROM public.vehicle_makes m
-       WHERE ($1::text[] IS NULL OR m.id = ANY ($1)) AND m.id <> ALL ($2)`,
-      [scoped, makeIds],
-    )
-  ).rows;
-  const usedMakes = (
-    await q(
-      `SELECT m.name FROM public.vehicle_makes m WHERE m.id = ANY ($1)
-       AND (EXISTS (SELECT 1 FROM public.vehicles v WHERE v.make_id = m.id)
-            OR EXISTS (SELECT 1 FROM public.vehicle_catalog_misses s WHERE s.make_id = m.id))`,
-      [goneMakes.map((m) => m.id)],
-    )
-  ).rows;
-  if (usedMakes.length)
-    throw new Error(
-      `db:catalog: vehicles or misses name ${usedMakes.map((m) => m.name).join(", ")}; keep each make in the dataset.`,
-    );
   await q("DELETE FROM public.vehicle_makes WHERE id = ANY ($1)", [
     goneMakes.map((m) => m.id),
   ]);

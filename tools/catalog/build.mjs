@@ -12,6 +12,7 @@ import {
 import { VPIC_TYPES, WIKIDATA_CLASSES } from "./sources.mjs";
 
 const OUT = "prisma/catalog/catalog.json";
+const HISTORY = "prisma/catalog/versions.txt";
 const REPORT = `${RAW}/report.md`;
 const TYPES = vehicleTypes();
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -104,6 +105,10 @@ for (const m of models) {
 }
 for (const to of Object.values(merges.models))
   if (!ids.has(to)) problems.push(`merge: ${to} is not in the catalog`);
+// A make is offered for a type through its models: one with none would be offered for nothing.
+for (const m of makes.values())
+  if (!models.some((d) => d.make === m.id))
+    problems.push(`make ${m.id} has no model`);
 for (const id of Object.keys(curated.reviewed ?? {}))
   if (!ids.has(id))
     problems.push(`curated/types.json: reviewed ${id} is no model`);
@@ -209,6 +214,10 @@ const version = createHash("sha256")
   .digest("hex")
   .slice(0, 12);
 const rows = (list) => list.map((x) => `    ${JSON.stringify(x)}`).join(",\n");
+// Every version it had, so the deploy loads only over one this checkout knows (tools/db/catalog-loader.mjs).
+const history = readFileSync(HISTORY, "utf8").split("\n").filter(Boolean);
+if (history.at(-1) !== version)
+  writeFileSync(HISTORY, [...history, version, ""].join("\n"));
 writeFileSync(
   OUT,
   `{\n  "version": "${version}",\n  "makes": [\n${rows(sortedMakes)}\n  ],\n  "models": [\n${rows(sortedModels)}\n  ],\n  "merges": ${JSON.stringify(merges)}\n}\n`,

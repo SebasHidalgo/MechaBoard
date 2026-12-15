@@ -251,6 +251,37 @@ test("a type change keeps the make and model that fit it, and clears the rest sa
   });
 });
 
+test("two type changes before the first one's lists arrive still clear what does not fit, saying so", async ({
+  page,
+}) => {
+  const s = await shop("rapido");
+  const ana = await customer(s, "Ana Ñ Rápido");
+  await signIn(page, s.email);
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await pickType(page, "Pickup");
+  await pickMake(page, "Toyota");
+  await model(page).fill("hilu");
+  await option(page, "Hilux").click();
+  // From here each list takes three seconds: the second change comes before the first one's makes.
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["next-action"])
+      await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  await pickType(page, "SUV o todoterreno");
+  await pickType(page, "Motocicleta");
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitaron la marca y el modelo: «Toyota» no tiene modelos de tipo «Motocicleta».",
+      "info",
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(make(page)).toHaveValue("");
+  await expect(model(page)).toHaveValue("");
+});
+
 test("a vehicle saved off its type keeps its make and model, marked, and is fixed by choosing again", async ({
   page,
 }) => {

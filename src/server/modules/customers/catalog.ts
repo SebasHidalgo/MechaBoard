@@ -1,5 +1,5 @@
 import "server-only";
-import { cacheLife, cacheTag } from "next/cache";
+import { cacheLife } from "next/cache";
 import { z } from "zod";
 import { isVehicleType, type VehicleType } from "@/lib/customers";
 import {
@@ -12,17 +12,15 @@ import { withCatalog, withShop, type ShopContext } from "@/server/db";
 
 // The global catalog (R6, F2-G3): a type's makes, a make's models of a type; each answer small, from the server's cache.
 
-const TAG = "catalog";
 // The makes this shop uses most for a type, offered first.
 const LEAD = 5;
 
 const byName = (a: CatalogEntry, b: CatalogEntry) =>
   a.name.localeCompare(b.name, "es");
 
-/** The dataset loaded last (tools/db/catalog.mjs): the lists below are cached under it, so a new load is read within a second or two. */
+/** The dataset loaded last (tools/db/catalog.mjs): the lists below are cached by it, so a new load is read within a second or two. */
 async function catalogVersion(): Promise<string> {
   "use cache";
-  cacheTag(TAG);
   cacheLife("seconds");
   const row = await withCatalog((db) =>
     db.vehicleCatalogState.findUnique({
@@ -33,16 +31,16 @@ async function catalogVersion(): Promise<string> {
   return row?.version ?? "";
 }
 
+/** A type's makes by name, or every make for none. */
 async function typeMakes(
   version: string,
-  type: VehicleType,
+  type: VehicleType | null,
 ): Promise<CatalogEntry[]> {
   "use cache";
-  cacheTag(TAG, `${TAG}:${version}`);
   cacheLife("max");
   const makes = await withCatalog((db) =>
     db.vehicleMake.findMany({
-      where: { models: { some: { types: { some: { type } } } } },
+      where: type ? { models: { some: { types: { some: { type } } } } } : {},
       select: { id: true, name: true },
     }),
   );
@@ -55,7 +53,6 @@ async function typeModels(
   type: VehicleType,
 ): Promise<CatalogEntry[]> {
   "use cache";
-  cacheTag(TAG, `${TAG}:${version}`);
   cacheLife("max");
   const models = await withCatalog((db) =>
     db.vehicleModel.findMany({
@@ -64,16 +61,6 @@ async function typeModels(
     }),
   );
   return models.sort(byName);
-}
-
-async function makeNames(version: string): Promise<string[]> {
-  "use cache";
-  cacheTag(TAG, `${TAG}:${version}`);
-  cacheLife("max");
-  const makes = await withCatalog((db) =>
-    db.vehicleMake.findMany({ select: { name: true } }),
-  );
-  return makes.map((m) => m.name).sort((a, b) => a.localeCompare(b, "es"));
 }
 
 /** A type's makes: the ones this shop has used most for it first (`lead` of them), then the rest by name. */
@@ -98,9 +85,13 @@ export async function makesFor(
   return { type, makes: [...first, ...rest], lead: first.length };
 }
 
-/** A make's models of a type, by name; none for a make the catalog does not have. */
+/** A make's models of a type, by name; none, and nothing cached, for a make the type does not have. */
 export async function modelsFor(makeId: string, type: VehicleType) {
-  return typeModels(await catalogVersion(), makeId, type);
+  const version = await catalogVersion();
+  const makes = await typeMakes(version, type);
+  return makes.some((m) => m.id === makeId)
+    ? typeModels(version, makeId, type)
+    : [];
 }
 
 type Saved = FormCatalog["saved"];
@@ -116,7 +107,7 @@ export async function formCatalog(
       makes: null,
       models: null,
       saved: null,
-      every: await makeNames(await catalogVersion()),
+      every: (await typeMakes(await catalogVersion(), null)).map((m) => m.name),
     };
   const [makes, list] = await Promise.all([
     makesFor(ctx, type),

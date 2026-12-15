@@ -1,4 +1,4 @@
-// pnpm db:catalog, a deploy step: loads prisma/catalog/catalog.json, once per version (docs/f2.md, "The catalog").
+// pnpm db:catalog, a deploy step: loads prisma/catalog/catalog.json over a version it knows, once (docs/f2.md, "The catalog").
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { pgSettings } from "../../src/lib/db-tls.mjs";
@@ -8,7 +8,7 @@ import {
   scriptSchema,
 } from "../../src/lib/env.mjs";
 import { envFile } from "../env/files.mjs";
-import { loadCatalog } from "./catalog-loader.mjs";
+import { loadCatalog, loadsOver } from "./catalog-loader.mjs";
 
 const local = envFile(".env.local");
 assertDatabaseTarget(
@@ -32,6 +32,12 @@ const catalog = JSON.parse(
     "utf8",
   ),
 );
+const history = readFileSync(
+  new URL("../../prisma/catalog/versions.txt", import.meta.url),
+  "utf8",
+)
+  .split("\n")
+  .filter(Boolean);
 const client = new pg.Client(pgSettings(url));
 await client.connect();
 try {
@@ -41,7 +47,7 @@ try {
       "SELECT version FROM public.vehicle_catalog_state FOR UPDATE",
     )
   ).rows;
-  if (state?.version === catalog.version) {
+  if (!loadsOver(state.version, history)) {
     await client.query("ROLLBACK");
     console.log(`db:catalog: ${catalog.version} is loaded already.`);
   } else {
@@ -49,7 +55,7 @@ try {
     await client.query("COMMIT");
     const kept = Object.entries(misfits).map(([t, n]) => `${t} ${n}`);
     console.log(
-      `db:catalog: ${catalog.version} loaded over ${state?.version ?? "nothing"}: ${catalog.makes.length} makes, ${catalog.models.length} models; ${merged} vehicle(s) moved by merges; ${removed.makes} make(s) and ${removed.models} model(s) removed; vehicles kept off their type: ${kept.join(", ") || "none"}.`,
+      `db:catalog: ${catalog.version} loaded over ${state.version}: ${catalog.makes.length} makes, ${catalog.models.length} models; ${merged} vehicle(s) moved by merges; ${removed.makes} make(s) and ${removed.models} model(s) removed; vehicles kept off their type: ${kept.join(", ") || "none"}.`,
     );
   }
 } catch (error) {

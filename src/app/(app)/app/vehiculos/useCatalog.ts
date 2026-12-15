@@ -142,13 +142,19 @@ export function useCatalog({
     toast.info(notice.text, { id: "vehiculo-tipo" });
   }, [notice]);
 
-  // Only a catalog make is checked: «Otra» stays, whatever the type.
-  const onType = (next: string) =>
+  // Only a catalog make is checked: «Otra» stays, whatever the type; a check still waiting on its lists goes on to the next type.
+  const onType = (next: string) => {
+    const waiting = check?.make === make && check.model === model;
     setCheck(
-      isVehicleType(next) && next !== kind && known
-        ? { type: next, make, model, modelListed: fits, at: Date.now() }
-        : null,
+      !isVehicleType(next) || next === kind
+        ? null
+        : waiting
+          ? { ...check, type: next, at: Date.now() }
+          : known
+            ? { type: next, make, model, modelListed: fits, at: Date.now() }
+            : null,
     );
+  };
 
   return {
     kind,

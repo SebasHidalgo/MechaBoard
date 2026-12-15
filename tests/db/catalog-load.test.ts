@@ -155,6 +155,40 @@ describe("loading the catalog", () => {
       expect(makes.rows).toEqual([{ id: a }]);
     }));
 
+  it("lets a name pass between rows in one load: two models trading names, a make's id changing under its name", () =>
+    inTransaction(async (c) => {
+      await loadCatalog(c, first(), { scope });
+      const c2 = `${a}-c`;
+      const moved = {
+        ...catalog([
+          { ...hilux, name: corolla.name },
+          { ...corolla, name: hilux.name },
+          { ...pulsar, id: `${c2}-pulsar`, make: c2 },
+        ]),
+      };
+      moved.makes = moved.makes.map((m) =>
+        m.id === c2 ? { id: c2, name: `Marca ${b}` } : m,
+      );
+      await loadCatalog(c, moved, { scope: [...scope, c2] });
+      const names = await c.query(
+        'SELECT id, name FROM vehicle_models WHERE make_id = ANY($1) ORDER BY id COLLATE "C"',
+        [[...scope, c2]],
+      );
+      expect(names.rows).toEqual([
+        { id: `${c2}-pulsar`, name: pulsar.name },
+        { id: corolla.id, name: hilux.name },
+        { id: hilux.id, name: corolla.name },
+      ]);
+      const makes = await c.query(
+        "SELECT id, name FROM vehicle_makes WHERE id = ANY($1) ORDER BY id",
+        [[...scope, c2]],
+      );
+      expect(makes.rows).toEqual([
+        { id: a, name: `Marca ${a}` },
+        { id: c2, name: `Marca ${b}` },
+      ]);
+    }));
+
   it("refuses to remove a model a vehicle uses, unless a merge takes it", () =>
     inTransaction(async (c) => {
       await loadCatalog(c, first(), { scope });
@@ -206,6 +240,45 @@ describe("loading the catalog", () => {
 });
 
 describe("a merge", () => {
+  it("takes a leaving make's vehicles to another make's model, and the make goes", () =>
+    inTransaction(async (c) => {
+      await loadCatalog(c, first(), { scope });
+      const bike = await vehicle(c, "motorcycle", b, pulsar.id);
+      const home = { ...pulsar, id: `${a}-pulsar`, make: a };
+      await loadCatalog(
+        c,
+        catalog([hilux, corolla, home], { [pulsar.id]: home.id }),
+        { scope },
+      );
+      const after = await c.query(
+        "SELECT make_id, model_id FROM vehicles WHERE id = $1",
+        [bike.id],
+      );
+      expect(after.rows).toEqual([{ make_id: a, model_id: home.id }]);
+      const makes = await c.query(
+        "SELECT id FROM vehicle_makes WHERE id = ANY($1)",
+        [scope],
+      );
+      expect(makes.rows).toEqual([{ id: a }]);
+    }));
+
+  it("takes a model into one of its own name under a new id, its vehicles following", () =>
+    inTransaction(async (c) => {
+      await loadCatalog(c, catalog([hilux, corolla]), { scope });
+      const car = await vehicle(c, "automobile", a, corolla.id);
+      const renamed = { ...corolla, id: `${a}-corolla-nuevo` };
+      await loadCatalog(
+        c,
+        catalog([hilux, renamed], { [corolla.id]: renamed.id }),
+        { scope },
+      );
+      const after = await c.query(
+        "SELECT model_id FROM vehicles WHERE id = $1",
+        [car.id],
+      );
+      expect(after.rows).toEqual([{ model_id: renamed.id }]);
+    }));
+
   const twin = {
     id: `${a}-hilux-2`,
     make: a,

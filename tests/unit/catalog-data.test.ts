@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
 import { fold } from "../../tools/catalog/inputs.mjs";
+import { loadsOver } from "../../tools/db/catalog-loader.mjs";
 
 // The catalog's dataset as the deploy loads it (docs/f2.md, "The catalog"): clean, built, and asked for in small parts.
 
@@ -32,6 +33,14 @@ describe("the catalog's dataset", () => {
       .digest("hex")
       .slice(0, 12);
     expect(file.version).toBe(hash);
+  });
+
+  it("lists every version it had, from the migration's to its own, so a deploy goes forward only", () => {
+    const history = readFileSync("prisma/catalog/versions.txt", "utf8")
+      .split("\n")
+      .filter(Boolean);
+    expect(history[0]).toBe("f2-e");
+    expect(history.at(-1)).toBe(file.version);
   });
 
   it("names each make once, whatever its case, accents, spaces or signs", () => {
@@ -68,6 +77,11 @@ describe("the catalog's dataset", () => {
     expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
   });
 
+  it("gives every make a model, so each is offered for some type", () => {
+    const withModels = new Set(models.map((m) => m.make));
+    expect(makes.filter((m) => !withModels.has(m.id))).toEqual([]);
+  });
+
   it("merges a gone model into one it holds", () => {
     const ids = new Set(models.map((m) => m.id));
     for (const [from, to] of Object.entries(merges.models)) {
@@ -92,5 +106,20 @@ describe("the catalog's dataset", () => {
     const largest = Math.max(...byType, ...byMakeType.values());
     expect(largest).toBeLessThanOrEqual(150);
     expect(largest * 10).toBeLessThan(all);
+  });
+});
+
+describe("the deploy's catalog step", () => {
+  const history = ["f2-e", "aaa", "bbb", "ccc"];
+  it("loads over a version this checkout built, and skips its own", () => {
+    expect(loadsOver("f2-e", history)).toBe(true);
+    expect(loadsOver("bbb", history)).toBe(true);
+    expect(loadsOver("ccc", history)).toBe(false);
+  });
+
+  it("refuses a version this checkout never built: an older checkout, or a branch without main's newer dataset", () => {
+    expect(() => loadsOver("ddd", history)).toThrow(
+      "db:catalog: the database holds the catalog's ddd, which this checkout never built; deploy from a branch that has it (merge main first, docs/deploy.md §5.1).",
+    );
   });
 });
