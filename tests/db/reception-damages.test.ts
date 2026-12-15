@@ -192,6 +192,57 @@ describe("a draft's damages", () => {
     });
   });
 
+  it("are required from step 5 on (R8): no draft reaches it, passes it or is received with nothing recorded", async () => {
+    const d = await draft();
+    const step = (set: string) => mark(d.id, null, "reception", shop, set);
+    expect(await step("step = 4")).toHaveLength(1);
+    expect(await step("step = 5")).toBe("MB034");
+    expect(await step("step = 6")).toBe("MB034");
+    expect(await step("damages = '[]', step = 5")).toHaveLength(1);
+    // Once past it, the record is changed, never taken back.
+    expect(await mark(d.id, null)).toBe("MB034");
+    expect(await mark(d.id, [{ zone: "hood", kind: "dent" }])).toHaveLength(1);
+    expect(await step("step = 6")).toHaveLength(1);
+    const early = await draft();
+    await expect(
+      owner.query("UPDATE receptions SET status = 'received' WHERE id = $1", [
+        early.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MB034" });
+  });
+
+  it("are required on the drawing the vehicle has now, to be received: marks none of which fits it are nothing recorded", async () => {
+    const d = await draft();
+    const step = (set: string) => mark(d.id, null, "reception", shop, set);
+    await mark(d.id, [
+      { zone: "trunk", kind: "dent" },
+      { zone: "hood", kind: "scratch" },
+    ]);
+    expect(await step("step = 6")).toHaveLength(1);
+    await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
+      d.vehicle,
+    ]);
+    // The hood is on a pickup too: one mark that fits is a record.
+    expect(await step("step = 6")).toHaveLength(1);
+    await owner.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
+      d.vehicle,
+    ]);
+    await expect(
+      owner.query("UPDATE receptions SET status = 'received' WHERE id = $1", [
+        d.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MB034" });
+    // The draft's other steps are still saved (the server sends the person to step 5), and the marks wait on their drawing.
+    expect(await step("reported = 'Ruido'")).toHaveLength(1);
+    expect(await row(d.id)).toMatchObject({ damage_drawing: "car" });
+    await mark(d.id, [{ zone: "tank", kind: "dent" }]);
+    await owner.query(
+      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      [d.id],
+    );
+    expect(await row(d.id)).toMatchObject({ damage_drawing: "motorcycle" });
+  });
+
   it("owner, admin and reception save and read them; a mechanic neither, until the reception is received", async () => {
     const d = await draft();
     const marks = [{ zone: "roof", kind: "dent" }];

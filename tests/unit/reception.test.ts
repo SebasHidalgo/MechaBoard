@@ -19,13 +19,14 @@ import {
 // The reception flow's shared rules (docs/f2.md, R8; F2-F).
 
 describe("the steps", () => {
-  it("are 1 to 5 so far, on Recibir's one page (F2-F4, F2-G)", () => {
+  it("are 1 to 6 so far, on Recibir's one page (F2-F4, F2-G, F2-G2)", () => {
     expect(STEPS.map((s) => [s.n, s.title])).toEqual([
       [1, "Placa"],
       [2, "Cliente"],
       [3, "Qué reporta el cliente"],
       [4, "Kilometraje y combustible"],
       [5, "Daños visibles"],
+      [6, "Pertenencias"],
     ]);
   });
 
@@ -34,7 +35,8 @@ describe("the steps", () => {
     expect(resumeHref("r", 1)).toBe("/app/recibir?recepcion=r&paso=2");
     expect(resumeHref("r", 3)).toBe("/app/recibir?recepcion=r&paso=4");
     expect(resumeHref("r", 4)).toBe("/app/recibir?recepcion=r&paso=5");
-    expect(resumeHref("r", 5)).toBe("/app/recibir?recepcion=r&paso=resumen");
+    expect(resumeHref("r", 5)).toBe("/app/recibir?recepcion=r&paso=6");
+    expect(resumeHref("r", 6)).toBe("/app/recibir?recepcion=r&paso=resumen");
     expect(conflictHref("r", 3)).toBe(
       "/app/recibir?recepcion=r&paso=3&conflicto=1",
     );
@@ -42,9 +44,9 @@ describe("the steps", () => {
 
   it("read a step from the address, and nothing else", () => {
     expect(stepOf("1")).toBe(1);
-    expect(stepOf("5")).toBe(5);
+    expect(stepOf("6")).toBe(6);
     expect(stepOf("resumen")).toBe(SUMMARY);
-    for (const sent of ["0", "6", "2.0", " 2", "cliente", "", undefined, ["2"]])
+    for (const sent of ["0", "7", "2.0", " 2", "cliente", "", undefined, ["2"]])
       expect(stepOf(sent)).toBeNull();
   });
 
@@ -132,5 +134,13 @@ describe("its refusals", () => {
       fuel: "Elija cuánto combustible tiene.",
     });
     expect(receptionFieldErrors(["recepcion.cambio"])).toEqual({});
+    // Each step's own codes, by its own words.
+    expect(
+      receptionFieldErrors(["noDamage.falta", "qty_child_seat", "otherText"]),
+    ).toEqual({
+      noDamage: "Marque al menos un daño, o elija «Sin daños visibles».",
+      qty_child_seat: "Escriba cuántas, de 1 a 9.",
+      otherText: "Lo que deja lleva hasta 200 letras.",
+    });
   });
 });

@@ -8,17 +8,23 @@ import {
   marked,
   next,
   running,
+  STEP_6,
   stepUrl,
-  SUMMARY,
   tap,
+  toSummary,
   zoneButton,
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// Step 5, «Daños visibles» (F2-G; docs/f2.md, R8): each drawing, the step's rule, the keyboard, no scripts, each role.
+// Step 5, «Daños visibles» (F2-G, F2-G2; docs/f2.md, R8): each drawing, the step's rules, a thumb's room, the keyboard, no scripts, each role.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const REQUIRED = "Marque al menos un daño, o elija «Sin daños visibles».";
+// A thumb's room on a 360 px phone, in CSS px.
+const THUMB = 48;
+// A class of its own, not another's variant of it (active:fill-…).
+const filled = (fill: string) => new RegExp(`(^|\\s)${fill}(\\s|$)`);
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const { team, written, draft, saved } = arranged(db);
@@ -111,22 +117,21 @@ test("a damage marked, changed and removed on each type's drawing, on a phone, a
       ]);
       await expect(drawn(page, b)).not.toHaveAttribute("data-marked");
 
-      await next(page);
-      await expect(page).toHaveURL(SUMMARY);
+      await toSummary(page);
       const line = page
         .getByRole("definition")
         .filter({ hasText: `${zoneLabel(a)}: rayón` });
       await expect(line).toContainText("Abajo, viejo");
       await expect(drawn(line, a)).toHaveAttribute("data-marked", "");
       expect(await saved(d.id)).toMatchObject({
-        step: 5,
+        step: 6,
         damage_drawing: drawing,
         damages: [{ zone: a, kind: "scratch", note: "Abajo, viejo" }],
       });
     });
 });
 
-test("«Sin daños visibles» in one tap, never with marks; nothing marked goes on; a type changed since says what it left out", async ({
+test("«Sin daños visibles» in one tap, never with marks; a type changed since says what it left out", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
@@ -141,24 +146,17 @@ test("«Sin daños visibles» in one tap, never with marks; nothing marked goes 
     .filter({ hasText: "Daños visibles" })
     .getByRole("definition");
 
-  // Nothing marked: the step is optional (R8), and nothing is recorded.
+  // One tap records that it has none.
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
   await expect(marked(page)).toContainText("Ninguno todavía.");
-  await next(page);
-  await expect(page).toHaveURL(SUMMARY);
-  await expect(line).toHaveText("Nada anotado");
-  expect(await saved(d.id)).toMatchObject({ step: 5, damages: null });
-
-  // One tap records that it has none.
-  await page.goto(stepUrl(d.id));
   await none.click();
   await expect(none).toHaveAttribute("aria-pressed", "true");
   await expect(marked(page)).toContainText("Ninguno: sin daños visibles.");
-  await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await toSummary(page);
   await expect(line).toHaveText("Sin daños visibles");
   expect(await saved(d.id)).toMatchObject({
+    step: 6,
     damage_drawing: "car",
     damages: [],
   });
@@ -195,8 +193,7 @@ test("«Sin daños visibles» in one tap, never with marks; nothing marked goes 
     await sheet.getByRole("button", { name: kind }).click();
     await sheet.getByRole("button", { name: "Listo" }).click();
   }
-  await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await toSummary(page);
   await written(
     t.owner,
     "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
@@ -212,11 +209,140 @@ test("«Sin daños visibles» in one tap, never with marks; nothing marked goes 
   await expect(zoneButton(page, "bed")).toHaveCount(1);
   await expect(zoneButton(page, "trunk")).toHaveCount(0);
   await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
     damages: [{ zone: "hood", kind: "scratch" }],
   });
+});
+
+test("the step is required: «Seguir» with nothing marked stays, said at «Sin daños visibles»; a mark or that choice settles it; the same without scripts", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("obligatorio");
+  const d = await draft(t);
+  const page = await as(browser, t.reception);
+  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  const hood = page.getByRole("dialog", { name: "Capó" });
+  const here = new RegExp(`recepcion=${d.id}&paso=5$`);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  await expect(none).toHaveAccessibleDescription("");
+
+  // Nothing marked, nothing chosen: refused at the choice that settles it, with no toast, and nothing saved.
+  await next(page);
+  await expect(none).toHaveAccessibleDescription(REQUIRED);
+  await expect(page.locator("#sin-danos-error")).toBeVisible();
+  await expect(page).toHaveURL(here);
+  await expect(toast(page, "alert", /./)).toHaveCount(0);
+  expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
+
+  // A mark makes it go.
+  await tap(page, "hood");
+  await hood.getByRole("button", { name: "Golpe" }).click();
+  await hood.getByRole("button", { name: "Listo" }).click();
+  await expect(marked(page).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText(REQUIRED)).toHaveCount(0);
+  // Unmarked, the step has nothing again: refused again.
+  await marked(page).getByRole("button", { name: "Quitar: Capó" }).click();
+  await expect(marked(page)).toContainText("Ninguno todavía.");
+  await expect(none).toHaveAccessibleDescription("");
+  await next(page);
+  await expect(none).toHaveAccessibleDescription(REQUIRED);
+  await expect(page).toHaveURL(here);
+  await expect(toast(page, "alert", /./)).toHaveCount(0);
+  expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
+
+  // «Sin daños visibles» makes it go too, and the step is saved: step 6 is next.
+  await none.click();
+  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await expect(none).toHaveAccessibleDescription("");
+  await expect(page.getByText(REQUIRED)).toHaveCount(0);
+  await next(page);
+  await expect(page).toHaveURL(STEP_6);
+  expect(await saved(d.id)).toMatchObject({ step: 5, damages: [] });
+  // The summary waits for step 6: its address leads back there.
+  await page.goto(`/app/recibir?recepcion=${d.id}&paso=resumen`);
+  await expect(page).toHaveURL(STEP_6);
+
+  // Without scripts, another draft: the same words at the checkbox, after the refused send.
+  const e = await draft(t);
+  const plain = await page.context().newPage();
+  await plain.route(NO_SCRIPTS, (r) => r.abort());
+  await plain.goto(stepUrl(e.id));
+  const box = plain.getByRole("checkbox", { name: "Sin daños visibles" });
+  await expect(box).toHaveAccessibleDescription("");
+  await next(plain);
+  await expect(plain).toHaveURL(/&paso=5&respuesta=[\w-]+$/);
+  await expect(box).toHaveAccessibleDescription(REQUIRED);
+  await expect(box).not.toBeChecked();
+  expect(await saved(e.id)).toMatchObject({ step: 4, damages: null });
+  await plain.getByText("Sin daños visibles", { exact: true }).click();
+  await expect(box).toBeChecked();
+  await next(plain);
+  await expect(plain).toHaveURL(STEP_6);
+  expect(await saved(e.id)).toMatchObject({ step: 5, damages: [] });
+});
+
+test("on a 360 px phone the drawing takes the screen's whole width, and every zone of every drawing has a thumb's room", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  const t = await team("pulgar");
+  const page = await as(browser, t.reception, { width: 360, height: 780 });
+  for (const [type, drawing] of DRAWN)
+    await test.step(drawing, async () => {
+      const d = await draft(t, type);
+      await page.goto(stepUrl(d.id));
+      await expect(running(page)).toBeVisible();
+      const box = await page.locator("[data-drawing]").boundingBox();
+      expect(Math.abs(box!.width - 360)).toBeLessThanOrEqual(0.5);
+      // As tests/e2e/vehicle-drawing.spec.ts measures it: one target, a shape or its halo, not the span of a zone's shapes.
+      const seen = await page.locator("[data-drawing] svg").evaluate(
+        (svg, zones) =>
+          zones.map((zone) => {
+            const targets = [
+              ...svg.querySelectorAll(`[data-zone="${zone}"]`),
+            ].map((el) => {
+              const box = el.getBoundingClientRect();
+              return Math.floor(Math.min(box.width, box.height));
+            });
+            return { zone, target: Math.max(...targets) };
+          }),
+        [...DRAWINGS[drawing]],
+      );
+      expect(seen).toHaveLength(DRAWINGS[drawing].length);
+      expect(seen.filter((z) => z.target < THUMB)).toEqual([]);
+    });
+});
+
+test("with a mouse on a computer, a small part's hit area tints the part's own shapes, and leaving the drawing takes the tint away", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("raton");
+  const d = await draft(t);
+  const page = await as(browser, t.owner, { width: 1440, height: 900 });
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  const hit = page.locator('svg path[data-hit][data-zone="left_mirror"]');
+  const shapes = page.locator(
+    'svg path[data-zone="left_mirror"]:not([data-hit])',
+  );
+  const count = await shapes.count();
+  expect(count).toBeGreaterThan(1);
+  const all = (fill: string) => Array<RegExp>(count).fill(filled(fill));
+  await expect(shapes).toHaveClass(all("fill-surface-raised"));
+
+  // The mirror's room for a thumb, not the mirror: every view's mirror is tinted, and no other zone.
+  await hit.hover();
+  await expect(shapes).toHaveClass(all("fill-surface-sunken"));
+  await expect(drawn(page, "hood")).toHaveClass(filled("fill-surface-raised"));
+  // Off the drawing, on the step's title.
+  await page.getByRole("heading", { level: 2, name: "Daños visibles" }).hover();
+  await expect(shapes).toHaveClass(all("fill-surface-raised"));
+  await expect(page.locator("svg [data-marked]")).toHaveCount(0);
 });
 
 test("by keyboard on a computer: each zone a button in the drawing's order, its editor beside the drawing", async ({
@@ -295,7 +421,7 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
   await expect(none).toHaveAttribute("aria-disabled", "true");
 
   await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damages: [
       { zone: "hood", kind: "scratch", note: "Largo, del lado del chofer" },
@@ -347,7 +473,7 @@ test("a step left open while the vehicle's type changes: its save is refused, sa
   await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
   await expect(page.getByText("El dibujo es otro ahora")).toBeVisible();
   await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
     damages: [{ zone: "hood", kind: "dent" }],
@@ -398,8 +524,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
   // The kind and its note, saved; the summary says them.
   await kind("Cajón").selectOption("Rayón");
   await note("Cajón").fill("Rayado por dentro");
-  await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await toSummary(page);
   await expect(
     page.getByRole("definition").filter({ hasText: "Cajón: rayón" }),
   ).toContainText("Rayado por dentro");
@@ -459,7 +584,7 @@ test("owner, admin and reception mark damages; a mechanic does not open the step
     await sheet.getByRole("button", { name: "Otro" }).click();
     await sheet.getByRole("button", { name: "Listo" }).click();
     await next(page);
-    await expect(page).toHaveURL(SUMMARY);
+    await expect(page).toHaveURL(STEP_6);
     expect((await saved(d.id)).updated_by).toBe(t[role].id);
   }
   expect((await saved(d.id)).damages).toEqual(

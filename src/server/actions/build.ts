@@ -10,6 +10,7 @@ import { type Who, logStep, logUnexpected } from "@/server/log";
 import {
   COULD_NOT_SAVE,
   describeError,
+  NO_NUL,
   rowChanged,
   toneOf,
   unexpectedMessage,
@@ -129,6 +130,20 @@ function run<S extends z.ZodType, T>(
     };
     try {
       const fn = await body(form, who);
+      // No text holds a NUL: the database's takes none, and each field says so itself (F2-G2).
+      const nul = Object.keys(values).filter((f) => values[f].includes("\0"));
+      if (nul.length) {
+        logStep("action.rejected", {
+          kind,
+          reason: "nul",
+          invalid: nul.length,
+        });
+        return await failed({
+          ok: false,
+          error: NO_NUL,
+          fieldErrors: Object.fromEntries(nul.map((f) => [f, NO_NUL])),
+        });
+      }
       const parsed = spec.schema.safeParse(Object.fromEntries(form));
       if (!parsed.success) {
         const fieldErrors: FieldErrors = {};

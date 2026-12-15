@@ -628,6 +628,9 @@ model Reception {
   damageDrawing    String?             @map("damage_drawing")
   // Null while not recorded; an empty list is «Sin daños visibles»; else {zone, kind, note?} per zone.
   damages          Json?
+  // Null while not recorded; an empty list is «No deja nada»; else {item, qty?, text?} per item (F2-G2).
+  belongings       Json?
+  belongingsNote   String?             @map("belongings_note")
   receivedAt       DateTime?           @map("received_at") @db.Timestamptz(6)
   plateSnapshot    String?             @map("plate_snapshot")
   customerSnapshot Json?               @map("customer_snapshot")

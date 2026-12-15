@@ -1,4 +1,9 @@
-import type { Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+} from "@playwright/test";
 import { brand } from "../../src/lib/brand";
 import { choose } from "../support/select";
 import { shots } from "../support/shots";
@@ -20,6 +25,17 @@ import { expect, test } from "../support/test";
 const scripts = "**/_next/static/chunks/**/*.js";
 const deep = "/app/perfil";
 const deepNext = /\?next=%2Fapp%2Fperfil$/;
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  opened.push(context);
+  return context;
+}
 
 // Signed out on the deep page, through sign-in to the step after the code.
 async function signInFromDeepPage(page: Page, email: string) {
@@ -187,7 +203,7 @@ test.describe("where a person belongs, before the scripts", () => {
     page,
     browser,
   }) => {
-    const owner = await (await browser.newContext()).newPage();
+    const owner = await (await newContext(browser)).newPage();
     await registerShop(
       owner,
       `dueno-sinnombre+${Date.now()}@mechaboard.test`,
@@ -244,7 +260,7 @@ test.describe("where a person belongs, before the scripts", () => {
     await registerShop(page, email, "Vuelve Uno Ñandú", "Taller Ñ Vuelve");
     await context.close();
     // A fresh browser: Next renders the action's redirect with its cookies, so they need the shop.
-    const fresh = await browser.newContext(test.info().project.use);
+    const fresh = await newContext(browser, test.info().project.use);
     const other = await fresh.newPage();
     const before = (await codes(email)).length;
     await other.goto("/entrar");
@@ -260,6 +276,5 @@ test.describe("where a person belongs, before the scripts", () => {
     expect(
       (await fresh.cookies()).some((c) => c.name === "mechaboard_shop"),
     ).toBe(true);
-    await fresh.close();
   });
 });

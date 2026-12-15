@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import pg from "pg";
@@ -12,6 +12,17 @@ import {
 } from "../support/auth";
 import { emailedLink } from "../support/fake-mail";
 import { expect, test } from "../support/test";
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 // Text comes from the reason code, never matched words; an unexpected failure keeps the offer.
 test("the invitation page speaks by reason code", async ({ page }) => {
@@ -133,7 +144,7 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   test.setTimeout(180_000);
   const stamp = Date.now();
   const invited = `invitada+${stamp}@mechaboard.test`;
-  const owner = await (await browser.newContext()).newPage();
+  const owner = await (await newContext(browser)).newPage();
   await registerShop(
     owner,
     `dueno-correo+${stamp}@mechaboard.test`,
@@ -142,7 +153,7 @@ test("someone else's invitation: «Entrar con otro correo» signs out and the ri
   );
   const link = await shopInviting(owner, invited);
 
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await newContext(browser)).newPage();
   await signUp(page, `otra+${stamp}@mechaboard.test`, "Otra Persona");
   await expect(page).toHaveURL(/\/sin-taller/);
   await page.goto(link);
@@ -173,7 +184,7 @@ test("the offer names the shop in the ink band, and says how the person will app
 }) => {
   test.setTimeout(150_000);
   const stamp = Date.now();
-  const owner = await (await browser.newContext()).newPage();
+  const owner = await (await newContext(browser)).newPage();
   await registerShop(
     owner,
     `dueno-tablero+${stamp}@mechaboard.test`,
@@ -188,7 +199,7 @@ test("the offer names the shop in the ink band, and says how the person will app
     await owner.getByLabel("Enlace de invitación").inputValue(),
   ).pathname;
 
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await newContext(browser)).newPage();
   await signUp(page, `sofia-tab+${stamp}@mechaboard.test`, "Sofía Tablero");
   await expect(page).toHaveURL(/\/sin-taller/);
   await page.goto(link);

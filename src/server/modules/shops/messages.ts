@@ -35,6 +35,9 @@ export const ACCOUNT_BUSY =
 
 // A hidden field that did not pass: nothing the person can fix but try again.
 export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
+/** A text that holds a NUL character, at its field: the database's text takes none. */
+export const NO_NUL =
+  "Este texto trae un carácter que no se puede guardar. Bórrelo y escríbalo de nuevo.";
 
 // A row the page still shows changed: the page renders again as it is now, and its dialog closes.
 export const rowChanged = (e: unknown) =>

@@ -1,3 +1,4 @@
+import type { Browser, BrowserContext } from "@playwright/test";
 import pg from "pg";
 import { registerShop, signUp } from "../support/auth";
 import { choose } from "../support/select";
@@ -6,6 +7,17 @@ import { expect, test } from "../support/test";
 // The owner's screens after the design review (D9–D22, docs.local/design-review).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 test("an owner's board, menu, profile, settings, team and history", async ({
   page,
@@ -68,7 +80,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   expect((await profile.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Someone in the team, as administration.
-  const other = await (await browser.newContext()).newPage();
+  const other = await (await newContext(browser)).newPage();
   const otherEmail = `luis-revision+${stamp}@mechaboard.test`;
   await signUp(other, otherEmail, "Luis Revisión");
   await expect(other).toHaveURL(/\/sin-taller/);

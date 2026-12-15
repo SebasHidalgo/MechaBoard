@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import {
   codes,
@@ -20,6 +20,17 @@ import { expect, test } from "../support/test";
 // Opening a shop from Administración's invitation (R4–R10, amendments 4 and 8), on a phone.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
@@ -140,7 +151,7 @@ test("a team invitation sent to the address is taken from /sin-taller, without i
   browser,
 }) => {
   test.setTimeout(150_000);
-  const owner = await (await browser.newContext()).newPage();
+  const owner = await (await newContext(browser)).newPage();
   await registerShop(
     owner,
     `duena-equipo+${stamp()}@mechaboard.test`,
@@ -338,7 +349,7 @@ test("removed from a shop (R9): the notice says how to come back", async ({
 }) => {
   test.setTimeout(150_000);
   const ownerEmail = `duena-r9+${stamp()}@mechaboard.test`;
-  const owner = await (await browser.newContext()).newPage();
+  const owner = await (await newContext(browser)).newPage();
   await registerShop(owner, ownerEmail, "Dueña Ñ", "Taller Quita Ñ");
   const email = `quitado+${stamp()}@mechaboard.test`;
   await signUp(page, email, "Luis Quitado");

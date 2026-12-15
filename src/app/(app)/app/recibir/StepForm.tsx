@@ -28,11 +28,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import {
+  BELONGING_ITEMS,
+  belongingFields,
+  belongingsFrom,
+  belongingsText,
+  saysBelongingError,
+  itemField,
+  NOTHING_LEFT,
+  OTHER_TEXT,
+  typedBelongings,
+} from "@/lib/belongings";
+import {
   damageFields,
   damagesFrom,
   damagesText,
   type Drawing,
+  DRAWINGS,
   isDamageField,
+  kindField,
+  NO_DAMAGE,
   typedDamages,
 } from "@/lib/damage";
 import {
@@ -61,6 +75,11 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
+import {
+  BelongingFields,
+  belongingsIn,
+  putBelongings,
+} from "./BelongingFields";
 import { ConflictDialog } from "./ConflictDialog";
 import { DamageFields, damagesIn, putDamages } from "./DamageFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
@@ -71,18 +90,29 @@ const FIELDS = [
   "reported",
   "odometer",
   "fuel",
+  "belongingsNote",
 ] as const;
 type Field = (typeof FIELDS)[number];
 
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
 const BROUGHT = "broughtBy";
-// What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks.
+// What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list.
 const meant = (values: Record<string, string> | undefined) =>
   values && {
     ...values,
     ...(values[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
     damages: damagesText(typedDamages(values)),
+    belongings: belongingsText(typedBelongings(values)),
   };
+// A choice that settles another field's problem: a mark, «Sin daños visibles»'s; an item, «No deja nada»'s.
+const LINKED = Object.fromEntries([
+  ...[...new Set(Object.values(DRAWINGS).flat())].map((z) => [
+    kindField(z),
+    [NO_DAMAGE],
+  ]),
+  ...BELONGING_ITEMS.map((i) => [itemField(i.id), [NOTHING_LEFT]]),
+  [OTHER_TEXT, [NOTHING_LEFT]],
+]);
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
   return f instanceof HTMLInputElement && f.checked;
@@ -102,6 +132,8 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     odometer: get("odometer"),
     fuel: get("fuel"),
     damages: damagesIn(form),
+    belongings: belongingsIn(form),
+    belongingsNote: get("belongingsNote"),
   };
 }
 
@@ -115,6 +147,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
   )
     sw.click();
   if (values.damages) putDamages(form, values.damages);
+  if (values.belongings) putBelongings(form, values.belongings);
   for (const [name, value] of Object.entries(values)) {
     const f = form?.elements.namedItem(name);
     if (f instanceof RadioNodeList) {
@@ -139,7 +172,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
 const PHONE = { kind: "phone", world: true } as const;
 const KM = { kind: "km" } as const;
 
-// Steps 2 to 5 of a reception (F2-F, F2-G, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
+// Steps 2 to 6 of a reception (F2-F, F2-G, F2-G2, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
 export function StepForm({
   shopId,
   receptionId,
@@ -180,7 +213,10 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
+    state,
+    LINKED,
+  );
   const form = useRef<HTMLFormElement>(null);
   const fields = useRef<HTMLFieldSetElement>(null);
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
@@ -216,14 +252,14 @@ export function StepForm({
       (!sameStep(step, initial, base.initial) &&
         !sameStep(step, { ...NO_VALUES, ...meant(sent) }, initial)));
   const live = useHydrated();
-  // Before the scripts the zones' list shows each of its problems; the drawing has no place for them.
-  const shown =
-    state?.ok === false && !live
-      ? [
-          ...FIELDS,
-          ...Object.keys(state.fieldErrors ?? {}).filter(isDamageField),
-        ]
-      : FIELDS;
+  // The list's fields with a place say their own problems; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always.
+  const shown = [
+    ...FIELDS,
+    ...Object.keys((state?.ok === false && state.fieldErrors) || {}).filter(
+      (f) =>
+        saysBelongingError(f) || (live ? f === NO_DAMAGE : isDamageField(f)),
+    ),
+  ];
   const refused = conflict ? null : refusalToast(state, shown);
   const [reported, setReported] = useState(v.reported);
   const [km, setKm] = useState(v.odometer);
@@ -599,6 +635,16 @@ export function StepForm({
               errors={errors}
             />
           </div>
+        )}
+
+        {step === 6 && (
+          <BelongingFields
+            fields={
+              sent ?? belongingFields(belongingsFrom(base.initial.belongings))
+            }
+            note={v.belongingsNote}
+            errors={errors}
+          />
         )}
 
         {step === 4 && (

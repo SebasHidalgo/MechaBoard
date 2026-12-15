@@ -31,7 +31,11 @@ export async function searchCustomers(
   ctx: ShopContext,
   input: SearchInput,
 ): Promise<{ hits: SearchHit[]; idLimited: boolean }> {
-  const { query, byId } = searchSchema.parse(input);
+  // A NUL is no character of a search, and the database's text takes none.
+  const { query, byId } = searchSchema.parse({
+    ...input,
+    query: input.query.replaceAll("\0", ""),
+  });
   return withShop(ctx, async (db, me) => {
     const byPhone = can(me.role, { action: "viewCustomerContacts" });
     const rows = await db.$queryRaw<Row[]>`

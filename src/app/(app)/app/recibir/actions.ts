@@ -80,6 +80,10 @@ function refuse(codes: string[]): never {
     throw new Refusal("Primero confirme el cliente, en el paso 2.", {
       reason: "recepcion.orden",
     });
+  if (codes.includes("recepcion.danos"))
+    throw new Refusal("Primero anote los daños, en el paso 5.", {
+      reason: "recepcion.danos",
+    });
   const fieldErrors = receptionFieldErrors(codes);
   throw new Refusal(Object.values(fieldErrors)[0] ?? "", {
     fieldErrors,
@@ -117,7 +121,7 @@ export const restartReceptionAction = shopAction(
   {
     schema: z.object({
       vehicleId: z.string().max(40),
-      step: z.enum(["2", "3", "4", "5"]),
+      step: z.enum(["2", "3", "4", "5", "6"]),
     }),
     once: "receptionRestart",
   },

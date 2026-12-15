@@ -67,7 +67,7 @@ async function written(by: Person, sql: string, params: unknown[]) {
     await client.query("COMMIT");
     return rows[0]?.id;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();
@@ -401,7 +401,7 @@ test("a reception discarded or received while someone types: what they typed sta
   await words(lucia).fill("Ahora también vibra.");
   await written(
     t.owner,
-    "UPDATE receptions SET status = 'received' WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING id",
     [second],
   );
   await expect(

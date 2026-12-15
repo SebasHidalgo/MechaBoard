@@ -1,4 +1,10 @@
-import type { Locator, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Locator,
+  Page,
+} from "@playwright/test";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import pg from "pg";
@@ -9,6 +15,17 @@ import { expect, test } from "../support/test";
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  opened.push(context);
+  return context;
+}
 
 const userId = async (email: string) =>
   (await db.query("SELECT id FROM auth.users WHERE email = $1", [email]))
@@ -79,8 +96,8 @@ for (const viewport of [
     test.setTimeout(180_000);
     const stamp = `${Date.now()}-${viewport.width}`;
     const use = { ...test.info().project.use, viewport };
-    const owner = await (await browser.newContext(use)).newPage();
-    const mech = await (await browser.newContext(use)).newPage();
+    const owner = await (await newContext(browser, use)).newPage();
+    const mech = await (await newContext(browser, use)).newPage();
     const ownerEmail = `hojas+${stamp}@mechaboard.test`;
     const mechEmail = `hojas-m+${stamp}@mechaboard.test`;
 

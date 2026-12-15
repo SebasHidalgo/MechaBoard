@@ -1,3 +1,4 @@
+import { belongingsFrom, belongingsKey, belongingsShown } from "./belongings";
 import { damagesFrom, damagesKey, damagesShown } from "./damage";
 import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
 
@@ -8,6 +9,8 @@ export const STEP_FIELDS = {
   4: ["odometer", "fuel"],
   // The marks as one value: a list as JSON, empty while not recorded (src/lib/damage.ts).
   5: ["damages"],
+  // The list the same way (src/lib/belongings.ts), and its note.
+  6: ["belongings", "belongingsNote"],
 } as const;
 /** The steps saved as a form: every one past the plate's. */
 export type FormStep = keyof typeof STEP_FIELDS;
@@ -23,6 +26,8 @@ export const NO_VALUES: StepValues = {
   odometer: "",
   fuel: "",
   damages: "",
+  belongings: "",
+  belongingsNote: "",
 };
 
 /** Who saved the other version, as a sentence's subject and after «lo de». */
@@ -46,12 +51,15 @@ export const FIELD_NAMES: Record<StepField, string> = {
   odometer: "Kilometraje",
   fuel: "Combustible",
   damages: "Daños",
+  belongings: "Pertenencias",
+  belongingsNote: "Nota de las pertenencias",
 };
 
 // As the server would store it: trimmed, a phone's or a reading's digits, one kind of line break.
 function normal(field: StepField, value: string) {
   const v = value.trim();
   if (field === "damages") return damagesKey(v);
+  if (field === "belongings") return belongingsKey(v);
   if (field === "broughtByPhone") return v.replace(/[^0-9+]/g, "");
   if (field === "odometer") {
     const km = kmOf(v);
@@ -82,6 +90,8 @@ export function shownValue(field: StepField, value: string) {
   const v = value.trim();
   if (!v) return "Nada";
   if (field === "damages") return damagesShown(damagesFrom(v)) || "Nada";
+  if (field === "belongings")
+    return belongingsShown(belongingsFrom(v)) || "Nada";
   if (field === "fuel")
     return FUEL_LEVELS.find((f) => String(f.value) === v)?.label ?? v;
   if (field === "odometer") {

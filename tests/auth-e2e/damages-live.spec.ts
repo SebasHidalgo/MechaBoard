@@ -7,8 +7,8 @@ import {
   marked,
   next,
   running,
+  STEP_6,
   stepUrl,
-  SUMMARY,
   tap,
   zoneButton,
   type Person,
@@ -61,7 +61,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   // Nothing unsaved on the owner's side: the drawing gets the mark, and says who made it.
   await mark(lucia, "hood", "Capó", "Golpe");
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   await expect(drawn(owner, "hood")).toHaveAttribute("data-marked", "");
   await expect(marked(owner).getByRole("listitem")).toHaveText([
     /Capó\s*Golpe/,
@@ -81,7 +81,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   const token = owner.locator('input[name="formToken"]');
   const before = await token.inputValue();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   await expect(token).not.toHaveValue(before);
   await expect(roof).toBeVisible();
   await expect(drawn(owner, "tailgate")).not.toHaveAttribute("data-marked");
@@ -137,7 +137,7 @@ test("both save the damages at once, on phones: the dialog, and «Usar lo de …
 
   await mark(lucia, "trunk", "Maletero", "Golpe");
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   await mark(owner, "hood", "Capó", "Rayón");
   await next(owner);
   const dialog = owner.getByRole("dialog");
@@ -189,7 +189,7 @@ test("on a computer, a zone's editor open beside the drawing is never drawn over
   const token = owner.locator('input[name="formToken"]');
   const before = await token.inputValue();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   await expect(token).not.toHaveValue(before);
   await expect(kinds).toBeVisible();
   await expect(drawn(owner, "trunk")).not.toHaveAttribute("data-marked");
@@ -243,13 +243,13 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   ]);
   expect((await saved(second)).damages).toBeNull();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   expect(await saved(second)).toMatchObject({
     damages: [{ zone: "hood", kind: "dent" }],
   });
 });
 
-test("the vehicle's type changed on another screen while someone marks: the drawing follows with the draft's next signal, and says what went", async ({
+test("the vehicle's type changed on another screen while someone marks: the drawing follows at once, and says what went", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
@@ -260,26 +260,26 @@ test("the vehicle's type changed on another screen while someone marks: the draw
   await expect(running(lucia)).toBeVisible();
   await mark(lucia, "hood", "Capó", "Rayón");
   await mark(lucia, "trunk", "Maletero", "Golpe");
+  // A step hears its vehicle too: the change's own signal brings the page (the database sends it), with no save of the draft.
+  const before = await saved(d.id);
   await written(
     t.owner,
     "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
     [d.vehicle],
   );
-  // A step hears its draft, not its vehicle: another step's save brings the page, and the type with it.
-  await written(
-    t.owner,
-    "UPDATE receptions SET reported = 'Frenos.' WHERE id = $1 RETURNING id",
-    [d.id],
-  );
   // The pickup's drawing: the hood's mark stays, the trunk's has no place on it.
   await expect(zoneButton(lucia, "bed")).toHaveCount(1);
   await expect(zoneButton(lucia, "trunk")).toHaveCount(0);
+  await expect(
+    lucia.getByText("El tipo del vehículo cambió", { exact: true }),
+  ).toBeVisible();
   await expect(lucia.getByText("El dibujo es otro ahora")).toBeVisible();
+  expect(await saved(d.id)).toEqual(before);
   await expect(marked(lucia).getByRole("listitem")).toHaveText([
     /Capó\s*Rayón/,
   ]);
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
     damages: [{ zone: "hood", kind: "scratch" }],

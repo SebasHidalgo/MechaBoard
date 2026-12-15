@@ -1,4 +1,5 @@
 import type { FieldErrors } from "@/shared/result";
+import { belongingError } from "./belongings";
 import { damageError } from "./damage";
 
 // The reception flow (docs/f2.md, R8): the steps built so far, what each keeps, and its answers.
@@ -29,6 +30,11 @@ export const STEPS = [
     n: 5,
     title: "Daños visibles",
     lead: "Lo que el vehículo ya trae al llegar, para que quede anotado.",
+  },
+  {
+    n: 6,
+    title: "Pertenencias",
+    lead: "Lo que el cliente deja dentro del vehículo, para devolverlo igual.",
   },
 ] as const;
 
@@ -167,7 +173,7 @@ export function receptionFieldErrors(codes: string[]): FieldErrors {
   for (const code of codes) {
     const [field, text] = isCode(code)
       ? [code.split(".")[0], MESSAGES[code]]
-      : (damageError(code) ?? []);
+      : (damageError(code) ?? belongingError(code) ?? []);
     if (field && text) out[field] ??= text;
   }
   return out;

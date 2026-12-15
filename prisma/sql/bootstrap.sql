@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261222100000', true);
+SELECT set_config('app.bootstrap_version', '20261223100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2362,11 +2362,12 @@ $$;
 -- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
-              fuel, damage_drawing, damages, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at,
-              updated_by)
+              fuel, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
+              created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
-GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages) ON public.receptions TO app_user;
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note)
+  ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
 GRANT SELECT ON public.shop_counters TO app_user;
 
@@ -2505,7 +2506,39 @@ CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb) RETURNS b
   END
   $$;
 
--- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks, and numbers on receiving.
+-- Step 6's items (docs/f2.md, F2-G2): what a customer leaves, in the form's order, and which are counted; src/lib/belongings.ts holds the same list.
+CREATE OR REPLACE FUNCTION app.belonging_items() RETURNS TABLE (item text, counted boolean)
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ VALUES ('spare_tire', true), ('jack', false), ('tools', false), ('radio', false), ('documents', false),
+               ('child_seat', true), ('valuables', false), ('other', false) $$;
+-- Belongings a reception takes: a list of {item, qty?, text?}, each item once; how many (1 to 9) on a counted one only, trimmed words (1 to 200) on «other» only.
+CREATE OR REPLACE FUNCTION app.belongings_ok(belongings jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE
+    WHEN belongings IS NULL OR jsonb_typeof(belongings) <> 'array' THEN false
+    ELSE (SELECT count(*) = count(DISTINCT b ->> 'item')
+                 AND coalesce(bool_and(CASE
+                   WHEN jsonb_typeof(b) <> 'object' THEN false
+                   WHEN b - ARRAY['item', 'qty', 'text'] <> '{}'::jsonb THEN false
+                   WHEN jsonb_typeof(b -> 'item') IS DISTINCT FROM 'string' THEN false
+                   ELSE EXISTS (
+                     SELECT 1 FROM app.belonging_items() i
+                     WHERE i.item = b ->> 'item'
+                       AND CASE WHEN i.counted
+                                THEN jsonb_typeof(b -> 'qty') IS NOT DISTINCT FROM 'number' AND (b ->> 'qty') ~ '^[1-9]$'
+                                ELSE NOT b ? 'qty' END
+                       AND CASE WHEN i.item = 'other'
+                                THEN jsonb_typeof(b -> 'text') IS NOT DISTINCT FROM 'string'
+                                     AND char_length(b ->> 'text') BETWEEN 1 AND 200
+                                     AND (b ->> 'text') = btrim(b ->> 'text', E' \t\r\n')
+                                ELSE NOT b ? 'text' END)
+                 END), true)
+          FROM jsonb_array_elements(belongings) AS e (b))
+  END
+  $$;
+
+-- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -2533,6 +2566,11 @@ BEGIN
   NEW.brought_by_phone := nullif(btrim(NEW.brought_by_phone, E' \t\r\n'), '');
   NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
+  NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
+  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too.
+  IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings) THEN
+    RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
+  END IF;
   -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy.
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
     NEW.customer_id := OLD.customer_id;
@@ -2570,6 +2608,13 @@ BEGIN
     NEW.damage_drawing := OLD.damage_drawing;
   ELSE
     RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
+  END IF;
+  -- Step 5 is required (R8, F2-G2): no draft reaches it or goes past it with nothing recorded, and none is received with no mark on the drawing it has now.
+  IF (NEW.damages IS NULL AND (NEW.step >= 5 OR NEW.status <> 'draft'))
+     OR (NEW.status <> 'draft' AND NEW.damages <> '[]'::jsonb
+         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(NEW.damages) AS m
+                         WHERE m ->> 'zone' = ANY (app.damage_zones(app.damage_drawing(car_type))))) THEN
+    RAISE EXCEPTION 'reception_damages_missing' USING ERRCODE = 'MB034';
   END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;
@@ -2609,7 +2654,9 @@ BEGIN
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
         CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
         CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
-        CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END);
+        CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
+        CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
+             THEN 'belongings' END);
       IF changed <> '' THEN
         INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, detail)
         VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.customer_id, NEW.vehicle_id, changed);
@@ -2849,7 +2896,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
-  app.damages_ok(text, jsonb) TO app_user;
+  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;

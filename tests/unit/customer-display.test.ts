@@ -366,6 +366,18 @@ describe("«Guardar lo mío» in the trails (F2-F2)", () => {
     ).toBe(
       "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: lo que dice el cliente, el combustible y los daños.",
     );
+    expect(
+      text(
+        vehicleTrailLine({
+          ...at,
+          detail: "belongings",
+          customer: { name: "Beto Ñ" },
+          other: null,
+        }),
+      ),
+    ).toBe(
+      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: las pertenencias.",
+    );
   });
 });
 

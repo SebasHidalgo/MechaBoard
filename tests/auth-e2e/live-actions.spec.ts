@@ -41,7 +41,7 @@ async function written(by: Owner, sql: string, params: unknown[]) {
     await client.query("COMMIT");
     return rows[0]?.id;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();

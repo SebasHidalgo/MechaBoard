@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import pg from "pg";
 import {
   codes,
@@ -28,6 +28,17 @@ test.beforeAll(() =>
        AND created_at > now() - interval '24 hours'`,
   ),
 );
+
+// Each other browser in a context of its own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function newContext(browser: Browser) {
+  const context = await browser.newContext();
+  opened.push(context);
+  return context;
+}
 
 const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const scripts = "**/_next/static/chunks/**/*.js";
@@ -238,7 +249,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   ).toBeVisible();
   const second = emailedLink(invitee, "shop_invitation_emailed");
   expect(second).not.toBe(first);
-  const old = await (await browser.newContext()).newPage();
+  const old = await (await newContext(browser)).newPage();
   await old.goto(new URL(first).pathname);
   await expect(
     old.getByRole("heading", { level: 1, name: "Este enlace ya no sirve" }),
@@ -342,7 +353,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await expect(log).toContainText("Taller Ñ Página 1.");
 
   // Another browser: after the email code, straight to the app's code, with no page between.
-  const other = await (await browser.newContext()).newPage();
+  const other = await (await newContext(browser)).newPage();
   const seen = (await codes(admin)).length;
   await other.goto("/entrar");
   await other.getByLabel("Correo").fill(admin);
@@ -548,7 +559,7 @@ test("an existing account is invited to another shop: from its row in Talleres, 
   await page.getByRole("button", { name: "Configurar mi app" }).click();
   await scanAndConfirm(page);
 
-  const owner = await (await browser.newContext()).newPage();
+  const owner = await (await newContext(browser)).newPage();
   const ownerEmail = `duena-otro+${stamp()}@mechaboard.test`;
   const first = `Taller Primero ${stamp()}`;
   await registerShop(owner, ownerEmail, "Dueña Otro Ñ", first);

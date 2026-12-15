@@ -407,6 +407,57 @@ describe("each step", () => {
     expect(cache.paths).toContain("/app/recibir");
   });
 
+  it("refuses a NUL character in any step's text, at its field: the database's text takes none (F2-G2)", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    const nul = "a\0b";
+    const words = expect.stringContaining("no se puede guardar");
+    expect(
+      await saved(id, 2, { broughtBy: "1", broughtByName: nul }),
+    ).toMatchObject({ ok: false, fieldErrors: { broughtByName: words } });
+    await saved(id, 2, {});
+    expect(await saved(id, 3, { reported: nul })).toMatchObject({
+      ok: false,
+      fieldErrors: { reported: words },
+    });
+    expect(await saved(id, 4, { odometer: nul })).toMatchObject({
+      ok: false,
+      fieldErrors: { odometer: words },
+    });
+    expect(
+      await saved(id, 5, { kind_hood: "dent", note_hood: nul }),
+    ).toMatchObject({ ok: false, fieldErrors: { note_hood: words } });
+    await saved(id, 5, { noDamage: "1" });
+    expect(
+      await saved(id, 6, {
+        item_other: "1",
+        otherText: nul,
+        belongingsNote: nul,
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { otherText: words, belongingsNote: words },
+    });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 5,
+      broughtByName: null,
+      reported: null,
+      damages: [],
+      belongings: null,
+      belongingsNote: null,
+    });
+    // The plate's search, step 1, takes it for no character at all.
+    expect(
+      (
+        await findPlate(
+          shop.ctx.reception,
+          `${c.plate.slice(0, 3)}\0${c.plate.slice(3)}`,
+        )
+      ).exact?.vehicle.id,
+    ).toBe(c.vehicle);
+  });
+
   it("an erased owner's vehicle starts, stops past it until the owner is changed, then goes on; erasing takes open drafts", async () => {
     const c = await car("Borrada Ñ Recibe");
     as("reception");
@@ -483,7 +534,7 @@ describe("each step", () => {
 describe("the damages' step (F2-G)", () => {
   const hood = { zone: "hood", kind: "dent", note: "abajo" };
 
-  it("keeps the marks of the vehicle's drawing, «Sin daños visibles» or nothing, and ends at the summary", async () => {
+  it("keeps the marks of the vehicle's drawing, or «Sin daños visibles», and goes on to the belongings", async () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
@@ -503,7 +554,7 @@ describe("the damages' step (F2-G)", () => {
           kind_bed: "scratch",
         }),
       ),
-    ).toBe(`/app/recibir?recepcion=${id}&paso=resumen`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=6`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 5,
       drawing: "car",
@@ -512,17 +563,112 @@ describe("the damages' step (F2-G)", () => {
     });
     await saved(id, 5, { noDamage: "1" });
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([]);
-    // Nothing marked is not recorded: only the plate, the customer and the acceptance are required (R8).
-    await saved(id, 5, {});
-    expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
+  });
+
+  it("is required (R8, F2-G2): nothing marked and no «Sin daños visibles» is refused at its field, and no later step saves before it", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await saved(id, 2, {});
+    const missing = {
+      ok: false,
+      fieldErrors: {
+        noDamage: "Marque al menos un daño, o elija «Sin daños visibles».",
+      },
+    };
+    expect(await saved(id, 5, {})).toMatchObject(missing);
+    // A zone the drawing lacks is nothing marked.
+    expect(await saved(id, 5, { kind_bed: "dent" })).toMatchObject(missing);
+    expect(await saved(id, 6, { item_jack: "1" })).toMatchObject({
+      ok: false,
+      error: "Primero anote los daños, en el paso 5.",
+    });
     expect(
       (
         await owner.query(
-          "SELECT damage_drawing, damages FROM receptions WHERE id = $1",
+          "SELECT step, damage_drawing, damages, belongings FROM receptions WHERE id = $1",
           [id],
         )
       ).rows,
-    ).toEqual([{ damage_drawing: null, damages: null }]);
+    ).toEqual([
+      { step: 2, damage_drawing: null, damages: null, belongings: null },
+    ]);
+    await saved(id, 5, { kind_hood: "dent" });
+    // Recorded, it is never emptied again.
+    expect(await saved(id, 5, {})).toMatchObject(missing);
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+      { zone: "hood", kind: "dent" },
+    ]);
+  });
+
+  it("is required on the drawing the vehicle has now: marks none of which fits a changed type are nothing recorded, and step 6 waits", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await saved(id, 2, {});
+    await saved(id, 5, { kind_trunk: "dent", kind_hood: "scratch" });
+    await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
+      c.vehicle,
+    ]);
+    // The hood is a pickup's too: one mark that fits is a record.
+    expect(landing(await saved(id, 6, { item_jack: "1" }))).toBe(
+      `/app/recibir?recepcion=${id}&paso=resumen`,
+    );
+    await owner.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
+      c.vehicle,
+    ]);
+    expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
+    expect(await saved(id, 6, { item_tools: "1" })).toMatchObject({
+      ok: false,
+      error: "Primero anote los daños, en el paso 5.",
+    });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([
+      { item: "jack" },
+    ]);
+    await saved(id, 5, { drawing: "motorcycle", kind_tank: "dent" });
+    expect(landing(await saved(id, 6, { item_tools: "1" }))).toBe(
+      `/app/recibir?recepcion=${id}&paso=resumen`,
+    );
+  });
+
+  it("answers in words a vehicle's type changed between its read and its write: the database's refusal, never an unhandled error", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await saved(id, 2, {});
+    const held = await owner.connect();
+    try {
+      await held.query("BEGIN");
+      await held.query("SELECT 1 FROM receptions WHERE id = $1 FOR UPDATE", [
+        id,
+      ]);
+      const pid = (await held.query("SELECT pg_backend_pid() AS pid")).rows[0]
+        .pid;
+      // The save reads the car's type, then waits on the row: the type changes under it.
+      const meanwhile = saved(id, 5, { kind_trunk: "scratch" });
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await owner.query(
+          "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
+          [pid],
+        );
+        if (rows.length) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await held.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
+        c.vehicle,
+      ]);
+      await held.query("COMMIT");
+      expect(await meanwhile).toMatchObject({
+        ok: false,
+        changed: true,
+        tone: "warning",
+        error: expect.stringContaining("El tipo del vehículo cambió"),
+      });
+    } finally {
+      await held.query("ROLLBACK").catch(() => {});
+      held.release();
+    }
+    expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
   });
 
   it("says at its field a note without its kind, a note too long, a kind that is none, and marks with «Sin daños visibles»", async () => {
@@ -661,7 +807,7 @@ describe("the damages' step (F2-G)", () => {
         }),
       ).catch((e: unknown) => e);
     expect(landing(await sent({ base_damages: "", kind_hood: "dent" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=resumen`,
+      `/app/recibir?recepcion=${id}&paso=6`,
     );
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
       { zone: "hood", kind: "dent" },
@@ -682,6 +828,165 @@ describe("the damages' step (F2-G)", () => {
     });
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
       { zone: "hood", kind: "dent" },
+    ]);
+  });
+});
+
+describe("the belongings' step (F2-G2)", () => {
+  // A draft past the damages' step, which comes first (R8).
+  async function past5(role: Role = "reception") {
+    const c = await car();
+    as(role);
+    const id = await started(c.vehicle);
+    await saved(id, 2, {});
+    await saved(id, 5, { noDamage: "1" });
+    return { ...c, id };
+  }
+
+  it("keeps each item, how many, the person's own words and the note, and ends at the summary", async () => {
+    const { id } = await past5();
+    expect(
+      landing(
+        await saved(id, 6, {
+          item_spare_tire: "1",
+          qty_spare_tire: "2",
+          item_documents: "1",
+          item_child_seat: "1",
+          item_other: "1",
+          otherText: "  Lentes de sol ",
+          belongingsNote: " La gata no está ",
+        }),
+      ),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=resumen`);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 6,
+      belongings: [
+        { item: "spare_tire", qty: 2 },
+        { item: "documents" },
+        { item: "child_seat", qty: 1 },
+        { item: "other", text: "Lentes de sol" },
+      ],
+      belongingsNote: "La gata no está",
+    });
+    // Changed and taken out: the list is what the step shows, each time.
+    await saved(id, 6, { item_spare_tire: "1", qty_spare_tire: "1" });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      belongings: [{ item: "spare_tire", qty: 1 }],
+      belongingsNote: null,
+    });
+  });
+
+  it("is «No deja nada» apart from nothing recorded, never with items; the step may be left out (R8)", async () => {
+    const { id } = await past5();
+    expect(landing(await saved(id, 6, {}))).toBe(
+      `/app/recibir?recepcion=${id}&paso=resumen`,
+    );
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      step: 6,
+      belongings: null,
+      belongingsNote: null,
+    });
+    await saved(id, 6, { nothingLeft: "1", belongingsNote: "Sacó todo" });
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      belongings: [],
+      belongingsNote: "Sacó todo",
+    });
+    expect(
+      await saved(id, 6, { nothingLeft: "1", item_jack: "1" }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        nothingLeft:
+          "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
+      },
+    });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([]);
+    // «Otro» chosen and left empty is no item.
+    await saved(id, 6, { item_other: "1", otherText: " " });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toBeNull();
+  });
+
+  it("says at its field a count out of 1 to 9, and words or a note too long", async () => {
+    const { id } = await past5("admin");
+    expect(
+      await saved(id, 6, {
+        item_child_seat: "1",
+        qty_child_seat: "12",
+        item_other: "1",
+        otherText: "x".repeat(201),
+        belongingsNote: "x".repeat(301),
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        qty_child_seat: expect.stringContaining("de 1 a 9"),
+        otherText: expect.stringContaining("200"),
+        belongingsNote: expect.stringContaining("300"),
+      },
+    });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toBeNull();
+  });
+
+  it("is reception's: a mechanic is refused, and another shop's draft is not there", async () => {
+    const { id } = await past5();
+    as("mechanic");
+    expect(await saved(id, 6, { item_jack: "1" })).toMatchObject({
+      ok: false,
+    });
+    as("owner", other);
+    const answer = await saveStepAction(
+      form(
+        {
+          receptionId: id,
+          step: "6",
+          revision: String(await revisionOf(id)),
+          item_jack: "1",
+        },
+        other,
+      ),
+    ).catch((e: unknown) => e);
+    expect(answer).toMatchObject({ ok: false });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toBeNull();
+  });
+
+  it("without scripts, a save that meets another's keeps the list and the note for the conflict's page; another step's save is no conflict", async () => {
+    const { id } = await past5();
+    fake.scripts = false;
+    const stale = String(await revisionOf(id));
+    await saved(id, 3, { reported: "Frenos." });
+    const sent = (fields: Record<string, string>) =>
+      saveStepAction(
+        form({
+          receptionId: id,
+          step: "6",
+          revision: stale,
+          base_belongings: "",
+          base_belongingsNote: "",
+          ...fields,
+        }),
+      ).catch((e: unknown) => e);
+    expect(landing(await sent({ item_jack: "1" }))).toBe(
+      `/app/recibir?recepcion=${id}&paso=resumen`,
+    );
+    expect(
+      landing(
+        await sent({
+          item_tools: "1",
+          item_other: "1",
+          otherText: "Paraguas",
+          belongingsNote: "En la cajuela",
+        }),
+      ),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=6&conflicto=1`);
+    expect(await conflictOf(shop.ctx.reception, id)).toEqual({
+      step: 6,
+      typed: {
+        belongings: '[{"item":"tools"},{"item":"other","text":"Paraguas"}]',
+        belongingsNote: "En la cajuela",
+      },
+    });
+    expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([
+      { item: "jack" },
     ]);
   });
 });
@@ -726,6 +1031,11 @@ describe("starting again with what was typed (F2-F3)", () => {
     expect(answer).toMatchObject({ ok: true, data: { step: 3 } });
     // From the damages' step, the new draft reaches the reading's (the database's MB033 lets a restart that far).
     expect(await restart((await car()).vehicle, "5")).toMatchObject({
+      ok: true,
+      data: { step: 4 },
+    });
+    // From the belongings', the same: the damages' step is required first (MB034).
+    expect(await restart((await car()).vehicle, "6")).toMatchObject({
       ok: true,
       data: { step: 4 },
     });
@@ -803,7 +1113,7 @@ describe("starting again with what was typed (F2-F3)", () => {
     as("reception");
     const id = await started(c.vehicle);
     await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
       [id],
     );
     expect(await goneAs(shop.ctx.reception, id)).toBe("received");
@@ -867,14 +1177,14 @@ describe("the plate at step 1", () => {
     await saved(first, 2, {});
     await saved(first, 4, { odometer: "45300" });
     await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
       [first],
     );
     const second = await started(c.vehicle);
     await saved(second, 2, {});
     await saved(second, 3, { reported: "Ruido." });
     await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
+      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
       [second],
     );
     const found = await findPlate(shop.ctx.reception, c.plate);
