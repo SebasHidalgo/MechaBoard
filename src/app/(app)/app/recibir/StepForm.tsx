@@ -28,6 +28,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import {
+  damageFields,
+  damagesFrom,
+  damagesText,
+  type Drawing,
+  isDamageField,
+  typedDamages,
+} from "@/lib/damage";
+import {
   BROUGHT_BY_MAX,
   FUEL_LEVELS,
   KM_JUMP,
@@ -44,6 +52,7 @@ import {
   otherOf,
   sameStep,
   STEP_FIELDS,
+  type FormStep,
   type Other,
   type StepValues,
 } from "@/lib/step-values";
@@ -53,6 +62,7 @@ import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { ConflictDialog } from "./ConflictDialog";
+import { DamageFields, damagesIn, putDamages } from "./DamageFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 
 const FIELDS = [
@@ -66,11 +76,13 @@ type Field = (typeof FIELDS)[number];
 
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
 const BROUGHT = "broughtBy";
-// What a sent step means, as the server reads it: the switch off, no one brings it.
+// What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks.
 const meant = (values: Record<string, string> | undefined) =>
-  values && values[BROUGHT] !== "1"
-    ? { ...values, broughtByName: "", broughtByPhone: "" }
-    : values;
+  values && {
+    ...values,
+    ...(values[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
+    damages: damagesText(typedDamages(values)),
+  };
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
   return f instanceof HTMLInputElement && f.checked;
@@ -89,6 +101,7 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     reported: get("reported"),
     odometer: get("odometer"),
     fuel: get("fuel"),
+    damages: damagesIn(form),
   };
 }
 
@@ -101,6 +114,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
     (values.broughtByName || values.broughtByPhone)
   )
     sw.click();
+  if (values.damages) putDamages(form, values.damages);
   for (const [name, value] of Object.entries(values)) {
     const f = form?.elements.namedItem(name);
     if (f instanceof RadioNodeList) {
@@ -125,7 +139,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
 const PHONE = { kind: "phone", world: true } as const;
 const KM = { kind: "km" } as const;
 
-// Steps 2 to 4 of a reception (F2-F, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
+// Steps 2 to 5 of a reception (F2-F, F2-G, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
 export function StepForm({
   shopId,
   receptionId,
@@ -139,11 +153,13 @@ export function StepForm({
   backHref,
   lastKm,
   lastReported,
+  drawing,
+  damagesLeft,
 }: {
   shopId: string;
   receptionId: string;
   vehicleId: string;
-  step: 2 | 3 | 4;
+  step: FormStep;
   // The draft as the page showed it: a save from a page left behind is refused.
   revision: number;
   formToken: string;
@@ -155,6 +171,9 @@ export function StepForm({
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
   lastReported: { text: string; at: string } | null;
+  // Step 5's drawing, by the vehicle's type, and the saved marks it has no zone for.
+  drawing: Drawing;
+  damagesLeft: number;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -178,6 +197,8 @@ export function StepForm({
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
   const [drawn, setDrawn] = useState(0);
+  // The drawing the step opened with: another since is the vehicle's type changed under the person.
+  const [opened] = useState(drawing);
   // An answer whose typed values were let go («Usar lo de …»): the fields no longer follow it.
   const [dropped, setDropped] = useState<unknown>(null);
   const sent =
@@ -194,8 +215,16 @@ export function StepForm({
     (!!waiting ||
       (!sameStep(step, initial, base.initial) &&
         !sameStep(step, { ...NO_VALUES, ...meant(sent) }, initial)));
-  const refused = conflict ? null : refusalToast(state, FIELDS);
   const live = useHydrated();
+  // Before the scripts the zones' list shows each of its problems; the drawing has no place for them.
+  const shown =
+    state?.ok === false && !live
+      ? [
+          ...FIELDS,
+          ...Object.keys(state.fieldErrors ?? {}).filter(isDamageField),
+        ]
+      : FIELDS;
+  const refused = conflict ? null : refusalToast(state, shown);
   const [reported, setReported] = useState(v.reported);
   const [km, setKm] = useState(v.odometer);
   // What is typed, for the page drawn again once the draft is gone (ReceptionGone).
@@ -222,6 +251,13 @@ export function StepForm({
     setReported(next.initial.reported);
     setKm(next.initial.odometer);
   };
+  // In the step's fields, or in a sheet of theirs (a zone's editor on a phone, drawn outside the form).
+  const within = (el: Element | null) =>
+    !!el &&
+    (!!fields.current?.contains(el) || !!el.closest("[data-step-fields]"));
+  // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
+  const editing = (el: Element | null) =>
+    within(el) || !!fields.current?.querySelector("[data-zone-editor]");
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
@@ -239,7 +275,7 @@ export function StepForm({
     }
     const quiet = sameStep(step, mine, base.initial);
     // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
-    if (quiet && !fields.current?.contains(document.activeElement)) {
+    if (quiet && !editing(document.activeElement)) {
       draw({ revision, initial });
       setUpdated(updatedBy?.id === me ? null : other);
       return;
@@ -279,8 +315,7 @@ export function StepForm({
       setWaiting({ ...waiting, quiet: false });
   };
   const left = (e: React.FocusEvent) => {
-    if (!waiting?.quiet || fields.current?.contains(e.relatedTarget as Node))
-      return;
+    if (!waiting?.quiet || editing(e.relatedTarget)) return;
     if (!sameStep(step, valuesIn(form.current), base.initial))
       return setWaiting({ ...waiting, quiet: false });
     draw(waiting);
@@ -540,6 +575,29 @@ export function StepForm({
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="grid gap-5">
+            {damagesLeft === 0 && drawing !== opened && (
+              <Notice tone="warning" title="El tipo del vehículo cambió">
+                El dibujo es otro ahora: lo marcado en partes que este no tiene
+                ya no está. Revise los daños antes de seguir.
+              </Notice>
+            )}
+            {damagesLeft > 0 && (
+              <Notice tone="warning" title="El tipo del vehículo cambió">
+                {damagesLeft === 1
+                  ? "Un daño marcado antes era de una parte que este dibujo no tiene. Si sigue ahí, márquelo de nuevo: al guardar este paso queda solo lo de este dibujo."
+                  : `${damagesLeft} daños marcados antes eran de partes que este dibujo no tiene. Si siguen ahí, márquelos de nuevo: al guardar este paso queda solo lo de este dibujo.`}
+              </Notice>
+            )}
+            <DamageFields
+              drawing={drawing}
+              fields={sent ?? damageFields(damagesFrom(base.initial.damages))}
+              errors={errors}
+            />
           </div>
         )}
 

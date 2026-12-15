@@ -10,8 +10,14 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { damagesFrom, damagesShown } from "@/lib/damage";
 import { FUEL_LEVELS, GONE_PAGE, stepHref } from "@/lib/reception";
-import { FIELD_NAMES, sameStep, STEP_FIELDS } from "@/lib/step-values";
+import {
+  FIELD_NAMES,
+  isFormStep,
+  sameStep,
+  STEP_FIELDS,
+} from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
 import { carryTyped, heldTyped } from "./carried";
@@ -35,11 +41,10 @@ export function ReceptionGone({
   // Read once, as the page is drawn again: what the step's form held then, if it differs from what was saved.
   const [typed] = useState(() => {
     const t = heldTyped(receptionId);
-    if (!t || t.step !== step || ![2, 3, 4].includes(step)) return null;
-    const n = step as 2 | 3 | 4;
+    if (!t || t.step !== step || !isFormStep(step)) return null;
     // Only erased text is nothing to copy.
-    const kept = STEP_FIELDS[n].some((f) => t.values[f].trim());
-    return !kept || sameStep(n, t.values, t.saved) ? null : { ...t, step: n };
+    const kept = STEP_FIELDS[step].some((f) => t.values[f].trim());
+    return !kept || sameStep(step, t.values, t.saved) ? null : { ...t, step };
   });
   // Nothing typed: as before, Recibir says it is gone.
   useEffect(() => {
@@ -94,6 +99,8 @@ export function ReceptionGone({
 
   const fields = STEP_FIELDS[typed.step].filter((f) => typed.values[f].trim());
   const fuel = FUEL_LEVELS.find((f) => String(f.value) === typed.values.fuel);
+  // The marks in words, a line each.
+  const marked = damagesShown(damagesFrom(typed.values.damages));
   return (
     <div className="grid gap-6 md:gap-8">
       <PageHeader
@@ -121,12 +128,12 @@ export function ReceptionGone({
             <label htmlFor={`kept-${f}`} className="text-app-label font-bold">
               {FIELD_NAMES[f]}
             </label>
-            {f === "reported" ? (
+            {f === "reported" || f === "damages" ? (
               <Textarea
                 id={`kept-${f}`}
                 readOnly
-                rows={5}
-                defaultValue={typed.values[f]}
+                rows={f === "damages" ? marked.split("\n").length + 1 : 5}
+                defaultValue={f === "damages" ? marked : typed.values[f]}
               />
             ) : f === "fuel" ? (
               <Input

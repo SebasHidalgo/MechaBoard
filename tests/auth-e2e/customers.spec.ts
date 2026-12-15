@@ -78,6 +78,9 @@ async function customer(
     );
     await client.query("COMMIT");
     return rows[0].id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }

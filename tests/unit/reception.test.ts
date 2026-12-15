@@ -19,12 +19,13 @@ import {
 // The reception flow's shared rules (docs/f2.md, R8; F2-F).
 
 describe("the steps", () => {
-  it("are 1 to 4 so far, on Recibir's one page (F2-F4)", () => {
+  it("are 1 to 5 so far, on Recibir's one page (F2-F4, F2-G)", () => {
     expect(STEPS.map((s) => [s.n, s.title])).toEqual([
       [1, "Placa"],
       [2, "Cliente"],
       [3, "Qué reporta el cliente"],
       [4, "Kilometraje y combustible"],
+      [5, "Daños visibles"],
     ]);
   });
 
@@ -32,7 +33,8 @@ describe("the steps", () => {
     expect(stepHref("r", 1)).toBe("/app/recibir?recepcion=r&paso=1");
     expect(resumeHref("r", 1)).toBe("/app/recibir?recepcion=r&paso=2");
     expect(resumeHref("r", 3)).toBe("/app/recibir?recepcion=r&paso=4");
-    expect(resumeHref("r", 4)).toBe("/app/recibir?recepcion=r&paso=resumen");
+    expect(resumeHref("r", 4)).toBe("/app/recibir?recepcion=r&paso=5");
+    expect(resumeHref("r", 5)).toBe("/app/recibir?recepcion=r&paso=resumen");
     expect(conflictHref("r", 3)).toBe(
       "/app/recibir?recepcion=r&paso=3&conflicto=1",
     );
@@ -40,9 +42,9 @@ describe("the steps", () => {
 
   it("read a step from the address, and nothing else", () => {
     expect(stepOf("1")).toBe(1);
-    expect(stepOf("4")).toBe(4);
+    expect(stepOf("5")).toBe(5);
     expect(stepOf("resumen")).toBe(SUMMARY);
-    for (const sent of ["0", "5", "2.0", " 2", "cliente", "", undefined, ["2"]])
+    for (const sent of ["0", "6", "2.0", " 2", "cliente", "", undefined, ["2"]])
       expect(stepOf(sent)).toBeNull();
   });
 

@@ -242,6 +242,7 @@ const RECEPTION_FIELDS: Record<string, string> = {
   reported: "lo que dice el cliente",
   odometer: "el kilometraje",
   fuel: "el combustible",
+  damages: "los daños",
 };
 const REPLACED =
   "guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso";

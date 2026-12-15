@@ -61,6 +61,9 @@ async function written<T>(t: Team, sql: string, params: unknown[]) {
     const { rows } = await client.query<T & { id: string }>(sql, params);
     await client.query("COMMIT");
     return rows[0].id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }

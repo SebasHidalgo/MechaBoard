@@ -24,6 +24,12 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 - **Legal review of `/privacidad`** before the first production deploy. Why it waits: the text changes with each phase (1.10 with E3, 1.11 with F2-D2).
 - **Support access.** Administración never reads a shop's own data (`docs/tenancy.md`, "The platform operator"); helping a shop needs the owner's grant, limited in time and logged (`app_support`). Why it waits: no shop to support before production.
 
+## Accepted limits
+
+- **A page that fails, with scripts switched off, is blank** (F2-F5; Guillermo's decision in F2-G). It takes both at once: a server error, and a browser that runs no scripts. With Cache Components the page's shell and its 200 have left before the page runs, React cannot catch on the server, and Next's answer to a throw is an empty error document that only the scripts fill. With scripts the error screen shows, as always. The two fixes found, neither taken, since each costs more than the case is worth:
+  1. **A guard around every page and layout:** each one's body in a `try`, drawing the error card in place on a throw. Every page and layout, now and from here on, carries it; one forgotten is blank again, and `redirect()` and the other throws Next uses as signals must pass through each guard.
+  2. **A Suspense boundary per page whose fallback shows, by CSS, on the mark React leaves when the boundary fails.** The page then streams in after its shell, so with JavaScript fully off no page shows at all: it trades this limit for `docs/forms.md`'s "JavaScript fully off" on every page.
+
 ## Done or dropped
 
 - **`lockdown.sql`'s global `PUBLIC` function default:** fixed in PR #3 (`0a29d23`); nothing left.

@@ -2,7 +2,7 @@ import { KeptForm } from "@/components/kept-form";
 import { plateShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
-import { RECIBIR } from "@/lib/reception";
+import { RECIBIR, TO_RECIBIR } from "@/lib/reception";
 import { lastYear, vehicleFieldErrors } from "@/lib/vehicle-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -30,7 +30,7 @@ export async function NewVehicle({
   // A key that is no plate is how a vehicle without one is known (R5).
   const plated = plateKey(sent);
   const plate = plated ?? plateKey(sent, true);
-  if (!plate) return moved(RECIBIR);
+  if (!plate) return moved(RECIBIR, TO_RECIBIR);
   const shown = plated ? plateShown(plate, false) : plate;
   const back = `${RECIBIR}?${new URLSearchParams({ placa: shown })}`;
   // The owner the address names; one gone or erased since is said at «Dueño», and another is chosen.

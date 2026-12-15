@@ -1,4 +1,5 @@
 import type { FieldErrors } from "@/shared/result";
+import { damageError } from "./damage";
 
 // The reception flow (docs/f2.md, R8): the steps built so far, what each keeps, and its answers.
 
@@ -24,6 +25,11 @@ export const STEPS = [
     title: "Kilometraje y combustible",
     lead: "Lo que marca el tablero al recibirlo.",
   },
+  {
+    n: 5,
+    title: "Daños visibles",
+    lead: "Lo que el vehículo ya trae al llegar, para que quede anotado.",
+  },
 ] as const;
 
 /** The draft's summary, past the last step built so far. */
@@ -31,6 +37,8 @@ export const SUMMARY = STEPS.length + 1;
 
 /** Recibir's one page: the plate's search is step 1, and every step of a draft is an address of it (F2-F4). */
 export const RECIBIR = "/app/recibir";
+/** What a page that sends the browser there says, without scripts (F2-G). */
+export const TO_RECIBIR = "Lo llevamos a Recibir.";
 
 /** The step an address names (`paso`): a built step, the summary, or none. */
 export function stepOf(paso: unknown) {
@@ -156,7 +164,11 @@ const isCode = (c: string): c is keyof typeof MESSAGES =>
 /** Each code's words at its field. */
 export function receptionFieldErrors(codes: string[]): FieldErrors {
   const out: FieldErrors = {};
-  for (const code of codes)
-    if (isCode(code)) out[code.split(".")[0]] ??= MESSAGES[code];
+  for (const code of codes) {
+    const [field, text] = isCode(code)
+      ? [code.split(".")[0], MESSAGES[code]]
+      : (damageError(code) ?? []);
+    if (field && text) out[field] ??= text;
+  }
   return out;
 }

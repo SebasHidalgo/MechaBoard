@@ -11,7 +11,12 @@ import {
   resumeHref,
   stepHref,
 } from "@/lib/reception";
-import { sameStep, STEP_FIELDS } from "@/lib/step-values";
+import {
+  type FormStep,
+  isFormStep,
+  sameStep,
+  STEP_FIELDS,
+} from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { NotFoundError } from "@/server/modules/customers/errors";
 import {
@@ -32,6 +37,8 @@ const sent = z.record(z.string(), z.string());
 
 const CHANGED =
   "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.";
+const REDRAWN =
+  "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.";
 const ERASED =
   "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
 
@@ -58,6 +65,13 @@ function refuse(codes: string[]): never {
     throw new Refusal(CHANGED, {
       reason: "recepcion.cambio",
       rowChanged: true,
+      tone: "warning",
+    });
+  // The page is drawn again, with the drawing of the vehicle's type now.
+  if (codes.includes("recepcion.dibujo"))
+    throw new Refusal(REDRAWN, {
+      reason: "recepcion.dibujo",
+      changed: true,
       tone: "warning",
     });
   if (codes.includes("cliente.borrado"))
@@ -103,7 +117,7 @@ export const restartReceptionAction = shopAction(
   {
     schema: z.object({
       vehicleId: z.string().max(40),
-      step: z.enum(["2", "3", "4"]),
+      step: z.enum(["2", "3", "4", "5"]),
     }),
     once: "receptionRestart",
   },
@@ -112,7 +126,7 @@ export const restartReceptionAction = shopAction(
       const d = await restartReception(
         ctx,
         vehicleId,
-        Number(step) as 2 | 3 | 4,
+        Number(step) as FormStep,
       );
       // A refusal, not an answer: the page's token is given back, so a later tap finds the draft gone (F2-F4).
       if (!d.fresh)
@@ -156,21 +170,17 @@ export const saveStepAction = shopAction(
     let answer = await saveStep(ctx, id, step, form, form.replace === "1");
     const noScripts = !(await headers()).has("next-action");
     const stale = (a: typeof answer) =>
-      !a.ok &&
-      a.codes.includes("recepcion.cambio") &&
-      [2, 3, 4].includes(step) &&
-      noScripts;
-    if (stale(answer)) {
-      const n = step as 2 | 3 | 4;
+      !a.ok && a.codes.includes("recepcion.cambio") && noScripts;
+    if (stale(answer) && isFormStep(step)) {
       const d = await draftById(ctx, id);
       const base = Object.fromEntries(
-        STEP_FIELDS[n].map((f) => [f, form[`base_${f}`]]),
+        STEP_FIELDS[step].map((f) => [f, form[`base_${f}`]]),
       );
       // Another step saved meanwhile: this one is as the page drew it, so no conflict; saved over the newer revision.
       if (
         d &&
         Object.values(base).every((v) => v !== undefined) &&
-        sameStep(n, valuesOf(d), base)
+        sameStep(step, valuesOf(d), base)
       )
         answer = await saveStep(
           ctx,
@@ -181,8 +191,8 @@ export const saveStepAction = shopAction(
         );
     }
     // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
-    if (stale(answer)) {
-      await keepConflict(ctx, id, step as 2 | 3 | 4, form);
+    if (stale(answer) && isFormStep(step)) {
+      await keepConflict(ctx, id, step, form);
       redirect(conflictHref(id, step));
     }
     if (!answer.ok) refuse(answer.codes);
@@ -199,13 +209,13 @@ export const dropConflictAction = shopAction(
   {
     schema: z.object({
       receptionId: z.uuid(),
-      step: z.coerce.number().int().min(2).max(4),
+      step: z.coerce.number().int().refine(isFormStep),
     }),
     // Its only form is the page without scripts: a refusal comes back there, said.
     page: (form) => {
       const id = String(form.get("receptionId") ?? "");
       const n = Number(form.get("step"));
-      return UUID.test(id) && n >= 2 && n <= 4 ? conflictHref(id, n) : null;
+      return UUID.test(id) && isFormStep(n) ? conflictHref(id, n) : null;
     },
   },
   async ({ receptionId, step }, { ctx }) => {

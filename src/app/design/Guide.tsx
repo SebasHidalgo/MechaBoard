@@ -24,6 +24,7 @@ import { Money } from "@/components/domain/money";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
+import { DRAWINGS, type Drawing, type Mark } from "@/lib/damage";
 import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
@@ -216,6 +218,27 @@ function Section({
       {children}
     </section>
   );
+}
+
+const DRAWING_NAMES: [Drawing, string][] = [
+  ["car", "Automóvil"],
+  ["suv", "SUV o todoterreno"],
+  ["van", "Panel o microbús"],
+  ["pickup", "Pickup"],
+  ["truck", "Camión"],
+  ["tractor", "Cabezal"],
+  ["bus", "Bus"],
+  ["motorcycle", "Motocicleta"],
+  ["quad", "Cuadraciclo"],
+  ["other", "Equipo especial u otro"],
+];
+// Three marks a drawing: a panel from above, one of a side and a small part.
+function sampleMarks(drawing: Drawing): Mark[] {
+  const zones = DRAWINGS[drawing];
+  return [1, Math.floor(zones.length / 2), zones.length - 1].map((i) => ({
+    zone: zones[i],
+    kind: "scratch",
+  }));
 }
 
 const noop = () => () => {};
@@ -1058,6 +1081,27 @@ export function Guide() {
             decision="rechazado"
           />
         </ul>
+        <Sub>Dibujos para marcar daños</Sub>
+        <Note>
+          Cada tipo de vehículo desplegado: el techo al centro, el frente
+          arriba, atrás abajo y un costado a cada lado. Se muestran al ancho de
+          un teléfono, con tres marcas de ejemplo.
+        </Note>
+        <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
+          {DRAWING_NAMES.map(([drawing, name]) => (
+            <figure key={drawing}>
+              <figcaption className="mb-3 text-app-heading font-bold">
+                {name}
+              </figcaption>
+              <div data-drawing={drawing} className="max-w-[20.5rem]">
+                <VehicleDrawing
+                  drawing={drawing}
+                  marks={sampleMarks(drawing)}
+                />
+              </div>
+            </figure>
+          ))}
+        </div>
       </Section>
       <p className="text-app-meta text-ink-muted">
         Tokens en src/app/globals.css · guía en docs/design-system.md

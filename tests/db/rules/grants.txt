@@ -107,6 +107,8 @@ column public.receptions.created_at: app_user SELECT
 column public.receptions.created_by: app_user SELECT
 column public.receptions.customer_id: app_user SELECT
 column public.receptions.customer_snapshot: app_user SELECT
+column public.receptions.damage_drawing: app_user SELECT
+column public.receptions.damages: app_user SELECT, UPDATE
 column public.receptions.fuel: app_user SELECT, UPDATE
 column public.receptions.id: app_job SELECT
 column public.receptions.id: app_user SELECT
@@ -192,6 +194,9 @@ function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
 function app.customer_contacts(uuid[]): app_user EXECUTE
+function app.damage_drawing(vehicle_type): app_user EXECUTE
+function app.damage_zones(text): app_user EXECUTE
+function app.damages_ok(text,jsonb): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE

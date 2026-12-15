@@ -90,6 +90,9 @@ test("an account that kept only its address goes whole after 30 days: its sign-i
     );
     expect(rows[0].n).toBeGreaterThanOrEqual(1);
     await job.query("COMMIT");
+  } catch (e) {
+    await job.query("ROLLBACK");
+    throw e;
   } finally {
     job.release();
   }

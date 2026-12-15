@@ -346,7 +346,7 @@ describe("«Guardar lo mío» in the trails (F2-F2)", () => {
       actorId: "a",
       actorName: "Ana Ñandú",
       action: "reception.replaced",
-      detail: "reported,fuel",
+      detail: "reported,fuel,damages",
     };
     expect(
       text(
@@ -357,14 +357,14 @@ describe("«Guardar lo mío» in the trails (F2-F2)", () => {
         }),
       ),
     ).toBe(
-      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso del vehículo BÑR-482: lo que dice el cliente y el combustible.",
+      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso del vehículo BÑR-482: lo que dice el cliente, el combustible y los daños.",
     );
     expect(
       text(
         vehicleTrailLine({ ...at, customer: { name: "Beto Ñ" }, other: null }),
       ),
     ).toBe(
-      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: lo que dice el cliente y el combustible.",
+      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: lo que dice el cliente, el combustible y los daños.",
     );
   });
 });

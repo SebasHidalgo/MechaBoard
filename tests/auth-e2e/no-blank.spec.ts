@@ -100,6 +100,9 @@ test("a page that is not found says so, without scripts", async ({ page }) => {
       page.getByRole("heading", { level: 1, name: NOT_FOUND }),
       path,
     ).toBeVisible();
+    // Not on Administración's list: its tab names no section either (R11).
+    if (path.startsWith("/admin"))
+      await expect(page, path).toHaveTitle(/^Página no encontrada · /);
   }
 });
 
@@ -133,6 +136,12 @@ test("a page that redirects takes the browser there, without scripts", async ({
       path,
     ).toBeVisible();
   }
+  // The page that sends the browser on says where, over «Seguir»: read by the browser itself, which follows nothing.
+  const sends = await page.evaluate(
+    (address) => fetch(address).then((answer) => answer.text()),
+    `/app/recibir?recepcion=${draft}`,
+  );
+  expect(sends).toContain("Lo llevamos a la recepción, al paso donde quedó.");
   // A draft that is gone: Recibir, saying so.
   await page.goto(`/app/recibir?recepcion=${randomUUID()}&paso=2`);
   await expect(page).toHaveURL(/\/app\/recibir\?aviso=recepcion-no-esta$/);

@@ -8,6 +8,7 @@ const empty = {
   reported: "",
   odometer: "",
   fuel: "",
+  damages: "",
 };
 
 describe("a step's values", () => {
@@ -42,6 +43,33 @@ describe("a step's values", () => {
     expect(
       differing(4, { ...empty, fuel: "2" }, { ...empty, fuel: "3" }),
     ).toEqual(["fuel"]);
+  });
+
+  it("take step 5's marks as one value, the same in any order, none apart from not recorded", () => {
+    const hood = '{"zone":"hood","kind":"dent","note":"abajo"}';
+    const roof = '{"zone":"roof","kind":"scratch"}';
+    expect(
+      sameStep(
+        5,
+        { ...empty, damages: `[${hood},${roof}]` },
+        { ...empty, damages: ` [${roof}, ${hood}] ` },
+      ),
+    ).toBe(true);
+    expect(
+      differing(5, { ...empty, damages: "[]" }, { ...empty, damages: "" }),
+    ).toEqual(["damages"]);
+    expect(
+      differing(
+        5,
+        { ...empty, damages: `[${hood}]` },
+        { ...empty, damages: `[${hood.replace("abajo", "arriba")}]` },
+      ),
+    ).toEqual(["damages"]);
+    expect(shownValue("damages", `[${hood},${roof}]`)).toBe(
+      "Capó: golpe (abajo)\nTecho: rayón",
+    );
+    expect(shownValue("damages", "[]")).toBe("Sin daños visibles");
+    expect(shownValue("damages", "")).toBe("Nada");
   });
 
   it("show what each field holds in words, nothing as «Nada»", () => {

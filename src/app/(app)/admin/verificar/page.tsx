@@ -1,16 +1,14 @@
-import type { Metadata } from "next";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { carriedAnswer } from "@/server/actions/carry";
-import { listedAdmin } from "@/server/modules/admin/access";
+import { adminTitle, listedAdmin } from "@/server/modules/admin/access";
 import { Detour } from "../../Detour";
 import { CodeForm } from "../CodeForm";
 import { NotFoundPage } from "@/components/page-answers";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Código de seguridad",
-  robots: { index: false, follow: false },
-};
+});
 export const instant = false;
 
 const inside = (next: unknown) =>
