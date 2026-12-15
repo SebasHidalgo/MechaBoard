@@ -118,6 +118,13 @@ export function BelongingFields({
   );
   const field = (name: string) =>
     root.current?.querySelector<Field>(`[name="${name}"]`);
+  // Once the click is done: WebKit on Linux has the label focus its checkbox after the handler, which took the cursor back.
+  const toWords = (box: HTMLInputElement) =>
+    setTimeout(() => {
+      const at = document.activeElement;
+      if (box.checked && (at === box || at === document.body))
+        field(OTHER_TEXT)?.focus();
+    }, 0);
   // An item chosen takes «No deja nada» with it: the two never go together.
   useEffect(() => {
     if (chosen)
@@ -166,8 +173,7 @@ export function BelongingFields({
                         id === "other"
                           ? (e) =>
                               e.nativeEvent.isTrusted &&
-                              e.currentTarget.checked &&
-                              field(OTHER_TEXT)?.focus()
+                              toWords(e.currentTarget)
                           : undefined
                       }
                       className="sr-only"
