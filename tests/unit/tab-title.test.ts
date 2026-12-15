@@ -115,6 +115,15 @@ describe("the tab's title", () => {
     expect(layouts).toEqual([]);
   });
 
+  it("is Administración's section only for someone on its list", () => {
+    const pages = files.filter((f) => /^\(app\)\/admin\/.*page\.tsx$/.test(f));
+    expect(pages.length).toBe(7);
+    for (const f of pages)
+      expect(readFileSync(join(APP, f), "utf8"), f).toContain(
+        "export const generateMetadata = adminTitle({",
+      );
+  });
+
   it("says «Error» on the error pages, which cannot export metadata", () => {
     for (const f of ["error.tsx", "global-error.tsx"])
       expect(readFileSync(join(APP, f), "utf8"), f).toContain(

@@ -1,0 +1,390 @@
+import type { Browser, BrowserContext } from "@playwright/test";
+import pg from "pg";
+import { DRAWINGS, zoneLabel } from "../../src/lib/damage";
+import { signIn } from "../support/auth";
+import {
+  arranged,
+  drawn,
+  marked,
+  next,
+  running,
+  stepUrl,
+  SUMMARY,
+  tap,
+  zoneButton,
+  type Person,
+} from "../support/damages";
+import { expect, test } from "../support/test";
+
+// Step 5, «Daños visibles» (F2-G; docs/f2.md, R8): each drawing, the step's rule, the keyboard, no scripts, each role.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+const { team, written, draft, saved } = arranged(db);
+
+const PHONE = { width: 390, height: 844 };
+// Each person in a context of their own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function as(browser: Browser, who: Person, viewport = PHONE) {
+  const context = await browser.newContext({ viewport });
+  opened.push(context);
+  const page = await context.newPage();
+  await signIn(page, who.email);
+  return page;
+}
+
+// Each drawing's vehicle type, and two of its own zones.
+const DRAWN = [
+  ["automobile", "car", "trunk", "left_front_door"],
+  ["suv", "suv", "tailgate", "right_mirror"],
+  ["van", "van", "roof", "left_rear_door"],
+  ["pickup", "pickup", "bed", "left_bed_side"],
+  ["heavy_truck", "truck", "cargo", "right_cargo_side"],
+  ["tractor_unit", "tractor", "chassis", "left_front_fender"],
+  ["bus", "bus", "rear_glass", "left_middle_side"],
+  ["motorcycle", "motorcycle", "tank", "exhaust"],
+  ["quad", "quad", "seat", "left_front_wheel"],
+  ["special_equipment", "other", "top", "right_side"],
+] as const;
+
+test("a damage marked, changed and removed on each type's drawing, on a phone, and the summary shows it", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  const t = await team("dibujos");
+  const page = await as(browser, t.reception);
+  for (const [type, drawing, a, b] of DRAWN)
+    await test.step(drawing, async () => {
+      const d = await draft(t, type);
+      await page.goto(stepUrl(d.id));
+      await expect(
+        page.getByRole("heading", { level: 2, name: "Daños visibles" }),
+      ).toBeVisible();
+      await expect(running(page)).toBeVisible();
+      // Every zone of this drawing, and no other, is a button with its name.
+      for (const zone of DRAWINGS[drawing]) {
+        await expect(zoneButton(page, zone)).toHaveCount(1);
+        await expect(drawn(page, zone)).toBeVisible();
+      }
+      await expect(page.locator("svg [data-marked]")).toHaveCount(0);
+
+      // A tap on the zone, its kind, a note.
+      await tap(page, a);
+      const sheet = page.getByRole("dialog", { name: zoneLabel(a) });
+      await sheet.getByRole("button", { name: "Golpe" }).click();
+      await sheet.getByRole("textbox", { name: /^Nota/ }).fill("Abajo, viejo");
+      await sheet.getByRole("button", { name: "Listo" }).click();
+      await expect(sheet).toBeHidden();
+      await tap(page, b);
+      const other = page.getByRole("dialog", { name: zoneLabel(b) });
+      await other.getByRole("button", { name: "Quebrado" }).click();
+      await other.getByRole("button", { name: "Listo" }).click();
+      await expect(marked(page).getByRole("listitem")).toHaveCount(2);
+      for (const zone of [a, b])
+        await expect(drawn(page, zone)).toHaveAttribute("data-marked", "");
+      await expect(zoneButton(page, a)).toHaveAccessibleName(
+        `${zoneLabel(a)}: golpe`,
+      );
+
+      // Changed from the list: another kind, the note kept.
+      await marked(page)
+        .getByRole("button", { name: `Cambiar ${zoneLabel(a)}: golpe` })
+        .click();
+      await expect(
+        sheet.getByRole("button", { name: "Golpe" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(sheet.getByRole("textbox", { name: /^Nota/ })).toHaveValue(
+        "Abajo, viejo",
+      );
+      await sheet.getByRole("button", { name: "Rayón" }).click();
+      await sheet.getByRole("button", { name: "Listo" }).click();
+      // Removed from the list.
+      await marked(page)
+        .getByRole("button", { name: `Quitar: ${zoneLabel(b)}` })
+        .click();
+      await expect(marked(page).getByRole("listitem")).toHaveText([
+        new RegExp(`${zoneLabel(a)}\\s*Rayón · Abajo, viejo`),
+      ]);
+      await expect(drawn(page, b)).not.toHaveAttribute("data-marked");
+
+      await next(page);
+      await expect(page).toHaveURL(SUMMARY);
+      const line = page
+        .getByRole("definition")
+        .filter({ hasText: `${zoneLabel(a)}: rayón` });
+      await expect(line).toContainText("Abajo, viejo");
+      await expect(drawn(line, a)).toHaveAttribute("data-marked", "");
+      expect(await saved(d.id)).toMatchObject({
+        step: 5,
+        damage_drawing: drawing,
+        damages: [{ zone: a, kind: "scratch", note: "Abajo, viejo" }],
+      });
+    });
+});
+
+test("«Sin daños visibles» in one tap, never with marks; nothing marked goes on; a type changed since says what it left out", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("regla");
+  const d = await draft(t);
+  const page = await as(browser, t.admin);
+  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  const hood = page.getByRole("dialog", { name: "Capó" });
+  // The summary's line of this step.
+  const line = page
+    .locator("dl > div")
+    .filter({ hasText: "Daños visibles" })
+    .getByRole("definition");
+
+  // Nothing marked: the step is optional (R8), and nothing is recorded.
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  await expect(marked(page)).toContainText("Ninguno todavía.");
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  await expect(line).toHaveText("Nada anotado");
+  expect(await saved(d.id)).toMatchObject({ step: 5, damages: null });
+
+  // One tap records that it has none.
+  await page.goto(stepUrl(d.id));
+  await none.click();
+  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await expect(marked(page)).toContainText("Ninguno: sin daños visibles.");
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  await expect(line).toHaveText("Sin daños visibles");
+  expect(await saved(d.id)).toMatchObject({
+    damage_drawing: "car",
+    damages: [],
+  });
+
+  // A mark takes it off, and it waits while marks exist.
+  await page.goto(stepUrl(d.id));
+  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await tap(page, "hood");
+  await hood.getByRole("button", { name: "Golpe" }).click();
+  await hood.getByRole("button", { name: "Listo" }).click();
+  await expect(none).toHaveAttribute("aria-pressed", "false");
+  await expect(none).toBeDisabled();
+  await expect(none).toHaveAccessibleDescription(
+    "Hay un daño marcado: para elegirlo, quítelo.",
+  );
+  // «Quitar», in the zone's own editor.
+  await tap(page, "hood");
+  await hood.getByRole("button", { name: "Quitar" }).click();
+  await hood.getByRole("button", { name: "Listo" }).click();
+  await expect(marked(page)).toContainText("Ninguno todavía.");
+  await expect(none).toBeEnabled();
+
+  // Two marks saved, then the vehicle becomes a pickup, which has no trunk.
+  for (const [zone, kind] of [
+    ["hood", "Rayón"],
+    ["trunk", "Golpe"],
+  ] as const) {
+    await tap(page, zone);
+    const sheet = page.getByRole("dialog", { name: zoneLabel(zone) });
+    await sheet.getByRole("button", { name: kind }).click();
+    await sheet.getByRole("button", { name: "Listo" }).click();
+  }
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  await written(
+    t.owner,
+    "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
+    [d.vehicle],
+  );
+  await page.reload();
+  await expect(
+    page.getByText("Revise los daños: el tipo del vehículo cambió"),
+  ).toBeVisible();
+  await page.goto(stepUrl(d.id));
+  await expect(page.getByText("El tipo del vehículo cambió")).toBeVisible();
+  await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Rayón/]);
+  await expect(zoneButton(page, "bed")).toHaveCount(1);
+  await expect(zoneButton(page, "trunk")).toHaveCount(0);
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  expect(await saved(d.id)).toMatchObject({
+    damage_drawing: "pickup",
+    damages: [{ zone: "hood", kind: "scratch" }],
+  });
+});
+
+test("by keyboard on a computer: each zone a button in the drawing's order, its editor beside the drawing", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("teclado");
+  const d = await draft(t);
+  const page = await as(browser, t.owner, { width: 1440, height: 900 });
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+
+  // The zone the keyboard is on is named under the drawing, which shows it (a key first: a tap's focus draws nothing).
+  await page.keyboard.press("Tab");
+  await zoneButton(page, "hood").focus();
+  await expect(page.locator("[data-zone-focused]")).toHaveText("Capó");
+  await page.keyboard.press("Enter");
+  // No sheet here: the kinds beside the drawing, with the focus.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const kinds = page.getByRole("group", { name: "Tipo de daño" });
+  await expect(kinds.getByRole("button", { name: "Rayón" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(kinds.getByRole("button", { name: "Golpe" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Past the other two kinds, the note.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: /^Nota/ })).toBeFocused();
+  await page.keyboard.type("Hundido al centro");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Quitar", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+
+  // «Listo» gives the focus back to the zone, now named with its kind; Tab goes on in the drawing's order.
+  await expect(zoneButton(page, "hood")).toBeFocused();
+  await expect(zoneButton(page, "hood")).toHaveAccessibleName("Capó: golpe");
+  await page.keyboard.press("Tab");
+  await expect(zoneButton(page, "windshield")).toBeFocused();
+  await expect(page.locator("[data-zone-focused]")).toHaveText("Parabrisas");
+
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  expect(await saved(d.id)).toMatchObject({
+    damages: [{ zone: "hood", kind: "dent", note: "Hundido al centro" }],
+  });
+});
+
+test("without scripts the step is a list of zones, each with its kind and its note; a problem at its field; a save that meets another's, the choice", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("sinscripts");
+  const d = await draft(t, "pickup");
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto(stepUrl(d.id));
+  const kind = (zone: string) =>
+    page.getByRole("combobox", { name: `${zone}: daño`, exact: true });
+  const note = (zone: string) =>
+    page.getByRole("textbox", { name: `${zone}: nota`, exact: true });
+  const none = page.getByRole("checkbox", { name: "Sin daños visibles" });
+
+  // No drawing: the pickup's zones, by name.
+  await expect(page.locator("svg [data-zone]")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /: daño$/ })).toHaveCount(
+    DRAWINGS.pickup.length,
+  );
+  await expect(kind("Maletero")).toHaveCount(0);
+
+  // A note without its kind: said at the kind, nothing saved.
+  await note("Cajón").fill("Rayado por dentro");
+  await next(page);
+  await expect(page).toHaveURL(/&paso=5&respuesta=[\w-]+$/);
+  await expect(kind("Cajón")).toHaveAccessibleDescription(
+    "Elija qué daño tiene esta parte, o borre la nota.",
+  );
+  expect((await saved(d.id)).damages).toBeNull();
+
+  // Marks together with «Sin daños visibles»: said at the checkbox.
+  await kind("Cajón").selectOption("Rayón");
+  await page.getByText("Sin daños visibles", { exact: true }).click();
+  await expect(none).toBeChecked();
+  await next(page);
+  await expect(none).toHaveAccessibleDescription(
+    "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
+  );
+  expect((await saved(d.id)).damages).toBeNull();
+
+  // The kind and its note, saved; the summary says them.
+  await kind("Cajón").selectOption("Rayón");
+  await note("Cajón").fill("Rayado por dentro");
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  await expect(
+    page.getByRole("definition").filter({ hasText: "Cajón: rayón" }),
+  ).toContainText("Rayado por dentro");
+  const mine = [{ zone: "bed", kind: "scratch", note: "Rayado por dentro" }];
+  expect(await saved(d.id)).toMatchObject({
+    damage_drawing: "pickup",
+    damages: mine,
+  });
+
+  // The page left open while the owner saves the step: the choice, both versions in words.
+  await page.goto(stepUrl(d.id));
+  await expect(kind("Cajón")).toHaveValue("scratch");
+  await kind("Compuerta").selectOption("Golpe");
+  await written(
+    t.owner,
+    "UPDATE receptions SET damages = $2::jsonb WHERE id = $1 RETURNING id",
+    [d.id, JSON.stringify([{ zone: "roof", kind: "broken" }])],
+  );
+  await next(page);
+  await expect(page).toHaveURL(/&paso=5&conflicto=1$/);
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: `${t.owner.name} guardó este paso antes que usted`,
+    }),
+  ).toBeVisible();
+  const both = page
+    .getByRole("definition")
+    .filter({ hasText: "Techo: quebrado" });
+  await expect(both).toContainText("Cajón: rayón (Rayado por dentro)");
+  await expect(both).toContainText("Compuerta: golpe");
+  await page.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(page).toHaveURL(/&paso=5&aviso=recepcion-lo-suyo$/);
+  expect(await saved(d.id)).toMatchObject({
+    damages: [...mine, { zone: "tailgate", kind: "dent" }],
+    updated_by: t.reception.id,
+  });
+  const { rows } = await db.query(
+    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    [d.vehicle],
+  );
+  expect(rows).toEqual([{ actor_id: t.reception.id, detail: "damages" }]);
+});
+
+test("owner, admin and reception mark damages; a mechanic does not open the step", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("roles");
+  const d = await draft(t);
+  const zones = { owner: "hood", admin: "roof", reception: "trunk" } as const;
+  for (const role of ["owner", "admin", "reception"] as const) {
+    const page = await as(browser, t[role]);
+    await page.goto(stepUrl(d.id));
+    await tap(page, zones[role]);
+    const sheet = page.getByRole("dialog", { name: zoneLabel(zones[role]) });
+    await sheet.getByRole("button", { name: "Otro" }).click();
+    await sheet.getByRole("button", { name: "Listo" }).click();
+    await next(page);
+    await expect(page).toHaveURL(SUMMARY);
+    expect((await saved(d.id)).updated_by).toBe(t[role].id);
+  }
+  expect((await saved(d.id)).damages).toEqual(
+    DRAWINGS.car
+      .filter((z) => Object.values<string>(zones).includes(z))
+      .map((zone) => ({ zone, kind: "other" })),
+  );
+
+  const mechanic = await as(browser, t.mechanic);
+  await mechanic.goto(stepUrl(d.id));
+  await expect(
+    mechanic.getByText("Recibir es para Dueño, Administración y Recepción"),
+  ).toBeVisible();
+  await expect(mechanic.locator("svg [data-zone]")).toHaveCount(0);
+  await expect(mechanic.getByText("Capó")).toHaveCount(0);
+});

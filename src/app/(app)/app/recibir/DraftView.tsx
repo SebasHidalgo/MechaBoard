@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -14,6 +15,7 @@ import { AnswerToast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
+import { damageFields, damagesFrom, kindLabel, zoneLabel } from "@/lib/damage";
 import {
   GONE_PAGE,
   kmShown,
@@ -24,8 +26,15 @@ import {
   stepHref,
   stepOf,
   SUMMARY,
+  TO_RECIBIR,
 } from "@/lib/reception";
-import { differing, NO_VALUES, otherOf, STEP_FIELDS } from "@/lib/step-values";
+import {
+  differing,
+  type FormStep,
+  NO_VALUES,
+  otherOf,
+  STEP_FIELDS,
+} from "@/lib/step-values";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -72,7 +81,8 @@ export async function DraftView({
   // Opened anew, it lands on Recibir; drawn again under someone typing (a live update, a save), the page keeps what they typed (F2-F3).
   if (!d) {
     const h = await headers();
-    if (!n || (!h.has("rsc") && !h.has("next-action"))) return moved(GONE_PAGE);
+    if (!n || (!h.has("rsc") && !h.has("next-action")))
+      return moved(GONE_PAGE, TO_RECIBIR);
     return (
       <ReceptionGone
         key={`${id}:${n}`}
@@ -87,7 +97,10 @@ export async function DraftView({
   const last = STEPS.length;
   // No step, or one not reached yet: where the draft stopped.
   if (!n || (n < SUMMARY ? n > d.step + 1 : d.step < last))
-    return moved(resumeHref(d.id, d.step));
+    return moved(
+      resumeHref(d.id, d.step),
+      "Lo llevamos a la recepción, al paso donde quedó.",
+    );
   const frame = { draft: d, shopId: ctx.shopId };
 
   if (n === SUMMARY) return <Summary {...frame} />;
@@ -118,7 +131,7 @@ export async function DraftView({
       </Frame>
     );
 
-  const step = n as 2 | 3 | 4;
+  const step = n as FormStep;
   const answer = await carriedAnswer(params);
   if (params.conflicto === "1")
     return <Conflict ctx={ctx} draft={d} step={step} answer={answer} />;
@@ -147,6 +160,8 @@ export async function DraftView({
             ? { text: d.lastVisit.reported, at: dayOf.format(d.lastVisit.at) }
             : null
         }
+        drawing={d.drawing}
+        damagesLeft={d.damagesLeft}
       />
     </KeptForm>
   );
@@ -327,11 +342,12 @@ async function Conflict({
 }: {
   ctx: ReceiveCtx;
   draft: Draft;
-  step: 2 | 3 | 4;
+  step: FormStep;
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
 }) {
   const kept = await conflictOf(ctx, d.id);
-  if (!kept || kept.step !== step) return moved(stepHref(d.id, step));
+  if (!kept || kept.step !== step)
+    return moved(stepHref(d.id, step), "Lo llevamos al paso de la recepción.");
   const theirs = valuesOf(d);
   const mine = { ...NO_VALUES, ...kept.typed };
   const differ = differing(step, theirs, mine);
@@ -381,8 +397,13 @@ async function Conflict({
           {step === 2 &&
             (mine.broughtByName || mine.broughtByPhone) &&
             hidden("broughtBy", "1")}
-          {STEP_FIELDS[step].map((f) => (
-            <input key={f} type="hidden" name={f} value={mine[f]} />
+          {/* The marks go as the step's own fields: a kind and a note per zone. */}
+          {Object.entries(
+            step === 5
+              ? damageFields(damagesFrom(mine.damages))
+              : Object.fromEntries(STEP_FIELDS[step].map((f) => [f, mine[f]])),
+          ).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
           ))}
           <Button type="submit" size="lg" className="w-full sm:w-auto">
             Guardar lo mío
@@ -409,6 +430,17 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
       title="Lo anotado"
       lead={`${plate}, ${d.vehicle.line}. Queda en «En curso», en Inicio, para seguirla desde cualquier teléfono; cada paso se puede cambiar.`}
     >
+      {d.damagesLeft > 0 && (
+        <Notice
+          tone="warning"
+          title="Revise los daños: el tipo del vehículo cambió"
+        >
+          {d.damagesLeft === 1
+            ? "Un daño marcado antes era de una parte que el dibujo de ahora no tiene."
+            : `${d.damagesLeft} daños marcados antes eran de partes que el dibujo de ahora no tiene.`}{" "}
+          Ábralo en «Cambiar» y márquelo de nuevo si sigue ahí.
+        </Notice>
+      )}
       {lower && (
         <Notice
           tone="warning"
@@ -434,9 +466,42 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
                 </Link>
               )}
             </dt>
-            <dd className="font-semibold break-words whitespace-pre-line">
-              {summaryOf(d, s.n) || "Nada anotado"}
-            </dd>
+            {s.n === 5 && d.damages?.length ? (
+              // Each mark by its number on the drawing it was made on.
+              <dd className="grid gap-4 pb-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-start">
+                <VehicleDrawing
+                  drawing={d.drawing}
+                  marks={d.damages}
+                  className="mx-auto w-full max-w-52"
+                />
+                <ol className="grid gap-2">
+                  {d.damages.map((m, i) => (
+                    <li key={m.zone} className="flex items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="grid min-w-0 gap-0.5 pt-0.5">
+                        <span className="font-semibold break-words">
+                          {zoneLabel(m.zone)}: {kindLabel(m.kind).toLowerCase()}
+                        </span>
+                        {m.note && (
+                          <span className="text-app-label break-words text-ink-muted">
+                            {m.note}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </dd>
+            ) : (
+              <dd className="font-semibold break-words whitespace-pre-line">
+                {summaryOf(d, s.n) || "Nada anotado"}
+              </dd>
+            )}
           </div>
         ))}
       </dl>

@@ -52,20 +52,21 @@ export function NotFoundHere() {
   );
 }
 
-/** The router follows redirect(); a full load, whose 200 already left, follows its own refresh. */
-export async function moved(to: string) {
+/** The router follows redirect(); a full load, whose 200 already left, follows its own refresh, saying where it goes. */
+export async function moved(to: string, where: string) {
   // `to` goes into the refresh unquoted: only an address the server built, never one a request carried.
   const h = await headers();
   if (h.has("rsc") || h.has("next-action")) redirect(to);
   return (
-    <>
+    <div className="grid justify-items-start gap-4">
       <meta httpEquiv="refresh" content={`0;url=${to}`} />
+      <p>{where}</p>
       <Link
         href={to}
         className={buttonVariants({ variant: "ink", size: "lg" })}
       >
         Seguir
       </Link>
-    </>
+    </div>
   );
 }

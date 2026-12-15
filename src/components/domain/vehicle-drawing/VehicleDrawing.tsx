@@ -1,0 +1,178 @@
+import { useId } from "react";
+import type { Drawing, Mark } from "@/lib/damage";
+import { cn } from "@/lib/utils";
+import { GEOMETRY, type ZoneShape } from "./geometry";
+
+// Step 5's drawing (docs/f2.md, R8): a picture only; the buttons that name its zones are the caller's.
+
+const pct = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
+/** Where a zone's mark sits, for a button placed over the drawing. */
+export function zoneAt(drawing: Drawing, zone: string) {
+  const { width, height, zones } = GEOMETRY[drawing];
+  const [x, y] = zones.find((z) => z.zone === zone)?.at ?? [0, 0];
+  return { left: pct(x, width), top: pct(y, height) };
+}
+
+export function VehicleDrawing({
+  drawing,
+  marks,
+  active,
+  focused,
+  onZone,
+  className,
+}: {
+  drawing: Drawing;
+  marks: readonly Mark[];
+  active?: string | null;
+  focused?: string | null;
+  onZone?: (zone: string) => void;
+  className?: string;
+}) {
+  const id = useId().replace(/[^\w-]/g, "");
+  const g = GEOMETRY[drawing];
+  const numbers = new Map(marks.map((m, i) => [m.zone, i + 1]));
+  const cut = (shape: ZoneShape) =>
+    shape.clip === undefined ? undefined : `url(#${id}c${shape.clip})`;
+  const fill = (zone: string) =>
+    numbers.has(zone)
+      ? "fill-danger-soft"
+      : zone === active
+        ? "fill-surface-sunken"
+        : cn(
+            "fill-surface-raised",
+            onZone && "hover:fill-surface-sunken active:fill-surface-sunken",
+          );
+  // A ring inside a shape's own edge: a stroke twice as wide, cut to the shape.
+  const ring = (shape: ZoneShape, i: number, strokes: [string, number][]) => (
+    <g key={i} clipPath={cut(shape)}>
+      <clipPath id={`${id}r${i}`}>
+        <path d={shape.d} />
+      </clipPath>
+      {strokes.map(([stroke, width]) => (
+        <path
+          key={stroke}
+          d={shape.d}
+          clipPath={`url(#${id}r${i})`}
+          strokeWidth={width * 2}
+          className={cn("fill-none", stroke)}
+        />
+      ))}
+    </g>
+  );
+  return (
+    <svg
+      viewBox={`0 0 ${g.width} ${g.height}`}
+      aria-hidden="true"
+      focusable="false"
+      className={cn("block h-auto w-full select-none", className)}
+      onClick={
+        onZone &&
+        ((e) => {
+          const zone = (e.target as Element).closest<SVGElement>("[data-zone]");
+          if (zone?.dataset.zone) onZone(zone.dataset.zone);
+        })
+      }
+    >
+      <defs>
+        {g.clips.map((d, i) => (
+          <clipPath key={i} id={`${id}c${i}`}>
+            <path d={d} />
+          </clipPath>
+        ))}
+      </defs>
+      <g
+        strokeLinejoin="round"
+        className={cn("stroke-border-field", onZone && "cursor-pointer")}
+      >
+        {g.zones.map((shape, i) => (
+          <path
+            key={i}
+            d={shape.d}
+            clipPath={cut(shape)}
+            data-zone={shape.zone}
+            data-marked={numbers.has(shape.zone) ? "" : undefined}
+            strokeWidth={shape.clip === undefined ? 1.5 : 1}
+            className={cn(
+              fill(shape.zone),
+              shape.clip === undefined && "stroke-border-strong",
+            )}
+          />
+        ))}
+        {g.zones.map(
+          (shape, i) =>
+            shape.hit && (
+              <path
+                key={i}
+                d={shape.hit}
+                data-zone={shape.zone}
+                data-hit=""
+                className="fill-transparent stroke-none"
+              />
+            ),
+        )}
+      </g>
+      <g className="pointer-events-none" strokeLinejoin="round">
+        <path
+          d={g.tint.join(" ")}
+          className="fill-surface-sunken stroke-border-field"
+        />
+        <path
+          d={g.lines.join(" ")}
+          strokeLinecap="round"
+          className="fill-none stroke-border-field"
+        />
+        <path
+          d={g.clips.join(" ")}
+          strokeWidth={1.75}
+          className="fill-none stroke-border-strong"
+        />
+        {g.zones.map((shape, i) =>
+          shape.zone === focused
+            ? ring(shape, i, [
+                ["stroke-focus", 5],
+                ["stroke-surface-raised", 2],
+              ])
+            : shape.zone === active
+              ? ring(shape, i, [["stroke-border-strong", 3]])
+              : null,
+        )}
+        {g.zones.map((shape, i) => {
+          const number = numbers.get(shape.zone);
+          const first = g.zones.findIndex((z) => z.zone === shape.zone) === i;
+          return number && first ? (
+            <g key={i}>
+              <circle
+                cx={shape.at[0]}
+                cy={shape.at[1]}
+                r={12}
+                strokeWidth={1.5}
+                className="fill-danger stroke-surface-raised"
+              />
+              <text
+                x={shape.at[0]}
+                y={shape.at[1]}
+                dy="0.36em"
+                textAnchor="middle"
+                className="fill-danger-ink font-sans text-app-label font-bold"
+              >
+                {number}
+              </text>
+            </g>
+          ) : null;
+        })}
+        {g.labels.map(({ text, at }) => (
+          <text
+            key={text}
+            x={at[0]}
+            y={at[1]}
+            textAnchor="middle"
+            className="fill-ink-muted font-sans text-app-meta font-semibold"
+          >
+            {text}
+          </text>
+        ))}
+      </g>
+    </svg>
+  );
+}

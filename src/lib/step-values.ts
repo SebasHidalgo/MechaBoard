@@ -1,3 +1,4 @@
+import { damagesFrom, damagesKey, damagesShown } from "./damage";
 import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
 
 // A reception step's fields compared as saved (F2-F2): live updates never replace typing, a conflict shows what differs.
@@ -5,8 +6,14 @@ export const STEP_FIELDS = {
   2: ["broughtByName", "broughtByPhone"],
   3: ["reported"],
   4: ["odometer", "fuel"],
+  // The marks as one value: a list as JSON, empty while not recorded (src/lib/damage.ts).
+  5: ["damages"],
 } as const;
-export type StepField = (typeof STEP_FIELDS)[2 | 3 | 4][number];
+/** The steps saved as a form: every one past the plate's. */
+export type FormStep = keyof typeof STEP_FIELDS;
+export const isFormStep = (n: number): n is FormStep =>
+  Object.hasOwn(STEP_FIELDS, n);
+export type StepField = (typeof STEP_FIELDS)[FormStep][number];
 export type StepValues = Record<StepField, string>;
 
 export const NO_VALUES: StepValues = {
@@ -15,6 +22,7 @@ export const NO_VALUES: StepValues = {
   reported: "",
   odometer: "",
   fuel: "",
+  damages: "",
 };
 
 /** Who saved the other version, as a sentence's subject and after «lo de». */
@@ -37,11 +45,13 @@ export const FIELD_NAMES: Record<StepField, string> = {
   reported: "Lo que dice el cliente",
   odometer: "Kilometraje",
   fuel: "Combustible",
+  damages: "Daños",
 };
 
 // As the server would store it: trimmed, a phone's or a reading's digits, one kind of line break.
 function normal(field: StepField, value: string) {
   const v = value.trim();
+  if (field === "damages") return damagesKey(v);
   if (field === "broughtByPhone") return v.replace(/[^0-9+]/g, "");
   if (field === "odometer") {
     const km = kmOf(v);
@@ -52,7 +62,7 @@ function normal(field: StepField, value: string) {
 
 /** The step's fields whose values differ once written as saved. */
 export function differing(
-  step: 2 | 3 | 4,
+  step: FormStep,
   a: Partial<StepValues>,
   b: Partial<StepValues>,
 ): StepField[] {
@@ -62,7 +72,7 @@ export function differing(
 }
 
 export const sameStep = (
-  step: 2 | 3 | 4,
+  step: FormStep,
   a: Partial<StepValues>,
   b: Partial<StepValues>,
 ) => differing(step, a, b).length === 0;
@@ -71,6 +81,7 @@ export const sameStep = (
 export function shownValue(field: StepField, value: string) {
   const v = value.trim();
   if (!v) return "Nada";
+  if (field === "damages") return damagesShown(damagesFrom(v)) || "Nada";
   if (field === "fuel")
     return FUEL_LEVELS.find((f) => String(f.value) === v)?.label ?? v;
   if (field === "odometer") {

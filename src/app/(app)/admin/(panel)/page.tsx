@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import {
   CheckCircle,
   ClipboardText,
@@ -12,16 +11,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MECHANICS } from "@/lib/pilot";
-import { adminSession } from "@/server/modules/admin/access";
+import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   ADMIN_LISTS,
   listPilotRequests,
 } from "@/server/modules/admin/invitations";
 import { Empty, Facts, Table, actionsClass, day, rowClass } from "./parts";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Solicitudes",
-};
+});
 
 export const instant = false;
 

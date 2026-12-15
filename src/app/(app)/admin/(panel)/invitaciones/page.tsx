@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import {
   CheckCircle,
   EnvelopeSimple,
@@ -13,7 +12,7 @@ import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { newFormToken } from "@/server/actions/once";
-import { adminSession } from "@/server/modules/admin/access";
+import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   ADMIN_LISTS,
   type AdminInvitation,
@@ -31,9 +30,9 @@ import {
 } from "../parts";
 import { PendingRow } from "./PendingRow";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Invitaciones",
-};
+});
 
 export const instant = false;
 

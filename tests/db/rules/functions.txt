@@ -23,6 +23,9 @@ app.customer_id_checks_per_day() → integer: sql, immutable, invoker, search_pa
 app.customer_id_checks_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.customers_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.customers_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.damage_drawing(vehicle_type) → text: sql, immutable, invoker, search_path="", owner <owner>
+app.damage_zones(text) → text[]: sql, immutable, invoker, search_path="", owner <owner>
+app.damages_ok(text,jsonb) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.delete_abandoned_accounts() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_account(text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

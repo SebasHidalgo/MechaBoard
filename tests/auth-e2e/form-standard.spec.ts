@@ -68,6 +68,9 @@ async function customer(
     );
     await client.query("COMMIT");
     return rows[0].id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }
@@ -280,6 +283,9 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
       const { rows } = await client.query<{ id: string }>(sql, params);
       await client.query("COMMIT");
       return rows[0].id;
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
     } finally {
       client.release();
     }

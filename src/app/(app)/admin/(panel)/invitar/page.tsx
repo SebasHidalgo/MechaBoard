@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -12,7 +11,7 @@ import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { adminSession } from "@/server/modules/admin/access";
+import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   invitationToRepeat,
   pilotRequest,
@@ -25,9 +24,9 @@ import { HowItWorks } from "@/components/ui/how-it-works";
 import { day } from "../parts";
 import { type Draft, InviteForm } from "./InviteForm";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Invitar",
-};
+});
 
 export const instant = false;
 

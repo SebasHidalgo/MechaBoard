@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { vehicleLine } from "@/lib/customer-display";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
@@ -10,7 +10,20 @@ import {
   ODOMETER_MAX,
   REPORTED_MAX,
 } from "@/lib/reception";
-import { STEP_FIELDS, type StepField } from "@/lib/step-values";
+import {
+  damagesOf,
+  damagesText,
+  type Drawing,
+  drawingOf,
+  storedDamages,
+  typedDamages,
+} from "@/lib/damage";
+import {
+  type FormStep,
+  isFormStep,
+  STEP_FIELDS,
+  type StepField,
+} from "@/lib/step-values";
 import { withShop, type ShopContext } from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
@@ -192,7 +205,7 @@ export async function startReception(ctx: ShopContext, vehicleId: string) {
 export async function restartReception(
   ctx: ShopContext,
   vehicleId: string,
-  step: 2 | 3 | 4,
+  step: FormStep,
 ) {
   if (!uuid.safeParse(vehicleId).success) throw new NotFoundError("vehicle");
   return withShop(ctx, async (db, me) => {
@@ -252,11 +265,16 @@ export async function draftById(ctx: ShopContext, id: string) {
           reported: true,
           odometerKm: true,
           fuel: true,
+          damages: true,
           vehicle: { select: vehicleSelect },
         },
       });
       if (!d) return null;
       const owner = ownerOf(d.vehicle);
+      // The marks on the drawing of the vehicle's type as it is now; those of zones it lacks are left out, and counted.
+      const drawing = drawingOf(d.vehicle.type);
+      const damages = storedDamages(d.damages, drawing);
+      const stored = Array.isArray(d.damages) ? d.damages.length : 0;
       const seesContacts = can(me.role, { action: "viewCustomerContacts" });
       const [names, contacts, brought, history] = await Promise.all([
         namesOf(db, [d.createdBy, d.updatedBy]),
@@ -288,6 +306,9 @@ export async function draftById(ctx: ShopContext, id: string) {
         reported: d.reported,
         odometerKm: d.odometerKm,
         fuel: d.fuel,
+        drawing,
+        damages,
+        damagesLeft: stored - (damages?.length ?? 0),
         ...history,
       };
     },
@@ -340,14 +361,30 @@ type Form = Record<string, string | undefined>;
 type StepAnswer = { ok: true; step: number } | { ok: false; codes: string[] };
 type Fields = Pick<
   Prisma.ReceptionUpdateManyMutationInput,
-  "broughtByName" | "broughtByPhone" | "reported" | "odometerKm" | "fuel"
+  | "broughtByName"
+  | "broughtByPhone"
+  | "reported"
+  | "odometerKm"
+  | "fuel"
+  | "damages"
 >;
 
 const trimmed = (v: string | undefined) => (v ?? "").trim();
 const length = (v: string) => [...v].length;
 
-// Each step's fields as the database stores them, or the codes of what does not pass.
-function fieldsOf(step: number, form: Form): Fields | string[] {
+// Each step's fields as the database stores them, or the codes of what does not pass; the marks' step needs the drawing.
+function fieldsOf(
+  step: number,
+  form: Form,
+  drawing?: Drawing,
+): Fields | string[] | null {
+  if (step === 5) {
+    if (!drawing) return null;
+    const read = damagesOf(form, drawing);
+    return "codes" in read
+      ? read.codes
+      : { damages: read.damages ?? Prisma.DbNull };
+  }
   if (step === 2) {
     const name = trimmed(form.broughtByName);
     const phone = trimmed(form.broughtByPhone);
@@ -393,17 +430,18 @@ export async function saveStep(
     : -1;
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
-  if (![2, 3, 4].includes(step))
-    return { ok: false, codes: ["recepcion.cambio"] };
-  const fields = fieldsOf(step, form);
-  if (Array.isArray(fields)) return { ok: false, codes: fields };
+  if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
+  const typed = fieldsOf(step, form);
+  if (Array.isArray(typed)) return { ok: false, codes: typed };
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
       where: { id, status: "draft" },
       select: {
         step: true,
-        vehicle: { select: { customer: { select: { erasedAt: true } } } },
+        vehicle: {
+          select: { type: true, customer: { select: { erasedAt: true } } },
+        },
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
@@ -413,6 +451,10 @@ export async function saveStep(
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
+    // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
+    const fields = typed ?? fieldsOf(step, form, drawingOf(d.vehicle.type));
+    if (!fields || Array.isArray(fields))
+      return { ok: false, codes: fields ?? [] };
     // The trail's «guardó lo suyo sobre lo de otra persona» (bootstrap.sql, receptions_log).
     if (replacing)
       await db.$executeRaw`SELECT set_config('app.replacing', 'on', true)`;
@@ -457,19 +499,22 @@ const TYPED_MAX = {
   reported: REPORTED_MAX,
   odometer: 20,
   fuel: 1,
+  damages: 12_000,
 } as const;
 
 /** Keeps what a save without scripts typed when another save came first, for the conflict's page (F2-F2). */
 export async function keepConflict(
   ctx: ShopContext,
   id: string,
-  step: 2 | 3 | 4,
+  step: FormStep,
   form: Form,
 ) {
   const typed: Typed = {};
   for (const f of STEP_FIELDS[step]) {
-    const v = [...(form[f] ?? "")].slice(0, TYPED_MAX[f]).join("");
-    if (v) typed[f] = v;
+    // The marks go as one value, whole or not at all: a cut list would be none.
+    const sent = f === "damages" ? damagesText(typedDamages(form)) : form[f];
+    const v = [...(sent ?? "")].slice(0, TYPED_MAX[f]).join("");
+    if (v && (f !== "damages" || v === sent)) typed[f] = v;
   }
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });

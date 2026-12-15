@@ -1,17 +1,16 @@
-import type { Metadata } from "next";
 import { Storefront } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { PageHeader } from "@/components/ui/page-header";
-import { adminSession } from "@/server/modules/admin/access";
+import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import { ADMIN_LISTS, listShops } from "@/server/modules/admin/invitations";
 import { Empty, Facts, Table, actionsClass, date, rowClass } from "../parts";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Talleres",
-};
+});
 
 export const instant = false;
 

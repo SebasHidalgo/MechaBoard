@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { ListChecks } from "@phosphor-icons/react/dist/ssr";
 import { connection } from "next/server";
 import { Email } from "@/components/ui/email";
@@ -6,7 +5,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSize } from "@/components/ui/page-size";
 import { Pagination } from "@/components/ui/pagination";
-import { adminSession } from "@/server/modules/admin/access";
+import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   adminLog,
   type AdminLogEntry,
@@ -16,9 +15,9 @@ import { Empty, Facts, hour, longDay } from "../parts";
 import { TrailText } from "@/components/ui/trail-text";
 import { linked } from "@/lib/line";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Registro",
-};
+});
 
 export const instant = false;
 

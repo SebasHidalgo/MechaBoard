@@ -212,19 +212,19 @@ describe("a draft", () => {
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
         [shop.shopId, c.vehicle],
       );
-      await client.query("UPDATE receptions SET step = 3 WHERE id = $1", [
+      await client.query("UPDATE receptions SET step = 4 WHERE id = $1", [
         rows[0].id,
       ]);
       await client.query("COMMIT");
-      expect(await row(rows[0].id)).toMatchObject({ step: 3 });
-      // A restart carries step 3 at most (it restarts steps 2 to 4): further, even then, is refused.
+      expect(await row(rows[0].id)).toMatchObject({ step: 4 });
+      // A restart carries step 4 at most (it restarts steps 2 to 5): further, even then, is refused.
       await client.query("BEGIN");
       const again = await client.query(
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
         [shop.shopId, (await car()).vehicle],
       );
       await expect(
-        client.query("UPDATE receptions SET step = 4 WHERE id = $1", [
+        client.query("UPDATE receptions SET step = 5 WHERE id = $1", [
           again.rows[0].id,
         ]),
       ).rejects.toMatchObject({ code: "MB033" });
@@ -708,7 +708,7 @@ describe("two people on one draft (F2-F2)", () => {
     ).toBe("42501");
   });
 
-  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 4", async () => {
+  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 5", async () => {
     const d = await draft();
     for (const typed of [
       { plate: "ABC123" },
@@ -717,10 +717,12 @@ describe("two people on one draft (F2-F2)", () => {
       { broughtByName: "x".repeat(121) },
       { odometer: "1".repeat(21) },
       { fuel: "12" },
+      { damages: [] },
+      { damages: "x".repeat(12001) },
       [],
     ])
       expect(await keep(d.id, "reception", typed)).toBe("23514");
-    for (const step of [1, 5])
+    for (const step of [1, 6])
       expect(await keep(d.id, "reception", {}, step)).toBe("23514");
     expect(
       await keep(d.id, "reception", {
@@ -731,6 +733,9 @@ describe("two people on one draft (F2-F2)", () => {
         fuel: "3",
       }),
     ).toEqual([{ profile_id: shop.ctx.reception.profileId }]);
+    expect(
+      await keep(d.id, "admin", { damages: '[{"zone":"hood"}]' }, 5),
+    ).toEqual([{ profile_id: shop.ctx.admin.profileId }]);
   });
 
   it("goes with its draft: discarded, received or expired", async () => {

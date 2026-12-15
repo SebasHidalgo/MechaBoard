@@ -1,6 +1,7 @@
 import { Check, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { damagesShown } from "@/lib/damage";
 import {
   FUEL_LEVELS,
   kmShown,
@@ -36,6 +37,11 @@ export function summaryOf(d: Draft, n: number): React.ReactNode {
       </>
     );
   if (n === 3) return d.reported ?? (saved ? "Nada anotado" : "");
+  if (n === 5)
+    return (
+      damagesShown(d.damages).replaceAll("\n", " · ") ||
+      (saved ? "Nada anotado" : "")
+    );
   const fuel = FUEL_LEVELS.find((f) => f.value === d.fuel);
   const read = [
     d.odometerKm !== null && kmShown(d.odometerKm),

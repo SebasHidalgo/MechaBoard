@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261221100000', true);
+SELECT set_config('app.bootstrap_version', '20261222100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2362,10 +2362,11 @@ $$;
 -- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
-              fuel, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at, updated_by)
+              fuel, damage_drawing, damages, received_at, plate_snapshot, customer_snapshot, created_by, created_at, updated_at,
+              updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
-GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel) ON public.receptions TO app_user;
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages) ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
 GRANT SELECT ON public.shop_counters TO app_user;
 
@@ -2443,7 +2444,68 @@ BEGIN
 END
 $$;
 
--- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, and numbers on receiving.
+-- Step 5's drawings (docs/f2.md, F2-G): the one a vehicle's type is marked on; src/lib/damage.ts holds the same lists.
+CREATE OR REPLACE FUNCTION app.damage_drawing(type public.vehicle_type) RETURNS text
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT CASE type WHEN 'automobile' THEN 'car' WHEN 'suv' THEN 'suv' WHEN 'pickup' THEN 'pickup'
+                         WHEN 'van' THEN 'van' WHEN 'microbus' THEN 'van'
+                         WHEN 'light_truck' THEN 'truck' WHEN 'heavy_truck' THEN 'truck'
+                         WHEN 'tractor_unit' THEN 'tractor' WHEN 'midibus' THEN 'bus' WHEN 'bus' THEN 'bus'
+                         WHEN 'motorcycle' THEN 'motorcycle' WHEN 'moped' THEN 'motorcycle' WHEN 'quad' THEN 'quad'
+                         WHEN 'special_equipment' THEN 'other' WHEN 'other' THEN 'other' END $$;
+-- A drawing's zones in the form's order: front to back, then each side's parts, left then right; none for a drawing it lacks.
+CREATE OR REPLACE FUNCTION app.damage_zones(drawing text) RETURNS text[]
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT d.whole || ARRAY(SELECT s || '_' || p
+                          FROM unnest(ARRAY['left', 'right']) WITH ORDINALITY AS a (s, i),
+                               unnest(d.side) WITH ORDINALITY AS b (p, j)
+                          ORDER BY i, j)
+  FROM (VALUES
+    ('car', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'trunk', 'rear'],
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('suv', ARRAY['front', 'hood', 'windshield', 'roof', 'tailgate', 'rear'],
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('van', ARRAY['front', 'windshield', 'roof', 'tailgate', 'rear'],
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('pickup', ARRAY['front', 'hood', 'windshield', 'roof', 'bed', 'tailgate', 'rear'],
+               ARRAY['front_fender', 'front_door', 'rear_door', 'bed_side', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'rear'],
+              ARRAY['front_door', 'cargo_side', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('tractor', ARRAY['front', 'hood', 'windshield', 'roof', 'chassis', 'rear'],
+                ARRAY['front_fender', 'front_door', 'chassis_side', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('bus', ARRAY['front', 'windshield', 'roof', 'rear_glass', 'rear'],
+            ARRAY['front_side', 'middle_side', 'rear_side', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('motorcycle', ARRAY['front', 'handlebar', 'tank', 'seat', 'rear', 'front_wheel', 'rear_wheel', 'exhaust'],
+                   ARRAY['side', 'mirror']),
+    ('quad', ARRAY['front', 'handlebar', 'seat', 'rear'], ARRAY['side', 'front_wheel', 'rear_wheel']),
+    ('other', ARRAY['front', 'top', 'rear'], ARRAY['side'])
+  ) AS d (id, whole, side)
+  WHERE d.id = drawing
+  $$;
+-- Marks a drawing takes: a list of {zone, kind, note?}, each zone the drawing's and once, a kind of the list, a trimmed note of 1 to 200.
+CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE
+    WHEN app.damage_zones(drawing) IS NULL OR damages IS NULL OR jsonb_typeof(damages) <> 'array' THEN false
+    ELSE (SELECT count(*) = count(DISTINCT m ->> 'zone')
+                 AND coalesce(bool_and(CASE
+                   WHEN jsonb_typeof(m) <> 'object' THEN false
+                   WHEN m - ARRAY['zone', 'kind', 'note'] <> '{}'::jsonb THEN false
+                   WHEN jsonb_typeof(m -> 'zone') IS DISTINCT FROM 'string'
+                        OR jsonb_typeof(m -> 'kind') IS DISTINCT FROM 'string' THEN false
+                   WHEN m ? 'note' AND jsonb_typeof(m -> 'note') <> 'string' THEN false
+                   ELSE (m ->> 'zone') = ANY (app.damage_zones(drawing))
+                        AND (m ->> 'kind') IN ('scratch', 'dent', 'broken', 'other')
+                        AND (NOT m ? 'note' OR (char_length(m ->> 'note') BETWEEN 1 AND 200
+                                                AND (m ->> 'note') = btrim(m ->> 'note', E' \t\r\n')))
+                 END), true)
+          FROM jsonb_array_elements(damages) AS e (m))
+  END
+  $$;
+
+-- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks, and numbers on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -2451,6 +2513,7 @@ DECLARE
   owner_id uuid;
   erased boolean;
   car_plate text;
+  car_type public.vehicle_type;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     NEW.vehicle_id := OLD.vehicle_id;
@@ -2470,16 +2533,18 @@ BEGIN
   NEW.brought_by_phone := nullif(btrim(NEW.brought_by_phone, E' \t\r\n'), '');
   NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
-  -- A received or voided reception keeps its number, date, customer and copies; erasure may only empty the name's copy.
+  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy.
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
     NEW.customer_id := OLD.customer_id;
+    NEW.damage_drawing := OLD.damage_drawing;
+    NEW.damages := OLD.damages;
     NEW.number := OLD.number;
     NEW.received_at := OLD.received_at;
     NEW.plate_snapshot := OLD.plate_snapshot;
     NEW.customer_snapshot := CASE WHEN NEW.customer_snapshot IS NOT NULL THEN OLD.customer_snapshot END;
     RETURN NEW;
   END IF;
-  SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate INTO owner_id, erased, car_plate
+  SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate, v.type INTO owner_id, erased, car_plate, car_type
   FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
   WHERE v.shop_id = NEW.shop_id AND v.id = NEW.vehicle_id;
   -- No such vehicle in the row's shop: a foreign key's refusal, or row security's when the row names another shop.
@@ -2487,14 +2552,24 @@ BEGIN
     RAISE EXCEPTION 'reception_vehicle' USING ERRCODE = 'foreign_key_violation',
       CONSTRAINT = 'receptions_shop_id_vehicle_id_fkey';
   END IF;
-  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach, step 3 at most, in the transaction that starts it (F2-F3).
-  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND (OLD.created_at <> now() OR NEW.step > 3) THEN
+  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach, step 4 at most, in the transaction that starts it (F2-F3).
+  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND (OLD.created_at <> now() OR NEW.step > 4) THEN
     RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
   END IF;
   -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).
   NEW.customer_id := owner_id;
   IF erased AND (NEW.step >= 2 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  -- Step 5's marks (F2-G) are on the drawing of the vehicle's type; saved ones that no longer fit it stay on theirs until they change.
+  IF NEW.damages IS NULL THEN
+    NEW.damage_drawing := NULL;
+  ELSIF app.damages_ok(app.damage_drawing(car_type), NEW.damages) THEN
+    NEW.damage_drawing := app.damage_drawing(car_type);
+  ELSIF TG_OP = 'UPDATE' AND OLD.damage_drawing IS NOT NULL AND NEW.damages = OLD.damages THEN
+    NEW.damage_drawing := OLD.damage_drawing;
+  ELSE
+    RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
   END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;
@@ -2533,7 +2608,8 @@ BEGIN
              THEN 'brought_by' END,
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
         CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
-        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END);
+        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END);
       IF changed <> '' THEN
         INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, detail)
         VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.customer_id, NEW.vehicle_id, changed);
@@ -2772,7 +2848,8 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
-GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid) TO app_user;
+GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
+  app.damages_ok(text, jsonb) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shots } from "../support/shots";
@@ -65,6 +65,9 @@ async function written(t: Team, sql: string, params: unknown[]) {
     const { rows } = await client.query<{ id: string }>(sql, params);
     await client.query("COMMIT");
     return rows[0].id;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
   } finally {
     client.release();
   }
@@ -100,16 +103,23 @@ async function visited(t: Team, vehicleId: string) {
 const draftOf = (vehicleId: string) =>
   db
     .query(
-      `SELECT id, step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, customer_id
+      `SELECT id, step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, customer_id
        FROM receptions WHERE vehicle_id = $1 AND status = 'draft'`,
       [vehicleId],
     )
     .then((r) => r.rows[0]);
 
+// Each person in a context of their own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
 async function as(browser: Browser, who: Person) {
-  const page = await (
-    await browser.newContext({ viewport: { width: 390, height: 844 } })
-  ).newPage();
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  opened.push(context);
+  const page = await context.newPage();
   await signIn(page, who.email);
   return page;
 }
@@ -145,7 +155,7 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
     page.getByRole("heading", { level: 1, name: "Recibir un vehículo" }),
   ).toHaveCount(1);
   await expect(heading(page, "Placa")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 4")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 5")).toHaveCount(1);
   await expect(search(page)).toBeFocused();
   await expect(page.locator("[data-tab-bar]")).toHaveCount(0);
   await shots(page, "recibir-placa");
@@ -161,7 +171,7 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   // Step 2: the owner, and who brings it.
   await expect(page).toHaveURL(STEP(2));
   await expect(heading(page, "Cliente")).toBeVisible();
-  await expect(counted(page, "Paso 2 de 4")).toHaveCount(1);
+  await expect(counted(page, "Paso 2 de 5")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Marta Ñ Conocida",
   );
@@ -221,6 +231,13 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
   await shots(page, "recibir-kilometraje");
   await next(page);
 
+  // Step 5: none to mark, in one tap (its own spec marks them: damages.spec.ts).
+  await expect(page).toHaveURL(STEP(5));
+  await expect(heading(page, "Daños visibles")).toBeFocused();
+  await expect(counted(page, "Paso 5 de 5")).toHaveCount(1);
+  await page.getByRole("button", { name: "Sin daños visibles" }).click();
+  await next(page);
+
   await expect(page).toHaveURL(SUMMARY);
   await expect(heading(page, "Lo anotado")).toBeVisible();
   await expect(page.getByText(/^BÑT-482, .*Queda en «En curso»/)).toBeVisible();
@@ -231,13 +248,15 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
     "Marta Ñ Conocida · Lo trae Beto Ñ Trae",
     "Frenos. Chilla al frenar.",
     "48 000 km · Combustible: ½",
+    "Sin daños visibles",
   ])
     await expect(
       page.getByRole("definition").filter({ hasText: text }),
     ).toHaveCount(1);
   await shots(page, "recibir-resumen");
   expect(await draftOf(car)).toMatchObject({
-    step: 4,
+    step: 5,
+    damages: [],
     customer_id: marta,
     brought_by_name: "Beto Ñ Trae",
     brought_by_phone: `+506${beto}`,
@@ -270,7 +289,7 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   // Still step 1, on the same page: the plate as searched, filled in and enabled (F2-F4); the type a select of its own.
   await expect(page).toHaveURL(/\/app\/recibir\?placa=CL248133&agregar=1$/);
   await expect(heading(page, "CL-248133 es nuevo aquí")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 4")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 5")).toHaveCount(1);
   const plate = page.getByRole("textbox", { name: "Placa", exact: true });
   await expect(plate).toBeEnabled();
   await expect(plate).toHaveValue("CL-248133");
@@ -840,6 +859,13 @@ test("without scripts: the search, each step, a refusal at its field and the sum
   await page.getByText("Lleno", { exact: true }).click();
   await next(page);
 
+  // Step 5 without scripts: no drawing, the vehicle's zones as a list (its own spec: damages.spec.ts).
+  await expect(page).toHaveURL(STEP(5));
+  await page
+    .getByRole("combobox", { name: "Capó: daño" })
+    .selectOption("Golpe");
+  await next(page);
+
   // The lower reading, said by the server; discarding needs its confirmation, so the scripts.
   await expect(page).toHaveURL(SUMMARY);
   await expect(
@@ -849,11 +875,12 @@ test("without scripts: the search, each step, a refusal at its field and the sum
     page.getByRole("button", { name: "Descartar recepción" }),
   ).toHaveCount(0);
   expect(await draftOf(car)).toMatchObject({
-    step: 4,
+    step: 5,
     brought_by_name: "Beto Ñ Sin",
     reported: "Ruido atrás.",
     odometer_km: 48000,
     fuel: 4,
+    damages: [{ zone: "hood", kind: "dent" }],
   });
 });
 
@@ -1226,11 +1253,20 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await at(4, "Kilometraje y combustible");
   await km.fill("30 000");
   await next(page);
+  await at(5, "Daños visibles");
+  await page.reload();
+  await at(5, "Daños visibles");
+  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  await none.click();
+  await next(page);
   await at("resumen", "Lo anotado");
   await page.reload();
   await at("resumen", "Lo anotado");
 
   // Back, step by step, each as saved; then the search the reception started from.
+  await page.goBack();
+  await at(5, "Daños visibles");
+  await expect(none).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
   await at(4, "Kilometraje y combustible");
   await expect(km).toHaveValue("30 000");

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -8,7 +7,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { carriedAnswer } from "@/server/actions/carry";
 import { ENROL_COOKIE, openEnrolment, qrImage } from "@/server/auth/enrolment";
-import { listedAdmin } from "@/server/modules/admin/access";
+import { adminTitle, listedAdmin } from "@/server/modules/admin/access";
 import { profileOf } from "@/server/modules/people/profile";
 import { AuthFrame } from "../../AuthFrame";
 import { Detour } from "../../Detour";
@@ -20,10 +19,9 @@ import { EnrolButton } from "./EnrolButton";
 import { FactorRow } from "./FactorRow";
 import { NotFoundPage } from "@/components/page-answers";
 
-export const metadata: Metadata = {
+export const generateMetadata = adminTitle({
   title: "Seguridad",
-  robots: { index: false, follow: false },
-};
+});
 export const instant = false;
 
 // Administración's second factor (amendment 2): the apps, a new one by its QR, and removing one while another stays.

@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { phoneShown, plateShown } from "@/lib/customer-display";
+import { damagesText } from "@/lib/damage";
 import { plateKey } from "@/lib/normalize";
 import {
   DRAFT_DAYS,
@@ -46,6 +47,7 @@ export const valuesOf = (d: Draft): StepValues => ({
   reported: d.reported ?? "",
   odometer: d.odometerKm === null ? "" : kmGrouped(d.odometerKm),
   fuel: d.fuel === null ? "" : String(d.fuel),
+  damages: damagesText(d.damages),
 });
 
 /** An erased customer keeps no name (R16). */

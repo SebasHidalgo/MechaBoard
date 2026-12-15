@@ -624,6 +624,10 @@ model Reception {
   odometerKm       Int?                @map("odometer_km")
   // 0 empty to 4 full.
   fuel             Int?                @db.SmallInt
+  // The drawing step 5's marks were made on, set by the database from the vehicle's type (F2-G).
+  damageDrawing    String?             @map("damage_drawing")
+  // Null while not recorded; an empty list is «Sin daños visibles»; else {zone, kind, note?} per zone.
+  damages          Json?
   receivedAt       DateTime?           @map("received_at") @db.Timestamptz(6)
   plateSnapshot    String?             @map("plate_snapshot")
   customerSnapshot Json?               @map("customer_snapshot")
@@ -650,17 +654,17 @@ model Reception {
 
 // What a save without scripts typed when another save came first, until its person chooses (F2-F2).
 model ReceptionConflict {
-  shopId       String    @map("shop_id") @db.Uuid
-  receptionId  String    @map("reception_id") @db.Uuid
+  shopId      String    @map("shop_id") @db.Uuid
+  receptionId String    @map("reception_id") @db.Uuid
   // The person's, set by the database.
-  profileId    String    @map("profile_id") @db.Uuid
-  step         Int       @db.SmallInt
+  profileId   String    @map("profile_id") @db.Uuid
+  step        Int       @db.SmallInt
   // The step's fields as typed, by their form names.
-  typed        Json
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  shop         Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  reception    Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
-  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  typed       Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception   Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@id([receptionId, profileId])
   @@index([shopId])
