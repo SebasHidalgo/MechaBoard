@@ -72,7 +72,14 @@ let shop: Team;
 let other: Team;
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 // A plate of its own for each test: RÑ and five digits.
-const plate = () => `RÑ${randomInt(10_000, 99_999)}`;
+// Never the same plate twice: of 38 random ones in a shop, two were sometimes the same.
+const plates = new Set<string>();
+function plate() {
+  for (;;) {
+    const p = `RÑ${randomInt(10_000, 99_999)}`;
+    if (!plates.has(p)) return plates.add(p) && p;
+  }
+}
 
 const as = (role: Role, s = shop) => {
   fake.session = { ctx: s.ctx[role] };
