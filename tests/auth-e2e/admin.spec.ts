@@ -240,6 +240,27 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     .filter({ hasText: shop });
   await expect(row).toContainText(invitee);
   await shots(page, "admin-invitaciones");
+  // Opened again in the app: «Invitar» is a new form, and Solicitudes reads the request invited (F2-G3).
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Invitar", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/invitar$/);
+  await expect(page.getByLabel("Correo")).toHaveValue("");
+  await expect(page.getByLabel("Nombre del taller")).toHaveValue("");
+  await expect(page.getByLabel("Nombre de la persona")).toHaveValue("");
+  const section = (name: string) =>
+    page
+      .getByRole("link", { name, exact: true })
+      .filter({ visible: true })
+      .first();
+  await section("Solicitudes").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: person }),
+  ).toContainText("Invitada");
+  await section("Invitaciones").click();
+  await expect(page).toHaveURL(/\/admin\/invitaciones$/);
 
   // A resend: a new link; the old one reads replaced.
   await row.getByRole("button", { name: "Reenviar" }).click();

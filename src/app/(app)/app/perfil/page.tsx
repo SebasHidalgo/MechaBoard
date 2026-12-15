@@ -24,6 +24,11 @@ export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
   const answer = await carriedAnswer(await searchParams);
   const me = await profileOf(ctx.profileId);
   const name = me?.name || person.name;
+  const initial = {
+    name: me?.name ?? "",
+    phone: me?.phone ?? "",
+    roleForm: me?.roleForm ?? "",
+  };
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -51,13 +56,9 @@ export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
           </div>
         </div>
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:col-start-1 lg:row-start-1 lg:p-8">
-          <KeptForm owner={ctx.profileId} answer={answer}>
+          <KeptForm owner={ctx.profileId} answer={answer} saved={initial}>
             <ProfileForm
-              initial={{
-                name: me?.name ?? "",
-                phone: me?.phone ?? "",
-                roleForm: me?.roleForm ?? "",
-              }}
+              initial={initial}
               // Recepción has one form: nothing to choose.
               options={
                 ctx.role === "reception"

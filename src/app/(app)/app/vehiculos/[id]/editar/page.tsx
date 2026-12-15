@@ -41,6 +41,7 @@ export default async function Page({
   if (!v) return <NotFoundHere />;
   const back = { href: `/app/vehiculos/${v.id}`, label: "Vehículo" };
   const answer = await carriedAnswer(await searchParams);
+  const initial = valuesOf(v);
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -51,11 +52,15 @@ export default async function Page({
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
-          <KeptForm owner={`${ctx.profileId}:${ctx.shopId}`} answer={answer}>
+          <KeptForm
+            owner={`${ctx.profileId}:${ctx.shopId}`}
+            answer={answer}
+            saved={initial}
+          >
             <VehicleForm
               shopId={ctx.shopId}
               vehicleId={v.id}
-              initial={valuesOf(v)}
+              initial={initial}
               makes={await catalogMakes(ctx)}
               models={v.make ? await modelsOf(ctx, v.make.id) : []}
               lastYear={lastYear()}

@@ -80,7 +80,11 @@ export default async function Page({
       <PageHeader back={back} title="Editar cliente" lead={c.name} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
-          <KeptForm owner={`${ctx.profileId}:${ctx.shopId}`} answer={answer}>
+          <KeptForm
+            owner={`${ctx.profileId}:${ctx.shopId}`}
+            answer={answer}
+            saved={initial}
+          >
             <CustomerForm
               shopId={ctx.shopId}
               customerId={c.id}
