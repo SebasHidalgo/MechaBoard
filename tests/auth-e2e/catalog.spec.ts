@@ -392,6 +392,10 @@ test("no answer holds the whole catalog: a type's makes and a make's models, eac
   const s = await shop("tamano");
   const ana = await customer(s, "Ana Ñ Tamaño");
   await signIn(page, s.email);
+  // This page hears nothing: one that joins late fetches itself again, a page and not a list (damages.spec.ts).
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+    ws.close({ code: 1006 }),
+  );
   const sizes: number[] = [];
   page.on("response", async (r) => {
     if (
