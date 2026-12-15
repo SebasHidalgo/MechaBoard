@@ -37,6 +37,8 @@ const sent = z.record(z.string(), z.string());
 
 const CHANGED =
   "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.";
+const REDRAWN =
+  "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.";
 const ERASED =
   "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
 
@@ -63,6 +65,13 @@ function refuse(codes: string[]): never {
     throw new Refusal(CHANGED, {
       reason: "recepcion.cambio",
       rowChanged: true,
+      tone: "warning",
+    });
+  // The page is drawn again, with the drawing of the vehicle's type now.
+  if (codes.includes("recepcion.dibujo"))
+    throw new Refusal(REDRAWN, {
+      reason: "recepcion.dibujo",
+      changed: true,
       tone: "warning",
     });
   if (codes.includes("cliente.borrado"))

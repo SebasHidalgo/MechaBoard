@@ -15,6 +15,7 @@ import {
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
 
 // Step 5, «Daños visibles» (F2-G; docs/f2.md, R8): each drawing, the step's rule, the keyboard, no scripts, each role.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -171,8 +172,12 @@ test("«Sin daños visibles» in one tap, never with marks; nothing marked goes 
   await expect(none).toHaveAttribute("aria-pressed", "false");
   await expect(none).toBeDisabled();
   await expect(none).toHaveAccessibleDescription(
-    "Hay un daño marcado: para elegirlo, quítelo.",
+    "Para elegirlo, quite primero el daño marcado.",
   );
+  // Off, not gone: a tap on it changes nothing.
+  await none.click({ force: true });
+  await expect(none).toHaveAttribute("aria-pressed", "false");
+  await expect(marked(page).getByRole("listitem")).toHaveCount(1);
   // «Quitar», in the zone's own editor.
   await tap(page, "hood");
   await hood.getByRole("button", { name: "Quitar" }).click();
@@ -245,24 +250,102 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("textbox", { name: /^Nota/ })).toBeFocused();
   await page.keyboard.type("Hundido al centro");
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Quitar", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
+  // Enter in the note is «Listo», never «Seguir»: the step stays, and the focus goes back to the zone.
   await page.keyboard.press("Enter");
-
-  // «Listo» gives the focus back to the zone, now named with its kind; Tab goes on in the drawing's order.
+  await expect(kinds).toHaveCount(0);
   await expect(zoneButton(page, "hood")).toBeFocused();
   await expect(zoneButton(page, "hood")).toHaveAccessibleName("Capó: golpe");
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=5$`));
+  expect((await saved(d.id)).damages).toBeNull();
+
+  // Opened again on its kind; «Quitar» takes the mark and leaves the focus on the first kind.
+  await page.keyboard.press("Enter");
+  await expect(kinds.getByRole("button", { name: "Golpe" })).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  const remove = page.getByRole("button", { name: "Quitar", exact: true });
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect(kinds.getByRole("button", { name: "Rayón" })).toBeFocused();
+  await expect(zoneButton(page, "hood")).toHaveAccessibleName("Capó");
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  await page.keyboard.type("Largo, del lado del chofer");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
+  // «Listo» gives the focus back to the zone, now named with its kind; Tab goes on in the drawing's order.
+  await page.keyboard.press("Enter");
+  await expect(zoneButton(page, "hood")).toBeFocused();
+  await expect(zoneButton(page, "hood")).toHaveAccessibleName("Capó: rayón");
   await page.keyboard.press("Tab");
   await expect(zoneButton(page, "windshield")).toBeFocused();
   await expect(page.locator("[data-zone-focused]")).toHaveText("Parabrisas");
 
+  // A second mark, removed from the list: its row goes, and the focus lands on its zone.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  const gone = marked(page).getByRole("button", { name: "Quitar: Parabrisas" });
+  await gone.focus();
+  await page.keyboard.press("Enter");
+  await expect(gone).toHaveCount(0);
+  await expect(zoneButton(page, "windshield")).toBeFocused();
+  // «Sin daños visibles» waits while a mark exists, and the keyboard still reaches it to hear why.
+  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  await none.focus();
+  await expect(none).toBeFocused();
+  await expect(none).toHaveAttribute("aria-disabled", "true");
+
   await next(page);
   await expect(page).toHaveURL(SUMMARY);
   expect(await saved(d.id)).toMatchObject({
-    damages: [{ zone: "hood", kind: "dent", note: "Hundido al centro" }],
+    damages: [
+      { zone: "hood", kind: "scratch", note: "Largo, del lado del chofer" },
+    ],
+  });
+});
+
+test("a step left open while the vehicle's type changes: its save is refused, said, and the drawing is the new type's", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const t = await team("tipo");
+  const d = await draft(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // On another screen the car becomes a pickup: this page still shows the car's drawing.
+  await written(
+    t.owner,
+    "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
+    [d.vehicle],
+  );
+  for (const [zone, kind] of [
+    ["hood", "Golpe"],
+    ["trunk", "Rayón"],
+  ] as const) {
+    await tap(page, zone);
+    const sheet = page.getByRole("dialog", { name: zoneLabel(zone) });
+    await sheet.getByRole("button", { name: kind }).click();
+    await sheet.getByRole("button", { name: "Listo" }).click();
+  }
+  await next(page);
+  await expect(
+    toast(
+      page,
+      "alert",
+      "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.",
+    ),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=5$`));
+  expect((await saved(d.id)).damages).toBeNull();
+  // The pickup's drawing, with the mark both have; the trunk's has no place on it.
+  await expect(zoneButton(page, "bed")).toHaveCount(1);
+  await expect(zoneButton(page, "trunk")).toHaveCount(0);
+  await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
+  await next(page);
+  await expect(page).toHaveURL(SUMMARY);
+  expect(await saved(d.id)).toMatchObject({
+    damage_drawing: "pickup",
+    damages: [{ zone: "hood", kind: "dent" }],
   });
 });
 

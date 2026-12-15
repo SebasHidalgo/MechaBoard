@@ -253,6 +253,9 @@ export function StepForm({
   const within = (el: Element | null) =>
     !!el &&
     (!!fields.current?.contains(el) || !!el.closest("[data-step-fields]"));
+  // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
+  const editing = (el: Element | null) =>
+    within(el) || !!fields.current?.querySelector("[data-zone-editor]");
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
@@ -270,7 +273,7 @@ export function StepForm({
     }
     const quiet = sameStep(step, mine, base.initial);
     // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
-    if (quiet && !within(document.activeElement)) {
+    if (quiet && !editing(document.activeElement)) {
       draw({ revision, initial });
       setUpdated(updatedBy?.id === me ? null : other);
       return;
@@ -310,7 +313,7 @@ export function StepForm({
       setWaiting({ ...waiting, quiet: false });
   };
   const left = (e: React.FocusEvent) => {
-    if (!waiting?.quiet || within(e.relatedTarget)) return;
+    if (!waiting?.quiet || editing(e.relatedTarget)) return;
     if (!sameStep(step, valuesIn(form.current), base.initial))
       return setWaiting({ ...waiting, quiet: false });
     draw(waiting);

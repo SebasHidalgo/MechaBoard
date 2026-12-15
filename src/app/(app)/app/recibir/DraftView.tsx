@@ -393,6 +393,7 @@ async function Conflict({
           {hidden("formToken", newFormToken())}
           {hidden("replace", "1")}
           {hidden("stay", "1")}
+          {step === 5 && hidden("drawing", d.drawing)}
           {/* What was typed, «Lo trae otra persona» on with it. */}
           {step === 2 &&
             (mine.broughtByName || mine.broughtByPhone) &&
@@ -467,7 +468,7 @@ function Summary({ draft: d, shopId }: { draft: Draft; shopId: string }) {
               )}
             </dt>
             {s.n === 5 && d.damages?.length ? (
-              // Each mark by its number on the drawing it was made on.
+              // Each mark by its number on the drawing.
               <dd className="grid gap-4 pb-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-start">
                 <VehicleDrawing
                   drawing={d.drawing}

@@ -220,11 +220,14 @@ function cuts(
   S: Frame,
   clip: number,
   side: Side,
-  list: [part: string, spec: string, at: Point][],
+  list: [part: string, spec: string, at: Point, hit?: string][],
 ) {
-  for (const [part, spec, at] of list)
-    k.zone(`${side}_${part}`, S, closed(spec), at, { clip });
+  for (const [part, spec, at, hit] of list)
+    k.zone(`${side}_${part}`, S, closed(spec), at, { clip, hit });
 }
+
+/** A thumb's room round a side view's mark, where the part itself is thinner than that. */
+const around = ([s, h]: Point) => box(s - 14, h - 13, s + 14, h + 13.5);
 
 // A wheel from the side, its rim and hub; a small one takes taps from the ground under it too.
 function wheel(
@@ -233,7 +236,7 @@ function wheel(
   zone: string,
   s: number,
   r: number,
-  hit = r < 23.5 ? box(s - 23.5, -9.5, s + 23.5, 37.5) : "",
+  hit = r < 23.5 ? box(s - 23.5, -10, s + 23.5, 36) : "",
   at = r,
 ) {
   k.zone(zone, S, ring(s, r, r), [s, at], { hit });
@@ -241,8 +244,15 @@ function wheel(
 }
 
 /** A view that is one zone: its outline. */
-function whole(k: Sketch, f: Frame, zone: string, outline: string, at: Point) {
-  k.zone(zone, f, outline, at, { clip: k.clip(f, outline) });
+function whole(
+  k: Sketch,
+  f: Frame,
+  zone: string,
+  outline: string,
+  at: Point,
+  hit?: string,
+) {
+  k.zone(zone, f, outline, at, { clip: k.clip(f, outline), hit });
 }
 
 /** A rear face in two: the gate, listed against the outline's turn, over the bumper and the lights. */
@@ -256,7 +266,7 @@ function gate(
   at: Point,
 ) {
   const clip = k.clip(B, outline);
-  k.zone("rear", B, `${outline} ${closed(door)}`, [0, low - 12], {
+  k.zone("rear", B, `${outline} ${closed(door)}`, [0, low - 14], {
     clip,
     hit: box(-half, low - 46, half, low),
   });
@@ -317,7 +327,7 @@ function car(): Geometry {
     B,
     "rear",
     mirrored("0,80,60 37,77,9 46,54,5 50,47,8 50,22,6 44,12,5"),
-    [0, 24],
+    [0, 27],
   );
   k.tint(
     B,
@@ -345,10 +355,15 @@ function car(): Geometry {
     );
     const clip = k.clip(S, closed(body));
     cuts(k, S, clip, side, [
-      ["front_fender", "0,10 79,10 79,58 0,58", [52, 44.5]],
+      ["front_fender", "0,10 79,10 79,58 0,58", [52, 49], around([52, 49])],
       ["front_door", "79,10 139,10 139,80 79,80", [110, 35]],
       ["rear_door", "139,10 186,10 188,30 197,45 197,80 139,80", [165, 35]],
-      ["rear_fender", "186,10 188,30 197,45 197,80 270,80 270,10", [224, 49]],
+      [
+        "rear_fender",
+        "186,10 188,30 197,45 197,80 270,80 270,10",
+        [224, 49],
+        around([224, 49]),
+      ],
     ]);
     wheel(k, S, `${side}_front_wheel`, 52, 17.5);
     wheel(k, S, `${side}_rear_wheel`, 212, 17.5);
@@ -453,7 +468,7 @@ function suv(): Geometry {
     );
     const clip = k.clip(S, closed(body));
     cuts(k, S, clip, side, [
-      ["front_fender", "0,14 72,14 72,60 0,60", [48, 50]],
+      ["front_fender", "0,14 72,14 72,60 0,60", [48, 52], around([48, 52])],
       ["front_door", "72,14 124,14 124,88 62,88 62,60 72,60", [98, 40]],
       ["rear_door", "124,14 166,14 167,34 176,48 176,88 124,88", [148, 40]],
       ["rear_fender", "166,14 167,34 176,48 176,88 240,88 240,14", [206, 54]],
@@ -548,12 +563,13 @@ function van(): Geometry {
       [
         "front_fender",
         "0,12 0,60 30,60 30,38.9 @40,16,25,113.6,-9.2",
-        [15, 40],
+        [15, 49],
+        around([15, 49]),
       ],
       [
         "front_door",
         "30,38.9 30,60 14,60 14,92 88,92 88,12 64.7,12 @40,16,25,-9.2,113.6",
-        [62, 50],
+        [66, 52],
       ],
       ["rear_door", "88,12 152,12 152,92 88,92", [120, 44]],
       ["rear_fender", "152,12 236,12 236,92 152,92", [212, 50]],
@@ -663,10 +679,10 @@ function pickup(): Geometry {
     );
     const clip = k.clip(S, closed(body));
     cuts(k, S, clip, side, [
-      ["front_fender", "0,17 72,17 72,64 0,64", [50, 51]],
+      ["front_fender", "0,17 72,17 72,64 0,64", [50, 52], around([50, 52])],
       ["front_door", "72,17 126,17 126,89 62,89 62,64 72,64", [100, 42]],
       ["rear_door", "126,17 178,17 178,89 126,89", [152, 42]],
-      ["bed_side", "178,17 262,17 262,65 178,65", [203, 52]],
+      ["bed_side", "178,17 262,17 262,65 178,65", [203, 52], around([203, 52])],
     ]);
     wheel(k, S, `${side}_front_wheel`, 50, 19);
     wheel(k, S, `${side}_rear_wheel`, 203, 19);
@@ -710,7 +726,7 @@ function truck(): Geometry {
   const { k, T, F, B } = v;
   const cab = k.clip(T, mirrored("0,0,60 26,1.5,12 35,10,10 35,74,3 0,74"));
   bands(k, T, cab, 35, [
-    ["windshield", 24, 2, box(-35, -22, 35, 24)],
+    ["windshield", 24, 2, box(-35, -22, 35, 25.5)],
     ["roof", 74, 0],
   ]);
   whole(k, T, "cargo", box(-38, 82, 38, 250, 2), [0, 166]);
@@ -770,7 +786,7 @@ function truck(): Geometry {
         "5,16,3 1,22,4 0.5,42,5 4,48,4 16,73,8 45,76,30 75,74,4 77,20,2 @40,14,17,7,173",
       ),
     );
-    k.zone(`${side}_front_door`, S, box(0, 16, 77, 76), [52, 46], {
+    k.zone(`${side}_front_door`, S, box(0, 16, 77, 76), [52, 49], {
       clip: front,
     });
     const load = k.clip(
@@ -889,17 +905,17 @@ function tractor(): Geometry {
       ),
     );
     cuts(k, S, clip, side, [
-      ["front_fender", "0,10 86,10 86,61 0,61", [44, 47]],
+      ["front_fender", "0,10 86,10 86,61 0,61", [44, 49], around([44, 49])],
       ["front_door", "86,10 176,10 176,92 80,92 80,61 86,61", [132, 46]],
     ]);
     const chassis = `${side}_chassis_side`;
-    k.zone(chassis, S, closed("198,30 203,38,2 229,38,2 234,30"), [216, 35], {
-      hit: box(177, 33, 252, 80),
+    k.zone(chassis, S, closed("198,30 203,38,2 229,38,2 234,30"), [216, 49], {
+      hit: box(177, 36, 252, 82),
     });
     k.zone(chassis, S, box(176, 18, 252, 30, 1), [214, 24]);
     wheel(k, S, `${side}_front_wheel`, 44, 16);
     const rear = `${side}_rear_wheel`;
-    wheel(k, S, rear, 200, 16, box(177, -9.5, 256, 33));
+    wheel(k, S, rear, 200, 16, box(177, -10, 256, 36));
     wheel(k, S, rear, 234, 16, "");
     k.zone(rear, Tm, box(15.5, 184, 39, 214, 3), [27, 199]);
     k.zone(rear, Tm, box(15.5, 218, 39, 248, 3), [27, 233]);
@@ -991,7 +1007,7 @@ function bus(): Geometry {
       Tm,
       closed("37,3,1 46,-3,2 50,2,2 40,9,1"),
       [45, 2],
-      { hit: box(33, -22, 79, 24) },
+      { hit: box(31, -22, 79, 24) },
     );
     const clip = k.clip(
       S,
@@ -1000,7 +1016,7 @@ function bus(): Geometry {
       ),
     );
     cuts(k, S, clip, side, [
-      ["front_side", "0,13 110,13 110,98 0,98", [90, 43]],
+      ["front_side", "0,13 110,13 110,98 0,98", [96, 43]],
       ["middle_side", "110,13 220,13 220,98 110,98", [165, 43]],
       ["rear_side", "220,13 330,13 330,98 220,98", [304, 43]],
     ]);
@@ -1064,7 +1080,7 @@ function motorcycle(): Geometry {
     T,
     closed("-11,70,6 11,70,6 15,92,8 11,118,5 -11,118,5 -15,92,8"),
     [0, 97],
-    { hit: box(-23, 102, 23, 120) },
+    { hit: box(-23, 74, 23, 120) },
   );
   k.zone(
     "seat",
@@ -1078,7 +1094,9 @@ function motorcycle(): Geometry {
     T,
     closed("-36,70,2 -8,60,4 8,60,4 36,70,2 36,78,2 8,68,4 -8,68,4 -36,78,2"),
     [0, 64],
-    { hit: `${box(14, 56, 36, 102)} ${box(-36, 56, -14, 102)}` },
+    {
+      hit: `${box(14, 56, 36, 97)} ${box(-36, 56, -14, 97)} ${box(-14, 51, 14, 77.5)}`,
+    },
   );
   k.zone("handlebar", T, closed("-8,55,3 8,55,3 9,71,3 -9,71,3"), [0, 63]);
   k.tint(T, ring(0, 50, 6), closed("-7,195,2 7,195,2 6,200,2 -6,200,2"));
@@ -1120,16 +1138,18 @@ function motorcycle(): Geometry {
       Tm,
       closed("24,57,2 35,51,3 39,56,3 28,62,2"),
       [32, 56],
-      { hit: box(24, 38, 70, 84) },
+      { hit: box(19, 24, 65, 70) },
     );
     for (const [zone, s] of [
       ["front_wheel", 32],
       ["rear_wheel", 176],
     ] as const) {
-      k.zone(zone, S, ring(s, 31, 31), [s, 13]);
+      k.zone(zone, S, ring(s, 31, 31), [s, 13], {
+        hit: box(s - 13.5, 0, s + 13.5, 26.5),
+      });
       k.line(S, ring(s, 31, 23), ring(s, 31, 4.5), ...spokes(s));
     }
-    whole(k, S, `${side}_side`, crankcase, [101, 39]);
+    whole(k, S, `${side}_side`, crankcase, [101, 39], box(78, 25, 124, 72));
     for (const [spec, at] of parts) k.zone(`${side}_side`, S, closed(spec), at);
     k.zone(
       `${side}_mirror`,
@@ -1161,7 +1181,7 @@ function motorcycle(): Geometry {
       S,
       `${closed("116,19,3 204,27,6 203,41,6 116,29,3")} ${closed(pipe)}`,
       [165, 29.5],
-      { hit: closed("112,14 209,22 208,47 112,35") },
+      { hit: closed("116,12 209,16 208,50 116,40") },
     );
   });
   return k.g;
@@ -1199,7 +1219,7 @@ function quad(): Geometry {
     closed(
       "-28,120,8 -17,126,4 -15,144,3 15,144,3 17,126,4 28,120,8 30,150,6 26,173,8 -26,173,8 -30,150,6",
     ),
-    [0, 159],
+    [0, 160],
   );
   k.zone(
     "seat",
@@ -1208,7 +1228,9 @@ function quad(): Geometry {
     [0, 121],
     { hit: box(-23, 98, 23, 144) },
   );
-  k.zone("handlebar", T, closed("-11,50,3 11,50,3 14,96,4 -14,96,4"), [0, 76]);
+  k.zone("handlebar", T, closed("-11,50,3 11,50,3 14,96,4 -14,96,4"), [0, 76], {
+    hit: box(-23, 50, 23, 96),
+  });
   k.zone(
     "handlebar",
     T,

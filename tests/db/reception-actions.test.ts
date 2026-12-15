@@ -132,6 +132,8 @@ const saved = (id: string, step: number, fields: Record<string, string>) =>
         receptionId: id,
         step: String(step),
         revision: String(revision),
+        // Step 5's page names the drawing it showed: a car's, unless the test says another.
+        ...(step === 5 && { drawing: "car" }),
         ...fields,
       }),
     ).catch((e: unknown) => e),
@@ -560,14 +562,50 @@ describe("the damages' step (F2-G)", () => {
       damages: [{ zone: "hood", kind: "dent" }],
       damagesLeft: 1,
     });
+    // A page still showing the car's drawing saves nothing: its marks would be left out without a word.
+    expect(
+      await saved(id, 5, { kind_hood: "dent", kind_trunk: "scratch" }),
+    ).toMatchObject({
+      ok: false,
+      changed: true,
+      error: expect.stringContaining("El tipo del vehículo cambió"),
+    });
+    expect(
+      (
+        await owner.query(
+          "SELECT damage_drawing FROM receptions WHERE id = $1",
+          [id],
+        )
+      ).rows,
+    ).toEqual([{ damage_drawing: "car" }]);
     // Saved as shown, they are the pickup's.
-    await saved(id, 5, { kind_hood: "dent", kind_bed: "dent" });
+    await saved(id, 5, {
+      drawing: "pickup",
+      kind_hood: "dent",
+      kind_bed: "dent",
+    });
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       damages: [
         { zone: "hood", kind: "dent" },
         { zone: "bed", kind: "dent" },
       ],
       damagesLeft: 0,
+    });
+  });
+
+  it("records nothing, not «Sin daños visibles», when no saved mark is on the new drawing", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await saved(id, 2, {});
+    await saved(id, 5, { kind_trunk: "scratch" });
+    await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
+      c.vehicle,
+    ]);
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      drawing: "pickup",
+      damages: null,
+      damagesLeft: 1,
     });
   });
 
@@ -608,7 +646,13 @@ describe("the damages' step (F2-G)", () => {
     await saved(id, 3, { reported: "Frenos." });
     const sent = (fields: Record<string, string>) =>
       saveStepAction(
-        form({ receptionId: id, step: "5", revision: stale, ...fields }),
+        form({
+          receptionId: id,
+          step: "5",
+          revision: stale,
+          drawing: "car",
+          ...fields,
+        }),
       ).catch((e: unknown) => e);
     expect(landing(await sent({ base_damages: "", kind_hood: "dent" }))).toBe(
       `/app/recibir?recepcion=${id}&paso=resumen`,

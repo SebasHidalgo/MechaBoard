@@ -452,7 +452,11 @@ export async function saveStep(
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
     // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
-    const fields = typed ?? fieldsOf(step, form, drawingOf(d.vehicle.type));
+    const drawing = drawingOf(d.vehicle.type);
+    // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
+    if (step === 5 && form.drawing !== drawing)
+      return { ok: false, codes: ["recepcion.dibujo"] };
+    const fields = typed ?? fieldsOf(step, form, drawing);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
     // The trail's «guardó lo suyo sobre lo de otra persona» (bootstrap.sql, receptions_log).

@@ -280,9 +280,11 @@ function markFrom(v: unknown): Mark | null {
 export function storedDamages(stored: unknown, drawing: Drawing): Damages {
   if (!Array.isArray(stored)) return null;
   const marks = stored.map(markFrom);
-  return (DRAWINGS[drawing] as readonly string[])
+  const fit = (DRAWINGS[drawing] as readonly string[])
     .map((zone) => marks.find((m) => m?.zone === zone))
     .filter((m) => !!m);
+  // Marks none of which is on this drawing are nothing recorded for it, never «Sin daños visibles».
+  return stored.length && !fit.length ? null : fit;
 }
 
 /** A step's value (`StepValues.damages`): empty while not recorded, else the marks as JSON. */

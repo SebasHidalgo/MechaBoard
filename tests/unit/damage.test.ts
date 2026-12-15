@@ -235,5 +235,9 @@ describe("what the database stored", () => {
     ]);
     expect(storedDamages([], "car")).toEqual([]);
     expect(storedDamages(null, "car")).toBeNull();
+    // Marks none of which is on the drawing are not «Sin daños visibles»: nothing is recorded for it.
+    expect(
+      storedDamages([{ zone: "trunk", kind: "dent" }], "pickup"),
+    ).toBeNull();
   });
 });

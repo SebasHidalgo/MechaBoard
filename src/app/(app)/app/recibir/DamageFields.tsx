@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useFormStatus } from "react-dom";
 import {
   VehicleDrawing,
   zoneAt,
@@ -45,8 +46,9 @@ type Field = HTMLInputElement | HTMLSelectElement;
 
 const KINDS = DAMAGE_KINDS.map((k) => ({ value: k.id, label: k.label }));
 const NAMED = "select[name], input[name]";
-// The editor's own note: it writes the zone's field, and is no field of the step itself.
+// The editor's own note: it writes the zone's field, and is no field of the step itself (it names a form that is none).
 const NOTE = "damageNote";
+const NO_FORM = "ninguno";
 
 // The step's fields under a node, as a form would send them.
 function typedIn(root: ParentNode | null) {
@@ -151,6 +153,12 @@ export function DamageFields({
   const none = value?.length === 0;
   const [zone, setZone] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const { pending } = useFormStatus();
+  // Both chosen in the list before the scripts: the marks stay, and «Sin daños visibles» goes.
+  useEffect(() => {
+    if (marks.length)
+      write(list.current?.querySelector(`[name="${NO_DAMAGE}"]`), "");
+  }, [marks.length]);
 
   const field = (name: string) =>
     list.current?.querySelector(`[name="${name}"]`);
@@ -159,9 +167,13 @@ export function DamageFields({
     write(field(kindField(z)), kind);
     if (!kind) write(field(noteField(z)), "");
   };
-  const open = (z: string) => {
-    setZone(z);
+  const toZone = (z: string) =>
     buttons.current.get(z)?.focus({ preventScroll: true });
+  const open = (z: string) => {
+    // A save on its way took the fields as they were: nothing is marked under it.
+    if (pending) return;
+    setZone(z);
+    toZone(z);
   };
   const editing = zone ? marks.find((m) => m.zone === zone) : undefined;
   const editor = zone && (
@@ -176,13 +188,15 @@ export function DamageFields({
       onDone={() => {
         setZone(null);
         // The sheet gives the focus back by itself; the panel's goes to the zone it was about.
-        if (wide) buttons.current.get(zone)?.focus({ preventScroll: true });
+        if (wide) toZone(zone);
       }}
     />
   );
 
   return (
     <div className="grid gap-6">
+      {/* The drawing these fields are of: the server refuses another type's (saveStep). */}
+      <input type="hidden" name="drawing" value={drawing} />
       {live && (
         <div className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start">
           <div className="grid gap-2">
@@ -283,7 +297,11 @@ export function DamageFields({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setKind(m.zone, "")}
+                        onClick={() => {
+                          setKind(m.zone, "");
+                          // Its row goes: the focus stays in the step, on the zone it was.
+                          toZone(m.zone);
+                        }}
                         aria-label={`Quitar: ${zoneLabel(m.zone)}`}
                         className="grid w-tap-lg shrink-0 cursor-pointer place-items-center border-l-2 border-border-subtle text-ink-muted hover:bg-surface-paper hover:text-danger focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
                       >
@@ -306,13 +324,19 @@ export function DamageFields({
               <button
                 type="button"
                 aria-pressed={none}
-                disabled={marks.length > 0}
+                // Off, not disabled: the keyboard still reaches it and hears why.
+                aria-disabled={marks.length > 0 || undefined}
                 aria-describedby={marks.length ? "sin-danos-nota" : undefined}
-                onClick={() => write(field(NO_DAMAGE), none ? "" : "1")}
+                onClick={() =>
+                  marks.length || write(field(NO_DAMAGE), none ? "" : "1")
+                }
                 className={cn(
                   chip,
-                  none ? chipOn : chipOff,
-                  "disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-surface-sunken disabled:text-ink-muted",
+                  marks.length
+                    ? "cursor-not-allowed border-border-subtle bg-surface-sunken text-ink-muted"
+                    : none
+                      ? chipOn
+                      : chipOff,
                 )}
               >
                 {none && (
@@ -330,8 +354,8 @@ export function DamageFields({
                   className="text-app-label text-ink-muted"
                 >
                   {marks.length === 1
-                    ? "Hay un daño marcado: para elegirlo, quítelo."
-                    : `Hay ${marks.length} daños marcados: para elegirlo, quítelos.`}
+                    ? "Para elegirlo, quite primero el daño marcado."
+                    : `Para elegirlo, quite primero los ${marks.length} daños marcados.`}
                 </p>
               )}
             </div>
@@ -460,6 +484,7 @@ function Editor({
   }, [sheet]);
   return (
     <div
+      data-zone-editor
       className={cn(
         "grid gap-4",
         !sheet &&
@@ -510,11 +535,18 @@ function Editor({
           <Input
             id="damage-note"
             name={NOTE}
+            form={NO_FORM}
             autoComplete="off"
             maxLength={DAMAGE_NOTE_MAX}
             defaultValue={mark.note ?? ""}
             placeholder="Ej.: abajo, cerca de la manija"
             onChange={(e) => onNote(e.currentTarget.value)}
+            // Enter here is «Listo», never the step's «Seguir».
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              onDone();
+            }}
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem && "damage-note-error"}
           />
@@ -527,7 +559,11 @@ function Editor({
             type="button"
             variant="outline"
             size="md"
-            onClick={() => onKind("")}
+            onClick={() => {
+              onKind("");
+              // «Quitar» goes with the mark: the focus stays in the editor, on its first kind.
+              kinds.current?.querySelector("button")?.focus();
+            }}
             className="mr-auto"
           >
             <Trash aria-hidden="true" weight="bold" />
