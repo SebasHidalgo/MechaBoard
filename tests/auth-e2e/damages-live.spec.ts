@@ -10,6 +10,7 @@ import {
   stepUrl,
   SUMMARY,
   tap,
+  zoneButton,
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
@@ -18,7 +19,7 @@ import { toast } from "../support/toasts";
 // Step 5 shared by two people (F2-G; docs/realtime.md): a mark made on one phone reaches the other, and two saves at once ask.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
-const { team, draft, saved } = arranged(db);
+const { team, written, draft, saved } = arranged(db);
 
 const PHONE = { width: 390, height: 844 };
 // Each person in a context of their own, closed after the test, pass or fail.
@@ -245,5 +246,42 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   await expect(lucia).toHaveURL(SUMMARY);
   expect(await saved(second)).toMatchObject({
     damages: [{ zone: "hood", kind: "dent" }],
+  });
+});
+
+test("the vehicle's type changed on another screen while someone marks: the drawing follows with the draft's next signal, and says what went", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const t = await team("tipo");
+  const d = await draft(t);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await mark(lucia, "hood", "Capó", "Rayón");
+  await mark(lucia, "trunk", "Maletero", "Golpe");
+  await written(
+    t.owner,
+    "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
+    [d.vehicle],
+  );
+  // A step hears its draft, not its vehicle: another step's save brings the page, and the type with it.
+  await written(
+    t.owner,
+    "UPDATE receptions SET reported = 'Frenos.' WHERE id = $1 RETURNING id",
+    [d.id],
+  );
+  // The pickup's drawing: the hood's mark stays, the trunk's has no place on it.
+  await expect(zoneButton(lucia, "bed")).toHaveCount(1);
+  await expect(zoneButton(lucia, "trunk")).toHaveCount(0);
+  await expect(lucia.getByText("El dibujo es otro ahora")).toBeVisible();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Rayón/,
+  ]);
+  await next(lucia);
+  await expect(lucia).toHaveURL(SUMMARY);
+  expect(await saved(d.id)).toMatchObject({
+    damage_drawing: "pickup",
+    damages: [{ zone: "hood", kind: "scratch" }],
   });
 });

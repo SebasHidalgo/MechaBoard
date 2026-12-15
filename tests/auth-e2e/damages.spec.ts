@@ -310,6 +310,10 @@ test("a step left open while the vehicle's type changes: its save is refused, sa
   const t = await team("tipo");
   const d = await draft(t);
   const page = await as(browser, t.reception);
+  // This screen hears nothing: a page that joins late fetches again, and the drawing would follow (damages-live.spec.ts).
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+    ws.close({ code: 1006 }),
+  );
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
   // On another screen the car becomes a pickup: this page still shows the car's drawing.
@@ -341,6 +345,7 @@ test("a step left open while the vehicle's type changes: its save is refused, sa
   await expect(zoneButton(page, "bed")).toHaveCount(1);
   await expect(zoneButton(page, "trunk")).toHaveCount(0);
   await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
+  await expect(page.getByText("El dibujo es otro ahora")).toBeVisible();
   await next(page);
   await expect(page).toHaveURL(SUMMARY);
   expect(await saved(d.id)).toMatchObject({

@@ -197,6 +197,8 @@ export function StepForm({
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
   const [drawn, setDrawn] = useState(0);
+  // The drawing the step opened with: another since is the vehicle's type changed under the person.
+  const [opened] = useState(drawing);
   // An answer whose typed values were let go («Usar lo de …»): the fields no longer follow it.
   const [dropped, setDropped] = useState<unknown>(null);
   const sent =
@@ -578,6 +580,12 @@ export function StepForm({
 
         {step === 5 && (
           <div className="grid gap-5">
+            {damagesLeft === 0 && drawing !== opened && (
+              <Notice tone="warning" title="El tipo del vehículo cambió">
+                El dibujo es otro ahora: lo marcado en partes que este no tiene
+                ya no está. Revise los daños antes de seguir.
+              </Notice>
+            )}
             {damagesLeft > 0 && (
               <Notice tone="warning" title="El tipo del vehículo cambió">
                 {damagesLeft === 1
