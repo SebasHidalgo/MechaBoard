@@ -53,6 +53,8 @@ next-env.d.ts
 
 # local-only working files
 docs.local/
+# the catalog build's raw downloads (tools/catalog/fetch.mjs): data, never committed
+data.local/
 assets-src/
 
 # python

@@ -8,7 +8,7 @@ import { plateLine } from "@/lib/customer-display";
 import { lastYear } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
-import { catalogMakes, modelsOf } from "@/server/modules/customers/catalog";
+import { formCatalog } from "@/server/modules/customers/catalog";
 import { vehicleById } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
@@ -61,8 +61,7 @@ export default async function Page({
               shopId={ctx.shopId}
               vehicleId={v.id}
               initial={initial}
-              makes={await catalogMakes(ctx)}
-              models={v.make ? await modelsOf(ctx, v.make.id) : []}
+              catalog={await formCatalog(ctx, v)}
               lastYear={lastYear()}
               cancelHref={back.href}
             />

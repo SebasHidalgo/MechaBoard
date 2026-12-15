@@ -188,6 +188,7 @@ describe("which actions carry a one-time token", () => {
       updateVehicleAction: null,
       changeOwnerAction: "owner",
       checkPlateAction: null,
+      makesAction: null,
       modelsAction: null,
       startReceptionAction: "reception",
       restartReceptionAction: "receptionRestart",

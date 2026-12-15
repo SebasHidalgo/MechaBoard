@@ -94,6 +94,7 @@ describe("the official cantons", () => {
         "app_self",
         "app_pilot",
         "app_form",
+        "app_catalog",
         "app_job",
       ]) {
         await c.query("BEGIN");

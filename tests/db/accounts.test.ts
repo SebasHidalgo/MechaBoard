@@ -287,6 +287,7 @@ describe("app.delete_account(address), from the SQL editor", () => {
       "app_self",
       "app_pilot",
       "app_form",
+      "app_catalog",
       "app_job",
       "app_guest",
       "app_operator",

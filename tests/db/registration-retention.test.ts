@@ -253,6 +253,7 @@ describe("the empty accounts' cleanup", () => {
       "app_guest",
       "app_pilot",
       "app_form",
+      "app_catalog",
     ])
       expect(await as(role, {}, "SELECT app.delete_empty_accounts()")).toBe(
         "42501",
@@ -439,6 +440,7 @@ describe("the abandoned accounts' cleanup", () => {
       "app_guest",
       "app_pilot",
       "app_form",
+      "app_catalog",
     ])
       expect(await as(role, {}, "SELECT app.delete_abandoned_accounts()")).toBe(
         "42501",

@@ -1,0 +1,60 @@
+// pnpm db:catalog, a deploy step: loads prisma/catalog/catalog.json, once per version (docs/f2.md, "The catalog").
+import { readFileSync } from "node:fs";
+import pg from "pg";
+import { pgSettings } from "../../src/lib/db-tls.mjs";
+import {
+  assertDatabaseTarget,
+  parseEnv,
+  scriptSchema,
+} from "../../src/lib/env.mjs";
+import { envFile } from "../env/files.mjs";
+import { loadCatalog } from "./catalog-loader.mjs";
+
+const local = envFile(".env.local");
+assertDatabaseTarget(
+  {
+    processEnv: {
+      DIRECT_URL: process.env.DIRECT_URL,
+      HOSTED_DEPLOY_REF: process.env.HOSTED_DEPLOY_REF,
+    },
+    fileEnv: local,
+    argv: process.argv.slice(2),
+  },
+  "db:catalog",
+);
+const url = parseEnv(scriptSchema, "scripts", ["DIRECT_URL"], {
+  ...local,
+  ...process.env,
+}).DIRECT_URL;
+const catalog = JSON.parse(
+  readFileSync(
+    new URL("../../prisma/catalog/catalog.json", import.meta.url),
+    "utf8",
+  ),
+);
+const client = new pg.Client(pgSettings(url));
+await client.connect();
+try {
+  await client.query("BEGIN");
+  const [state] = (
+    await client.query(
+      "SELECT version FROM public.vehicle_catalog_state FOR UPDATE",
+    )
+  ).rows;
+  if (state?.version === catalog.version) {
+    await client.query("ROLLBACK");
+    console.log(`db:catalog: ${catalog.version} is loaded already.`);
+  } else {
+    const { merged, removed, misfits } = await loadCatalog(client, catalog);
+    await client.query("COMMIT");
+    const kept = Object.entries(misfits).map(([t, n]) => `${t} ${n}`);
+    console.log(
+      `db:catalog: ${catalog.version} loaded over ${state?.version ?? "nothing"}: ${catalog.makes.length} makes, ${catalog.models.length} models; ${merged} vehicle(s) moved by merges; ${removed.makes} make(s) and ${removed.models} model(s) removed; vehicles kept off their type: ${kept.join(", ") || "none"}.`,
+    );
+  }
+} catch (error) {
+  await client.query("ROLLBACK").catch(() => {});
+  throw error;
+} finally {
+  await client.end();
+}

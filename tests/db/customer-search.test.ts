@@ -61,7 +61,12 @@ beforeAll(async () => {
   shop = await teamShop("Búsqueda");
   other = await teamShop("Búsqueda vecina");
   await person("begona", "Begoña Núñez Rojas", "8812-4471", [
-    { plate: "BÑR-482", makeId: "hyundai", modelId: "hyundai-tucson" },
+    {
+      plate: "BÑR-482",
+      type: "suv",
+      makeId: "hyundai",
+      modelId: "hyundai-tucson",
+    },
   ]);
   await person("nunes", "Alberto Nunes", "2290-1111");
   await person("exact", "Ximena Quesada", "2290-2222", [{ plate: "8812" }]);
@@ -73,7 +78,12 @@ beforeAll(async () => {
     { plate: "LV2020", makeOther: "Rojas Motors" },
   ]);
   await person("toyota", "Mauricio Solano", "2290-6666", [
-    { plate: "742311", makeId: "toyota", modelId: "toyota-hilux" },
+    {
+      plate: "742311",
+      type: "pickup",
+      makeId: "toyota",
+      modelId: "toyota-hilux",
+    },
   ]);
   await person("n", "Marta Chaves", "2290-7777", [{ plate: "BNR 777" }]);
   const gone = await person("erased", "Esteban Borrado", "2290-8888", [
@@ -506,6 +516,7 @@ describe("isolation", () => {
     "app_self",
     "app_pilot",
     "app_form",
+    "app_catalog",
     "app_job",
     "app_guest",
     "app_operator",

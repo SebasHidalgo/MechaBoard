@@ -129,9 +129,13 @@ shops.shops_own: SELECT to app_self (permissive)
 shops.shops_tenant: ALL to app_user (permissive)
   using ((id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
   check ((id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
-vehicle_makes.vehicle_makes_read: SELECT to app_user (permissive)
+vehicle_catalog_state.vehicle_catalog_state_read: SELECT to app_catalog (permissive)
   using true
-vehicle_models.vehicle_models_read: SELECT to app_user (permissive)
+vehicle_makes.vehicle_makes_read: SELECT to app_catalog, app_user (permissive)
+  using true
+vehicle_model_types.vehicle_model_types_read: SELECT to app_catalog, app_user (permissive)
+  using true
+vehicle_models.vehicle_models_read: SELECT to app_catalog, app_user (permissive)
   using true
 vehicle_owners.vehicle_owners_members: SELECT to app_user (permissive)
   using ((shop_id = ( SELECT app.shop_id() AS shop_id)) AND (( SELECT app.actor_role() AS actor_role) IS NOT NULL))

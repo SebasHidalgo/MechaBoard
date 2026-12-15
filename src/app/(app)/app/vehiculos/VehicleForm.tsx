@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeft, ArrowRight, Warning } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import {
   useActionState,
@@ -18,7 +18,8 @@ import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { YearPicker } from "@/components/ui/year-picker";
 import { refusalToast } from "@/lib/answer";
-import { LIMITS, isVehicleType, makeFits, modelFits } from "@/lib/customers";
+import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
+import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
@@ -27,6 +28,7 @@ import {
   fold,
   plateExample,
   vehicleFieldErrors,
+  type FormCatalog,
 } from "@/lib/vehicle-form";
 import {
   COLOR_OPTIONS,
@@ -40,9 +42,9 @@ import { OwnerSlot } from "./OwnerSlot";
 import {
   checkPlateAction,
   createVehicleAction,
-  modelsAction,
   updateVehicleAction,
 } from "./actions";
+import { useCatalog } from "./useCatalog";
 
 const FIELDS = [
   "plate",
@@ -58,8 +60,6 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 export type VehicleValues = Record<Field, string>;
-type Make = { id: string; name: string; cars: boolean; motorcycles: boolean };
-type Model = { name: string; kind: string | null };
 // A change to one field also takes away the errors it decided.
 const LINKED = {
   noPlate: ["plate"],
@@ -93,8 +93,7 @@ export function VehicleForm({
   formToken,
   initial,
   receive = false,
-  makes,
-  models: firstModels,
+  catalog,
   lastYear,
   cancelHref,
   withOwner = false,
@@ -107,9 +106,8 @@ export function VehicleForm({
   vehicleId?: string;
   formToken?: string;
   initial: VehicleValues;
-  makes: Make[];
-  // The models of the make the page rendered with, if it is the catalog's.
-  models: Model[];
+  // The type's makes and the make's models the page rendered with; editing, what was saved (F2-G3).
+  catalog: FormCatalog;
   lastYear: number;
   cancelHref: string;
   // Reception's unknown plate (F2-F2): «Dueño» is chosen in the form, inside an OwnerFlow.
@@ -133,36 +131,16 @@ export function VehicleForm({
   const [make, setMake] = useState(v.make);
   const [model, setModel] = useState(v.model);
   const [vin, setVin] = useState(v.vin);
-  const kind = isVehicleType(type) ? type : null;
-  const fitting = kind ? makes.filter((m) => makeFits(m, kind)) : [];
-  const known = fitting.find((m) => fold(m.name) === fold(make)) ?? null;
-  const [loaded, setLoaded] = useState<{
-    makeId: string | null;
-    list: Model[];
-  }>({ makeId: known?.id ?? null, list: firstModels });
-  const models =
-    known && kind && loaded.makeId === known.id
-      ? loaded.list.filter((m) => modelFits(m.kind, kind))
-      : [];
-  const knownModel = models.some((m) => fold(m.name) === fold(model));
-
-  // The models of the make typed or chosen, once it is the catalog's.
-  const makeId = known?.id ?? null;
-  useEffect(() => {
-    if (!makeId || loaded.makeId === makeId) return;
-    const form = new FormData();
-    form.set("shopId", shopId);
-    form.set("makeId", makeId);
-    let current = true;
-    modelsAction(form)
-      .then((answer) => {
-        if (current && answer.ok) setLoaded({ makeId, list: answer.data });
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [makeId, loaded.makeId, shopId]);
+  const cat = useCatalog({
+    shopId,
+    catalog,
+    type,
+    make,
+    model,
+    setMake,
+    setModel,
+  });
+  const { kind, known, makes, models, knownModel } = cat;
 
   // The vehicle that has the plate typed, as the live check found it; gone when the plate changes.
   const [found, setFound] = useState<Existing | null>(null);
@@ -207,18 +185,10 @@ export function VehicleForm({
     );
   };
   const onPlate = (value: string) => checkPlate(value, noPlate, false);
-  // The plate never follows the type (F2-F4); a make or a model of the other family goes.
+  // The plate never follows the type (F2-F4); a make or a model the new type lacks goes, said in a toast.
   const onType = (next: string) => {
+    cat.onType(next);
     setType(next);
-    if (!isVehicleType(next)) return;
-    const listed = makes.find((m) => fold(m.name) === fold(make));
-    if (listed && !makeFits(listed, next)) {
-      setMake("");
-      setModel("");
-      return;
-    }
-    const m = loaded.list.find((x) => fold(x.name) === fold(model));
-    if (listed && m && !modelFits(m.kind, next)) setModel("");
   };
   const changed = (e: FormEvent<HTMLFormElement>) => {
     onChange(e);
@@ -256,19 +226,44 @@ export function VehicleForm({
       )
     );
   };
-  // Only a consequence: what is not on the list is kept as «Otra» or «Otro».
+  // Only a consequence, once the type's lists are in: what is not on them is kept as «Otra» or «Otro».
   const makeHint =
-    kind && make.trim() && !known
+    cat.makesReady && make.trim() && !known
       ? "No está en la lista: se guarda como «Otra»."
       : null;
   const modelHint =
-    !kind || !make.trim() || !model.trim()
+    !cat.makesReady || !make.trim() || !model.trim()
       ? null
       : !known
         ? "Con una marca que no está en la lista, el modelo se guarda como «Otro»."
-        : knownModel
+        : !cat.modelsReady || knownModel
           ? null
           : "No está en la lista: se guarda como «Otro».";
+  // A saved make or model the catalog no longer gives this type: kept as it is, marked (F2-G3).
+  const typeLabel = kind ? VEHICLE_TYPE_LABEL[kind] : "";
+  const misfit = (field: "make" | "model") => {
+    const shown =
+      field === "make"
+        ? cat.misfitMake &&
+          `${make} no tiene vehículos tipo «${typeLabel}» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.`
+        : cat.misfitModel &&
+          `El ${model} no es tipo «${typeLabel}» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.`;
+    return (
+      shown && (
+        <p
+          id={`${field}-misfit`}
+          className="flex items-start gap-2 text-app-label text-ink"
+        >
+          <Warning
+            aria-hidden="true"
+            weight="fill"
+            className="mt-0.5 size-4 shrink-0 text-warning"
+          />
+          <span>{shown}</span>
+        </p>
+      )
+    );
+  };
   const vinCount = vin.replace(/[^0-9A-Za-z]/g, "").length;
 
   const form = (
@@ -383,17 +378,25 @@ export function VehicleForm({
               labelId="make-label"
               placeholder="Ej.: Toyota"
               waits={!kind && "Primero elija el tipo"}
-              options={fitting.map((m) => m.name)}
-              fallback={makes.map((m) => m.name)}
+              options={makes.map((m) => m.name)}
+              lead={{
+                count: cat.lead,
+                label: "Las más usadas en su taller",
+                rest: "Todas, por nombre",
+              }}
+              fallback={
+                catalog.makes?.makes.map((m) => m.name) ?? catalog.every ?? []
+              }
               free={(typed) =>
-                fitting.some((m) => fold(m.name) === fold(typed))
+                makes.some((m) => fold(m.name) === fold(typed)) ||
+                (cat.misfitMake && fold(typed) === fold(make))
                   ? null
                   : `Otra marca: «${typed}»`
               }
               value={make}
               onValue={(value, picked) => {
                 // Another make, picked or typed whole: the model was the other one's.
-                const next = fitting.find((m) => fold(m.name) === fold(value));
+                const next = makes.find((m) => fold(m.name) === fold(value));
                 const other = picked
                   ? fold(value) !== fold(make)
                   : !!next && next.id !== known?.id;
@@ -407,7 +410,11 @@ export function VehicleForm({
               maxLength={LIMITS.makeOrModel}
               invalid={!!errors.make}
               describedBy={
-                [errors.make && "make-error", makeHint && "make-hint"]
+                [
+                  errors.make && "make-error",
+                  makeHint && "make-hint",
+                  cat.misfitMake && "make-misfit",
+                ]
                   .filter(Boolean)
                   .join(" ") || undefined
               }
@@ -417,6 +424,7 @@ export function VehicleForm({
                 {makeHint}
               </p>
             )}
+            {misfit("make")}
             {err("make")}
           </div>
           <div className="grid content-start gap-1.5">
@@ -437,9 +445,11 @@ export function VehicleForm({
                 (!make.trim() && "Primero elija la marca")
               }
               options={models.map((m) => m.name)}
-              fallback={firstModels.map((m) => m.name)}
+              fallback={catalog.models?.list.map((m) => m.name) ?? []}
               free={(typed) =>
-                !make.trim() || knownModelOf(models, typed)
+                !make.trim() ||
+                models.some((m) => fold(m.name) === fold(typed)) ||
+                (cat.misfitModel && fold(typed) === fold(model))
                   ? null
                   : `Otro modelo: «${typed}»`
               }
@@ -453,7 +463,11 @@ export function VehicleForm({
               maxLength={LIMITS.makeOrModel}
               invalid={!!errors.model}
               describedBy={
-                [errors.model && "model-error", modelHint && "model-hint"]
+                [
+                  errors.model && "model-error",
+                  modelHint && "model-hint",
+                  cat.misfitModel && "model-misfit",
+                ]
                   .filter(Boolean)
                   .join(" ") || undefined
               }
@@ -463,6 +477,7 @@ export function VehicleForm({
                 {modelHint}
               </p>
             )}
+            {misfit("model")}
             {err("model")}
           </div>
         </div>
@@ -664,6 +679,3 @@ export function VehicleForm({
     form
   );
 }
-
-const knownModelOf = (models: Model[], typed: string) =>
-  models.some((m) => fold(m.name) === fold(typed));

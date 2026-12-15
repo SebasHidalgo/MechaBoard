@@ -10,6 +10,7 @@ export { savePilotRequest } from "./pilot";
 export { inBatches, JOB_BATCH, withJob } from "./job";
 export { withOperator, type OperatorContext } from "./operator";
 export { saveCodeRequest, shopOfferForGuest } from "./guest";
+export { withCatalog } from "./catalog";
 export {
   AdminInvitationError,
   AdminOnlyError,
