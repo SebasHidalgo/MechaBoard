@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptanceErrors,
+  hourKept,
   hourShown,
   promiseOf,
   promisedShown,
@@ -98,6 +99,23 @@ describe("the promise", () => {
     expect(hourShown("17:30")).toBe("5:30 p. m.");
     expect(hourShown("00:15")).toBe("12:15 a. m.");
     expect(hourShown("12:30")).toBe("12:30 p. m.");
+  });
+});
+
+describe("an hour on one line", () => {
+  it("joins «a. m.» and «p. m.» to the hour with no-break spaces, whatever spaces the runtime printed", () => {
+    const kept = "16 de diciembre de 2026, 3:06\u00a0a.\u00a0m.";
+    for (const printed of [
+      "16 de diciembre de 2026, 3:06 a. m.",
+      "16 de diciembre de 2026, 3:06\u00a0a. m.",
+      "16 de diciembre de 2026, 3:06 a.\u00a0m.",
+      "16 de diciembre de 2026, 3:06\u202fa.\u202fm.",
+      "16 de diciembre de 2026, 3:06a.m.",
+    ])
+      expect(hourKept(printed), JSON.stringify(printed)).toBe(kept);
+    expect(hourKept("1 de enero a las 4:15 p. m.")).toBe(
+      "1 de enero a las 4:15\u00a0p.\u00a0m.",
+    );
   });
 });
 

@@ -101,6 +101,10 @@ const dateWords = new Intl.DateTimeFormat("es-CR", {
   month: "long",
 });
 
+/** An hour printed by `Intl` with its «a. m.» on one line: each runtime's ICU spaces it its own way. */
+export const hourKept = (printed: string) =>
+  printed.replace(/\s*([ap])\.\s*m\./u, "\u00a0$1.\u00a0m.");
+
 /** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
 export function promisedShown(at: Date, now: Date) {
   const day = crDay(at);

@@ -6,7 +6,7 @@ import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
 import { PageHeader } from "@/components/ui/page-header";
-import { promisedShown, receptionNumber } from "@/lib/acceptance";
+import { hourKept, promisedShown, receptionNumber } from "@/lib/acceptance";
 import { plateShown } from "@/lib/customer-display";
 import { LAST_STEP } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
@@ -28,9 +28,8 @@ const whenOf = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeStyle: "short",
 });
-// «1:51 a. m.» kept on one line; a sentence ends once, as the hour already ends with a period.
-const whenShown = (d: Date) =>
-  whenOf.format(d).replace(/ (?=[ap]\.)/, "\u00a0");
+// A sentence ends once, as the hour already ends with a period.
+const whenShown = (d: Date) => hourKept(whenOf.format(d));
 const ended = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 
 const link =
