@@ -97,6 +97,7 @@ export const openRegisteredShop = sessionAction(
     once: "shop",
     signIn: signInFor,
     page: pageOf,
+    reload: true,
     // Sus datos first, as the page asks.
     before: async (user, form) => {
       if (!(await profileOf(user.id)))

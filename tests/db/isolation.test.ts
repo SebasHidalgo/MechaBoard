@@ -694,6 +694,10 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     sql: "INSERT INTO customer_events (shop_id, action, customer_id, other_customer_id) VALUES ($1, 'vehicle.owner_changed', $2, $3)",
     params: [A, shopB.customerA, shopB.customer],
   }),
+  "customer_events.reception_id → receptions": () => ({
+    sql: "INSERT INTO customer_events (shop_id, action, reception_id) VALUES ($1, 'reception.received', $2)",
+    params: [A, shopB.reception],
+  }),
 };
 
 describe("every pointer between shops' tables", () => {

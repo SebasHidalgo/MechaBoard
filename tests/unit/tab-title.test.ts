@@ -47,6 +47,7 @@ const TITLES: Record<string, string> = {
   "(app)/app/vehiculos/[id]/page.tsx": "Vehículo",
   "(app)/app/vehiculos/[id]/editar/page.tsx": "Editar vehículo",
   "(app)/app/vehiculos/[id]/dueno/page.tsx": "Cambiar dueño",
+  "(app)/app/recepciones/[id]/page.tsx": "Recepción",
   "(app)/app/recibir/page.tsx": "Recibir",
   "(app)/admin/(panel)/page.tsx": "Solicitudes",
   "(app)/admin/(panel)/invitaciones/page.tsx": "Invitaciones",

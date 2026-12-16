@@ -6,7 +6,7 @@ import { RECIBIR, TO_RECIBIR } from "@/lib/reception";
 import { lastYear, vehicleFieldErrors } from "@/lib/vehicle-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { formCatalog } from "@/server/modules/customers/catalog";
+import { vehicleFormStart } from "@/server/modules/customers/catalog";
 import { customerById } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { foundOf, ownerFrom } from "../vehiculos/owner";
@@ -48,7 +48,8 @@ export async function NewVehicle({
       ? foundOf(await customerList(ctx, { query, byId: asked }))
       : null;
   const adding = text("nuevo") === "1" && !chosen;
-  const answer = await carriedAnswer(params);
+  const carried = await carriedAnswer(params);
+  const { catalog, answer } = await vehicleFormStart(ctx, carried);
   const owner = `${ctx.profileId}:${ctx.shopId}`;
   return (
     <Frame
@@ -85,7 +86,7 @@ export async function NewVehicle({
             withOwner
             formToken={newFormToken()}
             initial={{ ...EMPTY, plate: shown, noPlate: plated ? "" : "on" }}
-            catalog={await formCatalog(ctx)}
+            catalog={catalog}
             lastYear={lastYear()}
             cancelHref={back}
           />

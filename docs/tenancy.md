@@ -30,6 +30,8 @@ Every rule about who may do what, and about what the data may hold, is checked i
 
 A rule's test skips the screen: it calls the server action, or writes the SQL as the context's role, and fails on code without the rule.
 
+Receiving a vehicle (F2-H) holds each rule in the three: the screen opens step 8 only after step 6 and asks for the promise, the box and a name; `receiveReception` checks the role, the customer's step and the damages, the promise (not past, under a year), the box (what the customer reviewed, `reviewedOf`) and the name; the database holds them again: `app.receptions_guard` (`MB033`, `MB034`, the status only from draft to received, the number, how, the member and the time), the `CHECK`s on the acceptance, the promise, the name and the text, the grants (only the columns receiving writes) and `receptions_writers_change` (a draft's writers). Tested through the server in `tests/db/reception-receive.test.ts` and as `app_user` in `tests/db/receptions.test.ts`.
+
 ## Transactions
 
 `withShop` runs each request's work in one transaction (`src/server/db/tenant.ts`), and so does `withSelf` for each of a person's reads and writes before a shop, acceptance and a new shop included (`src/server/db/identity.ts`), `savePilotRequest` (`src/server/db/pilot.ts`), and `withJob` for a background job (`src/server/db/job.ts`); tested in `tests/db/transactions.test.ts` and `tests/db/pilot-quota.test.ts`:

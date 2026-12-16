@@ -11,6 +11,7 @@ import {
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { receiveAsOwner } from "../support/received";
 
 // Step 6's belongings in the database (docs/f2.md, F2-G2): their shape, the items, how many, the note, the roles and the shop.
 
@@ -163,10 +164,7 @@ describe("a draft's belongings", () => {
   it("keep their shape once received: the owner's own write is held too", async () => {
     const d = await draft();
     await leave(d.id, [{ item: "jack" }]);
-    await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
-      [d.id],
-    );
+    await receiveAsOwner(owner, "id = $1", [d.id], { set: "damages = '[]'" });
     await expect(
       owner.query(
         `UPDATE receptions SET belongings = '[{"item":"keys"}]' WHERE id = $1`,
@@ -197,10 +195,7 @@ describe("a draft's belongings", () => {
     expect(await note(d.id, "Mío", "mechanic")).toEqual([]);
     expect(await read("mechanic")).toEqual([]);
     expect(await read("reception")).toEqual([saved]);
-    await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
-      [d.id],
-    );
+    await receiveAsOwner(owner, "id = $1", [d.id], { set: "damages = '[]'" });
     expect(await read("mechanic")).toEqual([saved]);
     expect(await leave(d.id, [], "owner")).toEqual([]);
   });

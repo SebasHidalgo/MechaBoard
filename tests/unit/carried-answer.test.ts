@@ -1,12 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { ANSWER_PARAM, refusalToast } from "@/lib/answer";
+import { ANSWER_PARAM, RELOAD, refusalToast } from "@/lib/answer";
 
 // Every form's refusal posted before the page's scripts reaches its page (docs/forms.md, "Before the scripts").
 const req = vi.hoisted(() => ({
   scripts: false,
   user: null as null | { id: string },
   jar: new Map<string, { value: string; options?: { path?: string } }>(),
+  // The one-time store (form_submissions), in memory: a reload's values wait there.
+  store: new Map<string, Buffer | null>(),
+}));
+vi.mock("@/server/db", async (original) => ({
+  ...(await original<object>()),
+  formStore: {
+    claim: async (key: string) => {
+      if (!req.store.has(key)) {
+        req.store.set(key, null);
+        return { state: "new" };
+      }
+      const sealed = req.store.get(key);
+      return sealed ? { state: "answered", sealed } : { state: "pending" };
+    },
+    answer: async (key: string, sealed: Buffer) => {
+      req.store.set(key, sealed);
+    },
+    release: async (key: string) => {
+      if (req.store.get(key) === null) req.store.delete(key);
+    },
+  },
 }));
 vi.mock("next/headers", () => ({
   headers: async () =>
@@ -25,11 +46,14 @@ vi.mock("@/server/auth/session", () => ({
 
 const { publicAction, Refusal } = await import("@/server/actions/build");
 const { ANSWER_COOKIE, carriedAnswer } = await import("@/server/actions/carry");
+// The address's marker of a reload's values (carry.ts).
+const RELOAD_PARAM = "recarga";
 
 beforeEach(() => {
   req.scripts = false;
   req.user = null;
   req.jar.clear();
+  req.store.clear();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -96,6 +120,19 @@ describe("a refusal posted before the scripts", () => {
     expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toBeNull();
   });
 
+  it("after «Ver cantones», a refusal lands without the reload's values, which would hide it", async () => {
+    const after = publicAction(
+      {
+        schema: z.object({ name: z.string().min(2) }),
+        fields: { name: "Escriba su nombre." },
+        page: `/app/ajustes?${RELOAD_PARAM}=${"a".repeat(22)}`,
+      },
+      async () => null,
+    );
+    const to = await landing(after(form({ name: "Ñ" })));
+    expect(to).toMatch(/^\/app\/ajustes\?respuesta=[\w-]+$/);
+  });
+
   it("is read only by whom it was carried for, in the shop they were in", async () => {
     req.user = { id: "persona-a" };
     req.jar.set("mechaboard_shop", { value: "taller-1" });
@@ -133,6 +170,103 @@ describe("a refusal posted before the scripts", () => {
       values: { name: "Ñ", why: "x" },
     });
     expect(req.jar.size).toBe(0);
+  });
+});
+
+describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
+  const ran: string[] = [];
+  const spec = {
+    schema: z.object({ plate: z.string().min(2), type: z.string() }),
+    page: "/app/clientes/c1/vehiculos/nuevo?respuesta=viejo",
+  };
+  const save = publicAction({ ...spec, reload: true }, async ({ plate }) => {
+    ran.push(plate);
+    return null;
+  });
+  const reload = (fields: Record<string, string>) =>
+    landing(save(form({ ...fields, [RELOAD]: "marcas" })));
+  const nonce = (url: string) =>
+    new URL(url, "http://x").searchParams.get(RELOAD_PARAM) ?? "";
+
+  it("sends the form back to its page with everything typed, never in the address or a cookie", async () => {
+    req.user = { id: "persona-a" };
+    const to = await reload({ plate: "b", type: "pickup", formToken: "t" });
+    expect(to).toMatch(
+      /^\/app\/clientes\/c1\/vehiculos\/nuevo\?recarga=[\w-]{22}$/,
+    );
+    expect(ran).toEqual([]);
+    expect(req.jar.size).toBe(0);
+    const kept = [...req.store.values()].map((b) => b?.toString() ?? "");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).not.toContain("pickup");
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toEqual({
+      ok: false,
+      error: "",
+      values: { plate: "b", type: "pickup" },
+      reloaded: true,
+    });
+  });
+
+  it("is read only by whom it was sent by, in the shop they were in, and only with its address", async () => {
+    req.user = { id: "persona-a" };
+    req.jar.set("mechaboard_shop", { value: "taller-1" });
+    const to = await reload({ plate: "b", type: "pickup" });
+    const read = (n = nonce(to)) => carriedAnswer({ [RELOAD_PARAM]: n });
+    expect(await read()).toMatchObject({ reloaded: true });
+    expect(await read("x".repeat(22))).toBeNull();
+    expect(req.store.size).toBe(1);
+    req.jar.set("mechaboard_shop", { value: "taller-2" });
+    expect(await read()).toBeNull();
+    req.jar.set("mechaboard_shop", { value: "taller-1" });
+    req.user = { id: "persona-b" };
+    expect(await read()).toBeNull();
+  });
+
+  it("leaves out a value longer than any field takes", async () => {
+    req.user = { id: "persona-a" };
+    const to = await reload({ plate: "ñ".repeat(2001), type: "pickup" });
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toMatchObject({
+      values: { type: "pickup" },
+    });
+  });
+
+  it("keeps nothing for someone not signed in: the page comes back empty", async () => {
+    const to = await reload({ plate: "b", type: "pickup" });
+    expect(to).toMatch(/\?recarga=[\w-]{22}$/);
+    expect(req.store.size).toBe(0);
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toBeNull();
+  });
+
+  it("only a form whose action takes it: any other is checked as sent, nothing kept", async () => {
+    req.user = { id: "persona-a" };
+    const other = publicAction(spec, async () => null);
+    const to = await landing(
+      other(form({ plate: "b", type: "pickup", [RELOAD]: "marcas" })),
+    );
+    expect(to).toMatch(/\?respuesta=[\w-]+$/);
+    expect(req.store.size).toBe(0);
+  });
+
+  it("with the scripts there is no such button: the form is checked as sent", async () => {
+    req.scripts = true;
+    expect(
+      await save(form({ plate: "b", type: "pickup", [RELOAD]: "marcas" })),
+    ).toMatchObject({ ok: false });
+    expect(req.store.size).toBe(0);
+  });
+
+  it("says nothing, unless the page cleared something", () => {
+    const back = { ok: false, error: "", values: {}, reloaded: true } as const;
+    expect(refusalToast(back)).toBeNull();
+    expect(
+      refusalToast({
+        ...back,
+        error: "Se quitó la marca: «BMW» no tiene modelos de tipo «Pickup».",
+      }),
+    ).toEqual({
+      variant: "info",
+      text: "Se quitó la marca: «BMW» no tiene modelos de tipo «Pickup».",
+    });
   });
 });
 

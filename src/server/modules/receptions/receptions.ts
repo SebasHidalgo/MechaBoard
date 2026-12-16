@@ -1,7 +1,14 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { vehicleLine } from "@/lib/customer-display";
+import {
+  ACCEPTED_BY_MAX,
+  promiseOf,
+  TERMS_VERSION,
+  termsText,
+} from "@/lib/acceptance";
+import { phoneShown, vehicleLine } from "@/lib/customer-display";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
@@ -21,6 +28,7 @@ import {
   damagesOf,
   damagesText,
   type Drawing,
+  DRAWINGS,
   drawingOf,
   storedDamages,
   typedDamages,
@@ -31,7 +39,12 @@ import {
   STEP_FIELDS,
   type StepField,
 } from "@/lib/step-values";
-import { DamageDrawingError, withShop, type ShopContext } from "@/server/db";
+import {
+  DamageDrawingError,
+  PromisePassedError,
+  withShop,
+  type ShopContext,
+} from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
@@ -80,6 +93,32 @@ const ownerOf = (v: VehicleRow) => ({
   kind: v.customer.kind,
   erased: v.customer.erasedAt !== null,
 });
+
+/** The text the customer accepts at the counter (R14), with the shop's name and phone now (R18). */
+export const shopTerms = (shop: { name: string; phone: string }) => ({
+  version: TERMS_VERSION,
+  text: termsText(TERMS_VERSION, {
+    name: shop.name,
+    phone: phoneShown(shop.phone),
+  }),
+});
+
+/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle and its owner as shown, and the text; a change to any unticks it. */
+export function reviewedOf(
+  d: {
+    revision: number;
+    vehicle: ReturnType<typeof vehicleOf>;
+    owner: ReturnType<typeof ownerOf>;
+  },
+  terms: ReturnType<typeof shopTerms>,
+) {
+  const { vehicle: v, owner: o } = d;
+  const shown = [d.revision, v.plate, v.noPlate, v.type, v.line];
+  const who = [o.id, o.name, o.kind, o.erased, terms.version, terms.text];
+  return createHash("sha256")
+    .update(JSON.stringify([...shown, ...who]))
+    .digest("base64url");
+}
 
 // Its last received visit, and its last reading (a visit may have had none).
 async function historyOf(db: Prisma.TransactionClient, vehicleId: string) {
@@ -442,6 +481,16 @@ function fieldsOf(
     : { odometerKm: km, fuel: fuel ? Number(fuel) : null };
 }
 
+// A write the page's revision missed: saved by someone since, received, or gone.
+async function whyNot(db: Prisma.TransactionClient, id: string) {
+  const r = await db.reception.findFirst({
+    where: { id },
+    select: { status: true },
+  });
+  if (!r) return "recepcion.no-esta";
+  return r.status === "draft" ? "recepcion.cambio" : "recepcion.recibida";
+}
+
 /** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten unless `replacing` («Guardar lo mío»). */
 export async function saveStep(
   ctx: ShopContext,
@@ -462,8 +511,9 @@ export async function saveStep(
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
-      where: { id, status: "draft" },
+      where: { id },
       select: {
+        status: true,
         step: true,
         damages: true,
         vehicle: {
@@ -472,6 +522,8 @@ export async function saveStep(
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
+    if (d.status !== "draft")
+      return { ok: false, codes: ["recepcion.recibida"] };
     // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
@@ -496,7 +548,7 @@ export async function saveStep(
       where: { id, revision, status: "draft" },
       data: { ...fields, step },
     });
-    if (count !== 1) return { ok: false, codes: ["recepcion.cambio"] };
+    if (count !== 1) return { ok: false, codes: [await whyNot(db, id)] };
     // A conflict's copy of what was typed (no scripts) is done with once saved.
     await db.receptionConflict.deleteMany({ where: { receptionId: id } });
     return { ok: true, step };
@@ -523,12 +575,188 @@ export async function discardDraft(
       where: { id, revision, status: "draft" },
     });
     if (count === 1) return { ok: true };
-    const still = await db.reception.count({ where: { id, status: "draft" } });
+    return { ok: false, codes: [await whyNot(db, id)] };
+  });
+}
+
+type ReceiveAnswer =
+  { ok: true; number: number } | { ok: false; codes: string[] };
+
+/** Receives a draft from step 8 as the customer reviewed it (`agreed`): the promise, the counter's acceptance and the number (docs/f2.md, F2-H). */
+export async function receiveReception(
+  ctx: ShopContext,
+  id: string,
+  form: Form,
+  now = new Date(),
+): Promise<ReceiveAnswer> {
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["recepcion.no-esta"] };
+  const promise = promiseOf(form, now);
+  const name = trimmed(form.acceptedBy);
+  const codes = "codes" in promise ? [...promise.codes] : [];
+  if (!form.agreed) codes.push("agreed");
+  if (!name) codes.push("acceptedBy");
+  else if (length(name) > ACCEPTED_BY_MAX) codes.push("acceptedBy.largo");
+  if (codes.length || "codes" in promise) return { ok: false, codes };
+  const receive = withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    // The vehicle and its owner held as read until this records: the box's check and the guard's copies see the same.
+    await db.$queryRaw`
+      SELECT 1 FROM receptions r
+      JOIN vehicles v ON v.id = r.vehicle_id
+      JOIN customers c ON c.id = v.customer_id
+      WHERE r.id = ${id}::uuid
+      FOR SHARE OF v, c`;
+    const d = await db.reception.findFirst({
+      where: { id },
+      select: {
+        status: true,
+        step: true,
+        revision: true,
+        damages: true,
+        vehicle: { select: vehicleSelect },
+      },
+    });
+    if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
+    if (d.status !== "draft")
+      return { ok: false, codes: ["recepcion.recibida"] };
+    // The vehicle, the customer and the damages are required (R8; the database's MB033, MB029, MB034).
+    if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
+    if (d.vehicle.customer.erasedAt)
+      return { ok: false, codes: ["cliente.borrado"] };
+    if (storedDamages(d.damages, drawingOf(d.vehicle.type)) === null)
+      return { ok: false, codes: ["recepcion.danos"] };
+    const terms = shopTerms(
+      await db.shop.findUniqueOrThrow({
+        where: { id: ctx.shopId },
+        select: { name: true, phone: true },
+      }),
+    );
+    // Ticked for another page: something it showed changed since, so the customer has not reviewed this.
+    const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
+    if (form.agreed !== reviewedOf({ revision: d.revision, ...shown }, terms))
+      return { ok: false, codes: ["agreed.cambio"] };
+    // The text kept is the one the customer read.
+    const { count } = await db.reception.updateMany({
+      where: { id, revision: d.revision, status: "draft" },
+      data: {
+        status: "received",
+        promisedAt: promise.at,
+        acceptedBy: name,
+        termsVersion: terms.version,
+        termsText: terms.text,
+      },
+    });
+    const after = await db.reception.findFirst({
+      where: { id },
+      select: { number: true },
+    });
+    if (count === 1 && after?.number) return { ok: true, number: after.number };
+    // Someone else received it first, or saved a step the customer has not reviewed.
+    const why = await whyNot(db, id);
     return {
       ok: false,
-      codes: [still ? "recepcion.cambio" : "recepcion.no-esta"],
+      codes: [why === "recepcion.cambio" ? "agreed.cambio" : why],
     };
   });
+  return receive.catch((e: unknown) => {
+    if (e instanceof PromisePassedError)
+      return { ok: false, codes: ["time.pasada"] };
+    throw e;
+  });
+}
+
+const snapshotShape = z.object({
+  name: z.string(),
+  kind: z.enum(["person", "company"]),
+});
+// An erased customer's copy is empty (R16): no name.
+const ownerAsReceived = (copy: unknown) => {
+  const read = snapshotShape.safeParse(copy);
+  return read.success
+    ? { name: read.data.name as string | null, kind: read.data.kind }
+    : { name: null, kind: "person" as const };
+};
+
+/** A received reception as recorded, read only (F2-H): every member's (R12), the phone of who brought it only for the roles that see contacts. */
+export async function receptionById(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return null;
+  return withShop(
+    ctx,
+    async (db, me) => {
+      const r = await db.reception.findFirst({
+        where: { id, status: "received" },
+        select: {
+          id: true,
+          number: true,
+          receivedAt: true,
+          promisedAt: true,
+          acceptedVia: true,
+          acceptedBy: true,
+          acceptedStaffId: true,
+          acceptedAt: true,
+          termsVersion: true,
+          termsText: true,
+          plateSnapshot: true,
+          customerSnapshot: true,
+          broughtByName: true,
+          reported: true,
+          odometerKm: true,
+          fuel: true,
+          damageDrawing: true,
+          damages: true,
+          belongings: true,
+          belongingsNote: true,
+          vehicle: { select: vehicleSelect },
+          customerId: true,
+        },
+      });
+      if (!r || r.number === null || !r.receivedAt || !r.promisedAt)
+        return null;
+      // The marks on the drawing they were made on, as received.
+      const drawing: Drawing =
+        r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
+          ? (r.damageDrawing as Drawing)
+          : drawingOf(r.vehicle.type);
+      const seesContacts = can(me.role, { action: "viewCustomerContacts" });
+      const [names, brought] = await Promise.all([
+        namesOf(db, [r.acceptedStaffId]),
+        seesContacts
+          ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
+              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+          : [],
+      ]);
+      const vehicle = vehicleOf(r.vehicle);
+      return {
+        id: r.id,
+        number: r.number,
+        receivedAt: r.receivedAt,
+        promisedAt: r.promisedAt,
+        accepted: {
+          via: r.acceptedVia,
+          by: r.acceptedBy,
+          staff: (r.acceptedStaffId && names.get(r.acceptedStaffId)) ?? null,
+          at: r.acceptedAt,
+          version: r.termsVersion ?? "",
+          text: r.termsText ?? "",
+        },
+        // The plate as received; the vehicle's line as it is now.
+        vehicle: { ...vehicle, plate: r.plateSnapshot ?? vehicle.plate },
+        // The customer as received (R18): an erasure empties the copy (R16).
+        owner: { id: r.customerId, ...ownerAsReceived(r.customerSnapshot) },
+        broughtByName: r.broughtByName,
+        broughtByPhone: brought[0]?.brought_by_phone ?? null,
+        reported: r.reported,
+        odometerKm: r.odometerKm,
+        fuel: r.fuel,
+        drawing,
+        damages: storedDamages(r.damages, drawing),
+        belongings: storedBelongings(r.belongings),
+        belongingsNote: r.belongingsNote,
+      };
+    },
+    { snapshot: true },
+  );
 }
 
 type Typed = Partial<Record<StepField, string>>;

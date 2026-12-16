@@ -1,14 +1,23 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { z } from "zod";
+import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { isVehicleType, type VehicleType } from "@/lib/customers";
 import {
+  chosenText,
   fold,
+  makeDropped,
+  modelDropped,
+  LISTED_MAKE,
+  LISTED_TYPE,
+  OTHER_CHOICE,
+  otherField,
   type CatalogEntry,
   type FormCatalog,
   type TypeMakes,
 } from "@/lib/vehicle-form";
 import { withCatalog, withShop, type ShopContext } from "@/server/db";
+import type { ActionResult } from "@/shared/result";
 
 // The global catalog (R6, F2-G3): a type's makes, a make's models of a type; each answer small, from the server's cache.
 
@@ -18,10 +27,10 @@ const LEAD = 5;
 const byName = (a: CatalogEntry, b: CatalogEntry) =>
   a.name.localeCompare(b.name, "es");
 
-/** The dataset loaded last (tools/db/catalog.mjs): the lists below are cached by it, so a new load is read within a second or two. */
+/** The dataset loaded last (tools/db/catalog.mjs), read again once a minute: a load comes only with a deploy, whose new servers start without a cache. */
 async function catalogVersion(): Promise<string> {
   "use cache";
-  cacheLife("seconds");
+  cacheLife("minutes");
   const row = await withCatalog((db) =>
     db.vehicleCatalogState.findUnique({
       where: { id: true },
@@ -31,16 +40,16 @@ async function catalogVersion(): Promise<string> {
   return row?.version ?? "";
 }
 
-/** A type's makes by name, or every make for none. */
+/** A type's makes by name. */
 async function typeMakes(
   version: string,
-  type: VehicleType | null,
+  type: VehicleType,
 ): Promise<CatalogEntry[]> {
   "use cache";
   cacheLife("max");
   const makes = await withCatalog((db) =>
     db.vehicleMake.findMany({
-      where: type ? { models: { some: { types: { some: { type } } } } } : {},
+      where: { models: { some: { types: { some: { type } } } } },
       select: { id: true, name: true },
     }),
   );
@@ -96,19 +105,13 @@ export async function modelsFor(makeId: string, type: VehicleType) {
 
 type Saved = FormCatalog["saved"];
 
-/** The lists a vehicle form starts with: the type's makes, and the make's models of it; editing, what was saved; new, every make's name for the browser's suggestions. */
-export async function formCatalog(
+/** The lists a vehicle form starts with: the type's makes, and the make's models of it; editing, what was saved; new, none until a type. */
+async function formCatalog(
   ctx: ShopContext,
   v?: { type: string; make: CatalogEntry | null; model: CatalogEntry | null },
 ): Promise<FormCatalog> {
   const type = isVehicleType(v?.type) ? v.type : null;
-  if (!v || !type)
-    return {
-      makes: null,
-      models: null,
-      saved: null,
-      every: (await typeMakes(await catalogVersion(), null)).map((m) => m.name),
-    };
+  if (!v || !type) return { makes: null, models: null, saved: null };
   const [makes, list] = await Promise.all([
     makesFor(ctx, type),
     v.make ? modelsFor(v.make.id, type) : null,
@@ -117,8 +120,65 @@ export async function formCatalog(
     makes,
     models: v.make && list ? { makeId: v.make.id, type, list } : null,
     saved: { type, make: v.make, model: v.model },
-    every: null,
   };
+}
+
+const same = (a: string | null, b: CatalogEntry | null | undefined) =>
+  !!a && !!b && fold(a) === fold(b.name);
+
+/** A form «Ver marcas» or «Ver modelos» sent back before the scripts (F2-H): the lists of its type and make, and a make or model of another list cleared, said as a type change says it. */
+async function reloadedForm(
+  ctx: ShopContext,
+  sent: Record<string, string>,
+  saved: Saved,
+) {
+  const type = isVehicleType(sent.type) ? sent.type : null;
+  const make = chosenText(sent, "make")?.trim() ?? "";
+  const model = chosenText(sent, "model")?.trim() ?? "";
+  // Chosen from the page's list, not written beside «Otra» or «Otro».
+  const listed = (f: keyof typeof OTHER_CHOICE) =>
+    !!sent[f] && sent[f] !== OTHER_CHOICE[f];
+  const kept = saved && saved.type === type ? saved : null;
+  const makes = type ? await makesFor(ctx, type) : null;
+  const known =
+    makes?.makes.find((m) => same(make, m)) ??
+    (same(make, kept?.make) ? kept!.make : null);
+  const list = known && type ? await modelsFor(known.id, type) : null;
+  const label = type ? VEHICLE_TYPE_LABEL[type] : "";
+  const values: Record<string, string> = { ...sent, make, model };
+  for (const k of [
+    otherField("make"),
+    otherField("model"),
+    LISTED_TYPE,
+    LISTED_MAKE,
+  ])
+    delete values[k];
+  let notice: string | null = null;
+  if (type && make && listed("make") && !known) {
+    notice = makeDropped(make, model, label);
+    values.make = "";
+    values.model = "";
+  } else if (
+    list &&
+    model &&
+    listed("model") &&
+    !list.some((m) => same(model, m)) &&
+    !(kept?.make?.id === known?.id && same(model, kept?.model))
+  ) {
+    // The same make under another type is said; another make's models are simply others.
+    if (
+      sent[LISTED_TYPE] !== type &&
+      fold(sent[LISTED_MAKE] ?? "") === fold(make)
+    )
+      notice = modelDropped(model, label);
+    values.model = "";
+  }
+  const catalog: FormCatalog = {
+    makes,
+    models: known && list && type ? { makeId: known.id, type, list } : null,
+    saved,
+  };
+  return { catalog, values, notice };
 }
 
 /** A make and a model as typed, found among the type's (folded), else «Otra»/«Otro»; an edit keeps a saved one the type no longer has while neither it nor the type changes. */
@@ -147,8 +207,6 @@ export async function resolveCatalog(
           }),
         )
       : null;
-  const same = (a: string | null, b: CatalogEntry | null | undefined) =>
-    !!a && !!b && fold(a) === fold(b.name);
   const kept = saved && saved.type === type ? saved : null;
   const makes =
     make && type ? await typeMakes(await catalogVersion(), type) : [];
@@ -167,4 +225,35 @@ export async function resolveCatalog(
     modelId: listed?.id ?? null,
     modelOther: listed ? null : model,
   };
+}
+
+type Shown = {
+  type: string;
+  make: CatalogEntry | null;
+  model: CatalogEntry | null;
+};
+
+/** A vehicle form's lists and first state: after «Ver marcas» or «Ver modelos», the values sent and what they no longer fit, said (F2-H); else the saved vehicle's. */
+export async function vehicleFormStart(
+  ctx: ShopContext,
+  answer: ActionResult<never> | null,
+  v?: Shown,
+) {
+  if (answer && !answer.ok && answer.reloaded && answer.values) {
+    const saved =
+      v && isVehicleType(v.type)
+        ? { type: v.type, make: v.make, model: v.model }
+        : null;
+    const r = await reloadedForm(ctx, answer.values, saved);
+    return {
+      catalog: r.catalog,
+      answer: {
+        ...answer,
+        values: r.values,
+        error: r.notice ?? "",
+        ...(r.notice && { tone: "info" as const }),
+      },
+    };
+  }
+  return { catalog: await formCatalog(ctx, v), answer };
 }

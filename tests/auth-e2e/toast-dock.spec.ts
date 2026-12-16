@@ -28,13 +28,14 @@ async function person(tag: string, name: string) {
   return { email, id: rows[0].id };
 }
 
-// Settled: the card has dropped in, so its box is where it stays.
+// Settled: the docked card has dropped in, so its box is where it stays; the server's card goes as the scripts run.
 async function landed(card: Locator) {
-  await expect(card).toBeVisible();
-  await card.evaluate((el) =>
+  const docked = card.and(card.page().locator("[data-toaster] *"));
+  await expect(docked).toBeVisible();
+  await docked.evaluate((el) =>
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
   );
-  return (await card.boundingBox())!;
+  return (await docked.boundingBox())!;
 }
 
 // None of `targets` is under the toast.

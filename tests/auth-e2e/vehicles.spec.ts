@@ -886,7 +886,7 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
   ]);
 });
 
-test("without scripts: a new vehicle with make and model typed, a repeated plate, an edit and an owner change", async ({
+test("without scripts: a new vehicle with make and model chosen, a repeated plate, an edit and an owner change", async ({
   page,
 }) => {
   const t = await team("sin");
@@ -896,15 +896,16 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await signIn(page, t.reception.email);
   await page.route(NO_SCRIPTS, (r) => r.abort());
 
-  // The makes are the browser's own suggestions; typed in any case, the catalog's names are found.
+  // The browser's selects: the type's makes and the make's models come with the page again (F2-H).
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
-  await expect(page.locator("datalist#make-native option")).not.toHaveCount(0);
   // One plain plate field, before the type: no class to choose, nothing waits.
   await expect(page.getByRole("radio")).toHaveCount(0);
   await plate(page).fill("bñr 489");
   await page.getByLabel("Tipo de vehículo").selectOption("suv");
-  await make(page).fill("TOYOTA");
-  await model(page).fill("rush");
+  await page.getByRole("button", { name: "Ver marcas" }).click();
+  await make(page).selectOption("Toyota");
+  await page.getByRole("button", { name: "Ver modelos" }).click();
+  await model(page).selectOption("Rush");
   await page.getByLabel(/^Año/).fill("2019");
   await save(page);
   await expect(page).toHaveURL(
@@ -925,7 +926,8 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
   await plate(page).fill("BÑR-488");
   await page.getByLabel("Tipo de vehículo").selectOption("automobile");
-  await make(page).fill("Marca Ñ Rara");
+  await make(page).selectOption({ label: "Otra marca" });
+  await page.getByLabel("Nombre de la marca").fill("Marca Ñ Rara");
   await save(page);
   await expect(page).toHaveURL(
     new RegExp(`/app/clientes/${ana}/vehiculos/nuevo\\?respuesta=[\\w-]+$`),
@@ -937,11 +939,13 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
     page.getByRole("link", { name: "Ver ese vehículo" }),
   ).toHaveAttribute("href", `/app/vehiculos/${taken}`);
 
-  // «Otra»: a make the catalog lacks is saved as typed.
+  // «Otra»: a make the catalog lacks is saved as written in its field.
   await plate(page).fill("ÑÑ 9");
   await page.getByLabel("Tipo de vehículo").selectOption("automobile");
-  await make(page).fill("Marca Ñ Rara");
-  await model(page).fill("Modelo Ñ");
+  await make(page).selectOption({ label: "Otra marca" });
+  await page.getByLabel("Nombre de la marca").fill("Marca Ñ Rara");
+  await model(page).selectOption({ label: "Otro modelo" });
+  await page.getByLabel("Nombre del modelo").fill("Modelo Ñ");
   await save(page);
   await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
   expect(await saved(t, idOf(page))).toMatchObject({
@@ -967,7 +971,8 @@ test("without scripts: a new vehicle with make and model typed, a repeated plate
 
   await page.goto(`/app/vehiculos/${id}/editar`);
   await page.getByLabel(/^Año/).fill("2018");
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  // Enter in a field saves: «Ver marcas» and «Ver modelos» come after the form's default button.
+  await page.getByLabel(/^Año/).press("Enter");
   await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=vehiculo-guardado`);
   await expect(
     page.getByRole("region", { name: "Datos" }).getByText("2018"),

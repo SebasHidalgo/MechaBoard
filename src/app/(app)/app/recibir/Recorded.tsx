@@ -1,0 +1,158 @@
+import Link from "next/link";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { belongingShown, belongingsShown } from "@/lib/belongings";
+import { phoneShown, plateShown } from "@/lib/customer-display";
+import { damagesShown, kindLabel, zoneLabel } from "@/lib/damage";
+import {
+  FUEL_LEVELS,
+  kmShown,
+  LAST_STEP,
+  STEPS,
+  stepHref,
+} from "@/lib/reception";
+import type { Draft } from "@/server/modules/receptions/receptions";
+import { ownerName } from "./parts";
+
+/** What a reception holds, as a draft's steps and a received one's page show it. */
+type Shown = Pick<
+  Draft,
+  | "step"
+  | "vehicle"
+  | "broughtByName"
+  | "broughtByPhone"
+  | "reported"
+  | "odometerKm"
+  | "fuel"
+  | "drawing"
+  | "damages"
+  | "belongings"
+  | "belongingsNote"
+> & { owner: { name: string | null } };
+
+/** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet; a phone never broken at its hyphen. */
+export function summaryOf(d: Shown, n: number): React.ReactNode {
+  const saved = n <= d.step;
+  if (n === LAST_STEP) return "";
+  if (n === 1)
+    return `${plateShown(d.vehicle.plate, d.vehicle.noPlate)}, ${d.vehicle.line}`;
+  if (n === 2)
+    return (
+      <>
+        {ownerName(d.owner)}
+        {d.broughtByName && ` · Lo trae ${d.broughtByName}`}
+        {d.broughtByName && d.broughtByPhone && (
+          <>
+            ,{" "}
+            <span className="whitespace-nowrap">
+              {phoneShown(d.broughtByPhone)}
+            </span>
+          </>
+        )}
+      </>
+    );
+  if (n === 3) return d.reported ?? (saved ? "Nada anotado" : "");
+  if (n === 5)
+    return (
+      damagesShown(d.damages).replaceAll("\n", " · ") ||
+      (saved ? "Nada anotado" : "")
+    );
+  if (n === 6)
+    return (
+      [belongingsShown(d.belongings).replaceAll("\n", " · "), d.belongingsNote]
+        .filter(Boolean)
+        .join(" · ") || (saved ? "Nada anotado" : "")
+    );
+  const fuel = FUEL_LEVELS.find((f) => f.value === d.fuel);
+  const read = [
+    d.odometerKm !== null && kmShown(d.odometerKm),
+    fuel && `Combustible: ${fuel.label}`,
+  ].filter(Boolean);
+  return read.length ? read.join(" · ") : saved ? "Nada anotado" : "";
+}
+
+/** Each step before receiving, a row each: the marks by their number on the drawing, the belongings a line each; a draft's rows open their step. */
+export function Recorded({
+  shown: d,
+  draftId,
+}: {
+  shown: Shown;
+  // A draft's: each row's «Cambiar»; a received reception's has none.
+  draftId?: string;
+}) {
+  return (
+    <dl className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
+      {STEPS.filter((s) => s.n !== LAST_STEP).map((s) => (
+        // «Cambiar» on the step's own line, its target over the row's padding, nothing painted under the value: the value takes the row's whole width.
+        <div key={s.n} className="grid gap-0.5 px-4 py-2.5">
+          <dt className="flex items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
+            {s.title}
+            {draftId && s.n > 1 && (
+              <Link
+                href={stepHref(draftId, s.n)}
+                className="-my-3 -mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
+              >
+                Cambiar<span className="sr-only">: {s.title}</span>
+              </Link>
+            )}
+          </dt>
+          {s.n === 5 && d.damages?.length ? (
+            // Each mark by its number on the drawing.
+            <dd className="grid gap-4 pb-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-start">
+              <VehicleDrawing
+                drawing={d.drawing}
+                marks={d.damages}
+                className="mx-auto w-full max-w-52"
+              />
+              <ol className="grid gap-2">
+                {d.damages.map((m, i) => (
+                  <li key={m.zone} className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="grid min-w-0 gap-0.5 pt-0.5">
+                      <span className="font-semibold break-words">
+                        {zoneLabel(m.zone)}: {kindLabel(m.kind).toLowerCase()}
+                      </span>
+                      {m.note && (
+                        <span className="text-app-label break-words text-ink-muted">
+                          {m.note}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </dd>
+          ) : s.n === 6 && (d.belongings?.length || d.belongingsNote) ? (
+            // Each thing on its line, then the note.
+            <dd className="grid gap-1.5 pb-1">
+              {d.belongings && (
+                <ul className="grid gap-0.5 font-semibold break-words">
+                  {d.belongings.length === 0 ? (
+                    <li>{belongingsShown(d.belongings)}</li>
+                  ) : (
+                    d.belongings.map((b) => (
+                      <li key={b.item}>{belongingShown(b)}</li>
+                    ))
+                  )}
+                </ul>
+              )}
+              {d.belongingsNote && (
+                <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
+                  Nota: {d.belongingsNote}
+                </p>
+              )}
+            </dd>
+          ) : (
+            <dd className="font-semibold break-words whitespace-pre-line">
+              {summaryOf(d, s.n) || "Nada anotado"}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}

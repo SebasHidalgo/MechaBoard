@@ -16,7 +16,8 @@ import {
   unexpectedMessage,
 } from "@/server/modules/shops/messages";
 import type { ActionResult, FieldErrors } from "@/shared/result";
-import { carryAnswer } from "./carry";
+import { RELOAD } from "@/lib/answer";
+import { carryAnswer, carryValues } from "./carry";
 import { FORM_TOKEN, once, type OnceStore } from "./once";
 import { Refusal } from "./refusal";
 
@@ -62,6 +63,8 @@ type Spec<S extends z.ZodType, T = unknown> = {
   refused?: (refusal: Refusal | null, form: FormData) => string | undefined;
   // The form's page, where any other failure posted before the scripts lands, carried (src/server/actions/carry.ts).
   page?: string | ((form: FormData) => string | null);
+  // Its form has «Ver marcas» or the like: before the scripts, the page again with what was typed (docs/forms.md).
+  reload?: true;
 };
 
 type Failure = Extract<ActionResult<never>, { ok: false }>;
@@ -143,6 +146,13 @@ function run<S extends z.ZodType, T>(
           error: NO_NUL,
           fieldErrors: Object.fromEntries(nul.map((f) => [f, NO_NUL])),
         });
+      }
+      // «Ver marcas» and the like, before the scripts: the form's page again, with what was typed (docs/forms.md).
+      const page =
+        typeof spec.page === "function" ? spec.page(form) : spec.page;
+      if (spec.reload && form.has(RELOAD) && page && !(await withScripts())) {
+        const typed = Object.entries(values).filter(([k]) => k !== RELOAD);
+        redirect(await carryValues(page, Object.fromEntries(typed)));
       }
       const parsed = spec.schema.safeParse(Object.fromEntries(form));
       if (!parsed.success) {

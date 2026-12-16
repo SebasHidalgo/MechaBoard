@@ -11,7 +11,9 @@ import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { liveFetches } from "../support/live";
 import { toast } from "../support/toasts";
+import { RECEIVED, TO_CUSTOMER } from "../support/received";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -397,7 +399,12 @@ test("a reception discarded or received while someone types: what they typed sta
   await words(lucia).fill("Ahora también vibra.");
   await written(
     t.owner,
-    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING id",
+    `UPDATE receptions SET ${TO_CUSTOMER} WHERE id = $1 RETURNING id`,
+    [second],
+  );
+  await written(
+    t.owner,
+    `UPDATE receptions SET damages = coalesce(damages, '[]'), ${RECEIVED} WHERE id = $1 RETURNING id`,
     [second],
   );
   await expect(
@@ -786,4 +793,214 @@ test("a confirmation open while the team changes: the page waits for it, and the
     [t.shopId, t.admin.id],
   );
   expect(rows).toEqual([{ role: "mechanic" }]);
+});
+
+// A draft past its last step before receiving (F2-H): the customer's step, then the damages.
+async function atReceiving(t: Team, vehicleId: string) {
+  const id = await draft(t, vehicleId);
+  await written(
+    t.reception,
+    "UPDATE receptions SET damages = '[]', step = 6 WHERE id = $1 RETURNING id",
+    [id],
+  );
+  return id;
+}
+const recibir = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("link", { name: /^Recibir/ });
+// The box by its role; ticked by its words, as a person taps it: the native box only holds the value.
+const agreedBox = (page: Page) =>
+  page.getByRole("checkbox", { name: "El cliente revisó y está de acuerdo" });
+const tick = (page: Page) =>
+  page
+    .getByText("El cliente revisó y está de acuerdo", { exact: true })
+    .click();
+
+test("two people on step 8: who else is there; one receives, the other is told with what they chose kept; «En curso» and its count follow (F2-H)", async ({
+  browser,
+}) => {
+  const t = await team("entrega");
+  const p = plate();
+  const id = await atReceiving(
+    t,
+    await vehicle(t, await customer(t, "Rita Ñ Entrega"), p),
+  );
+  const owner = await as(browser, t.owner);
+  await owner.goto("/app");
+  await expect(inProgress(owner)).toContainText(shown(p));
+  await expect(recibir(owner)).toHaveAccessibleName("Recibir, 1 en curso");
+  const lucia = await as(browser, t.reception, PHONE);
+  const admin = await as(browser, t.admin, PHONE);
+  await lucia.goto(stepUrl(id, 8));
+  await admin.goto(stepUrl(id, 8));
+  await expect(presence(admin)).toHaveText(
+    "Lucía entrega también está en esta recepción, en el paso 7, Entrega y aceptación.",
+  );
+
+  // The admin chooses, and types a name; Lucía receives first.
+  await admin.getByText("Mañana", { exact: true }).click();
+  await admin.getByText("10:00 a. m.", { exact: true }).click();
+  await admin
+    .getByRole("textbox", { name: "Nombre de quien acepta" })
+    .fill("Ana Ñ Admin");
+  await lucia.getByText("Mañana", { exact: true }).click();
+  await lucia.getByText("4:00 p. m.", { exact: true }).click();
+  await tick(lucia);
+  await lucia.getByRole("button", { name: "Recibir" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+
+  await expect(
+    admin.getByRole("heading", {
+      level: 1,
+      name: "Esta recepción ya se recibió",
+    }),
+  ).toBeVisible();
+  await expect(admin.locator("[data-notice]")).toContainText(
+    "La terminaron de recibir mientras usted la tenía abierta",
+  );
+  await expect(
+    admin.getByRole("textbox", { name: "Se lo promete para" }),
+  ).toHaveValue("Mañana, 10:00 a. m.");
+  await expect(
+    admin.getByRole("textbox", { name: "Nombre de quien acepta" }),
+  ).toHaveValue("Ana Ñ Admin");
+  await admin.getByRole("link", { name: "Ver la recepción" }).click();
+  await expect(admin).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(admin.getByText("Mañana, 4:00 p. m.")).toBeVisible();
+
+  // Inicio, open all along: «En curso» empties, and «Recibir» counts none.
+  await expect(inProgress(owner)).toContainText("Ninguna.");
+  await expect(recibir(owner)).toHaveAccessibleName("Recibir");
+});
+
+test("a step saved while step 8 is open takes the box off and says why; a page that did not hear it is refused at the box (F2-H)", async ({
+  browser,
+}) => {
+  const t = await team("revisar");
+  const id = await atReceiving(
+    t,
+    await vehicle(t, await customer(t, "Rita Ñ Revisa")),
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(stepUrl(id, 8));
+  await lucia.getByText("Mañana", { exact: true }).click();
+  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await tick(lucia);
+  await expect(agreedBox(lucia)).toBeChecked();
+
+  // Heard live: what is recorded now shows, and the box waits for the customer to review it.
+  await written(
+    t.admin,
+    "UPDATE receptions SET reported = 'Frenos.' WHERE id = $1 RETURNING id",
+    [id],
+  );
+  await expect(
+    lucia.getByRole("definition").filter({ hasText: "Frenos." }),
+  ).toHaveCount(1);
+  await expect(agreedBox(lucia)).not.toBeChecked();
+  await expect(agreedBox(lucia)).toHaveAccessibleDescription(
+    /^Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo\./,
+  );
+  await expect(lucia.getByRole("radio", { name: "Mañana" })).toBeChecked();
+
+  // The vehicle edited elsewhere is heard too: what step 8 shows of it changed, so the box goes again.
+  await tick(lucia);
+  await expect(agreedBox(lucia)).toBeChecked();
+  await written(
+    t.admin,
+    "UPDATE vehicles SET year = 2001 WHERE id = (SELECT vehicle_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  await expect(
+    lucia.getByRole("definition").filter({ hasText: "2001" }),
+  ).toHaveCount(1);
+  await expect(agreedBox(lucia)).not.toBeChecked();
+
+  // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
+  const wire = await cable(lucia);
+  await lucia.reload();
+  await lucia.getByText("Mañana", { exact: true }).click();
+  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await tick(lucia);
+  await wire.cut();
+  await written(
+    t.admin,
+    "UPDATE receptions SET reported = 'Frenos. Ruido.' WHERE id = $1 RETURNING id",
+    [id],
+  );
+  await lucia.getByRole("button", { name: "Recibir" }).click();
+  await expect(agreedBox(lucia)).toHaveAccessibleDescription(
+    /^Cambiaron lo anotado mientras usted lo tenía abierto/,
+  );
+  await expect(agreedBox(lucia)).not.toBeChecked();
+  await expect(
+    lucia.getByRole("definition").filter({ hasText: "Frenos. Ruido." }),
+  ).toHaveCount(1);
+  expect(
+    (await db.query("SELECT status FROM receptions WHERE id = $1", [id]))
+      .rows[0].status,
+  ).toBe("draft");
+
+  // Reviewed, ticked again: received.
+  wire.mend();
+  await tick(lucia);
+  await lucia.getByRole("button", { name: "Recibir" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+});
+
+test("a received reception's page: a mechanic reads it without contacts, and it follows its customer's erasure (F2-H)", async ({
+  browser,
+}) => {
+  const t = await team("recibida");
+  const rita = await customer(t, "Rita Ñ Recibida");
+  const id = await atReceiving(t, await vehicle(t, rita));
+  await written(
+    t.reception,
+    `UPDATE receptions SET brought_by_name = 'Beto Ñ Trae', brought_by_phone = '+50688881234', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const mechanic = await person("recibida-m", "Mario recibida");
+  await db.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+    [t.shopId, mechanic.id],
+  );
+  const owner = await as(browser, t.owner);
+  const mario = await as(browser, mechanic);
+
+  // R12: a mechanic sees the reception, never a phone.
+  await mario.goto(`/app/recepciones/${id}`);
+  await expect(
+    mario.getByRole("heading", { level: 1, name: /^Recepción R-\d{4}$/ }),
+  ).toBeVisible();
+  await expect(mario.getByText(/Lo trae Beto Ñ Trae$/)).toBeVisible();
+  await expect(mario.getByText("8888-1234")).toHaveCount(0);
+
+  // Its topics heard, never refused: past the replay of what came before (liveSince: 2 s), nothing fetched while nothing changes.
+  await owner.waitForTimeout(2_500);
+  const fetched = liveFetches(owner);
+  await owner.goto(`/app/recepciones/${id}`);
+  await expect(
+    owner.getByRole("link", { name: "Rita Ñ Recibida" }),
+  ).toBeVisible();
+  await expect(owner.getByText("8888-1234")).toBeVisible();
+  await owner.waitForTimeout(5_000);
+  expect(fetched()).toBe(0);
+
+  // Erased elsewhere: the open page loses the name without a reload.
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [rita],
+  );
+  await expect(
+    owner
+      .getByRole("region", { name: "Entrega" })
+      .getByRole("definition")
+      .filter({ hasText: /^Cliente borrado$/ }),
+  ).toHaveCount(1);
+  expect(fetched()).toBeGreaterThan(0);
+  await expect(
+    owner.getByRole("link", { name: "Rita Ñ Recibida" }),
+  ).toHaveCount(0);
 });

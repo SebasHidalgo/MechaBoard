@@ -260,6 +260,7 @@ export async function customerTrail(
         vehicleId: true,
         vehicle: { select: { plate: true, noPlate: true } },
         otherCustomer: { select: { id: true, name: true } },
+        reception: { select: { id: true, number: true } },
         createdAt: true,
         actorId: true,
       },

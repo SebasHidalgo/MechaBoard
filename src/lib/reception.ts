@@ -4,7 +4,7 @@ import { damageError } from "./damage";
 
 // The reception flow (docs/f2.md, R8): the steps built so far, what each keeps, and its answers.
 
-/** The steps a draft goes through, in order; a later prompt adds its own here. */
+/** The steps a draft goes through, in order; step 7 (photos, F2-J) comes later, and each step shows by its place. */
 export const STEPS = [
   {
     n: 1,
@@ -36,38 +36,55 @@ export const STEPS = [
     title: "Pertenencias",
     lead: "Lo que el cliente deja dentro del vehículo, para devolverlo igual.",
   },
+  {
+    n: 8,
+    title: "Entrega y aceptación",
+    lead: "Revise lo anotado con el cliente, diga para cuándo se lo promete y anote que está de acuerdo.",
+  },
 ] as const;
 
-/** The draft's summary, past the last step built so far. */
-export const SUMMARY = STEPS.length + 1;
+/** Receiving (F2-H): the last step, never saved as a draft's. */
+export const LAST_STEP = 8;
+
+/** A step's place in the list, as people count it. */
+export const placeOf = (n: number) => STEPS.findIndex((s) => s.n === n) + 1;
+
+/** The built step after `n`. */
+export const nextStep = (n: number) =>
+  STEPS.find((s) => s.n > n)?.n ?? LAST_STEP;
+
+/** The built step before `n`. */
+export const prevStep = (n: number) => STEPS.findLast((s) => s.n < n)?.n ?? 1;
 
 /** Recibir's one page: the plate's search is step 1, and every step of a draft is an address of it (F2-F4). */
 export const RECIBIR = "/app/recibir";
 /** What a page that sends the browser there says, without scripts (F2-G). */
 export const TO_RECIBIR = "Lo llevamos a Recibir.";
 
-/** The step an address names (`paso`): a built step, the summary, or none. */
+/** The step an address names (`paso`): a built step, or none (the summary's old `resumen` too, which resumes). */
 export function stepOf(paso: unknown) {
-  if (paso === "resumen") return SUMMARY;
   if (typeof paso !== "string" || !/^[1-9]$/.test(paso)) return null;
   const n = Number(paso);
-  return n <= STEPS.length ? n : null;
+  return STEPS.some((s) => s.n === n) ? n : null;
 }
 
-/** A step's address, or the draft's summary past the last one. */
+/** A step's address. */
 export const stepHref = (id: string, n: number) =>
-  `${RECIBIR}?${new URLSearchParams({ recepcion: id, paso: n < SUMMARY ? String(n) : "resumen" })}`;
+  `${RECIBIR}?${new URLSearchParams({ recepcion: id, paso: String(n) })}`;
 
 /** A save without scripts that met another person's: the choice between both (F2-F2). */
 export const conflictHref = (id: string, n: number) =>
   `${stepHref(id, n)}&conflicto=1`;
 
-/** Recibir, saying the draft is gone (discarded, expired or received). */
+/** Recibir, saying the draft is gone (discarded or expired). */
 export const GONE_PAGE = `${RECIBIR}?aviso=recepcion-no-esta`;
+
+/** A received reception's page (F2-H). */
+export const receptionHref = (id: string) => `/app/recepciones/${id}`;
 
 /** Where a draft resumes: the step after the last one saved. */
 export const resumeHref = (id: string, saved: number) =>
-  stepHref(id, saved + 1);
+  stepHref(id, nextStep(saved));
 
 const STEP_2 =
   /^\/app\/recibir\?recepcion=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&paso=2$/i;

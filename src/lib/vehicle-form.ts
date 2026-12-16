@@ -11,6 +11,28 @@ export const fold = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
+/** «Otra marca» and «Otro modelo» before the scripts: the list's own option, its words in the field beside it (F2-H). */
+export const OTHER_CHOICE = { make: "otra", model: "otro" } as const;
+export const otherField = (f: keyof typeof OTHER_CHOICE) => `${f}Other`;
+/** The type and the make a page's lists were for, sent with a reload to tell a type change from a make change. */
+export const LISTED_TYPE = "listedType";
+export const LISTED_MAKE = "listedMake";
+
+/** A make or a model as the person gave it: what the list or the field holds, or the words beside «Otra»/«Otro». */
+export function chosenText(
+  form: Partial<Record<string, string>>,
+  f: keyof typeof OTHER_CHOICE,
+) {
+  const other = form[otherField(f)];
+  return form[f] === OTHER_CHOICE[f] && other !== undefined ? other : form[f];
+}
+
+/** What a type change took away, as the form says it (F2-G3; before the scripts too, F2-H). */
+export const makeDropped = (make: string, model: string, type: string) =>
+  `${model.trim() ? "Se quitaron la marca y el modelo" : "Se quitó la marca"}: «${make}» no tiene modelos de tipo «${type}».`;
+export const modelDropped = (model: string, type: string) =>
+  `Se quitó el modelo: «${model}» no es de tipo «${type}».`;
+
 /** A catalog make or model as the form's lists hold it. */
 export type CatalogEntry = { id: string; name: string };
 /** A type's makes, the shop's most used for it first (`lead` of them), then by name (F2-G3). */
@@ -29,8 +51,6 @@ export type TypeModels = {
 export type FormCatalog = {
   makes: TypeMakes | null;
   models: TypeModels | null;
-  /** A new form's suggestions before the scripts: every make's name, as the type is not known yet. */
-  every: string[] | null;
   saved: {
     type: VehicleType;
     make: CatalogEntry | null;

@@ -110,17 +110,17 @@ export function arranged(db: pg.Pool) {
 
 export const stepUrl = (id: string, n = 5) =>
   `/app/recibir?recepcion=${id}&paso=${n}`;
-export const SUMMARY = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=resumen$/;
+export const STEP_8 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=8$/;
 export const next = (page: Page) =>
   page.getByRole("button", { name: "Seguir", exact: true }).click();
 /** Step 6's address: where step 5's «Seguir» lands. */
 export const STEP_6 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=6$/;
-/** «Seguir» on step 5, then on step 6 as it stands: the summary. */
-export async function toSummary(page: Page) {
+/** «Seguir» on step 5, then on step 6 as it stands: receiving, step 8. */
+export async function toReceiving(page: Page) {
   await next(page);
   await expect(page).toHaveURL(STEP_6);
   await next(page);
-  await expect(page).toHaveURL(SUMMARY);
+  await expect(page).toHaveURL(STEP_8);
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -6,6 +6,7 @@ import { DRAWINGS, drawingOf } from "@/lib/damage";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { receiveAsOwner } from "../support/received";
 
 // Step 5's marks in the database (docs/f2.md, F2-G): their shape, the drawing's zones, the kinds, the roles and the shop.
 
@@ -176,10 +177,7 @@ describe("a draft's damages", () => {
   it("stay as received: a received reception's marks and drawing no longer change", async () => {
     const d = await draft();
     await mark(d.id, [{ zone: "hood", kind: "dent" }]);
-    await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
-      [d.id],
-    );
+    await receiveAsOwner(owner, "id = $1", [d.id]);
     await owner.query("UPDATE vehicles SET type = 'bus' WHERE id = $1", [
       d.vehicle,
     ]);
@@ -205,9 +203,7 @@ describe("a draft's damages", () => {
     expect(await step("step = 6")).toHaveLength(1);
     const early = await draft();
     await expect(
-      owner.query("UPDATE receptions SET status = 'received' WHERE id = $1", [
-        early.id,
-      ]),
+      receiveAsOwner(owner, "id = $1", [early.id]),
     ).rejects.toMatchObject({ code: "MB034" });
   });
 
@@ -228,18 +224,13 @@ describe("a draft's damages", () => {
       d.vehicle,
     ]);
     await expect(
-      owner.query("UPDATE receptions SET status = 'received' WHERE id = $1", [
-        d.id,
-      ]),
+      receiveAsOwner(owner, "id = $1", [d.id]),
     ).rejects.toMatchObject({ code: "MB034" });
     // The draft's other steps are still saved (the server sends the person to step 5), and the marks wait on their drawing.
     expect(await step("reported = 'Ruido'")).toHaveLength(1);
     expect(await row(d.id)).toMatchObject({ damage_drawing: "car" });
     await mark(d.id, [{ zone: "tank", kind: "dent" }]);
-    await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
-      [d.id],
-    );
+    await receiveAsOwner(owner, "id = $1", [d.id]);
     expect(await row(d.id)).toMatchObject({ damage_drawing: "motorcycle" });
   });
 
@@ -260,10 +251,7 @@ describe("a draft's damages", () => {
     expect(await mark(d.id, [], "mechanic")).toEqual([]);
     expect(await read("mechanic")).toEqual([]);
     expect(await read("reception")).toEqual([{ damages: marks }]);
-    await owner.query(
-      "UPDATE receptions SET status = 'received' WHERE id = $1",
-      [d.id],
-    );
+    await receiveAsOwner(owner, "id = $1", [d.id]);
     expect(await read("mechanic")).toEqual([{ damages: marks }]);
     expect(await mark(d.id, [], "owner")).toEqual([]);
   });

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
+import { receiveAsOwner } from "../support/received";
 
 // The customers table's own rules, whoever writes (docs/f2.md, "The data model").
 
@@ -491,9 +492,14 @@ describe("erasing a customer clears every copy of their personal data (amendment
         ),
       ).toHaveLength(1);
     }
-    const received = await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE vehicle_id = $1 RETURNING customer_snapshot",
+    const received = await receiveAsOwner(
+      owner,
+      "vehicle_id = $1",
       [vehicle[0].id],
+      {
+        set: "damages = '[]'",
+        returning: "customer_snapshot",
+      },
     );
     expect(received.rows[0].customer_snapshot.name).toContain(token);
     await as("app_user", ctx, "UPDATE customers SET notes = $2 WHERE id = $1", [
