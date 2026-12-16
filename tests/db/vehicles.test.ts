@@ -249,7 +249,7 @@ describe("a catalog make or model of the vehicle's type (MB032)", () => {
     ["a make with no model of the type", { type: "motorcycle", make_id: make }],
     ["a motorcycle make on a pickup", { type: "pickup", make_id: motoMake }],
     [
-      "a motorcycle model on a car, of a make that has both",
+      "a motorcycle model on a car, of a make with vans and microbuses too",
       { type: "automobile", make_id: otherMake, model_id: `${otherMake}-moto` },
     ],
     [
@@ -257,7 +257,7 @@ describe("a catalog make or model of the vehicle's type (MB032)", () => {
       { type: "quad", make_id: make, model_id: `${make}-hilux` },
     ],
     [
-      "a pickup model on a car, of a make that has cars",
+      "a pickup model on a car, of a make with an automobile",
       { type: "automobile", make_id: make, model_id: `${make}-hilux` },
     ],
     [
