@@ -148,6 +148,19 @@ describe("the vehicle catalog", () => {
     ).toEqual([{ name: "i3" }]);
   });
 
+  it("keeps no family: vehicle_makes.cars and motorcycles, vehicle_models.kind and the enum vehicle_kind are gone", async () => {
+    expect(
+      await rows(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name IN ('vehicle_makes', 'vehicle_models')
+         AND column_name IN ('cars', 'motorcycles', 'kind')`,
+      ),
+    ).toEqual([]);
+    expect(
+      await rows("SELECT to_regtype('public.vehicle_kind')::text AS t"),
+    ).toEqual([{ t: null }]);
+  });
+
   it("gives every make a model", async () => {
     expect(
       await rows(

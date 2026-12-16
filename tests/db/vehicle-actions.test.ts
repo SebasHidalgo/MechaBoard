@@ -223,7 +223,7 @@ describe("a new vehicle", () => {
     });
   });
 
-  it("each type finds its make and model in its own family's catalog; another family's is «Otra» or «Otro»", async () => {
+  it("each type finds the makes and models it has; another type's is «Otra» or «Otro»", async () => {
     as("reception");
     const moto = await added({
       customerId: ana,

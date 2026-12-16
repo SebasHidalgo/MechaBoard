@@ -189,7 +189,7 @@ describe("what a vehicle row may hold", () => {
     expect(await refusal(insert(fields))).toBe(expected);
   });
 
-  it("takes next year, a model from its make, and a type of the make's family", async () => {
+  it("takes next year, a model from its make, and a type its model has", async () => {
     const r = await insert({
       type: "pickup",
       year: nextYear,
