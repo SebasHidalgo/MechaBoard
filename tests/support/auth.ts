@@ -170,6 +170,12 @@ export async function shopInvitationLink(
 export async function fillShop(page: Page, shopName: string) {
   await page.getByLabel("Nombre del taller").fill(shopName);
   await chooseEither(page, "Provincia", "province", "San José");
+  // Before the scripts the page brings the province's cantons (F2-H).
+  const reload = page.getByRole("button", { name: "Ver cantones" });
+  if (await reload.isVisible()) {
+    await reload.click();
+    await expect(page).toHaveURL(/[?&]recarga=/);
+  }
   await chooseEither(page, "Cantón", "canton", "Escazú");
   await page.getByLabel(/Teléfono del taller/).fill("2222-3333");
   await page.getByRole("button", { name: /^Abrir / }).click();

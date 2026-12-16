@@ -10,6 +10,8 @@ type Answer = {
 
 // The address's marker of an answer carried to the form's page (src/server/actions/carry.ts).
 export const ANSWER_PARAM = "respuesta";
+/** A button that sends the form back to its page with a dependent list filled, before the scripts (docs/forms.md). */
+export const RELOAD = "recargar";
 const FROM = [ANSWER_PARAM] as const;
 // A carried answer brings back no typed value: the fields show what is saved, or nothing.
 const RETYPE =
@@ -21,6 +23,11 @@ export function refusalToast(
   fields: readonly string[] = [],
 ): Answer | null {
   if (!state || state.ok) return null;
+  // A reload is no refusal: only what it cleared, said.
+  if (state.reloaded)
+    return state.error
+      ? { variant: state.tone ?? "info", text: state.error }
+      : null;
   if (state.stale)
     return { variant: "warning", text: state.error, reload: true };
   const from = state.carried ? { from: FROM } : {};

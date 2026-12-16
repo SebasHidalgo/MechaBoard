@@ -17,13 +17,18 @@ import { MaskedInput } from "@/components/ui/masked-input";
 import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { YearPicker } from "@/components/ui/year-picker";
-import { refusalToast } from "@/lib/answer";
+import { refusalToast, RELOAD } from "@/lib/answer";
 import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
+import { useHydrated } from "@/lib/use-hydrated";
 import {
+  LISTED_MAKE,
+  LISTED_TYPE,
+  OTHER_CHOICE,
+  otherField,
   PLATE_HINT,
   fold,
   plateExample,
@@ -141,6 +146,21 @@ export function VehicleForm({
     setModel,
   });
   const { kind, known, makes, models, knownModel } = cat;
+  const live = useHydrated();
+  // Before the scripts, the lists come with the page: a button sends the form back for the type's makes or the make's models (F2-H).
+  const reload = (what: "marcas" | "modelos", text: string) =>
+    !live && (
+      <Button
+        type="submit"
+        name={RELOAD}
+        value={what}
+        variant="outline"
+        formNoValidate
+        className="min-h-13 shrink-0"
+      >
+        {text}
+      </Button>
+    );
 
   // The vehicle that has the plate typed, as the live check found it; gone when the plate changes.
   const [found, setFound] = useState<Existing | null>(null);
@@ -287,6 +307,12 @@ export function VehicleForm({
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {formToken && <input type="hidden" name="formToken" value={formToken} />}
       {receive && <input type="hidden" name="recibir" value="on" />}
+      {!live && (
+        <>
+          <input type="hidden" name={LISTED_TYPE} value={v.type} />
+          <input type="hidden" name={LISTED_MAKE} value={v.make} />
+        </>
+      )}
       <fieldset disabled={pending} className="grid gap-6">
         <div className="grid gap-1.5">
           <label htmlFor="plate" className="text-app-label font-bold">
@@ -343,23 +369,28 @@ export function VehicleForm({
           >
             Tipo de vehículo
           </label>
-          <Select
-            // A refusal sends the form back: the select starts again from it.
-            key={v.type}
-            id="type"
-            name="type"
-            labelId="type-label"
-            placeholder="Elija el tipo"
-            options={TYPE_OPTIONS}
-            shown={[COMMON_TYPES]}
-            more="Más tipos"
-            search={false}
-            value={type}
-            onValue={onType}
-            required
-            invalid={!!errors.type}
-            describedBy={errors.type ? "type-error" : undefined}
-          />
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="min-w-48 flex-1">
+              <Select
+                // A refusal sends the form back: the select starts again from it.
+                key={v.type}
+                id="type"
+                name="type"
+                labelId="type-label"
+                placeholder="Elija el tipo"
+                options={TYPE_OPTIONS}
+                shown={[COMMON_TYPES]}
+                more="Más tipos"
+                search={false}
+                value={type}
+                onValue={onType}
+                required
+                invalid={!!errors.type}
+                describedBy={errors.type ? "type-error" : undefined}
+              />
+            </div>
+            {reload("marcas", "Ver marcas")}
+          </div>
           {err("type")}
         </div>
 
@@ -372,53 +403,70 @@ export function VehicleForm({
             >
               {label("Marca", true)}
             </label>
-            <Select
-              id="make"
-              name="make"
-              labelId="make-label"
-              placeholder="Ej.: Toyota"
-              waits={!kind && "Primero elija el tipo"}
-              options={makes.map((m) => m.name)}
-              lead={{
-                count: cat.lead,
-                label: "Las más usadas en su taller",
-                rest: "Todas, por nombre",
-              }}
-              fallback={
-                catalog.makes?.makes.map((m) => m.name) ?? catalog.every ?? []
-              }
-              free={(typed) =>
-                makes.some((m) => fold(m.name) === fold(typed)) ||
-                (cat.misfitMake && fold(typed) === fold(make))
-                  ? null
-                  : `Otra marca: «${typed}»`
-              }
-              value={make}
-              onValue={(value, picked) => {
-                // Another make, picked or typed whole: the model was the other one's.
-                const next = makes.find((m) => fold(m.name) === fold(value));
-                const other = picked
-                  ? fold(value) !== fold(make)
-                  : !!next && next.id !== known?.id;
-                if (!value.trim() || other) setModel("");
-                setMake(value);
-              }}
-              onBlur={() => {
-                if (known && known.name !== make) setMake(known.name);
-              }}
-              clearable
-              maxLength={LIMITS.makeOrModel}
-              invalid={!!errors.make}
-              describedBy={
-                [
-                  errors.make && "make-error",
-                  makeHint && "make-hint",
-                  cat.misfitMake && "make-misfit",
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-            />
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-48 flex-1">
+                <Select
+                  id="make"
+                  name="make"
+                  labelId="make-label"
+                  placeholder="Ej.: Toyota"
+                  waits={!kind && "Primero elija el tipo"}
+                  options={makes.map((m) => m.name)}
+                  lead={{
+                    count: cat.lead,
+                    label: "Las más usadas en su taller",
+                    rest: "Todas, por nombre",
+                  }}
+                  fallback={[
+                    ...makes.map((m) => m.name),
+                    ...(cat.misfitMake ? [make] : []),
+                  ]}
+                  native={{
+                    empty: kind
+                      ? "Elija la marca"
+                      : "Elija el tipo y toque «Ver marcas»",
+                    value: OTHER_CHOICE.make,
+                    label: "Otra marca",
+                    name: otherField("make"),
+                    field: "Nombre de la marca",
+                  }}
+                  free={(typed) =>
+                    makes.some((m) => fold(m.name) === fold(typed)) ||
+                    (cat.misfitMake && fold(typed) === fold(make))
+                      ? null
+                      : `Otra marca: «${typed}»`
+                  }
+                  value={make}
+                  onValue={(value, picked) => {
+                    // Another make, picked or typed whole: the model was the other one's.
+                    const next = makes.find(
+                      (m) => fold(m.name) === fold(value),
+                    );
+                    const other = picked
+                      ? fold(value) !== fold(make)
+                      : !!next && next.id !== known?.id;
+                    if (!value.trim() || other) setModel("");
+                    setMake(value);
+                  }}
+                  onBlur={() => {
+                    if (known && known.name !== make) setMake(known.name);
+                  }}
+                  clearable
+                  maxLength={LIMITS.makeOrModel}
+                  invalid={!!errors.make}
+                  describedBy={
+                    [
+                      errors.make && "make-error",
+                      makeHint && "make-hint",
+                      cat.misfitMake && "make-misfit",
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
+                />
+              </div>
+              {reload("modelos", "Ver modelos")}
+            </div>
             {makeHint && (
               <p id="make-hint" className="text-app-label text-ink-muted">
                 {makeHint}
@@ -445,7 +493,25 @@ export function VehicleForm({
                 (!make.trim() && "Primero elija la marca")
               }
               options={models.map((m) => m.name)}
-              fallback={catalog.models?.list.map((m) => m.name) ?? []}
+              fallback={[
+                ...models.map((m) => m.name),
+                ...(cat.misfitModel ? [model] : []),
+              ]}
+              native={{
+                empty: cat.modelsReady
+                  ? "Elija el modelo"
+                  : !kind
+                    ? "Elija el tipo y toque «Ver marcas»"
+                    : !make.trim()
+                      ? "Elija la marca y toque «Ver modelos»"
+                      : known
+                        ? "Toque «Ver modelos»"
+                        : "Elija «Otro modelo»",
+                value: OTHER_CHOICE.model,
+                label: "Otro modelo",
+                name: otherField("model"),
+                field: "Nombre del modelo",
+              }}
               free={(typed) =>
                 !make.trim() ||
                 models.some((m) => fold(m.name) === fold(typed)) ||

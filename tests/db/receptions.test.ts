@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
+import { receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
 
 // The receptions table (docs/f2.md, F2-F): drafts step by step, the owner rule, roles, the number on receiving, the trail, erasure and expiry.
@@ -71,12 +72,31 @@ const events = (vehicleId: string) =>
       [vehicleId],
     )
     .then((r) => r.rows);
-// As the database's owner, as F2-H's acceptance will: a received reception, its damages recorded (step 5 is required).
+// As the database's owner: a received reception, its damages recorded (step 5 is required).
 const receive = (id: string, db: pg.Pool | pg.PoolClient = owner) =>
-  db.query(
-    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING number, received_at, plate_snapshot, customer_snapshot",
-    [id],
-  );
+  receiveAsOwner(db, "id = $1", [id], {
+    set: "damages = coalesce(damages, '[]')",
+    returning: "number, received_at, plate_snapshot, customer_snapshot",
+  });
+// As the counter receives it (F2-H): the status, the promise, who accepted and the text; the database sets the rest.
+const ACCEPTED =
+  "status = 'received', promised_at = now() + interval '2 hours', accepted_by = $2, terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+const counter = (
+  id: string,
+  name = "Ana Ñ Acepta",
+  role: Role = "reception",
+  t = shop,
+) => save(id, ACCEPTED, [name], role, t);
+// A draft at its last step built, its damages recorded: ready to receive.
+async function ready(t = shop) {
+  const c = await car(t);
+  const rows = await start(c.vehicle, "reception", t);
+  if (typeof rows === "string") throw new Error(rows);
+  const id = rows[0].id as string;
+  await save(id, "step = 2", [], "reception", t);
+  await save(id, "damages = '[]', step = 6", [], "reception", t);
+  return { ...c, id };
+}
 
 beforeAll(async () => {
   shop = await teamShop("recepciones");
@@ -176,8 +196,10 @@ describe("a draft", () => {
       "created_by = NULL",
       "created_at = now() - interval '1 day'",
       "revision = 1",
-      "status = 'received'",
       "number = 7",
+      "accepted_via = 'link'",
+      "accepted_staff_id = gen_random_uuid()",
+      "accepted_at = now()",
     ])
       expect(await save(d.id, set)).toBe("42501");
     const after = await row(d.id);
@@ -438,6 +460,234 @@ describe("receiving", () => {
   });
 });
 
+describe("receiving at the counter (F2-H)", () => {
+  it("turns the draft into a reception: the promise and who accepted as sent; how, which member and when, the number and the last step by the database", async () => {
+    const d = await ready();
+    const [r] = (await counter(d.id, "  Ana Ñ Acepta  ")) as Record<
+      string,
+      unknown
+    >[];
+    expect(r).toMatchObject({ status: "received", step: 8 });
+    expect(r.number).toBeGreaterThan(0);
+    const after = await row(d.id);
+    expect(after).toMatchObject({
+      accepted_via: "counter",
+      accepted_by: "Ana Ñ Acepta",
+      accepted_staff_id: shop.ctx.reception.profileId,
+      terms_version: "1.0",
+    });
+    expect(after.accepted_at).toEqual(after.received_at);
+    expect(after.promised_at.getTime()).toBeGreaterThan(
+      after.received_at.getTime(),
+    );
+  });
+
+  it("each role that receives may; a mechanic may not", async () => {
+    for (const role of ["owner", "admin", "reception"] as const) {
+      const d = await ready();
+      expect(await counter(d.id, "Ana Ñ", role)).toEqual([
+        expect.objectContaining({ status: "received" }),
+      ]);
+      expect((await row(d.id)).accepted_staff_id).toBe(
+        shop.ctx[role].profileId,
+      );
+    }
+    const d = await ready();
+    expect(await counter(d.id, "Ana Ñ", "mechanic")).toEqual([]);
+    expect((await row(d.id)).status).toBe("draft");
+  });
+
+  it("needs the promise, a name, the text and its version; the promise not before the receipt nor a year after it", async () => {
+    const d = await ready();
+    const sets = [
+      "status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() + interval '1 day', accepted_by = '   ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() + interval '1 day', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.0'",
+      `status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = '${"Ñ".repeat(2001)}'`,
+      "status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '2.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() - interval '1 hour', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "status = 'received', promised_at = now() + interval '13 months', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      `status = 'received', promised_at = now() + interval '1 day', accepted_by = '${"Ñ".repeat(121)}', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'`,
+    ];
+    for (const set of sets) expect(await save(d.id, set), set).toBe("23514");
+    expect((await row(d.id)).status).toBe("draft");
+  });
+
+  it("holds that rule for every row: the migration validates it where nothing was received before", async () => {
+    const { rows } = await owner.query(
+      "SELECT convalidated FROM pg_constraint WHERE conname = 'receptions_acceptance'",
+    );
+    expect(rows).toEqual([{ convalidated: true }]);
+  });
+
+  // An erased owner's drafts go with the erasure, and no vehicle passes to an erased customer: MB029 never meets a receipt.
+  it("checks the required steps first: the customer and the damages", async () => {
+    const early = await draft();
+    expect(await counter(early.id)).toBe("MB033");
+    const bare = await draft();
+    await save(bare.id, "step = 2");
+    expect(await counter(bare.id)).toBe("MB034");
+  });
+
+  it("keeps a draft's promise and acceptance empty: only receiving writes them", async () => {
+    const d = await ready();
+    await save(
+      d.id,
+      "promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+    );
+    expect(await row(d.id)).toMatchObject({
+      status: "draft",
+      promised_at: null,
+      accepted_by: null,
+      terms_version: null,
+      terms_text: null,
+      accepted_via: null,
+      accepted_at: null,
+      accepted_staff_id: null,
+    });
+  });
+
+  it("goes only from draft to received: voiding waits for its prompt, and a received one stays received", async () => {
+    const d = await ready();
+    expect(await save(d.id, "status = 'voided'")).toBe("23514");
+    await expect(
+      owner.query("UPDATE receptions SET status = 'voided' WHERE id = $1", [
+        d.id,
+      ]),
+    ).rejects.toMatchObject({ code: "23514" });
+    await counter(d.id);
+    for (const status of ["draft", "voided"])
+      await expect(
+        owner.query("UPDATE receptions SET status = $2 WHERE id = $1", [
+          d.id,
+          status,
+        ]),
+      ).rejects.toMatchObject({ code: "23514" });
+  });
+
+  it("keeps what was accepted: the database's owner changes none of it, and no role saves a received one", async () => {
+    const d = await ready();
+    await counter(d.id);
+    const before = await row(d.id);
+    await owner.query(
+      "UPDATE receptions SET promised_at = now() + interval '3 days', accepted_by = 'Otra', accepted_via = 'link', accepted_staff_id = NULL, accepted_at = now() - interval '1 day', terms_version = '1.0', terms_text = 'Otro texto' WHERE id = $1",
+      [d.id],
+    );
+    const after = await row(d.id);
+    for (const k of [
+      "promised_at",
+      "accepted_by",
+      "accepted_via",
+      "accepted_staff_id",
+      "accepted_at",
+      "terms_version",
+      "terms_text",
+      "number",
+    ])
+      expect(after[k], k).toEqual(before[k]);
+    expect(await counter(d.id, "Otra", "owner")).toEqual([]);
+  });
+
+  it("only one of two people receiving the same draft at once receives it; the other's update finds no draft", async () => {
+    const d = await ready();
+    const [a, b] = await Promise.all([
+      counter(d.id, "Ana Ñ", "reception"),
+      counter(d.id, "Beto Ñ", "admin"),
+    ]);
+    const got = [a, b].filter((r) => Array.isArray(r) && r.length === 1);
+    expect(got).toHaveLength(1);
+    expect(
+      [a, b].filter((r) => Array.isArray(r) && r.length === 0),
+    ).toHaveLength(1);
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.received'",
+      [d.vehicle],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+
+  it("says so in the trail, who received it and which reception", async () => {
+    const d = await ready();
+    await counter(d.id, "Ana Ñ", "admin");
+    const { rows } = await owner.query(
+      "SELECT action, actor_id, customer_id, vehicle_id, reception_id FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.received'",
+      [d.vehicle],
+    );
+    expect(rows).toEqual([
+      {
+        action: "reception.received",
+        actor_id: shop.ctx.admin.profileId,
+        customer_id: d.customer,
+        vehicle_id: d.vehicle,
+        reception_id: d.id,
+      },
+    ]);
+  });
+
+  it("another shop's draft is not received from here, nor its reception seen", async () => {
+    const theirs = await ready(other);
+    expect(await counter(theirs.id, "Ana Ñ", "owner", shop)).toEqual([]);
+    expect((await row(theirs.id)).status).toBe("draft");
+    await counter(theirs.id, "Ana Ñ", "reception", other);
+    for (const role of ["owner", "mechanic"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT id FROM receptions WHERE id = $1",
+          [theirs.id],
+        ),
+      ).toEqual([]);
+  });
+});
+
+describe("the number under concurrency (R18)", () => {
+  // Each shop's own counter: two new shops, their receptions all at once.
+  it("gives each shop 1 to n, no gap and no repeat, many people receiving at the same moment in two shops", async () => {
+    const one = await teamShop("numeros uno");
+    const two = await teamShop("numeros dos");
+    try {
+      const n = 8;
+      const drafts = await Promise.all(
+        [...Array(n * 2)].map((_, i) => ready(i % 2 ? two : one)),
+      );
+      // A draft left open and one discarded take no number.
+      await ready(one);
+      const dropped = await ready(two);
+      await save(dropped.id, "step = 6", [], "owner", two);
+      await as(
+        "app_user",
+        ctx(two, "owner"),
+        "DELETE FROM receptions WHERE id = $1",
+        [dropped.id],
+      );
+      const roles = ["owner", "admin", "reception"] as const;
+      const answers = await Promise.all(
+        drafts.map((d, i) =>
+          counter(d.id, "Ana Ñ", roles[i % 3], i % 2 ? two : one),
+        ),
+      );
+      expect(answers.every((a) => Array.isArray(a) && a.length === 1)).toBe(
+        true,
+      );
+      for (const t of [one, two]) {
+        const { rows } = await owner.query(
+          "SELECT number FROM receptions WHERE shop_id = $1 AND status = 'received' ORDER BY number",
+          [t.shopId],
+        );
+        expect(rows.map((r) => r.number)).toEqual(
+          [...Array(n)].map((_, i) => i + 1),
+        );
+      }
+    } finally {
+      await one.cleanUp();
+      await two.cleanUp();
+    }
+  });
+});
+
 describe("erasing the customer", () => {
   it("takes their drafts, and empties who brought it and the copy of their name from the rest", async () => {
     const d = await draft();
@@ -495,7 +745,11 @@ describe("erasing the customer", () => {
         `Nota ${token}`,
       ],
     );
-    await receive(d.id);
+    // Received at the counter, the token in who accepted too (F2-H).
+    await save(d.id, "step = 2");
+    await save(d.id, "step = 6");
+    await counter(d.id, `Ana ${token}`);
+    const received = await row(d.id);
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -527,6 +781,19 @@ describe("erasing the customer", () => {
       { item: "spare_tire", qty: 1 },
       { item: "other" },
     ]);
+    // Who accepted goes; how, which member, when, the promise, the text with its version and the number stay.
+    expect(after.accepted_by).toBeNull();
+    for (const k of [
+      "number",
+      "received_at",
+      "promised_at",
+      "accepted_via",
+      "accepted_staff_id",
+      "accepted_at",
+      "terms_version",
+      "terms_text",
+    ])
+      expect(after[k], k).toEqual(received[k]);
   });
 
   it("takes the drafts of the vehicles they own now, even one started under the owner before", async () => {

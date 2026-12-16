@@ -111,6 +111,10 @@ export class IdCheckLimitError extends Error {
 export class DamageDrawingError extends Error {
   name = "DamageDrawingError";
 }
+// A promised hour the receipt's own moment passed (receptions_promised_at).
+export class PromisePassedError extends Error {
+  name = "PromisePassedError";
+}
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027, MB032) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
@@ -240,6 +244,14 @@ export function mapDbError(e: unknown): unknown {
     cause.originalMessage === "reception_damages"
   )
     return Object.assign(new DamageDrawingError("reception_damages"), {
+      cause: e,
+    });
+  // The server checks the hour first (receiveReception); only the database's clock, a moment later, meets this.
+  if (
+    cause.originalCode === "23514" &&
+    cause.originalMessage?.includes('"receptions_promised_at"')
+  )
+    return Object.assign(new PromisePassedError("reception_promise_passed"), {
       cause: e,
     });
   const known =

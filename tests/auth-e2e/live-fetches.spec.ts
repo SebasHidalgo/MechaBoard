@@ -5,6 +5,7 @@ import { createAccount, named, signIn } from "../support/auth";
 import { liveFetches } from "../support/live";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { RECEIVED, TO_CUSTOMER } from "../support/received";
 
 // F2-F5: what a live signal fetches: «En curso»'s count on «Recibir» (live, by role, none at zero), and the plate step only for what it shows.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -138,7 +139,12 @@ test("«Recibir» counts the drafts in progress, live, on a phone and a computer
   await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
   await written(
     t,
-    "UPDATE receptions SET damages = coalesce(damages, '[]'), status = 'received' WHERE id = $1 RETURNING id",
+    `UPDATE receptions SET ${TO_CUSTOMER} WHERE id = $1 RETURNING id`,
+    [second],
+  );
+  await written(
+    t,
+    `UPDATE receptions SET damages = coalesce(damages, '[]'), ${RECEIVED} WHERE id = $1 RETURNING id`,
     [second],
   );
   await expect(link).toHaveAccessibleName("Recibir");

@@ -1,16 +1,23 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { ANSWER_PARAM } from "@/lib/answer";
 import { requestOrigin, SHOP_COOKIE } from "@/server/auth/rules";
 import { seal, unseal } from "@/server/auth/sealed";
 import { currentUser } from "@/server/auth/session";
+import { formStore } from "@/server/db";
 import type { ActionResult } from "@/shared/result";
 
 // A refusal posted before the page's scripts, carried to the form's page (docs/forms.md, "Before the scripts"): never what was typed.
 
 export const ANSWER_COOKIE = "mechaboard_respuesta";
+// A reload's values, sealed in the one-time store under the address's nonce (F2-H): never in the address or a cookie.
+const RELOAD_PARAM = "recarga";
+const NONCE = /^[\w-]{22}$/;
+// Longer than any field takes: left out, as the field would refuse it.
+const VALUE_MAX = 2000;
+const VALUES_MAX = 32_000;
 const SECONDS = 300;
 const USE = "form-answer";
 
@@ -50,14 +57,63 @@ export async function carryAnswer(page: string, answer: Failure) {
     path: "/",
     maxAge: SECONDS,
   });
+  url.searchParams.delete(RELOAD_PARAM);
   url.searchParams.set(ANSWER_PARAM, n);
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+const reloadKey = (n: string) =>
+  createHmac("sha256", n).update("mechaboard.form.reload").digest("hex");
+const reloadUse = (n: string) => `form-reload:${n}`;
+const sentShape = z.object({
+  w: z.string(),
+  v: z.record(z.string(), z.string()),
+});
+
+/** «Ver marcas» and the like before the scripts: what was typed, kept 10 minutes for that page and person, and the page's address that names it. */
+export async function carryValues(
+  page: string,
+  values: Record<string, string>,
+) {
+  const n = randomBytes(16).toString("base64url");
+  const v = Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
+  );
+  const text = JSON.stringify({ w: await holder(), v });
+  const key = reloadKey(n);
+  if (text.length <= VALUES_MAX && (await formStore.claim(key)).state === "new")
+    await formStore.answer(key, Buffer.from(seal(reloadUse(n), text)));
+  const url = new URL(page, "http://page.invalid");
+  url.searchParams.delete(ANSWER_PARAM);
+  url.searchParams.set(RELOAD_PARAM, n);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+// The values its nonce names, for the person who sent them; none once gone (10 minutes) or for anyone else.
+async function reloaded(n: string) {
+  const key = reloadKey(n);
+  const claim = await formStore.claim(key);
+  if (claim.state === "new") await formStore.release(key);
+  if (claim.state !== "answered") return null;
+  try {
+    const kept = sentShape.parse(
+      JSON.parse(unseal(reloadUse(n), claim.sealed.toString("utf8"))),
+    );
+    return kept.w === (await holder()) ? kept.v : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The answer carried to this page, when its address names it: the form's first state. */
 export async function carriedAnswer(
   params: Partial<Record<string, string | string[]>>,
 ): Promise<ActionResult<never> | null> {
+  const r = params[RELOAD_PARAM];
+  if (typeof r === "string" && NONCE.test(r)) {
+    const values = await reloaded(r);
+    if (values) return { ok: false, error: "", values, reloaded: true };
+  }
   const n = params[ANSWER_PARAM];
   const kept = (await cookies()).get(ANSWER_COOKIE)?.value;
   if (typeof n !== "string" || !kept) return null;

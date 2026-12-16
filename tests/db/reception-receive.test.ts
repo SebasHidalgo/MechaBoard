@@ -1,0 +1,406 @@
+import { randomInt } from "node:crypto";
+import pg from "pg";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Role } from "@/shared/permissions";
+import { teamShop } from "./support/team";
+
+// Receiving at the counter (F2-H, R8's step 8, R14, R18): the action and the module, called directly; each rule step 8 shows, the server holds.
+
+const fake = vi.hoisted(() => ({
+  session: null as null | {
+    ctx: { profileId: string; shopId: string; role: Role };
+  },
+  scripts: true,
+  jar: new Map<string, string>(),
+}));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  requireShopSession: async () => fake.session,
+  currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
+}));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers(fake.scripts ? { "next-action": "test" } : {}),
+  cookies: async () => ({
+    get: (name: string) =>
+      fake.jar.has(name) ? { name, value: fake.jar.get(name) } : undefined,
+    set: (name: string, value: string) => fake.jar.set(name, value),
+  }),
+}));
+const cache = vi.hoisted(() => ({ paths: [] as string[] }));
+vi.mock("next/cache", () => ({
+  revalidatePath: (path: string) => cache.paths.push(path),
+  cacheLife: () => {},
+}));
+
+const { startReceptionAction, saveStepAction, receiveReceptionAction } =
+  await import("@/app/(app)/app/recibir/actions");
+const { createCustomer, customerTrail, eraseCustomer } =
+  await import("@/server/modules/customers/customers");
+const { createVehicle, vehicleTrail } =
+  await import("@/server/modules/customers/vehicles");
+const {
+  draftById,
+  draftCount,
+  draftsInProgress,
+  receiveReception,
+  receptionById,
+} = await import("@/server/modules/receptions/receptions");
+const { carriedAnswer } = await import("@/server/actions/carry");
+const { newFormToken } = await import("@/server/actions/once");
+const { crDay, REVIEW_AGAIN } = await import("@/lib/acceptance");
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+const plates = new Set<string>();
+function plate() {
+  for (;;) {
+    const p = `RÑ${randomInt(10_000, 99_999)}`;
+    if (!plates.has(p)) return plates.add(p) && p;
+  }
+}
+
+const as = (role: Role, s = shop) => {
+  fake.session = { ctx: s.ctx[role] };
+};
+const form = (fields: Record<string, string>, s = shop) => {
+  const f = new FormData();
+  f.set("shopId", s.shopId);
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const landing = (e: unknown) =>
+  String((e as { digest?: string }).digest ?? "").split(";")[2];
+async function car(name = "Ana Ñ Recibe", s = shop) {
+  const customer = (
+    await createCustomer(s.ctx.owner, { kind: "person", name, phone: mobile() })
+  ).id;
+  const vehicle = (
+    await createVehicle(s.ctx.owner, {
+      customerId: customer,
+      plate: plate(),
+      noPlate: false,
+      type: "automobile",
+      makeId: null,
+      makeOther: null,
+      modelId: null,
+      modelOther: null,
+      year: null,
+      color: null,
+      vin: null,
+      fuel: null,
+      engine: null,
+    })
+  ).id;
+  return { customer, vehicle };
+}
+const revisionOf = async (id: string) =>
+  (await owner.query("SELECT revision FROM receptions WHERE id = $1", [id]))
+    .rows[0]?.revision as number;
+const saved = (id: string, step: number, fields: Record<string, string>) =>
+  revisionOf(id).then((revision) =>
+    saveStepAction(
+      form({
+        receptionId: id,
+        step: String(step),
+        revision: String(revision),
+        ...(step === 5 && { drawing: "car" }),
+        ...fields,
+      }),
+    ).catch((e: unknown) => e),
+  );
+// A draft through the customer's and the damages' steps, as reception: ready to receive.
+async function ready(s = shop) {
+  const c = await car("Ana Ñ Recibe", s);
+  as("reception", s);
+  const to = landing(
+    await startReceptionAction(form({ vehicleId: c.vehicle }, s)).catch(
+      (e) => e,
+    ),
+  );
+  const id = /recepcion=([0-9a-f-]{36})/.exec(to)![1];
+  await saved(id, 2, { broughtBy: "1", broughtByName: "Beto Ñ Trae" });
+  await saved(id, 5, { noDamage: "1" });
+  return { ...c, id };
+}
+// Step 8 as the page sends it: tomorrow at 10, the box ticked for the revision shown, a name.
+async function step8(id: string, more: Record<string, string> = {}) {
+  const revision = String(await revisionOf(id));
+  return {
+    receptionId: id,
+    revision,
+    day: "manana",
+    time: "10:00",
+    agreed: revision,
+    acceptedBy: "  Ana Ñ Recibe ",
+    terms: "1.0",
+    formToken: newFormToken(),
+    ...more,
+  };
+}
+const receive = async (fields: Record<string, string>, s = shop) =>
+  receiveReceptionAction(form(fields, s)).catch((e: unknown) => e);
+const row = async (id: string) =>
+  (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
+
+beforeAll(async () => {
+  shop = await teamShop("Recibir aceptación");
+  other = await teamShop("Recibir aceptación vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+beforeEach(() => {
+  fake.scripts = true;
+  cache.paths.length = 0;
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+describe("receiving (F2-H)", () => {
+  it("turns the draft into a reception: its number, the promise, who accepted, the text with the shop's name, and lands on its page", async () => {
+    const d = await ready();
+    const before = await draftCount(shop.ctx.reception);
+    expect(landing(await receive(await step8(d.id)))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-lista`,
+    );
+    const r = await row(d.id);
+    const tomorrow = new Date(
+      Date.parse(`${crDay(new Date())}T10:00:00-06:00`) + 86_400_000,
+    );
+    expect(r).toMatchObject({
+      status: "received",
+      step: 8,
+      promised_at: tomorrow,
+      accepted_via: "counter",
+      accepted_by: "Ana Ñ Recibe",
+      accepted_staff_id: shop.ctx.reception.profileId,
+      terms_version: "1.0",
+    });
+    expect(r.number).toBeGreaterThan(0);
+    const { rows: names } = await owner.query(
+      "SELECT name FROM shops WHERE id = $1",
+      [shop.shopId],
+    );
+    expect(r.terms_text).toContain(`El cliente revisó con ${names[0].name}`);
+    // It leaves «En curso», and its count, which «Recibir» hears live.
+    expect(await draftCount(shop.ctx.reception)).toBe(before - 1);
+    expect(
+      (await draftsInProgress(shop.ctx.reception)).map((x) => x.id),
+    ).not.toContain(d.id);
+    expect(await draftById(shop.ctx.reception, d.id)).toBeNull();
+    expect(cache.paths).toContain("/app/recibir");
+  });
+
+  it("checks the required steps first: the customer, then the damages; the draft stays", async () => {
+    const c = await car();
+    as("reception");
+    const to = landing(
+      await startReceptionAction(form({ vehicleId: c.vehicle })).catch(
+        (e) => e,
+      ),
+    );
+    const id = /recepcion=([0-9a-f-]{36})/.exec(to)![1];
+    expect(await receive(await step8(id))).toMatchObject({
+      ok: false,
+      error: "Primero confirme el cliente, en el paso 2.",
+    });
+    await saved(id, 2, {});
+    expect(await receive(await step8(id))).toMatchObject({
+      ok: false,
+      error: "Primero anote los daños, en el paso 5.",
+    });
+    expect((await row(id)).status).toBe("draft");
+  });
+
+  it("says at its field a promise missing or past, the box not ticked and no name; nothing is received", async () => {
+    const d = await ready();
+    const yesterday = new Date(Date.now() - 86_400_000);
+    const cases: [Record<string, string>, Record<string, string>][] = [
+      [{ day: "" }, { day: "Elija para cuándo se lo promete." }],
+      [{ day: "fecha", date: "" }, { date: "Elija la fecha." }],
+      [
+        { day: "fecha", date: crDay(yesterday) },
+        { date: "Esa fecha ya pasó." },
+      ],
+      [{ time: "" }, { time: "Elija la hora." }],
+      [{ time: "otra", otherTime: "" }, { otherTime: "Escriba la hora." }],
+      [
+        { day: "hoy", time: "otra", otherTime: "00:00" },
+        { time: "Esa hora ya pasó: elija una más tarde." },
+      ],
+      [
+        { agreed: "" },
+        { agreed: "Marque que el cliente revisó y está de acuerdo." },
+      ],
+      [
+        { acceptedBy: "  " },
+        { acceptedBy: "Escriba el nombre de quien acepta." },
+      ],
+    ];
+    for (const [sent, fieldErrors] of cases)
+      expect(
+        await receive(await step8(d.id, sent)),
+        JSON.stringify(sent),
+      ).toMatchObject({ ok: false, fieldErrors });
+    expect((await row(d.id)).status).toBe("draft");
+  });
+
+  it("refuses a page left behind: someone saved a step since, so the box goes and step 8 is drawn again", async () => {
+    const d = await ready();
+    const sent = await step8(d.id);
+    await saved(d.id, 3, { reported: "Frenos." });
+    expect(await receive(sent)).toMatchObject({
+      ok: false,
+      fieldErrors: { agreed: REVIEW_AGAIN },
+    });
+    expect(cache.paths).toContain("/app/recibir");
+    expect((await row(d.id)).status).toBe("draft");
+    // Before the scripts: step 8 again, the answer carried.
+    fake.scripts = false;
+    const to = landing(await receive({ ...sent, formToken: newFormToken() }));
+    expect(to).toMatch(
+      new RegExp(`^/app/recibir\\?recepcion=${d.id}&paso=8&respuesta=[\\w-]+$`),
+    );
+    const answer = await carriedAnswer({
+      respuesta: new URL(to, "http://x").searchParams.get("respuesta")!,
+    });
+    expect(answer).toMatchObject({ fieldErrors: { agreed: REVIEW_AGAIN } });
+  });
+
+  it("only one of two people receiving the same draft at once receives it; the other is told, and the trail has one line", async () => {
+    const d = await ready();
+    const [a, b] = [await step8(d.id), await step8(d.id)];
+    // Each with their own session, at the same moment.
+    const answers = await Promise.all([
+      receiveReception(shop.ctx.reception, d.id, a),
+      receiveReception(shop.ctx.admin, d.id, b),
+    ]);
+    expect(answers.filter((x) => x.ok)).toHaveLength(1);
+    expect(answers.find((x) => !x.ok)).toEqual({
+      ok: false,
+      codes: ["recepcion.recibida"],
+    });
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM customer_events WHERE reception_id = $1 AND action = 'reception.received'",
+      [d.id],
+    );
+    expect(rows[0].n).toBe(1);
+    // The action says it, and keeps the page: the reception's own notice with what was typed (ReceptionGone).
+    as("admin");
+    expect(await receive({ ...b, formToken: newFormToken() })).toMatchObject({
+      ok: false,
+      tone: "warning",
+      error:
+        "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.",
+      values: expect.objectContaining({ acceptedBy: b.acceptedBy }),
+    });
+    expect(cache.paths).toContain("/app/recibir");
+  });
+
+  it("a double tap of «Recibir» lands both on the reception; before the scripts, a late one lands there too, said", async () => {
+    const d = await ready();
+    const sent = await step8(d.id);
+    expect(landing(await receive(sent))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-lista`,
+    );
+    expect(landing(await receive(sent))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-lista`,
+    );
+    fake.scripts = false;
+    expect(landing(await receive({ ...sent, formToken: newFormToken() }))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-recibida`,
+    );
+  });
+
+  it("is refused to a mechanic; another shop's draft is not there", async () => {
+    const d = await ready();
+    as("mechanic");
+    expect(await receive(await step8(d.id))).toMatchObject({ ok: false });
+    as("owner", other);
+    expect(await receive(await step8(d.id), other)).toMatchObject({
+      ok: false,
+      error:
+        "Esta recepción ya no está: la descartaron, o pasó 7 días sin cambios.",
+    });
+    fake.scripts = false;
+    expect(landing(await receive(await step8(d.id), other))).toBe(
+      "/app/recibir?aviso=recepcion-no-esta",
+    );
+    expect((await row(d.id)).status).toBe("draft");
+  });
+});
+
+describe("the received reception", () => {
+  it("shows what was recorded and accepted to the roles that receive; a mechanic is refused, another shop sees nothing", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await receptionById(shop.ctx[role], d.id)).toMatchObject({
+        id: d.id,
+        owner: { id: d.customer, name: "Ana Ñ Recibe" },
+        broughtByName: "Beto Ñ Trae",
+        damages: [],
+        accepted: {
+          via: "counter",
+          by: "Ana Ñ Recibe",
+          version: "1.0",
+          text: expect.stringContaining("El cliente revisó con"),
+        },
+      });
+    await expect(receptionById(shop.ctx.mechanic, d.id)).rejects.toThrow();
+    expect(await receptionById(other.ctx.owner, d.id)).toBeNull();
+    // A draft has no received page.
+    const open = await ready();
+    expect(await receptionById(shop.ctx.owner, open.id)).toBeNull();
+  });
+
+  it("keeps the customer as received, and loses their name with an erasure (R16, R18); the text stays", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    await owner.query(
+      "UPDATE customers SET name = 'Ana Ñ Cambiada' WHERE id = $1",
+      [d.customer],
+    );
+    expect((await receptionById(shop.ctx.owner, d.id))?.owner.name).toBe(
+      "Ana Ñ Recibe",
+    );
+    await eraseCustomer(shop.ctx.owner, d.customer);
+    expect(await receptionById(shop.ctx.owner, d.id)).toMatchObject({
+      owner: { name: null },
+      broughtByName: null,
+      accepted: {
+        by: null,
+        text: expect.stringContaining("El cliente revisó con"),
+      },
+    });
+  });
+
+  it("puts a line with its number in the customer's and the vehicle's trails", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    const number = (await row(d.id)).number as number;
+    const line = expect.objectContaining({
+      action: "reception.received",
+      reception: { id: d.id, number },
+    });
+    expect((await customerTrail(shop.ctx.owner, d.customer)).events).toEqual(
+      expect.arrayContaining([line]),
+    );
+    expect((await vehicleTrail(shop.ctx.admin, d.vehicle)).events).toEqual(
+      expect.arrayContaining([line]),
+    );
+  });
+});

@@ -47,6 +47,14 @@ const FLASH = {
     variant: "warning",
     text: "Esa recepción ya no está: la descartaron, o pasó 7 días sin cambios.",
   },
+  "recepcion-lista": {
+    variant: "success",
+    text: "Recepción lista: el vehículo quedó recibido.",
+  },
+  "recepcion-recibida": {
+    variant: "info",
+    text: "Esa recepción ya se recibió: así quedó.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

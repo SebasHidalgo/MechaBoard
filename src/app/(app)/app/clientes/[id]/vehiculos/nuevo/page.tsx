@@ -9,7 +9,7 @@ import { lastYear } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { formCatalog } from "@/server/modules/customers/catalog";
+import { vehicleFormStart } from "@/server/modules/customers/catalog";
 import { customerById } from "@/server/modules/customers/customers";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../NoAccess";
@@ -51,7 +51,10 @@ export default async function Page({
         </Notice>
       </div>
     );
-  const answer = await carriedAnswer(await searchParams);
+  const { catalog, answer } = await vehicleFormStart(
+    ctx,
+    await carriedAnswer(await searchParams),
+  );
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -64,7 +67,7 @@ export default async function Page({
               customerId={c.id}
               formToken={newFormToken()}
               initial={EMPTY}
-              catalog={await formCatalog(ctx)}
+              catalog={catalog}
               lastYear={lastYear()}
               cancelHref={back.href}
             />

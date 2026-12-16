@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { Select } from "@/components/ui/select";
+import { RELOAD } from "@/lib/answer";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -27,7 +29,7 @@ export function useAnswerKey(state: unknown) {
   return seen.n;
 }
 
-// Uncontrolled; before the scripts run the canton list holds every canton, grouped by province.
+// Uncontrolled; before the scripts «Ver cantones» sends the form back with the province's cantons, what was typed kept (F2-H).
 export function ShopFields({
   defaults,
   error,
@@ -57,7 +59,7 @@ export function ShopFields({
     setProvince(v);
     onEdit("province", v);
   };
-  const groups = PROVINCES.filter((p) => !live || p.code === province);
+  const groups = PROVINCES.filter((p) => p.code === province);
   return (
     <>
       <div className="grid gap-1.5">
@@ -88,19 +90,38 @@ export function ShopFields({
             <Label id="province-label" htmlFor="province">
               Provincia
             </Label>
-            <Select
-              id="province"
-              name="province"
-              labelId="province-label"
-              placeholder="Elija la provincia"
-              options={PROVINCES.map((p) => ({ value: p.code, label: p.name }))}
-              defaultValue={defaults.province}
-              // A province chosen before the scripts ran is the one the canton list follows.
-              onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
-              required
-              invalid={!!error("canton")}
-              describedBy={error("canton") ? "canton-error" : undefined}
-            />
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-40 flex-1">
+                <Select
+                  id="province"
+                  name="province"
+                  labelId="province-label"
+                  placeholder="Elija la provincia"
+                  options={PROVINCES.map((p) => ({
+                    value: p.code,
+                    label: p.name,
+                  }))}
+                  defaultValue={defaults.province}
+                  // A province chosen before the scripts ran is the one the canton list follows.
+                  onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
+                  required
+                  invalid={!!error("canton")}
+                  describedBy={error("canton") ? "canton-error" : undefined}
+                />
+              </div>
+              {!live && (
+                <Button
+                  type="submit"
+                  name={RELOAD}
+                  value="cantones"
+                  variant="outline"
+                  formNoValidate
+                  className="min-h-13 shrink-0"
+                >
+                  Ver cantones
+                </Button>
+              )}
+            </div>
           </div>
           <div className="grid gap-1.5">
             <Label id="canton-label" htmlFor="canton">
@@ -112,9 +133,13 @@ export function ShopFields({
               id="canton"
               name="canton"
               labelId="canton-label"
-              placeholder="Elija el cantón"
+              placeholder={
+                province
+                  ? "Elija el cantón"
+                  : "Elija la provincia y toque «Ver cantones»"
+              }
               waits={!province && "Primero elija la provincia"}
-              // Before the scripts every canton, under its province; then the province's, under the same header, so the chosen one stays.
+              // The province's, under its name, before the scripts too.
               options={CANTONS.filter((c) =>
                 groups.some((p) => p.code === c.province),
               ).map((c) => ({

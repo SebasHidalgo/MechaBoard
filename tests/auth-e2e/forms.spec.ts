@@ -68,14 +68,23 @@ test("opening a shop, the profile and the shop's details work before the scripts
   await page.reload();
   await expect(phone).toHaveValue(/8888.?1111/);
 
-  // The shop's details in Ajustes.
+  // The shop's details in Ajustes: another province's cantons come with «Ver cantones», the phone typed kept (F2-H).
   await page.goto("/app/ajustes");
   await shopPhone.fill("2551-1111");
+  await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  await page.getByRole("button", { name: "Ver cantones" }).click();
+  await expect(page).toHaveURL(/\/app\/ajustes\?recarga=[\w-]{22}$/);
+  await expect(shopPhone).toHaveValue(/2551.?1111/);
+  const cantons = page.getByLabel("Cantón").locator("option");
+  await expect(cantons.filter({ hasText: "Paraíso" })).toHaveCount(1);
+  await expect(cantons.filter({ hasText: "Escazú" })).toHaveCount(0);
+  await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
   await saved(page, () =>
     page.getByRole("button", { name: "Guardar cambios" }).click(),
   );
   await page.reload();
   await expect(shopPhone).toHaveValue(/2551.?1111/);
+  await expect(page.getByLabel("Cantón")).toHaveValue("302");
 
   expect(seen.filter((u) => fieldInAddress.test(u))).toEqual([]);
 });
@@ -297,7 +306,13 @@ test("a place chosen before the scripts arrive survives them", async ({
     await r.continue();
   });
   await page.reload({ waitUntil: "commit" });
+  const name = page.getByLabel("Nombre del taller");
+  await name.fill("Taller Ñ Lugar Nuevo");
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  // Its cantons come with the page again, the name typed kept (F2-H); that page's scripts wait too.
+  await page.getByRole("button", { name: "Ver cantones" }).click();
+  await expect(page).toHaveURL(/[?&]recarga=[\w-]{22}/);
+  await expect(name).toHaveValue("Taller Ñ Lugar Nuevo");
   await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
   release();
   // The skin shows what the native select held, and the form still sends it.

@@ -551,27 +551,31 @@ model VehicleOwner {
 
 // The trail of customers and vehicles: written only by the database's triggers, read by owners and admins.
 model CustomerEvent {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq             Int       @unique @default(autoincrement())
-  shopId          String    @map("shop_id") @db.Uuid
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  actorId         String?   @map("actor_id") @db.Uuid
+  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq             Int        @unique @default(autoincrement())
+  shopId          String     @map("shop_id") @db.Uuid
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId         String?    @map("actor_id") @db.Uuid
   action          String
-  customerId      String?   @map("customer_id") @db.Uuid
-  vehicleId       String?   @map("vehicle_id") @db.Uuid
+  customerId      String?    @map("customer_id") @db.Uuid
+  vehicleId       String?    @map("vehicle_id") @db.Uuid
   // The fields a change touched, by name (name,notes): never a value.
   detail          String?
   // An owner change's other side: the new owner on the old one's line, the old on the new one's (F2-E).
-  otherCustomerId String?   @map("other_customer_id") @db.Uuid
-  shop            Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer        Customer? @relation("EventCustomer", fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
-  otherCustomer   Customer? @relation("EventOtherCustomer", fields: [shopId, otherCustomerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
-  vehicle         Vehicle?  @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  otherCustomerId String?    @map("other_customer_id") @db.Uuid
+  // The reception a line is about, once received (F2-H).
+  receptionId     String?    @map("reception_id") @db.Uuid
+  shop            Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer        Customer?  @relation("EventCustomer", fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  otherCustomer   Customer?  @relation("EventOtherCustomer", fields: [shopId, otherCustomerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  vehicle         Vehicle?   @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  reception       Reception? @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([shopId, seq])
   @@index([shopId, customerId])
   @@index([shopId, vehicleId])
   @@index([shopId, otherCustomerId])
+  @@index([shopId, receptionId])
   @@map("customer_events")
 }
 
@@ -626,46 +630,64 @@ enum ReceptionStatus {
   @@map("reception_status")
 }
 
+// How the customer accepted a reception (R8, amendment 1): at the counter by a member, or through their link (F2-I).
+enum ReceptionAcceptance {
+  counter
+  link
+
+  @@map("reception_acceptance")
+}
+
 // A vehicle received at the counter (docs/f2.md, R8 and R18); drafts are saved on the server step by step.
 model Reception {
-  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId           String              @map("shop_id") @db.Uuid
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId           String               @map("shop_id") @db.Uuid
   // Per shop, from shop_counters once received: R-0142 becomes order 142 in F3.
   number           Int?
-  status           ReceptionStatus     @default(draft)
+  status           ReceptionStatus      @default(draft)
   // The furthest step saved, for resuming a draft.
-  step             Int                 @default(1) @db.SmallInt
+  step             Int                  @default(1) @db.SmallInt
   // Every save counts one: a save from a page left behind is refused (RowChanged).
-  revision         Int                 @default(1)
-  vehicleId        String              @map("vehicle_id") @db.Uuid
+  revision         Int                  @default(1)
+  vehicleId        String               @map("vehicle_id") @db.Uuid
   // The vehicle's owner, set by the database.
-  customerId       String              @map("customer_id") @db.Uuid
-  broughtByName    String?             @map("brought_by_name")
-  broughtByPhone   String?             @map("brought_by_phone")
+  customerId       String               @map("customer_id") @db.Uuid
+  broughtByName    String?              @map("brought_by_name")
+  broughtByPhone   String?              @map("brought_by_phone")
   reported         String?
-  odometerKm       Int?                @map("odometer_km")
+  odometerKm       Int?                 @map("odometer_km")
   // 0 empty to 4 full.
-  fuel             Int?                @db.SmallInt
+  fuel             Int?                 @db.SmallInt
   // The drawing step 5's marks were made on, set by the database from the vehicle's type (F2-G).
-  damageDrawing    String?             @map("damage_drawing")
+  damageDrawing    String?              @map("damage_drawing")
   // Null while not recorded; an empty list is «Sin daños visibles»; else {zone, kind, note?} per zone.
   damages          Json?
   // Null while not recorded; an empty list is «No deja nada»; else {item, qty?, text?} per item (F2-G2).
   belongings       Json?
-  belongingsNote   String?             @map("belongings_note")
-  receivedAt       DateTime?           @map("received_at") @db.Timestamptz(6)
-  plateSnapshot    String?             @map("plate_snapshot")
-  customerSnapshot Json?               @map("customer_snapshot")
+  belongingsNote   String?              @map("belongings_note")
+  receivedAt       DateTime?            @map("received_at") @db.Timestamptz(6)
+  // Step 8 (F2-H): when it was promised, and the acceptance; set only by receiving, the rest by the database.
+  promisedAt       DateTime?            @map("promised_at") @db.Timestamptz(6)
+  acceptedVia      ReceptionAcceptance? @map("accepted_via")
+  acceptedBy       String?              @map("accepted_by")
+  // The member who accepted at the counter on the customer's behalf; no foreign key, as created_by.
+  acceptedStaffId  String?              @map("accepted_staff_id") @db.Uuid
+  acceptedAt       DateTime?            @map("accepted_at") @db.Timestamptz(6)
+  termsVersion     String?              @map("terms_version")
+  termsText        String?              @map("terms_text")
+  plateSnapshot    String?              @map("plate_snapshot")
+  customerSnapshot Json?                @map("customer_snapshot")
   // Who started it; no foreign key, as the trail's actor_id.
-  createdBy        String?             @map("created_by") @db.Uuid
-  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?              @map("created_by") @db.Uuid
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
   // Who saved it last, set by the database (F2-F2); no foreign key, as created_by.
-  updatedBy        String?             @map("updated_by") @db.Uuid
-  shop             Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  vehicle          Vehicle             @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
-  customer         Customer            @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  updatedBy        String?              @map("updated_by") @db.Uuid
+  shop             Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicle          Vehicle              @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  customer         Customer             @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
   conflicts        ReceptionConflict[]
+  events           CustomerEvent[]
 
   @@unique([shopId, id])
   @@unique([shopId, number])

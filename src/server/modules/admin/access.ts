@@ -1,5 +1,6 @@
 import "server-only";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { cache } from "react";
 import { NOT_FOUND_TITLE } from "@/components/page-answers";
 import type { OperatorContext } from "@/server/db";
@@ -17,6 +18,8 @@ const signIn = (path: string) => `/entrar?next=${encodeURIComponent(path)}`;
 
 // On the list or not, read once per request: the gate, the page and its tab's title share the answer.
 const listed = cache(async () => {
+  // A title is no page: without this, the session's client read the clock in the prerender (Date.now()).
+  await connection();
   const user = await currentUser();
   return user ? { user, on: await adminListedAs(user.id) } : null;
 });

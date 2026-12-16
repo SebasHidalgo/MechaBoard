@@ -1,6 +1,7 @@
 import type { IdType, VehicleType } from "./customers";
 import { brand } from "./brand";
 import { worldShown } from "./input-format";
+import { receptionNumber } from "./acceptance";
 import { type Line, type Part, line, linked, memberHref } from "./line";
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
@@ -162,6 +163,13 @@ const customerOf = (
   c?.name
     ? linked(c.name, c.id && `/app/clientes/${c.id}`)
     : "un cliente borrado";
+// A received reception's number, linked to its page (F2-H).
+const receptionOf = (
+  r: { id: string; number: number | null } | null | undefined,
+): Part =>
+  r?.number
+    ? linked(receptionNumber(r.number), `/app/recepciones/${r.id}`)
+    : "";
 
 /** One line of a customer's trail; an owner change names the other owner (F2-E). */
 export function trailLine(
@@ -173,6 +181,7 @@ export function trailLine(
     vehicleId?: string | null;
     vehicle: { plate: string; noPlate: boolean } | null;
     other?: { id?: string; name: string | null } | null;
+    reception?: { id: string; number: number | null } | null;
   },
   links: TrailLinks = { team: false },
 ): Line {
@@ -213,6 +222,12 @@ export function trailLine(
         : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
     case "reception.started":
       return [...line`${actor} empezó a recibir `, ...vehicle, "."];
+    case "reception.received":
+      return [
+        ...line`${actor} recibió `,
+        ...vehicle,
+        ...line`: recepción ${receptionOf(e.reception)}.`,
+      ];
     case "reception.replaced": {
       const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
       return [
@@ -263,6 +278,7 @@ export function vehicleTrailLine(
     actorName: string | null;
     customer: { id?: string; name: string | null } | null;
     other: { id?: string; name: string | null } | null;
+    reception?: { id: string; number: number | null } | null;
   },
   links: TrailLinks = { team: false },
 ): Line {
@@ -278,6 +294,8 @@ export function vehicleTrailLine(
         : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
     case "reception.started":
       return line`${actor} empezó a recibirlo.`;
+    case "reception.received":
+      return line`${actor} lo recibió: recepción ${receptionOf(e.reception)}.`;
     case "reception.replaced":
       return line`${actor} ${REPLACED}: ${fields(e.detail, RECEPTION_FIELDS)}.`;
     case "reception.discarded":

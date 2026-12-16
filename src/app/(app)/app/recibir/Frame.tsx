@@ -1,63 +1,15 @@
 import { Check, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/live/live";
-import { belongingsShown } from "@/lib/belongings";
-import { phoneShown, plateShown } from "@/lib/customer-display";
-import { damagesShown } from "@/lib/damage";
-import {
-  FUEL_LEVELS,
-  kmShown,
-  STEPS,
-  stepHref,
-  SUMMARY,
-} from "@/lib/reception";
+import { plateShown } from "@/lib/customer-display";
+import { nextStep, placeOf, STEPS, stepHref } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { topics } from "@/shared/live";
 import type { Draft } from "@/server/modules/receptions/receptions";
 import { DiscardDraft } from "./DiscardDraft";
 import { PresenceLine } from "./ReceptionLive";
+import { summaryOf } from "./Recorded";
 import { StepTitle } from "./StepTitle";
-import { ownerName } from "./parts";
-
-/** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet; a phone never broken at its hyphen. */
-export function summaryOf(d: Draft, n: number): React.ReactNode {
-  const saved = n <= d.step;
-  if (n === 1)
-    return `${plateShown(d.vehicle.plate, d.vehicle.noPlate)}, ${d.vehicle.line}`;
-  if (n === 2)
-    return (
-      <>
-        {ownerName(d.owner)}
-        {d.broughtByName && ` · Lo trae ${d.broughtByName}`}
-        {d.broughtByName && d.broughtByPhone && (
-          <>
-            ,{" "}
-            <span className="whitespace-nowrap">
-              {phoneShown(d.broughtByPhone)}
-            </span>
-          </>
-        )}
-      </>
-    );
-  if (n === 3) return d.reported ?? (saved ? "Nada anotado" : "");
-  if (n === 5)
-    return (
-      damagesShown(d.damages).replaceAll("\n", " · ") ||
-      (saved ? "Nada anotado" : "")
-    );
-  if (n === 6)
-    return (
-      [belongingsShown(d.belongings).replaceAll("\n", " · "), d.belongingsNote]
-        .filter(Boolean)
-        .join(" · ") || (saved ? "Nada anotado" : "")
-    );
-  const fuel = FUEL_LEVELS.find((f) => f.value === d.fuel);
-  const read = [
-    d.odometerKm !== null && kmShown(d.odometerKm),
-    fuel && `Combustible: ${fuel.label}`,
-  ].filter(Boolean);
-  return read.length ? read.join(" · ") : saved ? "Nada anotado" : "";
-}
 
 const outLink =
   "inline-flex min-h-tap items-center gap-1 rounded-pill px-2 font-bold text-ink-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-focus";
@@ -74,7 +26,7 @@ export function Frame({
 }: {
   // None yet in step 1: the plate's search, or an unknown plate's vehicle.
   draft: Draft | null;
-  // A step, or the summary (`SUMMARY`).
+  // A built step's number (`STEPS`).
   current: number;
   title: string;
   lead: string;
@@ -115,7 +67,7 @@ export function Frame({
           {STEPS.map((s) => {
             const at = s.n === current;
             // A step seen can be opened again (R8); the next one only by «Seguir».
-            const open = !!draft && s.n <= draft.step + 1 && !at;
+            const open = !!draft && s.n <= nextStep(draft.step) && !at;
             const done = !!draft && s.n <= draft.step;
             const line = draft ? summaryOf(draft, s.n) : "";
             const inner = (
@@ -134,7 +86,7 @@ export function Frame({
                   {done && !at ? (
                     <Check weight="bold" className="size-4" />
                   ) : (
-                    s.n
+                    placeOf(s.n)
                   )}
                 </span>
                 <span className="grid min-w-0 gap-0.5 pt-1">
@@ -189,7 +141,7 @@ export function Frame({
         <div className="grid gap-3 lg:hidden">
           <div className="flex items-center justify-between gap-3">
             <p className="numeric font-bold">
-              {current < SUMMARY ? `Paso ${current} de ${last}` : "Resumen"}
+              Paso {placeOf(current)} de {last}
             </p>
             <Link href="/app" className={cn(outLink, "-mr-2")}>
               {out}
@@ -217,11 +169,9 @@ export function Frame({
         <PresenceLine />
         <div className="grid gap-5 lg:rounded-panel lg:border-2 lg:border-border-strong lg:bg-surface-raised lg:p-7">
           <header className="grid gap-1.5">
-            {current < SUMMARY && (
-              <p className="hidden numeric text-app-label font-bold text-ink-muted lg:block">
-                Paso {current} de {last}
-              </p>
-            )}
+            <p className="hidden numeric text-app-label font-bold text-ink-muted lg:block">
+              Paso {placeOf(current)} de {last}
+            </p>
             <StepTitle at={`${draft?.id ?? ""}:${current}`}>{title}</StepTitle>
             <p className="text-ink-muted">{lead}</p>
           </header>

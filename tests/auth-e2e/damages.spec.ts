@@ -11,7 +11,7 @@ import {
   STEP_6,
   stepUrl,
   tap,
-  toSummary,
+  toReceiving,
   zoneButton,
   type Person,
 } from "../support/damages";
@@ -115,7 +115,7 @@ test.describe.serial("each type's drawing, on a phone", () => {
       ]);
       await expect(drawn(page, b)).not.toHaveAttribute("data-marked");
 
-      await toSummary(page);
+      await toReceiving(page);
       const line = page
         .getByRole("definition")
         .filter({ hasText: `${zoneLabel(a)}: rayón` });
@@ -150,7 +150,7 @@ test("«Sin daños visibles» in one tap, never with marks; a type changed since
   await none.click();
   await expect(none).toHaveAttribute("aria-pressed", "true");
   await expect(marked(page)).toContainText("Ninguno: sin daños visibles.");
-  await toSummary(page);
+  await toReceiving(page);
   await expect(line).toHaveText("Sin daños visibles");
   expect(await saved(d.id)).toMatchObject({
     step: 6,
@@ -190,7 +190,7 @@ test("«Sin daños visibles» in one tap, never with marks; a type changed since
     await sheet.getByRole("button", { name: kind }).click();
     await sheet.getByRole("button", { name: "Listo" }).click();
   }
-  await toSummary(page);
+  await toReceiving(page);
   await written(
     t.owner,
     "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
@@ -259,7 +259,7 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({ step: 5, damages: [] });
   // The summary waits for step 6: its address leads back there.
-  await page.goto(`/app/recibir?recepcion=${d.id}&paso=resumen`);
+  await page.goto(`/app/recibir?recepcion=${d.id}&paso=8`);
   await expect(page).toHaveURL(STEP_6);
 
   // Without scripts, another draft: the same words at the checkbox, after the refused send.
@@ -518,7 +518,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
   // The kind and its note, saved; the summary says them.
   await kind("Cajón").selectOption("Rayón");
   await note("Cajón").fill("Rayado por dentro");
-  await toSummary(page);
+  await toReceiving(page);
   await expect(
     page.getByRole("definition").filter({ hasText: "Cajón: rayón" }),
   ).toContainText("Rayado por dentro");

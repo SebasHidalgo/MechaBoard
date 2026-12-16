@@ -8,7 +8,7 @@ import { plateLine } from "@/lib/customer-display";
 import { lastYear } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
-import { formCatalog } from "@/server/modules/customers/catalog";
+import { vehicleFormStart } from "@/server/modules/customers/catalog";
 import { vehicleById } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
@@ -40,7 +40,11 @@ export default async function Page({
   const v = await vehicleById(ctx, id);
   if (!v) return <NotFoundHere />;
   const back = { href: `/app/vehiculos/${v.id}`, label: "Vehículo" };
-  const answer = await carriedAnswer(await searchParams);
+  const { catalog, answer } = await vehicleFormStart(
+    ctx,
+    await carriedAnswer(await searchParams),
+    v,
+  );
   const initial = valuesOf(v);
   return (
     <div className="grid gap-8 md:gap-10">
@@ -61,7 +65,7 @@ export default async function Page({
               shopId={ctx.shopId}
               vehicleId={v.id}
               initial={initial}
-              catalog={await formCatalog(ctx, v)}
+              catalog={catalog}
               lastYear={lastYear()}
               cancelHref={back.href}
             />

@@ -12,6 +12,7 @@ import {
 import type { VehicleType } from "@/lib/customers";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { receiveAsOwner } from "../support/received";
 
 // Receiving a vehicle's actions and module (F2-F), called directly: each rule a step shows, the server holds (docs/tenancy.md).
 
@@ -613,7 +614,7 @@ describe("the damages' step (F2-G)", () => {
     ]);
     // The hood is a pickup's too: one mark that fits is a record.
     expect(landing(await saved(id, 6, { item_jack: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=resumen`,
+      `/app/recibir?recepcion=${id}&paso=8`,
     );
     await owner.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
       c.vehicle,
@@ -628,7 +629,7 @@ describe("the damages' step (F2-G)", () => {
     ]);
     await saved(id, 5, { drawing: "motorcycle", kind_tank: "dent" });
     expect(landing(await saved(id, 6, { item_tools: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=resumen`,
+      `/app/recibir?recepcion=${id}&paso=8`,
     );
   });
 
@@ -844,7 +845,7 @@ describe("the belongings' step (F2-G2)", () => {
     return { ...c, id };
   }
 
-  it("keeps each item, how many, the person's own words and the note, and ends at the summary", async () => {
+  it("keeps each item, how many, the person's own words and the note, and goes on to receiving", async () => {
     const { id } = await past5();
     expect(
       landing(
@@ -858,7 +859,7 @@ describe("the belongings' step (F2-G2)", () => {
           belongingsNote: " La gata no está ",
         }),
       ),
-    ).toBe(`/app/recibir?recepcion=${id}&paso=resumen`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=8`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 6,
       belongings: [
@@ -880,7 +881,7 @@ describe("the belongings' step (F2-G2)", () => {
   it("is «No deja nada» apart from nothing recorded, never with items; the step may be left out (R8)", async () => {
     const { id } = await past5();
     expect(landing(await saved(id, 6, {}))).toBe(
-      `/app/recibir?recepcion=${id}&paso=resumen`,
+      `/app/recibir?recepcion=${id}&paso=8`,
     );
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 6,
@@ -967,7 +968,7 @@ describe("the belongings' step (F2-G2)", () => {
         }),
       ).catch((e: unknown) => e);
     expect(landing(await sent({ item_jack: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=resumen`,
+      `/app/recibir?recepcion=${id}&paso=8`,
     );
     expect(
       landing(
@@ -1113,10 +1114,7 @@ describe("starting again with what was typed (F2-F3)", () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
-    await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
-      [id],
-    );
+    await receiveAsOwner(owner, "id = $1", [id], { set: "damages = '[]'" });
     expect(await goneAs(shop.ctx.reception, id)).toBe("received");
     expect(await goneAs(shop.ctx.reception, crypto.randomUUID())).toBe(
       "discarded",
@@ -1177,17 +1175,11 @@ describe("the plate at step 1", () => {
     const first = await started(c.vehicle);
     await saved(first, 2, {});
     await saved(first, 4, { odometer: "45300" });
-    await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
-      [first],
-    );
+    await receiveAsOwner(owner, "id = $1", [first], { set: "damages = '[]'" });
     const second = await started(c.vehicle);
     await saved(second, 2, {});
     await saved(second, 3, { reported: "Ruido." });
-    await owner.query(
-      "UPDATE receptions SET damages = '[]', status = 'received' WHERE id = $1",
-      [second],
-    );
+    await receiveAsOwner(owner, "id = $1", [second], { set: "damages = '[]'" });
     const found = await findPlate(shop.ctx.reception, c.plate);
     expect(found.exact).toMatchObject({
       lastVisit: { reported: "Ruido." },

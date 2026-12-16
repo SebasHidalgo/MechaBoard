@@ -1,37 +1,30 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Buildings,
-  Check,
-  User,
-} from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, Buildings, User } from "@phosphor-icons/react/dist/ssr";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { moved } from "@/components/page-answers";
 import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast } from "@/components/ui/toast";
+import { crDay, TERMS_VERSION, termsText } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
-import {
-  belongingFields,
-  belongingsFrom,
-  belongingShown,
-  belongingsShown,
-} from "@/lib/belongings";
-import { phoneShown, plateShown } from "@/lib/customer-display";
+import { belongingFields, belongingsFrom } from "@/lib/belongings";
+import { phoneShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
-import { damageFields, damagesFrom, kindLabel, zoneLabel } from "@/lib/damage";
+import { damageFields, damagesFrom } from "@/lib/damage";
 import {
   GONE_PAGE,
   kmShown,
+  LAST_STEP,
+  nextStep,
   ownerChangeHref,
+  prevStep,
   RECIBIR,
+  receptionHref,
   resumeHref,
   STEPS,
   stepHref,
   stepOf,
-  SUMMARY,
   TO_RECIBIR,
 } from "@/lib/reception";
 import {
@@ -52,13 +45,15 @@ import {
   goneAs,
   type Draft,
 } from "@/server/modules/receptions/receptions";
+import { shopDetails } from "@/server/modules/shops/admin";
 import { OwnerChange } from "../vehiculos/[id]/dueno/OwnerChange";
 import { foundOf, ownerFrom } from "../vehiculos/owner";
 import { OwnerFlow } from "../vehiculos/OwnerFlow";
+import { AcceptanceForm } from "./AcceptanceForm";
 import { ActionBar } from "./ActionBar";
 import { dropConflictAction, saveStepAction } from "./actions";
 import { CompareList } from "./CompareList";
-import { Frame, summaryOf } from "./Frame";
+import { Frame } from "./Frame";
 import {
   dayOf,
   ownerName,
@@ -67,8 +62,8 @@ import {
   VehicleCard,
 } from "./parts";
 import { ReceptionGone } from "./ReceptionGone";
+import { Recorded } from "./Recorded";
 import { StepForm } from "./StepForm";
-import { moved } from "@/components/page-answers";
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -90,29 +85,35 @@ export async function DraftView({
   // Opened anew, it lands on Recibir; drawn again under someone typing (a live update, a save), the page keeps what they typed (F2-F3).
   if (!d) {
     const h = await headers();
+    const how = await goneAs(ctx, id);
+    // Received: opened anew, its own page shows it (F2-H).
     if (!n || (!h.has("rsc") && !h.has("next-action")))
-      return moved(GONE_PAGE, TO_RECIBIR);
+      return how === "received"
+        ? moved(
+            `${receptionHref(id)}?aviso=recepcion-recibida`,
+            "Lo llevamos a la recepción, que ya se recibió.",
+          )
+        : moved(GONE_PAGE, TO_RECIBIR);
     return (
       <ReceptionGone
         key={`${id}:${n}`}
         shopId={ctx.shopId}
         receptionId={id}
         step={n}
-        how={await goneAs(ctx, id)}
+        how={how}
         formToken={newFormToken()}
       />
     );
   }
-  const last = STEPS.length;
   // No step, or one not reached yet: where the draft stopped.
-  if (!n || (n < SUMMARY ? n > d.step + 1 : d.step < last))
+  if (!n || n > nextStep(d.step))
     return moved(
       resumeHref(d.id, d.step),
       "Lo llevamos a la recepción, al paso donde quedó.",
     );
   const frame = { draft: d, shopId: ctx.shopId, since };
 
-  if (n === SUMMARY) return <Summary {...frame} />;
+  if (n === LAST_STEP) return <Receive ctx={ctx} params={params} {...frame} />;
   if (n === 1)
     return (
       <Frame
@@ -164,7 +165,7 @@ export async function DraftView({
         initial={valuesOf(d)}
         updatedBy={d.updatedBy}
         me={ctx.profileId}
-        backHref={stepHref(d.id, step - 1)}
+        backHref={stepHref(d.id, prevStep(step))}
         lastKm={d.lastKm && { km: d.lastKm.km, at: dayOf.format(d.lastKm.at) }}
         lastReported={
           d.lastVisit?.reported
@@ -436,30 +437,45 @@ async function Conflict({
   );
 }
 
-// A draft past its last step built so far (F2-F): what it holds, each step changed from here; it waits in «En curso».
-function Summary({
+// Step 8 (F2-H): the promise, what was recorded with each step's «Cambiar», the text the customer accepts, and «Recibir».
+async function Receive({
+  ctx,
+  params,
   draft: d,
   shopId,
   since,
 }: {
+  ctx: ReceiveCtx;
+  params: Params;
   draft: Draft;
   shopId: string;
   since: number;
 }) {
-  const last = STEPS.length;
-  const plate = plateShown(d.vehicle.plate, d.vehicle.noPlate);
+  const [shop, answer] = await Promise.all([
+    shopDetails(ctx),
+    carriedAnswer(params),
+  ]);
   const lower =
     d.odometerKm !== null && d.lastKm && d.odometerKm < d.lastKm.km
       ? { km: d.odometerKm, last: d.lastKm }
       : null;
+  // The owner accepts, or whoever brought it on their behalf.
+  const names = [
+    ...new Set(
+      [d.owner.erased ? "" : ownerName(d.owner), d.broughtByName ?? ""].filter(
+        Boolean,
+      ),
+    ),
+  ];
+  const step = STEPS[STEPS.length - 1];
   return (
     <Frame
       draft={d}
       shopId={shopId}
       since={since}
-      current={SUMMARY}
-      title="Lo anotado"
-      lead={`${plate}, ${d.vehicle.line}. Queda en «En curso», en Inicio, para seguirla desde cualquier teléfono; cada paso se puede cambiar.`}
+      current={LAST_STEP}
+      title={step.title}
+      lead={step.lead}
     >
       {d.damagesLeft > 0 && (
         <Notice
@@ -482,103 +498,30 @@ function Summary({
           número; si cambiaron el tablero, está bien así.
         </Notice>
       )}
-      <dl className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
-        {STEPS.map((s) => (
-          // «Cambiar» on the step's own line: the value below takes the row's whole width.
-          <div key={s.n} className="grid gap-0.5 px-4 py-2.5">
-            <dt className="flex min-h-tap items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
-              {s.title}
-              {s.n > 1 && (
-                <Link
-                  href={stepHref(d.id, s.n)}
-                  className="-mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus"
-                >
-                  Cambiar<span className="sr-only">: {s.title}</span>
-                </Link>
-              )}
-            </dt>
-            {s.n === 5 && d.damages?.length ? (
-              // Each mark by its number on the drawing.
-              <dd className="grid gap-4 pb-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-start">
-                <VehicleDrawing
-                  drawing={d.drawing}
-                  marks={d.damages}
-                  className="mx-auto w-full max-w-52"
-                />
-                <ol className="grid gap-2">
-                  {d.damages.map((m, i) => (
-                    <li key={m.zone} className="flex items-start gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
-                      >
-                        {i + 1}
-                      </span>
-                      <span className="grid min-w-0 gap-0.5 pt-0.5">
-                        <span className="font-semibold break-words">
-                          {zoneLabel(m.zone)}: {kindLabel(m.kind).toLowerCase()}
-                        </span>
-                        {m.note && (
-                          <span className="text-app-label break-words text-ink-muted">
-                            {m.note}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </dd>
-            ) : s.n === 6 && (d.belongings?.length || d.belongingsNote) ? (
-              // Each thing on its line, then the note.
-              <dd className="grid gap-1.5 pb-1">
-                {d.belongings && (
-                  <ul className="grid gap-0.5 font-semibold break-words">
-                    {d.belongings.length === 0 ? (
-                      <li>{belongingsShown(d.belongings)}</li>
-                    ) : (
-                      d.belongings.map((b) => (
-                        <li key={b.item}>{belongingShown(b)}</li>
-                      ))
-                    )}
-                  </ul>
-                )}
-                {d.belongingsNote && (
-                  <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
-                    Nota: {d.belongingsNote}
-                  </p>
-                )}
-              </dd>
-            ) : (
-              <dd className="font-semibold break-words whitespace-pre-line">
-                {summaryOf(d, s.n) || "Nada anotado"}
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
-      <ActionBar>
-        <Link
-          href={stepHref(d.id, last)}
-          className={buttonVariants({
-            variant: "outline",
-            size: "lg",
-            className: "px-5",
-          })}
-        >
-          <ArrowLeft aria-hidden="true" weight="bold" />
-          Atrás
-        </Link>
-        <Link
-          href="/app"
-          className={buttonVariants({
-            size: "lg",
-            className: "flex-1",
-          })}
-        >
-          <Check aria-hidden="true" weight="bold" />
-          Listo
-        </Link>
-      </ActionBar>
+      <KeptForm
+        key={`${d.id}:${LAST_STEP}`}
+        owner={`${ctx.profileId}:${ctx.shopId}`}
+        name={`paso-${LAST_STEP}`}
+        answer={answer}
+      >
+        <AcceptanceForm
+          shopId={shopId}
+          receptionId={d.id}
+          revision={d.revision}
+          formToken={newFormToken()}
+          today={crDay(new Date())}
+          terms={{
+            version: TERMS_VERSION,
+            text: termsText(TERMS_VERSION, {
+              name: shop.name,
+              phone: phoneShown(shop.phone),
+            }),
+          }}
+          names={names}
+          backHref={stepHref(d.id, prevStep(LAST_STEP))}
+          summary={<Recorded shown={d} draftId={d.id} />}
+        />
+      </KeptForm>
     </Frame>
   );
 }

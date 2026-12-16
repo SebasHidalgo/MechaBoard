@@ -66,11 +66,18 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.11", () => {
+  it("is version 1.12", () => {
     expect(PRIVACY).toEqual({
-      version: "1.11",
-      date: "10 de diciembre de 2026",
+      version: "1.12",
+      date: "16 de diciembre de 2026",
     });
+  });
+
+  // F2-H: «Ver marcas» and the like keep what was typed on the server, briefly, for the person who typed it.
+  it("says what a reload before the scripts keeps on the server, for whom and how long", () => {
+    expect(html).toContain(
+      "Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, la página vuelve con lo que usted escribió en ese formulario: lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller.",
+    );
   });
 
   // E3: the loader remembers nothing; any use of the browser's storage needs this page first (F2-D2: a form's draft).

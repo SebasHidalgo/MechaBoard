@@ -73,8 +73,16 @@ type Free = Common & {
   onValue: (value: string, picked: boolean) => void;
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
   maxLength?: number;
-  // The fields the native datalist offers before the scripts (all of them, unfiltered).
+  // The page's list before the scripts, in a native select (F2-H).
   fallback?: readonly string[];
+  // Before the scripts the select's first option says `empty`, its last is «Otra» (`value`, `label`), and that one's words go in a field of their own (`name`, labelled `field`).
+  native: {
+    empty: string;
+    value: string;
+    label: string;
+    name: string;
+    field: string;
+  };
   // The first `count` options under their own header, the rest under `rest`, while nothing is typed.
   lead?: { count: number; label: string; rest: string };
 };
@@ -768,7 +776,7 @@ function groupsOf(options: readonly SelectOption[]) {
   return out;
 }
 
-// Make and model: a searchable list that takes free text too (ARIA 1.2 combobox); before the scripts, a field with the browser's suggestions.
+// Make and model: a searchable list that takes free text too (ARIA 1.2 combobox); before the scripts, a native select with «Otra» and its own field.
 function FreeSelect({
   id,
   name,
@@ -789,12 +797,28 @@ function FreeSelect({
   onBlur,
   maxLength,
   fallback,
+  native,
   lead,
 }: Free) {
   const live = useHydrated();
   const list = `${id}-list`;
   const wrap = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLSelectElement>(null);
+  const written = useRef<HTMLInputElement>(null);
+  // Chosen or written before the scripts arrived: the page hears it as React takes over.
+  const heard = useRef(onValue);
+  useLayoutEffect(() => {
+    heard.current = onValue;
+  });
+  const rendered = useRef(value);
+  useLayoutEffect(() => {
+    const el = chooser.current;
+    if (!el) return;
+    const now =
+      el.value === native.value ? (written.current?.value ?? "") : el.value;
+    if (now !== rendered.current) heard.current(now, true);
+  }, [native.value]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const picking = useRef(false);
@@ -856,6 +880,75 @@ function FreeSelect({
     }
   };
 
+  if (!live) {
+    const choices = fallback ?? options;
+    const listed = choices.find((o) => fold(o) === fold(value));
+    const chosen = listed ?? (value.trim() ? native.value : "");
+    return (
+      <div className="group/free grid gap-3">
+        <div className="relative">
+          <select
+            ref={chooser}
+            id={id}
+            name={name}
+            defaultValue={chosen}
+            required={required}
+            disabled={disabled}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            className={cn(selectClass, className)}
+          >
+            <option value="">{native.empty}</option>
+            {lead?.count ? (
+              <>
+                <optgroup label={lead.label}>
+                  {choices.slice(0, lead.count).map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={lead.rest}>
+                  {choices.slice(lead.count).map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : (
+              choices.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))
+            )}
+            <option value={native.value} data-other="">
+              {native.label}
+            </option>
+          </select>
+        </div>
+        {/* Shown with «Otra» chosen, by CSS. */}
+        <div className="hidden gap-1.5 group-has-[option[data-other]:checked]/free:grid">
+          <label htmlFor={`${id}-other`} className="text-app-label font-bold">
+            {native.field}
+          </label>
+          <input
+            ref={written}
+            id={`${id}-other`}
+            name={native.name}
+            type="text"
+            defaultValue={chosen === native.value ? value : ""}
+            maxLength={maxLength}
+            autoComplete="off"
+            spellCheck={false}
+            className={cn(fieldClass, "min-h-13")}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div ref={wrap} className="relative">
       <input
@@ -868,13 +961,12 @@ function FreeSelect({
         disabled={off}
         maxLength={maxLength}
         placeholder={off && waits ? waits : placeholder}
-        role={live ? "combobox" : undefined}
-        list={live ? undefined : `${id}-native`}
+        role="combobox"
         autoComplete="off"
         spellCheck={false}
-        aria-autocomplete={live ? "list" : undefined}
-        aria-expanded={live ? open && items.length > 0 : undefined}
-        aria-controls={live ? list : undefined}
+        aria-autocomplete="list"
+        aria-expanded={open && items.length > 0}
+        aria-controls={list}
         aria-activedescendant={open && at >= 0 ? `${list}-${at}` : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
@@ -899,7 +991,7 @@ function FreeSelect({
           className,
         )}
       />
-      {live && clearable && value && !off && (
+      {clearable && value && !off && (
         <Clear
           label={`Quitar ${value}`}
           onClear={() => {
@@ -909,23 +1001,14 @@ function FreeSelect({
         />
       )}
       <Mark />
-      {!live && (
-        <datalist id={`${id}-native`}>
-          {(fallback ?? options).map((o) => (
-            <option key={o} value={o} />
-          ))}
-        </datalist>
-      )}
-      {live && (
-        <List
-          id={list}
-          labelId={labelId}
-          items={items}
-          active={at}
-          open={open}
-          onPick={choose}
-        />
-      )}
+      <List
+        id={list}
+        labelId={labelId}
+        items={items}
+        active={at}
+        open={open}
+        onPick={choose}
+      />
     </div>
   );
 }

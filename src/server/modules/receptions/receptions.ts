@@ -1,7 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { vehicleLine } from "@/lib/customer-display";
+import {
+  ACCEPTED_BY_MAX,
+  promiseOf,
+  TERMS_VERSION,
+  termsText,
+} from "@/lib/acceptance";
+import { phoneShown, vehicleLine } from "@/lib/customer-display";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
@@ -21,6 +27,7 @@ import {
   damagesOf,
   damagesText,
   type Drawing,
+  DRAWINGS,
   drawingOf,
   storedDamages,
   typedDamages,
@@ -31,7 +38,12 @@ import {
   STEP_FIELDS,
   type StepField,
 } from "@/lib/step-values";
-import { DamageDrawingError, withShop, type ShopContext } from "@/server/db";
+import {
+  DamageDrawingError,
+  PromisePassedError,
+  withShop,
+  type ShopContext,
+} from "@/server/db";
 import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
@@ -529,6 +541,189 @@ export async function discardDraft(
       codes: [still ? "recepcion.cambio" : "recepcion.no-esta"],
     };
   });
+}
+
+type ReceiveAnswer =
+  { ok: true; number: number } | { ok: false; codes: string[] };
+
+/** Receives a draft from step 8 as the page showed it (`revision`): the promise, the counter's acceptance and the number (docs/f2.md, F2-H). */
+export async function receiveReception(
+  ctx: ShopContext,
+  id: string,
+  form: Form,
+  now = new Date(),
+): Promise<ReceiveAnswer> {
+  const revision = Number.isSafeInteger(Number(form.revision))
+    ? Number(form.revision)
+    : -1;
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["recepcion.no-esta"] };
+  const promise = promiseOf(form, now);
+  const name = trimmed(form.acceptedBy);
+  const codes = "codes" in promise ? [...promise.codes] : [];
+  // The box carries the revision it was ticked for: what the customer reviewed.
+  if (form.agreed !== String(revision)) codes.push("agreed");
+  if (!name) codes.push("acceptedBy");
+  else if (length(name) > ACCEPTED_BY_MAX) codes.push("acceptedBy.largo");
+  // A page that showed another text: the customer did not read this one.
+  if (form.terms !== TERMS_VERSION) codes.push("recepcion.cambio");
+  if (codes.length || "codes" in promise) return { ok: false, codes };
+  const receive = withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const d = await db.reception.findFirst({
+      where: { id },
+      select: {
+        status: true,
+        step: true,
+        damages: true,
+        vehicle: {
+          select: { type: true, customer: { select: { erasedAt: true } } },
+        },
+      },
+    });
+    if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
+    if (d.status !== "draft")
+      return { ok: false, codes: ["recepcion.recibida"] };
+    // The vehicle, the customer and the damages are required (R8; the database's MB033, MB029, MB034).
+    if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
+    if (d.vehicle.customer.erasedAt)
+      return { ok: false, codes: ["cliente.borrado"] };
+    if (storedDamages(d.damages, drawingOf(d.vehicle.type)) === null)
+      return { ok: false, codes: ["recepcion.danos"] };
+    // The text as the customer read it, with the shop's name and phone now (R18).
+    const shop = await db.shop.findUniqueOrThrow({
+      where: { id: ctx.shopId },
+      select: { name: true, phone: true },
+    });
+    const { count } = await db.reception.updateMany({
+      where: { id, revision, status: "draft" },
+      data: {
+        status: "received",
+        promisedAt: promise.at,
+        acceptedBy: name,
+        termsVersion: TERMS_VERSION,
+        termsText: termsText(TERMS_VERSION, {
+          name: shop.name,
+          phone: phoneShown(shop.phone),
+        }),
+      },
+    });
+    const now = await db.reception.findFirst({
+      where: { id },
+      select: { status: true, number: true },
+    });
+    if (count === 1 && now?.number) return { ok: true, number: now.number };
+    // Someone else received it first, or saved a step the customer has not reviewed.
+    return {
+      ok: false,
+      codes: [
+        !now
+          ? "recepcion.no-esta"
+          : now.status === "draft"
+            ? "recepcion.cambio"
+            : "recepcion.recibida",
+      ],
+    };
+  });
+  return receive.catch((e: unknown) => {
+    if (e instanceof PromisePassedError)
+      return { ok: false, codes: ["time.pasada"] };
+    throw e;
+  });
+}
+
+const snapshotShape = z.object({
+  name: z.string(),
+  kind: z.enum(["person", "company"]),
+});
+// An erased customer's copy is empty (R16): no name.
+const ownerAsReceived = (copy: unknown) => {
+  const read = snapshotShape.safeParse(copy);
+  return read.success
+    ? { name: read.data.name as string | null, kind: read.data.kind }
+    : { name: null, kind: "person" as const };
+};
+
+/** A received reception as recorded, read only (F2-H): the roles that receive; mechanics see receptions in F3. */
+export async function receptionById(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return null;
+  return withShop(
+    ctx,
+    async (db, me) => {
+      assertCan(me.role, { action: "receiveVehicles" });
+      const r = await db.reception.findFirst({
+        where: { id, status: "received" },
+        select: {
+          id: true,
+          number: true,
+          receivedAt: true,
+          promisedAt: true,
+          acceptedVia: true,
+          acceptedBy: true,
+          acceptedStaffId: true,
+          acceptedAt: true,
+          termsVersion: true,
+          termsText: true,
+          plateSnapshot: true,
+          customerSnapshot: true,
+          broughtByName: true,
+          reported: true,
+          odometerKm: true,
+          fuel: true,
+          damageDrawing: true,
+          damages: true,
+          belongings: true,
+          belongingsNote: true,
+          vehicle: { select: vehicleSelect },
+          customerId: true,
+        },
+      });
+      if (!r || r.number === null || !r.receivedAt || !r.promisedAt)
+        return null;
+      // The marks on the drawing they were made on, as received.
+      const drawing: Drawing =
+        r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
+          ? (r.damageDrawing as Drawing)
+          : drawingOf(r.vehicle.type);
+      const seesContacts = can(me.role, { action: "viewCustomerContacts" });
+      const [names, brought] = await Promise.all([
+        namesOf(db, [r.acceptedStaffId]),
+        seesContacts
+          ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
+              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+          : [],
+      ]);
+      const vehicle = vehicleOf(r.vehicle);
+      return {
+        id: r.id,
+        number: r.number,
+        receivedAt: r.receivedAt,
+        promisedAt: r.promisedAt,
+        accepted: {
+          via: r.acceptedVia,
+          by: r.acceptedBy,
+          staff: (r.acceptedStaffId && names.get(r.acceptedStaffId)) ?? null,
+          at: r.acceptedAt,
+          version: r.termsVersion ?? "",
+          text: r.termsText ?? "",
+        },
+        // The plate as received; the vehicle's line as it is now.
+        vehicle: { ...vehicle, plate: r.plateSnapshot ?? vehicle.plate },
+        // The customer as received (R18): an erasure empties the copy (R16).
+        owner: { id: r.customerId, ...ownerAsReceived(r.customerSnapshot) },
+        broughtByName: r.broughtByName,
+        broughtByPhone: brought[0]?.brought_by_phone ?? null,
+        reported: r.reported,
+        odometerKm: r.odometerKm,
+        fuel: r.fuel,
+        drawing,
+        damages: storedDamages(r.damages, drawing),
+        belongings: storedBelongings(r.belongings),
+        belongingsNote: r.belongingsNote,
+      };
+    },
+    { snapshot: true },
+  );
 }
 
 type Typed = Partial<Record<StepField, string>>;
