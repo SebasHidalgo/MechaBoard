@@ -114,7 +114,7 @@ export function promisedShown(at: Date, now: Date) {
   return `${words}, ${hourShown(timeKey.format(at))}`;
 }
 
-/** Ticked before someone saved a step: the customer has not reviewed what is recorded now. */
+/** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now. */
 export const REVIEW_AGAIN =
   "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.";
 

@@ -175,16 +175,14 @@ describe("a refusal posted before the scripts", () => {
 
 describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
   const ran: string[] = [];
-  const save = publicAction(
-    {
-      schema: z.object({ plate: z.string().min(2), type: z.string() }),
-      page: "/app/clientes/c1/vehiculos/nuevo?respuesta=viejo",
-    },
-    async ({ plate }) => {
-      ran.push(plate);
-      return null;
-    },
-  );
+  const spec = {
+    schema: z.object({ plate: z.string().min(2), type: z.string() }),
+    page: "/app/clientes/c1/vehiculos/nuevo?respuesta=viejo",
+  };
+  const save = publicAction({ ...spec, reload: true }, async ({ plate }) => {
+    ran.push(plate);
+    return null;
+  });
   const reload = (fields: Record<string, string>) =>
     landing(save(form({ ...fields, [RELOAD]: "marcas" })));
   const nonce = (url: string) =>
@@ -225,10 +223,28 @@ describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
   });
 
   it("leaves out a value longer than any field takes", async () => {
+    req.user = { id: "persona-a" };
     const to = await reload({ plate: "ñ".repeat(2001), type: "pickup" });
     expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toMatchObject({
       values: { type: "pickup" },
     });
+  });
+
+  it("keeps nothing for someone not signed in: the page comes back empty", async () => {
+    const to = await reload({ plate: "b", type: "pickup" });
+    expect(to).toMatch(/\?recarga=[\w-]{22}$/);
+    expect(req.store.size).toBe(0);
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toBeNull();
+  });
+
+  it("only a form whose action takes it: any other is checked as sent, nothing kept", async () => {
+    req.user = { id: "persona-a" };
+    const other = publicAction(spec, async () => null);
+    const to = await landing(
+      other(form({ plate: "b", type: "pickup", [RELOAD]: "marcas" })),
+    );
+    expect(to).toMatch(/\?respuesta=[\w-]+$/);
+    expect(req.store.size).toBe(0);
   });
 
   it("with the scripts there is no such button: the form is checked as sent", async () => {

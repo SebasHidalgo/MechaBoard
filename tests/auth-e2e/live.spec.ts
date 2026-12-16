@@ -11,6 +11,7 @@ import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { liveFetches } from "../support/live";
 import { toast } from "../support/toasts";
 import { RECEIVED, TO_CUSTOMER } from "../support/received";
 
@@ -903,6 +904,19 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   );
   await expect(lucia.getByRole("radio", { name: "Mañana" })).toBeChecked();
 
+  // The vehicle edited elsewhere is heard too: what step 8 shows of it changed, so the box goes again.
+  await tick(lucia);
+  await expect(agreedBox(lucia)).toBeChecked();
+  await written(
+    t.admin,
+    "UPDATE vehicles SET year = 2001 WHERE id = (SELECT vehicle_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  await expect(
+    lucia.getByRole("definition").filter({ hasText: "2001" }),
+  ).toHaveCount(1);
+  await expect(agreedBox(lucia)).not.toBeChecked();
+
   // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
   const wire = await cable(lucia);
   await lucia.reload();
@@ -933,4 +947,60 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await tick(lucia);
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+});
+
+test("a received reception's page: a mechanic reads it without contacts, and it follows its customer's erasure (F2-H)", async ({
+  browser,
+}) => {
+  const t = await team("recibida");
+  const rita = await customer(t, "Rita Ñ Recibida");
+  const id = await atReceiving(t, await vehicle(t, rita));
+  await written(
+    t.reception,
+    `UPDATE receptions SET brought_by_name = 'Beto Ñ Trae', brought_by_phone = '+50688881234', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const mechanic = await person("recibida-m", "Mario recibida");
+  await db.query(
+    "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, 'mechanic')",
+    [t.shopId, mechanic.id],
+  );
+  const owner = await as(browser, t.owner);
+  const mario = await as(browser, mechanic);
+
+  // R12: a mechanic sees the reception, never a phone.
+  await mario.goto(`/app/recepciones/${id}`);
+  await expect(
+    mario.getByRole("heading", { level: 1, name: /^Recepción R-\d{4}$/ }),
+  ).toBeVisible();
+  await expect(mario.getByText(/Lo trae Beto Ñ Trae$/)).toBeVisible();
+  await expect(mario.getByText("8888-1234")).toHaveCount(0);
+
+  // Its topics heard, never refused: past the replay of what came before (liveSince: 2 s), nothing fetched while nothing changes.
+  await owner.waitForTimeout(2_500);
+  const fetched = liveFetches(owner);
+  await owner.goto(`/app/recepciones/${id}`);
+  await expect(
+    owner.getByRole("link", { name: "Rita Ñ Recibida" }),
+  ).toBeVisible();
+  await expect(owner.getByText("8888-1234")).toBeVisible();
+  await owner.waitForTimeout(5_000);
+  expect(fetched()).toBe(0);
+
+  // Erased elsewhere: the open page loses the name without a reload.
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [rita],
+  );
+  await expect(
+    owner
+      .getByRole("region", { name: "Entrega" })
+      .getByRole("definition")
+      .filter({ hasText: /^Cliente borrado$/ }),
+  ).toHaveCount(1);
+  expect(fetched()).toBeGreaterThan(0);
+  await expect(
+    owner.getByRole("link", { name: "Rita Ñ Recibida" }),
+  ).toHaveCount(0);
 });

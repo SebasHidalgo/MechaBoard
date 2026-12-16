@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { Select } from "@/components/ui/select";
+import { DefaultSubmit } from "@/components/ui/default-submit";
 import { RELOAD } from "@/lib/answer";
 import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { pasteGuard } from "@/lib/use-field-errors";
@@ -62,6 +63,7 @@ export function ShopFields({
   const groups = PROVINCES.filter((p) => p.code === province);
   return (
     <>
+      {!live && <DefaultSubmit />}
       <div className="grid gap-1.5">
         <Label htmlFor="name">Nombre del taller</Label>
         <Input

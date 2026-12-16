@@ -17,6 +17,7 @@ import { MaskedInput } from "@/components/ui/masked-input";
 import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { YearPicker } from "@/components/ui/year-picker";
+import { DefaultSubmit } from "@/components/ui/default-submit";
 import { refusalToast, RELOAD } from "@/lib/answer";
 import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
@@ -309,6 +310,7 @@ export function VehicleForm({
       {receive && <input type="hidden" name="recibir" value="on" />}
       {!live && (
         <>
+          <DefaultSubmit />
           <input type="hidden" name={LISTED_TYPE} value={v.type} />
           <input type="hidden" name={LISTED_MAKE} value={v.make} />
         </>

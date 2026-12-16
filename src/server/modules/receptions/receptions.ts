@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import {
@@ -92,6 +93,32 @@ const ownerOf = (v: VehicleRow) => ({
   kind: v.customer.kind,
   erased: v.customer.erasedAt !== null,
 });
+
+/** The text the customer accepts at the counter (R14), with the shop's name and phone now (R18). */
+export const shopTerms = (shop: { name: string; phone: string }) => ({
+  version: TERMS_VERSION,
+  text: termsText(TERMS_VERSION, {
+    name: shop.name,
+    phone: phoneShown(shop.phone),
+  }),
+});
+
+/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle and its owner as shown, and the text; a change to any unticks it. */
+export function reviewedOf(
+  d: {
+    revision: number;
+    vehicle: ReturnType<typeof vehicleOf>;
+    owner: ReturnType<typeof ownerOf>;
+  },
+  terms: ReturnType<typeof shopTerms>,
+) {
+  const { vehicle: v, owner: o } = d;
+  const shown = [d.revision, v.plate, v.noPlate, v.type, v.line];
+  const who = [o.id, o.name, o.kind, o.erased, terms.version, terms.text];
+  return createHash("sha256")
+    .update(JSON.stringify([...shown, ...who]))
+    .digest("base64url");
+}
 
 // Its last received visit, and its last reading (a visit may have had none).
 async function historyOf(db: Prisma.TransactionClient, vehicleId: string) {
@@ -454,6 +481,16 @@ function fieldsOf(
     : { odometerKm: km, fuel: fuel ? Number(fuel) : null };
 }
 
+// A write the page's revision missed: saved by someone since, received, or gone.
+async function whyNot(db: Prisma.TransactionClient, id: string) {
+  const r = await db.reception.findFirst({
+    where: { id },
+    select: { status: true },
+  });
+  if (!r) return "recepcion.no-esta";
+  return r.status === "draft" ? "recepcion.cambio" : "recepcion.recibida";
+}
+
 /** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten unless `replacing` («Guardar lo mío»). */
 export async function saveStep(
   ctx: ShopContext,
@@ -474,8 +511,9 @@ export async function saveStep(
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
-      where: { id, status: "draft" },
+      where: { id },
       select: {
+        status: true,
         step: true,
         damages: true,
         vehicle: {
@@ -484,6 +522,8 @@ export async function saveStep(
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
+    if (d.status !== "draft")
+      return { ok: false, codes: ["recepcion.recibida"] };
     // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
@@ -508,7 +548,7 @@ export async function saveStep(
       where: { id, revision, status: "draft" },
       data: { ...fields, step },
     });
-    if (count !== 1) return { ok: false, codes: ["recepcion.cambio"] };
+    if (count !== 1) return { ok: false, codes: [await whyNot(db, id)] };
     // A conflict's copy of what was typed (no scripts) is done with once saved.
     await db.receptionConflict.deleteMany({ where: { receptionId: id } });
     return { ok: true, step };
@@ -535,50 +575,46 @@ export async function discardDraft(
       where: { id, revision, status: "draft" },
     });
     if (count === 1) return { ok: true };
-    const still = await db.reception.count({ where: { id, status: "draft" } });
-    return {
-      ok: false,
-      codes: [still ? "recepcion.cambio" : "recepcion.no-esta"],
-    };
+    return { ok: false, codes: [await whyNot(db, id)] };
   });
 }
 
 type ReceiveAnswer =
   { ok: true; number: number } | { ok: false; codes: string[] };
 
-/** Receives a draft from step 8 as the page showed it (`revision`): the promise, the counter's acceptance and the number (docs/f2.md, F2-H). */
+/** Receives a draft from step 8 as the customer reviewed it (`agreed`): the promise, the counter's acceptance and the number (docs/f2.md, F2-H). */
 export async function receiveReception(
   ctx: ShopContext,
   id: string,
   form: Form,
   now = new Date(),
 ): Promise<ReceiveAnswer> {
-  const revision = Number.isSafeInteger(Number(form.revision))
-    ? Number(form.revision)
-    : -1;
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
   const promise = promiseOf(form, now);
   const name = trimmed(form.acceptedBy);
   const codes = "codes" in promise ? [...promise.codes] : [];
-  // The box carries the revision it was ticked for: what the customer reviewed.
-  if (form.agreed !== String(revision)) codes.push("agreed");
+  if (!form.agreed) codes.push("agreed");
   if (!name) codes.push("acceptedBy");
   else if (length(name) > ACCEPTED_BY_MAX) codes.push("acceptedBy.largo");
-  // A page that showed another text: the customer did not read this one.
-  if (form.terms !== TERMS_VERSION) codes.push("recepcion.cambio");
   if (codes.length || "codes" in promise) return { ok: false, codes };
   const receive = withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
+    // The vehicle and its owner held as read until this records: the box's check and the guard's copies see the same.
+    await db.$queryRaw`
+      SELECT 1 FROM receptions r
+      JOIN vehicles v ON v.id = r.vehicle_id
+      JOIN customers c ON c.id = v.customer_id
+      WHERE r.id = ${id}::uuid
+      FOR SHARE OF v, c`;
     const d = await db.reception.findFirst({
       where: { id },
       select: {
         status: true,
         step: true,
+        revision: true,
         damages: true,
-        vehicle: {
-          select: { type: true, customer: { select: { erasedAt: true } } },
-        },
+        vehicle: { select: vehicleSelect },
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
@@ -590,39 +626,37 @@ export async function receiveReception(
       return { ok: false, codes: ["cliente.borrado"] };
     if (storedDamages(d.damages, drawingOf(d.vehicle.type)) === null)
       return { ok: false, codes: ["recepcion.danos"] };
-    // The text as the customer read it, with the shop's name and phone now (R18).
-    const shop = await db.shop.findUniqueOrThrow({
-      where: { id: ctx.shopId },
-      select: { name: true, phone: true },
-    });
+    const terms = shopTerms(
+      await db.shop.findUniqueOrThrow({
+        where: { id: ctx.shopId },
+        select: { name: true, phone: true },
+      }),
+    );
+    // Ticked for another page: something it showed changed since, so the customer has not reviewed this.
+    const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
+    if (form.agreed !== reviewedOf({ revision: d.revision, ...shown }, terms))
+      return { ok: false, codes: ["agreed.cambio"] };
+    // The text kept is the one the customer read.
     const { count } = await db.reception.updateMany({
-      where: { id, revision, status: "draft" },
+      where: { id, revision: d.revision, status: "draft" },
       data: {
         status: "received",
         promisedAt: promise.at,
         acceptedBy: name,
-        termsVersion: TERMS_VERSION,
-        termsText: termsText(TERMS_VERSION, {
-          name: shop.name,
-          phone: phoneShown(shop.phone),
-        }),
+        termsVersion: terms.version,
+        termsText: terms.text,
       },
     });
-    const now = await db.reception.findFirst({
+    const after = await db.reception.findFirst({
       where: { id },
-      select: { status: true, number: true },
+      select: { number: true },
     });
-    if (count === 1 && now?.number) return { ok: true, number: now.number };
+    if (count === 1 && after?.number) return { ok: true, number: after.number };
     // Someone else received it first, or saved a step the customer has not reviewed.
+    const why = await whyNot(db, id);
     return {
       ok: false,
-      codes: [
-        !now
-          ? "recepcion.no-esta"
-          : now.status === "draft"
-            ? "recepcion.cambio"
-            : "recepcion.recibida",
-      ],
+      codes: [why === "recepcion.cambio" ? "agreed.cambio" : why],
     };
   });
   return receive.catch((e: unknown) => {
@@ -644,13 +678,12 @@ const ownerAsReceived = (copy: unknown) => {
     : { name: null, kind: "person" as const };
 };
 
-/** A received reception as recorded, read only (F2-H): the roles that receive; mechanics see receptions in F3. */
+/** A received reception as recorded, read only (F2-H): every member's (R12), the phone of who brought it only for the roles that see contacts. */
 export async function receptionById(ctx: ShopContext, id: string) {
   if (!uuid.safeParse(id).success) return null;
   return withShop(
     ctx,
     async (db, me) => {
-      assertCan(me.role, { action: "receiveVehicles" });
       const r = await db.reception.findFirst({
         where: { id, status: "received" },
         select: {

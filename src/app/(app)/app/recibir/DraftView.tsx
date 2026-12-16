@@ -6,7 +6,7 @@ import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast } from "@/components/ui/toast";
-import { crDay, TERMS_VERSION, termsText } from "@/lib/acceptance";
+import { crDay } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
@@ -43,6 +43,8 @@ import {
   conflictOf,
   draftById,
   goneAs,
+  reviewedOf,
+  shopTerms,
   type Draft,
 } from "@/server/modules/receptions/receptions";
 import { shopDetails } from "@/server/modules/shops/admin";
@@ -455,6 +457,7 @@ async function Receive({
     shopDetails(ctx),
     carriedAnswer(params),
   ]);
+  const terms = shopTerms(shop);
   const lower =
     d.odometerKm !== null && d.lastKm && d.odometerKm < d.lastKm.km
       ? { km: d.odometerKm, last: d.lastKm }
@@ -507,16 +510,10 @@ async function Receive({
         <AcceptanceForm
           shopId={shopId}
           receptionId={d.id}
-          revision={d.revision}
+          reviewed={reviewedOf(d, terms)}
           formToken={newFormToken()}
           today={crDay(new Date())}
-          terms={{
-            version: TERMS_VERSION,
-            text: termsText(TERMS_VERSION, {
-              name: shop.name,
-              phone: phoneShown(shop.phone),
-            }),
-          }}
+          terms={terms}
           names={names}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
           summary={<Recorded shown={d} draftId={d.id} />}

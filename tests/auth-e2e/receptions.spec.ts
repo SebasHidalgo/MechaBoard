@@ -333,11 +333,13 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     page.getByRole("heading", { level: 1, name: `Recepción ${number}` }),
   ).toBeVisible();
   await expect(page.getByText("Mañana, 4:00 p. m.")).toBeVisible();
+  // The hour kept on one line, and a single period after «a. m.».
   await expect(
     page.getByText(
-      /^Beto Ñ Trae aceptó en el mostrador, con Recepción conocida, el /,
+      /^Beto Ñ Trae aceptó en el mostrador, con Recepción conocida, el .+\d [ap]\. m\.$/,
     ),
   ).toBeVisible();
+  await expect(page.getByText(/^Recibido el .+\d [ap]\. m\.$/)).toBeVisible();
   for (const text of [
     "Frenos. Chilla al frenar.",
     "48 000 km · Combustible: ½",
@@ -1466,7 +1468,7 @@ async function promised(page: Page) {
     .click();
 }
 
-test("the received reception: its page for the roles that receive, the histories' lines that lead there, and its old draft address (F2-H)", async ({
+test("the received reception: its page for every member, the histories' lines that lead there, and its old draft address (F2-H)", async ({
   browser,
 }) => {
   const t = await team("recibida");
@@ -1507,11 +1509,15 @@ test("the received reception: its page for the roles that receive, the histories
     reception.getByRole("heading", { level: 1, name: `Recepción ${number}` }),
   ).toBeVisible();
 
-  // A mechanic sees received vehicles in F3: here, the page says who it is for.
+  // A mechanic reads it too (R12); its contacts are not theirs (live.spec.ts).
   const mechanic = await as(browser, t.mechanic);
   await mechanic.goto(`/app/recepciones/${id}`);
-  await expect(mechanic.getByText(/^Las recepciones son para /)).toBeVisible();
-  await expect(mechanic.getByText("Ana Ñ Recibida")).toHaveCount(0);
+  await expect(
+    mechanic.getByRole("heading", { level: 1, name: `Recepción ${number}` }),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByRole("link", { name: "Ana Ñ Recibida" }),
+  ).toBeVisible();
 
   // Another shop's owner finds nothing there.
   const stranger = await team("recibida-otro");

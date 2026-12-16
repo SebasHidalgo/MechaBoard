@@ -41,8 +41,12 @@ vi.mock("next/cache", () => ({
   cacheLife: () => {},
 }));
 
-const { startReceptionAction, saveStepAction, receiveReceptionAction } =
-  await import("@/app/(app)/app/recibir/actions");
+const {
+  startReceptionAction,
+  saveStepAction,
+  receiveReceptionAction,
+  discardDraftAction,
+} = await import("@/app/(app)/app/recibir/actions");
 const { createCustomer, customerTrail, eraseCustomer } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, vehicleTrail } =
@@ -53,10 +57,13 @@ const {
   draftsInProgress,
   receiveReception,
   receptionById,
+  reviewedOf,
+  shopTerms,
 } = await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
 const { newFormToken } = await import("@/server/actions/once");
-const { crDay, REVIEW_AGAIN } = await import("@/lib/acceptance");
+const { ACCEPTED_BY_MAX, crDay, REVIEW_AGAIN } =
+  await import("@/lib/acceptance");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
@@ -134,17 +141,19 @@ async function ready(s = shop) {
   await saved(id, 5, { noDamage: "1" });
   return { ...c, id };
 }
-// Step 8 as the page sends it: tomorrow at 10, the box ticked for the revision shown, a name.
+// Step 8 as the page sends it: tomorrow at 10, the box ticked for what the page shows, a name.
 async function step8(id: string, more: Record<string, string> = {}) {
-  const revision = String(await revisionOf(id));
+  const d = await draftById(shop.ctx.owner, id);
+  const { rows } = await owner.query(
+    "SELECT name, phone FROM shops WHERE id = $1",
+    [shop.shopId],
+  );
   return {
     receptionId: id,
-    revision,
     day: "manana",
     time: "10:00",
-    agreed: revision,
+    agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "  Ana Ñ Recibe ",
-    terms: "1.0",
     formToken: newFormToken(),
     ...more,
   };
@@ -249,6 +258,21 @@ describe("receiving (F2-H)", () => {
         { acceptedBy: "  " },
         { acceptedBy: "Escriba el nombre de quien acepta." },
       ],
+      [
+        { acceptedBy: "ñ".repeat(ACCEPTED_BY_MAX + 1) },
+        {
+          acceptedBy: `Escriba el nombre de quien acepta, hasta ${ACCEPTED_BY_MAX} letras.`,
+        },
+      ],
+      [
+        {
+          day: "fecha",
+          date: crDay(new Date(Date.now() + 400 * 86_400_000)),
+        },
+        { date: "Elija una fecha dentro del próximo año." },
+      ],
+      // A box sent for no page: not what the customer reviewed.
+      [{ agreed: "x" }, { agreed: REVIEW_AGAIN }],
     ];
     for (const [sent, fieldErrors] of cases)
       expect(
@@ -280,6 +304,87 @@ describe("receiving (F2-H)", () => {
     expect(answer).toMatchObject({ fieldErrors: { agreed: REVIEW_AGAIN } });
   });
 
+  it("the box is for what the customer reviewed: the vehicle, its owner or the shop's text changed since unticks it; the text kept is the one shown", async () => {
+    const d = await ready();
+    const shown = await revisionOf(d.id);
+    const { rows: before } = await owner.query(
+      "SELECT name FROM shops WHERE id = $1",
+      [shop.shopId],
+    );
+    const changes: [string, string][] = [
+      ["UPDATE vehicles SET year = 2001 WHERE id = $1", d.vehicle],
+      ["UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1", d.customer],
+      ["UPDATE shops SET name = name || ' Ñ' WHERE id = $1", shop.shopId],
+    ];
+    for (const [sql, id] of changes) {
+      const sent = await step8(d.id);
+      await owner.query(sql, [id]);
+      expect(await receive(sent), sql).toMatchObject({
+        ok: false,
+        changed: true,
+        fieldErrors: { agreed: REVIEW_AGAIN },
+      });
+    }
+    // None of them is the draft's own row: its revision never moved.
+    expect(await revisionOf(d.id)).toBe(shown);
+    expect((await row(d.id)).status).toBe("draft");
+    // What step 8 does not show, the owner's phone, leaves the box as it is.
+    const sent = await step8(d.id);
+    await owner.query("UPDATE customers SET phone = $2 WHERE id = $1", [
+      d.customer,
+      `+506${mobile()}`,
+    ]);
+    expect(landing(await receive(sent))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-lista`,
+    );
+    const { rows } = await owner.query("SELECT name FROM shops WHERE id = $1", [
+      shop.shopId,
+    ]);
+    expect(rows[0].name).toMatch(/ Ñ$/);
+    expect((await row(d.id)).terms_text).toContain(
+      `El cliente revisó con ${rows[0].name}`,
+    );
+    await owner.query("UPDATE shops SET name = $2 WHERE id = $1", [
+      shop.shopId,
+      before[0].name,
+    ]);
+  });
+
+  it("reads the vehicle and its owner as they are when it records: an edit not yet committed is waited for, then refuses the box", async () => {
+    const d = await ready();
+    const sent = await step8(d.id);
+    const editor = await owner.connect();
+    try {
+      await editor.query("BEGIN");
+      await editor.query(
+        "UPDATE customers SET name = 'Ana Ñ Mientras' WHERE id = $1",
+        [d.customer],
+      );
+      const { rows } = await editor.query("SELECT pg_backend_pid() AS pid");
+      const answer = receive(sent);
+      // Until receiving waits on the edit, or answers without waiting.
+      const waits = async () => {
+        for (let i = 0; i < 200; i++) {
+          const { rows: w } = await owner.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          if (w[0].n) return;
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      };
+      await Promise.race([answer, waits()]);
+      await editor.query("COMMIT");
+      expect(await answer).toMatchObject({
+        ok: false,
+        fieldErrors: { agreed: REVIEW_AGAIN },
+      });
+    } finally {
+      editor.release();
+    }
+    expect((await row(d.id)).status).toBe("draft");
+  });
+
   it("only one of two people receiving the same draft at once receives it; the other is told, and the trail has one line", async () => {
     const d = await ready();
     const [a, b] = [await step8(d.id), await step8(d.id)];
@@ -308,6 +413,46 @@ describe("receiving (F2-H)", () => {
       values: expect.objectContaining({ acceptedBy: b.acceptedBy }),
     });
     expect(cache.paths).toContain("/app/recibir");
+  });
+
+  it("a step saved or the draft discarded on a page left open once someone else received it says so, and lands on the reception", async () => {
+    const d = await ready();
+    const shown = String(await revisionOf(d.id));
+    await receive(await step8(d.id));
+    as("admin");
+    const step = (more: Record<string, string> = {}) =>
+      saveStepAction(
+        form({
+          receptionId: d.id,
+          step: "3",
+          revision: shown,
+          reported: "Frenos.",
+          formToken: newFormToken(),
+          ...more,
+        }),
+      ).catch((e: unknown) => e);
+    expect(await step()).toMatchObject({
+      ok: false,
+      tone: "warning",
+      changed: true,
+      error:
+        "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.",
+    });
+    expect(
+      await discardDraftAction(
+        form({ receptionId: d.id, revision: shown }),
+      ).catch((e: unknown) => e),
+    ).toMatchObject({
+      ok: false,
+      tone: "warning",
+      rowChanged: true,
+      error: "Otra persona ya recibió este vehículo: ya no se puede descartar.",
+    });
+    fake.scripts = false;
+    expect(landing(await step())).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-recibida`,
+    );
+    expect((await row(d.id)).reported).toBeNull();
   });
 
   it("a double tap of «Recibir» lands both on the reception; before the scripts, a late one lands there too, said", async () => {
@@ -344,23 +489,29 @@ describe("receiving (F2-H)", () => {
 });
 
 describe("the received reception", () => {
-  it("shows what was recorded and accepted to the roles that receive; a mechanic is refused, another shop sees nothing", async () => {
+  it("shows what was recorded and accepted to every member, the phone of who brought it to the roles that see contacts (R12); another shop sees nothing", async () => {
     const d = await ready();
+    await saved(d.id, 2, {
+      broughtBy: "1",
+      broughtByName: "Beto Ñ Trae",
+      broughtByPhone: "8888-1234",
+    });
     await receive(await step8(d.id));
-    for (const role of ["owner", "admin", "reception"] as const)
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
       expect(await receptionById(shop.ctx[role], d.id)).toMatchObject({
         id: d.id,
         owner: { id: d.customer, name: "Ana Ñ Recibe" },
         broughtByName: "Beto Ñ Trae",
+        broughtByPhone: role === "mechanic" ? null : "+50688881234",
         damages: [],
         accepted: {
           via: "counter",
           by: "Ana Ñ Recibe",
+          staff: expect.any(String),
           version: "1.0",
           text: expect.stringContaining("El cliente revisó con"),
         },
       });
-    await expect(receptionById(shop.ctx.mechanic, d.id)).rejects.toThrow();
     expect(await receptionById(other.ctx.owner, d.id)).toBeNull();
     // A draft has no received page.
     const open = await ready();

@@ -85,6 +85,12 @@ test("opening a shop, the profile and the shop's details work before the scripts
   await page.reload();
   await expect(shopPhone).toHaveValue(/2551.?1111/);
   await expect(page.getByLabel("Cantón")).toHaveValue("302");
+  // Enter in a field saves, as «Guardar cambios» does: «Ver cantones» comes after the form's default button.
+  await shopPhone.fill("2551-2222");
+  await saved(page, () => shopPhone.press("Enter"));
+  await expect(page).toHaveURL(/\/app\/ajustes\?aviso=taller-guardado$/);
+  await page.reload();
+  await expect(shopPhone).toHaveValue(/2551.?2222/);
 
   expect(seen.filter((u) => fieldInAddress.test(u))).toEqual([]);
 });

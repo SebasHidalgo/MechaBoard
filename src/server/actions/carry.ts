@@ -79,9 +79,15 @@ export async function carryValues(
   const v = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
   );
-  const text = JSON.stringify({ w: await holder(), v });
+  const [user, w] = await Promise.all([currentUser(), holder()]);
+  const text = JSON.stringify({ w, v });
   const key = reloadKey(n);
-  if (text.length <= VALUES_MAX && (await formStore.claim(key)).state === "new")
+  // A person's own: nobody signed in keeps anything in the store.
+  if (
+    user &&
+    text.length <= VALUES_MAX &&
+    (await formStore.claim(key)).state === "new"
+  )
     await formStore.answer(key, Buffer.from(seal(reloadUse(n), text)));
   const url = new URL(page, "http://page.invalid");
   url.searchParams.delete(ANSWER_PARAM);

@@ -82,14 +82,14 @@ export function Recorded({
   return (
     <dl className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
       {STEPS.filter((s) => s.n !== LAST_STEP).map((s) => (
-        // «Cambiar» on the step's own line: the value below takes the row's whole width.
+        // «Cambiar» on the step's own line, its target over the row's padding, nothing painted under the value: the value takes the row's whole width.
         <div key={s.n} className="grid gap-0.5 px-4 py-2.5">
-          <dt className="flex min-h-tap items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
+          <dt className="flex items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
             {s.title}
             {draftId && s.n > 1 && (
               <Link
                 href={stepHref(draftId, s.n)}
-                className="-mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus"
+                className="-my-3 -mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
               >
                 Cambiar<span className="sr-only">: {s.title}</span>
               </Link>

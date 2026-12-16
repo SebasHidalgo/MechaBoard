@@ -63,6 +63,8 @@ type Spec<S extends z.ZodType, T = unknown> = {
   refused?: (refusal: Refusal | null, form: FormData) => string | undefined;
   // The form's page, where any other failure posted before the scripts lands, carried (src/server/actions/carry.ts).
   page?: string | ((form: FormData) => string | null);
+  // Its form has «Ver marcas» or the like: before the scripts, the page again with what was typed (docs/forms.md).
+  reload?: true;
 };
 
 type Failure = Extract<ActionResult<never>, { ok: false }>;
@@ -148,7 +150,7 @@ function run<S extends z.ZodType, T>(
       // «Ver marcas» and the like, before the scripts: the form's page again, with what was typed (docs/forms.md).
       const page =
         typeof spec.page === "function" ? spec.page(form) : spec.page;
-      if (form.has(RELOAD) && page && !(await withScripts())) {
+      if (spec.reload && form.has(RELOAD) && page && !(await withScripts())) {
         const typed = Object.entries(values).filter(([k]) => k !== RELOAD);
         redirect(await carryValues(page, Object.fromEntries(typed)));
       }

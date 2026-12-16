@@ -57,8 +57,15 @@ function stepPage(form: FormData) {
 // Recibir with the search the answer came from.
 const searchPage = (form: FormData) =>
   `/app/recibir?${new URLSearchParams({ placa: String(form.get("placa") ?? "").slice(0, 40) })}`;
-const gone = (refusal: Refusal | null) =>
-  refusal?.options.reason === "recepcion.no-esta" ? GONE_PAGE : undefined;
+// A draft gone lands on Recibir; one received, on its own page, said.
+function gone(refusal: Refusal | null, form: FormData) {
+  const id = String(form.get("receptionId") ?? "");
+  if (refusal?.options.reason === "recepcion.recibida" && UUID.test(id))
+    return `${receptionHref(id)}?aviso=recepcion-recibida`;
+  return refusal?.options.reason === "recepcion.no-esta"
+    ? GONE_PAGE
+    : undefined;
+}
 
 function refuse(codes: string[]): never {
   if (codes.includes("recepcion.no-esta"))
@@ -256,6 +263,12 @@ export const discardDraftAction = shopAction(
   },
   async ({ receptionId, revision }, { ctx }) => {
     const answer = await discardDraft(ctx, receptionId, revision);
+    // The dialog closes, and the page is drawn again as the received reception's.
+    if (!answer.ok && answer.codes.includes("recepcion.recibida"))
+      throw new Refusal(
+        "Otra persona ya recibió este vehículo: ya no se puede descartar.",
+        { reason: "recepcion.recibida", rowChanged: true, tone: "warning" },
+      );
     if (!answer.ok) refuse(answer.codes);
     return null;
   },
@@ -270,20 +283,15 @@ export const receiveReceptionAction = shopAction(
       const id = String(form.get("receptionId") ?? "");
       return UUID.test(id) ? stepHref(id, LAST_STEP) : null;
     },
-    refused: (refusal, form) => {
-      const id = String(form.get("receptionId") ?? "");
-      return refusal?.options.reason === "recepcion.recibida" && UUID.test(id)
-        ? `${receptionHref(id)}?aviso=recepcion-recibida`
-        : gone(refusal);
-    },
+    refused: gone,
     // A refusal as stale draws step 8 again with what the others saved.
     revalidate: [FLOW],
   },
   async (form, { ctx }) => {
     const id = form.receptionId ?? "";
     const answer = await receiveReception(ctx, id, form);
-    // Someone saved a step since the page drew it: the box goes, and step 8 is drawn again with it.
-    if (!answer.ok && answer.codes.includes("recepcion.cambio"))
+    // Something step 8 showed changed since: the box goes, and step 8 is drawn again with it.
+    if (!answer.ok && answer.codes.includes("agreed.cambio"))
       throw new Refusal(REVIEW_AGAIN, {
         reason: "recepcion.cambio",
         changed: true,

@@ -5,8 +5,6 @@ import { PlateBadge } from "@/components/domain/plate-badge";
 import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
-import { buttonVariants } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { promisedShown, receptionNumber } from "@/lib/acceptance";
 import { plateShown } from "@/lib/customer-display";
@@ -14,8 +12,6 @@ import { LAST_STEP } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
-import { can } from "@/shared/permissions";
-import { roleName } from "@/shared/roles";
 import { Heading, Row } from "../../clientes/parts";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
@@ -32,44 +28,21 @@ const whenOf = new Intl.DateTimeFormat("es-CR", {
   dateStyle: "long",
   timeStyle: "short",
 });
+// «1:51 a. m.» kept on one line; a sentence ends once, as the hour already ends with a period.
+const whenShown = (d: Date) =>
+  whenOf.format(d).replace(/ (?=[ap]\.)/, "\u00a0");
+const ended = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 
 const link =
   "inline-flex min-h-tap items-center justify-self-start font-bold break-words underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus";
 
-// A received reception (F2-H): what was recorded, the promise and the acceptance, read only; the roles that receive (R12), mechanics in F3.
+// A received reception (F2-H): what was recorded, the promise and the acceptance, read only, for every member (R12); contacts for the roles that see them.
 export default async function Page({
   params,
 }: PageProps<"/app/recepciones/[id]">) {
   await connection();
   const read = liveSince();
   const { ctx } = await requireShopSession();
-  if (!can(ctx.role, { action: "receiveVehicles" }))
-    return (
-      <div className="grid gap-8 md:gap-10">
-        <ShopShown shopId={ctx.shopId} />
-        <PageHeader
-          back={{ href: "/app", label: "Inicio" }}
-          title="Recepción"
-        />
-        <div className="grid max-w-2xl justify-items-start gap-5">
-          <Notice
-            title={`Las recepciones son para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`}
-          >
-            Con el rol {roleName("mechanic")} usted no las abre.
-          </Notice>
-          <Link
-            href="/app"
-            className={buttonVariants({
-              variant: "ink",
-              size: "lg",
-              className: "w-full sm:w-auto",
-            })}
-          >
-            Ir a Inicio
-          </Link>
-        </div>
-      </div>
-    );
   const { id } = await params;
   const r = await receptionById(ctx, id);
   if (!r) return <NotFoundHere />;
@@ -78,84 +51,73 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      {/* An erasure empties its copies; the vehicle's line is as it is now. */}
-      <LiveRefresh topic={topics.reception(ctx.shopId, r.id)} since={read} />
+      {/* Its vehicle's line, and its customer's erasure, which empties the copies; every member hears the customers' topic. */}
       <LiveRefresh
         topic={topics.customers(ctx.shopId)}
         since={read}
-        ids={[r.vehicle.id]}
+        ids={r.owner.id ? [r.vehicle.id, r.owner.id] : [r.vehicle.id]}
       />
       <PageHeader
         back={{ href: "/app", label: "Inicio" }}
         title={
           <span className="numeric">Recepción {receptionNumber(r.number)}</span>
         }
-        lead={`Recibido el ${whenOf.format(r.receivedAt)}.`}
+        lead={ended(`Recibido el ${whenShown(r.receivedAt)}`)}
       />
       <div className="grid items-start gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-10">
-        <section
-          aria-labelledby="entrega"
-          className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
-        >
-          <div className="border-b-2 border-border-strong bg-surface-paper px-5 py-3">
-            <h2
-              id="entrega"
-              className="font-display text-app-title font-extrabold"
-            >
-              Entrega
-            </h2>
-          </div>
-          <dl className="divide-y-2 divide-border-subtle">
-            <Row term="Se lo prometió para">
-              <span className="numeric text-app-field font-bold">
-                {promisedShown(r.promisedAt, new Date())}
-              </span>
-            </Row>
-            <Row term="Vehículo">
-              <Link
-                href={`/app/vehiculos/${r.vehicle.id}`}
-                className="inline-flex min-h-tap items-center gap-3 rounded-control focus-visible:outline-3 focus-visible:outline-focus"
-              >
-                <PlateBadge size="sm" plate={plate} />
-                <span className="font-semibold break-words underline underline-offset-4">
-                  {r.vehicle.line}
+        <section aria-labelledby="entrega" className="grid gap-4">
+          <Heading id="entrega">Entrega</Heading>
+          <div className="overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
+            <dl className="divide-y-2 divide-border-subtle">
+              <Row term="Se lo prometió para">
+                <span className="numeric text-app-field font-bold">
+                  {promisedShown(r.promisedAt, new Date())}
                 </span>
-              </Link>
-            </Row>
-            <Row term="Cliente">
-              {r.owner.name ? (
-                <Link href={`/app/clientes/${r.owner.id}`} className={link}>
-                  {r.owner.name}
+              </Row>
+              <Row term="Vehículo">
+                <Link
+                  href={`/app/vehiculos/${r.vehicle.id}`}
+                  className="inline-flex min-h-tap items-center gap-3 rounded-control focus-visible:outline-3 focus-visible:outline-focus"
+                >
+                  <PlateBadge size="sm" plate={plate} />
+                  <span className="font-semibold break-words underline underline-offset-4">
+                    {r.vehicle.line}
+                  </span>
                 </Link>
-              ) : (
-                <span className="font-semibold">{ownerName(r.owner)}</span>
-              )}
-            </Row>
-            <Row term="Aceptación">
-              <span className="break-words">
-                {accepted.by
-                  ? `${accepted.by} aceptó en el mostrador`
-                  : "El cliente aceptó en el mostrador"}
-                {accepted.staff && `, con ${accepted.staff}`}
-                {accepted.at && (
-                  <>
-                    , el{" "}
-                    <span className="numeric">
-                      {whenOf.format(accepted.at)}
-                    </span>
-                  </>
+              </Row>
+              <Row term="Cliente">
+                {r.owner.name ? (
+                  <Link href={`/app/clientes/${r.owner.id}`} className={link}>
+                    {r.owner.name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">{ownerName(r.owner)}</span>
                 )}
-                .
-              </span>
-            </Row>
-          </dl>
-          <figure className="grid gap-1.5 border-t-2 border-border-subtle bg-surface-paper px-5 py-4">
-            <figcaption className="text-app-label text-ink-muted">
-              Lo que aceptó, versión{" "}
-              <span className="numeric">{accepted.version}</span>
-            </figcaption>
-            <blockquote className="break-words">{accepted.text}</blockquote>
-          </figure>
+              </Row>
+              <Row term="Aceptación">
+                <span className="numeric break-words">
+                  {ended(
+                    [
+                      accepted.by
+                        ? `${accepted.by} aceptó en el mostrador`
+                        : "El cliente aceptó en el mostrador",
+                      accepted.staff && `, con ${accepted.staff}`,
+                      accepted.at && `, el ${whenShown(accepted.at)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(""),
+                  )}
+                </span>
+              </Row>
+            </dl>
+            <figure className="grid gap-1.5 border-t-2 border-border-subtle bg-surface-paper px-5 py-4">
+              <figcaption className="text-app-label text-ink-muted">
+                Lo que aceptó, versión{" "}
+                <span className="numeric">{accepted.version}</span>
+              </figcaption>
+              <blockquote className="break-words">{accepted.text}</blockquote>
+            </figure>
+          </div>
         </section>
         <section aria-labelledby="anotado" className="grid gap-4">
           <Heading id="anotado">Lo anotado</Heading>

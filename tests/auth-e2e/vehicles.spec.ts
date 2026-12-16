@@ -971,7 +971,8 @@ test("without scripts: a new vehicle with make and model chosen, a repeated plat
 
   await page.goto(`/app/vehiculos/${id}/editar`);
   await page.getByLabel(/^Año/).fill("2018");
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  // Enter in a field saves: «Ver marcas» and «Ver modelos» come after the form's default button.
+  await page.getByLabel(/^Año/).press("Enter");
   await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=vehiculo-guardado`);
   await expect(
     page.getByRole("region", { name: "Datos" }).getByText("2018"),

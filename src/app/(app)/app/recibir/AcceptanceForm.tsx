@@ -67,7 +67,7 @@ function promiseIn(form: HTMLFormElement | null) {
 export function AcceptanceForm({
   shopId,
   receptionId,
-  revision,
+  reviewed,
   formToken,
   today,
   terms,
@@ -77,8 +77,8 @@ export function AcceptanceForm({
 }: {
   shopId: string;
   receptionId: string;
-  // The draft as the page showed it: receiving a newer one asks to review it first.
-  revision: number;
+  // What the customer reviews, as the box's value: a change to it asks to review it again (reviewedOf).
+  reviewed: string;
   formToken: string;
   // Costa Rica's day, YYYY-MM-DD: no date before it.
   today: string;
@@ -101,17 +101,17 @@ export function AcceptanceForm({
   const box = useRef<HTMLInputElement>(null);
   const sent = state?.ok === false ? state.values : undefined;
   const [accepted, setAccepted] = useState(sent?.acceptedBy ?? names[0] ?? "");
-  // Ticked for another revision: someone saved a step since, so the customer has not reviewed this one.
+  // Ticked for what the page showed before: something changed since, so the customer has not reviewed this.
   const [stale, setStale] = useState(false);
-  const shown = useRef(revision);
+  const shown = useRef(reviewed);
   useLayoutEffect(() => {
-    if (shown.current === revision) return;
-    shown.current = revision;
+    if (shown.current === reviewed) return;
+    shown.current = reviewed;
     if (box.current?.checked) {
       box.current.checked = false;
       setStale(true);
     }
-  }, [revision]);
+  }, [reviewed]);
   const refused = refusalToast(state, SHOWN);
   const hold = () =>
     holdAccepting(receptionId, {
@@ -161,8 +161,6 @@ export function AcceptanceForm({
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
-      <input type="hidden" name="revision" value={revision} />
-      <input type="hidden" name="terms" value={terms.version} />
       <input type="hidden" name="formToken" value={formToken} />
 
       <fieldset disabled={pending} className="group/promise grid gap-3">
@@ -171,10 +169,14 @@ export function AcceptanceForm({
           role="radiogroup"
           aria-label="Día"
           {...invalid("day")}
-          className="grid grid-cols-3 gap-2"
+          className="flex flex-wrap gap-2"
         >
+          {/* Each as wide as its words, then the row shared: «Elegir fecha» on one line at 360 px. */}
           {PROMISE_DAYS.map((d) => (
-            <label key={d.value} className={cn(chip, "min-h-tap-lg")}>
+            <label
+              key={d.value}
+              className={cn(chip, "min-h-tap-lg flex-auto whitespace-nowrap")}
+            >
               <input
                 type="radio"
                 name="day"
@@ -294,9 +296,9 @@ export function AcceptanceForm({
               ref={box}
               type="checkbox"
               name="agreed"
-              // The revision it was ticked for: a kept draft brings it back only for the same one.
-              value={revision}
-              defaultChecked={sent?.agreed === String(revision)}
+              // What it was ticked for: a kept draft brings it back only for the same.
+              value={reviewed}
+              defaultChecked={sent?.agreed === reviewed}
               onChange={() => setStale(false)}
               aria-invalid={agreedProblem ? true : undefined}
               aria-describedby={[agreedProblem && "agreed-error", "terms"]
