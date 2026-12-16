@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { VEHICLE_TYPES } from "@/lib/customers";
 
-// The catalog's first load (docs/f2.md, "The catalog", amendment 9); vehicles.test.ts holds its rules.
+// The catalog the deploy loads (docs/f2.md, "The catalog"); vehicles.test.ts holds its rules, catalog-load.test.ts its loading.
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 afterAll(() => db.end());
@@ -9,22 +11,96 @@ const rows = async (sql: string, params: unknown[] = []) =>
   (await db.query(sql, params)).rows;
 // Other test files add makes of their own, all with this prefix.
 const OURS = "id NOT LIKE 'zz-%'";
+const dataset = JSON.parse(
+  readFileSync("prisma/catalog/catalog.json", "utf8"),
+) as {
+  version: string;
+  makes: { id: string }[];
+  models: { id: string; types: string[] }[];
+};
+const typesOf = async (make: string, model: string) =>
+  (
+    await rows(
+      `SELECT t.type::text FROM vehicle_model_types t JOIN vehicle_models d ON d.id = t.model_id
+       WHERE d.make_id = $1 AND d.name = $2 ORDER BY 1`,
+      [make, model],
+    )
+  ).map((r) => r.type);
 
 describe("the vehicle catalog", () => {
-  it("is broad: many makes of cars and of motorcycles, many models", async () => {
-    const [makes] = await rows(
-      `SELECT count(*) FILTER (WHERE cars)::int AS cars,
-              count(*) FILTER (WHERE motorcycles)::int AS motorcycles
-       FROM vehicle_makes WHERE ${OURS}`,
+  it("is the dataset the deploy loaded: its version, its makes, its models and their types", async () => {
+    expect(await rows("SELECT version FROM vehicle_catalog_state")).toEqual([
+      { version: dataset.version },
+    ]);
+    const [held] = await rows(
+      `SELECT (SELECT count(*)::int FROM vehicle_makes WHERE ${OURS}) AS makes,
+              (SELECT count(*)::int FROM vehicle_models WHERE make_id NOT LIKE 'zz-%') AS models,
+              (SELECT count(*)::int FROM vehicle_model_types WHERE model_id NOT LIKE 'zz-%') AS types`,
     );
-    const [models] = await rows(
-      `SELECT count(*)::int AS total, count(*) FILTER (WHERE kind = 'motorcycle')::int AS motorcycles
-       FROM vehicle_models WHERE make_id NOT LIKE 'zz-%'`,
+    expect(held).toEqual({
+      makes: dataset.makes.length,
+      models: dataset.models.length,
+      types: dataset.models.reduce((n, m) => n + m.types.length, 0),
+    });
+  });
+
+  it.each(VEHICLE_TYPES.map((t) => [t]))(
+    "offers makes and models of type %s",
+    async (type) => {
+      const [n] = await rows(
+        `SELECT count(DISTINCT d.make_id)::int AS makes, count(*)::int AS models
+         FROM vehicle_model_types t JOIN vehicle_models d ON d.id = t.model_id
+         WHERE t.type = $1 AND d.make_id NOT LIKE 'zz-%'`,
+        [type],
+      );
+      expect(n.makes).toBeGreaterThanOrEqual(4);
+      expect(n.models).toBeGreaterThanOrEqual(4);
+    },
+  );
+
+  it("offers no BMW for a pickup, and BMW for an SUV", async () => {
+    const of = (type: string) =>
+      rows(
+        `SELECT d.name FROM vehicle_models d JOIN vehicle_model_types t ON t.model_id = d.id
+         WHERE d.make_id = 'bmw' AND t.type = $1`,
+        [type],
+      );
+    expect(await of("pickup")).toEqual([]);
+    expect((await of("suv")).map((r) => r.name)).toEqual(
+      expect.arrayContaining(["X5", "X6"]),
     );
-    expect(makes.cars).toBeGreaterThanOrEqual(100);
-    expect(makes.motorcycles).toBeGreaterThanOrEqual(30);
-    expect(models.total).toBeGreaterThanOrEqual(2000);
-    expect(models.motorcycles).toBeGreaterThanOrEqual(500);
+  });
+
+  it("puts a model of two types under both: the Hiace, the Land Cruiser", async () => {
+    expect(await typesOf("toyota", "Hiace")).toEqual(["microbus", "van"]);
+    expect(await typesOf("toyota", "Land Cruiser")).toEqual(["pickup", "suv"]);
+  });
+
+  it.each([
+    ["caterpillar", "320", "special_equipment"],
+    ["john-deere", "5090E", "special_equipment"],
+    ["takana", "Wolf", "moped"],
+    ["isuzu", "NPR", "light_truck"],
+    ["hino", "Serie 500", "heavy_truck"],
+    ["freightliner", "Cascadia", "tractor_unit"],
+    ["jac", "Sunray", "microbus"],
+    ["toyota", "Coaster", "midibus"],
+    ["mercedes-benz", "O 500", "bus"],
+    ["bajaj", "RE", "other"],
+  ])(
+    "covers the Costa Rican market's lines: %s %s is %s",
+    async (make, name, type) => {
+      expect(await typesOf(make, name)).toContain(type);
+    },
+  );
+
+  it("gives every model a type", async () => {
+    expect(
+      await rows(
+        `SELECT d.id FROM vehicle_models d WHERE d.make_id NOT LIKE 'zz-%'
+         AND NOT EXISTS (SELECT 1 FROM vehicle_model_types t WHERE t.model_id = d.id)`,
+      ),
+    ).toEqual([]);
   });
 
   it.each([
@@ -53,6 +129,26 @@ describe("the vehicle catalog", () => {
     ).toHaveLength(1);
   });
 
+  it("names nothing twice, whatever its case, accents, spaces or signs (BMW's i3 once)", async () => {
+    const folded = "replace(app.search_key(name), ' ', '')";
+    expect(
+      await rows(
+        `SELECT ${folded} FROM vehicle_makes WHERE ${OURS} GROUP BY 1 HAVING count(*) > 1`,
+      ),
+    ).toEqual([]);
+    expect(
+      await rows(
+        `SELECT make_id, ${folded} FROM vehicle_models GROUP BY 1, 2 HAVING count(*) > 1`,
+      ),
+    ).toEqual([]);
+    expect(
+      await rows(
+        "SELECT name FROM vehicle_models WHERE make_id = 'bmw' AND lower(name) = 'i3'",
+      ),
+    ).toEqual([{ name: "i3" }]);
+  });
+
+  // F2-B's columns, which main's code reads until the contract (docs/deploy.md §5.1).
   it("gives every make models of its own kinds", async () => {
     expect(
       await rows(
@@ -74,27 +170,6 @@ describe("the vehicle catalog", () => {
          WHERE m.${OURS} AND (
            (NOT m.cars AND v.kind NOT IN ('motorcycle', 'other'))
            OR (NOT m.motorcycles AND v.kind = 'motorcycle'))`,
-      ),
-    ).toEqual([]);
-  });
-
-  it("names nothing twice, whatever the letter case", async () => {
-    expect(
-      await rows(
-        `SELECT lower(name) FROM vehicle_makes WHERE ${OURS} GROUP BY 1 HAVING count(*) > 1`,
-      ),
-    ).toEqual([]);
-    expect(
-      await rows(
-        "SELECT make_id, lower(name) FROM vehicle_models GROUP BY 1, 2 HAVING count(*) > 1",
-      ),
-    ).toEqual([]);
-  });
-
-  it("knows every model's vehicle type", async () => {
-    expect(
-      await rows(
-        "SELECT id FROM vehicle_models WHERE kind IS NULL AND make_id NOT LIKE 'zz-%'",
       ),
     ).toEqual([]);
   });

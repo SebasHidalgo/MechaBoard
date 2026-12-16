@@ -89,6 +89,7 @@ export const DEPLOY_STEPS = [
   ["node", ["tools/db/check-migrations.mjs"]],
   ["pnpm", ["db:lockdown"]],
   ["pnpm", ["exec", "prisma", "migrate", "deploy"]],
+  ["node", ["tools/db/catalog.mjs"]],
   ["pnpm", ["db:bootstrap"]],
   ["node", ["tools/db/check-rls.mjs"]],
 ];

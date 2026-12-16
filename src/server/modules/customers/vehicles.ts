@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { makeFits, modelFits, type VehicleType } from "@/lib/customers";
+import type { VehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import { vehicleLine } from "@/lib/customer-display";
 import { DuplicatePlateError, withShop, type ShopContext } from "@/server/db";
@@ -15,23 +15,40 @@ import { vehicleSchema, type VehicleInput } from "./schemas";
 
 const uuid = z.uuid();
 
-// The make and its model as the catalog has them, of the type's family; the foreign keys and vehicles_guard (MB032) hold the same.
+type CatalogPick = {
+  type: VehicleType;
+  makeId: string | null;
+  modelId: string | null;
+};
+
+// A catalog make with a model of the type, and its model of the type (F2-G3); as vehicles_guard (MB032), only what changes is checked.
 async function checkCatalog(
   db: Prisma.TransactionClient,
-  v: { type: VehicleType; makeId: string | null; modelId: string | null },
+  v: CatalogPick,
+  was: CatalogPick | null = null,
 ) {
-  if (!v.makeId) return;
-  const make = await db.vehicleMake.findUnique({
-    where: { id: v.makeId },
-    select: { cars: true, motorcycles: true },
-  });
-  if (!make || !makeFits(make, v.type)) throw fieldError("makeId");
-  if (!v.modelId) return;
-  const model = await db.vehicleModel.findFirst({
-    where: { id: v.modelId, makeId: v.makeId },
-    select: { kind: true },
-  });
-  if (!model || !modelFits(model.kind, v.type)) throw fieldError("modelId");
+  const retyped = !was || was.type !== v.type;
+  if (v.makeId && (retyped || was.makeId !== v.makeId)) {
+    const fits = await db.vehicleModel.findFirst({
+      where: { makeId: v.makeId, types: { some: { type: v.type } } },
+      select: { id: true },
+    });
+    if (!fits) throw fieldError("makeId");
+  }
+  if (
+    v.modelId &&
+    (retyped || was.modelId !== v.modelId || was.makeId !== v.makeId)
+  ) {
+    const fits = await db.vehicleModel.findFirst({
+      where: {
+        id: v.modelId,
+        makeId: v.makeId ?? "",
+        types: { some: { type: v.type } },
+      },
+      select: { id: true },
+    });
+    if (!fits) throw fieldError("modelId");
+  }
 }
 
 // The vehicle that already has this plate, so the form can offer it.
@@ -206,9 +223,12 @@ export async function updateVehicle(
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
     // Gone first: a vehicle not in this shop says so, whatever its plate.
-    if (!(await db.vehicle.findFirst({ where: { id }, select: { id: true } })))
-      throw new NotFoundError("vehicle");
-    await checkCatalog(db, data);
+    const was = await db.vehicle.findFirst({
+      where: { id },
+      select: { type: true, makeId: true, modelId: true },
+    });
+    if (!was) throw new NotFoundError("vehicle");
+    await checkCatalog(db, data, was);
     await refuseRepeat(db, data, id);
     const { count } = await db.vehicle.updateMany({ where: { id }, data });
     if (!count) throw new NotFoundError("vehicle");

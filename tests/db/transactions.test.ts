@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import seed from "../../prisma/seed.json";
 import { shopWithOwner } from "../support/shops";
 import { account, admin, cleanUp, shopInvitation } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 const [A] = seed.shops.map((s) => s.id);
 const [ownerA] = seed.profiles.map((p) => p.id);
@@ -91,8 +92,7 @@ describe("withShop's transaction", () => {
       // lock_timeout, well before Prisma's own 5 s limit on the transaction.
       expect(Date.now() - t0).toBeLessThan(3_500);
     } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
+      await rollback(holder);
     }
     // Nothing changed, and the next request goes through.
     const role = await owner.query(
@@ -185,8 +185,7 @@ describe("withSelf", () => {
       await expect(run()).rejects.toBeInstanceOf(BusyError);
       expect(Date.now() - t0).toBeLessThan(3_500);
     } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
+      await rollback(holder);
     }
   };
 

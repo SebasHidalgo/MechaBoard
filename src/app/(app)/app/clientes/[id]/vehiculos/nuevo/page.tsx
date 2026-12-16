@@ -9,7 +9,7 @@ import { lastYear } from "@/lib/vehicle-form";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { catalogMakes } from "@/server/modules/customers/catalog";
+import { formCatalog } from "@/server/modules/customers/catalog";
 import { customerById } from "@/server/modules/customers/customers";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../NoAccess";
@@ -64,8 +64,7 @@ export default async function Page({
               customerId={c.id}
               formToken={newFormToken()}
               initial={EMPTY}
-              makes={await catalogMakes(ctx)}
-              models={[]}
+              catalog={await formCatalog(ctx)}
               lastYear={lastYear()}
               cancelHref={back.href}
             />

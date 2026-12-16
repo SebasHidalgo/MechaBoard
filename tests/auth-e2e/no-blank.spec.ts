@@ -76,7 +76,6 @@ const noScripts = (page: Page) =>
   page.route("**/_next/static/chunks/**/*.js", (r) => r.abort());
 
 test("a page that is not found says so, without scripts", async ({ page }) => {
-  test.setTimeout(120_000);
   const { owner } = await shop();
   await signIn(page, owner.email);
   await noScripts(page);
@@ -109,7 +108,6 @@ test("a page that is not found says so, without scripts", async ({ page }) => {
 test("a page that redirects takes the browser there, without scripts", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const { owner, draft } = await shop();
   await signIn(page, owner.email);
   await noScripts(page);
@@ -151,7 +149,6 @@ test("a page that redirects takes the browser there, without scripts", async ({
 test("signed out, or for another role, a page still answers without scripts", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const { shopId } = await shop();
   await noScripts(page);
   await page.goto("/app/clientes");

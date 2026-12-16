@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -160,6 +161,7 @@ export function KeptForm({
   answer = null,
   keep = true,
   ask = true,
+  saved = null,
   children,
 }: {
   // Whose draft it is (the person, and the shop if any): another never gets it back.
@@ -171,12 +173,33 @@ export function KeptForm({
   keep?: boolean;
   // False for a step that saves nothing (sign-in): leaving asks nothing.
   ask?: boolean;
+  // What the form shows as saved: a newer one draws the form again (docs/forms.md, "What a form shows").
+  saved?: unknown;
   children: ReactNode;
 }) {
   const [round, setRound] = useState(0);
   const [leaving, setLeaving] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const live = useRef({ dirty: false, saved: () => {} });
+  const live = useRef({ dirty: false, touched: false, saved: () => {} });
+  const drawn = useRef<HTMLFormElement | null>(null);
+  // What the form on screen was drawn from: a form remembers its fields, so a newer save draws it again.
+  const stamp = JSON.stringify(saved);
+  const built = useRef(stamp);
+  const redraw = useEffectEvent(() => {
+    built.current = stamp;
+    setRound((r) => r + 1);
+  });
+  // Its own save: what is on screen is what was saved.
+  const adopt = useEffectEvent(() => {
+    built.current = stamp;
+  });
+  // Unless the person touched it since, or is in one of its fields: then once they leave them.
+  const follow = useEffectEvent(() => {
+    const form = box.current?.querySelector("form:not([role=search])");
+    if (built.current === stamp || live.current.touched) return;
+    if (form?.contains(document.activeElement)) return;
+    redraw();
+  });
   const pendingLeave = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -198,6 +221,9 @@ export function KeptForm({
       "form:not([role=search])",
     );
     if (!form) return;
+    // A form drawn anew is untouched; one shown again keeps what the person did to it.
+    if (form !== drawn.current) live.current.touched = false;
+    drawn.current = form;
     const page = `${PREFIX}${owner}:${location.pathname}:`;
     storage.others(page);
     const key = `${page}${name}`;
@@ -217,7 +243,8 @@ export function KeptForm({
       } catch {}
     } else storage.set(key, null);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const changed = () => {
+    const changed = (e?: Event) => {
+      if (e) live.current.touched = true;
       live.current.dirty = print(form) !== base;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -228,7 +255,9 @@ export function KeptForm({
     live.current.saved = () => {
       base = print(form);
       live.current.dirty = false;
+      live.current.touched = false;
       storage.set(key, null);
+      adopt();
     };
     const onClick = (e: MouseEvent) => {
       if (!ask || !live.current.dirty) return;
@@ -249,24 +278,31 @@ export function KeptForm({
       e.stopPropagation();
       setLeaving(`${to.pathname}${to.search}${to.hash}`);
     };
+    // The focus gone from the form: a newer save that waited for it draws it now.
+    const left = () => setTimeout(() => follow(), 0);
     form.addEventListener("input", changed);
     form.addEventListener("change", changed);
+    form.addEventListener("focusout", left);
     document.addEventListener("click", onClick, true);
     // Typed before the scripts arrived: already a change.
     changed();
+    follow();
     return () => {
       clearTimeout(timer);
       clearTimeout(later);
       form.removeEventListener("input", changed);
       form.removeEventListener("change", changed);
+      form.removeEventListener("focusout", left);
       document.removeEventListener("click", onClick, true);
       // Hidden by the router (Activity) or gone: the next visit starts empty.
       pendingLeave.current = setTimeout(() => {
         storage.set(key, null);
-        setRound((r) => r + 1);
+        redraw();
       }, 0);
     };
   }, [owner, name, round, keep, ask]);
+  // A newer save while the form is on screen (a live update, another session's save).
+  useEffect(() => follow(), [stamp]);
 
   return (
     <Kept.Provider value={kept}>

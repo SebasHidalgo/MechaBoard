@@ -1,0 +1,491 @@
+import { randomInt } from "node:crypto";
+import type { Page } from "@playwright/test";
+import pg from "pg";
+import { createAccount, named, signIn } from "../support/auth";
+import { shopWithOwner } from "../support/shops";
+import { expect, test } from "../support/test";
+import { shots } from "../support/shots";
+import { toast } from "../support/toasts";
+
+// The catalog by type (F2-G3; docs/f2.md, "The catalog"): Tipo → Marca → Modelo, the shop's makes first, a type change, a vehicle off its type, the cache, small answers, no scripts.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+
+const mobile = () => `8${randomInt(1_000_000, 9_999_999)}`;
+const unique = () => String(randomInt(100_000, 999_999));
+
+async function shop(tag: string) {
+  const email = `cat-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  await createAccount(email);
+  await named(email, `Dueña ${tag}`);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM auth.users WHERE email = lower($1)",
+    [email],
+  );
+  const { id: shopId } = await shopWithOwner(rows[0].id, {
+    name: `Taller Ñ ${tag}`,
+    canton: "103",
+    phone: "2222-3333",
+  });
+  return { email, ownerId: rows[0].id, shopId };
+}
+type Shop = Awaited<ReturnType<typeof shop>>;
+
+// As the database's owner, by the shop's owner (the trail's actor).
+async function written(s: Shop, sql: string, params: unknown[]) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.profile_id', $1, true)", [
+      s.ownerId,
+    ]);
+    const { rows } = await client.query<{ id: string }>(sql, params);
+    await client.query("COMMIT");
+    return rows[0]?.id;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+const customer = (s: Shop, name: string) =>
+  written(
+    s,
+    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
+     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    [s.shopId, name, `+506${mobile()}`],
+  );
+const vehicle = (
+  s: Shop,
+  owner: string,
+  type: string,
+  make: string,
+  model: string,
+) =>
+  written(
+    s,
+    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year)
+     VALUES ($1, $2, $3, $4, $5, $6, 2018) RETURNING id`,
+    [s.shopId, owner, `ÑC${unique()}`, type, make, model],
+  );
+// A vehicle saved before its make or model left its type: written past the guard, as a catalog load keeps one (tools/db/catalog-loader.mjs).
+async function offType(id: string, type: string) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "ALTER TABLE vehicles DISABLE TRIGGER vehicles_guard, DISABLE TRIGGER vehicles_log",
+    );
+    await client.query("UPDATE vehicles SET type = $2 WHERE id = $1", [
+      id,
+      type,
+    ]);
+    await client.query(
+      "ALTER TABLE vehicles ENABLE TRIGGER vehicles_guard, ENABLE TRIGGER vehicles_log",
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+const saved = (id: string) =>
+  db
+    .query(
+      "SELECT type, make_id, make_other, model_id, model_other, year FROM vehicles WHERE id = $1",
+      [id],
+    )
+    .then((r) => r.rows[0]);
+
+const make = (page: Page) => page.getByRole("combobox", { name: /^Marca/ });
+const model = (page: Page) => page.getByRole("combobox", { name: /^Modelo/ });
+const kindOf = (page: Page) =>
+  page.getByRole("combobox", { name: "Tipo de vehículo" });
+const option = (page: Page, name: string) =>
+  page.getByRole("option", { name, exact: true });
+// A type from the whole list, «Más tipos» opened when it is one of them; its note is part of its name.
+async function pickType(page: Page, name: string) {
+  await kindOf(page).and(page.locator(":not(select)")).click();
+  const list = page.getByRole("listbox", { name: "Tipo de vehículo" });
+  const found = list.getByRole("option", { name: new RegExp(`^${name}`) });
+  if (!(await found.isVisible()))
+    await list.getByRole("option", { name: "Más tipos" }).click();
+  await found.click();
+}
+async function pickMake(page: Page, name: string) {
+  await make(page).fill(name.slice(0, 3));
+  await option(page, name).click();
+  await expect(make(page)).toHaveValue(name);
+}
+const save = (page: Page, name = "Guardar vehículo") =>
+  page.getByRole("button", { name }).click();
+
+test("each type offers its own makes and models, the shop's most used first: no BMW for a pickup, the Hiace a panel and a microbús", async ({
+  page,
+}) => {
+  const s = await shop("tipos");
+  const ana = await customer(s, "Ana Ñ Tipos");
+  await vehicle(s, ana, "pickup", "nissan", "nissan-frontier");
+  await vehicle(s, ana, "pickup", "nissan", "nissan-frontier");
+  await vehicle(s, ana, "pickup", "toyota", "toyota-hilux");
+  await vehicle(s, ana, "automobile", "hyundai", "hyundai-grand-i10");
+  await signIn(page, s.email);
+  const fresh = `/app/clientes/${ana}/vehiculos/nuevo`;
+
+  await page.goto(fresh);
+  await pickType(page, "Pickup");
+  await make(page).click();
+  const makes = page.getByRole("listbox", { name: /^Marca/ });
+  await expect(
+    makes
+      .getByRole("group", { name: "Las más usadas en su taller" })
+      .getByRole("option"),
+  ).toHaveText(["Nissan", "Toyota"]);
+  await shots(page, "catalogo-marcas");
+  const rest = makes.getByRole("group", { name: "Todas, por nombre" });
+  await expect(
+    rest.getByRole("option", { name: "Mitsubishi", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    rest.getByRole("option", { name: "Hyundai", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    makes.getByRole("option", { name: "BMW", exact: true }),
+  ).toHaveCount(0);
+  await make(page).fill("bmw");
+  await expect(option(page, "Otra marca: «bmw»")).toBeVisible();
+  await pickMake(page, "Toyota");
+  await model(page).click();
+  const models = page.getByRole("listbox", { name: /^Modelo/ });
+  for (const name of ["Hilux", "Land Cruiser", "Tacoma"])
+    await expect(models.getByRole("option", { name, exact: true })).toHaveCount(
+      1,
+    );
+  for (const name of ["Corolla", "Rush", "Hiace"])
+    await expect(models.getByRole("option", { name, exact: true })).toHaveCount(
+      0,
+    );
+
+  for (const type of ["Panel o furgoneta", "Microbús"]) {
+    await page.goto(fresh);
+    await pickType(page, type);
+    await pickMake(page, "Toyota");
+    await model(page).fill("hia");
+    await expect(option(page, "Hiace")).toBeVisible();
+  }
+});
+
+test("a type change keeps the make and model that fit it, and clears the rest saying so", async ({
+  page,
+}) => {
+  const s = await shop("cambio");
+  const ana = await customer(s, "Ana Ñ Cambio");
+  await signIn(page, s.email);
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+
+  // The Land Cruiser is an SUV and a pickup: both stay.
+  await pickType(page, "Pickup");
+  await pickMake(page, "Toyota");
+  await model(page).fill("land cruiser");
+  await option(page, "Land Cruiser").click();
+  await pickType(page, "SUV o todoterreno");
+  // The SUVs' list is in once the Prado (an SUV, no pickup) is offered.
+  await model(page).click();
+  await expect(option(page, "Land Cruiser Prado")).toBeVisible();
+  await expect(model(page)).toHaveValue("Land Cruiser");
+  await expect(make(page)).toHaveValue("Toyota");
+  await expect(toast(page, "status", /Se quit/)).toHaveCount(0);
+
+  // The Rush is no pickup: it goes, Toyota stays.
+  await model(page).fill("rus");
+  await option(page, "Rush").click();
+  await pickType(page, "Pickup");
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitó el modelo: «Rush» no es de tipo «Pickup».",
+      "info",
+    ),
+  ).toBeVisible();
+  await expect(model(page)).toHaveValue("");
+  await expect(make(page)).toHaveValue("Toyota");
+
+  // Toyota makes no motorcycle: both go.
+  await model(page).fill("hilu");
+  await option(page, "Hilux").click();
+  await pickType(page, "Motocicleta");
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitaron la marca y el modelo: «Toyota» no tiene modelos de tipo «Motocicleta».",
+      "info",
+    ),
+  ).toBeVisible();
+  await expect(make(page)).toHaveValue("");
+  await shots(page, "catalogo-cambio");
+
+  // A make the catalog lacks («Otra») stays, whatever the type; a catalog model of another type is «Otro».
+  await make(page).fill("Ñ Marca Libre");
+  await pickType(page, "Pickup");
+  await expect(make(page)).toHaveValue("Ñ Marca Libre");
+  await pickMake(page, "Toyota");
+  await model(page).fill("Corolla");
+  await option(page, "Otro modelo: «Corolla»").click();
+  await page
+    .getByRole("textbox", { name: "Placa", exact: true })
+    .fill(`ÑC${unique()}`);
+  await save(page);
+  await expect(page).toHaveURL(/\/app\/vehiculos\/[0-9a-f-]{36}/);
+  const id = /vehiculos\/([0-9a-f-]{36})/.exec(page.url())![1];
+  expect(await saved(id)).toMatchObject({
+    type: "pickup",
+    make_id: "toyota",
+    model_id: null,
+    model_other: "Corolla",
+  });
+});
+
+test("two type changes before the first one's lists arrive still clear what does not fit, saying so", async ({
+  page,
+}) => {
+  const s = await shop("rapido");
+  const ana = await customer(s, "Ana Ñ Rápido");
+  await signIn(page, s.email);
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  await pickType(page, "Pickup");
+  await pickMake(page, "Toyota");
+  await model(page).fill("hilu");
+  await option(page, "Hilux").click();
+  // From here each list takes three seconds: the second change comes before the first one's makes.
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["next-action"])
+      await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  await pickType(page, "SUV o todoterreno");
+  await pickType(page, "Motocicleta");
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitaron la marca y el modelo: «Toyota» no tiene modelos de tipo «Motocicleta».",
+      "info",
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(make(page)).toHaveValue("");
+  await expect(model(page)).toHaveValue("");
+});
+
+test("a vehicle saved off its type keeps its make and model, marked, and is fixed by choosing again", async ({
+  page,
+}) => {
+  const s = await shop("fuera");
+  const ana = await customer(s, "Ana Ñ Fuera");
+  const id = await vehicle(s, ana, "suv", "bmw", "bmw-x5");
+  await offType(id, "pickup");
+  await signIn(page, s.email);
+  await page.goto(`/app/vehiculos/${id}/editar`);
+  await expect(kindOf(page).and(page.locator(":not(select)"))).toHaveText(
+    "Pickup",
+  );
+  await expect(make(page)).toHaveValue("BMW");
+  await expect(model(page)).toHaveValue("X5");
+  await expect(make(page)).toHaveAccessibleDescription(
+    "BMW no tiene vehículos tipo «Pickup» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.",
+  );
+  await expect(model(page)).toHaveAccessibleDescription(
+    "El X5 no es tipo «Pickup» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.",
+  );
+  await shots(page, "catalogo-fuera");
+
+  // Nothing changes silently: saved with the year only, the make and model are as they were.
+  await page.getByRole("textbox", { name: /^Año/ }).fill("2019");
+  await save(page, "Guardar cambios");
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  expect(await saved(id)).toMatchObject({
+    type: "pickup",
+    make_id: "bmw",
+    model_id: "bmw-x5",
+    year: 2019,
+  });
+
+  // Its own type: the marks go, nothing is cleared.
+  await page.goto(`/app/vehiculos/${id}/editar`);
+  await pickType(page, "SUV o todoterreno");
+  // BMW's SUVs are in once the X5 is offered: under Pickup it had none.
+  await model(page).click();
+  await expect(option(page, "X5")).toBeVisible();
+  await expect(page.locator("#make-misfit, #model-misfit")).toHaveCount(0);
+  await expect(make(page)).toHaveValue("BMW");
+  await expect(model(page)).toHaveValue("X5");
+  await save(page, "Guardar cambios");
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  expect(await saved(id)).toMatchObject({
+    type: "suv",
+    make_id: "bmw",
+    model_id: "bmw-x5",
+  });
+});
+
+test("the lists come from the server's cache, renewed when the catalog's version changes", async ({
+  page,
+}) => {
+  const s = await shop("cache");
+  const ana = await customer(s, "Ana Ñ Caché");
+  const n = unique();
+  const id = `toyota-zz-e2e-${n}`;
+  const [before, after] = [`Ñ Caché ${n}`, `Ñ Caché nuevo ${n}`];
+  const { rows } = await db.query<{ version: string }>(
+    "SELECT version FROM vehicle_catalog_state",
+  );
+  const version = rows[0].version;
+  const listed = async (name: string) => {
+    await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+    await pickType(page, "Pickup");
+    await pickMake(page, "Toyota");
+    await model(page).fill("Ñ Caché");
+    await expect(option(page, name)).toBeVisible({ timeout: 2000 });
+  };
+  await signIn(page, s.email);
+  try {
+    await db.query(
+      "INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, 'toyota', $2, 'pickup_suv')",
+      [id, before],
+    );
+    await db.query(
+      "INSERT INTO vehicle_model_types (model_id, type) VALUES ($1, 'pickup')",
+      [id],
+    );
+    await db.query("UPDATE vehicle_catalog_state SET version = $1", [
+      `${version}-e2e-${n}`,
+    ]);
+    await expect(() => listed(before)).toPass({ timeout: 30_000 });
+
+    // Renamed in the database alone: the server answers from its cache, without asking it.
+    await db.query("UPDATE vehicle_models SET name = $2 WHERE id = $1", [
+      id,
+      after,
+    ]);
+    await listed(before);
+    await expect(option(page, after)).toHaveCount(0);
+
+    // A new version, as a deploy's load writes it: the next answers are read again.
+    await db.query("UPDATE vehicle_catalog_state SET version = $1", [
+      `${version}-e2e-${n}-2`,
+    ]);
+    await expect(() => listed(after)).toPass({ timeout: 30_000 });
+  } finally {
+    await db.query("DELETE FROM vehicle_models WHERE id = $1", [id]);
+    await db.query("UPDATE vehicle_catalog_state SET version = $1", [version]);
+  }
+});
+
+test("no answer holds the whole catalog: a type's makes and a make's models, each small", async ({
+  page,
+}) => {
+  const s = await shop("tamano");
+  const ana = await customer(s, "Ana Ñ Tamaño");
+  await signIn(page, s.email);
+  // This page hears nothing: one that joins late fetches itself again, a page and not a list (damages.spec.ts).
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+    ws.close({ code: 1006 }),
+  );
+  const sizes: number[] = [];
+  page.on("response", async (r) => {
+    if (
+      r.request().method() !== "POST" ||
+      !r.request().headers()["next-action"]
+    )
+      return;
+    const body = await r.body().catch(() => null);
+    if (body) sizes.push(body.length);
+  });
+  const url = `/app/clientes/${ana}/vehiculos/nuevo`;
+  // The form itself names makes only: no model rides with it.
+  const html = await (await page.goto(url))!.text();
+  for (const name of ["Corolla", "Pulsar NS200", "Land Cruiser"])
+    expect(html).not.toContain(name);
+  for (const [type, brand] of [
+    ["Automóvil", "Toyota"],
+    ["SUV o todoterreno", "Toyota"],
+    ["Motocicleta", "Honda"],
+  ]) {
+    await pickType(page, type);
+    await pickMake(page, brand);
+    await model(page).click();
+    await expect(page.getByRole("listbox", { name: /^Modelo/ })).toBeVisible();
+  }
+  await expect.poll(() => sizes.length).toBeGreaterThanOrEqual(6);
+  const catalog = (
+    await db.query("SELECT count(*)::int AS n FROM vehicle_models")
+  ).rows[0].n as number;
+  expect(catalog).toBeGreaterThan(2000);
+  test.info().annotations.push({
+    type: "answer sizes (bytes)",
+    description: sizes.join(", "),
+  });
+  for (const size of sizes) expect(size, sizes.join(", ")).toBeLessThan(16_000);
+});
+
+test("without scripts: a new form suggests every make, the server finds names within the type, and an edit lists the type's makes and marks a vehicle off its type", async ({
+  page,
+}) => {
+  const s = await shop("sin");
+  const ana = await customer(s, "Ana Ñ Sin");
+  const off = await vehicle(s, ana, "suv", "bmw", "bmw-x5");
+  await offType(off, "pickup");
+  await signIn(page, s.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  expect(
+    await page.locator("datalist#make-native option").count(),
+  ).toBeGreaterThan(100);
+  await expect(page.locator("datalist#model-native option")).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "Placa", exact: true })
+    .fill(`ÑC${unique()}`);
+  await page.getByLabel("Tipo de vehículo").selectOption("pickup");
+  await make(page).fill("bmw");
+  await model(page).fill("x5");
+  await save(page);
+  await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
+  const id = /vehiculos\/([0-9a-f-]{36})/.exec(page.url())![1];
+  expect(await saved(id)).toMatchObject({
+    type: "pickup",
+    make_id: null,
+    make_other: "bmw",
+    model_id: null,
+    model_other: "x5",
+  });
+  const { rows } = await db.query(
+    "SELECT type FROM vehicle_catalog_misses WHERE lower(make_other) = 'bmw' AND lower(model_other) = 'x5'",
+  );
+  expect(rows).toContainEqual({ type: "pickup" });
+
+  await page.goto(`/app/vehiculos/${off}/editar`);
+  const makes = page.locator("datalist#make-native option");
+  await expect(makes.and(page.locator('[value="Toyota"]'))).toHaveCount(1);
+  await expect(makes.and(page.locator('[value="BMW"]'))).toHaveCount(0);
+  await expect(page.locator("#make-misfit")).toHaveText(
+    "BMW no tiene vehículos tipo «Pickup» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.",
+  );
+  await expect(page.locator("#model-misfit")).toHaveText(
+    "El X5 no es tipo «Pickup» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.",
+  );
+  await page.getByLabel(/^Año/).fill("2020");
+  await save(page, "Guardar cambios");
+  await expect(page).toHaveURL(`/app/vehiculos/${off}?aviso=vehiculo-guardado`);
+  expect(await saved(off)).toMatchObject({
+    type: "pickup",
+    make_id: "bmw",
+    model_id: "bmw-x5",
+    year: 2020,
+  });
+});

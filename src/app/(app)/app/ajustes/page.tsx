@@ -37,6 +37,12 @@ export default async function Page({
     can(role, { action: "viewTeam" }) ? listTeam(ctx) : null,
   ]);
   const province = CANTONS.find((c) => c.code === shop.canton)?.province ?? "";
+  const details = {
+    name: shop.name,
+    province,
+    canton: shop.canton,
+    phone: shop.phone,
+  };
   const others =
     team?.members.filter((m) => m.profileId !== ctx.profileId) ?? [];
 
@@ -71,16 +77,9 @@ export default async function Page({
               <KeptForm
                 owner={`${ctx.profileId}:${ctx.shopId}`}
                 answer={answer}
+                saved={details}
               >
-                <ShopDetails
-                  shopId={ctx.shopId}
-                  initial={{
-                    name: shop.name,
-                    province,
-                    canton: shop.canton,
-                    phone: shop.phone,
-                  }}
-                />
+                <ShopDetails shopId={ctx.shopId} initial={details} />
               </KeptForm>
             ) : (
               <div className="grid gap-5">

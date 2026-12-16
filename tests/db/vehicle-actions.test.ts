@@ -36,13 +36,18 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string) => fake.jar.set(name, value),
   }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// Outside Next "use cache" is a plain string: the catalog is read from the database each time.
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  cacheLife: () => {},
+}));
 
 const {
   createVehicleAction,
   updateVehicleAction,
   changeOwnerAction,
   checkPlateAction,
+  makesAction,
   modelsAction,
 } = await import("@/app/(app)/app/vehiculos/actions");
 const { createCustomer, customerTrail, eraseCustomer } =
@@ -682,18 +687,55 @@ describe("changing the owner", () => {
 });
 
 describe("the catalog", () => {
-  it("any member reads a make's models, a mechanic too; an unknown make has none", async () => {
+  it("any member reads a type's makes and a make's models of that type, a mechanic too; an unknown make has none", async () => {
     as("mechanic");
-    const answer = await modelsAction(form({ makeId: "toyota" }));
-    expect(answer.ok && answer.data).toEqual(
-      expect.arrayContaining([
-        { id: expect.any(String), name: "Hilux", kind: "pickup_suv" },
-      ]),
+    const makes = await makesAction(form({ type: "pickup" }));
+    const names = makes.ok ? makes.data.makes.map((m) => m.name) : [];
+    expect(names).toContain("Toyota");
+    expect(names).not.toContain("BMW");
+    const models = await modelsAction(
+      form({ makeId: "toyota", type: "pickup" }),
     );
-    expect(await modelsAction(form({ makeId: "no-existe" }))).toEqual({
-      ok: true,
-      data: [],
+    expect(models.ok && models.data).toEqual(
+      expect.arrayContaining([{ id: "toyota-hilux", name: "Hilux" }]),
+    );
+    expect(models.ok && models.data.map((m) => m.name)).not.toContain(
+      "Corolla",
+    );
+    expect(
+      await modelsAction(form({ makeId: "no-existe", type: "pickup" })),
+    ).toEqual({ ok: true, data: [] });
+    expect(await makesAction(form({ type: "avion" }))).toMatchObject({
+      ok: false,
     });
+  });
+
+  it("gives a type's makes this shop uses most for it first, then the rest by name", async () => {
+    as("reception");
+    const ana = await customer("Ana Ñ Paneles");
+    for (const [make, model] of [
+      ["nissan", "Urvan"],
+      ["nissan", "Urvan"],
+      ["toyota", "Hiace"],
+    ])
+      await added({
+        customerId: ana,
+        plate: plate(),
+        type: "van",
+        make,
+        model,
+      });
+    const answer = await makesAction(form({ type: "van" }));
+    expect(answer.ok && answer.data).toMatchObject({ type: "van", lead: 2 });
+    const names = answer.ok ? answer.data.makes.map((m) => m.name) : [];
+    expect(names.slice(0, 2)).toEqual(["Nissan", "Toyota"]);
+    const rest = names.slice(2);
+    expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, "es")));
+    expect(rest).not.toContain("Nissan");
+    expect(rest).not.toContain("Toyota");
+    as("reception", other);
+    const elsewhere = await makesAction(form({ type: "van" }, other));
+    expect(elsewhere.ok && elsewhere.data.lead).toBe(0);
   });
 
   it("keeps its names apart once folded, so a typed name finds one make and one model", async () => {

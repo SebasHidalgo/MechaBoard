@@ -61,7 +61,6 @@ test("a team link makes a new address's account by code: the server records the 
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const owner = await (await browser.newContext()).newPage();
   await registerShop(
     owner,

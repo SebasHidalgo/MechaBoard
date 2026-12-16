@@ -111,7 +111,6 @@ const nav = (page: Page, name: string) =>
 test("a phone and an identification take their shape as typed: caret, a hyphen deleted across, a pasted +506, the limit", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("forma");
   await signIn(page, t.reception.email);
   await page.goto("/app/clientes/nuevo");
@@ -267,7 +266,6 @@ test("the customer search keeps what was typed before the scripts arrived, and s
 test("a filled text area keeps what was typed before the scripts arrived: a step's report, a customer's notes", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("notas");
   const id = await customer(t, {
     name: "Begoña Notas",
@@ -410,7 +408,6 @@ test("every one-line field is as tall as the others, and every label sits as far
 test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo», with its own WhatsApp option; another country's offers both", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("linea");
   const cel = await customer(t, {
     name: "Celia Móvil",
@@ -544,7 +541,6 @@ test("a phone or an identification already in the shop is found while typing, be
 test("reception's identification checks stop at the limit: on the screen, and with the screen skipped", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("limite");
   // The hour's 30 already used, as the database counts them.
   for (let i = 0; i < 30; i++)
@@ -644,7 +640,6 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
 test("a province and its canton, chosen, come back after a reload", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("canton");
   await signIn(page, t.owner.email);
   await page.goto("/app/ajustes");
@@ -669,7 +664,6 @@ test("before the scripts, a refusal that is no field's shows as its toast: a pag
   page,
   baseURL,
 }) => {
-  test.setTimeout(120_000);
   const owner = await person("dos", "Dueña Dos Talleres");
   const a = await shopWithOwner(owner.id, {
     name: "Taller Ñ Uno",

@@ -6,7 +6,7 @@ import { RECIBIR, TO_RECIBIR } from "@/lib/reception";
 import { lastYear, vehicleFieldErrors } from "@/lib/vehicle-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
-import { catalogMakes } from "@/server/modules/customers/catalog";
+import { formCatalog } from "@/server/modules/customers/catalog";
 import { customerById } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { foundOf, ownerFrom } from "../vehiculos/owner";
@@ -85,8 +85,7 @@ export async function NewVehicle({
             withOwner
             formToken={newFormToken()}
             initial={{ ...EMPTY, plate: shown, noPlate: plated ? "" : "on" }}
-            makes={await catalogMakes(ctx)}
-            models={[]}
+            catalog={await formCatalog(ctx)}
             lastYear={lastYear()}
             cancelHref={back}
           />

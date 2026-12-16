@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { VEHICLE_TYPES } from "@/lib/customers";
 import type { FlashCode } from "@/lib/flash";
 import { plateKey } from "@/lib/normalize";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@/lib/reception";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
 import { Refusal, shopAction } from "@/server/actions/build";
-import { modelsOf } from "@/server/modules/customers/catalog";
+import { makesFor, modelsFor } from "@/server/modules/customers/catalog";
 import {
   changeOwnerForm,
   saveVehicleForm,
@@ -152,8 +153,17 @@ export const checkPlateAction = shopAction(
     }),
 );
 
-// A make's models for the form's list, read by any member (docs/f2.md, F2-E).
+// A type's makes and a make's models of a type, for the form's lists: one small answer each, for any member (docs/f2.md, F2-G3).
+export const makesAction = shopAction(
+  { schema: z.object({ type: z.enum(VEHICLE_TYPES) }) },
+  async (input, { ctx }) => makesFor(ctx, input.type),
+);
 export const modelsAction = shopAction(
-  { schema: z.object({ makeId: z.string().max(60) }) },
-  async (input, { ctx }) => modelsOf(ctx, input.makeId),
+  {
+    schema: z.object({
+      makeId: z.string().max(60),
+      type: z.enum(VEHICLE_TYPES),
+    }),
+  },
+  async (input) => modelsFor(input.makeId, input.type),
 );

@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { rollback } from "./support/rollback";
 
 // The customers table's own rules, whoever writes (docs/f2.md, "The data model").
 
@@ -284,8 +285,7 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
           ),
         ).toBe(expected);
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
     },
   );

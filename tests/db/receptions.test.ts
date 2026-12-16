@@ -230,7 +230,7 @@ describe("a draft", () => {
       ).rejects.toMatchObject({ code: "MB033" });
       await client.query("ROLLBACK");
     } catch (e) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw e;
     } finally {
       client.release();
@@ -469,6 +469,64 @@ describe("erasing the customer", () => {
       brought_by_phone: null,
       customer_snapshot: null,
     });
+  });
+
+  it("clears every free text of the received ones and keeps the chips, the marks and the mileage (R16)", async () => {
+    const d = await draft();
+    const token = `BORRAR${randomInt(1_000_000)}`;
+    await owner.query("UPDATE customers SET notes = $2 WHERE id = $1", [
+      d.customer,
+      `Notas ${token}`,
+    ]);
+    await save(
+      d.id,
+      "brought_by_name = $2, reported = $3, odometer_km = 45300, damages = $4, belongings = $5, belongings_note = $6",
+      [
+        `Beto ${token}`,
+        `Frenos ${token}`,
+        JSON.stringify([
+          { zone: "hood", kind: "dent", note: `Abajo ${token}` },
+          { zone: "left_mirror", kind: "broken" },
+        ]),
+        JSON.stringify([
+          { item: "spare_tire", qty: 1 },
+          { item: "other", text: `Caja ${token}` },
+        ]),
+        `Nota ${token}`,
+      ],
+    );
+    await receive(d.id);
+    await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customers SET erased_at = now() WHERE id = $1",
+      [d.customer],
+    );
+    const after = await row(d.id);
+    const trail = await owner.query(
+      "SELECT * FROM customer_events WHERE customer_id = $1 OR vehicle_id = $2",
+      [d.customer, d.vehicle],
+    );
+    const person = await owner.query("SELECT * FROM customers WHERE id = $1", [
+      d.customer,
+    ]);
+    expect(
+      JSON.stringify([after, trail.rows, person.rows]).includes(token),
+    ).toBe(false);
+    expect(after).toMatchObject({
+      status: "received",
+      reported: null,
+      belongings_note: null,
+      odometer_km: 45300,
+    });
+    expect(after.damages).toEqual([
+      { zone: "hood", kind: "dent" },
+      { zone: "left_mirror", kind: "broken" },
+    ]);
+    expect(after.belongings).toEqual([
+      { item: "spare_tire", qty: 1 },
+      { item: "other" },
+    ]);
   });
 
   it("takes the drafts of the vehicles they own now, even one started under the owner before", async () => {

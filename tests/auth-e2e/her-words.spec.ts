@@ -31,7 +31,6 @@ test(
   "a person who chose «Dueña» is never told «dueño»",
   { tag: "@copy" },
   async ({ page, browser }) => {
-    test.setTimeout(180_000);
     const stamp = Date.now();
     const email = `duena+${stamp}@mechaboard.test`;
     const seen = (await codes(email)).length;

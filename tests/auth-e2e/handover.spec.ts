@@ -11,7 +11,6 @@ test("the handover follows the members list when it changes", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const stamp = Date.now();
   await registerShop(
     page,

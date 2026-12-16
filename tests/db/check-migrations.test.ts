@@ -11,6 +11,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { migrationProblems } from "../../tools/db/migration-rules.mjs";
+import { rollback } from "./support/rollback";
 
 const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const dir = mkdtempSync(join(tmpdir(), "mechaboard-migrations-"));
@@ -63,8 +64,7 @@ describe("the applied migrations' check", () => {
       await c.query("ALTER TABLE _prisma_migrations RENAME TO zz_gone");
       expect(await migrationProblems(c)).toEqual([]);
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   });
 

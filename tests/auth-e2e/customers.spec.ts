@@ -107,7 +107,6 @@ const field = (page: Page, label: string | RegExp) =>
 test("reception adds a person and a company, finds them while typing, and edits one", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("alta");
   await signIn(page, t.reception.email);
   await page.getByRole("link", { name: "Clientes" }).first().click();
@@ -205,7 +204,6 @@ test("reception adds a person and a company, finds them while typing, and edits 
 test("an identification is found only on «Buscar»: a short física completed, one check for reception; a passport the owner's alone", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("cedula");
   const [a, b] = [randomInt(100, 999), randomInt(100, 999)];
   const cedula = `10${a}0${b}`;
@@ -314,7 +312,6 @@ test("a repeated phone is refused at its field, and «Usar ese cliente» opens t
 test("each role's view: the owner sees everything, reception the last 4, a mechanic the name alone", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("roles");
   const cedula = fisica();
   const number = mobile();
@@ -376,7 +373,6 @@ test("each role's view: the owner sees everything, reception the last 4, a mecha
 test("another shop's customers stay out of reach through the screens, and its server refuses a forged edit", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const a = await team("isla-a");
   const b = await team("isla-b");
   const theirs = await customer(a, { name: "Ñandú Ajeno", phone: mobile() });
@@ -416,7 +412,6 @@ test("another shop's customers stay out of reach through the screens, and its se
 test("without scripts: the search, a new customer, a repeated phone and an edit", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("sin");
   const taken = mobile();
   const existing = await customer(t, {

@@ -75,6 +75,8 @@ type Free = Common & {
   maxLength?: number;
   // The fields the native datalist offers before the scripts (all of them, unfiltered).
   fallback?: readonly string[];
+  // The first `count` options under their own header, the rest under `rest`, while nothing is typed.
+  lead?: { count: number; label: string; rest: string };
 };
 
 type Item = SelectOption & { more?: true; free?: true };
@@ -787,6 +789,7 @@ function FreeSelect({
   onBlur,
   maxLength,
   fallback,
+  lead,
 }: Free) {
   const live = useHydrated();
   const list = `${id}-list`;
@@ -798,8 +801,13 @@ function FreeSelect({
   const off = !!disabled || (live && !!waits);
 
   const typed = value.trim();
+  const grouped = !!lead?.count && !typed;
   const shown = matching(
-    options.map((o) => ({ value: o, label: o })),
+    options.map((o, i) => ({
+      value: o,
+      label: o,
+      ...(grouped && { group: i < lead.count ? lead.label : lead.rest }),
+    })),
     value,
   );
   const other = typed ? free(typed) : null;

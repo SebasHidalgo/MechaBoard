@@ -47,7 +47,7 @@ export async function as(
     await c.query("COMMIT");
     return rows;
   } catch (e) {
-    await c.query("ROLLBACK");
+    await c.query("ROLLBACK").catch(() => {});
     return (e as { code?: string }).code ?? String(e);
   } finally {
     c.release();

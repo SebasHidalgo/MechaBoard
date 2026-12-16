@@ -132,7 +132,6 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   page,
   browser,
 }) => {
-  test.setTimeout(300_000);
   const admin = `admin+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
 
@@ -240,6 +239,27 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     .filter({ hasText: shop });
   await expect(row).toContainText(invitee);
   await shots(page, "admin-invitaciones");
+  // Opened again in the app: «Invitar» is a new form, and Solicitudes reads the request invited (F2-G3).
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Invitar", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/invitar$/);
+  await expect(page.getByLabel("Correo")).toHaveValue("");
+  await expect(page.getByLabel("Nombre del taller")).toHaveValue("");
+  await expect(page.getByLabel("Nombre de la persona")).toHaveValue("");
+  const section = (name: string) =>
+    page
+      .getByRole("link", { name, exact: true })
+      .filter({ visible: true })
+      .first();
+  await section("Solicitudes").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: person }),
+  ).toContainText("Invitada");
+  await section("Invitaciones").click();
+  await expect(page).toHaveURL(/\/admin\/invitaciones$/);
 
   // A resend: a new link; the old one reads replaced.
   await row.getByRole("button", { name: "Reenviar" }).click();
@@ -414,7 +434,6 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
 test("an authenticator app is removed from Seguridad, never the last one", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const admin = `admin-quitar+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);
@@ -470,7 +489,6 @@ test("an authenticator app is removed from Seguridad, never the last one", async
 test("an invitation whose email does not go out says so, and can be retried", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const admin = `admin-fallo+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);
@@ -551,7 +569,6 @@ test("an existing account is invited to another shop: from its row in Talleres, 
   page,
   browser,
 }) => {
-  test.setTimeout(300_000);
   const admin = `admin-otro+${stamp()}@mechaboard.test`;
   await signUp(page, admin, "Guillermo Ñ");
   await listAdmin(admin);

@@ -97,20 +97,24 @@ describe("the database's limit, whatever the server does", () => {
     );
   });
 
-  it.each(["app_user", "app_self", "app_pilot", "app_form", "app_operator"])(
-    "%s neither reads nor writes them",
-    async (role) => {
-      expect(await as(role, {}, "SELECT 1 FROM code_requests")).toBe("42501");
-      expect(
-        await as(
-          role,
-          {},
-          "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
-          [h(), h()],
-        ),
-      ).toBe("42501");
-    },
-  );
+  it.each([
+    "app_user",
+    "app_self",
+    "app_pilot",
+    "app_form",
+    "app_catalog",
+    "app_operator",
+  ])("%s neither reads nor writes them", async (role) => {
+    expect(await as(role, {}, "SELECT 1 FROM code_requests")).toBe("42501");
+    expect(
+      await as(
+        role,
+        {},
+        "INSERT INTO code_requests (ip_hash, email_hash) VALUES ($1, $2)",
+        [h(), h()],
+      ),
+    ).toBe("42501");
+  });
 });
 
 describe("saveCodeRequest, the server's count first", () => {

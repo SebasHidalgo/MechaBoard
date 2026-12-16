@@ -8,6 +8,7 @@ import { openShopAs } from "@/server/db/identity";
 import seed from "../../prisma/seed.json";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
 import { account, admin, cleanUp, shopInvitation } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 // Costa Rica's official cantons in the database: the same list as the app's, and a shop holds one.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -93,6 +94,7 @@ describe("the official cantons", () => {
         "app_self",
         "app_pilot",
         "app_form",
+        "app_catalog",
         "app_job",
       ]) {
         await c.query("BEGIN");
@@ -134,8 +136,7 @@ describe("the cantons' migration", () => {
     } catch (e) {
       return (e as Error).message;
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   }
 

@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261223100000', true);
+SELECT set_config('app.bootstrap_version', '20261224100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -60,7 +60,7 @@ DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest', 'app_onboarding'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest', 'app_catalog', 'app_onboarding'] LOOP
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r);
     END IF;
@@ -73,14 +73,14 @@ BEGIN
 END
 $$;
 ALTER ROLE mechaboard_runtime LOGIN NOINHERIT;
-GRANT app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest TO mechaboard_runtime
+GRANT app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog TO mechaboard_runtime
   WITH INHERIT FALSE, SET TRUE;
 -- Only mechaboard_runtime switches to a context's role; the owner keeps its admin option, and app_onboarding.
 DO $$
 DECLARE
   r text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest'] LOOP
+  FOREACH r IN ARRAY ARRAY['app_user', 'app_self', 'app_pilot', 'app_form', 'app_job', 'app_operator', 'app_guest', 'app_catalog'] LOOP
     IF EXISTS (
       SELECT 1 FROM pg_auth_members m
       WHERE m.roleid = r::regrole AND m.member = current_user::regrole
@@ -128,11 +128,13 @@ GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id() TO app_user;
 
 -- 4. Every run starts from nothing; then only what withShop's code uses, by column (tests/db/grants.test.ts).
 GRANT USAGE ON SCHEMA public
-  TO app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding;
+  TO app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding;
 REVOKE ALL ON ALL TABLES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding,
+    mechaboard_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
-  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding, mechaboard_runtime;
+  FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding,
+    mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
 GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
@@ -1799,7 +1801,8 @@ GRANT INSERT (shop_id, customer_id, plate, no_plate, type, make_id, make_other, 
               vin, fuel, engine) ON public.vehicles TO app_user;
 GRANT UPDATE (customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color, vin, fuel,
               engine) ON public.vehicles TO app_user;
-GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models TO app_user;
+GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models,
+  public.vehicle_model_types TO app_user;
 
 DROP POLICY IF EXISTS customers_members ON public.customers;
 CREATE POLICY customers_members ON public.customers
@@ -1842,15 +1845,27 @@ DROP POLICY IF EXISTS customer_id_checks_own ON public.customer_id_checks;
 CREATE POLICY customer_id_checks_own ON public.customer_id_checks
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND profile_id = (SELECT app.profile_id()));
--- The catalog is everyone's and no shop's: read-only, changed only by a migration.
+-- The catalog is everyone's and no shop's: read-only, changed by migrations and the deploy's load (F2-G3).
 DROP POLICY IF EXISTS vehicle_makes_read ON public.vehicle_makes;
 CREATE POLICY vehicle_makes_read ON public.vehicle_makes
-  FOR SELECT TO app_user
+  FOR SELECT TO app_user, app_catalog
   USING (true);
 DROP POLICY IF EXISTS vehicle_models_read ON public.vehicle_models;
 CREATE POLICY vehicle_models_read ON public.vehicle_models
-  FOR SELECT TO app_user
+  FOR SELECT TO app_user, app_catalog
   USING (true);
+DROP POLICY IF EXISTS vehicle_model_types_read ON public.vehicle_model_types;
+CREATE POLICY vehicle_model_types_read ON public.vehicle_model_types
+  FOR SELECT TO app_user, app_catalog
+  USING (true);
+DROP POLICY IF EXISTS vehicle_catalog_state_read ON public.vehicle_catalog_state;
+CREATE POLICY vehicle_catalog_state_read ON public.vehicle_catalog_state
+  FOR SELECT TO app_catalog
+  USING (true);
+-- The server's cached lists (as app_catalog, docs/tenancy.md): the catalog and its version, no shop's row and no person.
+GRANT SELECT (id, name) ON public.vehicle_makes TO app_catalog;
+GRANT SELECT (id, make_id, name) ON public.vehicle_models TO app_catalog;
+GRANT SELECT ON public.vehicle_model_types, public.vehicle_catalog_state TO app_catalog;
 
 -- app_user's one way to a customer's contacts: owners and admins in full, reception at most the id's last 4 with 5 always hidden, never a mechanic.
 CREATE OR REPLACE FUNCTION app.customer_contacts(ids uuid[])
@@ -2017,9 +2032,11 @@ BEGIN
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
-    UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL
-    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id
-      AND (r.brought_by_name IS NOT NULL OR r.customer_snapshot IS NOT NULL);
+    -- Their words go too; the chips, the marks and the mileage stay (R16).
+    UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
+      reported = NULL, belongings_note = NULL,
+      belongings = app.without_key(r.belongings, 'text'), damages = app.without_key(r.damages, 'note')
+    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id;
   ELSE
     changed := concat_ws(',',
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
@@ -2043,12 +2060,10 @@ $$;
 CREATE OR REPLACE TRIGGER customers_log AFTER INSERT OR UPDATE ON public.customers
   FOR EACH ROW EXECUTE FUNCTION app.customers_log();
 
--- As the caller: normalizes, dates, holds the year by the database's clock, keeps the type's family, and gives no vehicle to an erased customer.
+-- As the caller: normalizes, dates, holds the year by the database's clock, keeps a catalog make and model of the type, and gives no vehicle to an erased customer.
 CREATE OR REPLACE FUNCTION app.vehicles_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
-DECLARE
-  moto boolean;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.created_at := now();
@@ -2057,17 +2072,19 @@ BEGIN
   END IF;
   NEW.updated_at := now();
   NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
-  -- Motorcycles, bicimotos and cuadraciclos take the catalog's motorcycle makes and models; every other type its car and truck ones (MB032), on any write that sets one of the three.
-  IF TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type OR NEW.make_id IS DISTINCT FROM OLD.make_id
-     OR NEW.model_id IS DISTINCT FROM OLD.model_id THEN
-    moto := NEW.type IN ('motorcycle', 'moped', 'quad');
-    IF EXISTS (SELECT 1 FROM public.vehicle_makes m
-               WHERE m.id = NEW.make_id AND NOT (CASE WHEN moto THEN m.motorcycles ELSE m.cars END))
-       OR EXISTS (SELECT 1 FROM public.vehicle_models d
-                  WHERE d.make_id = NEW.make_id AND d.id = NEW.model_id
-                    AND d.kind <> 'other' AND (d.kind = 'motorcycle') <> moto) THEN
-      RAISE EXCEPTION 'vehicle_catalog_family' USING ERRCODE = 'MB032';
-    END IF;
+  -- A catalog make has a model of the type, a catalog model is of it (F2-G3, MB032); each checked when it or the type changes.
+  IF NEW.make_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type OR NEW.make_id IS DISTINCT FROM OLD.make_id)
+     AND NOT EXISTS (SELECT 1 FROM public.vehicle_models d
+                     JOIN public.vehicle_model_types t ON t.model_id = d.id
+                     WHERE d.make_id = NEW.make_id AND t.type = NEW.type) THEN
+    RAISE EXCEPTION 'vehicle_catalog_type' USING ERRCODE = 'MB032';
+  END IF;
+  IF NEW.model_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type OR NEW.model_id IS DISTINCT FROM OLD.model_id)
+     AND NOT EXISTS (SELECT 1 FROM public.vehicle_model_types t
+                     WHERE t.model_id = NEW.model_id AND t.type = NEW.type) THEN
+    RAISE EXCEPTION 'vehicle_catalog_type' USING ERRCODE = 'MB032';
   END IF;
   NEW.vin := app.strip_separators(NEW.vin);
   -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
@@ -2130,12 +2147,13 @@ BEGIN
     END IF;
   END IF;
   IF (NEW.make_other IS NOT NULL OR NEW.model_other IS NOT NULL)
-     AND (TG_OP = 'INSERT' OR (NEW.make_id, NEW.make_other, NEW.model_other)
-                              IS DISTINCT FROM (OLD.make_id, OLD.make_other, OLD.model_other)) THEN
-    INSERT INTO public.vehicle_catalog_misses (key, make_id, make_other, model_other)
-    VALUES (concat_ws('|', coalesce(NEW.make_id, ''), lower(coalesce(NEW.make_other, '')),
+     AND (TG_OP = 'INSERT' OR (NEW.type, NEW.make_id, NEW.make_other, NEW.model_other)
+                              IS DISTINCT FROM (OLD.type, OLD.make_id, OLD.make_other, OLD.model_other)) THEN
+    -- By type too (F2-G3), so Administración's view can show what each type lacks.
+    INSERT INTO public.vehicle_catalog_misses (key, type, make_id, make_other, model_other)
+    VALUES (concat_ws('|', NEW.type, coalesce(NEW.make_id, ''), lower(coalesce(NEW.make_other, '')),
                       lower(coalesce(NEW.model_other, ''))),
-            NEW.make_id, NEW.make_other, NEW.model_other)
+            NEW.type, NEW.make_id, NEW.make_other, NEW.model_other)
     ON CONFLICT (key) DO UPDATE SET seen = public.vehicle_catalog_misses.seen + 1, last_seen_at = now();
   END IF;
   RETURN NULL;
@@ -2538,6 +2556,16 @@ CREATE OR REPLACE FUNCTION app.belongings_ok(belongings jsonb) RETURNS boolean
   END
   $$;
 
+-- A list of objects without one key, in its order: an erased customer's words out of the marks and the belongings (R16).
+CREATE OR REPLACE FUNCTION app.without_key(list jsonb, key text) RETURNS jsonb
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE WHEN jsonb_typeof(list) = 'array'
+    THEN (SELECT coalesce(jsonb_agg(e - key ORDER BY n), '[]'::jsonb)
+          FROM jsonb_array_elements(list) WITH ORDINALITY AS t (e, n))
+    ELSE list END
+  $$;
+
 -- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2567,15 +2595,16 @@ BEGIN
   NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
   NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
-  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too.
-  IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings) THEN
+  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too, its «Otro» wordless after an erasure (R16).
+  IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings)
+     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.belongings = app.without_key(OLD.belongings, 'text')) THEN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
-  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy.
+  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy and the marks' notes.
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
     NEW.customer_id := OLD.customer_id;
     NEW.damage_drawing := OLD.damage_drawing;
-    NEW.damages := OLD.damages;
+    NEW.damages := CASE WHEN NEW.damages = app.without_key(OLD.damages, 'note') THEN NEW.damages ELSE OLD.damages END;
     NEW.number := OLD.number;
     NEW.received_at := OLD.received_at;
     NEW.plate_snapshot := OLD.plate_snapshot;
@@ -2864,7 +2893,7 @@ REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
 -- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
-  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_onboarding,
+  FROM PUBLIC, app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding,
     mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
   app.manages(public.role, public.role), app.actor_role(), app.is_member(), app.hold_shop(uuid),
@@ -2896,7 +2925,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
-  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb) TO app_user;
+  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;

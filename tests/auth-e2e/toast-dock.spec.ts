@@ -70,7 +70,6 @@ for (const size of [
   test(`toasts at ${size.width}×${size.height}: over the tab bar, the step's bar and a sheet, never on a button`, async ({
     browser,
   }) => {
-    test.setTimeout(180_000);
     const owner = await person(`d${size.width}`, "Dueña Dock");
     const mech = await person(`m${size.width}`, "Mecánico Dock");
     const { id: shopId } = await shopWithOwner(owner.id, {

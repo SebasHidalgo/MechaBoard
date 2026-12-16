@@ -57,11 +57,15 @@ export async function saveVehicleForm(
   let input: VehicleInput | null = null;
   try {
     const type = text(form.type);
-    const catalog = await resolveCatalog(ctx, {
-      type: isVehicleType(type) ? type : null,
-      make: text(form.make),
-      model: text(form.model),
-    });
+    const catalog = await resolveCatalog(
+      ctx,
+      {
+        type: isVehicleType(type) ? type : null,
+        make: text(form.make),
+        model: text(form.model),
+      },
+      "vehicleId" in target ? target.vehicleId : undefined,
+    );
     input = {
       plate: form.plate ?? "",
       noPlate: form.noPlate === "on",

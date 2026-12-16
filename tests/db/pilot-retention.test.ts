@@ -8,6 +8,7 @@ import {
   deleteExpiredPilotRequests,
 } from "@/server/modules/pilot/retention";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
+import { rollback } from "./support/rollback";
 
 // /privacidad: a request is deleted 12 months after its consent, unless its shop became a client.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -119,8 +120,7 @@ async function asJob(query: string, kind = "pilot_retention") {
   } catch (e) {
     return (e as { code?: string }).code;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 
@@ -337,8 +337,7 @@ describe("the retention's migration", () => {
     } catch (e) {
       return (e as Error).message;
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   }
 

@@ -140,7 +140,6 @@ const counted = (page: Page, text: string) =>
 test("a known plate, from the search to the draft's summary, on a phone", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("conocida");
   const marta = await customer(t, "Marta Ñ Conocida");
   const car = await vehicle(t, marta, "BÑT482");
@@ -283,7 +282,6 @@ test("a known plate, from the search to the draft's summary, on a phone", async 
 test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in place, cancelled, then saved, and nothing typed is lost", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("nueva");
   await signIn(page, t.reception.email);
   await page.goto("/app/recibir");
@@ -378,7 +376,6 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
 test("a search that is no plate: «Agregarlo sin placa» opens the vehicle without a plate, known by what was typed", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("libre");
   await customer(t, "Sara Ñ Libre");
   await signIn(page, t.reception.email);
@@ -426,7 +423,6 @@ async function pickType(page: Page, name: RegExp) {
 test("from «Recibir», an unknown plate comes filled in as searched, and no type moves it, through a reload and «Cliente nuevo»", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("llena");
   await signIn(page, t.reception.email);
   const plate = plateField(page);
@@ -483,7 +479,6 @@ test("from «Recibir», an unknown plate comes filled in as searched, and no typ
 test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer's form stays as typed, and says why", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("usado");
   const phone = mobile();
   const olga = await customer(t, "Olga Ñ Repetida", phone);
@@ -520,7 +515,6 @@ test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer
 test("an unknown plate's owner among many: the list scrolls in its place, «Cliente nuevo» stays below it; chosen, changed and chosen again", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("muchos");
   for (let i = 1; i <= 25; i++)
     await customer(t, `Mora Ñ ${String(i).padStart(2, "0")}`);
@@ -606,7 +600,6 @@ test("an unknown plate's owner among many: the list scrolls in its place, «Clie
 test("without scripts: an unknown plate's owner, refused when missing, then searched, added and chosen through the page's own addresses", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("sin-placa");
   await signIn(page, t.reception.email);
   await page.route(NO_SCRIPTS, (r) => r.abort());
@@ -673,7 +666,6 @@ test("without scripts: an unknown plate's owner, refused when missing, then sear
 test("a draft resumes after the page is closed, on another phone and by another person", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("sigue");
   const luis = await customer(t, "Luis Ñ Vuelve");
   const car = await vehicle(t, luis, "BÑT483");
@@ -727,7 +719,6 @@ test("a draft resumes after the page is closed, on another phone and by another 
 test("a mechanic does not receive: no section, and a reception's address says so", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("rol");
   const ana = await customer(t, "Ana Ñ Rol");
   const car = await vehicle(t, ana, "BÑT484");
@@ -762,7 +753,6 @@ test("a mechanic does not receive: no section, and a reception's address says so
 test("another shop's drafts and vehicles are out of reach, even sent by hand", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const a = await team("isla-a");
   const b = await team("isla-b");
   const ana = await customer(a, "Ana Ñ Ajena");
@@ -813,7 +803,6 @@ test("another shop's drafts and vehicles are out of reach, even sent by hand", a
 test("without scripts: the search, each step, a refusal at its field and the summary's warning", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("sin");
   const marta = await customer(t, "Marta Ñ Sin Guion");
   const car = await vehicle(t, marta, "BÑT487");
@@ -898,7 +887,6 @@ test("without scripts: the search, each step, a refusal at its field and the sum
 test("without scripts, step 2's change of owner: opened, searched, chosen and saved through the page's addresses (F2-F4)", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("dueno-sin");
   const ana = await customer(t, "Ana Ñ Primera");
   await customer(t, "Luis Ñ Segundo");
@@ -940,7 +928,6 @@ test("without scripts, step 2's change of owner: opened, searched, chosen and sa
 test("without scripts, step 2 with its owner erased: the step's refusal is said once", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("borra");
   const ana = await customer(t, "Ana Ñ Borrada");
   const car = await vehicle(t, ana, "BÑT489");
@@ -971,7 +958,6 @@ test("without scripts, step 2 with its owner erased: the step's refusal is said 
 test("two saves of one step: the second asks which stays; the owner changed from step 2; a draft discarded", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("cambia");
   const ana = await customer(t, "Ana Ñ Antes");
   await customer(t, "Luis Ñ Después");
@@ -1082,7 +1068,6 @@ test("two saves of one step: the second asks which stays; the owner changed from
 test("two saves of step 2: with «Lo trae otra persona» off, the choice shows no one as bringing it (F2-F4)", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("apaga");
   const ana = await customer(t, "Ana Ñ Apaga");
   const car = await vehicle(t, ana, "BÑT491");
@@ -1120,7 +1105,6 @@ test("two saves of step 2: with «Lo trae otra persona» off, the choice shows n
 test("without scripts, two saves of one step: the choice comes as a page, «Guardar lo mío» then «Usar lo de …»", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("choque");
   const ana = await customer(t, "Ana Ñ Choque");
   const car = await vehicle(t, ana, "BÑT489");
@@ -1195,7 +1179,6 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
 test("the browser's back, or «Atrás», shows a step as saved: saving it again is no one else's change", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("atras");
   const ana = await customer(t, "Ana Ñ Atrás");
   const car = await vehicle(t, ana, "BÑT489");
@@ -1230,7 +1213,6 @@ test("the browser's back, or «Atrás», shows a step as saved: saving it again 
 test("one page, each step its own address: a reload keeps the step, Back walks the steps, and the old addresses lead here (F2-F4)", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("pasos");
   const ana = await customer(t, "Ana Ñ Pasos");
   const car = await vehicle(t, ana, "BÑT490");

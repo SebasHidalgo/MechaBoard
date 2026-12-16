@@ -71,9 +71,11 @@ test.describe.serial("the team page", () => {
     other = await browser.newContext(test.info().project.use);
     otherPage = await other.newPage();
   });
+  test.afterAll(async () => {
+    await Promise.all([owner?.context().close(), other?.close()]);
+  });
 
   test("an owner invites a mechanic by link", async () => {
-    test.setTimeout(120_000);
     await registerShop(owner, ownerEmail, "Begoña Núñez", "Taller Ñ Equipo");
     await expect(owner).toHaveURL(/\/app$/);
     // This run's shop, not a same-named one from an earlier run: the one this owner owns.
@@ -217,7 +219,6 @@ test.describe.serial("the team page", () => {
   });
 
   test("a second person accepts the link after signing in, and lands in the shop", async () => {
-    test.setTimeout(120_000);
     // Signed out: the emailed link sends them to sign in and brings them back.
     await otherPage.goto(emailUrl);
     await expect(otherPage).toHaveURL(/\/entrar\?next=%2Finvitacion%2F/);
@@ -256,7 +257,6 @@ test.describe.serial("the team page", () => {
   test("inviting by email someone already in the shop sends nothing: an alert says who", async ({
     browser,
   }) => {
-    test.setTimeout(120_000);
     const invitations = async () =>
       (
         await db.query(
@@ -301,7 +301,6 @@ test.describe.serial("the team page", () => {
   });
 
   test("the owner changes the new member's role, then removes them", async () => {
-    test.setTimeout(120_000);
     // Its last step is a page left unreloaded while a second one removes the member: Realtime would follow that itself, so its own page keeps it out.
     const page = await owner.context().newPage();
     await withoutLive(page);
@@ -461,7 +460,6 @@ test.describe.serial("the team page", () => {
   });
 
   test("a mechanic opening /app/ajustes/equipo by URL is refused, and leaves from Ajustes", async () => {
-    test.setTimeout(120_000);
     await db.query(
       "UPDATE memberships SET role = 'mechanic' WHERE shop_id = $1 AND profile_id = $2",
       [shopId, await userId(otherEmail)],

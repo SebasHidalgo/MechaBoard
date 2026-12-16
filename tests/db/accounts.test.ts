@@ -31,7 +31,7 @@ async function asRole(role: string, sql: string, params: unknown[] = []) {
     await c.query("COMMIT");
     return rows;
   } catch (e) {
-    await c.query("ROLLBACK");
+    await c.query("ROLLBACK").catch(() => {});
     return (e as { code?: string }).code ?? String(e);
   } finally {
     await c.end();
@@ -287,6 +287,7 @@ describe("app.delete_account(address), from the SQL editor", () => {
       "app_self",
       "app_pilot",
       "app_form",
+      "app_catalog",
       "app_job",
       "app_guest",
       "app_operator",

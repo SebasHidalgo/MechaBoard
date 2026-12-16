@@ -108,8 +108,9 @@ jobs:
           browsers: chromium${{ env.E2E_FULL && ' webkit' || '' }}
       - run: pnpm build
       - run: pnpm e2e
+      # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: playwright-traces
           path: test-results/
@@ -121,12 +122,12 @@ jobs:
     needs: checks
     if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # A third of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
+    # A fifth of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,8 +144,9 @@ jobs:
       # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
       - run: node tools/auth/local-stack.mjs
       - run: pnpm exec playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: auth-e2e-traces-${{ matrix.shard }}
           path: test-results/

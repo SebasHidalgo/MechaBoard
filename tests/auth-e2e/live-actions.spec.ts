@@ -81,7 +81,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`an invitation sent while a live update is fetched goes out (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`inv-${pace}`);
     await signIn(page, o.email);
     await page.goto("/app/ajustes/equipo");
@@ -102,7 +101,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`a reception step's «Seguir» pressed while a live update is fetched saves and goes on (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`paso-${pace}`);
     const c = await customer(o, `Ana Ñ Paso ${pace}`);
     const v = await written(
@@ -143,7 +141,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`a customer's save pressed while a live update is fetched is saved (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`cliente-${pace}`);
     const c = await customer(o, `Beto Ñ Cliente ${pace}`);
     await signIn(page, o.email);
@@ -168,7 +165,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`a confirmation's action pressed while a live update is fetched goes out (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`dialogo-${pace}`);
     await signIn(page, o.email);
     await page.goto("/app/ajustes/equipo");
@@ -204,7 +200,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`a save pressed while a live update finds the person taken out goes out and leaves the shop (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`fuera-${pace}`);
     const email = `fuera-${pace}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
     await createAccount(email);
@@ -247,7 +242,6 @@ for (const pace of ["fast", "slow"] as const) {
   test(`a link followed while a live update is fetched opens (${pace})`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const o = await owner(`enlace-${pace}`);
     await signIn(page, o.email);
     await page.goto("/app/ajustes/equipo");

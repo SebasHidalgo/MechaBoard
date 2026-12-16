@@ -11,10 +11,12 @@ const APP_ROLES = [
   "app_job",
   "app_operator",
   "app_guest",
+  "app_catalog",
   "app_onboarding",
 ];
 // The contexts' roles the role the app logs in as may switch to.
 const RUNTIME_SWITCHES = [
+  "app_catalog",
   "app_form",
   "app_guest",
   "app_job",
@@ -69,7 +71,7 @@ export const REQUIRED_TRIGGERS = [
   "invitation_emails.live_signal",
 ];
 
-// No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the migrations'.
+// No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the deploy's.
 const READ_ONLY_TABLES = [
   "admin_events",
   "customer_events",
@@ -77,7 +79,9 @@ const READ_ONLY_TABLES = [
   "platform_admins",
   "shop_counters",
   "vehicle_catalog_misses",
+  "vehicle_catalog_state",
   "vehicle_makes",
+  "vehicle_model_types",
   "vehicle_models",
   "vehicle_owners",
 ];
@@ -155,6 +159,7 @@ export const DEFINER_FUNCTIONS = {
     "app.pilot_requests_since(hash text, since timestamp with time zone)",
   ],
   app_form: [],
+  app_catalog: [],
   app_job: [
     "app.delete_abandoned_accounts()",
     "app.delete_empty_accounts(account uuid)",

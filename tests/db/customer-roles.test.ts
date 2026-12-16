@@ -241,6 +241,56 @@ describe("through the server", () => {
     ).toEqual([["modelId"]]);
   });
 
+  it("a catalog make or model of another type is refused at its field, as a page left open before a catalog load would send it (F2-G3)", async () => {
+    const ctx = shop.ctx.reception;
+    const paths = (p: Promise<unknown>) =>
+      p.then(
+        () => [],
+        (e: unknown) =>
+          e instanceof ZodError ? e.issues.map((i) => i.path) : e,
+      );
+    const customerId = known.id;
+    expect(
+      await paths(
+        createVehicle(ctx, {
+          customerId,
+          plate: plate(),
+          type: "pickup",
+          makeId: "bmw",
+        }),
+      ),
+    ).toEqual([["makeId"]]);
+    expect(
+      await paths(
+        createVehicle(ctx, {
+          customerId,
+          plate: plate(),
+          type: "pickup",
+          makeId: "toyota",
+          modelId: "toyota-corolla",
+        }),
+      ),
+    ).toEqual([["modelId"]]);
+    expect(
+      await paths(
+        updateVehicle(ctx, vehicle, {
+          plate: plate(),
+          type: "van",
+          makeId: "toyota",
+          modelId: "toyota-hilux",
+        }),
+      ),
+    ).toEqual([["modelId"]]);
+    const hiace = await createVehicle(ctx, {
+      customerId,
+      plate: plate(),
+      type: "microbus",
+      makeId: "toyota",
+      modelId: "toyota-hiace",
+    });
+    expect(hiace.id).toEqual(expect.any(String));
+  });
+
   it("a mechanic reads only the name: no contact at all", async () => {
     expect(
       (await customerById(shop.ctx.mechanic, known.id))?.contacts,

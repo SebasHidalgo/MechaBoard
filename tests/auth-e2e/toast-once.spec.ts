@@ -27,14 +27,13 @@ test.describe.serial("a shop's toasts show once", () => {
     page = await browser.newPage(test.info().project.use);
     await countToasts(page);
   });
-  test.afterAll(() => page.context().close());
+  test.afterAll(() => page?.context().close());
 
   let link = "";
   const settings = () => sections(page, "Ajustes");
   const team = () => page.getByRole("link", { name: "Ver el equipo" }).click();
 
   test("the new shop's welcome", async () => {
-    test.setTimeout(120_000);
     await registerShop(
       page,
       `aviso-una-vez+${Date.now()}@mechaboard.test`,
@@ -105,7 +104,6 @@ test.describe.serial("a shop's toasts show once", () => {
   test("a refused acceptance, from the invitation page's ?error=", async ({
     browser,
   }) => {
-    test.setTimeout(120_000);
     const other = await browser.newPage(test.info().project.use);
     await countToasts(other);
     await signUp(
@@ -145,12 +143,14 @@ test.describe.serial("Administración's toasts show once", () => {
     await countToasts(page);
   });
   test.afterAll(async () => {
-    await page.context().close();
-    await db.end();
+    try {
+      await page?.context().close();
+    } finally {
+      await db.end();
+    }
   });
 
   test("an authenticator app set up, from its ?aviso=", async () => {
-    test.setTimeout(120_000);
     const admin = `admin-aviso+${Date.now()}@mechaboard.test`;
     await signUp(page, admin, "Guillermo Ñ");
     await db.query(

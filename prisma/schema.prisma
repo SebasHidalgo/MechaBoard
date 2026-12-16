@@ -446,7 +446,7 @@ model Customer {
   @@map("customers")
 }
 
-// The catalog's makes: written only by migrations.
+// The catalog's makes: written by migrations and the deploy's load of prisma/catalog/catalog.json (F2-G3).
 model VehicleMake {
   id          String               @id
   name        String               @unique
@@ -460,16 +460,37 @@ model VehicleMake {
 }
 
 model VehicleModel {
-  id       String       @id
-  makeId   String       @map("make_id")
+  id       String             @id
+  makeId   String             @map("make_id")
   name     String
   kind     VehicleKind?
-  make     VehicleMake  @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  make     VehicleMake        @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicles Vehicle[]
+  types    VehicleModelType[]
 
   @@unique([makeId, id])
   @@unique([makeId, name])
   @@map("vehicle_models")
+}
+
+// Each model's types (F2-G3): a make is offered for a type when one of its models has it.
+model VehicleModelType {
+  modelId String       @map("model_id")
+  type    VehicleType
+  model   VehicleModel @relation(fields: [modelId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([modelId, type])
+  @@index([type, modelId])
+  @@map("vehicle_model_types")
+}
+
+// The catalog dataset loaded last; its version keys the app's cached lists.
+model VehicleCatalogState {
+  id       Boolean  @id @default(true)
+  version  String
+  loadedAt DateTime @default(now()) @map("loaded_at") @db.Timestamptz(6)
+
+  @@map("vehicle_catalog_state")
 }
 
 model Vehicle {
@@ -573,6 +594,7 @@ model CustomerIdCheck {
 model VehicleCatalogMiss {
   id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   key         String       @unique
+  type        VehicleType?
   makeId      String?      @map("make_id")
   makeOther   String?      @map("make_other")
   modelOther  String?      @map("model_other")

@@ -25,7 +25,6 @@ async function actionsAreGone(page: Page) {
 test("a confirmation after a deploy: a toast that stays, with Recargar", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await registerShop(
     page,
     `version+${Date.now()}@mechaboard.test`,

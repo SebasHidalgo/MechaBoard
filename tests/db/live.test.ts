@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { rollback } from "./support/rollback";
 
 // Live updates (docs/realtime.md): who may hear which topic, as Realtime asks the database, and the signals the triggers send.
 
@@ -77,8 +78,7 @@ async function hears(
       });
     return seen.rowCount === 1;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 // And a write: tracking presence, or a browser trying to broadcast; true when the policy lets it in.
@@ -104,8 +104,7 @@ async function writes(
     if ((e as { code?: string }).code === "42501") return false;
     throw e;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 

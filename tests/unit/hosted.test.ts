@@ -139,7 +139,7 @@ describe("pnpm db:deploy:hosted", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("runs db:deploy's five steps against the project it named", async () => {
+  it("runs db:deploy's six steps against the project it named", async () => {
     const run = vi.fn();
     await deployHosted({ ...at(HOSTED), run });
     expect(run.mock.calls.map((c) => [c[0], c[1]])).toEqual(DEPLOY_STEPS);

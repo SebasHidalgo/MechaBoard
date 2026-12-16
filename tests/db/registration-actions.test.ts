@@ -8,6 +8,7 @@ import {
   owner,
   shopInvitation,
 } from "./support/contexts";
+import { rollback } from "./support/rollback";
 
 // The registration page's actions, as a browser posts them (src/app/(app)/registro/actions.ts).
 const fake = vi.hoisted(() => ({
@@ -209,8 +210,7 @@ describe("Su taller", () => {
           "Hay otro cambio en curso en su cuenta. Intente de nuevo en unos segundos.",
       });
     } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
+      await rollback(holder);
     }
     const { rows } = await owner.query(
       "SELECT used_at FROM shop_invitations WHERE id = $1",

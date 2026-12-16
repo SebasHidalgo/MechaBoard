@@ -73,6 +73,7 @@ describe("app.sign_in_allowed", () => {
     "app_operator",
     "app_pilot",
     "app_form",
+    "app_catalog",
     "app_job",
   ])("%s cannot ask", async (role) => {
     expect(

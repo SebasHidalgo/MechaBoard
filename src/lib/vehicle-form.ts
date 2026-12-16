@@ -11,6 +11,33 @@ export const fold = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
+/** A catalog make or model as the form's lists hold it. */
+export type CatalogEntry = { id: string; name: string };
+/** A type's makes, the shop's most used for it first (`lead` of them), then by name (F2-G3). */
+export type TypeMakes = {
+  type: VehicleType;
+  makes: CatalogEntry[];
+  lead: number;
+};
+/** A make's models of a type. */
+export type TypeModels = {
+  makeId: string;
+  type: VehicleType;
+  list: CatalogEntry[];
+};
+/** The lists a vehicle form starts with, and, editing, the catalog's make and model saved with the type. */
+export type FormCatalog = {
+  makes: TypeMakes | null;
+  models: TypeModels | null;
+  /** A new form's suggestions before the scripts: every make's name, as the type is not known yet. */
+  every: string[] | null;
+  saved: {
+    type: VehicleType;
+    make: CatalogEntry | null;
+    model: CatalogEntry | null;
+  } | null;
+};
+
 // The plate's example by type, only copy: the person writes the whole plate, its letters included (F2-F4).
 const PLATE_EXAMPLE: Partial<Record<VehicleType, string>> = {
   motorcycle: "Ej.: MOT-123456",

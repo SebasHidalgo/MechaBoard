@@ -30,6 +30,7 @@ describe("who reads shop invitations", () => {
     "app_self",
     "app_pilot",
     "app_form",
+    "app_catalog",
     "app_guest",
     "mechaboard_runtime",
   ])("%s reads none, by grant", async (role) => {
@@ -381,6 +382,7 @@ describe("the admin's log", () => {
     "app_self",
     "app_pilot",
     "app_form",
+    "app_catalog",
     "app_job",
     "app_guest",
     "app_operator",

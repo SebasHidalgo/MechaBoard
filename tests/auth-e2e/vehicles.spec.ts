@@ -155,7 +155,6 @@ const idOf = (page: Page) => VEHICLE.exec(new URL(page.url()).pathname)![1];
 test("reception adds a car from the catalog and one with «Otra» and «Otro», the plate shaped as typed", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("carro");
   const ana = await customer(t, "Ana Ñ Solano");
   const n = unique();
@@ -187,8 +186,8 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
   await option(page, "Toyota").click();
   await expect(make(page)).toHaveValue("Toyota");
   await expect(model(page)).toBeFocused();
-  await model(page).pressSequentially("rus");
-  await option(page, "Rush").click();
+  await model(page).pressSequentially("coro");
+  await option(page, "Corolla").click();
   await page.getByRole("textbox", { name: /^Año/ }).fill("2020");
   await choose(page, /^Color/, "Rojo");
   await expect(
@@ -204,14 +203,14 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
     page.getByRole("heading", { level: 1, name: "Placa BÑR-482" }),
   ).toBeVisible();
   const data = page.getByRole("region", { name: "Datos" });
-  for (const text of ["Toyota", "Rush", "2020", "Rojo", "Gasolina", "1.5 L"])
+  for (const text of ["Toyota", "Corolla", "2020", "Rojo", "Gasolina", "1.5 L"])
     await expect(data.getByText(text, { exact: true })).toBeVisible();
   expect(await saved(t, idOf(page))).toMatchObject({
     plate: "BÑR482",
     type: "automobile",
     make_id: "toyota",
     make_other: null,
-    model_id: "toyota-rush",
+    model_id: "toyota-corolla",
     model_other: null,
     year: 2020,
     color: "red",
@@ -271,7 +270,7 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
     .getByRole("region", { name: "Vehículos" })
     .getByRole("list");
   await expect(list.getByRole("link")).toHaveCount(3);
-  await list.getByRole("link", { name: /Toyota Rush 2020/ }).click();
+  await list.getByRole("link", { name: /Toyota Corolla 2020/ }).click();
   await expect(page).toHaveURL(VEHICLE);
   const car = idOf(page);
   await expect(
@@ -291,7 +290,6 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
 test("reception adds a motorcycle: the makes and models are the motorcycles', «Otro» for one missing", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("moto");
   const luis = await customer(t, "Luis Ñ Brenes");
   const trail = `Ñ Trail ${unique()}`;
@@ -323,10 +321,18 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   await plate(page).fill("mot 4821");
   await expect(plate(page)).toHaveValue("MOT-4821");
 
-  // Yamaha makes only motorcycles: it is offered for one, and goes when the type becomes a car's; a make the catalog lacks stays; the plate never moves.
+  // Yamaha makes no car: it is offered for a motorcycle, and goes, said, when the type becomes a car; a make the catalog lacks stays; the plate never moves.
   await make(page).fill("yama");
   await option(page, "Yamaha").click();
   await choose(page, "Tipo de vehículo", "Automóvil (sedán o hatchback)");
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitó la marca: «Yamaha» no tiene modelos de tipo «Automóvil».",
+      "info",
+    ),
+  ).toBeVisible();
   await expect(make(page)).toHaveValue("");
   await expect(plate(page)).toHaveValue("MOT-4821");
   await make(page).fill("Ñ Marca Libre");
@@ -385,7 +391,6 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
 test("the plate and the type are independent: the whole plate as written, an example by type, no prefix and no class", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const t = await team("placa");
   const ana = await customer(t, "Ana Ñ Placa");
   await signIn(page, t.reception.email);
@@ -542,7 +547,6 @@ test("the owner edits a vehicle, and its trail says what changed", async ({
 test("changing the owner moves the vehicle, and both owners' trails and the vehicle's say so", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("dueno");
   const ana = await customer(t, "Ana Ñ Vende");
   const luis = await customer(t, "Ana Ñ Compra");
@@ -735,7 +739,6 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
 test("each role's view of a vehicle: the owner everything, reception no trail, a mechanic the vehicle without contacts or actions", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("roles");
   const number = mobile();
   const ana = await customer(t, "Ana Ñ Roles", number);
@@ -813,7 +816,6 @@ test("each role's view of a vehicle: the owner everything, reception no trail, a
 test("another shop's vehicles stay out of reach through the screens, and its server refuses forged forms", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
   const a = await team("isla-a");
   const b = await team("isla-b");
   const anaA = await customer(a, "Ana Ñ Ajena");
@@ -887,7 +889,6 @@ test("another shop's vehicles stay out of reach through the screens, and its ser
 test("without scripts: a new vehicle with make and model typed, a repeated plate, an edit and an owner change", async ({
   page,
 }) => {
-  test.setTimeout(150_000);
   const t = await team("sin");
   const ana = await customer(t, "Ana Ñ Sin Guion");
   const luis = await customer(t, "Luis Ñ Sin Guion");

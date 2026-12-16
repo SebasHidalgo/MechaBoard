@@ -6,6 +6,7 @@ import { ForbiddenError } from "@/shared/permissions";
 import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
+import { rollback } from "./support/rollback";
 
 const [A, B] = seed.shops.map((s) => s.id);
 const [ownerA, mechanicA, ownerB] = seed.profiles.map((p) => p.id);
@@ -113,8 +114,7 @@ describe("RLS alone: raw SQL as app_user with shop A's context", () => {
       await c.query("SET LOCAL ROLE app_user");
       return await fn(c);
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   }
 
@@ -624,8 +624,7 @@ describe("every shop's table", () => {
           added: "refused",
         });
       } finally {
-        await c.query("ROLLBACK");
-        c.release();
+        await rollback(c);
       }
     });
 

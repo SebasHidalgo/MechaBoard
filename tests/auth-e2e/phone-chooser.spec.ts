@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { signUp } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -7,6 +7,12 @@ import { expect, test } from "../support/test";
 
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
+
+// Each request context a test opens is disposed after it, pass or fail.
+const requests: APIRequestContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(requests.splice(0).map((r) => r.dispose()));
+});
 
 // A real touch at the middle of the key, as on a phone (not a mouse click).
 async function tapCenter(page: Page, target: Locator) {
@@ -95,6 +101,7 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
         .join("; "),
     },
   });
+  requests.push(api);
 
   // Another site cannot pick the shop, even with the person's cookies.
   const forged = await api.post("/auth/taller", {
@@ -126,15 +133,14 @@ test("on a phone, one tap on a shop opens it; a cross-site choice is refused", a
   });
   expect(proxied.headers().location).toBe("/app");
   expect(proxied.headers()["set-cookie"]).toMatch(/mechaboard_shop=.*Secure/i);
-  await api.dispose();
 
   // Signed out, the proxy sends a relative path too, never this server's own address.
   const anon = await playwright.request.newContext({
     baseURL: baseURL!.replace("//mechaboard.lan:", "//127.0.0.1:"),
   });
+  requests.push(anon);
   const out = await anon.get("/app", { maxRedirects: 0 });
   expect(out.headers().location).toBe("/entrar?next=%2Fapp");
-  await anon.dispose();
 });
 
 test("the chooser works with JavaScript off", async ({

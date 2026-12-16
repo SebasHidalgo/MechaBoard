@@ -22,7 +22,9 @@ shop_invitations: rls on, forced
 shops: rls on, not forced
 signup_allowances: rls on, forced
 vehicle_catalog_misses: rls on, not forced
+vehicle_catalog_state: rls on, not forced
 vehicle_makes: rls on, not forced
+vehicle_model_types: rls on, not forced
 vehicle_models: rls on, not forced
 vehicle_owners: rls on, forced
 vehicles: rls on, forced

@@ -48,23 +48,8 @@ export const TYPE_GROUPS = [
   types: readonly VehicleType[];
 }[];
 
-/** Motorcycles, bicimotos and cuadraciclos take the motorcycle makes; every other type the car and truck makes. */
-const familyOf = (type: VehicleType) =>
-  type === "motorcycle" || type === "moped" || type === "quad"
-    ? "motorcycle"
-    : "car";
 export const isVehicleType = (v: unknown): v is VehicleType =>
   (VEHICLE_TYPES as readonly unknown[]).includes(v);
-/** A catalog make fits a type when it covers the type's family (vehicles_guard, MB032). */
-export const makeFits = (
-  make: { cars: boolean; motorcycles: boolean },
-  type: VehicleType,
-) => (familyOf(type) === "motorcycle" ? make.motorcycles : make.cars);
-/** A catalog model fits a type of its own family; one of none, or «other» (a three-wheeler), fits every type. */
-export const modelFits = (kind: string | null, type: VehicleType) =>
-  !kind ||
-  kind === "other" ||
-  (kind === "motorcycle") === (familyOf(type) === "motorcycle");
 
 export const VEHICLE_FUELS = [
   "gasoline",

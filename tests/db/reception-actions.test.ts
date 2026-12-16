@@ -39,6 +39,7 @@ vi.mock("next/headers", () => ({
 const cache = vi.hoisted(() => ({ paths: [] as string[] }));
 vi.mock("next/cache", () => ({
   revalidatePath: (path: string) => cache.paths.push(path),
+  cacheLife: () => {},
 }));
 
 const {

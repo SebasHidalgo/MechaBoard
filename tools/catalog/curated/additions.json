@@ -1,0 +1,645 @@
+{
+  "about": "Makes and models added since F2-B, each with its types and where it comes from (docs/f2.md, \"The catalog\"); merges and removed take a model out, the load repointing a merged one's vehicles.",
+  "makes": {
+    "caterpillar": {
+      "name": "Caterpillar"
+    },
+    "komatsu": {
+      "name": "Komatsu"
+    },
+    "jcb": {
+      "name": "JCB"
+    },
+    "sany": {
+      "name": "SANY"
+    },
+    "john-deere": {
+      "name": "John Deere"
+    },
+    "new-holland": {
+      "name": "New Holland"
+    },
+    "landini": {
+      "name": "Landini"
+    },
+    "kubota": {
+      "name": "Kubota"
+    },
+    "claas": {
+      "name": "CLAAS"
+    },
+    "takana": {
+      "name": "Takana"
+    },
+    "energica": {
+      "name": "Enérgica"
+    }
+  },
+  "models": {
+    "caterpillar": {
+      "120": {
+        "types": ["special_equipment"]
+      },
+      "140": {
+        "types": ["special_equipment"]
+      },
+      "160": {
+        "types": ["special_equipment"]
+      },
+      "250": {
+        "types": ["special_equipment"]
+      },
+      "260": {
+        "types": ["special_equipment"]
+      },
+      "270": {
+        "types": ["special_equipment"]
+      },
+      "320": {
+        "types": ["special_equipment"]
+      },
+      "323": {
+        "types": ["special_equipment"]
+      },
+      "326": {
+        "types": ["special_equipment"]
+      },
+      "330": {
+        "types": ["special_equipment"]
+      },
+      "333": {
+        "types": ["special_equipment"]
+      },
+      "336": {
+        "types": ["special_equipment"]
+      },
+      "416": {
+        "types": ["special_equipment"]
+      },
+      "420": {
+        "types": ["special_equipment"]
+      },
+      "426": {
+        "types": ["special_equipment"]
+      },
+      "745": {
+        "types": ["special_equipment"]
+      },
+      "924": {
+        "types": ["special_equipment"]
+      },
+      "930": {
+        "types": ["special_equipment"]
+      },
+      "938": {
+        "types": ["special_equipment"]
+      },
+      "300.9D": {
+        "types": ["special_equipment"]
+      },
+      "301.5": {
+        "types": ["special_equipment"]
+      },
+      "301.7 CR": {
+        "types": ["special_equipment"]
+      },
+      "301.8": {
+        "types": ["special_equipment"]
+      },
+      "302 CR": {
+        "types": ["special_equipment"]
+      },
+      "302.7 CR": {
+        "types": ["special_equipment"]
+      },
+      "303 CR": {
+        "types": ["special_equipment"]
+      },
+      "303.5 CR": {
+        "types": ["special_equipment"]
+      },
+      "305 CR": {
+        "types": ["special_equipment"]
+      },
+      "307.5": {
+        "types": ["special_equipment"]
+      },
+      "313 GC": {
+        "types": ["special_equipment"]
+      },
+      "316 GC": {
+        "types": ["special_equipment"]
+      },
+      "318 GC": {
+        "types": ["special_equipment"]
+      },
+      "M317": {
+        "types": ["special_equipment"]
+      },
+      "320 GC": {
+        "types": ["special_equipment"]
+      },
+      "320 GX": {
+        "types": ["special_equipment"]
+      },
+      "323 GX": {
+        "types": ["special_equipment"]
+      },
+      "330 GC": {
+        "types": ["special_equipment"]
+      },
+      "950 GC": {
+        "types": ["special_equipment"]
+      },
+      "966 GC": {
+        "types": ["special_equipment"]
+      },
+      "120 GC": {
+        "types": ["special_equipment"]
+      },
+      "140 GC": {
+        "types": ["special_equipment"]
+      },
+      "D4": {
+        "types": ["special_equipment"]
+      },
+      "D5": {
+        "types": ["special_equipment"]
+      },
+      "D6": {
+        "types": ["special_equipment"]
+      },
+      "D6T": {
+        "types": ["special_equipment"]
+      },
+      "D7": {
+        "types": ["special_equipment"]
+      },
+      "D8": {
+        "types": ["special_equipment"]
+      },
+      "CS7": {
+        "types": ["special_equipment"]
+      },
+      "CS10 GC": {
+        "types": ["special_equipment"]
+      },
+      "CS11 GC": {
+        "types": ["special_equipment"]
+      },
+      "CS12": {
+        "types": ["special_equipment"]
+      },
+      "CS13 GC": {
+        "types": ["special_equipment"]
+      },
+      "CP11 GC": {
+        "types": ["special_equipment"]
+      },
+      "CP13 GC": {
+        "types": ["special_equipment"]
+      },
+      "242D3": {
+        "types": ["special_equipment"]
+      },
+      "262D3": {
+        "types": ["special_equipment"]
+      },
+      "740 GC": {
+        "types": ["special_equipment"]
+      },
+      "DP50": {
+        "types": ["special_equipment"]
+      }
+    },
+    "komatsu": {
+      "PC130": {
+        "types": ["special_equipment"]
+      },
+      "PC200": {
+        "types": ["special_equipment"]
+      },
+      "PC210LC": {
+        "types": ["special_equipment"]
+      },
+      "PC300LC": {
+        "types": ["special_equipment"]
+      },
+      "PC360": {
+        "types": ["special_equipment"]
+      },
+      "PC390LC": {
+        "types": ["special_equipment"]
+      },
+      "PC500LC": {
+        "types": ["special_equipment"]
+      },
+      "WA200": {
+        "types": ["special_equipment"]
+      },
+      "WA250": {
+        "types": ["special_equipment"]
+      },
+      "WA320": {
+        "types": ["special_equipment"]
+      },
+      "WA380": {
+        "types": ["special_equipment"]
+      },
+      "D39EX": {
+        "types": ["special_equipment"]
+      },
+      "D65EX": {
+        "types": ["special_equipment"]
+      },
+      "GD535": {
+        "types": ["special_equipment"]
+      },
+      "GD555": {
+        "types": ["special_equipment"]
+      },
+      "WB93R": {
+        "types": ["special_equipment"]
+      },
+      "WB97R": {
+        "types": ["special_equipment"]
+      },
+      "SK820": {
+        "types": ["special_equipment"]
+      },
+      "BX50": {
+        "types": ["special_equipment"]
+      },
+      "FG25": {
+        "types": ["special_equipment"]
+      }
+    },
+    "jcb": {
+      "135": {
+        "types": ["special_equipment"]
+      },
+      "155": {
+        "types": ["special_equipment"]
+      },
+      "175": {
+        "types": ["special_equipment"]
+      },
+      "190": {
+        "types": ["special_equipment"]
+      },
+      "205": {
+        "types": ["special_equipment"]
+      },
+      "270": {
+        "types": ["special_equipment"]
+      },
+      "8008": {
+        "types": ["special_equipment"]
+      },
+      "1CX": {
+        "types": ["special_equipment"]
+      },
+      "3CX": {
+        "types": ["special_equipment"]
+      },
+      "4CX": {
+        "types": ["special_equipment"]
+      },
+      "5CX": {
+        "types": ["special_equipment"]
+      },
+      "JS130": {
+        "types": ["special_equipment"]
+      },
+      "JS145W": {
+        "types": ["special_equipment"]
+      },
+      "JS160W": {
+        "types": ["special_equipment"]
+      },
+      "JS175W": {
+        "types": ["special_equipment"]
+      },
+      "JS200W": {
+        "types": ["special_equipment"]
+      },
+      "JS205": {
+        "types": ["special_equipment"]
+      },
+      "JS20MH": {
+        "types": ["special_equipment"]
+      },
+      "JS220": {
+        "types": ["special_equipment"]
+      },
+      "JS300": {
+        "types": ["special_equipment"]
+      },
+      "JS305": {
+        "types": ["special_equipment"]
+      },
+      "JS330": {
+        "types": ["special_equipment"]
+      },
+      "JS370": {
+        "types": ["special_equipment"]
+      },
+      "Hydradig 110W": {
+        "types": ["special_equipment"]
+      },
+      "48Z": {
+        "types": ["special_equipment"]
+      },
+      "51R": {
+        "types": ["special_equipment"]
+      },
+      "55Z": {
+        "types": ["special_equipment"]
+      },
+      "57C": {
+        "types": ["special_equipment"]
+      },
+      "85Z": {
+        "types": ["special_equipment"]
+      },
+      "86C": {
+        "types": ["special_equipment"]
+      },
+      "116D": {
+        "types": ["special_equipment"]
+      },
+      "CT160": {
+        "types": ["special_equipment"]
+      },
+      "CT260": {
+        "types": ["special_equipment"]
+      },
+      "VM75D": {
+        "types": ["special_equipment"]
+      },
+      "VM200D": {
+        "types": ["special_equipment"]
+      }
+    },
+    "sany": {
+      "SY60C": {
+        "types": ["special_equipment"]
+      }
+    },
+    "john-deere": {
+      "5090E": {
+        "types": ["special_equipment"]
+      },
+      "Serie 6M": {
+        "types": ["special_equipment"]
+      }
+    },
+    "new-holland": {
+      "6630": {
+        "types": ["special_equipment"]
+      },
+      "7630": {
+        "types": ["special_equipment"]
+      },
+      "8030": {
+        "types": ["special_equipment"]
+      },
+      "Boomer": {
+        "types": ["special_equipment"]
+      },
+      "TT3": {
+        "types": ["special_equipment"]
+      },
+      "TT4": {
+        "types": ["special_equipment"]
+      },
+      "T6": {
+        "types": ["special_equipment"]
+      },
+      "T7": {
+        "types": ["special_equipment"]
+      }
+    },
+    "landini": {
+      "Super 80": {
+        "types": ["special_equipment"]
+      },
+      "Super 100": {
+        "types": ["special_equipment"]
+      },
+      "Super 8860": {
+        "types": ["special_equipment"]
+      },
+      "Powerfarm": {
+        "types": ["special_equipment"]
+      },
+      "Landforce": {
+        "types": ["special_equipment"]
+      },
+      "Landpower": {
+        "types": ["special_equipment"]
+      },
+      "Globalfarm": {
+        "types": ["special_equipment"]
+      }
+    },
+    "kubota": {
+      "B2320": {
+        "types": ["special_equipment"]
+      },
+      "L225": {
+        "types": ["special_equipment"]
+      }
+    },
+    "claas": {
+      "Arion": {
+        "types": ["special_equipment"]
+      },
+      "Talos": {
+        "types": ["special_equipment"]
+      },
+      "Avero": {
+        "types": ["special_equipment"]
+      },
+      "Trion": {
+        "types": ["special_equipment"]
+      },
+      "Jaguar": {
+        "types": ["special_equipment"]
+      },
+      "Lexion": {
+        "types": ["special_equipment"]
+      }
+    },
+    "takana": {
+      "Wolf": {
+        "types": ["moped"]
+      },
+      "Wolf Especial": {
+        "types": ["moped"]
+      },
+      "Pro 110": {
+        "types": ["moped"]
+      }
+    },
+    "energica": {
+      "Elio 800": {
+        "types": ["moped"]
+      }
+    },
+    "formula": {
+      "Super R": {
+        "types": ["moped"]
+      }
+    },
+    "serpento": {
+      "Bravo R110": {
+        "types": ["moped"]
+      }
+    },
+    "freedom": {
+      "M1": {
+        "types": ["moped"]
+      },
+      "T2": {
+        "types": ["moped"]
+      }
+    },
+    "akt": {
+      "E-One": {
+        "types": ["moped"]
+      }
+    },
+    "katana": {
+      "Easy II": {
+        "types": ["moped"]
+      }
+    },
+    "isuzu": {
+      "QLR": {
+        "types": ["light_truck"]
+      },
+      "NPS": {
+        "types": ["light_truck"]
+      }
+    },
+    "hino": {
+      "Serie 200": {
+        "types": ["light_truck"]
+      }
+    },
+    "jmc": {
+      "N822": {
+        "types": ["light_truck"]
+      }
+    },
+    "jac": {
+      "N45": {
+        "types": ["light_truck"]
+      }
+    },
+    "hyundai": {
+      "EX6": {
+        "types": ["light_truck"]
+      },
+      "EX9": {
+        "types": ["light_truck"]
+      },
+      "HD36": {
+        "types": ["light_truck"]
+      }
+    },
+    "faw": {
+      "T80": {
+        "types": ["light_truck"]
+      }
+    },
+    "volkswagen": {
+      "Meteor": {
+        "types": ["heavy_truck", "tractor_unit"]
+      },
+      "Volksbus": {
+        "types": ["bus"]
+      }
+    }
+  },
+  "merges": {
+    "models": {}
+  },
+  "removed": [],
+  "evidence": {
+    "caterpillar": [
+      "https://www.matra.co.cr/equipo-construccion/cat/equipos/excavadoras-medianas",
+      "https://www.matra.co.cr/equipo-construccion/cat/equipos/motoniveladoras",
+      "https://www.matra.co.cr/nuevo/equipo-construccion/cat/compactadores-de-suelos-vibratorios"
+    ],
+    "komatsu": [
+      "https://agromec.cr/construcción-pesada",
+      "https://agromec.cr/construcción-liviana-1"
+    ],
+    "jcb": [
+      "https://aditecjcb.com/product-category/retroexcavadoras/",
+      "https://aditecjcb.com/product-category/excavadoras/",
+      "https://aditecjcb.com/product-category/minicargadores/"
+    ],
+    "sany": [
+      "https://www.elfinancierocr.com/negocios/maquinaria-sany-ya-tiene-canal-oficial-en-costa/2X6ZW7MEWBEXPCULAKARRS7U2A/story/"
+    ],
+    "john-deere": [
+      "https://matra.co.cr/promociones/tractor-agricola-john-deere-5090e",
+      "https://delfino.cr/2024/11/matra-revela-como-sus-equipos-generan-ahorros-de-hasta-un-40-en-combustible-y-elevan-la-productividad-para-el-sector-agricola"
+    ],
+    "new-holland": ["https://agromec.cr/tractores-nuevos"],
+    "landini": [
+      "https://www.tecnoagricola.cr/tractores/1",
+      "https://www.tecnoagricola.cr/usados.html"
+    ],
+    "kubota": [
+      "https://www.elfinancierocr.com/negocios/cuantas-marcas-de-carros-hay-en-costa-rica-cuales/3PHFWFRITBGAZAYWTER436TH6I/story/"
+    ],
+    "claas": ["https://www.costarica.claas.com/cl-pw-es"],
+    "takana": [
+      "https://www.gollo.com/bicimoto-takana-107-cc-celeste-wolf-especial-1501060023/p"
+    ],
+    "energica": [
+      "https://www.gollo.com/bicimoto-electrica-energica-16-blanco-elio-800-0561010914/p"
+    ],
+    "formula": [
+      "https://www.gollo.com/bicimoto-formula-super-r-negro-y-rojo-0561010905/p"
+    ],
+    "serpento": [
+      "https://www.tiendamonge.com/bicicleta-serpento-bravo-r110-gris-2026-gris-196852"
+    ],
+    "freedom": [
+      "https://www.gollo.com/bici-moto-electrica-freedom-blanco-t2-0561010867/p",
+      "https://www.elfinancierocr.com/economia-y-politica/bicimotos-pululan-en-las-calles-de-costa-rica-vea/JM5TQTLR2FB6TNBC6EONMMQNGU/story/"
+    ],
+    "akt": [
+      "https://www.gollo.com/bicimoto-electrica-akt-e-one-negro-800-watts-0561010946/p"
+    ],
+    "katana": ["http://motoskatana.com/easy-2"],
+    "isuzu": [
+      "https://isuzucr.com/vehiculos-camion/serie-reward",
+      "https://isuzucr.com/vehiculos-camion/serie-q"
+    ],
+    "hino": ["https://www.hinocr.com/camiones"],
+    "jmc": [
+      "https://veinsamotors.com/cotizador/jmc/N822_CS_3.5_TON-2027",
+      "https://veinsamotors.com/cotizador/jmc/TOURING_BUS-2026"
+    ],
+    "jac": ["https://www.jac.cr/", "https://www.jac.cr/sunray"],
+    "hyundai": [
+      "https://www.hyundaicr.com/blog/vehiculos-de-trabajo-hyundai-costa-rica/",
+      "https://www.hyundaicr.com/hd36.php"
+    ],
+    "faw": [
+      "https://www.larepublica.net/noticia/camion-de-la-marca-faw-destaca-por-versatilidad-fuerza-y-precio-accesible-ideal-para-pymes"
+    ],
+    "volkswagen": [
+      "https://diariodotransporte.com.br/2025/12/15/costa-rica-vw-caminhoes-e-onibus-firma-parceria-com-grupo-purdy/"
+    ],
+    "maxus": [
+      "https://delfino.cr/2026/04/vehiculos-de-trabajo-disenados-para-mover-la-economia-del-pais-presenta-andes-motor-en-expomovil-2026"
+    ]
+  }
+}

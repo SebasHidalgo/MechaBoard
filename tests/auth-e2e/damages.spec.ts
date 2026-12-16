@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import pg from "pg";
 import { DRAWINGS, zoneLabel } from "../../src/lib/damage";
 import { signIn } from "../support/auth";
@@ -30,14 +30,9 @@ test.afterAll(() => db.end());
 const { team, written, draft, saved } = arranged(db);
 
 const PHONE = { width: 390, height: 844 };
-// Each person in a context of their own, closed after the test, pass or fail.
-const opened: BrowserContext[] = [];
-test.afterEach(async () => {
-  await Promise.all(opened.splice(0).map((c) => c.close()));
-});
+// Each person in a context of their own: one a test opens closes after it (tests/support/test.ts), a group's after the group.
 async function as(browser: Browser, who: Person, viewport = PHONE) {
   const context = await browser.newContext({ viewport });
-  opened.push(context);
   const page = await context.newPage();
   await signIn(page, who.email);
   return page;
@@ -57,14 +52,17 @@ const DRAWN = [
   ["special_equipment", "other", "top", "right_side"],
 ] as const;
 
-test("a damage marked, changed and removed on each type's drawing, on a phone, and the summary shows it", async ({
-  browser,
-}) => {
-  test.setTimeout(600_000);
-  const t = await team("dibujos");
-  const page = await as(browser, t.reception);
+// One test per drawing, the team and its phone shared: a hang fails within its own two minutes, with its trace.
+test.describe.serial("each type's drawing, on a phone", () => {
+  let t: Awaited<ReturnType<typeof team>>;
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    t = await team("dibujos");
+    page = await as(browser, t.reception);
+  });
+  test.afterAll(() => page?.context().close());
   for (const [type, drawing, a, b] of DRAWN)
-    await test.step(drawing, async () => {
+    test(`a damage marked, changed and removed on the ${drawing} drawing, and the summary shows it`, async () => {
       const d = await draft(t, type);
       await page.goto(stepUrl(d.id));
       await expect(
@@ -134,7 +132,6 @@ test("a damage marked, changed and removed on each type's drawing, on a phone, a
 test("«Sin daños visibles» in one tap, never with marks; a type changed since says what it left out", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("regla");
   const d = await draft(t);
   const page = await as(browser, t.admin);
@@ -219,7 +216,6 @@ test("«Sin daños visibles» in one tap, never with marks; a type changed since
 test("the step is required: «Seguir» with nothing marked stays, said at «Sin daños visibles»; a mark or that choice settles it; the same without scripts", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("obligatorio");
   const d = await draft(t);
   const page = await as(browser, t.reception);
@@ -285,14 +281,16 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   expect(await saved(e.id)).toMatchObject({ step: 5, damages: [] });
 });
 
-test("on a 360 px phone the drawing takes the screen's whole width, and every zone of every drawing has a thumb's room", async ({
-  browser,
-}) => {
-  test.setTimeout(600_000);
-  const t = await team("pulgar");
-  const page = await as(browser, t.reception, { width: 360, height: 780 });
+test.describe.serial("a 360 px phone", () => {
+  let t: Awaited<ReturnType<typeof team>>;
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    t = await team("pulgar");
+    page = await as(browser, t.reception, { width: 360, height: 780 });
+  });
+  test.afterAll(() => page?.context().close());
   for (const [type, drawing] of DRAWN)
-    await test.step(drawing, async () => {
+    test(`the ${drawing} drawing takes the screen's whole width, and every zone has a thumb's room`, async () => {
       const d = await draft(t, type);
       await page.goto(stepUrl(d.id));
       await expect(running(page)).toBeVisible();
@@ -320,7 +318,6 @@ test("on a 360 px phone the drawing takes the screen's whole width, and every zo
 test("with a mouse on a computer, a small part's hit area tints the part's own shapes, and leaving the drawing takes the tint away", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("raton");
   const d = await draft(t);
   const page = await as(browser, t.owner, { width: 1440, height: 900 });
@@ -348,7 +345,6 @@ test("with a mouse on a computer, a small part's hit area tints the part's own s
 test("by keyboard on a computer: each zone a button in the drawing's order, its editor beside the drawing", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("teclado");
   const d = await draft(t);
   const page = await as(browser, t.owner, { width: 1440, height: 900 });
@@ -432,7 +428,6 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
 test("a step left open while the vehicle's type changes: its save is refused, said, and the drawing is the new type's", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
   const t = await team("tipo");
   const d = await draft(t);
   const page = await as(browser, t.reception);
@@ -483,7 +478,6 @@ test("a step left open while the vehicle's type changes: its save is refused, sa
 test("without scripts the step is a list of zones, each with its kind and its note; a problem at its field; a save that meets another's, the choice", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("sinscripts");
   const d = await draft(t, "pickup");
   await signIn(page, t.reception.email);
@@ -572,7 +566,6 @@ test("without scripts the step is a list of zones, each with its kind and its no
 test("owner, admin and reception mark damages; a mechanic does not open the step", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
   const t = await team("roles");
   const d = await draft(t);
   const zones = { owner: "hood", admin: "roof", reception: "trunk" } as const;

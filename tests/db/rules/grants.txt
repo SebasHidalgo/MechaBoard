@@ -167,6 +167,11 @@ column public.shops.phone: app_onboarding INSERT
 column public.shops.phone: app_user UPDATE
 column public.shops.updated_at: app_onboarding INSERT, UPDATE
 column public.shops.updated_at: app_user UPDATE
+column public.vehicle_makes.id: app_catalog SELECT
+column public.vehicle_makes.name: app_catalog SELECT
+column public.vehicle_models.id: app_catalog SELECT
+column public.vehicle_models.make_id: app_catalog SELECT
+column public.vehicle_models.name: app_catalog SELECT
 column public.vehicles.color: app_user INSERT, UPDATE
 column public.vehicles.customer_id: app_user INSERT, UPDATE
 column public.vehicles.engine: app_user INSERT, UPDATE
@@ -248,6 +253,7 @@ function app.sign_in_allowed(text): app_guest EXECUTE
 function app.strip_separators(text): app_user EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
+function app.without_key(jsonb,text): app_user EXECUTE
 schema app: app_form USAGE
 schema app: app_guest USAGE
 schema app: app_job USAGE
@@ -259,6 +265,7 @@ schema app: app_user USAGE
 schema app: authenticated USAGE
 schema app: supabase_auth_admin USAGE
 schema public: PUBLIC USAGE
+schema public: app_catalog USAGE
 schema public: app_form USAGE
 schema public: app_guest USAGE
 schema public: app_job USAGE
@@ -284,7 +291,10 @@ table public.shop_invitation_emails: app_operator SELECT
 table public.shop_invitations: app_job DELETE
 table public.shop_invitations: app_operator SELECT
 table public.shops: app_user SELECT
+table public.vehicle_catalog_state: app_catalog SELECT
 table public.vehicle_makes: app_user SELECT
+table public.vehicle_model_types: app_catalog SELECT
+table public.vehicle_model_types: app_user SELECT
 table public.vehicle_models: app_user SELECT
 table public.vehicle_owners: app_user SELECT
 table public.vehicles: app_user SELECT

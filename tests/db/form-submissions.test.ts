@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { formStore } from "@/server/db";
 import { localRuntimeUrl } from "../../tools/db/runtime-role.mjs";
+import { rollback } from "./support/rollback";
 
 // The one-time form tokens' store: docs/forms.md.
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -45,8 +46,7 @@ async function asForm(
   } catch (e) {
     return (e as { code?: string }).code;
   } finally {
-    await c.query("ROLLBACK");
-    c.release();
+    await rollback(c);
   }
 }
 
@@ -158,7 +158,7 @@ describe("the form store", () => {
       );
       expect(await expired()).toBe(before + 200);
     } finally {
-      await c.query("ROLLBACK");
+      await c.query("ROLLBACK").catch(() => {});
       await c.end();
     }
   });

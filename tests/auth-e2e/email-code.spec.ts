@@ -91,7 +91,6 @@ async function signInWithCode(
 test("a new person signs in with a code, names the shop and lands in /app", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const email = `nandu+${Date.now()}@mechaboard.test`;
   // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
@@ -293,7 +292,6 @@ test("the name step sends a tap that comes before the page's scripts", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const email = `lenta+${Date.now()}@mechaboard.test`;
   const link = await toNameStep(page, browser, email);
   await page.route(chunks, (r) => r.abort());
@@ -311,7 +309,6 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const email = `tarde+${Date.now()}@mechaboard.test`;
   const link = await toNameStep(page, browser, email);
   // A refused name stays with its reason; while the answer is on its way, the field is locked.
@@ -498,7 +495,6 @@ test("a known address gets its code on that same page", async ({ page }) => {
 test("the address's hour full: the code page opens without sending, and says to use the latest code", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   const to = `llena+${Date.now()}@mechaboard.test`;
   await createAccount(to);
   await named(to, "Llena Ñandú");

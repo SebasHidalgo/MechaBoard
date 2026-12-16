@@ -283,6 +283,7 @@ describe("the database scripts", () => {
   it.each([
     ["prisma migrate deploy", "pnpm", ["exec", "prisma", "migrate", "deploy"]],
     ["pnpm db:bootstrap", "pnpm", ["db:bootstrap"]],
+    ["pnpm db:catalog", "pnpm", ["db:catalog"]],
     ["pnpm db:check-rls", "pnpm", ["db:check-rls"]],
     ["pnpm db:seed", "pnpm", ["db:seed"]],
   ])(
@@ -347,6 +348,12 @@ describe("the database scripts", () => {
 
     it("db:check-rls refuses it", () => {
       const r = inFolder("node", [repo("tools/db/check-rls.mjs")]);
+      expect(r.status).not.toBe(0);
+      expect(r.out).toMatch(/HOSTED_DEPLOY_REF.*\.env\.local/);
+    }, 90_000);
+
+    it("db:catalog refuses it", () => {
+      const r = inFolder("node", [repo("tools/db/catalog.mjs")]);
       expect(r.status).not.toBe(0);
       expect(r.out).toMatch(/HOSTED_DEPLOY_REF.*\.env\.local/);
     }, 90_000);

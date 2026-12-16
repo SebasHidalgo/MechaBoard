@@ -13,6 +13,7 @@ import { membershipsOf } from "@/server/modules/shops/create";
 import { destinationAfterSignIn } from "@/server/auth/session";
 import seed from "../../prisma/seed.json";
 import { shopWithOwner } from "../support/shops";
+import { rollback } from "./support/rollback";
 
 // The admin's apps, as Auth would list them.
 const apps = vi.hoisted(() => ({ verified: [] as { id: string }[] }));
@@ -264,8 +265,7 @@ describe("a profile's fields", () => {
         ]),
       ).rejects.toMatchObject({ code: "23514" });
     } finally {
-      await c.query("ROLLBACK");
-      c.release();
+      await rollback(c);
     }
   });
 });
