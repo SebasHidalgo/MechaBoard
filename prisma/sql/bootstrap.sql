@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261224100000', true);
+SELECT set_config('app.bootstrap_version', '20261226100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2032,9 +2032,9 @@ BEGIN
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
-    -- Their words go too; the chips, the marks and the mileage stay (R16).
+    -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
-      reported = NULL, belongings_note = NULL,
+      reported = NULL, belongings_note = NULL, accepted_by = NULL,
       belongings = app.without_key(r.belongings, 'text'), damages = app.without_key(r.damages, 'note')
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id;
   ELSE
@@ -2381,10 +2381,13 @@ $$;
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
               fuel, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
+              promised_at, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, terms_text,
               created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
-GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note)
+-- Receiving (F2-H) writes the status, the promise, who accepted and the text; how, which member and when are the guard's.
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note,
+              status, promised_at, accepted_by, terms_version, terms_text)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
 GRANT SELECT ON public.shop_counters TO app_user;
@@ -2401,12 +2404,13 @@ CREATE POLICY receptions_writers_add ON public.receptions
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
               AND status = 'draft');
 DROP POLICY IF EXISTS receptions_writers_change ON public.receptions;
+-- A draft is saved, or received (F2-H); a received one is no app role's to change.
 CREATE POLICY receptions_writers_change ON public.receptions
   FOR UPDATE TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
          AND status = 'draft')
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
-              AND status = 'draft');
+              AND status IN ('draft', 'received'));
 DROP POLICY IF EXISTS receptions_writers_discard ON public.receptions;
 CREATE POLICY receptions_writers_discard ON public.receptions
   FOR DELETE TO app_user
@@ -2566,7 +2570,7 @@ CREATE OR REPLACE FUNCTION app.without_key(list jsonb, key text) RETURNS jsonb
     ELSE list END
   $$;
 
--- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers on receiving.
+-- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers and records the acceptance on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -2595,6 +2599,11 @@ BEGIN
   NEW.brought_by_phone := coalesce(app.phone_e164(NEW.brought_by_phone), NEW.brought_by_phone);
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
   NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
+  NEW.accepted_by := nullif(btrim(NEW.accepted_by, E' \t\r\n'), '');
+  -- Only from draft to received (F2-H); voiding comes with its own rule.
+  IF NEW.status = 'voided' OR (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.status IS DISTINCT FROM OLD.status) THEN
+    RAISE EXCEPTION 'reception_status' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_status';
+  END IF;
   -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too, its «Otro» wordless after an erasure (R16).
   IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings)
      AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.belongings = app.without_key(OLD.belongings, 'text')) THEN
@@ -2609,7 +2618,19 @@ BEGIN
     NEW.received_at := OLD.received_at;
     NEW.plate_snapshot := OLD.plate_snapshot;
     NEW.customer_snapshot := CASE WHEN NEW.customer_snapshot IS NOT NULL THEN OLD.customer_snapshot END;
+    -- What was accepted stays (R14); erasure may only empty who accepted (R16).
+    NEW.promised_at := OLD.promised_at;
+    NEW.accepted_via := OLD.accepted_via;
+    NEW.accepted_by := CASE WHEN NEW.accepted_by IS NOT NULL THEN OLD.accepted_by END;
+    NEW.accepted_staff_id := OLD.accepted_staff_id;
+    NEW.accepted_at := OLD.accepted_at;
+    NEW.terms_version := OLD.terms_version;
+    NEW.terms_text := OLD.terms_text;
     RETURN NEW;
+  END IF;
+  -- Received from the acceptance, the last step (R8, F2-H): the steps before it are checked below as for any later step.
+  IF NEW.status <> 'draft' THEN
+    NEW.step := 8;
   END IF;
   SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate, v.type INTO owner_id, erased, car_plate, car_type
   FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
@@ -2650,7 +2671,19 @@ BEGIN
     NEW.received_at := NULL;
     NEW.plate_snapshot := NULL;
     NEW.customer_snapshot := NULL;
+    -- Only receiving writes the promise and the acceptance.
+    NEW.promised_at := NULL;
+    NEW.accepted_via := NULL;
+    NEW.accepted_by := NULL;
+    NEW.accepted_staff_id := NULL;
+    NEW.accepted_at := NULL;
+    NEW.terms_version := NULL;
+    NEW.terms_text := NULL;
   ELSE
+    -- At the counter, by the member receiving it on the customer's behalf (amendment 1); the database's owner, no member, names one.
+    NEW.accepted_via := 'counter';
+    NEW.accepted_staff_id := coalesce(app.profile_id(), NEW.accepted_staff_id);
+    NEW.accepted_at := now();
     NEW.number := app.next_reception_number(NEW.shop_id);
     NEW.received_at := now();
     NEW.plate_snapshot := car_plate;
@@ -2663,7 +2696,7 @@ $$;
 CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
 
--- The trail: a draft started, a step saved over another person's on purpose, discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
+-- The trail: a draft started, a step saved over another person's on purpose, received (naming the reception), discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
 CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2694,6 +2727,8 @@ BEGIN
     -- A conflict's copy of what was typed ends with the draft (reception_conflicts).
     IF OLD.status = 'draft' AND NEW.status <> 'draft' THEN
       DELETE FROM public.reception_conflicts c WHERE c.shop_id = NEW.shop_id AND c.reception_id = NEW.id;
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
+      VALUES (NEW.shop_id, app.profile_id(), 'reception.received', NEW.customer_id, NEW.vehicle_id, NEW.id);
     END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)

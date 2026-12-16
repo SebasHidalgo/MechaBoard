@@ -2,6 +2,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { isVehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
+import { chosenText } from "@/lib/vehicle-form";
 import {
   CustomerErasedError,
   DuplicatePlateError,
@@ -61,8 +62,8 @@ export async function saveVehicleForm(
       ctx,
       {
         type: isVehicleType(type) ? type : null,
-        make: text(form.make),
-        model: text(form.model),
+        make: text(chosenText(form, "make")),
+        model: text(chosenText(form, "model")),
       },
       "vehicleId" in target ? target.vehicleId : undefined,
     );

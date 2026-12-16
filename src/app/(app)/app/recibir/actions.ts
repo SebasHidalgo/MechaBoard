@@ -4,10 +4,14 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { acceptanceErrors, REVIEW_AGAIN } from "@/lib/acceptance";
 import {
   conflictHref,
   GONE_PAGE,
+  LAST_STEP,
+  nextStep,
   receptionFieldErrors,
+  receptionHref,
   resumeHref,
   stepHref,
 } from "@/lib/reception";
@@ -24,6 +28,7 @@ import {
   draftById,
   dropConflict,
   keepConflict,
+  receiveReception,
   restartReception,
   saveStep,
   startReception,
@@ -41,6 +46,8 @@ const REDRAWN =
   "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.";
 const ERASED =
   "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
+const RECEIVED =
+  "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.";
 
 // A step's page, by what was sent; a draft no longer there lands on Recibir.
 function stepPage(form: FormData) {
@@ -50,8 +57,15 @@ function stepPage(form: FormData) {
 // Recibir with the search the answer came from.
 const searchPage = (form: FormData) =>
   `/app/recibir?${new URLSearchParams({ placa: String(form.get("placa") ?? "").slice(0, 40) })}`;
-const gone = (refusal: Refusal | null) =>
-  refusal?.options.reason === "recepcion.no-esta" ? GONE_PAGE : undefined;
+// A draft gone lands on Recibir; one received, on its own page, said.
+function gone(refusal: Refusal | null, form: FormData) {
+  const id = String(form.get("receptionId") ?? "");
+  if (refusal?.options.reason === "recepcion.recibida" && UUID.test(id))
+    return `${receptionHref(id)}?aviso=recepcion-recibida`;
+  return refusal?.options.reason === "recepcion.no-esta"
+    ? GONE_PAGE
+    : undefined;
+}
 
 function refuse(codes: string[]): never {
   if (codes.includes("recepcion.no-esta"))
@@ -84,7 +98,17 @@ function refuse(codes: string[]): never {
     throw new Refusal("Primero anote los daños, en el paso 5.", {
       reason: "recepcion.danos",
     });
-  const fieldErrors = receptionFieldErrors(codes);
+  // The page is drawn again as the received reception's notice, what was typed beside it.
+  if (codes.includes("recepcion.recibida"))
+    throw new Refusal(RECEIVED, {
+      reason: "recepcion.recibida",
+      changed: true,
+      tone: "warning",
+    });
+  const fieldErrors = {
+    ...receptionFieldErrors(codes),
+    ...acceptanceErrors(codes),
+  };
   throw new Refusal(Object.values(fieldErrors)[0] ?? "", {
     fieldErrors,
     reason: codes.join(","),
@@ -201,7 +225,7 @@ export const saveStepAction = shopAction(
     }
     if (!answer.ok) refuse(answer.codes);
     revalidatePath(...FLOW);
-    if (!stay) redirect(stepHref(id, step + 1));
+    if (!stay) redirect(stepHref(id, nextStep(step)));
     // The page with scripts stays as it is; without them it opens the step again, saved.
     if (noScripts) redirect(`${stepHref(id, step)}&aviso=recepcion-lo-suyo`);
     return null;
@@ -239,7 +263,43 @@ export const discardDraftAction = shopAction(
   },
   async ({ receptionId, revision }, { ctx }) => {
     const answer = await discardDraft(ctx, receptionId, revision);
+    // The dialog closes, and the page is drawn again as the received reception's.
+    if (!answer.ok && answer.codes.includes("recepcion.recibida"))
+      throw new Refusal(
+        "Otra persona ya recibió este vehículo: ya no se puede descartar.",
+        { reason: "recepcion.recibida", rowChanged: true, tone: "warning" },
+      );
     if (!answer.ok) refuse(answer.codes);
     return null;
+  },
+);
+
+// «Recibir» (F2-H): step 8's promise and the counter's acceptance; the database gives the number.
+export const receiveReceptionAction = shopAction(
+  {
+    schema: sent,
+    once: "receptionReceive",
+    page: (form) => {
+      const id = String(form.get("receptionId") ?? "");
+      return UUID.test(id) ? stepHref(id, LAST_STEP) : null;
+    },
+    refused: gone,
+    // A refusal as stale draws step 8 again with what the others saved.
+    revalidate: [FLOW],
+  },
+  async (form, { ctx }) => {
+    const id = form.receptionId ?? "";
+    const answer = await receiveReception(ctx, id, form);
+    // Something step 8 showed changed since: the box goes, and step 8 is drawn again with it.
+    if (!answer.ok && answer.codes.includes("agreed.cambio"))
+      throw new Refusal(REVIEW_AGAIN, {
+        reason: "recepcion.cambio",
+        changed: true,
+        tone: "warning",
+        fieldErrors: acceptanceErrors(["agreed.cambio"]),
+      });
+    if (!answer.ok) refuse(answer.codes);
+    revalidatePath(...FLOW);
+    redirect(`${receptionHref(id)}?aviso=recepcion-lista`);
   },
 );

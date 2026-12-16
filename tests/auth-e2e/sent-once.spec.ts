@@ -130,6 +130,9 @@ async function slowSecondTap(
 async function typeShop(page: Page, name: string) {
   await page.getByLabel("Nombre del taller").fill(name);
   await page.getByLabel("Provincia").selectOption({ label: "Cartago" });
+  // Its cantons come with the page again (F2-H).
+  await page.getByRole("button", { name: "Ver cantones" }).click();
+  await expect(page).toHaveURL(/[?&]recarga=[\w-]{22}/);
   await page.getByLabel("Cantón").selectOption({ label: "Paraíso" });
   await page.getByLabel(/Teléfono del taller/).fill("2551-0000");
 }

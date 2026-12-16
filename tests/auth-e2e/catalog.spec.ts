@@ -5,6 +5,7 @@ import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { shots } from "../support/shots";
+import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 
 // The catalog by type (F2-G3; docs/f2.md, "The catalog"): Tipo → Marca → Modelo, the shop's makes first, a type change, a vehicle off its type, the cache, small answers, no scripts.
@@ -333,6 +334,57 @@ test("a vehicle saved off its type keeps its make and model, marked, and is fixe
   });
 });
 
+test("at 1440 px the type change's toast covers no field, label or hint (F2-H: it covered the plate's hint)", async ({
+  browser,
+}) => {
+  const s = await shop("ancho");
+  const ana = await customer(s, "Ana Ñ Ancho");
+  const page = await (
+    await browser.newContext({
+      ...test.info().project.use,
+      viewport: { width: 1440, height: 900 },
+      isMobile: false,
+      hasTouch: false,
+    })
+  ).newPage();
+  try {
+    await signIn(page, s.email);
+    await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+    await pickType(page, "Automóvil");
+    await pickMake(page, "BMW");
+    await pickType(page, "Pickup");
+    const said = toast(page, "status", /Se quit/);
+    await expect(said).toBeVisible();
+    await said.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    );
+    const card = (await said.boundingBox())!;
+    const under = await page
+      .getByRole("main")
+      .locator(
+        "input:not([type=hidden]), textarea, select, [role=combobox], label, [id$='-hint'], [id$='-error']",
+      )
+      .evaluateAll(
+        (els, c) =>
+          els
+            .filter((e) => e.checkVisibility())
+            .map((e) => ({ e, r: e.getBoundingClientRect() }))
+            .filter(
+              ({ r }) =>
+                r.x < c.x + c.width &&
+                c.x < r.x + r.width &&
+                r.y < c.y + c.height &&
+                c.y < r.y + r.height,
+            )
+            .map(({ e }) => e.id || e.textContent?.trim() || e.tagName),
+        card,
+      );
+    expect(under).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
 test("the lists come from the server's cache, renewed when the catalog's version changes", async ({
   page,
 }) => {
@@ -340,46 +392,43 @@ test("the lists come from the server's cache, renewed when the catalog's version
   const ana = await customer(s, "Ana Ñ Caché");
   const n = unique();
   const id = `toyota-zz-e2e-${n}`;
-  const [before, after] = [`Ñ Caché ${n}`, `Ñ Caché nuevo ${n}`];
+  const name = `Ñ Caché ${n}`;
   const { rows } = await db.query<{ version: string }>(
     "SELECT version FROM vehicle_catalog_state",
   );
   const version = rows[0].version;
-  const listed = async (name: string) => {
+  // Toyota's pickups, as the form lists them once loaded.
+  const listed = async () => {
     await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
     await pickType(page, "Pickup");
     await pickMake(page, "Toyota");
+    await model(page).fill("Hil");
+    await expect(option(page, "Hilux")).toBeVisible();
     await model(page).fill("Ñ Caché");
-    await expect(option(page, name)).toBeVisible({ timeout: 2000 });
   };
   await signIn(page, s.email);
   try {
+    await listed();
     await db.query(
       "INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, 'toyota', $2, 'pickup_suv')",
-      [id, before],
+      [id, name],
     );
     await db.query(
       "INSERT INTO vehicle_model_types (model_id, type) VALUES ($1, 'pickup')",
       [id],
     );
+    // Added in the database alone: the server answers from its cache, without asking it.
+    await listed();
+    await expect(option(page, name)).toHaveCount(0);
+
+    // A new version, as a deploy's load writes it: each server reads it within the minute (F2-H).
     await db.query("UPDATE vehicle_catalog_state SET version = $1", [
       `${version}-e2e-${n}`,
     ]);
-    await expect(() => listed(before)).toPass({ timeout: 30_000 });
-
-    // Renamed in the database alone: the server answers from its cache, without asking it.
-    await db.query("UPDATE vehicle_models SET name = $2 WHERE id = $1", [
-      id,
-      after,
-    ]);
-    await listed(before);
-    await expect(option(page, after)).toHaveCount(0);
-
-    // A new version, as a deploy's load writes it: the next answers are read again.
-    await db.query("UPDATE vehicle_catalog_state SET version = $1", [
-      `${version}-e2e-${n}-2`,
-    ]);
-    await expect(() => listed(after)).toPass({ timeout: 30_000 });
+    await expect(async () => {
+      await listed();
+      await expect(option(page, name)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 80_000, intervals: [5000] });
   } finally {
     await db.query("DELETE FROM vehicle_models WHERE id = $1", [id]);
     await db.query("UPDATE vehicle_catalog_state SET version = $1", [version]);
@@ -393,9 +442,7 @@ test("no answer holds the whole catalog: a type's makes and a make's models, eac
   const ana = await customer(s, "Ana Ñ Tamaño");
   await signIn(page, s.email);
   // This page hears nothing: one that joins late fetches itself again, a page and not a list (damages.spec.ts).
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
-    ws.close({ code: 1006 }),
-  );
+  await withoutLive(page);
   const sizes: number[] = [];
   page.on("response", async (r) => {
     if (
@@ -433,7 +480,7 @@ test("no answer holds the whole catalog: a type's makes and a make's models, eac
   for (const size of sizes) expect(size, sizes.join(", ")).toBeLessThan(16_000);
 });
 
-test("without scripts: a new form suggests every make, the server finds names within the type, and an edit lists the type's makes and marks a vehicle off its type", async ({
+test("without scripts: type, make and model are native selects, «Ver marcas» and «Ver modelos» keep what was typed, «Otra» and «Otro» have their own fields, and an edit keeps a vehicle off its type", async ({
   page,
 }) => {
   const s = await shop("sin");
@@ -442,18 +489,72 @@ test("without scripts: a new form suggests every make, the server finds names wi
   await offType(off, "pickup");
   await signIn(page, s.email);
   await page.route(NO_SCRIPTS, (r) => r.abort());
+  const type = page.getByLabel("Tipo de vehículo");
+  const makes = page.locator("select#make");
+  const models = page.locator("select#model");
+  const plate = page.getByRole("textbox", { name: "Placa", exact: true });
+  const year = page.getByLabel(/^Año/);
+  const reloaded = (button: string) =>
+    page.getByRole("button", { name: button }).click();
+  const back = () => expect(page).toHaveURL(/\?recarga=[\w-]{22}$/);
 
   await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
-  expect(
-    await page.locator("datalist#make-native option").count(),
-  ).toBeGreaterThan(100);
-  await expect(page.locator("datalist#model-native option")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "Placa", exact: true })
-    .fill(`ÑC${unique()}`);
-  await page.getByLabel("Tipo de vehículo").selectOption("pickup");
-  await make(page).fill("bmw");
-  await model(page).fill("x5");
+  await expect(makes.locator("option")).toHaveText([
+    "Elija el tipo y toque «Ver marcas»",
+    "Otra marca",
+  ]);
+  await expect(page.getByLabel("Nombre de la marca")).toBeHidden();
+  const typed = `ÑC${unique()}`;
+  await plate.fill(typed);
+  await year.fill("2016");
+  await type.selectOption("pickup");
+
+  // «Ver marcas»: the type's makes, everything typed kept.
+  await reloaded("Ver marcas");
+  await back();
+  await expect(plate).toHaveValue(typed);
+  await expect(year).toHaveValue("2016");
+  await expect(type).toHaveValue("pickup");
+  await expect(makes.locator('option[value="Toyota"]')).toHaveCount(1);
+  await expect(makes.locator('option[value="BMW"]')).toHaveCount(0);
+  await makes.selectOption("Toyota");
+
+  // «Ver modelos»: the make's models of the type.
+  await reloaded("Ver modelos");
+  await back();
+  await expect(makes).toHaveValue("Toyota");
+  await expect(models.locator('option[value="Hilux"]')).toHaveCount(1);
+  await expect(models.locator('option[value="Rush"]')).toHaveCount(0);
+  await models.selectOption("Hilux");
+
+  // Another type: what it lacks is cleared and said, as with the scripts.
+  await type.selectOption("automobile");
+  await reloaded("Ver modelos");
+  await back();
+  await expect(
+    toast(
+      page,
+      "status",
+      "Se quitó el modelo: «Hilux» no es de tipo «Automóvil».",
+      "info",
+    ),
+  ).toBeVisible();
+  await expect(makes).toHaveValue("Toyota");
+  await expect(models).toHaveValue("");
+  await expect(plate).toHaveValue(typed);
+
+  // «Otra marca» and «Otro modelo», each with its own field, kept through a reload.
+  await type.selectOption("pickup");
+  await makes.selectOption({ label: "Otra marca" });
+  await page.getByLabel("Nombre de la marca").fill("bmw");
+  await models.selectOption({ label: "Otro modelo" });
+  await page.getByLabel("Nombre del modelo").fill("x5");
+  await reloaded("Ver modelos");
+  await back();
+  await expect(makes).toHaveValue("otra");
+  await expect(page.getByLabel("Nombre de la marca")).toHaveValue("bmw");
+  await expect(models).toHaveValue("otro");
+  await expect(page.getByLabel("Nombre del modelo")).toHaveValue("x5");
   await save(page);
   await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
   const id = /vehiculos\/([0-9a-f-]{36})/.exec(page.url())![1];
@@ -463,23 +564,25 @@ test("without scripts: a new form suggests every make, the server finds names wi
     make_other: "bmw",
     model_id: null,
     model_other: "x5",
+    year: 2016,
   });
   const { rows } = await db.query(
     "SELECT type FROM vehicle_catalog_misses WHERE lower(make_other) = 'bmw' AND lower(model_other) = 'x5'",
   );
   expect(rows).toContainEqual({ type: "pickup" });
 
+  // An edit: the type's makes, and the saved one off its type, chosen and marked.
   await page.goto(`/app/vehiculos/${off}/editar`);
-  const makes = page.locator("datalist#make-native option");
-  await expect(makes.and(page.locator('[value="Toyota"]'))).toHaveCount(1);
-  await expect(makes.and(page.locator('[value="BMW"]'))).toHaveCount(0);
+  await expect(makes.locator('option[value="Toyota"]')).toHaveCount(1);
+  await expect(makes).toHaveValue("BMW");
+  await expect(models).toHaveValue("X5");
   await expect(page.locator("#make-misfit")).toHaveText(
     "BMW no tiene vehículos tipo «Pickup» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.",
   );
   await expect(page.locator("#model-misfit")).toHaveText(
     "El X5 no es tipo «Pickup» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.",
   );
-  await page.getByLabel(/^Año/).fill("2020");
+  await year.fill("2020");
   await save(page, "Guardar cambios");
   await expect(page).toHaveURL(`/app/vehiculos/${off}?aviso=vehiculo-guardado`);
   expect(await saved(off)).toMatchObject({

@@ -5,9 +5,18 @@ const fake = vi.hoisted(() => ({
   user: null as null | { id: string; aal?: "aal1" | "aal2" },
   listed: false,
   factors: [] as { id: string }[],
+  calls: [] as string[],
+}));
+vi.mock("next/server", () => ({
+  connection: async () => {
+    fake.calls.push("connection");
+  },
 }));
 vi.mock("@/server/auth/session", () => ({
-  currentUser: async () => fake.user,
+  currentUser: async () => {
+    fake.calls.push("currentUser");
+    return fake.user;
+  },
 }));
 vi.mock("@/server/db/identity", () => ({
   adminListedAs: async () => fake.listed,
@@ -15,7 +24,7 @@ vi.mock("@/server/db/identity", () => ({
 vi.mock("@/server/auth/mfa", () => ({
   ownFactors: async () => ({ verified: fake.factors, unverified: [] }),
 }));
-const { adminGate, listedAdmin } =
+const { adminGate, adminTitle, listedAdmin } =
   await import("@/server/modules/admin/access");
 
 const me = "7d1f5c3e-0b1a-4c4e-9a52-1d1f0e7b6a01";
@@ -23,6 +32,7 @@ beforeEach(() => {
   fake.user = null;
   fake.listed = false;
   fake.factors = [];
+  fake.calls = [];
 });
 
 describe("adminGate", () => {
@@ -85,5 +95,17 @@ describe("listedAdmin, for enrolling and the challenge", () => {
       user: { id: me },
       factors: [],
     });
+  });
+});
+
+describe("adminTitle, a page's generateMetadata", () => {
+  // The session's client reads the clock: outside a request it would be a prerender's Date.now() (F2-H).
+  it("waits for the request before it reads the session", async () => {
+    fake.user = { id: me, aal: "aal2" };
+    fake.listed = true;
+    expect(await adminTitle({ title: "Talleres" })()).toMatchObject({
+      title: "Talleres",
+    });
+    expect(fake.calls).toEqual(["connection", "currentUser"]);
   });
 });

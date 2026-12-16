@@ -338,6 +338,35 @@ describe("a reception's lines in the trails (F2-F)", () => {
       "Ana Ñandú descartó la recepción en curso: pasó 7 días sin cambios.",
     );
   });
+
+  it("says who received it, with the reception's number and its page (F2-H)", () => {
+    const reception = { id: "r", number: 142 };
+    const customer = trailLine({
+      ...at,
+      action: "reception.received",
+      vehicleId: "v",
+      vehicle,
+      reception,
+    });
+    expect(text(customer)).toBe(
+      "Ana Ñandú recibió el vehículo BÑR-482: recepción R-0142.",
+    );
+    expect(links(customer)).toEqual([
+      { text: "BÑR-482", href: "/app/vehiculos/v" },
+      { text: "R-0142", href: "/app/recepciones/r" },
+    ]);
+    const own = vehicleTrailLine({
+      ...at,
+      action: "reception.received",
+      customer: { name: "Beto Ñ" },
+      other: null,
+      reception,
+    });
+    expect(text(own)).toBe("Ana Ñandú lo recibió: recepción R-0142.");
+    expect(links(own)).toEqual([
+      { text: "R-0142", href: "/app/recepciones/r" },
+    ]);
+  });
 });
 
 describe("«Guardar lo mío» in the trails (F2-F2)", () => {

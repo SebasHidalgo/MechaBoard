@@ -101,6 +101,10 @@ column public.reception_conflicts.reception_id: app_user INSERT, SELECT
 column public.reception_conflicts.shop_id: app_user INSERT, SELECT
 column public.reception_conflicts.step: app_user INSERT, SELECT, UPDATE
 column public.reception_conflicts.typed: app_user INSERT, SELECT, UPDATE
+column public.receptions.accepted_at: app_user SELECT
+column public.receptions.accepted_by: app_user SELECT, UPDATE
+column public.receptions.accepted_staff_id: app_user SELECT
+column public.receptions.accepted_via: app_user SELECT
 column public.receptions.belongings: app_user SELECT, UPDATE
 column public.receptions.belongings_note: app_user SELECT, UPDATE
 column public.receptions.brought_by_name: app_user SELECT, UPDATE
@@ -117,13 +121,16 @@ column public.receptions.id: app_user SELECT
 column public.receptions.number: app_user SELECT
 column public.receptions.odometer_km: app_user SELECT, UPDATE
 column public.receptions.plate_snapshot: app_user SELECT
+column public.receptions.promised_at: app_user SELECT, UPDATE
 column public.receptions.received_at: app_user SELECT
 column public.receptions.reported: app_user SELECT, UPDATE
 column public.receptions.revision: app_user SELECT
 column public.receptions.shop_id: app_user INSERT, SELECT
 column public.receptions.status: app_job SELECT
-column public.receptions.status: app_user SELECT
+column public.receptions.status: app_user SELECT, UPDATE
 column public.receptions.step: app_user SELECT, UPDATE
+column public.receptions.terms_text: app_user SELECT, UPDATE
+column public.receptions.terms_version: app_user SELECT, UPDATE
 column public.receptions.updated_at: app_job SELECT
 column public.receptions.updated_at: app_user SELECT
 column public.receptions.updated_by: app_user SELECT

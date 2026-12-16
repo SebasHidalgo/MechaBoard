@@ -86,7 +86,13 @@ const AT_OWNER: Partial<Record<string, string>> = {
 };
 
 export const createVehicleAction = shopAction(
-  { schema: sent, once: "vehicle", page: formPage, refused: gone },
+  {
+    schema: sent,
+    once: "vehicle",
+    page: formPage,
+    refused: gone,
+    reload: true,
+  },
   async (form, { ctx }) => {
     const receive = form.recibir === "on";
     if (receive && !UUID.test(form.customerId ?? ""))
@@ -110,7 +116,7 @@ export const createVehicleAction = shopAction(
 );
 
 export const updateVehicleAction = shopAction(
-  { schema: sent, page: formPage, refused: gone },
+  { schema: sent, page: formPage, refused: gone, reload: true },
   async (form, { ctx }) => {
     const vehicleId = form.vehicleId ?? "";
     if (!UUID.test(vehicleId)) refuse({ codes: ["vehiculo.no-esta"] });

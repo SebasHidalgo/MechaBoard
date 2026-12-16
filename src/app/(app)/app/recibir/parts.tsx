@@ -14,6 +14,8 @@ import {
   IN_PROGRESS_MAX,
   kmGrouped,
   kmShown,
+  nextStep,
+  placeOf,
   receptionVehicleHref,
   resumeHref,
   STEPS,
@@ -393,7 +395,5 @@ export function InProgress({
 }
 
 // Where a draft resumes, in words.
-function nextStepName(saved: number) {
-  const next = STEPS.find((s) => s.n === saved + 1);
-  return next ? `Sigue en: ${next.title}` : "Lista para revisar";
-}
+const nextStepName = (saved: number) =>
+  `Sigue en: ${STEPS[placeOf(nextStep(saved)) - 1].title}`;

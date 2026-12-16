@@ -6,6 +6,8 @@ import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { isVehicleType, type VehicleType } from "@/lib/customers";
 import {
   fold,
+  makeDropped,
+  modelDropped,
   type CatalogEntry,
   type FormCatalog,
   type TypeMakes,
@@ -119,7 +121,7 @@ export function useCatalog({
       setMake("");
       setModel("");
       setNotice({
-        text: `${model.trim() ? "Se quitaron la marca y el modelo" : "Se quitó la marca"}: «${make}» no tiene modelos de tipo «${label}».`,
+        text: makeDropped(make, model, label),
         at: check.at,
       });
     } else if (shown && !check.modelListed) setCheck(null);
@@ -128,7 +130,7 @@ export function useCatalog({
       if (!fits) {
         setModel("");
         setNotice({
-          text: `Se quitó el modelo: «${model}» no es de tipo «${label}».`,
+          text: modelDropped(model, label),
           at: check.at,
         });
       }

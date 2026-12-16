@@ -1,5 +1,6 @@
 "use client";
 
+import { OTHER_CHOICE, otherField } from "@/lib/vehicle-form";
 import { useState } from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
@@ -101,6 +102,13 @@ export function Lists() {
           labelId="d-make-label"
           placeholder="Ej.: Toyota"
           options={MAKES}
+          native={{
+            empty: "Elija la marca",
+            value: OTHER_CHOICE.make,
+            label: "Otra marca",
+            name: otherField("make"),
+            field: "Nombre de la marca",
+          }}
           free={(typed) =>
             MAKES.some((m) => m.toLowerCase() === typed.toLowerCase())
               ? null
@@ -125,6 +133,13 @@ export function Lists() {
           placeholder="Ej.: Hilux"
           waits={!make.trim() && "Primero elija la marca"}
           options={MODELS[make] ?? []}
+          native={{
+            empty: "Elija el modelo",
+            value: OTHER_CHOICE.model,
+            label: "Otro modelo",
+            name: otherField("model"),
+            field: "Nombre del modelo",
+          }}
           free={(typed) => `Otro modelo: «${typed}»`}
           value={model}
           onValue={(v) => setModel(v)}

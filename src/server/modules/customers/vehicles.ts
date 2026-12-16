@@ -287,6 +287,7 @@ export async function vehicleTrail(
         actorId: true,
         customer: owner,
         otherCustomer: owner,
+        reception: { select: { id: true, number: true } },
       },
     });
     const people = await namesOf(

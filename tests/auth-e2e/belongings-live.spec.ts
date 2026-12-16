@@ -5,7 +5,7 @@ import {
   arranged,
   next,
   stepUrl,
-  SUMMARY,
+  STEP_8,
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
@@ -61,7 +61,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
     .getByRole("textbox", { name: /^Nota/ })
     .fill("Todo en la cajuela");
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_8);
   await expect(item(owner, "Gata")).toBeChecked();
   await expect(item(owner, "Llanta de repuesto")).toBeChecked();
   await expect(
@@ -81,7 +81,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
   await chip(lucia, "Gata").click();
   await chip(lucia, "Herramientas").click();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_8);
   await expect(
     owner.getByText(
       `${t.reception.name} guardó este paso mientras usted escribía`,
@@ -133,7 +133,7 @@ test("both save the belongings at once, on phones: the dialog, and «Usar lo de 
 
   await chip(lucia, "No deja nada").click();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_8);
   await chip(owner, "Objetos de valor").click();
   await next(owner);
   const dialog = owner.getByRole("dialog");
@@ -226,7 +226,7 @@ test("a reception discarded while someone chooses the belongings: they stay to r
   );
   expect((await saved(second)).belongings).toBeNull();
   await next(lucia);
-  await expect(lucia).toHaveURL(SUMMARY);
+  await expect(lucia).toHaveURL(STEP_8);
   expect(await saved(second)).toMatchObject({
     belongings: [
       { item: "spare_tire", qty: 2 },

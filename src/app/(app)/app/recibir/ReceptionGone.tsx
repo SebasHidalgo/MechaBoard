@@ -12,7 +12,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { belongingsFrom, belongingsShown } from "@/lib/belongings";
 import { damagesFrom, damagesShown } from "@/lib/damage";
-import { FUEL_LEVELS, GONE_PAGE, stepHref } from "@/lib/reception";
+import {
+  FUEL_LEVELS,
+  GONE_PAGE,
+  LAST_STEP,
+  receptionHref,
+  stepHref,
+} from "@/lib/reception";
 import {
   FIELD_NAMES,
   isFormStep,
@@ -21,9 +27,9 @@ import {
 } from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
-import { carryTyped, heldTyped } from "./carried";
+import { carryTyped, heldAccepting, heldTyped } from "./carried";
 
-// A step whose draft was discarded or finished while someone typed in it (F2-F3; docs/realtime.md): what they typed stays, to copy or to start again.
+// A step whose draft was discarded or received while someone typed in it (F2-F3, F2-H; docs/realtime.md): what they typed stays, to copy or to start again.
 export function ReceptionGone({
   shopId,
   receptionId,
@@ -39,6 +45,11 @@ export function ReceptionGone({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // Step 8's promise and name, once a day or an hour was chosen.
+  const [accepting] = useState(() => {
+    const a = step === LAST_STEP ? heldAccepting(receptionId) : null;
+    return a?.promise ? a : null;
+  });
   // Read once, as the page is drawn again: what the step's form held then, if it differs from what was saved.
   const [typed] = useState(() => {
     const t = heldTyped(receptionId);
@@ -47,10 +58,12 @@ export function ReceptionGone({
     const kept = STEP_FIELDS[step].some((f) => t.values[f].trim());
     return !kept || sameStep(step, t.values, t.saved) ? null : { ...t, step };
   });
-  // Nothing typed: as before, Recibir says it is gone.
+  const received = `${receptionHref(receptionId)}?aviso=recepcion-recibida`;
+  // Nothing typed: Recibir says it is gone, or the received reception shows itself.
   useEffect(() => {
-    if (!typed) router.replace(GONE_PAGE);
-  }, [typed, router]);
+    if (!typed && !accepting)
+      router.replace(how === "received" ? received : GONE_PAGE);
+  }, [typed, accepting, router, how, received]);
 
   const back = (
     <Link
@@ -61,13 +74,93 @@ export function ReceptionGone({
       Recibir
     </Link>
   );
+  const see = how === "received" && (
+    <Link
+      href={receptionHref(receptionId)}
+      className={buttonVariants({ size: "lg", className: "flex-1" })}
+    >
+      Ver la recepción
+      <ArrowRight aria-hidden="true" weight="bold" />
+    </Link>
+  );
+  const told = (
+    <>
+      <PageHeader
+        title={
+          how === "received"
+            ? "Esta recepción ya se recibió"
+            : "Esta recepción ya no está"
+        }
+      />
+      <Notice
+        tone="warning"
+        title={
+          how === "received"
+            ? "La terminaron de recibir mientras usted la tenía abierta"
+            : "La descartaron mientras usted escribía"
+        }
+      >
+        {how === "received"
+          ? "Lo que usted escribió no se guardó, pero sigue aquí para copiarlo."
+          : "Lo que usted escribió no se guardó, pero sigue aquí: cópielo, o empiece otra recepción con esto."}
+      </Notice>
+    </>
+  );
+  if (accepting)
+    return (
+      <div className="grid gap-6 md:gap-8">
+        {told}
+        <section aria-label="Lo que usted escribió" className="grid gap-6">
+          <div className="grid gap-1.5">
+            <label htmlFor="kept-promise" className="text-app-label font-bold">
+              Se lo promete para
+            </label>
+            <Input
+              id="kept-promise"
+              readOnly
+              defaultValue={accepting.promise}
+              className="sm:max-w-md"
+            />
+          </div>
+          {accepting.acceptedBy.trim() && (
+            <div className="grid gap-1.5">
+              <label
+                htmlFor="kept-accepted"
+                className="text-app-label font-bold"
+              >
+                Nombre de quien acepta
+              </label>
+              <Input
+                id="kept-accepted"
+                readOnly
+                defaultValue={accepting.acceptedBy}
+                className="sm:max-w-md"
+              />
+            </div>
+          )}
+        </section>
+        <ActionBar>
+          {back}
+          {see}
+        </ActionBar>
+      </div>
+    );
   if (!typed)
     return (
       <div className="grid gap-6">
-        <Notice tone="warning" title="Esta recepción ya no está">
-          La descartaron, o pasó 7 días sin cambios.
-        </Notice>
-        <div>{back}</div>
+        {how === "received" ? (
+          <Notice tone="info" title="Esta recepción ya se recibió">
+            La terminaron de recibir mientras usted la tenía abierta.
+          </Notice>
+        ) : (
+          <Notice tone="warning" title="Esta recepción ya no está">
+            La descartaron, o pasó 7 días sin cambios.
+          </Notice>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {back}
+          {see}
+        </div>
       </div>
     );
 
@@ -110,25 +203,7 @@ export function ReceptionGone({
   };
   return (
     <div className="grid gap-6 md:gap-8">
-      <PageHeader
-        title={
-          how === "received"
-            ? "Esta recepción ya se recibió"
-            : "Esta recepción ya no está"
-        }
-      />
-      <Notice
-        tone="warning"
-        title={
-          how === "received"
-            ? "La terminaron de recibir mientras usted escribía"
-            : "La descartaron mientras usted escribía"
-        }
-      >
-        {how === "received"
-          ? "Lo que usted escribió no se guardó, pero sigue aquí para copiarlo."
-          : "Lo que usted escribió no se guardó, pero sigue aquí: cópielo, o empiece otra recepción con esto."}
-      </Notice>
+      {told}
       <section aria-label="Lo que usted escribió" className="grid gap-6">
         {fields.map((f) => (
           <div key={f} className="grid gap-1.5">
@@ -168,6 +243,7 @@ export function ReceptionGone({
       </section>
       <ActionBar>
         {back}
+        {see}
         {how === "discarded" && (
           <Button
             type="button"

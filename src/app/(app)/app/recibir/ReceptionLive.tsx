@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 import { LiveRefresh, usePresence } from "@/components/live/live";
 import type { Seen } from "@/components/live/hub";
-import { STEPS, stepOf, SUMMARY } from "@/lib/reception";
+import { placeOf, STEPS, stepOf } from "@/lib/reception";
 import { topics } from "@/shared/live";
 
 // A reception two people share (F2-F2): who else has it open and on which step, read from Recibir's address (F2-F4).
@@ -34,7 +34,7 @@ export function ReceptionLive({
   const params = useSearchParams();
   const id = params.get("recepcion") ?? "";
   const topic = UUID.test(id) ? topics.reception(shopId, id) : null;
-  const step = stepOf(params.get("paso")) ?? SUMMARY;
+  const step = stepOf(params.get("paso")) ?? 0;
   const others = usePresence(topic, person, step);
   return (
     <Others value={{ others, people }}>
@@ -45,10 +45,11 @@ export function ReceptionLive({
   );
 }
 
-const whereOf = (step: number) =>
-  step >= SUMMARY
-    ? "en lo anotado"
-    : `en el paso ${step}, ${STEPS[step - 1]?.title ?? ""}`;
+// By the step's place, as the page counts it.
+const whereOf = (step: number) => {
+  const s = STEPS.find((x) => x.n === step);
+  return s ? `en el paso ${placeOf(step)}, ${s.title}` : "en la recepción";
+};
 
 const listed = (items: string[]) =>
   `${items.slice(0, -1).join("; ")} y ${items.at(-1)}`;

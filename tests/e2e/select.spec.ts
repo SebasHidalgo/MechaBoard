@@ -356,10 +356,10 @@ test.describe("without scripts", () => {
       "min",
       "1950",
     );
-    await expect(page.getByRole("combobox", { name: "Marca" })).toHaveAttribute(
-      "list",
-      /.+/,
-    );
+    // The make too, its list the type's through «Ver marcas» (F2-H): no field of suggestions.
+    const make = page.getByRole("combobox", { name: "Marca" });
+    await expect(make).toHaveJSProperty("tagName", "SELECT");
+    await expect(make).not.toHaveAttribute("list");
   });
 });
 
