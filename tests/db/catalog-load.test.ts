@@ -98,38 +98,6 @@ describe("loading the catalog", () => {
       expect(state.rows).toEqual([{ version: data.version }]);
     }));
 
-  it("fills F2-B's columns that main's code reads until the contract", () =>
-    inTransaction(async (c) => {
-      await loadCatalog(
-        c,
-        catalog([
-          hilux,
-          corolla,
-          pulsar,
-          { id: `${b}-tuk`, make: b, name: "Tuk Ñ", types: ["other"] },
-        ]),
-        { scope },
-      );
-      const makes = await c.query(
-        "SELECT id, cars, motorcycles FROM vehicle_makes WHERE id = ANY($1) ORDER BY id",
-        [scope],
-      );
-      expect(makes.rows).toEqual([
-        { id: a, cars: true, motorcycles: false },
-        { id: b, cars: true, motorcycles: true },
-      ]);
-      const kinds = await c.query(
-        "SELECT id, kind::text FROM vehicle_models WHERE make_id = ANY($1) ORDER BY id",
-        [scope],
-      );
-      expect(kinds.rows).toEqual([
-        { id: pulsar.id, kind: "motorcycle" },
-        { id: `${b}-tuk`, kind: "other" },
-        { id: corolla.id, kind: "car" },
-        { id: hilux.id, kind: "pickup_suv" },
-      ]);
-    }));
-
   it("renames, retypes, and removes what no vehicle uses", () =>
     inTransaction(async (c) => {
       await loadCatalog(c, first(), { scope });

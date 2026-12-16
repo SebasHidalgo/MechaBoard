@@ -355,7 +355,7 @@ test("the lists come from the server's cache, renewed when the catalog's version
   await signIn(page, s.email);
   try {
     await db.query(
-      "INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, 'toyota', $2, 'pickup_suv')",
+      "INSERT INTO vehicle_models (id, make_id, name) VALUES ($1, 'toyota', $2)",
       [id, before],
     );
     await db.query(

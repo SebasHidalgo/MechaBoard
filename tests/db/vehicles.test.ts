@@ -39,7 +39,7 @@ beforeAll(async () => {
   shop = await teamShop("vehículos");
   other = await teamShop("vehículos vecino");
   await owner.query(
-    `INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false), ($3, $4, true, true), ($5, $6, false, true)`,
+    `INSERT INTO vehicle_makes (id, name) VALUES ($1, $2), ($3, $4), ($5, $6)`,
     [
       make,
       `Marca ${make}`,
@@ -50,9 +50,9 @@ beforeAll(async () => {
     ],
   );
   await owner.query(
-    `INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, $2, 'Hilux Ñ', 'pickup_suv'), ($3, $4, 'Otra Ñ', NULL),
-       ($5, $4, 'Moto Ñ', 'motorcycle'), ($6, $4, 'Tuk Ñ', 'other'), ($7, $2, 'Corolla Ñ', 'car'),
-       ($8, $4, 'Hiace Ñ', 'truck'), ($9, $10, 'Pulsar Ñ', 'motorcycle')`,
+    `INSERT INTO vehicle_models (id, make_id, name) VALUES ($1, $2, 'Hilux Ñ'), ($3, $4, 'Otra Ñ'),
+       ($5, $4, 'Moto Ñ'), ($6, $4, 'Tuk Ñ'), ($7, $2, 'Corolla Ñ'),
+       ($8, $4, 'Hiace Ñ'), ($9, $10, 'Pulsar Ñ')`,
     [
       `${make}-hilux`,
       make,
@@ -316,12 +316,12 @@ describe("a catalog make or model of the vehicle's type (MB032)", () => {
     expect(await retype(r.id, "automobile")).toBe("MB032");
     expect(await retype(r.id, "suv")).toBe("accepted");
     // A row from before a catalog load that gave its model, this run's own, another type.
+    await owner.query("INSERT INTO vehicle_makes (id, name) VALUES ($1, $2)", [
+      legacyMake,
+      `Marca ${legacyMake}`,
+    ]);
     await owner.query(
-      "INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ($1, $2, true, false)",
-      [legacyMake, `Marca ${legacyMake}`],
-    );
-    await owner.query(
-      "INSERT INTO vehicle_models (id, make_id, name, kind) VALUES ($1, $2, 'Viejo Ñ', 'car')",
+      "INSERT INTO vehicle_models (id, make_id, name) VALUES ($1, $2, 'Viejo Ñ')",
       [`${legacyMake}-viejo`, legacyMake],
     );
     await owner.query(
@@ -751,7 +751,6 @@ describe("the catalog (vehicle_makes, vehicle_models)", () => {
       ),
     ).toEqual([{ n: 1 }]);
     for (const sql of [
-      "SELECT cars FROM vehicle_makes LIMIT 1",
       "SELECT 1 FROM vehicles LIMIT 1",
       "SELECT 1 FROM customers LIMIT 1",
       "SELECT 1 FROM vehicle_catalog_misses LIMIT 1",
@@ -765,17 +764,12 @@ describe("the catalog (vehicle_makes, vehicle_models)", () => {
   it.each([
     [
       "a make id that is no slug",
-      "INSERT INTO vehicle_makes (id, name, cars) VALUES ('Zz X', 'Zz X', true)",
+      "INSERT INTO vehicle_makes (id, name) VALUES ('Zz X', 'Zz X')",
       "23514 vehicle_makes_id",
     ],
     [
-      "a make that is neither car nor motorcycle",
-      "INSERT INTO vehicle_makes (id, name, cars, motorcycles) VALUES ('zz-nada', 'Zz Nada', false, false)",
-      "23514 vehicle_makes_kind",
-    ],
-    [
       "a make named like another",
-      `INSERT INTO vehicle_makes (id, name, cars) VALUES ('zz-copia', 'Marca ${make}', true)`,
+      `INSERT INTO vehicle_makes (id, name) VALUES ('zz-copia', 'Marca ${make}')`,
       "23505 vehicle_makes_name_key",
     ],
     [
@@ -785,7 +779,7 @@ describe("the catalog (vehicle_makes, vehicle_models)", () => {
     ],
     [
       "a make named with a space at its edge",
-      "INSERT INTO vehicle_makes (id, name, cars) VALUES ('zz-borde', ' Zz Borde', true)",
+      "INSERT INTO vehicle_makes (id, name) VALUES ('zz-borde', ' Zz Borde')",
       "23514 vehicle_makes_name",
     ],
     [
@@ -816,7 +810,10 @@ describe("the type's migration", () => {
       await c.query("CREATE SCHEMA scratch_vehicle_type");
       await c.query("SET LOCAL search_path = scratch_vehicle_type, public");
       await c.query(
-        "CREATE TABLE vehicles (plate text, no_plate boolean, kind public.vehicle_kind)",
+        "CREATE TYPE vehicle_kind AS ENUM ('car', 'pickup_suv', 'motorcycle', 'truck', 'other')",
+      );
+      await c.query(
+        "CREATE TABLE vehicles (plate text, no_plate boolean, kind vehicle_kind)",
       );
       await c.query(
         `INSERT INTO vehicles VALUES ('BÑR482', false, 'car'), ('BÑR483', false, 'pickup_suv'),
