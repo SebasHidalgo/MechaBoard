@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { CANTONS } from "../../src/lib/costa-rica";
 import { pathOf } from "../support/app-url";
+import { leavesForNewDocument } from "../support/documents";
 import { emailedLink as sentLink } from "../support/fake-mail";
 import { withoutLive } from "../support/live";
 import { choose, sent, skin } from "../support/select";
@@ -405,7 +406,9 @@ test.describe.serial("the team page", () => {
     await expect(
       otherPage.getByRole("heading", { name: "Usted no tiene un taller" }),
     ).toBeVisible();
-    await otherPage.getByRole("link", { name: "Seguir" }).click();
+    await leavesForNewDocument(otherPage, () =>
+      otherPage.getByRole("link", { name: "Seguir" }).click(),
+    );
     await expect(otherPage).toHaveURL(/\/sin-taller$/);
     await page.close();
   });
@@ -498,10 +501,13 @@ test.describe.serial("the team page", () => {
     await shot(otherPage, "ajustes-mecanico");
     // Leaving: the confirmation, then the next page says so.
     await otherPage.getByRole("button", { name: "Salir del taller" }).click();
-    await otherPage
-      .getByRole("dialog")
-      .getByRole("button", { name: "Sí, salir" })
-      .click();
+    // The shop's pages end in a new document: the next test's first load never meets it.
+    await leavesForNewDocument(otherPage, () =>
+      otherPage
+        .getByRole("dialog")
+        .getByRole("button", { name: "Sí, salir" })
+        .click(),
+    );
     await expect(otherPage).toHaveURL(/\/sin-taller/);
     await expect(toast(otherPage, "status", "Salió del taller.")).toBeVisible();
     // Back in for the tests that follow, as a mechanic again.

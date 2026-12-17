@@ -89,18 +89,27 @@ describe("the CI workflow", () => {
         /cp \/var\/cache\/apt\/archives\/\*\.deb ~\/\.cache\/playwright-debs\//,
       );
     });
-    it("saves on a miss right after installing, whatever the tests do later", () => {
+    // After #35 and #47 (F2-H2): a cache saved once grew stale, and every run downloaded 48 MB from a slow mirror.
+    it("restores the newest cache and saves a new one whenever the install downloaded packages, right after installing", () => {
       expect(action).toMatch(
         /uses: actions\/cache\/restore@[0-9a-f]{40} # v\d+/,
       );
+      expect(action).toMatch(/key: playwright-.+-\$\{\{ github\.run_id \}\}\n/);
+      expect(action).toMatch(/restore-keys: playwright-.+\}\}-\n/);
       expect(action).toMatch(
-        /if: steps\.cache\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v\d+/,
+        /if: steps\.install\.outputs\.fresh == 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v\d+/,
       );
     });
     it("stops a stalled install and tries once more, never waiting out the job", () => {
       expect(action).toMatch(
-        /timeout (\d+) pnpm exec playwright install --with-deps \$BROWSERS \|\| timeout \1 pnpm exec playwright install --with-deps \$BROWSERS/,
+        /timeout (\d+) pnpm exec playwright install --with-deps \$BROWSERS \|\| \{[^}]*timeout \1 pnpm exec playwright install --with-deps \$BROWSERS; \}/,
       );
+    });
+    // The timeout ends pnpm, not the apt-get it started as root: the retry met dpkg's lock (#35, #47).
+    it("stops the cut install's apt-get, and waits for dpkg, before the retry", () => {
+      expect(action).toMatch(/sudo pkill -x apt-get/);
+      expect(action).toMatch(/pgrep -x apt-get .*pgrep -x dpkg/);
+      expect(action).toMatch(/sudo dpkg --configure -a/);
     });
   });
 
