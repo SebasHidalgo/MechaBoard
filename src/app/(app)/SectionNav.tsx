@@ -92,7 +92,7 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
               className={cn(
                 "flex min-h-tap items-center rounded-pill border-2 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
                 compact
-                  ? "flex-col justify-center gap-0.5 px-3 text-app-meta xl:flex-row xl:gap-2 xl:pr-4 xl:pl-3 xl:text-app-body"
+                  ? "flex-col justify-center gap-0.5 px-3 py-1 text-app-meta xl:flex-row xl:gap-2 xl:py-0 xl:pr-4 xl:pl-3 xl:text-app-body"
                   : "gap-2 pr-4 pl-3",
                 current
                   ? "border-border-strong bg-accent text-accent-ink"
