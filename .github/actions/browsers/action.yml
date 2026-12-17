@@ -35,14 +35,20 @@ runs:
       shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
+        EXACT: ${{ steps.cache.outputs.cache-primary-key }}
+        MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
       run: |
         mkdir -p ~/.cache/playwright-debs
-        held=$(find ~/.cache/playwright-debs -name '*.deb' | wc -l)
+        held=$(ls ~/.cache/playwright-debs)
         if compgen -G "$HOME/.cache/playwright-debs/*.deb" > /dev/null; then sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/; fi
         timeout 300 pnpm exec playwright install --with-deps $BROWSERS || { sudo pkill -x apt-get || true; timeout 60 bash -c 'while pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null; do sleep 2; done' || true; sudo dpkg --configure -a; timeout 300 pnpm exec playwright install --with-deps $BROWSERS; }
-        cp /var/cache/apt/archives/*.deb ~/.cache/playwright-debs/ 2> /dev/null || true
-        now=$(find ~/.cache/playwright-debs -name '*.deb' | wc -l)
-        if [ "$now" -gt "$held" ] || [ -z "${{ steps.cache.outputs.cache-matched-key }}" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+        # A cache restored from other browsers or an older image keeps only what this install uses.
+        case " $BROWSERS " in *" webkit "*) ;; *) rm -rf ~/.cache/ms-playwright/webkit-*;; esac
+        installed=$(dpkg-query -W -f='${Package}_${Version}\n' | sed 's/:/%3a/g')
+        rm -f ~/.cache/playwright-debs/*.deb
+        for deb in /var/cache/apt/archives/*.deb; do [ -e "$deb" ] || continue; name=$(basename "$deb"); if grep -qxF "${name%_*}" <<< "$installed"; then cp "$deb" ~/.cache/playwright-debs/; fi; done
+        new=$(comm -13 <(echo "$held" | sort) <(ls ~/.cache/playwright-debs | sort))
+        if [ -n "$new" ] || [[ "$MATCHED" != "${EXACT%-*}-"* ]]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
     - if: steps.install.outputs.fresh == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
