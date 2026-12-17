@@ -171,6 +171,12 @@ const receptionOf = (
     ? linked(receptionNumber(r.number), `/app/recepciones/${r.id}`)
     : "";
 
+/** Whether a history's line is a reception since voided: it keeps its line, marked «Anulada» (F2-H3). */
+export const receptionVoided = (e: {
+  action: string;
+  reception?: { status: string } | null;
+}) => e.action === "reception.received" && e.reception?.status === "voided";
+
 /** One line of a customer's trail; an owner change names the other owner (F2-E). */
 export function trailLine(
   e: {
@@ -220,26 +226,42 @@ export function trailLine(
       return plate
         ? line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} del vehículo ${plate}.`
         : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
-    case "reception.started":
-      return [...line`${actor} empezó a recibir `, ...vehicle, "."];
     case "reception.received":
       return [
         ...line`${actor} recibió `,
         ...vehicle,
         ...line`: recepción ${receptionOf(e.reception)}.`,
       ];
-    case "reception.replaced": {
-      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+    default:
+      return line`${actor}: ${e.action}.`;
+  }
+}
+
+/** A staff action on a reception, in Equipo's history (F2-H3): the parts, never their values; why it was voided stays on its page. */
+export function receptionRecordLine(
+  e: {
+    action: string;
+    detail: string | null;
+    actorId: string | null;
+    actorName: string | null;
+    vehicle?: { id: string; plate: string; noPlate: boolean } | null;
+    reception?: { id: string; number: number | null } | null;
+  },
+  links: TrailLinks,
+): Line {
+  const actor = actorOf(e, links);
+  const which = e.vehicle
+    ? line` del vehículo ${linked(plateShown(e.vehicle.plate, e.vehicle.noPlate), `/app/vehiculos/${e.vehicle.id}`)}`
+    : [" de un vehículo"];
+  switch (e.action) {
+    case "reception.replaced":
       return [
         ...line`${actor} ${REPLACED}`,
         ...which,
         `: ${fields(e.detail, RECEPTION_FIELDS)}.`,
       ];
-    }
-    // A received one corrected or voided (F2-H2): the fields, never their values; why it was voided stays on its page.
     case "reception.corrected":
-    case "reception.voided": {
-      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+    case "reception.voided":
       return [
         ...line`${actor} ${DONE[e.action]} la recepción ${receptionOf(e.reception)}`,
         ...which,
@@ -247,17 +269,14 @@ export function trailLine(
           ? `: ${fields(e.detail, CORRECTED_FIELDS)}.`
           : ".",
       ];
-    }
     case "reception.discarded":
     case "reception.erased":
-    case "reception.expired": {
-      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+    case "reception.expired":
       return [
         ...line`${actor} descartó la recepción en curso`,
         ...which,
         WHY_DISCARDED[e.action],
       ];
-    }
     default:
       return line`${actor}: ${e.action}.`;
   }
@@ -313,23 +332,8 @@ export function vehicleTrailLine(
       return e.other
         ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`
         : line`${actor} le pasó el vehículo a ${customerOf(e.customer)}.`;
-    case "reception.started":
-      return line`${actor} empezó a recibirlo.`;
     case "reception.received":
       return line`${actor} lo recibió: recepción ${receptionOf(e.reception)}.`;
-    case "reception.replaced":
-      return line`${actor} ${REPLACED}: ${fields(e.detail, RECEPTION_FIELDS)}.`;
-    case "reception.corrected":
-      return line`${actor} corrigió la recepción ${receptionOf(e.reception)}: ${fields(e.detail, CORRECTED_FIELDS)}.`;
-    case "reception.voided":
-      return line`${actor} anuló la recepción ${receptionOf(e.reception)}.`;
-    case "reception.discarded":
-    case "reception.erased":
-    case "reception.expired":
-      return [
-        ...line`${actor} descartó la recepción en curso`,
-        WHY_DISCARDED[e.action],
-      ];
     default:
       return line`${actor}: ${e.action}.`;
   }

@@ -7,6 +7,7 @@ import {
   phoneShown,
   plateLine,
   plateShown,
+  receptionVoided,
   trailLine,
   vehicleTrailLine,
   vehicleLine,
@@ -293,54 +294,13 @@ describe("a vehicle's trail in words", () => {
   });
 });
 
-describe("a reception's lines in the trails (F2-F)", () => {
+describe("a reception's line in the histories (F2-H, F2-H3)", () => {
   const vehicle = { plate: "BÑR482", noPlate: false };
   const at: { actorId: string | null; actorName: string | null; detail: null } =
     { actorId: "a", actorName: "Ana Ñandú", detail: null };
-  it("says who started it, who discarded it, and that one expired or went with its customer", () => {
-    const customer = (action: string, who = at) =>
-      text(trailLine({ ...who, action, vehicleId: "v", vehicle }));
-    expect(customer("reception.started")).toBe(
-      "Ana Ñandú empezó a recibir el vehículo BÑR-482.",
-    );
-    expect(customer("reception.discarded")).toBe(
-      "Ana Ñandú descartó la recepción en curso del vehículo BÑR-482.",
-    );
-    expect(customer("reception.erased")).toBe(
-      "Ana Ñandú descartó la recepción en curso del vehículo BÑR-482 al borrar los datos de su cliente.",
-    );
-    expect(
-      customer("reception.expired", {
-        ...at,
-        actorId: null,
-        actorName: null,
-      }),
-    ).toBe(
-      `${brand.name} descartó la recepción en curso del vehículo BÑR-482: pasó 7 días sin cambios.`,
-    );
-    const own = (action: string) =>
-      text(
-        vehicleTrailLine({
-          ...at,
-          action,
-          customer: { name: "Beto Ñ" },
-          other: null,
-        }),
-      );
-    expect(own("reception.started")).toBe("Ana Ñandú empezó a recibirlo.");
-    expect(own("reception.discarded")).toBe(
-      "Ana Ñandú descartó la recepción en curso.",
-    );
-    expect(own("reception.erased")).toBe(
-      "Ana Ñandú descartó la recepción en curso al borrar los datos de su cliente.",
-    );
-    expect(own("reception.expired")).toBe(
-      "Ana Ñandú descartó la recepción en curso: pasó 7 días sin cambios.",
-    );
-  });
+  const reception = { id: "r", number: 142, status: "received" };
 
-  it("says who received it, with the reception's number and its page (F2-H)", () => {
-    const reception = { id: "r", number: 142 };
+  it("says who received it, with the reception's number and its page", () => {
     const customer = trailLine({
       ...at,
       action: "reception.received",
@@ -367,91 +327,29 @@ describe("a reception's lines in the trails (F2-F)", () => {
       { text: "R-0142", href: "/app/recepciones/r" },
     ]);
   });
-});
 
-describe("a received reception corrected or voided, in the trails (F2-H2)", () => {
-  const at = { actorId: "a", actorName: "Ana Ñandú", detail: null };
-  const reception = { id: "r", number: 142 };
-  const vehicle = { plate: "BÑR482", noPlate: false };
-  const customer = (action: string, detail: string | null = null) =>
-    trailLine({ ...at, action, detail, vehicleId: "v", vehicle, reception });
-  const own = (action: string, detail: string | null = null) =>
-    vehicleTrailLine({
-      ...at,
-      action,
-      detail,
-      customer: { name: "Beto Ñ" },
-      other: null,
-      reception,
-    });
-
-  it("says who corrected it and which parts, never their values, with its page", () => {
-    const line = customer(
-      "reception.corrected",
-      "brought_by,odometer,fuel,promise",
-    );
-    expect(text(line)).toBe(
-      "Ana Ñandú corrigió la recepción R-0142 del vehículo BÑR-482: quién lo trae, el kilometraje, el combustible y la hora prometida.",
-    );
-    expect(links(line)).toEqual([
-      { text: "R-0142", href: "/app/recepciones/r" },
-      { text: "BÑR-482", href: "/app/vehiculos/v" },
-    ]);
-    expect(
-      text(own("reception.corrected", "reported,damages,belongings")),
-    ).toBe(
-      "Ana Ñandú corrigió la recepción R-0142: lo que dice el cliente, los daños y las pertenencias.",
-    );
-  });
-
-  it("says who voided it, never why", () => {
-    expect(text(customer("reception.voided"))).toBe(
-      "Ana Ñandú anuló la recepción R-0142 del vehículo BÑR-482.",
-    );
-    expect(text(own("reception.voided"))).toBe(
-      "Ana Ñandú anuló la recepción R-0142.",
-    );
-  });
-});
-
-describe("«Guardar lo mío» in the trails (F2-F2)", () => {
-  it("says who saved over someone else's, and what", () => {
-    const at = {
-      actorId: "a",
-      actorName: "Ana Ñandú",
-      action: "reception.replaced",
-      detail: "reported,fuel,damages",
-    };
-    expect(
-      text(
-        trailLine({
-          ...at,
-          vehicleId: "v",
-          vehicle: { plate: "BÑR482", noPlate: false },
-        }),
-      ),
-    ).toBe(
-      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso del vehículo BÑR-482: lo que dice el cliente, el combustible y los daños.",
+  it("is marked «Anulada» once voided, and still links to the reception", () => {
+    const voided = { ...reception, status: "voided" };
+    expect(receptionVoided({ action: "reception.received", reception })).toBe(
+      false,
     );
     expect(
-      text(
-        vehicleTrailLine({ ...at, customer: { name: "Beto Ñ" }, other: null }),
-      ),
-    ).toBe(
-      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: lo que dice el cliente, el combustible y los daños.",
-    );
+      receptionVoided({ action: "reception.received", reception: voided }),
+    ).toBe(true);
     expect(
-      text(
+      receptionVoided({ action: "vehicle.created", reception: null }),
+    ).toBe(false);
+    expect(
+      links(
         vehicleTrailLine({
           ...at,
-          detail: "belongings",
+          action: "reception.received",
           customer: { name: "Beto Ñ" },
           other: null,
+          reception: voided,
         }),
       ),
-    ).toBe(
-      "Ana Ñandú guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso: las pertenencias.",
-    );
+    ).toEqual([{ text: "R-0142", href: "/app/recepciones/r" }]);
   });
 });
 

@@ -36,7 +36,7 @@ import { vehiclesOf } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { TrailText } from "@/components/ui/trail-text";
 import { roleName } from "@/shared/roles";
-import { Heading, None, PhoneActions, Row } from "../parts";
+import { Heading, None, PhoneActions, Row, VoidedTag } from "../parts";
 import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
@@ -214,6 +214,7 @@ export default async function Page({
                     </time>
                     <span className="break-words">
                       <TrailText line={trailLine(e, links)} />
+                      <VoidedTag event={e} />
                     </span>
                   </li>
                 ))}

@@ -300,23 +300,30 @@ model InvitationEmail {
 // The audit trail of memberships and invitations: written only by the database's triggers, read
 // only by owners. People by id; names come from profiles still visible in the shop.
 model MembershipEvent {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // Strict order, even for records written in one transaction.
-  seq       Int      @unique @default(autoincrement())
-  shopId    String   @map("shop_id") @db.Uuid
-  actorId   String?  @map("actor_id") @db.Uuid
-  subjectId String?  @map("subject_id") @db.Uuid
-  action    String
-  fromRole  Role?    @map("from_role")
-  toRole    Role?    @map("to_role")
+  seq         Int        @unique @default(autoincrement())
+  shopId      String     @map("shop_id") @db.Uuid
+  actorId     String?    @map("actor_id") @db.Uuid
+  subjectId   String?    @map("subject_id") @db.Uuid
+  action      String
+  fromRole    Role?      @map("from_role")
+  toRole      Role?      @map("to_role")
   // A masked address (m•••@gmail.com) on invitation records; never the address in full.
-  detail    String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  detail      String?
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  // A staff action on a reception (F2-H3): its vehicle, and the reception once received.
+  vehicleId   String?    @map("vehicle_id") @db.Uuid
+  receptionId String?    @map("reception_id") @db.Uuid
+  shop        Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicle     Vehicle?   @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  reception   Reception? @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([shopId, seq])
   // Whether a person's last way out of a shop was a removal (app.was_removed).
   @@index([subjectId, seq])
+  @@index([shopId, vehicleId])
+  @@index([shopId, receptionId])
   @@map("membership_events")
 }
 
@@ -481,33 +488,34 @@ model VehicleCatalogState {
 }
 
 model Vehicle {
-  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId      String          @map("shop_id") @db.Uuid
-  customerId  String          @map("customer_id") @db.Uuid
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId      String            @map("shop_id") @db.Uuid
+  customerId  String            @map("customer_id") @db.Uuid
   // Normalized by the database (BÑR482); a free identifier when noPlate.
   plate       String
-  noPlate     Boolean         @default(false) @map("no_plate")
+  noPlate     Boolean           @default(false) @map("no_plate")
   type        VehicleType
-  makeId      String?         @map("make_id")
-  makeOther   String?         @map("make_other")
-  modelId     String?         @map("model_id")
-  modelOther  String?         @map("model_other")
-  year        Int?            @db.SmallInt
+  makeId      String?           @map("make_id")
+  makeOther   String?           @map("make_other")
+  modelId     String?           @map("model_id")
+  modelOther  String?           @map("model_other")
+  year        Int?              @db.SmallInt
   color       VehicleColor?
   vin         String?
   fuel        VehicleFuel?
   engine      String?
-  createdAt   DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
   // The search's copies (R11), the database's: the plate in one piece, the make and model's names.
-  searchPlate String?         @map("search_plate")
-  searchCar   String?         @map("search_car")
-  shop        Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer    Customer        @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
-  make        VehicleMake?    @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  model       VehicleModel?   @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
+  searchPlate String?           @map("search_plate")
+  searchCar   String?           @map("search_car")
+  shop        Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer    Customer          @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  make        VehicleMake?      @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  model       VehicleModel?     @relation(fields: [makeId, modelId], references: [makeId, id], onDelete: Restrict, onUpdate: Restrict)
   owners      VehicleOwner[]
   events      CustomerEvent[]
+  staffEvents MembershipEvent[]
   receptions  Reception[]
 
   @@unique([shopId, id])
@@ -694,6 +702,7 @@ model Reception {
   conflicts        ReceptionConflict[]
   corrections      ReceptionCorrection[]
   events           CustomerEvent[]
+  staffEvents      MembershipEvent[]
 
   @@unique([shopId, id])
   @@unique([shopId, number])

@@ -260,6 +260,14 @@ export async function changeVehicleOwner(
   });
 }
 
+// A vehicle's own lines (F2-H3): created or edited, an owner change once (by its new owner's line), a reception received.
+const VEHICLE_LINES = [
+  "vehicle.created",
+  "vehicle.updated",
+  "vehicle.owner_changed",
+  "reception.received",
+];
+
 /** The vehicle's own trail, newest first, for owners and administrators; an owner change once, by its new owner's line. */
 export async function vehicleTrail(
   ctx: ShopContext,
@@ -270,7 +278,7 @@ export async function vehicleTrail(
     return { events: [], page: 1, pages: 1 };
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readCustomerTrail" });
-    const where = { vehicleId, action: { not: "vehicle.owner_left" } };
+    const where = { vehicleId, action: { in: VEHICLE_LINES } };
     const total = await db.customerEvent.count({ where });
     const pages = Math.max(1, Math.ceil(total / TRAIL_PAGE));
     const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
@@ -287,7 +295,7 @@ export async function vehicleTrail(
         actorId: true,
         customer: owner,
         otherCustomer: owner,
-        reception: { select: { id: true, number: true } },
+        reception: { select: { id: true, number: true, status: true } },
       },
     });
     const people = await namesOf(

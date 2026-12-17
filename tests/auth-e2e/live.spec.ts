@@ -508,7 +508,7 @@ test("both save at once, on phones: the dialog, «Guardar lo mío» with its lin
     updated_by: t.owner.id,
   });
   const { rows } = await db.query(
-    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    "SELECT actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
     [car],
   );
   expect(rows).toEqual([{ actor_id: t.owner.id, detail: "reported" }]);

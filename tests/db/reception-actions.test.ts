@@ -1011,14 +1011,19 @@ describe("discarding", () => {
       ),
     ).toMatchObject({ ok: true });
     expect(await revisionOf(id)).toBeUndefined();
-    const trail = await owner.query(
-      "SELECT action, actor_id FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%' ORDER BY seq",
+    // Who discarded it is the shop's record's (Equipo's Historial), not the vehicle's history (F2-H3).
+    const record = await owner.query(
+      "SELECT action, actor_id FROM membership_events WHERE vehicle_id = $1 ORDER BY seq",
       [c.vehicle],
     );
-    expect(trail.rows).toEqual([
-      { action: "reception.started", actor_id: shop.ctx.reception.profileId },
+    expect(record.rows).toEqual([
       { action: "reception.discarded", actor_id: shop.ctx.admin.profileId },
     ]);
+    const trail = await owner.query(
+      "SELECT action FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%'",
+      [c.vehicle],
+    );
+    expect(trail.rows).toEqual([]);
   });
 });
 

@@ -109,7 +109,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
     updated_by: t.owner.id,
   });
   const { rows } = await db.query(
-    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    "SELECT actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
     [d.vehicle],
   );
   expect(rows).toEqual([{ actor_id: t.owner.id, detail: "belongings" }]);

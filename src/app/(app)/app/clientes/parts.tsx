@@ -1,9 +1,14 @@
-import { Phone, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
+import { Phone, Prohibit, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { phoneShown, whatsappLink } from "@/lib/customer-display";
+import {
+  phoneShown,
+  receptionVoided,
+  whatsappLink,
+} from "@/lib/customer-display";
 import { cn } from "@/lib/utils";
 
-// What the customer's and the vehicle's pages share: a section's heading, a data row, a phone with its actions.
+// What the customer's and the vehicle's pages share: a section's heading, a data row, a phone with its actions, a voided reception's tag.
 
 export function Heading({
   id,
@@ -80,4 +85,26 @@ export function PhoneActions({
       </span>
     </>
   );
+}
+
+// A reception voided since keeps its history line, linked, marked «Anulada» (F2-H3).
+export function VoidedTag({
+  event,
+}: {
+  event: { action: string; reception?: { status: string } | null };
+}) {
+  return receptionVoided(event) ? (
+    <>
+      {" "}
+      <Badge
+        tone="error"
+        size="sm"
+        tail={false}
+        icon={Prohibit}
+        className="align-middle"
+      >
+        Anulada
+      </Badge>
+    </>
+  ) : null;
 }

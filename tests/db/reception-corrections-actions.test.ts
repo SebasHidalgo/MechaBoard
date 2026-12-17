@@ -46,6 +46,7 @@ const { createCustomer, customerTrail, eraseCustomer } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, vehicleTrail } =
   await import("@/server/modules/customers/vehicles");
+const { listMembershipEvents } = await import("@/server/modules/shops/members");
 const { draftById, receptionById, receiveReception, startReception, saveStep } =
   await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
@@ -394,15 +395,67 @@ describe("voiding (F2-H2, R12)", () => {
     expect(landing(await correct(r, 3, { reported: "Después." }))).toBe(
       `/app/recepciones/${r.id}?aviso=correccion-anulada`,
     );
-    const line = (await customerTrail(shop.ctx.owner, r.customer)).events.find(
-      (e) => e.action === "reception.voided",
+    const record = await listMembershipEvents(shop.ctx.owner, { size: 50 });
+    const line = record.events.find(
+      (e) => e.action === "reception.voided" && e.reception?.id === r.id,
     );
-    expect(line).toMatchObject({ reception: { id: r.id } });
-    expect(JSON.stringify(line)).not.toContain("dos veces");
-    const own = (await vehicleTrail(shop.ctx.owner, r.vehicle)).events.find(
-      (e) => e.action === "reception.voided",
+    expect(line).toMatchObject({ actorName: expect.any(String) });
+    expect(JSON.stringify(record)).not.toContain("dos veces");
+  });
+
+  it("each history keeps its own lines before and after a correction and a voiding; the received one says «Anulada» (F2-H3)", async () => {
+    const r = await received();
+    const lines = async () => ({
+      customer: (await customerTrail(shop.ctx.owner, r.customer)).events,
+      vehicle: (await vehicleTrail(shop.ctx.owner, r.vehicle)).events,
+    });
+    const actions = (es: { action: string }[]) => es.map((e) => e.action);
+    const before = await lines();
+    expect(actions(before.customer)).toEqual([
+      "reception.received",
+      "vehicle.created",
+      "customer.created",
+    ]);
+    expect(actions(before.vehicle)).toEqual([
+      "reception.received",
+      "vehicle.created",
+    ]);
+    expect(before.customer[0]).toMatchObject({
+      reception: { id: r.id, status: "received" },
+    });
+    as("owner");
+    expect(landing(await correct(r, 3, { reported: "Frenos y ruido." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
     );
-    expect(own).toMatchObject({ reception: { id: r.id } });
+    expect(landing(await voiding(r.id, "Se recibió dos veces."))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-anulada`,
+    );
+    const after = await lines();
+    expect(actions(after.customer)).toEqual(actions(before.customer));
+    expect(actions(after.vehicle)).toEqual(actions(before.vehicle));
+    for (const es of [after.customer, after.vehicle])
+      expect(es[0]).toMatchObject({
+        reception: { id: r.id, status: "voided" },
+      });
+    // Who corrected and who voided, in the shop's record: never what or why.
+    const record = (await listMembershipEvents(shop.ctx.owner, { size: 50 }))
+      .events;
+    const mine = record.filter((e) => e.reception?.id === r.id);
+    expect(mine.map((e) => e.action)).toEqual([
+      "reception.voided",
+      "reception.corrected",
+    ]);
+    expect(mine[1]).toMatchObject({
+      detail: "reported",
+      actorName: expect.any(String),
+      vehicle: { id: r.vehicle, plate: expect.any(String) },
+      reception: { id: r.id, number: expect.any(Number) },
+    });
+    expect(JSON.stringify(mine)).not.toMatch(/ruido|dos veces/);
+    // An administrator reads the reception's page, not the owner's record.
+    await expect(
+      listMembershipEvents(shop.ctx.admin, { size: 50 }),
+    ).rejects.toThrow();
   });
 
   it("leaves where it was counted: the vehicle's last visit is no longer it", async () => {

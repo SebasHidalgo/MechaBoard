@@ -160,22 +160,32 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
     number: 1,
   });
 
-  // The vehicle's and the customer's histories, for the owner: the fields, linked to the reception.
+  // The vehicle's and the customer's histories keep their one line, the reception received, linked; no line per correction (F2-H3).
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/vehiculos/${vehicle}`);
   const history = owner.getByRole("region", { name: "Historial" });
-  await expect(history).toContainText(
-    "Lucía corrige corrigió la recepción R-0001: lo que dice el cliente.",
-  );
-  await expect(history).toContainText(
-    "Lucía corrige corrigió la recepción R-0001: la hora prometida.",
-  );
-  await history.getByRole("link", { name: "R-0001" }).first().click();
+  await expect(history).toContainText("lo recibió: recepción R-0001.");
+  await expect(history).not.toContainText("corrigió");
+  await history.getByRole("link", { name: "R-0001" }).click();
   await expect(owner).toHaveURL(RECEPTION(id));
   await owner.getByRole("link", { name: "Dora Ñ Daños" }).click();
-  await expect(owner.getByRole("region", { name: "Historial" })).toContainText(
+  const theirs = owner.getByRole("region", { name: "Historial" });
+  await expect(theirs).toContainText(
+    /recibió el vehículo DÑ-\d{6}: recepción R-0001\./,
+  );
+  await expect(theirs).not.toContainText("corrigió");
+  // Who corrected which part, and when, in Equipo's history: never what it said.
+  await owner.goto("/app/ajustes/equipo");
+  const record = owner.getByRole("region", { name: "Historial" });
+  await expect(record).toContainText(
     /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: lo que dice el cliente\./,
   );
+  await expect(record).toContainText(
+    /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: la hora prometida\./,
+  );
+  await expect(record).not.toContainText("Chilla");
+  await record.getByRole("link", { name: "R-0001" }).first().click();
+  await expect(owner).toHaveURL(RECEPTION(id));
 });
 
 test("reception's day over: a correction from a page left open is refused by the server and said; then no «Corregir», the page says whom to ask, and the admin corrects", async ({
@@ -325,11 +335,30 @@ test("the owner voids it by keyboard on a computer: the reason at its field, the
     owner.getByRole("heading", { level: 1, name: "Recepción R-0002" }),
   ).toBeVisible();
 
-  // The vehicle's history: who voided it, never why.
+  // The vehicle's and the customer's histories: the received line, marked «Anulada», still linked; no line of its own (F2-H3).
   await owner.goto(`/app/vehiculos/${vehicle}`);
-  const history = owner.getByRole("region", { name: "Historial" });
-  await expect(history).toContainText("Dueña anula anuló la recepción R-0001.");
-  await expect(history).not.toContainText("dos veces");
+  for (const where of ["vehicle", "customer"]) {
+    if (where === "customer")
+      await owner.getByRole("link", { name: "Dora Ñ Daños" }).first().click();
+    const history = owner.getByRole("region", { name: "Historial" });
+    const line = history
+      .getByRole("listitem")
+      .filter({ hasText: "recepción R-0001" });
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("Anulada");
+    await expect(line.getByRole("link", { name: "R-0001" })).toHaveAttribute(
+      "href",
+      `/app/recepciones/${id}`,
+    );
+    await expect(history).not.toContainText("anuló");
+  }
+  // Who voided it and when, in Equipo's history: never why.
+  await owner.goto("/app/ajustes/equipo");
+  const record = owner.getByRole("region", { name: "Historial" });
+  await expect(record).toContainText(
+    /Dueña anula anuló la recepción R-0001 del vehículo DÑ-\d{6}\./,
+  );
+  await expect(record).not.toContainText("dos veces");
 });
 
 test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({

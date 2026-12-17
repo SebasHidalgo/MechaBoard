@@ -29,7 +29,13 @@ import { TrailText } from "@/components/ui/trail-text";
 import { cn } from "@/lib/utils";
 import { COLOR_SWATCH } from "@/lib/vehicle-options";
 import { roleName } from "@/shared/roles";
-import { Heading, None, PhoneActions, Row } from "../../clientes/parts";
+import {
+  Heading,
+  None,
+  PhoneActions,
+  Row,
+  VoidedTag,
+} from "../../clientes/parts";
 import { NotFoundHere } from "@/components/page-answers";
 
 export const metadata: Metadata = {
@@ -233,6 +239,7 @@ export default async function Page({
                           team: can(ctx.role, { action: "viewTeam" }),
                         })}
                       />
+                      <VoidedTag event={e} />
                     </span>
                   </li>
                 ))}
