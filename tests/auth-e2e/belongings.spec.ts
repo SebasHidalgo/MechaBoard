@@ -200,7 +200,14 @@ test("the step is required: «Seguir» with nothing chosen is said at «No deja 
   await chip(page, "Otro").click();
   await expect(none).not.toBeChecked();
   await expect(none).toBeDisabled();
-  await page.getByRole("textbox", { name: "¿Qué más deja?" }).fill("Casco");
+  // Its words left empty, they are what «Seguir» asks for, at their field.
+  const words = page.getByRole("textbox", { name: "¿Qué más deja?" });
+  await next(page);
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
+  await words.fill("Casco");
   await next(page);
   await expect(page).toHaveURL(STEP_8);
   expect((await saved(d.id)).belongings).toEqual([

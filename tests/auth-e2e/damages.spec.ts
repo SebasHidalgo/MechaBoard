@@ -457,6 +457,33 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
   });
 });
 
+test("on a computer, the editor open beside the drawing closes once «Sin daños visibles» is checked: no kind is chosen under it", async ({
+  browser,
+}) => {
+  const t = await team("panel");
+  const d = await draft(t);
+  const page = await as(browser, t.owner, { width: 1440, height: 900 });
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  const kinds = page.getByRole("group", { name: "Tipo de daño" });
+  await tap(page, "hood");
+  await expect(kinds).toBeVisible();
+  // Nothing marked yet, so the checkbox is free: checked, it takes the editor away.
+  await noneChip(page).click();
+  await expect(noneBox(page)).toBeChecked();
+  await expect(kinds).toHaveCount(0);
+  await expect(
+    page.getByText("Al tocar una parte, aquí elige qué daño tiene."),
+  ).toBeVisible();
+  // Off again, the editor stays closed until a part is tapped.
+  await noneChip(page).click();
+  await expect(noneBox(page)).not.toBeChecked();
+  await expect(kinds).toHaveCount(0);
+  await next(page);
+  await expect(zoneButton(page, "hood")).toHaveAccessibleName("Capó");
+  expect((await saved(d.id)).damages).toBeNull();
+});
+
 test("a step left open while the vehicle's type changes: its save is refused, said, and the drawing is the new type's", async ({
   browser,
 }) => {

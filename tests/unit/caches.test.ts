@@ -104,7 +104,7 @@ describe("the caches to delete", () => {
     expect(keys(stale(list, new Set()))).toEqual(keys(list));
   });
 
-  it("leaves CodeQL's own caches, and any it does not know, to GitHub", () => {
+  it("leaves CodeQL's own caches, and any it does not know, to GitHub, a browsers' key of an unknown form too", () => {
     const list = [
       cache(
         "codeql-trap-1-2.27.7-javascript-1d01ee06eb9c61a9301511de12194b361eebbdde",
@@ -117,6 +117,12 @@ describe("the caches to delete", () => {
         "2026-12-17T00:00:00Z",
       ),
       cache("someone-elses-key", MAIN, "2026-12-17T00:00:00Z"),
+      // A browsers' key in a form not known yet (a runner image named otherwise): kept, never taken for an older name.
+      cache(
+        "playwright-ubuntu26-chromium-1.65.1-20261214.36-300",
+        MAIN,
+        "2026-12-17T00:00:00Z",
+      ),
     ];
     expect(stale(list, new Set())).toEqual([]);
   });

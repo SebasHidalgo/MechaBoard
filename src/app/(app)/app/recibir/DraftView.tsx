@@ -497,7 +497,7 @@ async function Receive({
               <li key={m.n}>
                 <Link
                   href={stepHref(d.id, m.n)}
-                  className="font-bold underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
+                  className="inline-flex min-h-tap items-center font-bold underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
                 >
                   Paso {placeOf(m.n)}, {STEPS.find((s) => s.n === m.n)?.title}
                 </Link>

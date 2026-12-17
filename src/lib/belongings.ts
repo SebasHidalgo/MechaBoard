@@ -98,13 +98,22 @@ export function belongingsOf(
   if (length(note) > BELONGINGS_NOTE_MAX) codes.push(BELONGINGS_NOTE);
   if (codes.length) return { codes };
   // Required (R8, F2-H3): something left, or «No deja nada»; a note alone is neither.
-  if (!items.length && !none) return { codes: [`${NOTHING_LEFT}.falta`] };
+  if (!items.length && !none)
+    return {
+      // «Otro» chosen alone holds «No deja nada»: its words are what is missing.
+      codes: [
+        form[itemField(OTHER)] === "1"
+          ? `${OTHER_TEXT}.falta`
+          : `${NOTHING_LEFT}.falta`,
+      ],
+    };
   return { belongings: items, note: note || null };
 }
 
 const MESSAGES: Record<string, string> = {
   qty: `Escriba cuántas, de 1 a ${BELONGINGS_QTY_MAX}.`,
   [OTHER_TEXT]: `Lo que deja lleva hasta ${BELONGINGS_OTHER_MAX} letras.`,
+  [`${OTHER_TEXT}.falta`]: "Escriba qué más deja, o quite «Otro».",
   [BELONGINGS_NOTE]: `La nota lleva hasta ${BELONGINGS_NOTE_MAX} letras.`,
   [`${NOTHING_LEFT}.ambos`]:
     "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",

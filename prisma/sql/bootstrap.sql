@@ -3086,9 +3086,8 @@ BEGIN
       IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
         PERFORM app.live_send('shop:' || shop || ':receptions', 'draft', r.id);
       END IF;
-      -- Started, gone, received, corrected, voided or «Guardar lo mío»: the screens that show its customer or its vehicle.
-      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft'
-         OR current_setting('app.replacing', true) = 'on' THEN
+      -- Started, gone, received, corrected or voided: the screens that show its customer or its vehicle.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft' THEN
         PERFORM app.live_send(people, 'customer', r.customer_id);
         PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
       END IF;

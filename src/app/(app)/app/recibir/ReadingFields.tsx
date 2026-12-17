@@ -222,6 +222,7 @@ export function ReadingFields({
                   defaultChecked={v.fuel === String(f.value)}
                   aria-label={f.name}
                   aria-disabled={levelHeld || undefined}
+                  aria-describedby={levelHeld ? "fuel-nota" : undefined}
                   // Held while «No se puede ver el combustible» is marked, read at the click: arrows included.
                   onClick={(e) =>
                     has(`[name="${FUEL_UNREADABLE}"]:checked`) &&

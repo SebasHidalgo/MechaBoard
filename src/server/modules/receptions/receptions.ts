@@ -912,7 +912,7 @@ export async function voidReception(
     });
     if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
     return { ok: true };
-  });
+  }).catch(laterRefusal);
 }
 
 const snapshotShape = z.object({
