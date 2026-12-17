@@ -282,6 +282,7 @@ const run = (
 describe("the database scripts", () => {
   it.each([
     ["prisma migrate deploy", "pnpm", ["exec", "prisma", "migrate", "deploy"]],
+    ["the migrations' step", "node", ["tools/db/migrate.mjs"]],
     ["pnpm db:bootstrap", "pnpm", ["db:bootstrap"]],
     ["pnpm db:catalog", "pnpm", ["db:catalog"]],
     ["pnpm db:check-rls", "pnpm", ["db:check-rls"]],

@@ -81,7 +81,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Supabase roles → lockdown → migrate deploy → bootstrap → RLS and grants check → seed.
+      # Supabase roles → lockdown → migrations, each in one transaction → bootstrap → RLS and grants check → seed.
       - run: node tools/db/test-db.mjs --no-docker
       - run: pnpm exec vitest run --config vitest.db.config.mts
 

@@ -17,7 +17,7 @@ const job = async () => {
     );
   }
   throw new Error(
-    "Usage: pnpm db:deploy:hosted; pnpm db:deploy:hosted --rolled-back <migration> after a migration's check stopped a deploy; or pnpm db:deploy:hosted --runtime-password for a new password for the app's connection. Nothing was run.",
+    "Usage: pnpm db:deploy:hosted; pnpm db:deploy:hosted --rolled-back <migration> after a migration that ran outside a transaction failed; or pnpm db:deploy:hosted --runtime-password for a new password for the app's connection. Nothing was run.",
   );
 };
 
