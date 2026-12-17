@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261229100000', true);
+SELECT set_config('app.bootstrap_version', '20261229100100', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2445,13 +2445,14 @@ $$;
 -- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
-              fuel, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
+              odometer_unreadable, fuel, fuel_unreadable, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
               promised_at, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, terms_text,
               voided_at, voided_by, void_reason, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
 -- Receiving (F2-H) writes the status, the promise, who accepted and the text, voiding (F2-H2) the reason; how, which member and when are the guard's.
-GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note,
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, odometer_unreadable, fuel, fuel_unreadable,
+              damages, belongings, belongings_note,
               status, promised_at, accepted_by, terms_version, terms_text, void_reason)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
@@ -2868,8 +2869,9 @@ BEGIN
         CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
              THEN 'brought_by' END,
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
-        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
-        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN (NEW.odometer_km, NEW.odometer_unreadable) IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable)
+             THEN 'odometer' END,
+        CASE WHEN (NEW.fuel, NEW.fuel_unreadable) IS DISTINCT FROM (OLD.fuel, OLD.fuel_unreadable) THEN 'fuel' END,
         CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
         CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
              THEN 'belongings' END);
@@ -2894,9 +2896,12 @@ BEGIN
            OLD.brought_by_phone, NEW.brought_by_phone),
           ('reported', NEW.reported IS DISTINCT FROM OLD.reported,
            jsonb_build_object('reported', OLD.reported), jsonb_build_object('reported', NEW.reported), NULL, NULL),
-          ('reading', (NEW.odometer_km, NEW.fuel) IS DISTINCT FROM (OLD.odometer_km, OLD.fuel),
-           jsonb_build_object('odometer_km', OLD.odometer_km, 'fuel', OLD.fuel),
-           jsonb_build_object('odometer_km', NEW.odometer_km, 'fuel', NEW.fuel), NULL, NULL),
+          ('reading', (NEW.odometer_km, NEW.odometer_unreadable, NEW.fuel, NEW.fuel_unreadable)
+                      IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable, OLD.fuel, OLD.fuel_unreadable),
+           jsonb_build_object('odometer_km', OLD.odometer_km, 'odometer_unreadable', OLD.odometer_unreadable,
+                              'fuel', OLD.fuel, 'fuel_unreadable', OLD.fuel_unreadable),
+           jsonb_build_object('odometer_km', NEW.odometer_km, 'odometer_unreadable', NEW.odometer_unreadable,
+                              'fuel', NEW.fuel, 'fuel_unreadable', NEW.fuel_unreadable), NULL, NULL),
           ('damages', NEW.damages IS DISTINCT FROM OLD.damages,
            jsonb_build_object('damages', OLD.damages), jsonb_build_object('damages', NEW.damages), NULL, NULL),
           ('belongings', (NEW.belongings, NEW.belongings_note) IS DISTINCT FROM (OLD.belongings, OLD.belongings_note),
@@ -2910,8 +2915,9 @@ BEGIN
         CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
              THEN 'brought_by' END,
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
-        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
-        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN (NEW.odometer_km, NEW.odometer_unreadable) IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable)
+             THEN 'odometer' END,
+        CASE WHEN (NEW.fuel, NEW.fuel_unreadable) IS DISTINCT FROM (OLD.fuel, OLD.fuel_unreadable) THEN 'fuel' END,
         CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
         CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
              THEN 'belongings' END,

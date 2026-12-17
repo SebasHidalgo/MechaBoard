@@ -14,8 +14,10 @@ import { belongingsFrom, belongingsShown } from "@/lib/belongings";
 import { damagesFrom, damagesShown } from "@/lib/damage";
 import {
   FUEL_LEVELS,
+  FUEL_UNREADABLE,
   GONE_PAGE,
   LAST_STEP,
+  ODOMETER_UNREADABLE,
   receptionHref,
   stepHref,
 } from "@/lib/reception";
@@ -23,6 +25,7 @@ import {
   FIELD_NAMES,
   isFormStep,
   sameStep,
+  shownValue,
   STEP_FIELDS,
 } from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
@@ -184,12 +187,12 @@ export function ReceptionGone({
       const at = reached + 1;
       // Its step may come later (the owner was erased): the text waits for it in this tab.
       carryTyped(id, step, typed.values);
-      // Or after the damages' step, which is required and never carried.
+      // Or after the report's step, which is required and never carried (F2-H3).
       if (at !== step)
         toast.info(
           at === 2
             ? "Primero elija el cliente: lo que escribió vuelve en su paso."
-            : "Primero anote los daños: lo que escribió vuelve en su paso.",
+            : "Primero anote lo que reporta el cliente: lo que escribió vuelve en su paso.",
         );
       router.push(stepHref(id, at));
     });
@@ -229,6 +232,13 @@ export function ReceptionGone({
                 id={`kept-${f}`}
                 readOnly
                 defaultValue={fuel?.name ?? ""}
+              />
+            ) : f === ODOMETER_UNREADABLE || f === FUEL_UNREADABLE ? (
+              <Input
+                id={`kept-${f}`}
+                readOnly
+                defaultValue={shownValue(f, typed.values[f])}
+                className="sm:max-w-md"
               />
             ) : (
               <Input

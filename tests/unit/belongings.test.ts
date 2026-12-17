@@ -47,11 +47,16 @@ describe("the items", () => {
 });
 
 describe("a step's form", () => {
-  it("is not recorded when nothing is chosen", () => {
-    expect(belongingsOf({})).toEqual({ belongings: null, note: null });
+  it("is required (R8, F2-H3): nothing chosen is refused at «No deja nada»", () => {
+    const missing = { codes: [`${NOTHING_LEFT}.falta`] };
+    expect(belongingsOf({})).toEqual(missing);
     expect(
       belongingsOf({ [qtyField("spare_tire")]: "3", [OTHER_TEXT]: "Lentes" }),
-    ).toEqual({ belongings: null, note: null });
+    ).toEqual(missing);
+    expect(belongingError(`${NOTHING_LEFT}.falta`)).toEqual([
+      NOTHING_LEFT,
+      "Marque al menos una pertenencia, o marque «No deja nada».",
+    ]);
   });
 
   it("is «No deja nada» as an empty list", () => {
@@ -82,8 +87,7 @@ describe("a step's form", () => {
 
   it("leaves «Otro» out while it says nothing", () => {
     expect(belongingsOf({ ...on("other"), [OTHER_TEXT]: "  " })).toEqual({
-      belongings: null,
-      note: null,
+      codes: [`${NOTHING_LEFT}.falta`],
     });
     expect(belongingsOf({ ...on("other"), [NOTHING_LEFT]: "1" })).toEqual({
       belongings: [],
@@ -91,7 +95,7 @@ describe("a step's form", () => {
     });
   });
 
-  it("takes the note with items, with «No deja nada» and alone, its line breaks as one kind", () => {
+  it("takes the note with items and with «No deja nada», its line breaks as one kind; never alone", () => {
     expect(
       belongingsOf({
         ...on("jack"),
@@ -105,8 +109,7 @@ describe("a step's form", () => {
       belongingsOf({ [NOTHING_LEFT]: "1", [BELONGINGS_NOTE]: "Sacó todo" }),
     ).toEqual({ belongings: [], note: "Sacó todo" });
     expect(belongingsOf({ [BELONGINGS_NOTE]: "Solo esto" })).toEqual({
-      belongings: null,
-      note: "Solo esto",
+      codes: [`${NOTHING_LEFT}.falta`],
     });
   });
 

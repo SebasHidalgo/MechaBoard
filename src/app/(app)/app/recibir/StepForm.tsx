@@ -38,6 +38,7 @@ import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
 import { BROUGHT, FIELDS, LINKED, shownFields, StepFields } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
+import { write } from "./write";
 
 type Field = (typeof FIELDS)[number];
 
@@ -58,6 +59,9 @@ const broughtOn = (form: HTMLFormElement | null) => {
 function valuesIn(form: HTMLFormElement | null): StepValues {
   const get = (name: Field) => {
     const f = form?.elements.namedItem(name);
+    // A checkbox's value is "1" when marked, nothing when not.
+    if (f instanceof HTMLInputElement && f.type === "checkbox")
+      return f.checked ? f.value : "";
     return f && "value" in f ? String(f.value) : "";
   };
   const brought = (name: Field) => (broughtOn(form) ? get(name) : "");
@@ -66,7 +70,9 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     broughtByPhone: brought("broughtByPhone"),
     reported: get("reported"),
     odometer: get("odometer"),
+    odometerUnreadable: get("odometerUnreadable"),
     fuel: get("fuel"),
+    fuelUnreadable: get("fuelUnreadable"),
     damages: damagesIn(form),
     belongings: belongingsIn(form),
     belongingsNote: get("belongingsNote"),
@@ -92,6 +98,8 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
           r instanceof HTMLInputElement && r.value === value,
       );
       radio?.click();
+    } else if (f instanceof HTMLInputElement && f.type === "checkbox") {
+      write(f, value);
     } else if (
       f instanceof HTMLInputElement ||
       f instanceof HTMLTextAreaElement

@@ -529,7 +529,12 @@ describe("erasing the customer (R16)", () => {
     const by = Object.fromEntries(
       (await corrections(r.id)).map((c) => [c.part, c]),
     );
-    expect(by.reading.after).toEqual({ odometer_km: 51000, fuel: 2 });
+    expect(by.reading.after).toEqual({
+      odometer_km: 51000,
+      odometer_unreadable: false,
+      fuel: 2,
+      fuel_unreadable: false,
+    });
     expect(by.damages.after).toEqual({
       damages: [{ zone: "hood", kind: "dent" }],
     });

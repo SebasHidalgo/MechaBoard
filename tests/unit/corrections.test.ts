@@ -74,6 +74,21 @@ describe("from what to what", () => {
     });
     expect(
       sides(
+        "reading",
+        { odometer_km: null, fuel: 2, odometer_unreadable: false },
+        {
+          odometer_km: null,
+          fuel: null,
+          odometer_unreadable: true,
+          fuel_unreadable: true,
+        },
+      ),
+    ).toEqual({
+      before: "Combustible: ½",
+      after: "Kilometraje: no se pudo leer · Combustible: no se pudo ver",
+    });
+    expect(
+      sides(
         "damages",
         { damages: [] },
         { damages: [{ zone: "hood", kind: "dent", note: "Leve" }] },

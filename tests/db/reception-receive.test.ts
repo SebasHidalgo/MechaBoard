@@ -128,7 +128,7 @@ const saved = (id: string, step: number, fields: Record<string, string>) =>
       }),
     ).catch((e: unknown) => e),
   );
-// A draft through the customer's and the damages' steps, as reception: ready to receive.
+// A draft through every step, as reception: ready to receive.
 async function ready(s = shop) {
   const c = await car("Ana Ñ Recibe", s);
   as("reception", s);
@@ -139,7 +139,10 @@ async function ready(s = shop) {
   );
   const id = /recepcion=([0-9a-f-]{36})/.exec(to)![1];
   await saved(id, 2, { broughtBy: "1", broughtByName: "Beto Ñ Trae" });
+  await saved(id, 3, { reported: "Frenos." });
+  await saved(id, 4, { odometerUnreadable: "1", fuel: "2" });
   await saved(id, 5, { noDamage: "1" });
+  await saved(id, 6, { nothingLeft: "1" });
   return { ...c, id };
 }
 // Step 8 as the page sends it: tomorrow at 10 (the pickers' date and time, F2-H2), the box ticked for what the page shows, a name.
@@ -214,7 +217,7 @@ describe("receiving (F2-H)", () => {
     expect(cache.paths).toContain("/app/recibir");
   });
 
-  it("checks the required steps first: the customer, then the damages; the draft stays", async () => {
+  it("checks the required steps first, in order: the customer, the report, the reading, the damages, the belongings; the draft stays", async () => {
     const c = await car();
     as("reception");
     const to = landing(
@@ -228,11 +231,27 @@ describe("receiving (F2-H)", () => {
       error: "Primero confirme el cliente, en el paso 2.",
     });
     await saved(id, 2, {});
-    expect(await receive(await step8(id))).toMatchObject({
-      ok: false,
-      error: "Primero anote los daños, en el paso 5.",
-    });
+    const steps: [number, Record<string, string>, string][] = [
+      [3, { reported: "Frenos." }, "lo que reporta el cliente, en el paso 3"],
+      [
+        4,
+        { odometer: "1000", fuelUnreadable: "1" },
+        "el kilometraje y el combustible, en el paso 4",
+      ],
+      [5, { noDamage: "1" }, "los daños, en el paso 5"],
+      [6, { item_jack: "1" }, "las pertenencias, en el paso 6"],
+    ];
+    for (const [n, fields, what] of steps) {
+      expect(await receive(await step8(id))).toMatchObject({
+        ok: false,
+        error: `Primero anote ${what}.`,
+      });
+      await saved(id, n, fields);
+    }
     expect((await row(id)).status).toBe("draft");
+    expect(landing(await receive(await step8(id)))).toBe(
+      `/app/recepciones/${id}?aviso=recepcion-lista`,
+    );
   });
 
   it("says at its field a promise missing or past, the box not ticked and no name; nothing is received", async () => {
@@ -444,7 +463,7 @@ describe("receiving (F2-H)", () => {
           receptionId: d.id,
           step: "3",
           revision: shown,
-          reported: "Frenos.",
+          reported: "Ruido al frenar.",
           formToken: newFormToken(),
           ...more,
         }),
@@ -488,7 +507,7 @@ describe("receiving (F2-H)", () => {
       variant: "warning",
       text: "Esa recepción ya se recibió: lo que usted escribió en ese paso no se guardó. Así quedó.",
     });
-    expect((await row(d.id)).reported).toBeNull();
+    expect((await row(d.id)).reported).toBe("Frenos.");
   });
 
   it("a double tap of «Recibir» lands both on the reception; before the scripts, a late one lands there too, said", async () => {
@@ -581,7 +600,7 @@ describe("the received reception", () => {
     const number = (await row(d.id)).number as number;
     const line = expect.objectContaining({
       action: "reception.received",
-      reception: { id: d.id, number },
+      reception: { id: d.id, number, status: "received" },
     });
     expect((await customerTrail(shop.ctx.owner, d.customer)).events).toEqual(
       expect.arrayContaining([line]),

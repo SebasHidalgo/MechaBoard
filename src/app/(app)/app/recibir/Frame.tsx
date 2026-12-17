@@ -1,14 +1,14 @@
-import { Check, X } from "@phosphor-icons/react/dist/ssr";
+import { Check, Warning, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/live/live";
 import { plateShown } from "@/lib/customer-display";
-import { nextStep, placeOf, STEPS, stepHref } from "@/lib/reception";
+import { missingOf, nextStep, placeOf, STEPS, stepHref } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { topics } from "@/shared/live";
 import type { Draft } from "@/server/modules/receptions/receptions";
 import { DiscardDraft } from "./DiscardDraft";
 import { PresenceLine } from "./ReceptionLive";
-import { summaryOf } from "./Recorded";
+import { missingLine, summaryOf } from "./Recorded";
 import { StepTitle } from "./StepTitle";
 
 const outLink =
@@ -36,6 +36,8 @@ export function Frame({
   children: React.ReactNode;
 }) {
   const last = STEPS.length;
+  // A draft from before steps 3, 4 and 6 were required may lack them: each is marked until answered (F2-H3).
+  const missing = draft ? missingOf(draft) : [];
   // No draft yet: nothing to keep. A draft stays in «En curso» on Inicio.
   const out = (
     <>
@@ -69,7 +71,12 @@ export function Frame({
             // A step seen can be opened again (R8); the next one only by «Seguir».
             const open = !!draft && s.n <= nextStep(draft.step) && !at;
             const done = !!draft && s.n <= draft.step;
-            const line = draft ? summaryOf(draft, s.n) : "";
+            const lacks = missing.find((m) => m.n === s.n);
+            const line = lacks
+              ? missingLine(lacks)
+              : draft
+                ? summaryOf(draft, s.n)
+                : "";
             const inner = (
               <>
                 <span
@@ -78,12 +85,16 @@ export function Frame({
                     "grid size-8 shrink-0 place-items-center rounded-pill border-2 numeric text-app-label font-bold",
                     at
                       ? "border-border-strong bg-accent text-accent-ink"
-                      : done
-                        ? "border-border-strong bg-surface-inverse text-ink-inverse"
-                        : "border-border-field bg-surface-paper text-ink-muted",
+                      : lacks
+                        ? "border-warning bg-warning-soft text-ink"
+                        : done
+                          ? "border-border-strong bg-surface-inverse text-ink-inverse"
+                          : "border-border-field bg-surface-paper text-ink-muted",
                   )}
                 >
-                  {done && !at ? (
+                  {lacks && !at ? (
+                    <Warning weight="bold" className="size-4" />
+                  ) : done && !at ? (
                     <Check weight="bold" className="size-4" />
                   ) : (
                     placeOf(s.n)
@@ -99,7 +110,12 @@ export function Frame({
                     {s.title}
                   </span>
                   {line && !at && (
-                    <span className="line-clamp-2 text-app-meta break-words text-ink-muted">
+                    <span
+                      className={cn(
+                        "line-clamp-2 text-app-meta break-words",
+                        lacks ? "font-semibold text-ink" : "text-ink-muted",
+                      )}
+                    >
                       {line}
                     </span>
                   )}
@@ -158,9 +174,11 @@ export function Frame({
                   "h-1.5 rounded-pill",
                   s.n === current
                     ? "bg-accent outline-[1.5px] outline-border-strong"
-                    : s.n < current
-                      ? "bg-surface-inverse"
-                      : "bg-border-subtle",
+                    : missing.some((m) => m.n === s.n)
+                      ? "bg-warning"
+                      : s.n < current
+                        ? "bg-surface-inverse"
+                        : "bg-border-subtle",
                 )}
               />
             ))}

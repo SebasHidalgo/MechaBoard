@@ -710,6 +710,14 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     sql: "INSERT INTO customer_events (shop_id, action, reception_id) VALUES ($1, 'reception.received', $2)",
     params: [A, shopB.reception],
   }),
+  "membership_events.vehicle_id → vehicles": () => ({
+    sql: "INSERT INTO membership_events (shop_id, action, vehicle_id) VALUES ($1, 'reception.voided', $2)",
+    params: [A, shopB.vehicle],
+  }),
+  "membership_events.reception_id → receptions": () => ({
+    sql: "INSERT INTO membership_events (shop_id, action, reception_id) VALUES ($1, 'reception.voided', $2)",
+    params: [A, shopB.reception],
+  }),
   "reception_corrections.reception_id → receptions": () => ({
     sql: "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after) VALUES ($1, $2, 'reported', '{}', '{}')",
     params: [A, shopB.reception],

@@ -31,6 +31,7 @@ import {
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
+import { box, chip, chipLabel, tick } from "./NoneChoice";
 import { write } from "./write";
 
 // Step 6's fields (F2-G2): a checkbox per item, drawn as a chip; the same fields before the scripts, which only add the count's buttons and hold «No deja nada».
@@ -63,18 +64,13 @@ export function putBelongings(form: HTMLFormElement | null, text: string) {
       write(f, fields[f.name] ?? "");
 }
 
-const box =
-  "grid size-6 shrink-0 place-items-center rounded-plate border-2 border-border-strong bg-surface-raised text-ink";
-const tick = "size-4 opacity-0 group-has-checked/chip:opacity-100";
-const chipLabel =
-  "flex min-h-tap-lg min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-3 py-2 leading-tight font-bold select-none";
-// The chip is its checkbox's: ink once chosen, the keyboard's ring around the whole of it.
-const chip =
-  "group/chip flex items-stretch overflow-hidden rounded-control border-2 border-border-field bg-surface-raised transition-colors duration-(--duration-fast) ease-standard hover:border-border-strong has-checked:border-border-strong has-checked:bg-surface-inverse has-checked:text-ink-inverse has-[input[type=checkbox]:focus-visible]:outline-3 has-[input[type=checkbox]:focus-visible]:outline-offset-2 has-[input[type=checkbox]:focus-visible]:outline-focus";
-// «No deja nada» waits while a chip is chosen: by CSS, so the page before the scripts says it too.
+// «No deja nada» waits while a chip is chosen, and the chips while it is (F2-H3): by CSS, so the page before the scripts says it too.
 const CHOSEN = "[data-item]:checked";
+const NONE = "[data-none]:checked";
 const waits =
   "group-has-[[data-item]:checked]/belongings:border-border-subtle group-has-[[data-item]:checked]/belongings:bg-surface-sunken group-has-[[data-item]:checked]/belongings:text-ink-muted group-has-[[data-item]:checked]/belongings:hover:border-border-subtle";
+const stops =
+  "group-has-[[data-none]:checked]/belongings:border-border-subtle group-has-[[data-none]:checked]/belongings:bg-surface-sunken group-has-[[data-none]:checked]/belongings:text-ink-muted group-has-[[data-none]:checked]/belongings:hover:border-border-subtle";
 const stepButton =
   "grid w-tap cursor-pointer place-items-center hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken aria-disabled:cursor-not-allowed aria-disabled:text-ink-placeholder aria-disabled:hover:bg-transparent";
 
@@ -116,6 +112,12 @@ export function BelongingFields({
     () => !!root.current?.querySelector(CHOSEN),
     () => BELONGING_ITEMS.some(({ id }) => fields[itemField(id)] === "1"),
   );
+  const none = useSyncExternalStore(
+    heard,
+    () => !!root.current?.querySelector(NONE),
+    () => fields[NOTHING_LEFT] === "1",
+  );
+  const stopped = live && none;
   const field = (name: string) =>
     root.current?.querySelector<Field>(`[name="${name}"]`);
   // Once the click is done: WebKit on Linux has the label focus its checkbox after the handler, which took the cursor back.
@@ -145,6 +147,12 @@ export function BelongingFields({
     <div ref={root} className="group/belongings grid gap-6">
       <fieldset className="grid gap-3">
         <legend className={legendClass}>Toque lo que deja</legend>
+        <p
+          id="lo-que-deja-nota"
+          className="hidden text-app-label text-ink-muted group-has-[[data-none]:checked]/belongings:block"
+        >
+          Desmarque «No deja nada» para marcar lo que deja.
+        </p>
         {/* One column on the narrowest phones: a long word («Herramientas») never breaks in its chip. */}
         <div className="grid gap-2 min-[23.5rem]:grid-cols-2 sm:grid-cols-3">
           {BELONGING_ITEMS.map(({ id, label, counted }) => {
@@ -158,14 +166,29 @@ export function BelongingFields({
                   counted && "min-[23.5rem]:col-span-2",
                 )}
               >
-                <div className={chip}>
-                  <label className={chipLabel}>
+                <div className={cn(chip, stops)}>
+                  <label
+                    className={cn(
+                      chipLabel,
+                      "group-has-[[data-none]:checked]/belongings:cursor-not-allowed",
+                    )}
+                  >
                     <input
                       id={itemField(id)}
                       type="checkbox"
                       name={itemField(id)}
                       value="1"
                       defaultChecked={fields[itemField(id)] === "1"}
+                      aria-disabled={stopped || undefined}
+                      aria-describedby={
+                        stopped ? "lo-que-deja-nota" : undefined
+                      }
+                      // Held from being chosen only, by «No deja nada» at the click: taking one off always goes through.
+                      onClick={(e) =>
+                        e.currentTarget.checked &&
+                        root.current?.querySelector(NONE) &&
+                        e.preventDefault()
+                      }
                       data-item=""
                       data-other={id === "other" ? "" : undefined}
                       // «Otro» opens its words: the cursor goes to them when a person chose it, never when a kept draft did.
@@ -285,6 +308,7 @@ export function BelongingFields({
               name={NOTHING_LEFT}
               value="1"
               defaultChecked={fields[NOTHING_LEFT] === "1"}
+              data-none=""
               aria-disabled={(live && chosen) || undefined}
               aria-invalid={errors[NOTHING_LEFT] ? true : undefined}
               aria-describedby={

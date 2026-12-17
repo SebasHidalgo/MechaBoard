@@ -181,6 +181,33 @@ describe("a draft", () => {
     ]);
   });
 
+  it("says the mileage could not be read, or the fuel seen, never with the reading it lacks (F2-H3)", async () => {
+    const d = await draft();
+    expect(
+      await save(d.id, "odometer_unreadable = true, odometer_km = 1000"),
+    ).toBe("23514");
+    expect(await save(d.id, "fuel_unreadable = true, fuel = 2")).toBe("23514");
+    expect(
+      await save(d.id, "odometer_unreadable = true, fuel_unreadable = true"),
+    ).toEqual([expect.objectContaining({ id: d.id })]);
+    expect(await row(d.id)).toMatchObject({
+      odometer_unreadable: true,
+      fuel_unreadable: true,
+    });
+    // A mechanic reads both of a received one, as the reading itself.
+    await save(d.id, "step = 2");
+    await save(d.id, "damages = '[]', step = 6");
+    await counter(d.id, "Ana Ñ Lee");
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "mechanic"),
+        "SELECT odometer_unreadable, fuel_unreadable FROM receptions WHERE id = $1",
+        [d.id],
+      ),
+    ).toEqual([{ odometer_unreadable: true, fuel_unreadable: true }]);
+  });
+
   it("counts every save in its revision, keeps the furthest step reached, and never moves its vehicle, author or dates", async () => {
     const d = await draft();
     const before = await row(d.id);
@@ -1047,6 +1074,8 @@ describe("two people on one draft (F2-F2)", () => {
       { broughtByName: "x".repeat(121) },
       { odometer: "1".repeat(21) },
       { fuel: "12" },
+      { odometerUnreadable: "11" },
+      { fuelUnreadable: true },
       { damages: [] },
       { damages: "x".repeat(12001) },
       [],
@@ -1061,6 +1090,8 @@ describe("two people on one draft (F2-F2)", () => {
         reported: "Ruido",
         odometer: "120000",
         fuel: "3",
+        odometerUnreadable: "",
+        fuelUnreadable: "1",
       }),
     ).toEqual([{ profile_id: shop.ctx.reception.profileId }]);
     expect(

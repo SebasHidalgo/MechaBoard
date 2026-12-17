@@ -106,11 +106,17 @@ async function received(s = shop) {
   const rev = async () => String((await row(id)).revision);
   await saveStep(ctx, id, 2, { revision: await rev() });
   await saveStep(ctx, id, 3, { revision: await rev(), reported: "Frenos." });
+  await saveStep(ctx, id, 4, {
+    revision: await rev(),
+    odometer: "84500",
+    fuel: "2",
+  });
   await saveStep(ctx, id, 5, {
     revision: await rev(),
     drawing: "car",
     noDamage: "1",
   });
+  await saveStep(ctx, id, 6, { revision: await rev(), nothingLeft: "1" });
   const { rows } = await owner.query(
     "SELECT name, phone FROM shops WHERE id = $1",
     [s.shopId],
@@ -364,6 +370,57 @@ describe("correcting (F2-H2, R12)", () => {
         respuesta: new URL(to, "http://x").searchParams.get("respuesta")!,
       }),
     ).toMatchObject({ fieldErrors: { broughtByPhone: expect.any(String) } });
+  });
+});
+
+describe("a reception received before steps 3, 4 and 6 were required (F2-H3)", () => {
+  it("keeps them empty; a correction of another part goes, and one of the reading asks for the whole of it", async () => {
+    const r = await received();
+    // As received before: no report, no reading, no belongings.
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER USER");
+      await c.query(
+        "UPDATE receptions SET reported = NULL, odometer_km = NULL, fuel = NULL, belongings = NULL WHERE id = $1",
+        [r.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER USER");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    const old = { ...r, revision: (await row(r.id)).revision as number };
+    expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
+      reported: null,
+      odometerKm: null,
+      odometerUnreadable: false,
+      fuel: null,
+      fuelUnreadable: false,
+      belongings: null,
+    });
+    as("owner");
+    expect(await correct(old, 4, { fuel: "3" })).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        odometer:
+          "Escriba el kilometraje, o marque «No se puede leer el kilometraje».",
+      },
+    });
+    expect(
+      landing(
+        await correct(old, 8, {
+          date: crDay(new Date(Date.now() + 3 * 86_400_000)),
+          time: "16:30",
+        }),
+      ),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+    expect(await row(r.id)).toMatchObject({
+      reported: null,
+      odometer_km: null,
+      fuel: null,
+      belongings: null,
+    });
   });
 });
 
