@@ -145,6 +145,20 @@ describe("the actions", () => {
     ]);
   });
 
+  it("a received reception is corrected by the owner and the admin any day, by reception the day it was received; voided by the owner and the admin (R12, F2-H2)", () => {
+    const by = (a: Parameters<typeof can>[1]) => ROLES.filter((r) => can(r, a));
+    expect(by({ action: "correctReception", sameDay: true })).toEqual([
+      "owner",
+      "admin",
+      "reception",
+    ]);
+    expect(by({ action: "correctReception", sameDay: false })).toEqual([
+      "owner",
+      "admin",
+    ]);
+    expect(by({ action: "voidReception" })).toEqual(["owner", "admin"]);
+  });
+
   it("assertCan refuses with ForbiddenError", () => {
     expect(() => assertCan("mechanic", { action: "editShop" })).toThrow(
       ForbiddenError,

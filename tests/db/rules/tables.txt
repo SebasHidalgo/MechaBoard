@@ -16,6 +16,7 @@ platform_admins: rls on, forced
 profiles: rls on, not forced
 provinces: rls on, not forced
 reception_conflicts: rls on, forced
+reception_corrections: rls on, forced
 receptions: rls on, forced
 shop_counters: rls on, forced
 shop_invitation_emails: rls on, forced

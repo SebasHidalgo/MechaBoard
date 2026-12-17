@@ -68,6 +68,16 @@ describe("the promise (F2-H2: the pickers' date and time)", () => {
     );
   });
 
+  it("a correction's year counts from the receipt, as the database's check does (F2-H2)", () => {
+    const received = new Date("2026-03-01T15:00:00Z");
+    const r = (date: string) => {
+      const p = promiseOf({ date, time: "08:00" }, NOW, received);
+      return "codes" in p ? p.codes : p.at.toISOString();
+    };
+    expect(r("2027-02-28")).toBe(at("2027-02-28T14:00:00Z"));
+    expect(r("2027-03-02")).toEqual(["date.lejos"]);
+  });
+
   it("late in the evening, today is still Costa Rica's day, not UTC's", () => {
     // 9:00 p. m. on December 15 in Costa Rica: already December 16 in UTC.
     const late = new Date("2026-12-16T03:00:00Z");

@@ -1006,3 +1006,52 @@ test("a received reception's page: a mechanic reads it without contacts, and it 
     owner.getByRole("link", { name: "Rita Ñ Recibida" }),
   ).toHaveCount(0);
 });
+
+test("a received reception's open page shows a correction, then a voiding, without a reload (F2-H2)", async ({
+  browser,
+}) => {
+  const t = await team("corregida");
+  const tere = await customer(t, "Tere Ñ Corregida");
+  const id = await atReceiving(t, await vehicle(t, tere));
+  await written(
+    t.reception,
+    `UPDATE receptions SET reported = 'Chilla al frenar.', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const admin = await as(browser, t.admin);
+  await admin.goto(`/app/recepciones/${id}`);
+  await expect(
+    admin.getByRole("heading", { level: 1, name: /^Recepción R-\d{4}$/ }),
+  ).toBeVisible();
+  await admin.evaluate(() => Object.assign(window, { notReloaded: true }));
+
+  // Reception corrects what the customer reports, on a phone: the admin's page lists it.
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await lucia.getByLabel("Lo que dice el cliente").fill("Vibra el volante.");
+  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(admin.getByRole("region", { name: "Lo anotado" })).toContainText(
+    "Vibra el volante.",
+  );
+  await expect(
+    admin.getByRole("region", { name: "Correcciones" }).getByRole("listitem"),
+  ).toHaveCount(1);
+
+  // The owner voids it: reception's open page says «Anulada», and why, and its «Corregir» go.
+  await expect(
+    lucia.getByRole("link", { name: /^Corregir/ }).first(),
+  ).toBeVisible();
+  await lucia.evaluate(() => Object.assign(window, { notReloaded: true }));
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/anular`);
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await owner.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(lucia.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(lucia.getByText("Motivo: Se recibió por error.")).toBeVisible();
+  await expect(lucia.getByRole("link", { name: /^Corregir/ })).toHaveCount(0);
+  for (const page of [admin, lucia])
+    expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+});

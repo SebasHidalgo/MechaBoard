@@ -59,6 +59,29 @@ const FLASH = {
     variant: "warning",
     text: "Esa recepción ya se recibió: lo que usted escribió en ese paso no se guardó. Así quedó.",
   },
+  // A received reception corrected or voided (F2-H2); one that changed meanwhile lands on its page, as it is now.
+  "recepcion-corregida": { variant: "success", text: "Corrección guardada." },
+  "correccion-cambio": {
+    variant: "warning",
+    text: "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
+  },
+  "correccion-anulada": {
+    variant: "warning",
+    text: "Esta recepción se anuló mientras usted la corregía: su corrección no se guardó.",
+  },
+  "correccion-plazo": {
+    variant: "warning",
+    text: "Recepción corrige solo el día en que se recibió, y ese día ya pasó: su corrección no se guardó. Pídasela a Administración o al Dueño.",
+  },
+  "correccion-borrado": {
+    variant: "warning",
+    text: "Los datos del cliente de esta recepción se borraron: ya no se corrige.",
+  },
+  "recepcion-anulada": { variant: "success", text: "Recepción anulada." },
+  "recepcion-ya-anulada": {
+    variant: "info",
+    text: "Esa recepción ya estaba anulada: así quedó.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

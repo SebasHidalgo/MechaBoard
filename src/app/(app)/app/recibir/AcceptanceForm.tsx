@@ -11,15 +11,12 @@ import {
 } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/date-picker";
-import { groupLegendClass, legendClass } from "@/components/ui/field";
+import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
-import { TimePicker } from "@/components/ui/time-picker";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import {
   ACCEPTED_BY_MAX,
-  promiseProblem,
   promiseWords,
   REVIEW_AGAIN,
   type ReviewCause,
@@ -34,9 +31,8 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { holdAccepting, sentTyped } from "./carried";
+import { PROMISE_LINKED, PromiseFields } from "./PromiseFields";
 
-// Typing in a picker clears the problem at its field.
-const LINKED = { dateText: ["date"], timeText: ["time"] };
 const SHOWN = ["date", "time", "agreed", "acceptedBy"];
 
 // The promise in words, for the page drawn again once someone else received the vehicle; what could not be read, as typed.
@@ -90,15 +86,13 @@ export function AcceptanceForm({
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
-    LINKED,
+    PROMISE_LINKED,
   );
   const live = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const sent = state?.ok === false ? state.values : undefined;
   const [accepted, setAccepted] = useState(sent?.acceptedBy ?? names[0] ?? "");
-  // The day chosen: today's times already past can't be chosen.
-  const [day, setDay] = useState(sent?.date ?? "");
   // Ticked for what the page showed before: something changed since, so the customer has not reviewed this; which, said.
   const [stale, setStale] = useState<ReviewCause | null>(null);
   const shown = useRef(reviewed);
@@ -163,45 +157,16 @@ export function AcceptanceForm({
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="formToken" value={formToken} />
 
-      <fieldset disabled={pending} className="grid gap-3">
-        <legend className={groupLegendClass}>Se lo promete para</legend>
-        <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
-          <div className="grid content-start gap-1.5">
-            <label htmlFor="date" className="text-app-label font-bold">
-              Fecha
-            </label>
-            <DatePicker
-              id="date"
-              name="date"
-              today={today}
-              min={today}
-              // Within the next year, as the server and the database hold it.
-              max={addDays(addMonths(today, 12), -1)}
-              defaultValue={sent?.date}
-              defaultText={sent?.dateText}
-              onValue={setDay}
-              onProblem={(p) => setProblem("date", promiseProblem.date(p))}
-              {...invalid("date")}
-            />
-            {said("date")}
-          </div>
-          <div className="grid content-start gap-1.5">
-            <label htmlFor="time" className="text-app-label font-bold">
-              Hora
-            </label>
-            <TimePicker
-              id="time"
-              name="time"
-              today={day === today}
-              defaultValue={sent?.time}
-              defaultText={sent?.timeText}
-              onProblem={(p) => setProblem("time", promiseProblem.time(p))}
-              {...invalid("time")}
-            />
-            {said("time")}
-          </div>
-        </div>
-      </fieldset>
+      <PromiseFields
+        legend="Se lo promete para"
+        today={today}
+        // Within the next year, as the server and the database hold it.
+        max={addDays(addMonths(today, 12), -1)}
+        sent={sent}
+        errors={errors}
+        setProblem={setProblem}
+        disabled={pending}
+      />
 
       <section aria-labelledby="lo-anotado" className="grid gap-3">
         <h3

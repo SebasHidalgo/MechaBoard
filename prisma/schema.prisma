@@ -147,27 +147,28 @@ enum Role {
 
 // A taller.
 model Shop {
-  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name               String
+  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String
   // An official canton's code (cantons).
-  canton             String
-  phone              String
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  memberships        Membership[]
-  invitations        Invitation[]
-  events             MembershipEvent[]
-  emails             InvitationEmail[]
-  place              Canton              @relation(fields: [canton], references: [code])
-  invitation         ShopInvitation?
-  customers          Customer[]
-  vehicles           Vehicle[]
-  vehicleOwners      VehicleOwner[]
-  customerEvents     CustomerEvent[]
-  idChecks           CustomerIdCheck[]
-  receptions         Reception[]
-  counter            ShopCounter?
-  receptionConflicts ReceptionConflict[]
+  canton               String
+  phone                String
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships          Membership[]
+  invitations          Invitation[]
+  events               MembershipEvent[]
+  emails               InvitationEmail[]
+  place                Canton                @relation(fields: [canton], references: [code])
+  invitation           ShopInvitation?
+  customers            Customer[]
+  vehicles             Vehicle[]
+  vehicleOwners        VehicleOwner[]
+  customerEvents       CustomerEvent[]
+  idChecks             CustomerIdCheck[]
+  receptions           Reception[]
+  counter              ShopCounter?
+  receptionConflicts   ReceptionConflict[]
+  receptionCorrections ReceptionCorrection[]
 
   @@index([canton])
   @@map("shops")
@@ -639,53 +640,59 @@ enum ReceptionAcceptance {
 
 // A vehicle received at the counter (docs/f2.md, R8 and R18); drafts are saved on the server step by step.
 model Reception {
-  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId           String               @map("shop_id") @db.Uuid
+  id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId           String                @map("shop_id") @db.Uuid
   // Per shop, from shop_counters once received: R-0142 becomes order 142 in F3.
   number           Int?
-  status           ReceptionStatus      @default(draft)
+  status           ReceptionStatus       @default(draft)
   // The furthest step saved, for resuming a draft.
-  step             Int                  @default(1) @db.SmallInt
+  step             Int                   @default(1) @db.SmallInt
   // Every save counts one: a save from a page left behind is refused (RowChanged).
-  revision         Int                  @default(1)
-  vehicleId        String               @map("vehicle_id") @db.Uuid
+  revision         Int                   @default(1)
+  vehicleId        String                @map("vehicle_id") @db.Uuid
   // The vehicle's owner, set by the database.
-  customerId       String               @map("customer_id") @db.Uuid
-  broughtByName    String?              @map("brought_by_name")
-  broughtByPhone   String?              @map("brought_by_phone")
+  customerId       String                @map("customer_id") @db.Uuid
+  broughtByName    String?               @map("brought_by_name")
+  broughtByPhone   String?               @map("brought_by_phone")
   reported         String?
-  odometerKm       Int?                 @map("odometer_km")
+  odometerKm       Int?                  @map("odometer_km")
   // 0 empty to 4 full.
-  fuel             Int?                 @db.SmallInt
+  fuel             Int?                  @db.SmallInt
   // The drawing step 5's marks were made on, set by the database from the vehicle's type (F2-G).
-  damageDrawing    String?              @map("damage_drawing")
+  damageDrawing    String?               @map("damage_drawing")
   // Null while not recorded; an empty list is «Sin daños visibles»; else {zone, kind, note?} per zone.
   damages          Json?
   // Null while not recorded; an empty list is «No deja nada»; else {item, qty?, text?} per item (F2-G2).
   belongings       Json?
-  belongingsNote   String?              @map("belongings_note")
-  receivedAt       DateTime?            @map("received_at") @db.Timestamptz(6)
+  belongingsNote   String?               @map("belongings_note")
+  receivedAt       DateTime?             @map("received_at") @db.Timestamptz(6)
   // Step 8 (F2-H): when it was promised, and the acceptance; set only by receiving, the rest by the database.
-  promisedAt       DateTime?            @map("promised_at") @db.Timestamptz(6)
-  acceptedVia      ReceptionAcceptance? @map("accepted_via")
-  acceptedBy       String?              @map("accepted_by")
+  promisedAt       DateTime?             @map("promised_at") @db.Timestamptz(6)
+  acceptedVia      ReceptionAcceptance?  @map("accepted_via")
+  acceptedBy       String?               @map("accepted_by")
   // The member who accepted at the counter on the customer's behalf; no foreign key, as created_by.
-  acceptedStaffId  String?              @map("accepted_staff_id") @db.Uuid
-  acceptedAt       DateTime?            @map("accepted_at") @db.Timestamptz(6)
-  termsVersion     String?              @map("terms_version")
-  termsText        String?              @map("terms_text")
-  plateSnapshot    String?              @map("plate_snapshot")
-  customerSnapshot Json?                @map("customer_snapshot")
+  acceptedStaffId  String?               @map("accepted_staff_id") @db.Uuid
+  acceptedAt       DateTime?             @map("accepted_at") @db.Timestamptz(6)
+  termsVersion     String?               @map("terms_version")
+  termsText        String?               @map("terms_text")
+  // Voiding (F2-H2, R12): when, by which member and why; set by the database, the reason by the member.
+  voidedAt         DateTime?             @map("voided_at") @db.Timestamptz(6)
+  // No foreign key, as created_by.
+  voidedBy         String?               @map("voided_by") @db.Uuid
+  voidReason       String?               @map("void_reason")
+  plateSnapshot    String?               @map("plate_snapshot")
+  customerSnapshot Json?                 @map("customer_snapshot")
   // Who started it; no foreign key, as the trail's actor_id.
-  createdBy        String?              @map("created_by") @db.Uuid
-  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?               @map("created_by") @db.Uuid
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
   // Who saved it last, set by the database (F2-F2); no foreign key, as created_by.
-  updatedBy        String?              @map("updated_by") @db.Uuid
-  shop             Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  vehicle          Vehicle              @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
-  customer         Customer             @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  updatedBy        String?               @map("updated_by") @db.Uuid
+  shop             Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicle          Vehicle               @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  customer         Customer              @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
   conflicts        ReceptionConflict[]
+  corrections      ReceptionCorrection[]
   events           CustomerEvent[]
 
   @@unique([shopId, id])
@@ -696,6 +703,28 @@ model Reception {
   @@index([shopId, updatedAt], map: "receptions_drafts_idx", where: raw("status = 'draft'::reception_status"))
   @@index([updatedAt], map: "receptions_stale_drafts_idx", where: raw("status = 'draft'::reception_status"))
   @@map("receptions")
+}
+
+// Each part of a received reception a member corrected, from what to what (F2-H2, R12); only the database writes them.
+model ReceptionCorrection {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId      String    @map("shop_id") @db.Uuid
+  receptionId String    @map("reception_id") @db.Uuid
+  // Who corrected it; no foreign key, as the trail's actor_id.
+  actorId     String?   @map("actor_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // brought_by, reported, reading, damages, belongings or promise.
+  part        String
+  before      Json
+  after       Json
+  // Who brought it's phone, on brought_by only: read through app.correction_contacts.
+  phoneBefore String?   @map("phone_before")
+  phoneAfter  String?   @map("phone_after")
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception   Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, receptionId, createdAt])
+  @@map("reception_corrections")
 }
 
 // What a save without scripts typed when another save came first, until its person chooses (F2-F2).

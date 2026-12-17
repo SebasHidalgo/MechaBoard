@@ -1,0 +1,361 @@
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import pg from "pg";
+import { promisedShown } from "../../src/lib/acceptance";
+import { signIn } from "../support/auth";
+import { arranged } from "../support/damages";
+import { crDayIn, typePromise } from "../support/pickers";
+import { receiveAsOwner } from "../support/received";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// Correcting and voiding a received reception (F2-H2; docs/f2.md, R12): each role, reception's day, the histories, no scripts, by keyboard; live in live.spec.ts.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+const { team, written, draft } = arranged(db);
+type Team = Awaited<ReturnType<typeof team>>;
+type Person = Team["owner"];
+
+const RECEPTION = (id: string, aviso?: string) =>
+  new RegExp(`/app/recepciones/${id}${aviso ? `\\?aviso=${aviso}` : ""}$`);
+const ACCEPTED = "El cliente revisó y está de acuerdo.";
+
+// A reception received today, recorded at the counter: its report, reading, marks and belongings.
+async function received(label: string) {
+  const t = await team(label);
+  const d = await draft(t);
+  await written(
+    t.reception,
+    `UPDATE receptions SET step = 6, reported = 'Chilla al frenar.', odometer_km = 84500, fuel = 2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]' WHERE id = $1 RETURNING id`,
+    [d.id],
+  );
+  await receiveAsOwner(db, "id = $1", [d.id]);
+  return { t, id: d.id, vehicle: d.vehicle };
+}
+// Received yesterday in Costa Rica, as only the database's owner can set it.
+async function receivedYesterday(id: string) {
+  const c = await db.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(
+      "UPDATE receptions SET received_at = received_at - interval '1 day' WHERE id = $1",
+      [id],
+    );
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+const row = (id: string) =>
+  db
+    .query("SELECT * FROM receptions WHERE id = $1", [id])
+    .then((r) => r.rows[0]);
+
+// Each person in a context of their own, closed after the test, pass or fail.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function as(
+  browser: Browser,
+  who: Person,
+  { width = 390, scripts = true } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width, height: width > 500 ? 900 : 844 },
+  });
+  opened.push(context);
+  const page = await context.newPage();
+  await signIn(page, who.email);
+  if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+  return page;
+}
+const corrections = (page: Page) =>
+  page.getByRole("region", { name: "Correcciones" });
+const correctLinks = (page: Page) =>
+  page.getByRole("link", { name: /^Corregir/ });
+const accepted = (page: Page) =>
+  page.getByRole("figure", { name: /^Lo que aceptó, versión 1\.0$/ });
+
+test("reception corrects the same day, on a phone: a part and the promise, each listed from what to what, the acceptance untouched; the histories say it, linked", async ({
+  browser,
+}) => {
+  const { t, id, vehicle } = await received("corrige");
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(`/app/recepciones/${id}`);
+  await expect(
+    lucia.getByText(
+      "Puede corregir esta recepción hoy; desde mañana, solo Administración o el Dueño.",
+    ),
+  ).toBeVisible();
+  await expect(
+    lucia.getByRole("link", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+  await expect(corrections(lucia)).toHaveCount(0);
+
+  // What the customer reports: the step's own field, as received.
+  await lucia
+    .getByRole("link", { name: "Corregir: Qué reporta el cliente" })
+    .click();
+  await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
+    "Corregir lo que reporta el cliente",
+  );
+  const said = lucia.getByLabel("Lo que dice el cliente");
+  await expect(said).toHaveValue("Chilla al frenar.");
+  await said.fill("Chilla al frenar y vibra el volante.");
+  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(lucia).toHaveURL(RECEPTION(id));
+  await expect(
+    toast(lucia, "status", "Corrección guardada.", "success"),
+  ).toBeVisible();
+  const first = corrections(lucia).getByRole("listitem");
+  await expect(first).toHaveCount(1);
+  await expect(first).toContainText("Qué reporta el cliente");
+  await expect(first).toContainText("Lucía corrige, el ");
+  await expect(first.getByRole("definition")).toHaveText([
+    "Chilla al frenar.",
+    "Chilla al frenar y vibra el volante.",
+  ]);
+  await expect(lucia.getByRole("region", { name: "Lo anotado" })).toContainText(
+    "Chilla al frenar y vibra el volante.",
+  );
+
+  // The promise: the pickers, from today; the old and the new moments.
+  await lucia
+    .getByRole("link", { name: "Corregir: Se lo prometió para" })
+    .click();
+  await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
+    "Corregir para cuándo se lo prometió",
+  );
+  await typePromise(lucia, 3, "4:30 p. m.");
+  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(lucia).toHaveURL(RECEPTION(id));
+  const promised = new Date(`${crDayIn(3)}T16:30:00-06:00`);
+  await expect(
+    lucia
+      .getByRole("region", { name: "Entrega" })
+      .getByText(promisedShown(promised, new Date())),
+  ).toBeVisible();
+  const both = corrections(lucia).getByRole("listitem");
+  await expect(both).toHaveCount(2);
+  await expect(both.first()).toContainText("Se lo prometió para");
+  expect((await row(id)).promised_at).toEqual(promised);
+
+  // The text the customer accepted, and its version, as accepted.
+  await expect(accepted(lucia)).toContainText(ACCEPTED);
+  expect(await row(id)).toMatchObject({
+    terms_version: "1.0",
+    terms_text: ACCEPTED,
+    accepted_by: "Ana Ñ Acepta",
+    number: 1,
+  });
+
+  // The vehicle's and the customer's histories, for the owner: the fields, linked to the reception.
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/vehiculos/${vehicle}`);
+  const history = owner.getByRole("region", { name: "Historial" });
+  await expect(history).toContainText(
+    "Lucía corrige corrigió la recepción R-0001: lo que dice el cliente.",
+  );
+  await expect(history).toContainText(
+    "Lucía corrige corrigió la recepción R-0001: la hora prometida.",
+  );
+  await history.getByRole("link", { name: "R-0001" }).first().click();
+  await expect(owner).toHaveURL(RECEPTION(id));
+  await owner.getByRole("link", { name: "Dora Ñ Daños" }).click();
+  await expect(owner.getByRole("region", { name: "Historial" })).toContainText(
+    /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: lo que dice el cliente\./,
+  );
+});
+
+test("reception's day over: a correction from a page left open is refused by the server and said; then no «Corregir», the page says whom to ask, and the admin corrects", async ({
+  browser,
+}) => {
+  const { t, id } = await received("plazo");
+  const lucia = await as(browser, t.reception, { width: 1440 });
+  await lucia.goto(`/app/recepciones/${id}/corregir?paso=4`);
+  await lucia.getByLabel("Kilometraje", { exact: true }).fill("85000");
+  await receivedYesterday(id);
+  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(lucia).toHaveURL(RECEPTION(id));
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      "Recepción corrige solo el día en que se recibió, y ese día ya pasó: su corrección no se guardó. Pídasela a Administración o al Dueño.",
+      "warning",
+    ),
+  ).toBeVisible();
+  expect((await row(id)).odometer_km).toBe(84500);
+  await expect(correctLinks(lucia)).toHaveCount(0);
+  await expect(
+    lucia.getByText(
+      "Recepción corrige solo el día en que se recibió. Para corregirla, pídaselo a Administración o al Dueño.",
+    ),
+  ).toBeVisible();
+  await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await expect(
+    lucia.getByText("Recepción corrige solo el día en que se recibió"),
+  ).toBeVisible();
+  await expect(
+    lucia.getByRole("button", { name: "Guardar corrección" }),
+  ).toHaveCount(0);
+
+  const admin = await as(browser, t.admin);
+  await admin.goto(`/app/recepciones/${id}`);
+  await admin
+    .getByRole("link", { name: "Corregir: Kilometraje y combustible" })
+    .click();
+  await admin.getByLabel("Kilometraje", { exact: true }).fill("85000");
+  await admin.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(admin).toHaveURL(RECEPTION(id));
+  await expect(corrections(admin).getByRole("definition")).toHaveText([
+    "84 500 km · Combustible: ½",
+    "85 000 km · Combustible: ½",
+  ]);
+});
+
+test("a mechanic reads it, without «Corregir» or «Anular», and their addresses say why; another shop finds nothing there", async ({
+  browser,
+}) => {
+  const { t, id } = await received("mecanico");
+  const mario = await as(browser, t.mechanic);
+  await mario.goto(`/app/recepciones/${id}`);
+  await expect(
+    mario.getByRole("heading", { level: 1, name: "Recepción R-0001" }),
+  ).toBeVisible();
+  await expect(correctLinks(mario)).toHaveCount(0);
+  await expect(
+    mario.getByRole("link", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+  await mario.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await expect(
+    mario.getByText(
+      "Corregir una recepción es para Dueño, Administración y Recepción",
+    ),
+  ).toBeVisible();
+  await mario.goto(`/app/recepciones/${id}/anular`);
+  await expect(
+    mario.getByText("Anular una recepción es para Dueño y Administración"),
+  ).toBeVisible();
+  await expect(
+    mario.getByRole("button", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+
+  const stranger = await team("mecanico-otro");
+  const theirs = await as(browser, stranger.owner);
+  for (const path of ["corregir?paso=3", "anular"]) {
+    await theirs.goto(`/app/recepciones/${id}/${path}`);
+    await expect(theirs.getByText("No encontramos esa página")).toBeVisible();
+  }
+});
+
+test("the owner voids it by keyboard on a computer: the reason at its field, the dialog, then «Anulada» with who, when and why; its number kept, the next one the next; the histories", async ({
+  browser,
+}) => {
+  const { t, id, vehicle } = await received("anula");
+  const owner = await as(browser, t.owner, { width: 1440 });
+  await owner.goto(`/app/recepciones/${id}`);
+  await owner.getByRole("link", { name: "Anular recepción" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByRole("heading", { level: 1 })).toHaveText(
+    "Anular la recepción R-0001",
+  );
+  const reason = owner.getByLabel("Por qué la anula");
+  await reason.focus();
+  await owner.keyboard.type("   ");
+  await owner.keyboard.press("Tab");
+  await owner.keyboard.press("Enter");
+  await expect(reason).toHaveAccessibleDescription(
+    /^Escriba por qué la anula\./,
+  );
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+  await reason.fill("Se recibió dos veces el mismo vehículo.");
+  await owner.keyboard.press("Tab");
+  await expect(
+    owner.getByRole("button", { name: "Anular recepción" }),
+  ).toBeFocused();
+  await owner.keyboard.press("Enter");
+  const dialog = owner.getByRole("dialog", {
+    name: "¿Anular la recepción R-0001?",
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await owner.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Sí, anular" }),
+  ).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(owner).toHaveURL(RECEPTION(id));
+  await expect(
+    toast(owner, "status", "Recepción anulada.", "success"),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Recepción R-0001 Anulada" }),
+  ).toBeVisible();
+  const notice = owner.locator('[data-notice="danger"]');
+  await expect(notice).toContainText(/La anuló Dueña anula el \d+ de /);
+  await expect(notice).toContainText(
+    "Motivo: Se recibió dos veces el mismo vehículo.",
+  );
+  await expect(correctLinks(owner)).toHaveCount(0);
+  await expect(
+    owner.getByRole("link", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+  await expect(accepted(owner)).toContainText(ACCEPTED);
+  expect(await row(id)).toMatchObject({ status: "voided", number: 1 });
+
+  // The number stays this one's: the next reception takes the next.
+  const next = await draft(t);
+  await receiveAsOwner(db, "id = $1", [next.id], { set: "damages = '[]'" });
+  await owner.goto(`/app/recepciones/${next.id}`);
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Recepción R-0002" }),
+  ).toBeVisible();
+
+  // The vehicle's history: who voided it, never why.
+  await owner.goto(`/app/vehiculos/${vehicle}`);
+  const history = owner.getByRole("region", { name: "Historial" });
+  await expect(history).toContainText("Dueña anula anuló la recepción R-0001.");
+  await expect(history).not.toContainText("dos veces");
+});
+
+test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({
+  browser,
+}) => {
+  const { t, id } = await received("sin-scripts");
+  const owner = await as(browser, t.owner, { scripts: false });
+  await owner.goto(`/app/recepciones/${id}`);
+  await owner
+    .getByRole("link", { name: "Corregir: Kilometraje y combustible" })
+    .click();
+  const km = owner.getByLabel("Kilometraje", { exact: true });
+  await km.fill("3000000");
+  await owner.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(owner).toHaveURL(
+    new RegExp(`/app/recepciones/${id}/corregir\\?paso=4&respuesta=[\\w-]+$`),
+  );
+  // Carried before the scripts, a refusal brings its words, never what was typed (docs/forms.md).
+  await expect(km).toHaveAttribute("aria-invalid", "true");
+  await expect(km).toHaveValue("84 500");
+  expect((await row(id)).odometer_km).toBe(84500);
+  await km.fill("85000");
+  await owner.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(owner).toHaveURL(RECEPTION(id, "recepcion-corregida"));
+  await expect(corrections(owner).getByRole("definition")).toHaveText([
+    "84 500 km · Combustible: ½",
+    "85 000 km · Combustible: ½",
+  ]);
+
+  await owner.getByRole("link", { name: "Anular recepción" }).click();
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await expect(owner).toHaveURL(RECEPTION(id, "recepcion-anulada"));
+  await expect(owner.getByText("Esta recepción está anulada")).toBeVisible();
+  expect((await row(id)).status).toBe("voided");
+});

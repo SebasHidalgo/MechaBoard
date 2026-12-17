@@ -56,10 +56,11 @@ function timeIn(form: Form): { time: string } | { code: string } {
   return parseTime(form.timeText ?? "") ?? { code: "time" };
 }
 
-/** The promised moment as the form chose it, or the codes of what is missing or wrong. */
+/** The promised moment as the form chose it, or the codes of what is missing or wrong; within a year of `from`, the receipt (receptions_promised_at). */
 export function promiseOf(
   form: Form,
   now: Date,
+  from: Date = now,
 ): { at: Date } | { codes: string[] } {
   const today = crDay(now);
   const day = dayIn(form, today);
@@ -68,7 +69,7 @@ export function promiseOf(
   if ("day" in day && day.day < today) codes.unshift("date.pasada");
   if (codes.length || !("day" in day) || !("time" in time)) return { codes };
   const at = new Date(`${day.day}T${time.time}:00${OFFSET}`);
-  const year = new Date(now);
+  const year = new Date(from);
   year.setUTCFullYear(year.getUTCFullYear() + 1);
   if (at >= year) return { codes: ["date.lejos"] };
   if (at <= now) return { codes: ["time.pasada"] };

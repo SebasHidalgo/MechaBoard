@@ -369,6 +369,51 @@ describe("a reception's lines in the trails (F2-F)", () => {
   });
 });
 
+describe("a received reception corrected or voided, in the trails (F2-H2)", () => {
+  const at = { actorId: "a", actorName: "Ana Ñandú", detail: null };
+  const reception = { id: "r", number: 142 };
+  const vehicle = { plate: "BÑR482", noPlate: false };
+  const customer = (action: string, detail: string | null = null) =>
+    trailLine({ ...at, action, detail, vehicleId: "v", vehicle, reception });
+  const own = (action: string, detail: string | null = null) =>
+    vehicleTrailLine({
+      ...at,
+      action,
+      detail,
+      customer: { name: "Beto Ñ" },
+      other: null,
+      reception,
+    });
+
+  it("says who corrected it and which parts, never their values, with its page", () => {
+    const line = customer(
+      "reception.corrected",
+      "brought_by,odometer,fuel,promise",
+    );
+    expect(text(line)).toBe(
+      "Ana Ñandú corrigió la recepción R-0142 del vehículo BÑR-482: quién lo trae, el kilometraje, el combustible y la hora prometida.",
+    );
+    expect(links(line)).toEqual([
+      { text: "R-0142", href: "/app/recepciones/r" },
+      { text: "BÑR-482", href: "/app/vehiculos/v" },
+    ]);
+    expect(
+      text(own("reception.corrected", "reported,damages,belongings")),
+    ).toBe(
+      "Ana Ñandú corrigió la recepción R-0142: lo que dice el cliente, los daños y las pertenencias.",
+    );
+  });
+
+  it("says who voided it, never why", () => {
+    expect(text(customer("reception.voided"))).toBe(
+      "Ana Ñandú anuló la recepción R-0142 del vehículo BÑR-482.",
+    );
+    expect(text(own("reception.voided"))).toBe(
+      "Ana Ñandú anuló la recepción R-0142.",
+    );
+  });
+});
+
 describe("«Guardar lo mío» in the trails (F2-F2)", () => {
   it("says who saved over someone else's, and what", () => {
     const at = {

@@ -135,6 +135,7 @@ export const DEFINER_FUNCTIONS = {
   // Nothing itself: it runs these only as one of its contexts' roles.
   mechaboard_runtime: [],
   app_user: [
+    "app.correction_contacts(ids uuid[])",
     "app.customer_conflicts(phone_input text, id_kind id_type, id_input text, except_customer uuid)",
     "app.customer_contacts(ids uuid[])",
     "app.has_owner(shop uuid)",

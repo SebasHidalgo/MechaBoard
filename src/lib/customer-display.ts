@@ -236,6 +236,18 @@ export function trailLine(
         `: ${fields(e.detail, RECEPTION_FIELDS)}.`,
       ];
     }
+    // A received one corrected or voided (F2-H2): the fields, never their values; why it was voided stays on its page.
+    case "reception.corrected":
+    case "reception.voided": {
+      const which = plate ? line` del vehículo ${plate}` : [" de un vehículo"];
+      return [
+        ...line`${actor} ${DONE[e.action]} la recepción ${receptionOf(e.reception)}`,
+        ...which,
+        e.action === "reception.corrected"
+          ? `: ${fields(e.detail, CORRECTED_FIELDS)}.`
+          : ".",
+      ];
+    }
     case "reception.discarded":
     case "reception.erased":
     case "reception.expired": {
@@ -259,6 +271,15 @@ const RECEPTION_FIELDS: Record<string, string> = {
   fuel: "el combustible",
   damages: "los daños",
   belongings: "las pertenencias",
+};
+// A correction names the same fields, and the promise (receptions_log).
+const CORRECTED_FIELDS: Record<string, string> = {
+  ...RECEPTION_FIELDS,
+  promise: "la hora prometida",
+};
+const DONE: Record<string, string> = {
+  "reception.corrected": "corrigió",
+  "reception.voided": "anuló",
 };
 const REPLACED =
   "guardó lo suyo sobre lo que otra persona había guardado en la recepción en curso";
@@ -298,6 +319,10 @@ export function vehicleTrailLine(
       return line`${actor} lo recibió: recepción ${receptionOf(e.reception)}.`;
     case "reception.replaced":
       return line`${actor} ${REPLACED}: ${fields(e.detail, RECEPTION_FIELDS)}.`;
+    case "reception.corrected":
+      return line`${actor} corrigió la recepción ${receptionOf(e.reception)}: ${fields(e.detail, CORRECTED_FIELDS)}.`;
+    case "reception.voided":
+      return line`${actor} anuló la recepción ${receptionOf(e.reception)}.`;
     case "reception.discarded":
     case "reception.erased":
     case "reception.expired":

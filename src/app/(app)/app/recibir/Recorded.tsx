@@ -1,15 +1,10 @@
 import Link from "next/link";
 import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { belongingShown, belongingsShown } from "@/lib/belongings";
+import { type Correctable, isCorrectable } from "@/lib/corrections";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesShown, kindLabel, zoneLabel } from "@/lib/damage";
-import {
-  FUEL_LEVELS,
-  kmShown,
-  LAST_STEP,
-  STEPS,
-  stepHref,
-} from "@/lib/reception";
+import { FUEL_LEVELS, kmShown, LAST_STEP, STEPS } from "@/lib/reception";
 import type { Draft } from "@/server/modules/receptions/receptions";
 import { ownerName } from "./parts";
 
@@ -70,14 +65,14 @@ export function summaryOf(d: Shown, n: number): React.ReactNode {
   return read.length ? read.join(" · ") : saved ? "Nada anotado" : "";
 }
 
-/** Each step before receiving, a row each: the marks by their number on the drawing, the belongings a line each; a draft's rows open their step. */
+/** Each step before receiving, a row each: the marks by their number on the drawing, the belongings a line each; a draft's rows open their step, a received one's their correction. */
 export function Recorded({
   shown: d,
-  draftId,
+  edit,
 }: {
   shown: Shown;
-  // A draft's: each row's «Cambiar»; a received reception's has none.
-  draftId?: string;
+  // Each row's link after the plate's: a draft's «Cambiar», a received one's «Corregir» for whoever may correct it.
+  edit?: { label: string; href: (n: Correctable) => string };
 }) {
   return (
     <dl className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
@@ -86,12 +81,13 @@ export function Recorded({
         <div key={s.n} className="grid gap-0.5 px-4 py-2.5">
           <dt className="flex items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
             {s.title}
-            {draftId && s.n > 1 && (
+            {edit && isCorrectable(s.n) && (
               <Link
-                href={stepHref(draftId, s.n)}
+                href={edit.href(s.n)}
+                aria-label={`${edit.label}: ${s.title}`}
                 className="-my-3 -mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
               >
-                Cambiar<span className="sr-only">: {s.title}</span>
+                {edit.label}
               </Link>
             )}
           </dt>

@@ -15,6 +15,7 @@ export {
   AdminInvitationError,
   AdminOnlyError,
   BusyError,
+  CorrectionClosedError,
   CustomerErasedError,
   DamageDrawingError,
   PromisePassedError,

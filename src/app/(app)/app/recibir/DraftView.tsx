@@ -516,7 +516,12 @@ async function Receive({
           terms={terms}
           names={names}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
-          summary={<Recorded shown={d} draftId={d.id} />}
+          summary={
+            <Recorded
+              shown={d}
+              edit={{ label: "Cambiar", href: (n) => stepHref(d.id, n) }}
+            />
+          }
         />
       </KeptForm>
     </Frame>
