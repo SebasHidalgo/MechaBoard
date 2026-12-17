@@ -12,7 +12,7 @@ function pins(json: string, lock: string) {
     const asked =
       manifest.dependencies?.[name] ?? manifest.devDependencies?.[name];
     const entry = new RegExp(
-      `\\n {6}'?${name.replace(/[/@]/g, "\\$&")}'?:\\n {8}specifier: (\\S+)\\n {8}version: ([^(\\s]+)`,
+      `\\n {6}'?${name}'?:\\n {8}specifier: (\\S+)\\n {8}version: ([^(\\s]+)`,
     ).exec(lock);
     return { name, asked, specifier: entry?.[1], version: entry?.[2] };
   });

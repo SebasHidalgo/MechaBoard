@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
 import { HistoryList } from "@/app/(app)/app/ajustes/equipo/history";
 
+// A line's words, without its markup.
+const shown = (html: string) => html.split(/<[^>]*>/).join("");
+
 // Each line of the team's history names roles in general (no one's form is known there).
 const at = new Date("2026-12-02T15:00:00Z");
 const line = (e: Record<string, unknown>, team = false) =>
@@ -105,7 +108,7 @@ describe("history lines", () => {
       { action: "member.removed", fromRole: "reception", subjectName: null },
       true,
     );
-    expect(html.replace(/<[^>]+>/g, "")).toContain(
+    expect(shown(html)).toContain(
       "Ana quitó del taller a alguien que ya no está (rol Recepción).",
     );
     expect(links(html)).toEqual([["Ana", "/app/ajustes/equipo#persona-a"]]);
@@ -130,7 +133,6 @@ describe("a reception's lines in Equipo's history", () => {
   const vehicle = { id: "v", plate: "BÑR482", noPlate: false };
   const reception = { id: "r", number: 142 };
   const at = { subjectId: null, subjectName: null, vehicle };
-  const shown = (html: string) => html.replace(/<[^>]+>/g, "");
   it.each([
     [
       { action: "reception.corrected", reception, detail: "reported,odometer" },
