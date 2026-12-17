@@ -144,11 +144,17 @@ test("step 4's «none» and its value hold each other, by tap and by keyboard; a
     "Desmarque «No se puede ver el combustible» para elegir el nivel.",
   );
   await expect(level(page, "Lleno")).toHaveAttribute("aria-disabled", "true");
+  // Each level says why too: arrowing between them announces no group's description.
+  await expect(level(page, "Lleno")).toHaveAccessibleDescription(
+    "Desmarque «No se puede ver el combustible» para elegir el nivel.",
+  );
   await page.getByText("¼", { exact: true }).click({ force: true });
   await expect(level(page, "Un cuarto")).not.toBeChecked();
   await level(page, "Lleno").focus();
   await page.keyboard.press("Space");
   await expect(level(page, "Lleno")).not.toBeChecked();
+  await page.keyboard.press("ArrowLeft");
+  await expect(fuel(page).getByRole("radio", { checked: true })).toHaveCount(0);
 
   // The checkbox off by keyboard: a level again, and on.
   await fuelBox(page).focus();

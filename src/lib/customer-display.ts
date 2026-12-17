@@ -222,10 +222,6 @@ export function trailLine(
         ...vehicle,
         ...line` a ${customerOf(e.other)}.`,
       ];
-    case "vehicle.updated":
-      return plate
-        ? line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} del vehículo ${plate}.`
-        : line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)} de un vehículo.`;
     case "reception.received":
       return [
         ...line`${actor} recibió `,

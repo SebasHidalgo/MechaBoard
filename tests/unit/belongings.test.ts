@@ -85,9 +85,17 @@ describe("a step's form", () => {
     });
   });
 
-  it("leaves «Otro» out while it says nothing", () => {
+  it("leaves «Otro» out while it says nothing; chosen alone, it asks for its words at its field, «No deja nada» being held", () => {
     expect(belongingsOf({ ...on("other"), [OTHER_TEXT]: "  " })).toEqual({
-      codes: [`${NOTHING_LEFT}.falta`],
+      codes: [`${OTHER_TEXT}.falta`],
+    });
+    expect(belongingError(`${OTHER_TEXT}.falta`)).toEqual([
+      OTHER_TEXT,
+      "Escriba qué más deja, o quite «Otro».",
+    ]);
+    expect(belongingsOf({ ...on("other"), ...on("jack") })).toEqual({
+      belongings: [{ item: "jack" }],
+      note: null,
     });
     expect(belongingsOf({ ...on("other"), [NOTHING_LEFT]: "1" })).toEqual({
       belongings: [],

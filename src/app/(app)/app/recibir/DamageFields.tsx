@@ -133,6 +133,8 @@ export function DamageFields({
   const marks = value ?? [];
   const none = value?.length === 0;
   const [zone, setZone] = useState<string | null>(null);
+  // «Sin daños visibles» checked closes an editor left open on a part with nothing marked yet.
+  if (none && zone) setZone(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const { pending } = useFormStatus();

@@ -10,8 +10,8 @@ const KINDS = [
   // pnpm's store (actions/setup-node): one per lockfile.
   /^(node-cache-[\w-]+-pnpm)-[0-9a-f]{64}$/,
 ];
-// Saved before, never restored now: Next's builds (every build starts cold), and the browsers' older names.
-const RETIRED = [/^next-/, /^playwright-/];
+// Saved before, never restored now: Next's builds (every build starts cold), and the browsers' older names, the image before the browsers.
+const RETIRED = [/^next-/, /^playwright-[a-z0-9]+-\d/];
 
 // A cache's kind; null for one no run restores; undefined for one this repository did not save (CodeQL's).
 function kindOf(key) {

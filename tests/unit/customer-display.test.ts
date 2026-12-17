@@ -88,17 +88,6 @@ describe("a customer's trail in words", () => {
       text(
         trailLine({
           ...at,
-          action: "vehicle.updated",
-          detail: "color",
-          vehicleId: "v",
-          vehicle: { plate: "BÑR482", noPlate: false },
-        }),
-      ),
-    ).toBe("Ana Ñandú cambió el color del vehículo BÑR-482.");
-    expect(
-      text(
-        trailLine({
-          ...at,
           action: "vehicle.owner_changed",
           vehicle: { plate: "BÑR482", noPlate: false },
         }),

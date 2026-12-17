@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261229100100', true);
+SELECT set_config('app.bootstrap_version', '20261229100200', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3062,9 +3062,8 @@ BEGIN
       IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
         PERFORM app.live_send('shop:' || shop || ':receptions', 'draft', r.id);
       END IF;
-      -- Started, gone, received, corrected, voided or «Guardar lo mío»: the screens that show its customer or its vehicle.
-      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft'
-         OR current_setting('app.replacing', true) = 'on' THEN
+      -- Started, gone, received, corrected or voided: the screens that show its customer or its vehicle.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft' THEN
         PERFORM app.live_send(people, 'customer', r.customer_id);
         PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
       END IF;

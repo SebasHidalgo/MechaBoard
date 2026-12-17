@@ -1051,15 +1051,12 @@ describe("the belongings' step (F2-G2)", () => {
       },
     });
     expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([]);
-    // «Otro» chosen and left empty is no item: the step still asks for one.
+    // «Otro» chosen alone and left empty is no item, and holds «No deja nada» on screen: its words are asked for.
     expect(
       await saved(id, 6, { item_other: "1", otherText: " " }),
     ).toMatchObject({
       ok: false,
-      fieldErrors: {
-        nothingLeft:
-          "Marque al menos una pertenencia, o marque «No deja nada».",
-      },
+      fieldErrors: { otherText: "Escriba qué más deja, o quite «Otro»." },
     });
     expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([]);
   });

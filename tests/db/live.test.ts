@@ -379,7 +379,7 @@ describe("signals", () => {
     );
   });
 
-  it("«Guardar lo mío» writes a line on the trails: its customer and vehicle hear it too", async () => {
+  it("«Guardar lo mío» writes its line in Equipo's Historial, which is not live: only the reception's topics hear it (F2-H3)", async () => {
     const d = await draft();
     await clear();
     await as(
@@ -392,8 +392,6 @@ describe("signals", () => {
       [
         `shop:${shop.shopId}:receptions reception ${d.id}`,
         `shop:${shop.shopId}:reception:${d.id} reception ${d.id}`,
-        `shop:${shop.shopId}:customers customer ${d.customer}`,
-        `shop:${shop.shopId}:customers vehicle ${d.vehicle}`,
       ].sort(),
     );
   });
