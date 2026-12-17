@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { promisedShown } from "../../src/lib/acceptance";
 import { signIn } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
 import { crDayIn, typePromise } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
@@ -182,6 +183,8 @@ test("reception's day over: a correction from a page left open is refused by the
 }) => {
   const { t, id } = await received("plazo");
   const lucia = await as(browser, t.reception, { width: 1440 });
+  // Left open as read: the day ends by the clock, which sends no signal, while the test moves it in the database.
+  await withoutLive(lucia);
   await lucia.goto(`/app/recepciones/${id}/corregir?paso=4`);
   await lucia.getByLabel("Kilometraje", { exact: true }).fill("85000");
   await receivedYesterday(id);

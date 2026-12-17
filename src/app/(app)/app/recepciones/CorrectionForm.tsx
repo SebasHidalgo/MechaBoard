@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -45,6 +45,8 @@ export function CorrectionForm({
   promise: { today: string; max: string; date: string; time: string };
   cancelHref: string;
 }) {
+  // The page as first shown: the shop's live fetches re-render it, and a save is checked against what it showed.
+  const [shown] = useState(() => ({ revision, initial, promise }));
   const kept = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(correctReceptionAction),
@@ -56,10 +58,10 @@ export function CorrectionForm({
   );
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
-  const v: StepValues = sent ? { ...initial, ...sent } : initial;
+  const v: StepValues = sent ? { ...shown.initial, ...sent } : shown.initial;
   const brought = sent
     ? sent[BROUGHT] === "1"
-    : !!(initial.broughtByName || initial.broughtByPhone);
+    : !!(shown.initial.broughtByName || shown.initial.broughtByPhone);
   const refused = refusalToast(
     state,
     step === 8 ? ["date", "time"] : shownFields(state, live),
@@ -80,15 +82,15 @@ export function CorrectionForm({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
-      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="revision" value={shown.revision} />
       <input type="hidden" name="formToken" value={formToken} />
       {step === 8 ? (
         <PromiseFields
           legend="Se lo promete para"
-          today={promise.today}
-          max={promise.max}
+          today={shown.promise.today}
+          max={shown.promise.max}
           sent={sent}
-          initial={promise}
+          initial={shown.promise}
           errors={errors}
           setProblem={setProblem}
           disabled={pending}
@@ -100,7 +102,7 @@ export function CorrectionForm({
             values={v}
             brought={brought}
             sent={sent}
-            saved={initial}
+            saved={shown.initial}
             errors={errors}
             setProblem={setProblem}
             drawing={drawing}

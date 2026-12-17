@@ -126,13 +126,18 @@ test("«Recibir» counts the drafts in progress, live, on a phone and a computer
 
   const first = await started(t, a);
   await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
-  await expect(link.getByText("1", { exact: true })).toBeVisible();
+  await expect(
+    link.getByText("1", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   const second = await started(t, b);
   await expect(link).toHaveAccessibleName("Recibir, 2 en curso");
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(link).toHaveAccessibleName("Recibir, 2 en curso");
-  await expect(link.getByText("2", { exact: true })).toBeVisible();
+  // At 1440 px the count stands beside the name; the icon's corner one is hidden.
+  await expect(
+    link.getByText("2", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await written(t, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
     first,
   ]);

@@ -1055,3 +1055,46 @@ test("a received reception's open page shows a correction, then a voiding, witho
   for (const page of [admin, lucia])
     expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
 });
+
+test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
+  browser,
+}) => {
+  const t = await team("dejada");
+  const ana = await customer(t, "Ana Ñ Dejada");
+  const id = await atReceiving(t, await vehicle(t, ana));
+  await written(
+    t.reception,
+    `UPDATE receptions SET reported = 'Chilla al frenar.', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const admin = await as(browser, t.admin);
+  await admin.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  const said = admin.getByLabel("Lo que dice el cliente");
+  await expect(said).toHaveValue("Chilla al frenar.");
+  await said.fill("La corrigió la administradora.");
+
+  // The owner corrects the same part; then a draft started in the shop makes the admin's page fetch again.
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await owner
+    .getByLabel("Lo que dice el cliente")
+    .fill("La corrigió la dueña.");
+  await owner.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+  await draft(t, await vehicle(t, ana));
+  await expect(recibir(admin)).toHaveAccessibleName("Recibir, 1 en curso");
+
+  // What the admin typed stays, on the page as it was read: its save is refused and lands on the owner's correction.
+  await expect(said).toHaveValue("La corrigió la administradora.");
+  await admin.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(admin).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+  await expect(
+    toast(
+      admin,
+      "alert",
+      "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
+  expect((await saved(id)).reported).toBe("La corrigió la dueña.");
+});
