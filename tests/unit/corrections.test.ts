@@ -31,7 +31,17 @@ describe("from what to what", () => {
     before: unknown,
     after: unknown,
     phones: { before: string | null; after: string | null } | null = null,
-  ) => correctionSides({ part, before, after, phones, drawing: "car" });
+  ) => {
+    const shown = correctionSides({
+      part,
+      before,
+      after,
+      phones,
+      drawing: "car",
+      erased: false,
+    });
+    return { before: shown.before, after: shown.after };
+  };
 
   it("who brought it, with the phone only for the roles that see contacts", () => {
     expect(
@@ -95,6 +105,37 @@ describe("from what to what", () => {
     expect(momentShown(new Date("2026-12-17T22:00:00Z"))).toBe(
       "17 de diciembre de 2026, 4:00 p. m.",
     );
+  });
+
+  it("both sides alike: a phone the role does not see, or words gone with the customer (R16)", () => {
+    const beto = {
+      part: "brought_by",
+      before: { name: "Beto" },
+      after: { name: "Beto" },
+      drawing: "car" as const,
+    };
+    expect(correctionSides({ ...beto, phones: null, erased: false })).toEqual({
+      before: "Beto",
+      after: "Beto",
+      note: "Cambió solo el teléfono de quien lo trae.",
+    });
+    expect(
+      correctionSides({
+        ...beto,
+        phones: { before: null, after: "+50688881234" },
+        erased: false,
+      }).note,
+    ).toBeNull();
+    expect(
+      correctionSides({
+        part: "reported",
+        before: { reported: null },
+        after: { reported: null },
+        phones: null,
+        drawing: "car",
+        erased: true,
+      }).note,
+    ).toBe("Lo anotado se borró con los datos del cliente.");
   });
 
   it("a side it cannot read says so, never breaks the page", () => {

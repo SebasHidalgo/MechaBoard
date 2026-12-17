@@ -113,16 +113,29 @@ function sideShown(
   }
 }
 
-/** A correction's two sides in words; the phones only when the viewer's role sees contacts (app.correction_contacts). */
+/** A correction's two sides in words, the phones only for the roles that see contacts (app.correction_contacts); a note when both read alike. */
 export function correctionSides(c: {
   part: string;
   before: unknown;
   after: unknown;
   phones: { before: string | null; after: string | null } | null;
   drawing: Drawing;
+  erased: boolean;
 }) {
-  return {
-    before: sideShown(c.part, c.before, c.phones?.before ?? null, c.drawing),
-    after: sideShown(c.part, c.after, c.phones?.after ?? null, c.drawing),
-  };
+  const before = sideShown(
+    c.part,
+    c.before,
+    c.phones?.before ?? null,
+    c.drawing,
+  );
+  const after = sideShown(c.part, c.after, c.phones?.after ?? null, c.drawing);
+  const note =
+    before !== after
+      ? null
+      : c.erased
+        ? "Lo anotado se borró con los datos del cliente."
+        : c.part === "brought_by" && !c.phones
+          ? "Cambió solo el teléfono de quien lo trae."
+          : null;
+  return { before, after, note };
 }

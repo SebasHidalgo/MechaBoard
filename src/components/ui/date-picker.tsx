@@ -90,9 +90,12 @@ export function DatePicker({
     min && d < min ? min : max && d > max ? max : d;
 
   useLayoutEffect(() => {
-    // Picked in the browser's own field before the scripts arrived: read before it turns hidden, so the typed field shows it.
+    // Picked in the browser's own field before the scripts arrived: read before it turns hidden, so the typed field and its form know it.
     const kept = day.current?.value ?? "";
-    if (kept && kept !== chosen) setChosen(kept);
+    if (kept && kept !== chosen) {
+      setChosen(kept);
+      onValue?.(kept);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
   }, []);
 

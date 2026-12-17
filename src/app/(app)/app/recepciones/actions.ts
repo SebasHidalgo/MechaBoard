@@ -32,6 +32,13 @@ const AWAY: Partial<Record<string, FlashCode>> = {
   "correccion.plazo": "correccion-plazo",
   "cliente.borrado": "correccion-borrado",
 };
+const NOT_HERE = "Esa recepción no está en el taller.";
+// Answers that belong to no field.
+const SAID: Partial<Record<string, string>> = {
+  "recepcion.no-esta": NOT_HERE,
+  "correccion.igual":
+    "No hay nada que corregir: es lo mismo que ya está anotado.",
+};
 const VOID_ERRORS: Record<string, string> = {
   reason: "Escriba por qué la anula.",
   "reason.largo": `Escriba ${VOID_REASON_MAX} caracteres o menos.`,
@@ -76,6 +83,8 @@ export const correctReceptionAction = shopAction(
         revalidatePath(...PAGE);
         redirect(`${receptionHref(id)}?aviso=${away}`);
       }
+      const said = answer.codes.map((c) => SAID[c]).find(Boolean);
+      if (said) throw new Refusal(said, { reason: answer.codes.join(",") });
       refuseFields(answer.codes, {
         ...receptionFieldErrors(answer.codes),
         ...acceptanceErrors(answer.codes),
@@ -105,7 +114,7 @@ export const voidReceptionAction = shopAction(
         redirect(`${receptionHref(id)}?aviso=recepcion-ya-anulada`);
       }
       if (answer.codes.includes("recepcion.no-esta"))
-        throw new Refusal("Esa recepción no está en el taller.", {
+        throw new Refusal(NOT_HERE, {
           reason: "recepcion.no-esta",
         });
       refuseFields(

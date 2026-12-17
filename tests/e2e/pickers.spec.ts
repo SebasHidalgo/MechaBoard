@@ -180,6 +180,25 @@ test.describe("with scripts", () => {
     await expect(inGroup(page, "Hora", "3")).toBeFocused();
   });
 
+  test("a day picked in the browser's own field before the scripts counts once they run: today's past hours disabled", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date(`${today}T15:20:00-06:00`));
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/design#fecha-y-hora", { waitUntil: "domcontentloaded" });
+    await page.locator("#d-date").fill(today);
+    release();
+    await expect(date(page)).toHaveAttribute("type", "text");
+    await expect(date(page)).toHaveValue(dayShown(today));
+    await page.getByRole("button", { name: "Elegir en el reloj" }).click();
+    await expect(inGroup(page, "a. m. o p. m.", "a. m.")).toBeDisabled();
+  });
+
   test("the time by keyboard and typed: a. m. or p. m. asked for, a time past today said", async ({
     page,
   }) => {

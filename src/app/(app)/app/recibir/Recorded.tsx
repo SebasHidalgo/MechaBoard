@@ -71,8 +71,12 @@ export function Recorded({
   edit,
 }: {
   shown: Shown;
-  // Each row's link after the plate's: a draft's «Cambiar», a received one's «Corregir» for whoever may correct it.
-  edit?: { label: string; href: (n: Correctable) => string };
+  // Each row's link after the plate's: a draft's «Cambiar», a received one's «Corregir» for whoever may correct it, named for where it goes.
+  edit?: {
+    label: string;
+    href: (n: Correctable) => string;
+    name?: (n: Correctable) => string;
+  };
 }) {
   return (
     <dl className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
@@ -84,7 +88,7 @@ export function Recorded({
             {edit && isCorrectable(s.n) && (
               <Link
                 href={edit.href(s.n)}
-                aria-label={`${edit.label}: ${s.title}`}
+                aria-label={edit.name?.(s.n) ?? `${edit.label}: ${s.title}`}
                 className="-my-3 -mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
               >
                 {edit.label}

@@ -291,10 +291,41 @@ describe("correcting (F2-H2, R12)", () => {
       error: "Su rol no permite esta acción.",
     });
     as("owner", other);
-    expect(
-      landing(await correct(r, 3, { reported: "Ajeno." }, other)),
-    ).toBeUndefined();
+    expect(await correct(r, 3, { reported: "Ajeno." }, other)).toMatchObject({
+      ok: false,
+      error: "Esa recepción no está en el taller.",
+    });
     expect((await row(r.id)).reported).toBe("Frenos.");
+  });
+
+  it("a save that changes nothing is said, and writes nothing: no line, no new revision", async () => {
+    const r = await received();
+    as("reception");
+    const same = {
+      ok: false,
+      error: "No hay nada que corregir: es lo mismo que ya está anotado.",
+    };
+    expect(await correct(r, 3, { reported: "Frenos." })).toMatchObject(same);
+    expect(
+      await correct(r, 8, { date: tomorrow(), time: "10:00" }),
+    ).toMatchObject(same);
+    expect((await row(r.id)).revision).toBe(r.revision);
+    expect((await receptionById(shop.ctx.owner, r.id))!.corrections).toEqual(
+      [],
+    );
+    const beto = {
+      broughtBy: "1",
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "8888-1234",
+    };
+    expect(landing(await correct(r, 2, beto))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
+    );
+    const now = { id: r.id, revision: (await row(r.id)).revision as number };
+    expect(await correct(now, 2, beto)).toMatchObject(same);
+    expect(
+      landing(await correct(now, 2, { ...beto, broughtByPhone: "8888-4321" })),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
   });
 
   it("its customer erased: nothing is corrected, and the page says why (R16)", async () => {
@@ -303,6 +334,7 @@ describe("correcting (F2-H2, R12)", () => {
     expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
       correctionClosed: "borrado",
       canVoid: true,
+      erased: true,
     });
     as("owner");
     expect(landing(await correct(r, 3, { reported: "Borrado." }))).toBe(

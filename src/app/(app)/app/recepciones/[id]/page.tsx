@@ -12,6 +12,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { promisedShown, receptionNumber } from "@/lib/acceptance";
 import {
+  CORRECT_TITLE,
   correctHref,
   correctionSides,
   momentShown,
@@ -119,7 +120,7 @@ export default async function Page({
                     <Link
                       href={correctHref(r.id, LAST_STEP)}
                       className={correct}
-                      aria-label="Corregir: Se lo prometió para"
+                      aria-label={CORRECT_TITLE[LAST_STEP]}
                     >
                       Corregir
                     </Link>
@@ -184,6 +185,7 @@ export default async function Page({
                   ? {
                       label: "Corregir",
                       href: (n) => correctHref(r.id, n),
+                      name: (n) => CORRECT_TITLE[n],
                     }
                   : undefined
               }
@@ -201,7 +203,11 @@ export default async function Page({
               </Heading>
               <ol className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
                 {r.corrections.map((c) => {
-                  const sides = correctionSides({ ...c, drawing: r.drawing });
+                  const sides = correctionSides({
+                    ...c,
+                    drawing: r.drawing,
+                    erased: r.erased,
+                  });
                   return (
                     <li key={c.id} className="grid gap-2 px-4 py-3.5">
                       <p className="grid gap-0.5">
@@ -210,10 +216,9 @@ export default async function Page({
                           {c.by ?? GONE}, el {momentShown(c.at)}
                         </span>
                       </p>
-                      {sides.before === sides.after ? (
-                        // An erased customer's: the words went with their data (R16).
+                      {sides.note ? (
                         <p className="text-app-label text-ink-muted">
-                          Lo anotado se borró con los datos del cliente.
+                          {sides.note}
                         </p>
                       ) : (
                         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

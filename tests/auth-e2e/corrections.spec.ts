@@ -97,10 +97,14 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
     lucia.getByRole("link", { name: "Anular recepción" }),
   ).toHaveCount(0);
   await expect(corrections(lucia)).toHaveCount(0);
+  // Each link named for where it goes: the customer row's corrects who brought it, never the customer.
+  await expect(
+    lucia.getByRole("link", { name: "Corregir quién lo trae" }),
+  ).toHaveAttribute("href", /paso=2$/);
 
   // What the customer reports: the step's own field, as received.
   await lucia
-    .getByRole("link", { name: "Corregir: Qué reporta el cliente" })
+    .getByRole("link", { name: "Corregir lo que reporta el cliente" })
     .click();
   await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
     "Corregir lo que reporta el cliente",
@@ -127,7 +131,7 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
 
   // The promise: the pickers, from today; the old and the new moments.
   await lucia
-    .getByRole("link", { name: "Corregir: Se lo prometió para" })
+    .getByRole("link", { name: "Corregir para cuándo se lo prometió" })
     .click();
   await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
     "Corregir para cuándo se lo prometió",
@@ -209,7 +213,7 @@ test("reception's day over: a correction from a page left open is refused by the
   const admin = await as(browser, t.admin);
   await admin.goto(`/app/recepciones/${id}`);
   await admin
-    .getByRole("link", { name: "Corregir: Kilometraje y combustible" })
+    .getByRole("link", { name: "Corregir kilometraje y combustible" })
     .click();
   await admin.getByLabel("Kilometraje", { exact: true }).fill("85000");
   await admin.getByRole("button", { name: "Guardar corrección" }).click();
@@ -332,7 +336,7 @@ test("without scripts: a correction refused at its field then saved, and a voidi
   const owner = await as(browser, t.owner, { scripts: false });
   await owner.goto(`/app/recepciones/${id}`);
   await owner
-    .getByRole("link", { name: "Corregir: Kilometraje y combustible" })
+    .getByRole("link", { name: "Corregir kilometraje y combustible" })
     .click();
   const km = owner.getByLabel("Kilometraje", { exact: true });
   await km.fill("3000000");

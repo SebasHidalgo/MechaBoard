@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import {
@@ -742,6 +743,14 @@ export async function correctReception(
         receivedAt: true,
         damageDrawing: true,
         customer: { select: { erasedAt: true } },
+        broughtByName: true,
+        reported: true,
+        odometerKm: true,
+        fuel: true,
+        damages: true,
+        belongings: true,
+        belongingsNote: true,
+        promisedAt: true,
       },
     });
     if (!r || r.status === "draft" || !r.receivedAt)
@@ -759,6 +768,16 @@ export async function correctReception(
       now,
     );
     if (Array.isArray(fields)) return { ok: false, codes: fields };
+    // Who brought it's phone, read as the contacts are: a mechanic never gets here.
+    const phone =
+      "broughtByPhone" in fields
+        ? ((
+            await db.$queryRaw<{ brought_by_phone: string | null }[]>`
+              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+          )[0]?.brought_by_phone ?? null)
+        : null;
+    if (unchanged(fields, { ...r, broughtByPhone: phone }))
+      return { ok: false, codes: ["correccion.igual"] };
     // The policy reaches a received reception only for a statement that says it corrects (bootstrap.sql, receptions_writers_change).
     await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
     const { count } = await db.reception.updateMany({
@@ -769,6 +788,16 @@ export async function correctReception(
     return { ok: true };
   });
   return save.catch(laterRefusal);
+}
+
+// The part saved as it already is: nothing to correct, so no line and no new revision for pages left open.
+function unchanged(fields: object, now: object) {
+  const was = now as Record<string, unknown>;
+  return Object.entries(fields).every(
+    ([k, v]) =>
+      v === undefined ||
+      isDeepStrictEqual(v === Prisma.DbNull ? null : v, was[k] ?? null),
+  );
 }
 
 // A part's fields as the database stores them, or the codes of what does not pass: the marks on the drawing received, the promise within its year.
@@ -955,6 +984,7 @@ export async function receptionById(
                 ? ("borrado" as const)
                 : null,
         canVoid: received && can(me.role, { action: "voidReception" }),
+        erased: r.customerSnapshot === null,
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,
         accepted: {

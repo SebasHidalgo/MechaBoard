@@ -554,4 +554,34 @@ describe("erasing the customer (R16)", () => {
       brought_by_name: null,
     });
   });
+
+  it("an «Otro» left wordless by the erasure still lets it be voided", async () => {
+    const r = await received(shop, "Ana Ñ Otro");
+    await update("owner", r.id, "belongings = $2::jsonb", [
+      JSON.stringify([{ item: "other", text: "Caja de herramientas" }]),
+    ]);
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    expect((await row(r.id)).belongings).toEqual([{ item: "other" }]);
+    expect(
+      await update("admin", r.id, "status = 'voided', void_reason = 'Doble.'"),
+    ).not.toBeTypeOf("string");
+    expect(await row(r.id)).toMatchObject({
+      status: "voided",
+      belongings: [{ item: "other" }],
+    });
+  });
+
+  it("a voiding says why, an erased customer's reception too", async () => {
+    const r = await received(shop, "Ana Ñ Sin Motivo");
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    expect(await update("owner", r.id, "status = 'voided'")).toBe("23514");
+    expect(
+      await update("owner", r.id, "status = 'voided', void_reason = '  '"),
+    ).toBe("23514");
+    expect((await row(r.id)).status).toBe("received");
+  });
 });

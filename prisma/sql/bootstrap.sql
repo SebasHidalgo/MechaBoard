@@ -2722,16 +2722,21 @@ BEGIN
      OR (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.status IS DISTINCT FROM OLD.status AND NEW.status <> 'voided') THEN
     RAISE EXCEPTION 'reception_status' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_status';
   END IF;
-  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too, its «Otro» wordless after an erasure (R16).
+  -- Step 6's belongings (F2-G2): items of the list, or none; a received one's as a member changes them, its «Otro» wordless after an erasure (R16).
   IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings)
-     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NOT own
-              AND NEW.belongings = app.without_key(OLD.belongings, 'text')) THEN
+     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft'
+              AND CASE WHEN own THEN NEW.belongings IS NOT DISTINCT FROM OLD.belongings
+                       ELSE NEW.belongings = app.without_key(OLD.belongings, 'text') END) THEN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
     -- Voiding changes nothing else: who, when and why are recorded; the number stays, never used again (R18).
     IF own AND NEW.status = 'voided' THEN
       reason := NEW.void_reason;
+      -- Why, always: the check spares only the reason an erasure empties (R16).
+      IF reason IS NULL THEN
+        RAISE EXCEPTION 'reception_void_reason' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_voided';
+      END IF;
       NEW := OLD;
       NEW.status := 'voided';
       NEW.void_reason := reason;

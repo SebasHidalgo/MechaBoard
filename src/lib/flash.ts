@@ -1,3 +1,4 @@
+import { roleName } from "@/shared/roles";
 import type { ToastSpec } from "./toast-store";
 
 // Answers after a redirect travel as ?aviso=<code>: a link can never put its own words in a toast.
@@ -71,7 +72,7 @@ const FLASH = {
   },
   "correccion-plazo": {
     variant: "warning",
-    text: "Recepción corrige solo el día en que se recibió, y ese día ya pasó: su corrección no se guardó. Pídasela a Administración o al Dueño.",
+    text: `${roleName("reception")} corrige solo el día en que se recibió, y ese día ya pasó: su corrección no se guardó. Pídasela a ${roleName("admin")} o al ${roleName("owner")}.`,
   },
   "correccion-borrado": {
     variant: "warning",
