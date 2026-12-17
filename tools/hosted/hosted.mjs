@@ -88,7 +88,7 @@ export async function openHosted({
 export const DEPLOY_STEPS = [
   ["node", ["tools/db/check-migrations.mjs"]],
   ["pnpm", ["db:lockdown"]],
-  ["pnpm", ["exec", "prisma", "migrate", "deploy"]],
+  ["node", ["tools/db/migrate.mjs"]],
   ["node", ["tools/db/catalog.mjs"]],
   ["pnpm", ["db:bootstrap"]],
   ["node", ["tools/db/check-rls.mjs"]],
@@ -111,7 +111,7 @@ export async function deployHosted({ run = runStep, ...options } = {}) {
     run(cmd, args, { DIRECT_URL: env.DIRECT_URL, HOSTED_DEPLOY_REF: ref });
 }
 
-/** Marks a migration a deploy stopped on (P3018) rolled back, so the next deploy runs it again. @param {string} migration @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options] */
+/** Marks a migration that ran outside a transaction and failed rolled back, so the next deploy runs it again. @param {string} migration @param {Partial<Parameters<typeof openHosted>[0]> & { run?: typeof runStep }} [options] */
 export async function resolveHosted(
   migration,
   { run = runStep, ...options } = {},

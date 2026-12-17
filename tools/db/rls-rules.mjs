@@ -52,6 +52,8 @@ export const REQUIRED_TRIGGERS = [
   "shop_invitation_emails.shop_invitation_emails_guard",
   "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
+  "form_reloads.form_reloads_guard",
+  "form_reloads.form_reloads_sweep",
   "code_requests.code_requests_guard",
   "profiles.profiles_link",
   "profiles.profiles_account",
@@ -133,6 +135,7 @@ export const DEFINER_FUNCTIONS = {
   // Nothing itself: it runs these only as one of its contexts' roles.
   mechaboard_runtime: [],
   app_user: [
+    "app.correction_contacts(ids uuid[])",
     "app.customer_conflicts(phone_input text, id_kind id_type, id_input text, except_customer uuid)",
     "app.customer_contacts(ids uuid[])",
     "app.has_owner(shop uuid)",

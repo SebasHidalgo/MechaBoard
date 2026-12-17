@@ -7,11 +7,13 @@ import type {
 } from "@playwright/test";
 import pg from "pg";
 import { brand } from "../../src/lib/brand";
+import { dayShown } from "../../src/lib/calendar";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
+import { crDayIn, dateField, typePromise } from "../support/pickers";
 import { toast } from "../support/toasts";
 import { RECEIVED, TO_CUSTOMER } from "../support/received";
 
@@ -839,13 +841,11 @@ test("two people on step 8: who else is there; one receives, the other is told w
   );
 
   // The admin chooses, and types a name; Lucía receives first.
-  await admin.getByText("Mañana", { exact: true }).click();
-  await admin.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(admin);
   await admin
     .getByRole("textbox", { name: "Nombre de quien acepta" })
     .fill("Ana Ñ Admin");
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("4:00 p. m.", { exact: true }).click();
+  await typePromise(lucia, 1, "4:00 p. m.");
   await tick(lucia);
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
@@ -884,8 +884,7 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   );
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(stepUrl(id, 8));
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(lucia);
   await tick(lucia);
   await expect(agreedBox(lucia)).toBeChecked();
 
@@ -902,7 +901,7 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await expect(agreedBox(lucia)).toHaveAccessibleDescription(
     /^Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo\./,
   );
-  await expect(lucia.getByRole("radio", { name: "Mañana" })).toBeChecked();
+  await expect(dateField(lucia)).toHaveValue(dayShown(crDayIn(1)));
 
   // The vehicle edited elsewhere is heard too: what step 8 shows of it changed, so the box goes again.
   await tick(lucia);
@@ -916,12 +915,15 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
     lucia.getByRole("definition").filter({ hasText: "2001" }),
   ).toHaveCount(1);
   await expect(agreedBox(lucia)).not.toBeChecked();
+  // Its own words: the vehicle's data, not «lo anotado» (F2-H2).
+  await expect(agreedBox(lucia)).toHaveAccessibleDescription(
+    /^Cambiaron los datos del vehículo mientras usted lo tenía abierto/,
+  );
 
   // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
   const wire = await cable(lucia);
   await lucia.reload();
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(lucia);
   await tick(lucia);
   await wire.cut();
   await written(
@@ -1003,4 +1005,96 @@ test("a received reception's page: a mechanic reads it without contacts, and it 
   await expect(
     owner.getByRole("link", { name: "Rita Ñ Recibida" }),
   ).toHaveCount(0);
+});
+
+test("a received reception's open page shows a correction, then a voiding, without a reload (F2-H2)", async ({
+  browser,
+}) => {
+  const t = await team("corregida");
+  const tere = await customer(t, "Tere Ñ Corregida");
+  const id = await atReceiving(t, await vehicle(t, tere));
+  await written(
+    t.reception,
+    `UPDATE receptions SET reported = 'Chilla al frenar.', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const admin = await as(browser, t.admin);
+  await admin.goto(`/app/recepciones/${id}`);
+  await expect(
+    admin.getByRole("heading", { level: 1, name: /^Recepción R-\d{4}$/ }),
+  ).toBeVisible();
+  await admin.evaluate(() => Object.assign(window, { notReloaded: true }));
+
+  // Reception corrects what the customer reports, on a phone: the admin's page lists it.
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await lucia.getByLabel("Lo que dice el cliente").fill("Vibra el volante.");
+  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(admin.getByRole("region", { name: "Lo anotado" })).toContainText(
+    "Vibra el volante.",
+  );
+  await expect(
+    admin.getByRole("region", { name: "Correcciones" }).getByRole("listitem"),
+  ).toHaveCount(1);
+
+  // The owner voids it: reception's open page says «Anulada», and why, and its «Corregir» go.
+  await expect(
+    lucia.getByRole("link", { name: /^Corregir/ }).first(),
+  ).toBeVisible();
+  await lucia.evaluate(() => Object.assign(window, { notReloaded: true }));
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/anular`);
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await owner.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(lucia.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(lucia.getByText("Motivo: Se recibió por error.")).toBeVisible();
+  await expect(lucia.getByRole("link", { name: /^Corregir/ })).toHaveCount(0);
+  for (const page of [admin, lucia])
+    expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+});
+
+test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
+  browser,
+}) => {
+  const t = await team("dejada");
+  const ana = await customer(t, "Ana Ñ Dejada");
+  const id = await atReceiving(t, await vehicle(t, ana));
+  await written(
+    t.reception,
+    `UPDATE receptions SET reported = 'Chilla al frenar.', ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const admin = await as(browser, t.admin);
+  await admin.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  const said = admin.getByLabel("Lo que dice el cliente");
+  await expect(said).toHaveValue("Chilla al frenar.");
+  await said.fill("La corrigió la administradora.");
+
+  // The owner corrects the same part; then a draft started in the shop makes the admin's page fetch again.
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await owner
+    .getByLabel("Lo que dice el cliente")
+    .fill("La corrigió la dueña.");
+  await owner.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+  await draft(t, await vehicle(t, ana));
+  await expect(recibir(admin)).toHaveAccessibleName("Recibir, 1 en curso");
+
+  // What the admin typed stays, on the page as it was read: its save is refused and lands on the owner's correction.
+  await expect(said).toHaveValue("La corrigió la administradora.");
+  await admin.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(admin).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+  await expect(
+    toast(
+      admin,
+      "alert",
+      "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
+  expect((await saved(id)).reported).toBe("La corrigió la dueña.");
 });

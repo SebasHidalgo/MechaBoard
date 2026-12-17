@@ -6,17 +6,18 @@ import { ANSWER_PARAM } from "@/lib/answer";
 import { requestOrigin, SHOP_COOKIE } from "@/server/auth/rules";
 import { seal, unseal } from "@/server/auth/sealed";
 import { currentUser } from "@/server/auth/session";
-import { formStore } from "@/server/db";
+import { ReloadLimitError, reloadStore } from "@/server/db";
 import type { ActionResult } from "@/shared/result";
 
 // A refusal posted before the page's scripts, carried to the form's page (docs/forms.md, "Before the scripts"): never what was typed.
 
 export const ANSWER_COOKIE = "mechaboard_respuesta";
-// A reload's values, sealed in the one-time store under the address's nonce (F2-H): never in the address or a cookie.
+// A reload's values, sealed in their own store under the address's nonce (F2-H, F2-H2): never in the address or a cookie.
 const RELOAD_PARAM = "recarga";
 const NONCE = /^[\w-]{22}$/;
 // Longer than any field takes: left out, as the field would refuse it.
 const VALUE_MAX = 2000;
+// In bytes: sealed and in base64, it stays under the store's 48 000 (form_reloads_sealed).
 const VALUES_MAX = 32_000;
 const SECONDS = 300;
 const USE = "form-answer";
@@ -70,6 +71,10 @@ const sentShape = z.object({
   v: z.record(z.string(), z.string()),
 });
 
+/** The page again without the values, when the person's live reloads are full (form_reloads_guard). @internal */
+export const RELOADS_FULL =
+  "La página volvió sin lo que usted escribió: la recargó muchas veces en pocos minutos. Espere unos minutos y escríbalo de nuevo.";
+
 /** «Ver marcas» and the like before the scripts: what was typed, kept 10 minutes for that page and person, and the page's address that names it. */
 export async function carryValues(
   page: string,
@@ -81,29 +86,37 @@ export async function carryValues(
   );
   const [user, w] = await Promise.all([currentUser(), holder()]);
   const text = JSON.stringify({ w, v });
-  const key = reloadKey(n);
   // A person's own: nobody signed in keeps anything in the store.
-  if (
-    user &&
-    text.length <= VALUES_MAX &&
-    (await formStore.claim(key)).state === "new"
-  )
-    await formStore.answer(key, Buffer.from(seal(reloadUse(n), text)));
+  if (user && Buffer.byteLength(text) <= VALUES_MAX)
+    try {
+      await reloadStore.keep(
+        reloadKey(n),
+        user.id,
+        Buffer.from(seal(reloadUse(n), text)),
+      );
+    } catch (e) {
+      if (!(e instanceof ReloadLimitError)) throw e;
+      return carryAnswer(page, {
+        ok: false,
+        error: RELOADS_FULL,
+        tone: "warning",
+      });
+    }
   const url = new URL(page, "http://page.invalid");
   url.searchParams.delete(ANSWER_PARAM);
   url.searchParams.set(RELOAD_PARAM, n);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-// The values its nonce names, for the person who sent them; none once gone (10 minutes) or for anyone else.
+// The values its nonce names, for the person who sent them; none once gone (10 minutes) or for anyone else. Only reads: a GET never writes.
 async function reloaded(n: string) {
-  const key = reloadKey(n);
-  const claim = await formStore.claim(key);
-  if (claim.state === "new") await formStore.release(key);
-  if (claim.state !== "answered") return null;
+  const user = await currentUser();
+  if (!user) return null;
+  const sealed = await reloadStore.read(reloadKey(n), user.id);
+  if (!sealed) return null;
   try {
     const kept = sentShape.parse(
-      JSON.parse(unseal(reloadUse(n), claim.sealed.toString("utf8"))),
+      JSON.parse(unseal(reloadUse(n), sealed.toString("utf8"))),
     );
     return kept.w === (await holder()) ? kept.v : null;
   } catch {

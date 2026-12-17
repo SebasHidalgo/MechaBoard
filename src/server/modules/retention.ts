@@ -11,6 +11,7 @@ import {
   deleteEmptyAccounts,
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
+import { deleteExpiredReloads } from "@/server/modules/forms/retention";
 import { deleteStaleDrafts } from "@/server/modules/receptions/retention";
 import { deleteOldCodeRequests } from "@/server/modules/signin/limit";
 
@@ -21,6 +22,7 @@ export async function runRetention(now: Date) {
   const shopInvitations = await deleteExpiredShopInvitations();
   const codeRequests = await deleteOldCodeRequests();
   const receptionDrafts = await deleteStaleDrafts();
+  const formReloads = await deleteExpiredReloads();
   const accounts = await deleteEmptyAccounts();
   const abandonedAccounts = await deleteAbandonedAccounts();
   const authLog = await pruneAuthLog();
@@ -30,6 +32,7 @@ export async function runRetention(now: Date) {
     shopInvitations,
     codeRequests,
     receptionDrafts,
+    formReloads,
     accounts,
     abandonedAccounts,
     authLog,

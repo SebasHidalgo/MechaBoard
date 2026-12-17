@@ -1,0 +1,431 @@
+import { randomInt } from "node:crypto";
+import pg from "pg";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Role } from "@/shared/permissions";
+import { teamShop } from "./support/team";
+
+// Correcting and voiding a received reception (F2-H2, R12): the actions and the module, called directly; each rule the pages show, the server holds.
+
+const fake = vi.hoisted(() => ({
+  session: null as null | {
+    ctx: { profileId: string; shopId: string; role: Role };
+  },
+  scripts: true,
+  jar: new Map<string, string>(),
+}));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  requireShopSession: async () => fake.session,
+  currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
+}));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers(fake.scripts ? { "next-action": "test" } : {}),
+  cookies: async () => ({
+    get: (name: string) =>
+      fake.jar.has(name) ? { name, value: fake.jar.get(name) } : undefined,
+    set: (name: string, value: string) => fake.jar.set(name, value),
+  }),
+}));
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  cacheLife: () => {},
+}));
+
+const { correctReceptionAction, voidReceptionAction } =
+  await import("@/app/(app)/app/recepciones/actions");
+const { createCustomer, customerTrail, eraseCustomer } =
+  await import("@/server/modules/customers/customers");
+const { createVehicle, vehicleTrail } =
+  await import("@/server/modules/customers/vehicles");
+const { draftById, receptionById, receiveReception, startReception, saveStep } =
+  await import("@/server/modules/receptions/receptions");
+const { carriedAnswer } = await import("@/server/actions/carry");
+const { newFormToken } = await import("@/server/actions/once");
+const { crDay } = await import("@/lib/acceptance");
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+
+const as = (role: Role, s = shop) => {
+  fake.session = { ctx: s.ctx[role] };
+};
+const form = (fields: Record<string, string>, s = shop) => {
+  const f = new FormData();
+  f.set("shopId", s.shopId);
+  f.set("formToken", newFormToken());
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const landing = (e: unknown) =>
+  String((e as { digest?: string }).digest ?? "").split(";")[2];
+const row = async (id: string) =>
+  (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
+const tomorrow = () => crDay(new Date(Date.now() + 86_400_000));
+
+// A reception received today by reception, through the module as the counter does.
+async function received(s = shop) {
+  const ctx = s.ctx.reception;
+  const customer = (
+    await createCustomer(s.ctx.owner, {
+      kind: "person",
+      name: "Ana Ñ Corrige",
+      phone: mobile(),
+    })
+  ).id;
+  const vehicle = (
+    await createVehicle(s.ctx.owner, {
+      customerId: customer,
+      plate: `CÑ${randomInt(10_000, 99_999)}`,
+      noPlate: false,
+      type: "automobile",
+      makeId: null,
+      makeOther: null,
+      modelId: null,
+      modelOther: null,
+      year: null,
+      color: null,
+      vin: null,
+      fuel: null,
+      engine: null,
+    })
+  ).id;
+  const { id } = await startReception(ctx, vehicle);
+  const rev = async () => String((await row(id)).revision);
+  await saveStep(ctx, id, 2, { revision: await rev() });
+  await saveStep(ctx, id, 3, { revision: await rev(), reported: "Frenos." });
+  await saveStep(ctx, id, 5, {
+    revision: await rev(),
+    drawing: "car",
+    noDamage: "1",
+  });
+  const { rows } = await owner.query(
+    "SELECT name, phone FROM shops WHERE id = $1",
+    [s.shopId],
+  );
+  const { reviewedOf, shopTerms, draftById } =
+    await import("@/server/modules/receptions/receptions");
+  const d = await draftById(ctx, id);
+  const answer = await receiveReception(ctx, id, {
+    date: tomorrow(),
+    time: "10:00",
+    agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
+    acceptedBy: "Ana Ñ Acepta",
+  });
+  if (!answer.ok) throw new Error(answer.codes.join());
+  return {
+    id,
+    customer,
+    vehicle,
+    revision: (await row(id)).revision as number,
+  };
+}
+// Received yesterday, Costa Rica's day before today, as only the database's owner can set it.
+async function receivedYesterday(id: string) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(
+      "UPDATE receptions SET received_at = received_at - interval '1 day', promised_at = promised_at WHERE id = $1",
+      [id],
+    );
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+const correct = (
+  r: { id: string; revision: number },
+  step: number,
+  fields: Record<string, string>,
+  s = shop,
+) =>
+  correctReceptionAction(
+    form(
+      {
+        receptionId: r.id,
+        step: String(step),
+        revision: String(r.revision),
+        ...fields,
+      },
+      s,
+    ),
+  ).catch((e: unknown) => e);
+const voiding = (id: string, reason: string, s = shop) =>
+  voidReceptionAction(form({ receptionId: id, reason }, s)).catch(
+    (e: unknown) => e,
+  );
+
+beforeAll(async () => {
+  shop = await teamShop("Corregir recepción");
+  other = await teamShop("Corregir recepción vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+beforeEach(() => {
+  fake.scripts = true;
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+describe("correcting (F2-H2, R12)", () => {
+  it("each part, by reception the same day: lands on the reception's page, the correction listed with who and from what to what", async () => {
+    const r = await received();
+    as("reception");
+    expect(landing(await correct(r, 3, { reported: "Frenos y ruido." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
+    );
+    const seen = await receptionById(shop.ctx.reception, r.id);
+    expect(seen).toMatchObject({
+      reported: "Frenos y ruido.",
+      correctionClosed: null,
+      canVoid: false,
+      voided: null,
+    });
+    expect(seen!.corrections).toEqual([
+      expect.objectContaining({
+        part: "reported",
+        before: { reported: "Frenos." },
+        after: { reported: "Frenos y ruido." },
+        by: expect.any(String),
+      }),
+    ]);
+  });
+
+  it("who brought it: the phone for the roles that see contacts, never for a mechanic", async () => {
+    const r = await received();
+    as("admin");
+    await correct(r, 2, {
+      broughtBy: "1",
+      broughtByName: "Beto Ñ Trae",
+      broughtByPhone: "8888-1234",
+    });
+    const forAdmin = await receptionById(shop.ctx.admin, r.id);
+    expect(forAdmin!.corrections[0]).toMatchObject({
+      part: "brought_by",
+      phones: { before: null, after: "+50688881234" },
+    });
+    const forMechanic = await receptionById(shop.ctx.mechanic, r.id);
+    expect(forMechanic!.corrections[0]).toMatchObject({
+      part: "brought_by",
+      phones: null,
+      after: { name: "Beto Ñ Trae" },
+    });
+    expect(forMechanic).toMatchObject({
+      correctionClosed: "rol",
+      canVoid: false,
+    });
+  });
+
+  it("the promise: a past hour or one past the receipt's year is said at its field; a later one is kept", async () => {
+    const r = await received();
+    as("owner");
+    expect(
+      await correct(r, 8, { date: crDay(new Date()), time: "00:00" }),
+    ).toMatchObject({ ok: false, fieldErrors: { time: expect.any(String) } });
+    const far = new Date((await row(r.id)).received_at);
+    far.setUTCFullYear(far.getUTCFullYear() + 1);
+    far.setUTCDate(far.getUTCDate() + 2);
+    expect(
+      await correct(r, 8, { date: crDay(far), time: "10:00" }),
+    ).toMatchObject({ ok: false, fieldErrors: { date: expect.any(String) } });
+    const day = crDay(new Date(Date.now() + 3 * 86_400_000));
+    expect(landing(await correct(r, 8, { date: day, time: "16:30" }))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
+    );
+    expect((await row(r.id)).promised_at).toEqual(
+      new Date(`${day}T16:30:00-06:00`),
+    );
+  });
+
+  it("reception's day over: refused, said on the reception's page; the owner and the admin still correct", async () => {
+    const r = await received();
+    await receivedYesterday(r.id);
+    as("reception");
+    expect(landing(await correct(r, 3, { reported: "Tarde." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=correccion-plazo`,
+    );
+    expect(await receptionById(shop.ctx.reception, r.id)).toMatchObject({
+      correctionClosed: "plazo",
+    });
+    as("admin");
+    expect(landing(await correct(r, 3, { reported: "Admin." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
+    );
+  });
+
+  it("two people at once: the second, from a page left behind, is refused and lands on what the first saved", async () => {
+    const r = await received();
+    as("owner");
+    await correct(r, 3, { reported: "Primero." });
+    as("admin");
+    expect(landing(await correct(r, 3, { reported: "Segundo." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=correccion-cambio`,
+    );
+    expect((await row(r.id)).reported).toBe("Primero.");
+  });
+
+  it("a mechanic and another shop's member are refused; nothing is written", async () => {
+    const r = await received();
+    as("mechanic");
+    expect(await correct(r, 3, { reported: "Mecánico." })).toMatchObject({
+      ok: false,
+      error: "Su rol no permite esta acción.",
+    });
+    as("owner", other);
+    expect(await correct(r, 3, { reported: "Ajeno." }, other)).toMatchObject({
+      ok: false,
+      error: "Esa recepción no está en el taller.",
+    });
+    expect((await row(r.id)).reported).toBe("Frenos.");
+  });
+
+  it("a save that changes nothing is said, and writes nothing: no line, no new revision", async () => {
+    const r = await received();
+    as("reception");
+    const same = {
+      ok: false,
+      error: "No hay nada que corregir: es lo mismo que ya está anotado.",
+    };
+    expect(await correct(r, 3, { reported: "Frenos." })).toMatchObject(same);
+    expect(
+      await correct(r, 8, { date: tomorrow(), time: "10:00" }),
+    ).toMatchObject(same);
+    expect((await row(r.id)).revision).toBe(r.revision);
+    expect((await receptionById(shop.ctx.owner, r.id))!.corrections).toEqual(
+      [],
+    );
+    const beto = {
+      broughtBy: "1",
+      broughtByName: "Beto Ñ",
+      broughtByPhone: "8888-1234",
+    };
+    expect(landing(await correct(r, 2, beto))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
+    );
+    const now = { id: r.id, revision: (await row(r.id)).revision as number };
+    expect(await correct(now, 2, beto)).toMatchObject(same);
+    expect(
+      landing(await correct(now, 2, { ...beto, broughtByPhone: "8888-4321" })),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+  });
+
+  it("its customer erased: nothing is corrected, and the page says why (R16)", async () => {
+    const r = await received();
+    await eraseCustomer(shop.ctx.owner, r.customer);
+    expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
+      correctionClosed: "borrado",
+      canVoid: true,
+      erased: true,
+    });
+    as("owner");
+    expect(landing(await correct(r, 3, { reported: "Borrado." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=correccion-borrado`,
+    );
+  });
+
+  it("without scripts, a field's problem comes back to the correction's page, carried", async () => {
+    const r = await received();
+    as("owner");
+    fake.scripts = false;
+    const to = landing(
+      await correct(r, 2, {
+        broughtBy: "1",
+        broughtByName: "Beto",
+        broughtByPhone: "12",
+      }),
+    );
+    expect(to).toMatch(
+      new RegExp(
+        `^/app/recepciones/${r.id}/corregir\\?paso=2&respuesta=[\\w-]+$`,
+      ),
+    );
+    expect(
+      await carriedAnswer({
+        respuesta: new URL(to, "http://x").searchParams.get("respuesta")!,
+      }),
+    ).toMatchObject({ fieldErrors: { broughtByPhone: expect.any(String) } });
+  });
+});
+
+describe("voiding (F2-H2, R12)", () => {
+  it("the owner and the admin, with a reason; the page says who, when and why; the trails say who, never why", async () => {
+    const r = await received();
+    as("admin");
+    expect(await voiding(r.id, "   ")).toMatchObject({
+      ok: false,
+      fieldErrors: { reason: "Escriba por qué la anula." },
+    });
+    expect(await voiding(r.id, "x".repeat(301))).toMatchObject({
+      ok: false,
+      fieldErrors: { reason: "Escriba 300 caracteres o menos." },
+    });
+    expect(landing(await voiding(r.id, " Se recibió dos veces. "))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-anulada`,
+    );
+    const seen = await receptionById(shop.ctx.mechanic, r.id);
+    expect(seen).toMatchObject({
+      correctionClosed: "anulada",
+      canVoid: false,
+      voided: { reason: "Se recibió dos veces.", by: expect.any(String) },
+    });
+    expect(landing(await voiding(r.id, "Otra vez."))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-ya-anulada`,
+    );
+    as("owner");
+    expect(landing(await correct(r, 3, { reported: "Después." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=correccion-anulada`,
+    );
+    const line = (await customerTrail(shop.ctx.owner, r.customer)).events.find(
+      (e) => e.action === "reception.voided",
+    );
+    expect(line).toMatchObject({ reception: { id: r.id } });
+    expect(JSON.stringify(line)).not.toContain("dos veces");
+    const own = (await vehicleTrail(shop.ctx.owner, r.vehicle)).events.find(
+      (e) => e.action === "reception.voided",
+    );
+    expect(own).toMatchObject({ reception: { id: r.id } });
+  });
+
+  it("leaves where it was counted: the vehicle's last visit is no longer it", async () => {
+    const r = await received();
+    const ctx = shop.ctx.reception;
+    const { id } = await startReception(ctx, r.vehicle);
+    expect((await draftById(ctx, id))!.lastVisit).toMatchObject({
+      reported: "Frenos.",
+    });
+    as("owner");
+    await voiding(r.id, "Se recibió por error.");
+    expect((await draftById(ctx, id))!.lastVisit).toBeNull();
+  });
+
+  it("reception and a mechanic are refused", async () => {
+    const r = await received();
+    for (const role of ["reception", "mechanic"] as const) {
+      as(role);
+      expect(await voiding(r.id, "No.")).toMatchObject({
+        ok: false,
+        error: "Su rol no permite esta acción.",
+      });
+    }
+    expect((await row(r.id)).status).toBe("received");
+  });
+});

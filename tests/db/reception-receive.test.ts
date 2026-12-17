@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 
@@ -141,7 +142,7 @@ async function ready(s = shop) {
   await saved(id, 5, { noDamage: "1" });
   return { ...c, id };
 }
-// Step 8 as the page sends it: tomorrow at 10, the box ticked for what the page shows, a name.
+// Step 8 as the page sends it: tomorrow at 10 (the pickers' date and time, F2-H2), the box ticked for what the page shows, a name.
 async function step8(id: string, more: Record<string, string> = {}) {
   const d = await draftById(shop.ctx.owner, id);
   const { rows } = await owner.query(
@@ -150,7 +151,7 @@ async function step8(id: string, more: Record<string, string> = {}) {
   );
   return {
     receptionId: id,
-    day: "manana",
+    date: crDay(new Date(Date.now() + 86_400_000)),
     time: "10:00",
     agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "  Ana Ñ Recibe ",
@@ -238,16 +239,24 @@ describe("receiving (F2-H)", () => {
     const d = await ready();
     const yesterday = new Date(Date.now() - 86_400_000);
     const cases: [Record<string, string>, Record<string, string>][] = [
-      [{ day: "" }, { day: "Elija para cuándo se lo promete." }],
-      [{ day: "fecha", date: "" }, { date: "Elija la fecha." }],
+      [{ date: "" }, { date: "Elija la fecha." }],
       [
-        { day: "fecha", date: crDay(yesterday) },
-        { date: "Esa fecha ya pasó." },
+        { date: "", dateText: "31/02/2027" },
+        {
+          date: "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
+        },
       ],
+      [{ date: crDay(yesterday) }, { date: "Esa fecha ya pasó." }],
       [{ time: "" }, { time: "Elija la hora." }],
-      [{ time: "otra", otherTime: "" }, { otherTime: "Escriba la hora." }],
+      [{ time: "", timeText: "4:30" }, { time: "Escriba si es a. m. o p. m." }],
       [
-        { day: "hoy", time: "otra", otherTime: "00:00" },
+        { time: "", timeText: "25:00" },
+        {
+          time: "Escriba la hora como 4:30 p. m., o elíjala en el reloj.",
+        },
+      ],
+      [
+        { date: crDay(new Date()), time: "00:00" },
         { time: "Esa hora ya pasó: elija una más tarde." },
       ],
       [
@@ -265,14 +274,11 @@ describe("receiving (F2-H)", () => {
         },
       ],
       [
-        {
-          day: "fecha",
-          date: crDay(new Date(Date.now() + 400 * 86_400_000)),
-        },
+        { date: crDay(new Date(Date.now() + 400 * 86_400_000)) },
         { date: "Elija una fecha dentro del próximo año." },
       ],
       // A box sent for no page: not what the customer reviewed.
-      [{ agreed: "x" }, { agreed: REVIEW_AGAIN }],
+      [{ agreed: "x" }, { agreed: REVIEW_AGAIN.anotado }],
     ];
     for (const [sent, fieldErrors] of cases)
       expect(
@@ -288,7 +294,7 @@ describe("receiving (F2-H)", () => {
     await saved(d.id, 3, { reported: "Frenos." });
     expect(await receive(sent)).toMatchObject({
       ok: false,
-      fieldErrors: { agreed: REVIEW_AGAIN },
+      fieldErrors: { agreed: REVIEW_AGAIN.anotado },
     });
     expect(cache.paths).toContain("/app/recibir");
     expect((await row(d.id)).status).toBe("draft");
@@ -301,7 +307,9 @@ describe("receiving (F2-H)", () => {
     const answer = await carriedAnswer({
       respuesta: new URL(to, "http://x").searchParams.get("respuesta")!,
     });
-    expect(answer).toMatchObject({ fieldErrors: { agreed: REVIEW_AGAIN } });
+    expect(answer).toMatchObject({
+      fieldErrors: { agreed: REVIEW_AGAIN.anotado },
+    });
   });
 
   it("the box is for what the customer reviewed: the vehicle, its owner or the shop's text changed since unticks it; the text kept is the one shown", async () => {
@@ -311,18 +319,28 @@ describe("receiving (F2-H)", () => {
       "SELECT name FROM shops WHERE id = $1",
       [shop.shopId],
     );
-    const changes: [string, string][] = [
-      ["UPDATE vehicles SET year = 2001 WHERE id = $1", d.vehicle],
-      ["UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1", d.customer],
-      ["UPDATE shops SET name = name || ' Ñ' WHERE id = $1", shop.shopId],
+    // Each cause in its own words (F2-H2): the shop's text is not «lo anotado».
+    const changes: [string, string, keyof typeof REVIEW_AGAIN][] = [
+      ["UPDATE vehicles SET year = 2001 WHERE id = $1", d.vehicle, "vehiculo"],
+      [
+        "UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1",
+        d.customer,
+        "cliente",
+      ],
+      [
+        "UPDATE shops SET name = name || ' Ñ' WHERE id = $1",
+        shop.shopId,
+        "texto",
+      ],
     ];
-    for (const [sql, id] of changes) {
+    for (const [sql, id, cause] of changes) {
       const sent = await step8(d.id);
       await owner.query(sql, [id]);
       expect(await receive(sent), sql).toMatchObject({
         ok: false,
         changed: true,
-        fieldErrors: { agreed: REVIEW_AGAIN },
+        error: REVIEW_AGAIN[cause],
+        fieldErrors: { agreed: REVIEW_AGAIN[cause] },
       });
     }
     // None of them is the draft's own row: its revision never moved.
@@ -377,7 +395,7 @@ describe("receiving (F2-H)", () => {
       await editor.query("COMMIT");
       expect(await answer).toMatchObject({
         ok: false,
-        fieldErrors: { agreed: REVIEW_AGAIN },
+        fieldErrors: { agreed: REVIEW_AGAIN.cliente },
       });
     } finally {
       editor.release();
@@ -438,6 +456,19 @@ describe("receiving (F2-H)", () => {
       error:
         "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.",
     });
+    // Received comes before the fields: a step that would not pass says the same, with no field marked (F2-H2).
+    const invalid = await step({
+      step: "2",
+      broughtBy: "1",
+      broughtByName: "Ana Solís",
+      broughtByPhone: "12",
+    });
+    expect(invalid).toMatchObject({
+      ok: false,
+      error:
+        "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.",
+    });
+    expect(invalid).not.toHaveProperty("fieldErrors");
     expect(
       await discardDraftAction(
         form({ receptionId: d.id, revision: shown }),
@@ -448,10 +479,15 @@ describe("receiving (F2-H)", () => {
       rowChanged: true,
       error: "Otra persona ya recibió este vehículo: ya no se puede descartar.",
     });
+    // Without the scripts, on the reception, saying the step was not saved.
     fake.scripts = false;
     expect(landing(await step())).toBe(
-      `/app/recepciones/${d.id}?aviso=recepcion-recibida`,
+      `/app/recepciones/${d.id}?aviso=recepcion-paso-sin-guardar`,
     );
+    expect(flashOf("recepcion-paso-sin-guardar")).toEqual({
+      variant: "warning",
+      text: "Esa recepción ya se recibió: lo que usted escribió en ese paso no se guardó. Así quedó.",
+    });
     expect((await row(d.id)).reported).toBeNull();
   });
 

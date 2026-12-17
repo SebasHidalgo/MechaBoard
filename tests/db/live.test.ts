@@ -4,6 +4,7 @@ import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
+import { receiveAsOwner } from "../support/received";
 
 // Live updates (docs/realtime.md): who may hear which topic, as Realtime asks the database, and the signals the triggers send.
 
@@ -394,6 +395,42 @@ describe("signals", () => {
         `shop:${shop.shopId}:customers customer ${d.customer}`,
         `shop:${shop.shopId}:customers vehicle ${d.vehicle}`,
       ].sort(),
+    );
+  });
+
+  it("a received reception corrected, then voided: its page, which every member reads, its customer and its vehicle hear it (F2-H2)", async () => {
+    const d = await draft();
+    await receiveAsOwner(owner, "id = $1", [d.id], {
+      set: "damages = '[]'",
+    });
+    const heard = [
+      `shop:${shop.shopId}:receptions reception ${d.id}`,
+      `shop:${shop.shopId}:reception:${d.id} reception ${d.id}`,
+      `shop:${shop.shopId}:customers reception ${d.id}`,
+      `shop:${shop.shopId}:customers customer ${d.customer}`,
+      `shop:${shop.shopId}:customers vehicle ${d.vehicle}`,
+    ];
+    const correcting = {
+      ...ctx(shop, "owner"),
+      settings: { "app.correcting": "on" },
+    };
+    await clear();
+    await as(
+      "app_user",
+      correcting,
+      "UPDATE receptions SET reported = 'Corregido' WHERE id = $1",
+      [d.id],
+    );
+    expect(said(await sent())).toEqual([...heard].sort());
+    await clear();
+    await as(
+      "app_user",
+      correcting,
+      "UPDATE receptions SET status = 'voided', void_reason = 'Duplicada' WHERE id = $1",
+      [d.id],
+    );
+    expect(said(await sent())).toEqual(
+      [...heard, `shop:${shop.shopId}:receptions draft ${d.id}`].sort(),
     );
   });
 

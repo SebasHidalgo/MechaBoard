@@ -17,23 +17,29 @@ runs:
         echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
         echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
         echo "set=$(echo "$BROWSERS" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+    # The newest cache of this image, Playwright and browsers; each new one is saved under its run.
     - id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-debs
-        key: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}
-    # apt takes a package it already holds instead of downloading it again.
-    - shell: bash
+        key: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}-${{ github.run_id }}
+        restore-keys: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}-
+    # apt takes a package it already holds instead of downloading it again; a cut install's apt-get, root's, is stopped before the retry.
+    - id: install
+      shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         mkdir -p ~/.cache/playwright-debs
+        held=$(find ~/.cache/playwright-debs -name '*.deb' | wc -l)
         if compgen -G "$HOME/.cache/playwright-debs/*.deb" > /dev/null; then sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/; fi
-        timeout 300 pnpm exec playwright install --with-deps $BROWSERS || timeout 300 pnpm exec playwright install --with-deps $BROWSERS
+        timeout 300 pnpm exec playwright install --with-deps $BROWSERS || { sudo pkill -x apt-get || true; timeout 60 bash -c 'while pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null; do sleep 2; done' || true; sudo dpkg --configure -a; timeout 300 pnpm exec playwright install --with-deps $BROWSERS; }
         cp /var/cache/apt/archives/*.deb ~/.cache/playwright-debs/ 2> /dev/null || true
-    - if: steps.cache.outputs.cache-hit != 'true'
+        now=$(find ~/.cache/playwright-debs -name '*.deb' | wc -l)
+        if [ "$now" -gt "$held" ] || [ -z "${{ steps.cache.outputs.cache-matched-key }}" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.install.outputs.fresh == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

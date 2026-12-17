@@ -7,28 +7,29 @@ const req = vi.hoisted(() => ({
   scripts: false,
   user: null as null | { id: string },
   jar: new Map<string, { value: string; options?: { path?: string } }>(),
-  // The one-time store (form_submissions), in memory: a reload's values wait there.
-  store: new Map<string, Buffer | null>(),
+  // The reload store (form_reloads), in memory: a reload's values wait there, by key and person.
+  store: new Map<string, { person: string; sealed: Buffer }>(),
+  full: false,
+  calls: [] as string[],
 }));
-vi.mock("@/server/db", async (original) => ({
-  ...(await original<object>()),
-  formStore: {
-    claim: async (key: string) => {
-      if (!req.store.has(key)) {
-        req.store.set(key, null);
-        return { state: "new" };
-      }
-      const sealed = req.store.get(key);
-      return sealed ? { state: "answered", sealed } : { state: "pending" };
+vi.mock("@/server/db", async (original) => {
+  const db = await original<typeof import("@/server/db")>();
+  return {
+    ...db,
+    reloadStore: {
+      keep: async (key: string, person: string, sealed: Buffer) => {
+        req.calls.push("keep");
+        if (req.full) throw new db.ReloadLimitError("form_reload_limit");
+        req.store.set(key, { person, sealed });
+      },
+      read: async (key: string, person: string) => {
+        req.calls.push("read");
+        const row = req.store.get(key);
+        return row?.person === person ? row.sealed : null;
+      },
     },
-    answer: async (key: string, sealed: Buffer) => {
-      req.store.set(key, sealed);
-    },
-    release: async (key: string) => {
-      if (req.store.get(key) === null) req.store.delete(key);
-    },
-  },
-}));
+  };
+});
 vi.mock("next/headers", () => ({
   headers: async () =>
     new Headers(req.scripts ? { "next-action": "abc123" } : {}),
@@ -45,7 +46,8 @@ vi.mock("@/server/auth/session", () => ({
 }));
 
 const { publicAction, Refusal } = await import("@/server/actions/build");
-const { ANSWER_COOKIE, carriedAnswer } = await import("@/server/actions/carry");
+const { ANSWER_COOKIE, carriedAnswer, RELOADS_FULL } =
+  await import("@/server/actions/carry");
 // The address's marker of a reload's values (carry.ts).
 const RELOAD_PARAM = "recarga";
 
@@ -54,6 +56,8 @@ beforeEach(() => {
   req.user = null;
   req.jar.clear();
   req.store.clear();
+  req.full = false;
+  req.calls.length = 0;
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -196,7 +200,7 @@ describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
     );
     expect(ran).toEqual([]);
     expect(req.jar.size).toBe(0);
-    const kept = [...req.store.values()].map((b) => b?.toString() ?? "");
+    const kept = [...req.store.values()].map((r) => r.sealed.toString());
     expect(kept).toHaveLength(1);
     expect(kept[0]).not.toContain("pickup");
     expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toEqual({
@@ -220,6 +224,35 @@ describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
     req.jar.set("mechaboard_shop", { value: "taller-1" });
     req.user = { id: "persona-b" };
     expect(await read()).toBeNull();
+  });
+
+  it("opening the page with its address only reads the store: a GET never writes", async () => {
+    req.user = { id: "persona-a" };
+    const to = await reload({ plate: "b", type: "pickup" });
+    req.calls.length = 0;
+    await carriedAnswer({ [RELOAD_PARAM]: nonce(to) });
+    await carriedAnswer({ [RELOAD_PARAM]: "x".repeat(22) });
+    expect(req.calls).toEqual(["read", "read"]);
+    req.user = null;
+    req.calls.length = 0;
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toBeNull();
+    expect(req.calls).toEqual([]);
+  });
+
+  it("past the person's live reloads, the page comes back without the values and says so", async () => {
+    req.user = { id: "persona-a" };
+    req.full = true;
+    const to = await reload({ plate: "b", type: "pickup" });
+    expect(to).toMatch(
+      /^\/app\/clientes\/c1\/vehiculos\/nuevo\?respuesta=[\w-]+$/,
+    );
+    expect(req.store.size).toBe(0);
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toEqual({
+      ok: false,
+      error: RELOADS_FULL,
+      tone: "warning",
+      carried: true,
+    });
   });
 
   it("leaves out a value longer than any field takes", async () => {

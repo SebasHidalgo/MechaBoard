@@ -24,6 +24,12 @@ column public.customers.phone: app_user INSERT, UPDATE
 column public.customers.phone_line: app_user SELECT
 column public.customers.shop_id: app_user INSERT, SELECT
 column public.customers.updated_at: app_user SELECT
+column public.form_reloads.expires_at: app_form SELECT
+column public.form_reloads.expires_at: app_job SELECT
+column public.form_reloads.key: app_form INSERT, SELECT
+column public.form_reloads.key: app_job SELECT
+column public.form_reloads.person: app_form INSERT, SELECT
+column public.form_reloads.sealed: app_form INSERT, SELECT
 column public.form_submissions.answer: app_form SELECT, UPDATE
 column public.form_submissions.expires_at: app_form SELECT
 column public.form_submissions.key: app_form INSERT, SELECT
@@ -101,6 +107,14 @@ column public.reception_conflicts.reception_id: app_user INSERT, SELECT
 column public.reception_conflicts.shop_id: app_user INSERT, SELECT
 column public.reception_conflicts.step: app_user INSERT, SELECT, UPDATE
 column public.reception_conflicts.typed: app_user INSERT, SELECT, UPDATE
+column public.reception_corrections.actor_id: app_user SELECT
+column public.reception_corrections.after: app_user SELECT
+column public.reception_corrections.before: app_user SELECT
+column public.reception_corrections.created_at: app_user SELECT
+column public.reception_corrections.id: app_user SELECT
+column public.reception_corrections.part: app_user SELECT
+column public.reception_corrections.reception_id: app_user SELECT
+column public.reception_corrections.shop_id: app_user SELECT
 column public.receptions.accepted_at: app_user SELECT
 column public.receptions.accepted_by: app_user SELECT, UPDATE
 column public.receptions.accepted_staff_id: app_user SELECT
@@ -135,6 +149,9 @@ column public.receptions.updated_at: app_job SELECT
 column public.receptions.updated_at: app_user SELECT
 column public.receptions.updated_by: app_user SELECT
 column public.receptions.vehicle_id: app_user INSERT, SELECT
+column public.receptions.void_reason: app_user SELECT, UPDATE
+column public.receptions.voided_at: app_user SELECT
+column public.receptions.voided_by: app_user SELECT
 column public.shop_invitation_emails.invitation_id: app_operator INSERT
 column public.shop_invitation_emails.status: app_onboarding SELECT
 column public.shop_invitation_emails.token_hash: app_onboarding SELECT
@@ -206,6 +223,8 @@ function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.belonging_items(): app_user EXECUTE
 function app.belongings_ok(jsonb): app_user EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
+function app.correction_contacts(uuid[]): app_user EXECUTE
+function app.cr_day(timestamp with time zone): app_user EXECUTE
 function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
@@ -216,6 +235,7 @@ function app.damages_ok(text,jsonb): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
+function app.form_person(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
 function app.has_owner(uuid): app_user EXECUTE
 function app.hold_shop(uuid): app_onboarding EXECUTE
@@ -284,6 +304,7 @@ schema public: app_user USAGE
 table public.admin_events: app_operator SELECT
 table public.code_requests: app_job DELETE
 table public.customer_events: app_user SELECT
+table public.form_reloads: app_job DELETE
 table public.form_submissions: app_form DELETE
 table public.invitation_emails: app_user SELECT
 table public.invitations: app_user SELECT

@@ -115,6 +115,14 @@ export class DamageDrawingError extends Error {
 export class PromisePassedError extends Error {
   name = "PromisePassedError";
 }
+// A received reception no longer corrected by this person: voided meanwhile, or reception's day over (R12, F2-H2).
+export class CorrectionClosedError extends Error {
+  name = "CorrectionClosedError";
+}
+// One person's live reloads are full (form_reloads_guard): the page comes back without the values.
+export class ReloadLimitError extends Error {
+  name = "ReloadLimitError";
+}
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027, MB032) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
@@ -152,6 +160,11 @@ const REFUSALS: Record<string, () => Error> = {
   MB034: () => new ForbiddenError("reception_damages_missing"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
+  // The server checks first (correctReception, voidReception); only a voiding or midnight meanwhile meets MB036, a forged request MB037.
+  MB036: () => new CorrectionClosedError("reception_correction_not_allowed"),
+  MB037: () => new ForbiddenError("reception_void_not_allowed"),
+  // The database alone counts a person's reloads (docs/forms.md).
+  MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),
@@ -246,10 +259,11 @@ export function mapDbError(e: unknown): unknown {
     return Object.assign(new DamageDrawingError("reception_damages"), {
       cause: e,
     });
-  // The server checks the hour first (receiveReception); only the database's clock, a moment later, meets this.
+  // The server checks the hour first (receiveReception, correctReception); only the database's clock, a moment later, meets this.
   if (
     cause.originalCode === "23514" &&
-    cause.originalMessage?.includes('"receptions_promised_at"')
+    (cause.originalMessage === "reception_promise_passed" ||
+      cause.originalMessage?.includes('"receptions_promised_at"'))
   )
     return Object.assign(new PromisePassedError("reception_promise_passed"), {
       cause: e,

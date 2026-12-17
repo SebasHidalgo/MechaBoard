@@ -278,6 +278,7 @@ describe("the daily run", () => {
       "accounts",
       "authLog",
       "codeRequests",
+      "formReloads",
       "pilotIpHashes",
       "pilotRequests",
       "receptionDrafts",

@@ -63,128 +63,134 @@ export function VehicleDrawing({
     </g>
   );
   return (
-    <svg
-      viewBox={`0 0 ${g.width} ${g.height}`}
-      aria-hidden="true"
-      focusable="false"
-      className={cn("block h-auto w-full select-none", className)}
-      onClick={
-        onZone &&
-        ((e) => {
-          const zone = (e.target as Element).closest<SVGElement>("[data-zone]");
-          if (zone?.dataset.zone) onZone(zone.dataset.zone);
-        })
-      }
-      onPointerOver={
-        onHover &&
-        ((e) => {
-          // A finger hovers over nothing: its tint would stay after the tap.
-          if (e.pointerType !== "mouse") return;
-          const zone = (e.target as Element).closest<SVGElement>("[data-zone]");
-          onHover(zone?.dataset.zone ?? null);
-        })
-      }
-      onPointerLeave={onHover && (() => onHover(null))}
-    >
-      <defs>
-        {g.clips.map((d, i) => (
-          <clipPath key={i} id={`${id}c${i}`}>
-            <path d={d} />
-          </clipPath>
-        ))}
-      </defs>
-      <g
-        strokeLinejoin="round"
-        className={cn("stroke-border-field", onZone && "cursor-pointer")}
+    <div className={cn("relative select-none", className)}>
+      <svg
+        viewBox={`0 0 ${g.width} ${g.height}`}
+        aria-hidden="true"
+        focusable="false"
+        className="block h-auto w-full"
+        onClick={
+          onZone &&
+          ((e) => {
+            const zone = (e.target as Element).closest<SVGElement>(
+              "[data-zone]",
+            );
+            if (zone?.dataset.zone) onZone(zone.dataset.zone);
+          })
+        }
+        onPointerOver={
+          onHover &&
+          ((e) => {
+            // A finger hovers over nothing: its tint would stay after the tap.
+            if (e.pointerType !== "mouse") return;
+            const zone = (e.target as Element).closest<SVGElement>(
+              "[data-zone]",
+            );
+            onHover(zone?.dataset.zone ?? null);
+          })
+        }
+        onPointerLeave={onHover && (() => onHover(null))}
       >
-        {g.zones.map((shape, i) => (
+        <defs>
+          {g.clips.map((d, i) => (
+            <clipPath key={i} id={`${id}c${i}`}>
+              <path d={d} />
+            </clipPath>
+          ))}
+        </defs>
+        <g
+          strokeLinejoin="round"
+          className={cn("stroke-border-field", onZone && "cursor-pointer")}
+        >
+          {g.zones.map((shape, i) => (
+            <path
+              key={i}
+              d={shape.d}
+              clipPath={cut(shape)}
+              data-zone={shape.zone}
+              data-marked={numbers.has(shape.zone) ? "" : undefined}
+              strokeWidth={shape.clip === undefined ? 1.5 : 1}
+              className={cn(
+                fill(shape.zone),
+                shape.clip === undefined && "stroke-border-strong",
+              )}
+            />
+          ))}
+          {g.zones.map(
+            (shape, i) =>
+              shape.hit && (
+                <path
+                  key={i}
+                  d={shape.hit}
+                  data-zone={shape.zone}
+                  data-hit=""
+                  className="fill-transparent stroke-none"
+                />
+              ),
+          )}
+        </g>
+        <g className="pointer-events-none" strokeLinejoin="round">
           <path
-            key={i}
-            d={shape.d}
-            clipPath={cut(shape)}
-            data-zone={shape.zone}
-            data-marked={numbers.has(shape.zone) ? "" : undefined}
-            strokeWidth={shape.clip === undefined ? 1.5 : 1}
-            className={cn(
-              fill(shape.zone),
-              shape.clip === undefined && "stroke-border-strong",
-            )}
+            d={g.tint.join(" ")}
+            className="fill-surface-sunken stroke-border-field"
           />
-        ))}
-        {g.zones.map(
-          (shape, i) =>
-            shape.hit && (
-              <path
-                key={i}
-                d={shape.hit}
-                data-zone={shape.zone}
-                data-hit=""
-                className="fill-transparent stroke-none"
-              />
-            ),
-        )}
-      </g>
-      <g className="pointer-events-none" strokeLinejoin="round">
-        <path
-          d={g.tint.join(" ")}
-          className="fill-surface-sunken stroke-border-field"
-        />
-        <path
-          d={g.lines.join(" ")}
-          strokeLinecap="round"
-          className="fill-none stroke-border-field"
-        />
-        <path
-          d={g.clips.join(" ")}
-          strokeWidth={1.75}
-          className="fill-none stroke-border-strong"
-        />
-        {g.zones.map((shape, i) =>
-          shape.zone === focused
-            ? ring(shape, i, [
-                ["stroke-focus", 5],
-                ["stroke-surface-raised", 2],
-              ])
-            : shape.zone === active
-              ? ring(shape, i, [["stroke-border-strong", 3]])
-              : null,
-        )}
-        {g.zones.map((shape, i) => {
-          const number = numbers.get(shape.zone);
-          const first = g.zones.findIndex((z) => z.zone === shape.zone) === i;
-          return number && first ? (
-            <g key={i}>
-              <circle
-                cx={shape.at[0]}
-                cy={shape.at[1]}
-                r={12}
-                strokeWidth={1.5}
-                className="fill-danger stroke-surface-raised"
-              />
-              <text
-                x={shape.at[0]}
-                y={shape.at[1]}
-                dy="0.36em"
-                textAnchor="middle"
-                className="fill-danger-ink font-sans text-app-label font-bold"
-              >
-                {number}
-              </text>
-            </g>
-          ) : null;
-        })}
-        {g.labels.map(({ text, at }) => (
-          <text
-            key={text}
-            x={at[0]}
-            y={at[1]}
-            textAnchor="middle"
-            className="fill-ink-muted font-sans text-app-meta font-semibold"
-          >
-            {text}
-          </text>
-        ))}
-      </g>
-    </svg>
+          <path
+            d={g.lines.join(" ")}
+            strokeLinecap="round"
+            className="fill-none stroke-border-field"
+          />
+          <path
+            d={g.clips.join(" ")}
+            strokeWidth={1.75}
+            className="fill-none stroke-border-strong"
+          />
+          {g.zones.map((shape, i) =>
+            shape.zone === focused
+              ? ring(shape, i, [
+                  ["stroke-focus", 5],
+                  ["stroke-surface-raised", 2],
+                ])
+              : shape.zone === active
+                ? ring(shape, i, [["stroke-border-strong", 3]])
+                : null,
+          )}
+          {g.zones.map((shape, i) => {
+            const number = numbers.get(shape.zone);
+            const first = g.zones.findIndex((z) => z.zone === shape.zone) === i;
+            return number && first ? (
+              <g key={i}>
+                <circle
+                  cx={shape.at[0]}
+                  cy={shape.at[1]}
+                  r={12}
+                  strokeWidth={1.5}
+                  className="fill-danger stroke-surface-raised"
+                />
+                <text
+                  x={shape.at[0]}
+                  y={shape.at[1]}
+                  dy="0.36em"
+                  textAnchor="middle"
+                  className="fill-danger-ink font-sans text-app-label font-bold"
+                >
+                  {number}
+                </text>
+              </g>
+            ) : null;
+          })}
+        </g>
+      </svg>
+      {/* The views' names over the picture, never scaled with it: E's smallest size at any width (F2-H2). */}
+      {g.labels.map(({ text, at }) => (
+        <span
+          key={text}
+          aria-hidden="true"
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full font-sans text-app-meta leading-none font-semibold whitespace-nowrap text-ink-muted"
+          style={{ left: pct(at[0], g.width), top: pct(at[1], g.height) }}
+        >
+          {text}
+        </span>
+      ))}
+    </div>
   );
 }

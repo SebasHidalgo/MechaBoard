@@ -44,7 +44,19 @@ const whenOf = new Intl.DateTimeFormat("es-CR", {
 });
 
 /** A draft's step fields as its form shows them. */
-export const valuesOf = (d: Draft): StepValues => ({
+export const valuesOf = (
+  d: Pick<
+    Draft,
+    | "broughtByName"
+    | "broughtByPhone"
+    | "reported"
+    | "odometerKm"
+    | "fuel"
+    | "damages"
+    | "belongings"
+    | "belongingsNote"
+  >,
+): StepValues => ({
   broughtByName: d.broughtByName ?? "",
   broughtByPhone: d.broughtByPhone ? phoneShown(d.broughtByPhone) : "",
   reported: d.reported ?? "",

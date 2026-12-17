@@ -1,3 +1,17 @@
+import {
+  addDays,
+  type DateProblem,
+  dayWords,
+  parseDay,
+  realDay,
+} from "@/lib/calendar";
+import {
+  crTime,
+  HOUR,
+  parseTime,
+  timeShown,
+  type TimeProblem,
+} from "@/lib/time-of-day";
 import type { FieldErrors } from "@/shared/result";
 
 // Step 8 (docs/f2.md, R8, R14; F2-H): the promise, in Costa Rica's hours, and the acceptance at the counter.
@@ -6,15 +20,6 @@ import type { FieldErrors } from "@/shared/result";
 const OFFSET = "-06:00";
 const ZONE = "America/Costa_Rica";
 
-/** «Hoy», «Mañana» or a date (`date`). */
-export const PROMISE_DAYS = [
-  { value: "hoy", label: "Hoy" },
-  { value: "manana", label: "Mañana" },
-  { value: "fecha", label: "Elegir fecha" },
-] as const;
-/** The hours the prototype offers; «Otra hora» (`otherTime`) writes any. */
-export const PROMISE_HOURS = ["10:00", "12:00", "14:00", "16:00", "17:30"];
-export const OTHER_TIME = "otra";
 export const ACCEPTED_BY_MAX = 120;
 
 /** The acceptance's text in use; a version once used never changes, and the database's check lists each (`receptions_terms_version`). */
@@ -36,107 +41,130 @@ export const receptionNumber = (n: number) => `R-${String(n).padStart(4, "0")}`;
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE });
 /** A day in Costa Rica, as YYYY-MM-DD. */
 export const crDay = (at: Date) => dayKey.format(at);
-const nextDay = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-
-const HOUR = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const realDay = (day: string) =>
-  DATE.test(day) &&
-  new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
 
 type Form = Record<string, string | undefined>;
 
-/** The promised moment as the form chose it, or the codes of what is missing or wrong. */
+// The pickers send `date` and `time`, the browser's own fields too; what was typed and not read comes as `dateText` and `timeText` (F2-H2).
+function dayIn(form: Form, today: string): { day: string } | { code: string } {
+  const d = (form.date ?? "").trim();
+  if (d) return realDay(d) ? { day: d } : { code: "date.formato" };
+  return parseDay(form.dateText ?? "", today) ?? { code: "date" };
+}
+function timeIn(form: Form): { time: string } | { code: string } {
+  const t = (form.time ?? "").trim();
+  if (t) return HOUR.test(t) ? { time: t } : { code: "time.formato" };
+  return parseTime(form.timeText ?? "") ?? { code: "time" };
+}
+
+/** The promised moment as the form chose it, or the codes of what is missing or wrong; within a year of `from`, the receipt (receptions_promised_at). */
 export function promiseOf(
   form: Form,
   now: Date,
+  from: Date = now,
 ): { at: Date } | { codes: string[] } {
-  const codes: string[] = [];
   const today = crDay(now);
-  let day: string | null = null;
-  if (form.day === "hoy") day = today;
-  else if (form.day === "manana") day = nextDay(today);
-  else if (form.day === "fecha") {
-    const d = (form.date ?? "").trim();
-    if (!realDay(d)) codes.push("date");
-    else if (d < today) codes.push("date.pasada");
-    else day = d;
-  } else codes.push("day");
-  let time: string | null = null;
-  if (form.time === OTHER_TIME) {
-    const t = (form.otherTime ?? "").trim();
-    if (HOUR.test(t)) time = t;
-    else codes.push("otherTime");
-  } else if (PROMISE_HOURS.includes(form.time ?? "")) time = form.time!;
-  else codes.push("time");
-  if (codes.length || !day || !time) return { codes };
-  const at = new Date(`${day}T${time}:00${OFFSET}`);
-  const year = new Date(now);
+  const day = dayIn(form, today);
+  const time = timeIn(form);
+  const codes = [day, time].flatMap((p) => ("code" in p ? [p.code] : []));
+  if ("day" in day && day.day < today) codes.unshift("date.pasada");
+  if (codes.length || !("day" in day) || !("time" in time)) return { codes };
+  const at = new Date(`${day.day}T${time.time}:00${OFFSET}`);
+  const year = new Date(from);
   year.setUTCFullYear(year.getUTCFullYear() + 1);
   if (at >= year) return { codes: ["date.lejos"] };
   if (at <= now) return { codes: ["time.pasada"] };
   return { at };
 }
 
-/** 4:00 p. m., as the chips say it; noon is «m. d.». */
-export function hourShown(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const half = h === 12 && m === 0 ? "m. d." : h < 12 ? "a. m." : "p. m.";
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${half}`;
-}
-
-const timeKey = new Intl.DateTimeFormat("en-GB", {
-  timeZone: ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const dateWords = new Intl.DateTimeFormat("es-CR", {
-  timeZone: ZONE,
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
 /** An hour printed by `Intl` with its «a. m.» on one line: each runtime's ICU spaces it its own way. */
 export const hourKept = (printed: string) =>
   printed.replace(/\s*([ap])\.\s*m\./u, "\u00a0$1.\u00a0m.");
 
-/** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
-export function promisedShown(at: Date, now: Date) {
-  const day = crDay(at);
+/** «Hoy», «Mañana», or «viernes 18 de diciembre», then the hour; either alone while the other is not chosen. */
+export function promiseWords(day: string, hhmm: string, now: Date) {
   const today = crDay(now);
-  const words =
-    day === today
+  const words = !day
+    ? ""
+    : day === today
       ? "Hoy"
-      : day === nextDay(today)
+      : day === addDays(today, 1)
         ? "Mañana"
-        : dateWords.format(at).replace(",", "");
-  return `${words}, ${hourShown(timeKey.format(at))}`;
+        : dayWords(day);
+  return [words, hhmm && timeShown(hhmm)].filter(Boolean).join(", ");
 }
 
-/** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now. */
-export const REVIEW_AGAIN =
-  "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.";
+/** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
+export const promisedShown = (at: Date, now: Date) =>
+  promiseWords(crDay(at), crTime(at), now);
+
+/** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now; each cause its own words (F2-H2). */
+export const REVIEW_AGAIN = {
+  anotado:
+    "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+  vehiculo:
+    "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+  cliente:
+    "Cambiaron los datos del cliente mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+  texto:
+    "Cambió el texto de aceptación del taller (su nombre o su teléfono) mientras usted lo tenía abierto: léalo con el cliente y marque de nuevo.",
+};
+export type ReviewCause = keyof typeof REVIEW_AGAIN;
+/** The box's value's parts, in this order (reviewedOf): the notes, the vehicle, its owner, the shop's text. */
+const REVIEW_PARTS: readonly ReviewCause[] = [
+  "anotado",
+  "vehiculo",
+  "cliente",
+  "texto",
+];
+
+/** What changed between two values of the box, the first part that differs; null when none did. */
+export function reviewChange(was: string, now: string): ReviewCause | null {
+  if (was === now) return null;
+  const [a, b] = [was.split("."), now.split(".")];
+  return REVIEW_PARTS.find((_, i) => a[i] !== b[i]) ?? "anotado";
+}
 
 const MESSAGES: Record<string, [field: string, text: string]> = {
-  day: ["day", "Elija para cuándo se lo promete."],
   date: ["date", "Elija la fecha."],
+  "date.formato": [
+    "date",
+    "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
+  ],
   "date.pasada": ["date", "Esa fecha ya pasó."],
   "date.lejos": ["date", "Elija una fecha dentro del próximo año."],
   time: ["time", "Elija la hora."],
-  otherTime: ["otherTime", "Escriba la hora."],
+  "time.formato": [
+    "time",
+    "Escriba la hora como 4:30 p. m., o elíjala en el reloj.",
+  ],
+  "time.ampm": ["time", "Escriba si es a. m. o p. m."],
   "time.pasada": ["time", "Esa hora ya pasó: elija una más tarde."],
   agreed: ["agreed", "Marque que el cliente revisó y está de acuerdo."],
-  "agreed.cambio": ["agreed", REVIEW_AGAIN],
+  "agreed.anotado": ["agreed", REVIEW_AGAIN.anotado],
+  "agreed.vehiculo": ["agreed", REVIEW_AGAIN.vehiculo],
+  "agreed.cliente": ["agreed", REVIEW_AGAIN.cliente],
+  "agreed.texto": ["agreed", REVIEW_AGAIN.texto],
   acceptedBy: ["acceptedBy", "Escriba el nombre de quien acepta."],
   "acceptedBy.largo": [
     "acceptedBy",
     `Escriba el nombre de quien acepta, hasta ${ACCEPTED_BY_MAX} letras.`,
   ],
+};
+
+const DATE_CODES: Record<DateProblem, string> = {
+  format: "date.formato",
+  early: "date.pasada",
+  late: "date.lejos",
+};
+const TIME_CODES: Record<TimeProblem, string> = {
+  format: "time.formato",
+  ampm: "time.ampm",
+  early: "time.pasada",
+};
+/** A promise picker's own check, in the words the server would answer. */
+export const promiseProblem = {
+  date: (p: DateProblem | null) => (p ? MESSAGES[DATE_CODES[p]][1] : null),
+  time: (p: TimeProblem | null) => (p ? MESSAGES[TIME_CODES[p]][1] : null),
 };
 
 /** Each code's words at its field. */

@@ -17,6 +17,9 @@ app.code_requests_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, sear
 app.code_requests_per_email() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.code_requests_per_ip() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.code_requests_since(text,text,timestamp with time zone) → TABLE(by_ip integer, by_email integer, email_wait integer): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.correction_contacts(uuid[]) → TABLE(correction uuid, phone_before text, phone_after text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.correction_without_words(text,jsonb) → jsonb: sql, immutable, invoker, search_path="", owner <owner>
+app.cr_day(timestamp with time zone) → date: sql, stable, invoker, search_path="", owner <owner>
 app.create_profile(text,text,role_form) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.create_shop(text,text,text,text) → uuid: plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.customer_conflicts(text,id_type,text,uuid) → TABLE(field text, customer uuid, name text): plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
@@ -34,6 +37,10 @@ app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER
 app.email_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.forget_auth_log(uuid,text) → void: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.form_key() → text: sql, stable, invoker, search_path="", owner <owner>
+app.form_person() → uuid: sql, stable, invoker, search_path="", owner <owner>
+app.form_reloads_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.form_reloads_per_person() → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.form_reloads_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.form_submissions_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.has_owner(uuid) → boolean: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.hold_shop(uuid) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

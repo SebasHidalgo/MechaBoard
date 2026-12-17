@@ -43,6 +43,7 @@ import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
+import { Dates } from "./Dates";
 import { Lists } from "./Lists";
 
 const SWATCHES = [
@@ -347,7 +348,7 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
   );
 }
 
-export function Guide() {
+export function Guide({ today }: { today: string }) {
   const [checked, setChecked] = useState(true);
   return (
     <main className="mx-auto w-full max-w-page px-gut pb-24">
@@ -689,6 +690,18 @@ export function Guide() {
           escribir. Sin scripts queda el select del navegador.
         </Note>
         <Lists />
+      </Section>
+
+      <Section id="fecha-y-hora" title="Fecha y hora">
+        <Note>
+          La fecha se escribe (17/12/2026) o se toca en el calendario, que abre
+          en el mes de hoy con hoy marcado; los días ya pasados no se pueden
+          tocar. La hora se escribe (4:30 p. m.) o se arma con hora, minutos de
+          15 en 15 y a. m. o p. m.; si la fecha es hoy, las horas ya pasadas no
+          se pueden tocar. En español, sea cual sea el idioma del navegador; sin
+          scripts quedan los campos del navegador.
+        </Note>
+        <Dates today={today} />
       </Section>
 
       <Section id="insignias" title="Insignias y estados">

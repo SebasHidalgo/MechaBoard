@@ -16,6 +16,7 @@ import {
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
+import { setNative } from "./native-value";
 import { focusNext } from "./select";
 import { canPop, follow } from "./top-layer";
 
@@ -40,15 +41,6 @@ const pageOf = (year: number, last: number) =>
   Math.max(0, Math.floor((last - year) / PAGE));
 const yearsOf = (page: number, last: number) =>
   Array.from({ length: PAGE }, (_, i) => last - PAGE * (page + 1) + 1 + i);
-
-function setNative(el: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )?.set?.call(el, value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-}
 
 export function YearPicker({
   id,

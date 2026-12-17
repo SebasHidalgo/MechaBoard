@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { strayTraces } from "../../tools/build/traces.mjs";
+import { cliOnlyTraces, strayTraces } from "../../tools/build/traces.mjs";
 
 // A build's functions carry only what they run: dependencies and the build's own output.
 const CHECK = resolve("tools/build/check-traces.mjs");
@@ -67,6 +67,39 @@ describe("the build's function traces", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("Prisma's CLI packages (docs/deploy.md §5.11, F2-H2)", () => {
+  const EFFECT =
+    "../../../../../node_modules/.pnpm/effect@3.20.0/node_modules/effect/dist/cjs/index.js";
+  const CONFIG =
+    "../../../../../node_modules/.pnpm/@prisma+config@7.10.1/node_modules/@prisma/config/dist/index.js";
+
+  it("are carried by no function: effect and @prisma/config run only in the CLI", () => {
+    build({
+      "auth/taller": [EFFECT, "../../../chunks/a.js"],
+      "cron/retencion": [CONFIG],
+      "senal/errores": [
+        "../../../../../node_modules/.pnpm/@prisma+client@7.10.1/node_modules/@prisma/client/runtime/client.js",
+        "../../../../../node_modules/.pnpm/effective@1.0.0/node_modules/effective/index.js",
+      ],
+    });
+    expect(cliOnlyTraces(join(root, ".next"))).toEqual([
+      { fn: "server/app/auth/taller/route.js", packages: ["effect"] },
+      {
+        fn: "server/app/cron/retencion/route.js",
+        packages: ["@prisma/config"],
+      },
+    ]);
+  });
+
+  it("fail the build's check, naming the function and the package", () => {
+    build({ "cron/retencion": [EFFECT] });
+    const run = check();
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("server/app/cron/retencion/route.js");
+    expect(run.stderr).toContain("effect");
   });
 });
 

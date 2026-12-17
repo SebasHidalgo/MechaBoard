@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   acceptanceErrors,
   hourKept,
-  hourShown,
   promiseOf,
   promisedShown,
+  promiseProblem,
+  promiseWords,
   receptionNumber,
+  REVIEW_AGAIN,
+  reviewChange,
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
@@ -21,72 +24,130 @@ const ok = (form: Record<string, string>) => {
   return r.at.toISOString();
 };
 
-describe("the promise", () => {
-  it("«Hoy» and «Mañana» are Costa Rica's days, at the hour chosen", () => {
-    expect(ok({ day: "hoy", time: "16:00" })).toBe(at("2026-12-15T22:00:00Z"));
-    expect(ok({ day: "manana", time: "10:00" })).toBe(
-      at("2026-12-16T16:00:00Z"),
+describe("the box (F2-H2)", () => {
+  const value = (...parts: string[]) => parts.join(".");
+  const was = value("a1", "v1", "c1", "t1");
+
+  it("names what changed since the page showed it, the notes first", () => {
+    expect(reviewChange(was, was)).toBeNull();
+    expect(reviewChange(was, value("a1", "v1", "c1", "t2"))).toBe("texto");
+    expect(reviewChange(was, value("a1", "v1", "c2", "t1"))).toBe("cliente");
+    expect(reviewChange(was, value("a1", "v2", "c1", "t1"))).toBe("vehiculo");
+    expect(reviewChange(was, value("a2", "v2", "c2", "t2"))).toBe("anotado");
+    // A value from no page: nothing of it was reviewed.
+    expect(reviewChange("x", was)).toBe("anotado");
+  });
+
+  it("says each cause in its own words, at the box", () => {
+    expect(REVIEW_AGAIN).toEqual({
+      anotado:
+        "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+      vehiculo:
+        "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+      cliente:
+        "Cambiaron los datos del cliente mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+      texto:
+        "Cambió el texto de aceptación del taller (su nombre o su teléfono) mientras usted lo tenía abierto: léalo con el cliente y marque de nuevo.",
+    });
+    for (const cause of Object.keys(
+      REVIEW_AGAIN,
+    ) as (keyof typeof REVIEW_AGAIN)[])
+      expect(acceptanceErrors([`agreed.${cause}`])).toEqual({
+        agreed: REVIEW_AGAIN[cause],
+      });
+  });
+});
+
+describe("the promise (F2-H2: the pickers' date and time)", () => {
+  it("is Costa Rica's day at the hour chosen", () => {
+    expect(ok({ date: "2026-12-15", time: "16:00" })).toBe(
+      at("2026-12-15T22:00:00Z"),
+    );
+    expect(ok({ date: "2026-12-18", time: "07:45" })).toBe(
+      at("2026-12-18T13:45:00Z"),
     );
   });
 
-  it("«Hoy» late in the evening is still Costa Rica's day, not UTC's", () => {
+  it("a correction's year counts from the receipt, as the database's check does (F2-H2)", () => {
+    const received = new Date("2026-03-01T15:00:00Z");
+    const r = (date: string) => {
+      const p = promiseOf({ date, time: "08:00" }, NOW, received);
+      return "codes" in p ? p.codes : p.at.toISOString();
+    };
+    expect(r("2027-02-28")).toBe(at("2027-02-28T14:00:00Z"));
+    expect(r("2027-03-02")).toEqual(["date.lejos"]);
+  });
+
+  it("late in the evening, today is still Costa Rica's day, not UTC's", () => {
+    // 9:00 p. m. on December 15 in Costa Rica: already December 16 in UTC.
     const late = new Date("2026-12-16T03:00:00Z");
-    const r = promiseOf({ day: "manana", time: "10:00" }, late);
-    expect("at" in r && r.at.toISOString()).toBe(at("2026-12-16T16:00:00Z"));
+    const r = promiseOf({ date: "2026-12-15", time: "22:00" }, late);
+    expect("at" in r && r.at.toISOString()).toBe(at("2026-12-16T04:00:00Z"));
   });
 
-  it("a chosen date and another hour", () => {
-    expect(
-      ok({
-        day: "fecha",
-        date: "2026-12-18",
-        time: "otra",
-        otherTime: "07:45",
-      }),
-    ).toBe(at("2026-12-18T13:45:00Z"));
-  });
-
-  it("says what is missing or wrong, at its field", () => {
+  it("reads a typed field only to say what is wrong with it", () => {
     const codes = (form: Record<string, string>) => {
       const r = promiseOf(form, NOW);
       return "codes" in r ? r.codes : [];
     };
-    expect(codes({})).toEqual(["day", "time"]);
-    expect(codes({ day: "otro", time: "16:00" })).toEqual(["day"]);
-    expect(codes({ day: "fecha", time: "16:00" })).toEqual(["date"]);
-    expect(codes({ day: "fecha", date: "2026-02-30", time: "16:00" })).toEqual([
-      "date",
+    expect(codes({})).toEqual(["date", "time"]);
+    expect(codes({ dateText: "31/02/2027", time: "16:00" })).toEqual([
+      "date.formato",
     ]);
-    expect(codes({ day: "fecha", date: "2026-12-14", time: "16:00" })).toEqual([
+    expect(codes({ date: "2026-02-30", time: "16:00" })).toEqual([
+      "date.formato",
+    ]);
+    expect(codes({ date: "2026-12-14", time: "16:00" })).toEqual([
       "date.pasada",
     ]);
-    expect(codes({ day: "fecha", date: "2027-12-16", time: "16:00" })).toEqual([
+    expect(codes({ date: "2027-12-16", time: "16:00" })).toEqual([
       "date.lejos",
     ]);
-    expect(codes({ day: "hoy", time: "otra" })).toEqual(["otherTime"]);
-    expect(codes({ day: "hoy", time: "otra", otherTime: "25:00" })).toEqual([
-      "otherTime",
+    expect(codes({ date: "2026-12-16", timeText: "4:30" })).toEqual([
+      "time.ampm",
     ]);
-    expect(codes({ day: "hoy", time: "10:00" })).toEqual(["time.pasada"]);
-    expect(codes({ day: "hoy", time: "9:00" })).toEqual(["time"]);
+    expect(codes({ date: "2026-12-16", timeText: "25:00" })).toEqual([
+      "time.formato",
+    ]);
+    expect(codes({ date: "2026-12-16", time: "9:00" })).toEqual([
+      "time.formato",
+    ]);
+    expect(codes({ date: "2026-12-15", time: "10:00" })).toEqual([
+      "time.pasada",
+    ]);
   });
 
   it("each code has its words at its field", () => {
     expect(
-      acceptanceErrors(["day", "date.pasada", "time.pasada", "agreed"]),
+      acceptanceErrors(["date", "time.ampm", "agreed", "acceptedBy"]),
     ).toEqual({
-      day: "Elija para cuándo se lo promete.",
+      date: "Elija la fecha.",
+      time: "Escriba si es a. m. o p. m.",
+      agreed: "Marque que el cliente revisó y está de acuerdo.",
+      acceptedBy: "Escriba el nombre de quien acepta.",
+    });
+    expect(acceptanceErrors(["date.formato", "time.formato"])).toEqual({
+      date: "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
+      time: "Escriba la hora como 4:30 p. m., o elíjala en el reloj.",
+    });
+    expect(acceptanceErrors(["date.pasada", "time.pasada"])).toEqual({
       date: "Esa fecha ya pasó.",
       time: "Esa hora ya pasó: elija una más tarde.",
-      agreed: "Marque que el cliente revisó y está de acuerdo.",
-    });
-    expect(acceptanceErrors(["acceptedBy", "otherTime"])).toEqual({
-      acceptedBy: "Escriba el nombre de quien acepta.",
-      otherTime: "Escriba la hora.",
     });
   });
 
-  it("shows as Costa Rica reads it: today, tomorrow, or the date, and the hour as the chips say it", () => {
+  it("a picker's own check says the server's words", () => {
+    const words = (code: string) => Object.values(acceptanceErrors([code]))[0];
+    expect(promiseProblem.date("format")).toBe(words("date.formato"));
+    expect(promiseProblem.date("early")).toBe(words("date.pasada"));
+    expect(promiseProblem.date("late")).toBe(words("date.lejos"));
+    expect(promiseProblem.time("format")).toBe(words("time.formato"));
+    expect(promiseProblem.time("ampm")).toBe(words("time.ampm"));
+    expect(promiseProblem.time("early")).toBe(words("time.pasada"));
+    expect(promiseProblem.date(null)).toBeNull();
+  });
+
+  it("shows as Costa Rica reads it: today, tomorrow, or the date, and the hour", () => {
     expect(promisedShown(new Date("2026-12-15T22:00:00Z"), NOW)).toBe(
       "Hoy, 4:00 p. m.",
     );
@@ -96,9 +157,15 @@ describe("the promise", () => {
     expect(promisedShown(new Date("2026-12-18T13:45:00Z"), NOW)).toBe(
       "viernes 18 de diciembre, 7:45 a. m.",
     );
-    expect(hourShown("17:30")).toBe("5:30 p. m.");
-    expect(hourShown("00:15")).toBe("12:15 a. m.");
-    expect(hourShown("12:30")).toBe("12:30 p. m.");
+  });
+
+  it("in words while it is being chosen, whatever part is chosen yet", () => {
+    expect(promiseWords("2026-12-16", "10:00", NOW)).toBe(
+      "Mañana, 10:00 a. m.",
+    );
+    expect(promiseWords("2026-12-15", "", NOW)).toBe("Hoy");
+    expect(promiseWords("", "16:30", NOW)).toBe("4:30 p. m.");
+    expect(promiseWords("", "", NOW)).toBe("");
   });
 });
 

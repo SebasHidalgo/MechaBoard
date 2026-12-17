@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261226100000', true);
+SELECT set_config('app.bootstrap_version', '20261228110000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1099,6 +1099,55 @@ $$;
 CREATE OR REPLACE TRIGGER form_submissions_sweep AFTER INSERT ON public.form_submissions
   FOR EACH STATEMENT EXECUTE FUNCTION app.form_submissions_sweep();
 
+-- A reload's values (docs/forms.md, "A reload's values"): app_form keeps one for the person app.form_person names, and reads it back, live only.
+ALTER TABLE public.form_reloads FORCE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION app.form_person() RETURNS uuid
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT nullif(current_setting('app.form_person', true), '')::uuid $$;
+-- Guillermo's default, changeable: live reloads one person may hold.
+CREATE OR REPLACE FUNCTION app.form_reloads_per_person() RETURNS integer
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT 20 $$;
+GRANT SELECT (key, person, sealed, expires_at), INSERT (key, person, sealed)
+  ON public.form_reloads TO app_form;
+DROP POLICY IF EXISTS form_reloads_read ON public.form_reloads;
+CREATE POLICY form_reloads_read ON public.form_reloads
+  FOR SELECT TO app_form
+  USING (key = (SELECT app.form_key()) AND person = (SELECT app.form_person()) AND expires_at > now());
+DROP POLICY IF EXISTS form_reloads_keep ON public.form_reloads;
+CREATE POLICY form_reloads_keep ON public.form_reloads
+  FOR INSERT TO app_form
+  WITH CHECK (key = (SELECT app.form_key()) AND person = (SELECT app.form_person()));
+-- The limit for every writer, under a lock per person; as the owner, since app_form sees only the row it names.
+CREATE OR REPLACE FUNCTION app.form_reloads_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('form_reloads:' || NEW.person::text));
+  IF (SELECT count(*) FROM public.form_reloads r
+      WHERE r.person = NEW.person AND r.expires_at > now()) >= app.form_reloads_per_person() THEN
+    RAISE EXCEPTION 'form_reload_limit' USING ERRCODE = 'MB035';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER form_reloads_guard BEFORE INSERT ON public.form_reloads
+  FOR EACH ROW EXECUTE FUNCTION app.form_reloads_guard();
+-- Up to 100 expired rows leave with each new one, as form_submissions_sweep; the daily job takes the rest (section 12).
+CREATE OR REPLACE FUNCTION app.form_reloads_sweep() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  WITH due AS MATERIALIZED (
+    SELECT f.key FROM public.form_reloads f WHERE f.expires_at <= now()
+    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.form_reloads s USING due WHERE s.key = due.key;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER form_reloads_sweep AFTER INSERT ON public.form_reloads
+  FOR EACH STATEMENT EXECUTE FUNCTION app.form_reloads_sweep();
+
 -- 12. Background jobs (as app_job, docs/tenancy.md): each names its kind, and reaches only that kind's rows.
 CREATE OR REPLACE FUNCTION app.job_kind() RETURNS text
   LANGUAGE sql STABLE SET search_path = ''
@@ -1127,6 +1176,16 @@ CREATE POLICY shop_invitations_expired_delete ON public.shop_invitations
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'shop_invitation_retention'
          AND used_at IS NULL AND LEAST(revoked_at, expires_at) < now() - interval '90 days');
+-- A reload's values (section 11): what no new one swept goes daily, once expired.
+GRANT SELECT (key, expires_at), DELETE ON public.form_reloads TO app_job;
+DROP POLICY IF EXISTS form_reloads_expired_read ON public.form_reloads;
+CREATE POLICY form_reloads_expired_read ON public.form_reloads
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'form_reload_retention' AND expires_at <= now());
+DROP POLICY IF EXISTS form_reloads_expired_delete ON public.form_reloads;
+CREATE POLICY form_reloads_expired_delete ON public.form_reloads
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'form_reload_retention' AND expires_at <= now());
 -- The IP hash's hour (/privacidad): the quota counts one hour back, so the daily job empties it after that.
 GRANT UPDATE (ip_hash) ON public.pilot_requests TO app_job;
 DROP POLICY IF EXISTS pilot_requests_ip_read ON public.pilot_requests;
@@ -2034,9 +2093,15 @@ BEGIN
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
     -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
-      reported = NULL, belongings_note = NULL, accepted_by = NULL,
+      reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL,
       belongings = app.without_key(r.belongings, 'text'), damages = app.without_key(r.damages, 'note')
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id;
+    -- And from what its receptions' corrections changed (F2-H2): the same words, and the phones.
+    UPDATE public.reception_corrections c
+    SET before = app.correction_without_words(c.part, c.before), after = app.correction_without_words(c.part, c.after),
+        phone_before = NULL, phone_after = NULL
+    WHERE c.shop_id = NEW.shop_id
+      AND c.reception_id IN (SELECT r.id FROM public.receptions r WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id);
   ELSE
     changed := concat_ws(',',
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
@@ -2382,12 +2447,12 @@ REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
               fuel, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
               promised_at, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, terms_text,
-              created_by, created_at, updated_at, updated_by)
+              voided_at, voided_by, void_reason, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
--- Receiving (F2-H) writes the status, the promise, who accepted and the text; how, which member and when are the guard's.
+-- Receiving (F2-H) writes the status, the promise, who accepted and the text, voiding (F2-H2) the reason; how, which member and when are the guard's.
 GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note,
-              status, promised_at, accepted_by, terms_version, terms_text)
+              status, promised_at, accepted_by, terms_version, terms_text, void_reason)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
 GRANT SELECT ON public.shop_counters TO app_user;
@@ -2404,18 +2469,23 @@ CREATE POLICY receptions_writers_add ON public.receptions
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
               AND status = 'draft');
 DROP POLICY IF EXISTS receptions_writers_change ON public.receptions;
--- A draft is saved, or received (F2-H); a received one is no app role's to change.
+-- A draft is saved or received (F2-H); a received one only by a statement that says it corrects or voids it, the guard holding who and until when (F2-H2, R12).
 CREATE POLICY receptions_writers_change ON public.receptions
   FOR UPDATE TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
-         AND status = 'draft')
-  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
-              AND status IN ('draft', 'received'));
+         AND (status = 'draft' OR (SELECT current_setting('app.correcting', true)) = 'on'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 DROP POLICY IF EXISTS receptions_writers_discard ON public.receptions;
 CREATE POLICY receptions_writers_discard ON public.receptions
   FOR DELETE TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
          AND status = 'draft');
+-- What each correction changed (F2-H2): every member reads it, as the reception; its phones only through app.correction_contacts(); the log alone writes it.
+GRANT SELECT (id, shop_id, reception_id, actor_id, created_at, part, before, after) ON public.reception_corrections TO app_user;
+DROP POLICY IF EXISTS reception_corrections_members ON public.reception_corrections;
+CREATE POLICY reception_corrections_members ON public.reception_corrections
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
 DROP POLICY IF EXISTS shop_counters_members ON public.shop_counters;
 CREATE POLICY shop_counters_members ON public.shop_counters
   FOR SELECT TO app_user
@@ -2447,6 +2517,24 @@ BEGIN
     SELECT r.id, r.brought_by_phone
     FROM public.receptions r
     WHERE r.shop_id = app.shop_id() AND r.id = ANY (ids);
+END
+$$;
+
+-- Who brought each corrected reception's phone, before and after (F2-H2), for the roles that see contacts (R12), in the caller's shop.
+CREATE OR REPLACE FUNCTION app.correction_contacts(ids uuid[])
+  RETURNS TABLE (correction uuid, phone_before text, phone_after text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.phone_before, c.phone_after
+    FROM public.reception_corrections c
+    WHERE c.shop_id = app.shop_id() AND c.reception_id = ANY (ids) AND c.part = 'brought_by';
 END
 $$;
 
@@ -2570,6 +2658,22 @@ CREATE OR REPLACE FUNCTION app.without_key(list jsonb, key text) RETURNS jsonb
     ELSE list END
   $$;
 
+-- A moment's day in Costa Rica, UTC−6 all year: R12's «same day» for reception's corrections (F2-H2).
+CREATE OR REPLACE FUNCTION app.cr_day(at timestamptz) RETURNS date
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT (at AT TIME ZONE 'America/Costa_Rica')::date $$;
+-- A correction's side without an erased customer's words (R16): the name, the report, the marks' notes, the belongings' words.
+CREATE OR REPLACE FUNCTION app.correction_without_words(part text, side jsonb) RETURNS jsonb
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE part
+    WHEN 'brought_by' THEN jsonb_build_object('name', NULL)
+    WHEN 'reported' THEN jsonb_build_object('reported', NULL)
+    WHEN 'damages' THEN jsonb_build_object('damages', app.without_key(side -> 'damages', 'note'))
+    WHEN 'belongings' THEN jsonb_build_object('belongings', app.without_key(side -> 'belongings', 'text'), 'note', NULL)
+    ELSE side END
+  $$;
+
 -- As the caller: dates, counts revisions, keeps the furthest step and who saved, normalizes, follows the vehicle's owner, holds the marks and the belongings, and numbers and records the acceptance on receiving.
 CREATE OR REPLACE FUNCTION app.receptions_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2579,6 +2683,10 @@ DECLARE
   erased boolean;
   car_plate text;
   car_type public.vehicle_type;
+  acting public.role := app.actor_role();
+  -- A member's own change of a received or voided reception (F2-H2); the database's owner and an erasure's trigger (R16) only empty words.
+  own boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NOT NULL;
+  reason text;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     NEW.vehicle_id := OLD.vehicle_id;
@@ -2600,32 +2708,81 @@ BEGIN
   NEW.reported := nullif(btrim(NEW.reported, E' \t\r\n'), '');
   NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
   NEW.accepted_by := nullif(btrim(NEW.accepted_by, E' \t\r\n'), '');
-  -- Only from draft to received (F2-H); voiding comes with its own rule.
-  IF NEW.status = 'voided' OR (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.status IS DISTINCT FROM OLD.status) THEN
+  NEW.void_reason := nullif(btrim(NEW.void_reason, E' \t\r\n'), '');
+  -- R12: a voided one never changes; reception corrects only on the day it was received, in Costa Rica; voiding is the owner's and the admin's.
+  IF own AND (OLD.status = 'voided' OR acting NOT IN ('owner', 'admin', 'reception')
+              OR (acting = 'reception' AND NEW.status <> 'voided' AND app.cr_day(OLD.received_at) <> app.cr_day(now()))) THEN
+    RAISE EXCEPTION 'reception_correction_not_allowed' USING ERRCODE = 'MB036';
+  END IF;
+  IF own AND NEW.status = 'voided' AND acting NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'reception_void_not_allowed' USING ERRCODE = 'MB037';
+  END IF;
+  -- Received from a draft (F2-H), voided from received by a member (F2-H2); nothing else moves.
+  IF (NEW.status = 'voided' AND (TG_OP = 'INSERT' OR OLD.status <> 'voided') AND NOT own)
+     OR (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.status IS DISTINCT FROM OLD.status AND NEW.status <> 'voided') THEN
     RAISE EXCEPTION 'reception_status' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_status';
   END IF;
-  -- Step 6's belongings (F2-G2): items of the list, or none; a received reception's too, its «Otro» wordless after an erasure (R16).
+  -- Step 6's belongings (F2-G2): items of the list, or none; a received one's as a member changes them, its «Otro» wordless after an erasure (R16).
   IF NEW.belongings IS NOT NULL AND NOT app.belongings_ok(NEW.belongings)
-     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND NEW.belongings = app.without_key(OLD.belongings, 'text')) THEN
+     AND NOT (TG_OP = 'UPDATE' AND OLD.status <> 'draft'
+              AND CASE WHEN own THEN NEW.belongings IS NOT DISTINCT FROM OLD.belongings
+                       ELSE NEW.belongings = app.without_key(OLD.belongings, 'text') END) THEN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
-  -- A received or voided reception keeps its number, date, customer, marks and copies; erasure may only empty the name's copy and the marks' notes.
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
+    -- Voiding changes nothing else: who, when and why are recorded; the number stays, never used again (R18).
+    IF own AND NEW.status = 'voided' THEN
+      reason := NEW.void_reason;
+      -- Why, always: the check spares only the reason an erasure empties (R16).
+      IF reason IS NULL THEN
+        RAISE EXCEPTION 'reception_void_reason' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_voided';
+      END IF;
+      NEW := OLD;
+      NEW.status := 'voided';
+      NEW.void_reason := reason;
+      NEW.voided_at := now();
+      NEW.voided_by := app.profile_id();
+      NEW.revision := OLD.revision + 1;
+      NEW.updated_at := now();
+      NEW.updated_by := app.profile_id();
+      RETURN NEW;
+    END IF;
+    IF own THEN
+      -- A correction (F2-H2): none once its customer is erased; marks on the drawing received; a promise still ahead.
+      IF EXISTS (SELECT 1 FROM public.customers c
+                 WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+      END IF;
+      IF NEW.damages IS DISTINCT FROM OLD.damages AND NOT coalesce(app.damages_ok(OLD.damage_drawing, NEW.damages), false) THEN
+        RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
+      END IF;
+      IF NEW.promised_at IS DISTINCT FROM OLD.promised_at AND NOT coalesce(NEW.promised_at > now(), false) THEN
+        RAISE EXCEPTION 'reception_promise_passed' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_promised_at';
+      END IF;
+      NEW.accepted_by := OLD.accepted_by;
+      NEW.void_reason := OLD.void_reason;
+    ELSE
+      -- The database's owner, or an erasure (R16): the marks' notes, who accepted and why it was voided may only be emptied.
+      NEW.damages := CASE WHEN NEW.damages = app.without_key(OLD.damages, 'note') THEN NEW.damages ELSE OLD.damages END;
+      NEW.promised_at := OLD.promised_at;
+      NEW.accepted_by := CASE WHEN NEW.accepted_by IS NOT NULL THEN OLD.accepted_by END;
+      NEW.void_reason := CASE WHEN NEW.void_reason IS NOT NULL THEN OLD.void_reason END;
+    END IF;
+    -- It keeps its number, date, customer, drawing and copies, and what was accepted (R14); erasure may only empty the name's copy.
+    NEW.step := OLD.step;
     NEW.customer_id := OLD.customer_id;
     NEW.damage_drawing := OLD.damage_drawing;
-    NEW.damages := CASE WHEN NEW.damages = app.without_key(OLD.damages, 'note') THEN NEW.damages ELSE OLD.damages END;
     NEW.number := OLD.number;
     NEW.received_at := OLD.received_at;
     NEW.plate_snapshot := OLD.plate_snapshot;
     NEW.customer_snapshot := CASE WHEN NEW.customer_snapshot IS NOT NULL THEN OLD.customer_snapshot END;
-    -- What was accepted stays (R14); erasure may only empty who accepted (R16).
-    NEW.promised_at := OLD.promised_at;
     NEW.accepted_via := OLD.accepted_via;
-    NEW.accepted_by := CASE WHEN NEW.accepted_by IS NOT NULL THEN OLD.accepted_by END;
     NEW.accepted_staff_id := OLD.accepted_staff_id;
     NEW.accepted_at := OLD.accepted_at;
     NEW.terms_version := OLD.terms_version;
     NEW.terms_text := OLD.terms_text;
+    NEW.voided_at := OLD.voided_at;
+    NEW.voided_by := OLD.voided_by;
     RETURN NEW;
   END IF;
   -- Received from the acceptance, the last step (R8, F2-H): the steps before it are checked below as for any later step.
@@ -2696,7 +2853,7 @@ $$;
 CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
 
--- The trail: a draft started, a step saved over another person's on purpose, received (naming the reception), discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
+-- The trail: a draft started, a step saved over another person's on purpose, received, corrected or voided (naming the reception), discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
 CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2729,6 +2886,47 @@ BEGIN
       DELETE FROM public.reception_conflicts c WHERE c.shop_id = NEW.shop_id AND c.reception_id = NEW.id;
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
       VALUES (NEW.shop_id, app.profile_id(), 'reception.received', NEW.customer_id, NEW.vehicle_id, NEW.id);
+    END IF;
+    -- A member's correction (F2-H2, R12): each part it changed, from what to what, then one line naming the fields, as «Guardar lo mío».
+    IF OLD.status = 'received' AND NEW.status = 'received' AND pg_trigger_depth() = 1 AND app.actor_role() IS NOT NULL THEN
+      INSERT INTO public.reception_corrections (shop_id, reception_id, actor_id, part, before, after, phone_before, phone_after)
+        SELECT NEW.shop_id, NEW.id, app.profile_id(), p.part, p.was, p.now, p.phone_was, p.phone_now
+        FROM (VALUES
+          ('brought_by', (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone),
+           jsonb_build_object('name', OLD.brought_by_name), jsonb_build_object('name', NEW.brought_by_name),
+           OLD.brought_by_phone, NEW.brought_by_phone),
+          ('reported', NEW.reported IS DISTINCT FROM OLD.reported,
+           jsonb_build_object('reported', OLD.reported), jsonb_build_object('reported', NEW.reported), NULL, NULL),
+          ('reading', (NEW.odometer_km, NEW.fuel) IS DISTINCT FROM (OLD.odometer_km, OLD.fuel),
+           jsonb_build_object('odometer_km', OLD.odometer_km, 'fuel', OLD.fuel),
+           jsonb_build_object('odometer_km', NEW.odometer_km, 'fuel', NEW.fuel), NULL, NULL),
+          ('damages', NEW.damages IS DISTINCT FROM OLD.damages,
+           jsonb_build_object('damages', OLD.damages), jsonb_build_object('damages', NEW.damages), NULL, NULL),
+          ('belongings', (NEW.belongings, NEW.belongings_note) IS DISTINCT FROM (OLD.belongings, OLD.belongings_note),
+           jsonb_build_object('belongings', OLD.belongings, 'note', OLD.belongings_note),
+           jsonb_build_object('belongings', NEW.belongings, 'note', NEW.belongings_note), NULL, NULL),
+          ('promise', NEW.promised_at IS DISTINCT FROM OLD.promised_at,
+           jsonb_build_object('promised_at', OLD.promised_at), jsonb_build_object('promised_at', NEW.promised_at), NULL, NULL)
+        ) AS p (part, changed, was, now, phone_was, phone_now)
+        WHERE p.changed;
+      changed := concat_ws(',',
+        CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
+             THEN 'brought_by' END,
+        CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
+        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
+        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
+        CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
+             THEN 'belongings' END,
+        CASE WHEN NEW.promised_at IS DISTINCT FROM OLD.promised_at THEN 'promise' END);
+      IF changed <> '' THEN
+        INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id, detail)
+        VALUES (NEW.shop_id, app.profile_id(), 'reception.corrected', NEW.customer_id, NEW.vehicle_id, NEW.id, changed);
+      END IF;
+    END IF;
+    IF OLD.status = 'received' AND NEW.status = 'voided' THEN
+      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
+      VALUES (NEW.shop_id, app.profile_id(), 'reception.voided', NEW.customer_id, NEW.vehicle_id, NEW.id);
     END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
@@ -2860,11 +3058,15 @@ BEGIN
       IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
         PERFORM app.live_send('shop:' || shop || ':receptions', 'draft', r.id);
       END IF;
-      -- Started, gone, received or «Guardar lo mío»: a line on its customer's and vehicle's trails.
-      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status
+      -- Started, gone, received, corrected, voided or «Guardar lo mío»: a line on its customer's and vehicle's trails.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft'
          OR current_setting('app.replacing', true) = 'on' THEN
         PERFORM app.live_send(people, 'customer', r.customer_id);
         PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
+      END IF;
+      -- A received one corrected or voided (F2-H2): its page, which every member reads, hears it on the customers' topic.
+      IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
+        PERFORM app.live_send(people, 'reception', r.id);
       END IF;
     END;
   ELSIF TG_TABLE_NAME = 'memberships' THEN
@@ -2949,7 +3151,7 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_
   app.record_shop_invitation_email(uuid, public.invitation_email_status) TO app_operator;
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot_requests_per_hour()
   TO app_pilot;
-GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
+GRANT EXECUTE ON FUNCTION app.form_key(), app.form_person() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
   app.prune_auth_log(), app.pilot_ip_hashes_due() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
@@ -2960,8 +3162,9 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
-  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text) TO app_user;
-GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]) TO app_user;
+  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
+  app.cr_day(timestamptz) TO app_user;
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
 REVOKE USAGE ON SCHEMA app FROM anon;

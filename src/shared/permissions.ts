@@ -38,7 +38,10 @@ export type Attempt =
   // Clientes, the section (F2-D); a mechanic reaches a vehicle through its reception.
   | { action: "browseCustomers" }
   // Receiving a vehicle and its drafts (F2-F); a mechanic reads a reception once received.
-  | { action: "receiveVehicles" };
+  | { action: "receiveVehicles" }
+  // A received reception (R12, F2-H2): reception corrects it on the day it was received only, in Costa Rica.
+  | { action: "correctReception"; sameDay: boolean }
+  | { action: "voidReception" };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -75,6 +78,14 @@ export function can(actor: Role, a: Attempt): boolean {
       return actor === "owner" || actor === "admin";
     case "eraseCustomer":
       return actor === "owner";
+    case "correctReception":
+      return (
+        actor === "owner" ||
+        actor === "admin" ||
+        (actor === "reception" && a.sameDay)
+      );
+    case "voidReception":
+      return actor === "owner" || actor === "admin";
   }
 }
 

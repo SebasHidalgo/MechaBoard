@@ -1,14 +1,23 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import {
   ACCEPTED_BY_MAX,
+  crDay,
   promiseOf,
+  reviewChange,
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
 import { phoneShown, vehicleLine } from "@/lib/customer-display";
+import {
+  type Correctable,
+  isCorrectable,
+  type Part,
+  VOID_REASON_MAX,
+} from "@/lib/corrections";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
@@ -40,12 +49,14 @@ import {
   type StepField,
 } from "@/lib/step-values";
 import {
+  CorrectionClosedError,
+  CustomerErasedError,
   DamageDrawingError,
   PromisePassedError,
   withShop,
   type ShopContext,
 } from "@/server/db";
-import { assertCan, can } from "@/shared/permissions";
+import { assertCan, can, type Role } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
 
@@ -103,7 +114,13 @@ export const shopTerms = (shop: { name: string; phone: string }) => ({
   }),
 });
 
-/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle and its owner as shown, and the text; a change to any unticks it. */
+const part = (values: unknown[]) =>
+  createHash("sha256")
+    .update(JSON.stringify(values))
+    .digest("base64url")
+    .slice(0, 22);
+
+/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle, its owner as shown, and the text, a part each (REVIEW_PARTS); a change to any unticks it, and says which. */
 export function reviewedOf(
   d: {
     revision: number;
@@ -113,11 +130,12 @@ export function reviewedOf(
   terms: ReturnType<typeof shopTerms>,
 ) {
   const { vehicle: v, owner: o } = d;
-  const shown = [d.revision, v.plate, v.noPlate, v.type, v.line];
-  const who = [o.id, o.name, o.kind, o.erased, terms.version, terms.text];
-  return createHash("sha256")
-    .update(JSON.stringify([...shown, ...who]))
-    .digest("base64url");
+  return [
+    part([d.revision]),
+    part([v.plate, v.noPlate, v.type, v.line]),
+    part([o.id, o.name, o.kind, o.erased]),
+    part([terms.version, terms.text]),
+  ].join(".");
 }
 
 // Its last received visit, and its last reading (a visit may have had none).
@@ -288,7 +306,7 @@ export async function goneAs(ctx: ShopContext, id: string) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
     const received = await db.reception.count({
-      where: { id, status: "received" },
+      where: { id, status: { in: ["received", "voided"] } },
     });
     return received ? ("received" as const) : ("discarded" as const);
   });
@@ -507,7 +525,6 @@ export async function saveStep(
     return { ok: false, codes: ["recepcion.no-esta"] };
   if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
   const typed = fieldsOf(step, form);
-  if (Array.isArray(typed)) return { ok: false, codes: typed };
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
@@ -524,6 +541,8 @@ export async function saveStep(
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
+    // Received or gone first: a reception no longer a draft never shows field errors (F2-H2).
+    if (Array.isArray(typed)) return { ok: false, codes: typed };
     // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
@@ -634,8 +653,11 @@ export async function receiveReception(
     );
     // Ticked for another page: something it showed changed since, so the customer has not reviewed this.
     const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
-    if (form.agreed !== reviewedOf({ revision: d.revision, ...shown }, terms))
-      return { ok: false, codes: ["agreed.cambio"] };
+    const cause = reviewChange(
+      form.agreed ?? "",
+      reviewedOf({ revision: d.revision, ...shown }, terms),
+    );
+    if (cause) return { ok: false, codes: [`agreed.${cause}`] };
     // The text kept is the one the customer read.
     const { count } = await db.reception.updateMany({
       where: { id, revision: d.revision, status: "draft" },
@@ -656,13 +678,178 @@ export async function receiveReception(
     const why = await whyNot(db, id);
     return {
       ok: false,
-      codes: [why === "recepcion.cambio" ? "agreed.cambio" : why],
+      codes: [why === "recepcion.cambio" ? "agreed.anotado" : why],
     };
   });
   return receive.catch((e: unknown) => {
     if (e instanceof PromisePassedError)
       return { ok: false, codes: ["time.pasada"] };
     throw e;
+  });
+}
+
+type Answer = { ok: true } | { ok: false; codes: string[] };
+
+// R12: the owner and the admin correct any day, reception on the day it was received, in Costa Rica.
+const mayCorrect = (role: Role, receivedAt: Date, now: Date) =>
+  can(role, {
+    action: "correctReception",
+    sameDay: crDay(receivedAt) === crDay(now),
+  });
+
+// Why a correction or a voiding found no row as the page showed it: voided, changed since, or not a received one.
+async function whyNotNow(db: Prisma.TransactionClient, id: string) {
+  const r = await db.reception.findFirst({
+    where: { id },
+    select: { status: true },
+  });
+  if (!r || r.status === "draft") return "recepcion.no-esta";
+  return r.status === "voided" ? "recepcion.anulada" : "recepcion.cambio";
+}
+
+// A refusal the database answered for a write the server checked first: the clock or another person, a moment later.
+function laterRefusal(e: unknown): Answer {
+  if (e instanceof PromisePassedError)
+    return { ok: false, codes: ["time.pasada"] };
+  if (e instanceof CorrectionClosedError)
+    return { ok: false, codes: ["correccion.plazo"] };
+  if (e instanceof CustomerErasedError)
+    return { ok: false, codes: ["cliente.borrado"] };
+  throw e;
+}
+
+/** Corrects one part of a received reception as the page showed it (`revision`), R12 and F2-H2; the database records from what to what, and the trail's line. */
+export async function correctReception(
+  ctx: ShopContext,
+  id: string,
+  step: number,
+  form: Form,
+  now = new Date(),
+): Promise<Answer> {
+  const revision = Number.isSafeInteger(Number(form.revision))
+    ? Number(form.revision)
+    : -1;
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["recepcion.no-esta"] };
+  if (!isCorrectable(step)) return { ok: false, codes: ["correccion.parte"] };
+  const save = withShop(ctx, async (db, me): Promise<Answer> => {
+    // A mechanic never corrects (R12): only a forged request gets here.
+    if (me.role === "mechanic")
+      assertCan(me.role, { action: "correctReception", sameDay: true });
+    const r = await db.reception.findFirst({
+      where: { id },
+      select: {
+        status: true,
+        receivedAt: true,
+        damageDrawing: true,
+        customer: { select: { erasedAt: true } },
+        broughtByName: true,
+        reported: true,
+        odometerKm: true,
+        fuel: true,
+        damages: true,
+        belongings: true,
+        belongingsNote: true,
+        promisedAt: true,
+      },
+    });
+    if (!r || r.status === "draft" || !r.receivedAt)
+      return { ok: false, codes: ["recepcion.no-esta"] };
+    if (r.status === "voided")
+      return { ok: false, codes: ["recepcion.anulada"] };
+    if (!mayCorrect(me.role, r.receivedAt, now))
+      return { ok: false, codes: ["correccion.plazo"] };
+    // Nothing is written back about an erased customer (R16; the database's MB029).
+    if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
+    const fields = correctionFields(
+      step,
+      form,
+      { receivedAt: r.receivedAt, damageDrawing: r.damageDrawing },
+      now,
+    );
+    if (Array.isArray(fields)) return { ok: false, codes: fields };
+    // Who brought it's phone, read as the contacts are: a mechanic never gets here.
+    const phone =
+      "broughtByPhone" in fields
+        ? ((
+            await db.$queryRaw<{ brought_by_phone: string | null }[]>`
+              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+          )[0]?.brought_by_phone ?? null)
+        : null;
+    if (unchanged(fields, { ...r, broughtByPhone: phone }))
+      return { ok: false, codes: ["correccion.igual"] };
+    // The policy reaches a received reception only for a statement that says it corrects (bootstrap.sql, receptions_writers_change).
+    await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
+    const { count } = await db.reception.updateMany({
+      where: { id, revision, status: "received" },
+      data: fields,
+    });
+    if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
+    return { ok: true };
+  });
+  return save.catch(laterRefusal);
+}
+
+// The part saved as it already is: nothing to correct, so no line and no new revision for pages left open.
+function unchanged(fields: object, now: object) {
+  const was = now as Record<string, unknown>;
+  return Object.entries(fields).every(
+    ([k, v]) =>
+      v === undefined ||
+      isDeepStrictEqual(v === Prisma.DbNull ? null : v, was[k] ?? null),
+  );
+}
+
+// A part's fields as the database stores them, or the codes of what does not pass: the marks on the drawing received, the promise within its year.
+function correctionFields(
+  step: Correctable,
+  form: Form,
+  r: { receivedAt: Date; damageDrawing: string | null },
+  now: Date,
+): Fields | { promisedAt: Date } | string[] {
+  if (step === 8) {
+    const promise = promiseOf(form, now, r.receivedAt);
+    return "codes" in promise ? promise.codes : { promisedAt: promise.at };
+  }
+  const drawing =
+    r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
+      ? (r.damageDrawing as Drawing)
+      : undefined;
+  return fieldsOf(step, form, drawing) ?? ["damages"];
+}
+
+/** Voids a received reception with its reason (R12, F2-H2): the owner's and the admin's; its number stays, never used again. */
+export async function voidReception(
+  ctx: ShopContext,
+  id: string,
+  form: Form,
+): Promise<Answer> {
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["recepcion.no-esta"] };
+  const reason = trimmed(form.reason).replace(/\r\n/g, "\n");
+  const codes = !reason
+    ? ["reason"]
+    : length(reason) > VOID_REASON_MAX
+      ? ["reason.largo"]
+      : [];
+  return withShop(ctx, async (db, me): Promise<Answer> => {
+    assertCan(me.role, { action: "voidReception" });
+    const r = await db.reception.findFirst({
+      where: { id },
+      select: { status: true },
+    });
+    if (!r || r.status === "draft")
+      return { ok: false, codes: ["recepcion.no-esta"] };
+    if (r.status === "voided")
+      return { ok: false, codes: ["recepcion.anulada"] };
+    if (codes.length) return { ok: false, codes };
+    await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
+    const { count } = await db.reception.updateMany({
+      where: { id, status: "received" },
+      data: { status: "voided", voidReason: reason },
+    });
+    if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
+    return { ok: true };
   });
 }
 
@@ -678,17 +865,37 @@ const ownerAsReceived = (copy: unknown) => {
     : { name: null, kind: "person" as const };
 };
 
-/** A received reception as recorded, read only (F2-H): every member's (R12), the phone of who brought it only for the roles that see contacts. */
-export async function receptionById(ctx: ShopContext, id: string) {
+/** A received or voided reception as recorded (F2-H, F2-H2): every member's (R12), its corrections, why this person may not correct it (null: may) and whether they may void it; contacts only for the roles that see them. */
+export async function receptionById(
+  ctx: ShopContext,
+  id: string,
+  now = new Date(),
+) {
   if (!uuid.safeParse(id).success) return null;
   return withShop(
     ctx,
     async (db, me) => {
       const r = await db.reception.findFirst({
-        where: { id, status: "received" },
+        where: { id, status: { in: ["received", "voided"] } },
         select: {
           id: true,
+          status: true,
+          revision: true,
           number: true,
+          voidedAt: true,
+          voidedBy: true,
+          voidReason: true,
+          corrections: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              part: true,
+              before: true,
+              after: true,
+              actorId: true,
+              createdAt: true,
+            },
+          },
           receivedAt: true,
           promisedAt: true,
           acceptedVia: true,
@@ -719,17 +926,65 @@ export async function receptionById(ctx: ShopContext, id: string) {
           ? (r.damageDrawing as Drawing)
           : drawingOf(r.vehicle.type);
       const seesContacts = can(me.role, { action: "viewCustomerContacts" });
-      const [names, brought] = await Promise.all([
-        namesOf(db, [r.acceptedStaffId]),
+      const [names, brought, phones] = await Promise.all([
+        namesOf(db, [
+          r.acceptedStaffId,
+          r.voidedBy,
+          ...r.corrections.map((c) => c.actorId),
+        ]),
         seesContacts
           ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
               SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
           : [],
+        seesContacts && r.corrections.some((c) => c.part === "brought_by")
+          ? db.$queryRaw<
+              {
+                correction: string;
+                phone_before: string | null;
+                phone_after: string | null;
+              }[]
+            >`SELECT correction, phone_before, phone_after FROM app.correction_contacts(ARRAY[${id}]::uuid[])`
+          : [],
       ]);
+      const phonesOf = new Map(
+        phones.map((p) => [
+          p.correction,
+          { before: p.phone_before, after: p.phone_after },
+        ]),
+      );
+      // Who did it: one who left the shop has no name.
+      const who = (person: string | null) =>
+        person ? (names.get(person) ?? null) : null;
       const vehicle = vehicleOf(r.vehicle);
+      const received = r.status === "received";
       return {
         id: r.id,
+        revision: r.revision,
         number: r.number,
+        voided:
+          r.status === "voided" && r.voidedAt
+            ? { at: r.voidedAt, by: who(r.voidedBy), reason: r.voidReason }
+            : null,
+        corrections: r.corrections.map((c) => ({
+          id: c.id,
+          part: c.part as Part,
+          before: c.before,
+          after: c.after,
+          phones: seesContacts ? (phonesOf.get(c.id) ?? null) : null,
+          by: who(c.actorId),
+          at: c.createdAt,
+        })),
+        correctionClosed: !received
+          ? ("anulada" as const)
+          : me.role === "mechanic"
+            ? ("rol" as const)
+            : !mayCorrect(me.role, r.receivedAt, now)
+              ? ("plazo" as const)
+              : r.customerSnapshot === null
+                ? ("borrado" as const)
+                : null,
+        canVoid: received && can(me.role, { action: "voidReception" }),
+        erased: r.customerSnapshot === null,
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,
         accepted: {

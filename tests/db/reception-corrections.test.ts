@@ -1,0 +1,587 @@
+import { randomInt } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Role } from "@/shared/permissions";
+import { as } from "./support/contexts";
+import { teamShop } from "./support/team";
+
+// A received reception's corrections and its voiding (docs/f2.md, R12, F2-H2): who may, until when, what is recorded, and what never changes.
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+
+const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
+const ctx = (t: Team, role: Role) => ({
+  person: t.ctx[role].profileId,
+  shop: t.shopId,
+});
+const run = (role: Role, sql: string, params: unknown[] = [], t = shop) =>
+  as("app_user", ctx(t, role), sql, params);
+// As the server corrects or voids: the statement says so (app.correcting), or it reaches drafts only.
+const CORRECTING = { "app.correcting": "on" };
+const update = (
+  role: Role,
+  id: string,
+  set: string,
+  params: unknown[] = [],
+  t = shop,
+) =>
+  as(
+    "app_user",
+    { ...ctx(t, role), settings: CORRECTING },
+    `UPDATE receptions SET ${set} WHERE id = $1 RETURNING id`,
+    [id, ...params],
+  );
+const row = async (id: string) =>
+  (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
+const corrections = async (id: string) =>
+  (
+    await owner.query(
+      "SELECT part, before, after, phone_before, phone_after, actor_id FROM reception_corrections WHERE reception_id = $1 ORDER BY created_at, part",
+      [id],
+    )
+  ).rows;
+const trail = async (id: string) =>
+  (
+    await owner.query(
+      "SELECT action, detail, actor_id, customer_id, vehicle_id FROM customer_events WHERE reception_id = $1 AND action <> 'reception.received' ORDER BY seq",
+      [id],
+    )
+  ).rows;
+
+// A reception received at the counter by reception, today; its damages and the customer's step saved.
+async function received(t: Team = shop, name = "Ana Ñ Corrige") {
+  const { rows: c } = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
+    [t.shopId, name, `+506${mobile()}`],
+  );
+  const { rows: v } = await owner.query(
+    "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+    [t.shopId, c[0].id, `CO${randomInt(10_000_000)}`],
+  );
+  const started = await run(
+    "reception",
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, v[0].id],
+    t,
+  );
+  if (typeof started === "string") throw new Error(started);
+  const id = started[0].id as string;
+  for (const set of [
+    "step = 2",
+    "reported = 'Frenos.', odometer_km = 48000, fuel = 2, step = 4",
+    "damages = '[]', step = 6",
+    "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+  ]) {
+    const done = await update("reception", id, set, [], t);
+    if (typeof done === "string") throw new Error(`${set}: ${done}`);
+  }
+  return { id, customer: c[0].id as string, vehicle: v[0].id as string };
+}
+
+// Received at another moment, as only the database's owner can set it: the guard is off for that one write.
+async function receivedAt(id: string, at: string) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(`UPDATE receptions SET received_at = ${at} WHERE id = $1`, [
+      id,
+    ]);
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+// The start of today in Costa Rica.
+const CR_TODAY =
+  "(date_trunc('day', now() AT TIME ZONE 'America/Costa_Rica') AT TIME ZONE 'America/Costa_Rica')";
+
+beforeAll(async () => {
+  shop = await teamShop("correcciones");
+  other = await teamShop("correcciones vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+
+describe("correcting a received reception (F2-H2)", () => {
+  it("records each part changed from what to what, by whom, and a line on the trail with the reception", async () => {
+    const r = await received();
+    const before = await row(r.id);
+    const done = await update(
+      "owner",
+      r.id,
+      `brought_by_name = ' Beto Ñ Trae ', brought_by_phone = $2, reported = 'Frenos y ruido.',
+       odometer_km = 50000, fuel = 3, damages = '[{"zone":"hood","kind":"dent","note":"Golpe Ñ"}]',
+       belongings = '[{"item":"spare_tire","qty":2},{"item":"other","text":"Caja Ñ"}]', belongings_note = 'Nota Ñ',
+       promised_at = now() + interval '3 days'`,
+      ["8888-1234"],
+    );
+    expect(done).not.toBeTypeOf("string");
+    const after = await row(r.id);
+    expect(after).toMatchObject({
+      status: "received",
+      brought_by_name: "Beto Ñ Trae",
+      brought_by_phone: "+50688881234",
+      reported: "Frenos y ruido.",
+      odometer_km: 50000,
+      fuel: 3,
+    });
+    const rows = await corrections(r.id);
+    const by = Object.fromEntries(rows.map((c) => [c.part, c]));
+    expect(Object.keys(by).sort()).toEqual([
+      "belongings",
+      "brought_by",
+      "damages",
+      "promise",
+      "reading",
+      "reported",
+    ]);
+    expect(by.brought_by).toMatchObject({
+      before: { name: null },
+      after: { name: "Beto Ñ Trae" },
+      phone_before: null,
+      phone_after: "+50688881234",
+      actor_id: shop.ctx.owner.profileId,
+    });
+    expect(by.reported).toMatchObject({
+      before: { reported: "Frenos." },
+      after: { reported: "Frenos y ruido." },
+      phone_before: null,
+    });
+    expect(by.reading).toMatchObject({
+      before: { odometer_km: 48000, fuel: 2 },
+      after: { odometer_km: 50000, fuel: 3 },
+    });
+    expect(by.damages).toMatchObject({
+      before: { damages: [] },
+      after: { damages: [{ zone: "hood", kind: "dent", note: "Golpe Ñ" }] },
+    });
+    expect(by.belongings).toMatchObject({
+      before: { belongings: null, note: null },
+      after: {
+        belongings: [
+          { item: "spare_tire", qty: 2 },
+          { item: "other", text: "Caja Ñ" },
+        ],
+        note: "Nota Ñ",
+      },
+    });
+    expect(new Date(by.promise.before.promised_at)).toEqual(before.promised_at);
+    expect(new Date(by.promise.after.promised_at)).toEqual(after.promised_at);
+    expect(await trail(r.id)).toEqual([
+      {
+        action: "reception.corrected",
+        detail: "brought_by,reported,odometer,fuel,damages,belongings,promise",
+        actor_id: shop.ctx.owner.profileId,
+        customer_id: r.customer,
+        vehicle_id: r.vehicle,
+      },
+    ]);
+  });
+
+  it("what the customer accepted never changes: the number, the dates, who accepted, the text and its version, the copies", async () => {
+    const r = await received();
+    const before = await row(r.id);
+    await update(
+      "admin",
+      r.id,
+      `reported = 'Otro.', accepted_by = 'Otra', terms_version = '1.0', terms_text = 'Otro texto', step = 2`,
+    );
+    const after = await row(r.id);
+    for (const kept of [
+      "number",
+      "received_at",
+      "accepted_via",
+      "accepted_by",
+      "accepted_staff_id",
+      "accepted_at",
+      "terms_version",
+      "terms_text",
+      "plate_snapshot",
+      "customer_snapshot",
+      "customer_id",
+      "vehicle_id",
+      "damage_drawing",
+      "step",
+    ])
+      expect(after[kept], kept).toEqual(before[kept]);
+    expect(after.reported).toBe("Otro.");
+  });
+
+  it("a statement that does not say it corrects reaches no received reception: a second receive finds no draft", async () => {
+    const r = await received();
+    for (const set of [
+      "reported = 'Sin decir.'",
+      "status = 'voided', void_reason = 'Sin decir.'",
+    ])
+      expect(
+        await run(
+          "owner",
+          `UPDATE receptions SET ${set} WHERE id = $1 RETURNING id`,
+          [r.id],
+        ),
+        set,
+      ).toEqual([]);
+    expect(await row(r.id)).toMatchObject({
+      status: "received",
+      reported: "Frenos.",
+    });
+  });
+
+  it("a save that changes nothing records nothing", async () => {
+    const r = await received();
+    await update("owner", r.id, "reported = 'Frenos.', fuel = 2");
+    expect(await corrections(r.id)).toEqual([]);
+    expect(await trail(r.id)).toEqual([]);
+  });
+
+  it("refuses a promise already past and marks off the drawing received", async () => {
+    const r = await received();
+    expect(
+      await update("owner", r.id, "promised_at = now() - interval '1 minute'"),
+    ).toBe("23514");
+    expect(
+      await update(
+        "owner",
+        r.id,
+        `damages = '[{"zone":"handlebar","kind":"dent"}]'`,
+      ),
+    ).toBe("23514");
+    expect(await update("owner", r.id, "damages = NULL")).toBe("23514");
+    expect(await corrections(r.id)).toEqual([]);
+  });
+});
+
+describe("who corrects, and until when (R12)", () => {
+  it("the owner and the admin any day; reception the same day in Costa Rica only; a mechanic never", async () => {
+    const r = await received();
+    // Received at 00:01 today in Costa Rica: still today, whatever UTC says.
+    await receivedAt(r.id, `${CR_TODAY} + interval '1 minute'`);
+    expect(await update("reception", r.id, "reported = 'Hoy.'")).not.toBeTypeOf(
+      "string",
+    );
+    // At 23:59 yesterday in Costa Rica: another day.
+    await receivedAt(r.id, `${CR_TODAY} - interval '1 minute'`);
+    expect(await update("reception", r.id, "reported = 'Ayer.'")).toBe("MB036");
+    expect(await update("mechanic", r.id, "reported = 'Mecánico.'")).toEqual(
+      [],
+    );
+    expect(await update("admin", r.id, "reported = 'Admin.'")).not.toBeTypeOf(
+      "string",
+    );
+    expect(await update("owner", r.id, "reported = 'Dueño.'")).not.toBeTypeOf(
+      "string",
+    );
+    expect((await row(r.id)).reported).toBe("Dueño.");
+    expect((await corrections(r.id)).map((c) => c.after.reported)).toEqual([
+      "Hoy.",
+      "Admin.",
+      "Dueño.",
+    ]);
+  });
+
+  it("Costa Rica's day is the database's measure: 05:59 UTC is still yesterday there", async () => {
+    const { rows } = await owner.query(
+      "SELECT app.cr_day('2026-12-16T05:59:00Z')::text AS before, app.cr_day('2026-12-16T06:01:00Z')::text AS after",
+    );
+    expect(rows[0]).toEqual({ before: "2026-12-15", after: "2026-12-16" });
+  });
+
+  it("another shop's members reach none of it", async () => {
+    const r = await received();
+    expect(
+      await update("owner", r.id, "reported = 'Ajeno.'", [], other),
+    ).toEqual([]);
+    expect(
+      await update(
+        "owner",
+        r.id,
+        "status = 'voided', void_reason = 'Ajeno.'",
+        [],
+        other,
+      ),
+    ).toEqual([]);
+    await update("owner", r.id, "reported = 'Propio.'");
+    expect(
+      await run(
+        "owner",
+        "SELECT id FROM reception_corrections WHERE reception_id = $1",
+        [r.id],
+        other,
+      ),
+    ).toEqual([]);
+    expect((await row(r.id)).status).toBe("received");
+  });
+});
+
+describe("voiding (R12)", () => {
+  it("only the owner and the admin, with a reason; the number stays and is never used again", async () => {
+    const r = await received();
+    const before = await row(r.id);
+    expect(
+      await update(
+        "reception",
+        r.id,
+        "status = 'voided', void_reason = 'Duplicada.'",
+      ),
+    ).toBe("MB037");
+    expect(
+      await update(
+        "mechanic",
+        r.id,
+        "status = 'voided', void_reason = 'Duplicada.'",
+      ),
+    ).toEqual([]);
+    expect(
+      await update("admin", r.id, "status = 'voided', void_reason = '  '"),
+    ).toBe("23514");
+    expect(await update("admin", r.id, "status = 'voided'")).toBe("23514");
+    expect(
+      await update(
+        "admin",
+        r.id,
+        "status = 'voided', void_reason = ' Se recibió dos veces. ', reported = 'Cambiado.'",
+      ),
+    ).not.toBeTypeOf("string");
+    const after = await row(r.id);
+    expect(after).toMatchObject({
+      status: "voided",
+      number: before.number,
+      received_at: before.received_at,
+      voided_by: shop.ctx.admin.profileId,
+      void_reason: "Se recibió dos veces.",
+      // Voiding changes nothing else.
+      reported: "Frenos.",
+      terms_text: before.terms_text,
+    });
+    expect(after.voided_at).toBeInstanceOf(Date);
+    expect(await trail(r.id)).toEqual([
+      {
+        action: "reception.voided",
+        detail: null,
+        actor_id: shop.ctx.admin.profileId,
+        customer_id: r.customer,
+        vehicle_id: r.vehicle,
+      },
+    ]);
+    // The next reception takes the next number: none reused, none skipped.
+    const next = await received();
+    expect((await row(next.id)).number).toBe(before.number + 1);
+  });
+
+  it("a voided reception is never corrected nor voided again, nor taken back to received", async () => {
+    const r = await received();
+    await update("owner", r.id, "status = 'voided', void_reason = 'Error.'");
+    for (const set of [
+      "reported = 'Después.'",
+      "status = 'voided', void_reason = 'Otra vez.'",
+      "status = 'received'",
+    ])
+      expect(await update("owner", r.id, set), set).toBe("MB036");
+    expect(await row(r.id)).toMatchObject({
+      status: "voided",
+      void_reason: "Error.",
+      reported: "Frenos.",
+    });
+  });
+
+  it("a draft is discarded, never voided", async () => {
+    const { rows: c } = await owner.query(
+      "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Borrador', $2) RETURNING id",
+      [shop.shopId, `+506${mobile()}`],
+    );
+    const { rows: v } = await owner.query(
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+      [shop.shopId, c[0].id, `CB${randomInt(10_000_000)}`],
+    );
+    const d = await run(
+      "owner",
+      "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+      [shop.shopId, v[0].id],
+    );
+    if (typeof d === "string") throw new Error(d);
+    expect(
+      await update(
+        "owner",
+        d[0].id as string,
+        "status = 'voided', void_reason = 'No.'",
+      ),
+    ).toBe("23514");
+  });
+});
+
+describe("reading corrections (R12)", () => {
+  it("every member reads them; a mechanic never a phone, which the roles that see contacts read through app.correction_contacts", async () => {
+    const r = await received();
+    await update(
+      "owner",
+      r.id,
+      "brought_by_name = 'Beto Ñ', brought_by_phone = '8888-5678'",
+    );
+    const seen = await run(
+      "mechanic",
+      "SELECT part, before, after FROM reception_corrections WHERE reception_id = $1",
+      [r.id],
+    );
+    expect(seen).toEqual([
+      { part: "brought_by", before: { name: null }, after: { name: "Beto Ñ" } },
+    ]);
+    expect(
+      await run(
+        "mechanic",
+        "SELECT phone_after FROM reception_corrections WHERE reception_id = $1",
+        [r.id],
+      ),
+    ).toBe("42501");
+    expect(
+      await run(
+        "mechanic",
+        "SELECT * FROM app.correction_contacts(ARRAY[$1]::uuid[])",
+        [r.id],
+      ),
+    ).toBe("MB030");
+    expect(
+      await run(
+        "reception",
+        "SELECT phone_before, phone_after FROM app.correction_contacts(ARRAY[$1]::uuid[])",
+        [r.id],
+      ),
+    ).toEqual([{ phone_before: null, phone_after: "+50688885678" }]);
+    expect(
+      await run(
+        "owner",
+        "SELECT phone_after FROM app.correction_contacts(ARRAY[$1]::uuid[])",
+        [r.id],
+        other,
+      ),
+    ).toEqual([]);
+  });
+
+  it("no member writes one: only the database records them", async () => {
+    const r = await received();
+    expect(
+      await run(
+        "owner",
+        "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after) VALUES ($1, $2, 'reported', '{}', '{}')",
+        [shop.shopId, r.id],
+      ),
+    ).toBe("42501");
+    await update("owner", r.id, "reported = 'Uno.'");
+    expect(
+      await run(
+        "owner",
+        "UPDATE reception_corrections SET after = '{}' WHERE reception_id = $1",
+        [r.id],
+      ),
+    ).toBe("42501");
+    expect(
+      await run(
+        "owner",
+        "DELETE FROM reception_corrections WHERE reception_id = $1",
+        [r.id],
+      ),
+    ).toBe("42501");
+  });
+});
+
+describe("erasing the customer (R16)", () => {
+  it("empties the corrections' words and phones and the reason for voiding; the facts stay", async () => {
+    const r = await received(shop, "Ana Ñ Borrable");
+    await update(
+      "owner",
+      r.id,
+      `brought_by_name = 'TOKEN-NAME', brought_by_phone = '8888-9999', reported = 'TOKEN-REPORTED',
+       odometer_km = 51000, damages = '[{"zone":"hood","kind":"dent","note":"TOKEN-MARK"}]',
+       belongings = '[{"item":"other","text":"TOKEN-OTHER"}]', belongings_note = 'TOKEN-NOTE'`,
+    );
+    await update(
+      "owner",
+      r.id,
+      "status = 'voided', void_reason = 'TOKEN-REASON'",
+    );
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    const kept =
+      JSON.stringify(await corrections(r.id)) + JSON.stringify(await row(r.id));
+    expect(kept).not.toMatch(/TOKEN|8888-?9999|88889999/);
+    const by = Object.fromEntries(
+      (await corrections(r.id)).map((c) => [c.part, c]),
+    );
+    expect(by.reading.after).toEqual({ odometer_km: 51000, fuel: 2 });
+    expect(by.damages.after).toEqual({
+      damages: [{ zone: "hood", kind: "dent" }],
+    });
+    expect(by.belongings.after).toEqual({
+      belongings: [{ item: "other" }],
+      note: null,
+    });
+    expect(by.brought_by).toMatchObject({
+      after: { name: null },
+      phone_after: null,
+    });
+    expect((await row(r.id)).status).toBe("voided");
+  });
+
+  it("after it, nothing is corrected back in; voiding still is, with its reason", async () => {
+    const r = await received(shop, "Ana Ñ Borrada");
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    expect(await update("owner", r.id, "brought_by_name = 'Otra vez Ñ'")).toBe(
+      "MB029",
+    );
+    expect(
+      await update(
+        "owner",
+        r.id,
+        "status = 'voided', void_reason = 'Duplicada.'",
+      ),
+    ).not.toBeTypeOf("string");
+    expect(await row(r.id)).toMatchObject({
+      status: "voided",
+      void_reason: "Duplicada.",
+      brought_by_name: null,
+    });
+  });
+
+  it("an «Otro» left wordless by the erasure still lets it be voided", async () => {
+    const r = await received(shop, "Ana Ñ Otro");
+    await update("owner", r.id, "belongings = $2::jsonb", [
+      JSON.stringify([{ item: "other", text: "Caja de herramientas" }]),
+    ]);
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    expect((await row(r.id)).belongings).toEqual([{ item: "other" }]);
+    expect(
+      await update("admin", r.id, "status = 'voided', void_reason = 'Doble.'"),
+    ).not.toBeTypeOf("string");
+    expect(await row(r.id)).toMatchObject({
+      status: "voided",
+      belongings: [{ item: "other" }],
+    });
+  });
+
+  it("a voiding says why, an erased customer's reception too", async () => {
+    const r = await received(shop, "Ana Ñ Sin Motivo");
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    expect(await update("owner", r.id, "status = 'voided'")).toBe("23514");
+    expect(
+      await update("owner", r.id, "status = 'voided', void_reason = '  '"),
+    ).toBe("23514");
+    expect((await row(r.id)).status).toBe("received");
+  });
+});
