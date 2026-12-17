@@ -652,36 +652,36 @@ describe("the required steps (R8, F2-H3)", () => {
     });
   });
 
-  it("a draft from before, with a step left empty, saves no later step until that one is done", async () => {
+  it("saves no step while one before it is still to do, whatever the request asks (a page left open, a forged one)", async () => {
     const { id } = await at2();
-    // As a draft saved before steps 3, 4 and 6 were required: at step 6, its report and reading empty.
-    await owner.query(
-      "UPDATE receptions SET step = 6, damages = '[]' WHERE id = $1",
-      [id],
-    );
+    const all = {
+      odometer: "1000",
+      fuel: "1",
+      noDamage: "1",
+      nothingLeft: "1",
+    };
     for (const n of [4, 5, 6])
-      expect(
-        await saved(id, n, {
-          odometer: "1000",
-          fuel: "1",
-          noDamage: "1",
-          nothingLeft: "1",
-        }),
-      ).toMatchObject({
+      expect(await saved(id, n, all)).toMatchObject({
         ok: false,
         error: "Primero anote lo que reporta el cliente, en el paso 3.",
       });
     expect(landing(await saved(id, 3, { reported: "Frenos." }))).toBe(
       to(id, 4),
     );
-    expect(await saved(id, 5, { noDamage: "1" })).toMatchObject({
-      ok: false,
-      error: "Primero anote el kilometraje y el combustible, en el paso 4.",
-    });
+    for (const n of [5, 6])
+      expect(await saved(id, n, all)).toMatchObject({
+        ok: false,
+        error: "Primero anote el kilometraje y el combustible, en el paso 4.",
+      });
     expect(landing(await saved(id, 4, { odometer: "1000", fuel: "1" }))).toBe(
       to(id, 5),
     );
+    expect(await saved(id, 6, all)).toMatchObject({
+      ok: false,
+      error: "Primero anote los daños, en el paso 5.",
+    });
     expect(landing(await saved(id, 5, { noDamage: "1" }))).toBe(to(id, 6));
+    expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 8));
   });
 });
 

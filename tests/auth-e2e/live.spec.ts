@@ -15,7 +15,7 @@ import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
 import { crDayIn, dateField, typePromise } from "../support/pickers";
 import { toast } from "../support/toasts";
-import { RECEIVED, TO_CUSTOMER } from "../support/received";
+import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -401,7 +401,7 @@ test("a reception discarded or received while someone types: what they typed sta
   await words(lucia).fill("Ahora también vibra.");
   await written(
     t.owner,
-    `UPDATE receptions SET ${TO_CUSTOMER} WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED} WHERE id = $1 RETURNING id`,
     [second],
   );
   await written(
@@ -1028,6 +1028,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
   // Reception corrects what the customer reports, on a phone: the admin's page lists it.
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(lucia);
   await lucia.getByLabel("Lo que dice el cliente").fill("Vibra el volante.");
   await lucia.getByRole("button", { name: "Guardar corrección" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
@@ -1069,6 +1070,7 @@ test("a correction typed on a page left open keeps the revision it showed throug
   );
   const admin = await as(browser, t.admin);
   await admin.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(admin);
   const said = admin.getByLabel("Lo que dice el cliente");
   await expect(said).toHaveValue("Chilla al frenar.");
   await said.fill("La corrigió la administradora.");
@@ -1076,6 +1078,7 @@ test("a correction typed on a page left open keeps the revision it showed throug
   // The owner corrects the same part; then a draft started in the shop makes the admin's page fetch again.
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(owner);
   await owner
     .getByLabel("Lo que dice el cliente")
     .fill("La corrigió la dueña.");

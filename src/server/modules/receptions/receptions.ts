@@ -603,7 +603,7 @@ export async function saveStep(
       return { ok: false, codes: ["cliente.borrado"] };
     // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
     const drawing = drawingOf(d.vehicle.type);
-    // Each required step before this one, answered (R8, F2-H3; the database's MB034; F2-H3's follow-up too).
+    // Each required step before this one, answered (R8, F2-H3; the database's MB038, MB039, MB034, MB040).
     const earlier = earlierMissing(d, drawing, step);
     if (earlier) return { ok: false, codes: [earlier] };
     // Gone, received or a step before it to answer first: then the fields have nothing to say (F2-H2, F2-H3).
@@ -699,7 +699,7 @@ export async function receiveReception(
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
-    // Every step before receiving is required (R8, F2-H3; the database's MB033, MB029, MB034; F2-H3's follow-up too).
+    // Every step before receiving is required (R8, F2-H3; the database's MB033, MB029, MB038, MB039, MB034, MB040).
     if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };

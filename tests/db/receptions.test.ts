@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
-import { receiveAsOwner } from "../support/received";
+import { ANSWERED, receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
 
 // The receptions table (docs/f2.md, F2-F): drafts step by step, the owner rule, roles, the number on receiving, the trail, erasure and expiry.
@@ -102,7 +102,7 @@ async function ready(t = shop) {
   if (typeof rows === "string") throw new Error(rows);
   const id = rows[0].id as string;
   await save(id, "step = 2", [], "reception", t);
-  await save(id, "damages = '[]', step = 6", [], "reception", t);
+  await save(id, `${ANSWERED}, damages = '[]', step = 6`, [], "reception", t);
   return { ...c, id };
 }
 
@@ -196,7 +196,7 @@ describe("a draft", () => {
     });
     // A mechanic reads both of a received one, as the reading itself.
     await save(d.id, "step = 2");
-    await save(d.id, "damages = '[]', step = 6");
+    await save(d.id, `${ANSWERED}, damages = '[]', step = 6`);
     await counter(d.id, "Ana Ñ Lee");
     expect(
       await as(
@@ -212,13 +212,15 @@ describe("a draft", () => {
     const d = await draft();
     const before = await row(d.id);
     await save(d.id, "step = 2");
-    expect(await save(d.id, "step = 3")).toEqual([
+    expect(await save(d.id, "reported = 'Ruido.', step = 3")).toEqual([
       expect.objectContaining({ step: 3, revision: 3 }),
     ]);
     expect(await save(d.id, "step = 2")).toEqual([
       expect.objectContaining({ step: 3, revision: 4 }),
     ]);
-    expect(await save(d.id, "damages = '[]', step = 9")).toBe("23514");
+    expect(await save(d.id, `${ANSWERED}, damages = '[]', step = 9`)).toBe(
+      "23514",
+    );
     const other = await car();
     for (const set of [
       `vehicle_id = '${other.vehicle}'`,
@@ -243,15 +245,18 @@ describe("a draft", () => {
     );
   });
 
-  it("reaches past the customer's step only from it; the report and the reading may be left out (R8, F2-F5)", async () => {
+  it("reaches past the customer's step only from it, the report and the reading given (R8, F2-F5, F2-H3)", async () => {
     const d = await draft();
     for (const step of [3, 4, 5])
       expect(await save(d.id, `step = ${step}`)).toBe("MB033");
     expect(await row(d.id)).toMatchObject({ step: 1, revision: 1 });
     await save(d.id, "step = 2");
-    expect(await save(d.id, "step = 4")).toEqual([
-      expect.objectContaining({ step: 4 }),
-    ]);
+    expect(
+      await save(
+        d.id,
+        "reported = 'Ruido.', odometer_unreadable = true, fuel = 2, step = 4",
+      ),
+    ).toEqual([expect.objectContaining({ step: 4 })]);
     // «Empezar otra con esto» (F2-F3): the draft it starts carries the reach of the one gone, in the same transaction.
     const c = await car();
     const client = await owner.connect();
@@ -264,19 +269,19 @@ describe("a draft", () => {
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
         [shop.shopId, c.vehicle],
       );
-      await client.query("UPDATE receptions SET step = 4 WHERE id = $1", [
+      await client.query("UPDATE receptions SET step = 2 WHERE id = $1", [
         rows[0].id,
       ]);
       await client.query("COMMIT");
-      expect(await row(rows[0].id)).toMatchObject({ step: 4 });
-      // A restart carries step 4 at most (it restarts steps 2 to 5): further, even then, is refused.
+      expect(await row(rows[0].id)).toMatchObject({ step: 2 });
+      // A restart carries step 2 at most, the report being required and never carried (F2-H3): further, even then, is refused.
       await client.query("BEGIN");
       const again = await client.query(
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
         [shop.shopId, (await car()).vehicle],
       );
       await expect(
-        client.query("UPDATE receptions SET step = 5 WHERE id = $1", [
+        client.query("UPDATE receptions SET step = 3 WHERE id = $1", [
           again.rows[0].id,
         ]),
       ).rejects.toMatchObject({ code: "MB033" });
@@ -549,11 +554,13 @@ describe("receiving at the counter (F2-H)", () => {
   });
 
   // An erased owner's drafts go with the erasure, and no vehicle passes to an erased customer: MB029 never meets a receipt.
-  it("checks the required steps first: the customer and the damages", async () => {
+  it("checks the required steps first: the customer, then each step's answer (R8, F2-H3)", async () => {
     const early = await draft();
     expect(await counter(early.id)).toBe("MB033");
     const bare = await draft();
     await save(bare.id, "step = 2");
+    expect(await counter(bare.id)).toBe("MB038");
+    await save(bare.id, ANSWERED);
     expect(await counter(bare.id)).toBe("MB034");
   });
 
@@ -756,7 +763,7 @@ describe("erasing the customer", () => {
     ]);
     await save(
       d.id,
-      "brought_by_name = $2, reported = $3, odometer_km = 45300, damages = $4, belongings = $5, belongings_note = $6",
+      "brought_by_name = $2, reported = $3, odometer_km = 45300, fuel = 2, damages = $4, belongings = $5, belongings_note = $6",
       [
         `Beto ${token}`,
         `Frenos ${token}`,

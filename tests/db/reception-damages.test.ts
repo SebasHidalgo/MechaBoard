@@ -6,7 +6,7 @@ import { DRAWINGS, drawingOf } from "@/lib/damage";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
-import { receiveAsOwner } from "../support/received";
+import { ANSWERED, receiveAsOwner } from "../support/received";
 
 // Step 5's marks in the database (docs/f2.md, F2-G): their shape, the drawing's zones, the kinds, the roles and the shop.
 
@@ -193,7 +193,7 @@ describe("a draft's damages", () => {
   it("are required from step 5 on (R8): no draft reaches it, passes it or is received with nothing recorded", async () => {
     const d = await draft();
     const step = (set: string) => mark(d.id, null, "reception", shop, set);
-    expect(await step("step = 4")).toHaveLength(1);
+    expect(await step(`${ANSWERED}, step = 4`)).toHaveLength(1);
     expect(await step("step = 5")).toBe("MB034");
     expect(await step("step = 6")).toBe("MB034");
     expect(await step("damages = '[]', step = 5")).toHaveLength(1);
@@ -214,7 +214,7 @@ describe("a draft's damages", () => {
       { zone: "trunk", kind: "dent" },
       { zone: "hood", kind: "scratch" },
     ]);
-    expect(await step("step = 6")).toHaveLength(1);
+    expect(await step(`${ANSWERED}, step = 6`)).toHaveLength(1);
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       d.vehicle,
     ]);
