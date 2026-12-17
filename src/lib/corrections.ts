@@ -3,6 +3,7 @@ import { belongingsShown, storedBelongings } from "./belongings";
 import { phoneShown } from "./customer-display";
 import { damagesShown, type Drawing, storedDamages } from "./damage";
 import { FUEL_LEVELS, kmShown } from "./reception";
+import { crTime, timeShown } from "./time-of-day";
 
 // A received reception's corrections (docs/f2.md, R12, F2-H2): the steps a member may correct, and each from what to what.
 
@@ -43,14 +44,13 @@ export const CORRECT_TITLE: Record<Correctable, string> = {
   8: "Corregir para cuándo se lo prometió",
 };
 
-const zone = { timeZone: "America/Costa_Rica" } as const;
-const momentOf = new Intl.DateTimeFormat("es-CR", {
-  ...zone,
+const dayOf = new Intl.DateTimeFormat("es-CR", {
+  timeZone: "America/Costa_Rica",
   dateStyle: "long",
-  timeStyle: "short",
 });
-/** «17 de diciembre de 2026, 4:00 p. m.», its hour on one line. */
-export const momentShown = (d: Date) => hourKept(momentOf.format(d));
+/** «17 de diciembre de 2026, 4:00 p. m.», its hour on one line; joined here, as ICUs join a long date and its hour differently. */
+export const momentShown = (d: Date) =>
+  `${dayOf.format(d)}, ${hourKept(timeShown(crTime(d)))}`;
 
 const NOTHING = "Nada anotado";
 const field = (side: unknown, key: string) =>
