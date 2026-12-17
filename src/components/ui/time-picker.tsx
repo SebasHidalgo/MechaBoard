@@ -95,6 +95,8 @@ export function TimePicker({
   const box = useRef<HTMLDivElement>(null);
   const [layer] = useState(canPop);
   const [open, setOpen] = useState(false);
+  // The time the form sends: the clock's or the typing's.
+  const [chosen, setChosen] = useState(defaultValue ?? "");
   const [parts, setParts] = useState<Parts>({
     hour: null,
     minute: 0,
@@ -106,12 +108,17 @@ export function TimePicker({
   const problemOf = (value: string): TimeProblem | null =>
     today && value <= crTime(new Date()) ? "early" : null;
 
-  useEffect(() => {
-    // Typed in the browser's own field before the scripts arrived: the typed field shows it.
+  useLayoutEffect(() => {
+    // Typed in the browser's own field before the scripts arrived: read before it turns hidden, so the typed field shows it.
     const kept = time.current?.value ?? "";
-    if (live && kept && text.current && !text.current.value)
-      text.current.value = timeShown(kept);
-  }, [live]);
+    if (kept && kept !== chosen) setChosen(kept);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
+  }, []);
+  // The time the form sends, in the hidden field and in the state that redraws it.
+  const send = (value: string) => {
+    setChosen(value);
+    if (time.current) setNative(time.current, value);
+  };
 
   useEffect(() => {
     // The day became today, or stopped being it: a time already chosen is said past, or no longer.
@@ -179,7 +186,7 @@ export function TimePicker({
     if (!p.hour || !p.half) return;
     const value = fromParts(p.hour, p.minute, p.half);
     if (text.current) setNative(text.current, timeShown(value));
-    if (time.current) setNative(time.current, value);
+    send(value);
     onProblem?.(null);
   };
   const done = () => {
@@ -218,7 +225,8 @@ export function TimePicker({
         name={name}
         // The browser's own field before the scripts; after, the time the clock or the typing chose, kept.
         type={live ? "hidden" : "time"}
-        defaultValue={defaultValue}
+        // A hidden field's value is its default: React writes it on each render, so it follows the time chosen (docs/forms.md).
+        defaultValue={chosen}
         {...(live ? {} : props)}
         className={cn(fieldClass, "min-h-13 numeric", className)}
       />
@@ -233,13 +241,10 @@ export function TimePicker({
             autoComplete="off"
             placeholder="Ej.: 4:30 p. m."
             maxLength={12}
-            defaultValue={
-              defaultText ?? (defaultValue ? timeShown(defaultValue) : "")
-            }
+            defaultValue={defaultText ?? (chosen ? timeShown(chosen) : "")}
             onInput={(e) => {
               const r = parseTime(e.currentTarget.value);
-              if (time.current)
-                setNative(time.current, r && "time" in r ? r.time : "");
+              send(r && "time" in r ? r.time : "");
               onProblem?.(null);
             }}
             onBlur={(e) => {

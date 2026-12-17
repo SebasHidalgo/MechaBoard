@@ -89,14 +89,12 @@ export function DatePicker({
   const clamp = (d: string) =>
     min && d < min ? min : max && d > max ? max : d;
 
-  useEffect(() => {
-    // Picked in the browser's own field before the scripts arrived: the typed field shows it.
+  useLayoutEffect(() => {
+    // Picked in the browser's own field before the scripts arrived: read before it turns hidden, so the typed field shows it.
     const kept = day.current?.value ?? "";
-    if (!live || !kept || kept === chosen) return;
-    setChosen(kept);
-    if (text.current) text.current.value = dayShown(kept);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
-  }, [live]);
+    if (kept && kept !== chosen) setChosen(kept);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
+  }, []);
 
   useEffect(() => {
     if (!open || !focus || !moving.current) return;
@@ -184,7 +182,7 @@ export function DatePicker({
     // Its button about to be disabled: the focus goes to the month's days, not lost.
     moving.current = to === first || to === last;
   };
-  const shownText = defaultText ?? (defaultValue ? dayShown(defaultValue) : "");
+  const shownText = defaultText ?? (chosen ? dayShown(chosen) : "");
   const describedBy =
     [props["aria-describedby"], live && chosen && realDay(chosen) && words]
       .filter(Boolean)
@@ -215,7 +213,8 @@ export function DatePicker({
           type={live ? "hidden" : "date"}
           min={min}
           max={max}
-          defaultValue={defaultValue}
+          // A hidden field's value is its default: React writes it on each render, so it follows the day chosen (docs/forms.md).
+          defaultValue={chosen}
           {...(live ? {} : props)}
           className={cn(fieldClass, "min-h-13 numeric", className)}
         />
