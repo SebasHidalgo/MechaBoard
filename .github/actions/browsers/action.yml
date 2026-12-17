@@ -1,5 +1,5 @@
 name: Playwright browsers
-description: Playwright's browsers and the system packages they need, from one cache by runner image (docs/deploy.md §5.10).
+description: Playwright's browsers and the system packages they need, from a cache by browsers, Playwright and runner image (docs/deploy.md §5.10).
 
 inputs:
   browsers:
@@ -15,17 +15,21 @@ runs:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-        echo "set=$(echo "$BROWSERS" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
-    # The newest cache of this image, Playwright and browsers; each new one is saved under its run.
+        echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        echo "set=$(echo "$BROWSERS" | tr ' ' '+')" >> "$GITHUB_OUTPUT"
+    # These browsers' newest cache for this Playwright and image, else for any, else any cache at all (docs/deploy.md §5.10).
     - id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-debs
-        key: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}-${{ github.run_id }}
-        restore-keys: playwright-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.set }}-
+        key: playwright-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.set }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.image }}-${{ github.run_id }}
+        restore-keys: |
+          playwright-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.set }}-${{ steps.pw.outputs.version }}-${{ steps.pw.outputs.image }}-
+          playwright-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.set }}-
+          playwright-${{ steps.pw.outputs.os }}-
     # apt takes a package it already holds instead of downloading it again; a cut install's apt-get, root's, is stopped before the retry.
     - id: install
       shell: bash

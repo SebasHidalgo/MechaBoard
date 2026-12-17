@@ -1497,12 +1497,18 @@ test("the received reception: its page for every member, the histories' lines th
     `Dueña recibida recibió el vehículo BÑT-577: recepción ${number}.`,
   );
 
-  // Its draft's address, left open on another phone, leads to it.
+  // Its draft's address, left open on another phone, leads to it; the scripts take the answer's code out of the address (Flash).
   const reception = await as(browser, t.reception);
   await reception.goto(`/app/recibir?recepcion=${id}&paso=8`);
-  await expect(reception).toHaveURL(
-    new RegExp(`/app/recepciones/${id}\\?aviso=recepcion-recibida$`),
-  );
+  await expect(reception).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(
+    toast(
+      reception,
+      "status",
+      "Esa recepción ya se recibió: así quedó.",
+      "info",
+    ),
+  ).toBeVisible();
   await expect(
     reception.getByRole("heading", { level: 1, name: `Recepción ${number}` }),
   ).toBeVisible();

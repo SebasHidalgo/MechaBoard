@@ -81,7 +81,8 @@ describe("the CI workflow", () => {
       expect(action).toMatch(
         /~\/\.cache\/ms-playwright\n\s+~\/\.cache\/playwright-debs/,
       );
-      expect(action).toMatch(/\$ImageOS-\$ImageVersion/);
+      expect(action).toMatch(/os=\$ImageOS"/);
+      expect(action).toMatch(/image=\$ImageVersion"/);
       expect(action).toMatch(
         /sudo cp ~\/\.cache\/playwright-debs\/\*\.deb \/var\/cache\/apt\/archives\//,
       );
@@ -95,10 +96,24 @@ describe("the CI workflow", () => {
         /uses: actions\/cache\/restore@[0-9a-f]{40} # v\d+/,
       );
       expect(action).toMatch(/key: playwright-.+-\$\{\{ github\.run_id \}\}\n/);
-      expect(action).toMatch(/restore-keys: playwright-.+\}\}-\n/);
       expect(action).toMatch(
         /if: steps\.install\.outputs\.fresh == 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v\d+/,
       );
+    });
+    // After #54's merge (F2-H2): main's first run on a key it had never saved found nothing, and a slow mirror cut it.
+    it("names the browsers before the image, so a new image or key restores these browsers' newest cache, then any", () => {
+      const pw = "\\$\\{\\{ steps\\.pw\\.outputs\\.";
+      expect(action).toMatch(
+        new RegExp(
+          `key: playwright-${pw}os }}-${pw}set }}-${pw}version }}-${pw}image }}-\\$\\{\\{ github\\.run_id }}\\n`,
+        ),
+      );
+      expect(action).toMatch(
+        new RegExp(
+          `restore-keys: \\|\\n\\s+playwright-${pw}os }}-${pw}set }}-${pw}version }}-${pw}image }}-\\n\\s+playwright-${pw}os }}-${pw}set }}-\\n\\s+playwright-${pw}os }}-\\n`,
+        ),
+      );
+      expect(action).toMatch(/set=\$\(echo "\$BROWSERS" \| tr ' ' '\+'\)/);
     });
     it("stops a stalled install and tries once more, never waiting out the job", () => {
       expect(action).toMatch(
