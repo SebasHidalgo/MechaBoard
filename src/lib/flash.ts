@@ -55,6 +55,10 @@ const FLASH = {
     variant: "info",
     text: "Esa recepción ya se recibió: así quedó.",
   },
+  "recepcion-paso-sin-guardar": {
+    variant: "warning",
+    text: "Esa recepción ya se recibió: lo que usted escribió en ese paso no se guardó. Así quedó.",
+  },
   "factor-listo": {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",

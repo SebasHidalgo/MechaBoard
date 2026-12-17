@@ -916,6 +916,10 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
     lucia.getByRole("definition").filter({ hasText: "2001" }),
   ).toHaveCount(1);
   await expect(agreedBox(lucia)).not.toBeChecked();
+  // Its own words: the vehicle's data, not «lo anotado» (F2-H2).
+  await expect(agreedBox(lucia)).toHaveAccessibleDescription(
+    /^Cambiaron los datos del vehículo mientras usted lo tenía abierto/,
+  );
 
   // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
   const wire = await cable(lucia);

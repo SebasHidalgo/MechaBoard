@@ -22,6 +22,8 @@ import {
   PROMISE_DAYS,
   PROMISE_HOURS,
   REVIEW_AGAIN,
+  type ReviewCause,
+  reviewChange,
 } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { staleSafe } from "@/lib/stale-action";
@@ -101,15 +103,16 @@ export function AcceptanceForm({
   const box = useRef<HTMLInputElement>(null);
   const sent = state?.ok === false ? state.values : undefined;
   const [accepted, setAccepted] = useState(sent?.acceptedBy ?? names[0] ?? "");
-  // Ticked for what the page showed before: something changed since, so the customer has not reviewed this.
-  const [stale, setStale] = useState(false);
+  // Ticked for what the page showed before: something changed since, so the customer has not reviewed this; which, said.
+  const [stale, setStale] = useState<ReviewCause | null>(null);
   const shown = useRef(reviewed);
   useLayoutEffect(() => {
-    if (shown.current === reviewed) return;
+    const cause = reviewChange(shown.current, reviewed);
+    if (!cause) return;
     shown.current = reviewed;
     if (box.current?.checked) {
       box.current.checked = false;
-      setStale(true);
+      setStale(cause);
     }
   }, [reviewed]);
   const refused = refusalToast(state, SHOWN);
@@ -130,7 +133,8 @@ export function AcceptanceForm({
       [errors[name] && `${name}-error`, hint].filter(Boolean).join(" ") ||
       undefined,
   });
-  const agreedProblem = errors.agreed ?? (stale ? REVIEW_AGAIN : undefined);
+  const agreedProblem =
+    errors.agreed ?? (stale ? REVIEW_AGAIN[stale] : undefined);
   const name = (value: string) => {
     const f = form.current?.elements.namedItem("acceptedBy");
     if (!(f instanceof HTMLInputElement)) return;
@@ -299,7 +303,7 @@ export function AcceptanceForm({
               // What it was ticked for: a kept draft brings it back only for the same.
               value={reviewed}
               defaultChecked={sent?.agreed === reviewed}
-              onChange={() => setStale(false)}
+              onChange={() => setStale(null)}
               aria-invalid={agreedProblem ? true : undefined}
               aria-describedby={[agreedProblem && "agreed-error", "terms"]
                 .filter(Boolean)

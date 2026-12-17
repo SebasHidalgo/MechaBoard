@@ -6,6 +6,8 @@ import {
   promiseOf,
   promisedShown,
   receptionNumber,
+  REVIEW_AGAIN,
+  reviewChange,
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
@@ -20,6 +22,40 @@ const ok = (form: Record<string, string>) => {
   if ("codes" in r) throw new Error(r.codes.join());
   return r.at.toISOString();
 };
+
+describe("the box (F2-H2)", () => {
+  const value = (...parts: string[]) => parts.join(".");
+  const was = value("a1", "v1", "c1", "t1");
+
+  it("names what changed since the page showed it, the notes first", () => {
+    expect(reviewChange(was, was)).toBeNull();
+    expect(reviewChange(was, value("a1", "v1", "c1", "t2"))).toBe("texto");
+    expect(reviewChange(was, value("a1", "v1", "c2", "t1"))).toBe("cliente");
+    expect(reviewChange(was, value("a1", "v2", "c1", "t1"))).toBe("vehiculo");
+    expect(reviewChange(was, value("a2", "v2", "c2", "t2"))).toBe("anotado");
+    // A value from no page: nothing of it was reviewed.
+    expect(reviewChange("x", was)).toBe("anotado");
+  });
+
+  it("says each cause in its own words, at the box", () => {
+    expect(REVIEW_AGAIN).toEqual({
+      anotado:
+        "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+      vehiculo:
+        "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+      cliente:
+        "Cambiaron los datos del cliente mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+      texto:
+        "Cambió el texto de aceptación del taller (su nombre o su teléfono) mientras usted lo tenía abierto: léalo con el cliente y marque de nuevo.",
+    });
+    for (const cause of Object.keys(
+      REVIEW_AGAIN,
+    ) as (keyof typeof REVIEW_AGAIN)[])
+      expect(acceptanceErrors([`agreed.${cause}`])).toEqual({
+        agreed: REVIEW_AGAIN[cause],
+      });
+  });
+});
 
 describe("the promise", () => {
   it("«Hoy» and «Mañana» are Costa Rica's days, at the hour chosen", () => {

@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import {
   ACCEPTED_BY_MAX,
   promiseOf,
+  reviewChange,
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
@@ -103,7 +104,13 @@ export const shopTerms = (shop: { name: string; phone: string }) => ({
   }),
 });
 
-/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle and its owner as shown, and the text; a change to any unticks it. */
+const part = (values: unknown[]) =>
+  createHash("sha256")
+    .update(JSON.stringify(values))
+    .digest("base64url")
+    .slice(0, 22);
+
+/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle, its owner as shown, and the text, a part each (REVIEW_PARTS); a change to any unticks it, and says which. */
 export function reviewedOf(
   d: {
     revision: number;
@@ -113,11 +120,12 @@ export function reviewedOf(
   terms: ReturnType<typeof shopTerms>,
 ) {
   const { vehicle: v, owner: o } = d;
-  const shown = [d.revision, v.plate, v.noPlate, v.type, v.line];
-  const who = [o.id, o.name, o.kind, o.erased, terms.version, terms.text];
-  return createHash("sha256")
-    .update(JSON.stringify([...shown, ...who]))
-    .digest("base64url");
+  return [
+    part([d.revision]),
+    part([v.plate, v.noPlate, v.type, v.line]),
+    part([o.id, o.name, o.kind, o.erased]),
+    part([terms.version, terms.text]),
+  ].join(".");
 }
 
 // Its last received visit, and its last reading (a visit may have had none).
@@ -507,7 +515,6 @@ export async function saveStep(
     return { ok: false, codes: ["recepcion.no-esta"] };
   if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
   const typed = fieldsOf(step, form);
-  if (Array.isArray(typed)) return { ok: false, codes: typed };
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     const d = await db.reception.findFirst({
@@ -524,6 +531,8 @@ export async function saveStep(
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
+    // Received or gone first: a reception no longer a draft never shows field errors (F2-H2).
+    if (Array.isArray(typed)) return { ok: false, codes: typed };
     // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
@@ -634,8 +643,11 @@ export async function receiveReception(
     );
     // Ticked for another page: something it showed changed since, so the customer has not reviewed this.
     const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
-    if (form.agreed !== reviewedOf({ revision: d.revision, ...shown }, terms))
-      return { ok: false, codes: ["agreed.cambio"] };
+    const cause = reviewChange(
+      form.agreed ?? "",
+      reviewedOf({ revision: d.revision, ...shown }, terms),
+    );
+    if (cause) return { ok: false, codes: [`agreed.${cause}`] };
     // The text kept is the one the customer read.
     const { count } = await db.reception.updateMany({
       where: { id, revision: d.revision, status: "draft" },
@@ -656,7 +668,7 @@ export async function receiveReception(
     const why = await whyNot(db, id);
     return {
       ok: false,
-      codes: [why === "recepcion.cambio" ? "agreed.cambio" : why],
+      codes: [why === "recepcion.cambio" ? "agreed.anotado" : why],
     };
   });
   return receive.catch((e: unknown) => {

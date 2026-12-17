@@ -118,9 +118,32 @@ export function promisedShown(at: Date, now: Date) {
   return `${words}, ${hourShown(timeKey.format(at))}`;
 }
 
-/** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now. */
-export const REVIEW_AGAIN =
-  "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.";
+/** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now; each cause its own words (F2-H2). */
+export const REVIEW_AGAIN = {
+  anotado:
+    "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+  vehiculo:
+    "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+  cliente:
+    "Cambiaron los datos del cliente mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
+  texto:
+    "Cambió el texto de aceptación del taller (su nombre o su teléfono) mientras usted lo tenía abierto: léalo con el cliente y marque de nuevo.",
+};
+export type ReviewCause = keyof typeof REVIEW_AGAIN;
+/** The box's value's parts, in this order (reviewedOf): the notes, the vehicle, its owner, the shop's text. */
+export const REVIEW_PARTS: readonly ReviewCause[] = [
+  "anotado",
+  "vehiculo",
+  "cliente",
+  "texto",
+];
+
+/** What changed between two values of the box, the first part that differs; null when none did. */
+export function reviewChange(was: string, now: string): ReviewCause | null {
+  if (was === now) return null;
+  const [a, b] = [was.split("."), now.split(".")];
+  return REVIEW_PARTS.find((_, i) => a[i] !== b[i]) ?? "anotado";
+}
 
 const MESSAGES: Record<string, [field: string, text: string]> = {
   day: ["day", "Elija para cuándo se lo promete."],
@@ -131,7 +154,10 @@ const MESSAGES: Record<string, [field: string, text: string]> = {
   otherTime: ["otherTime", "Escriba la hora."],
   "time.pasada": ["time", "Esa hora ya pasó: elija una más tarde."],
   agreed: ["agreed", "Marque que el cliente revisó y está de acuerdo."],
-  "agreed.cambio": ["agreed", REVIEW_AGAIN],
+  "agreed.anotado": ["agreed", REVIEW_AGAIN.anotado],
+  "agreed.vehiculo": ["agreed", REVIEW_AGAIN.vehiculo],
+  "agreed.cliente": ["agreed", REVIEW_AGAIN.cliente],
+  "agreed.texto": ["agreed", REVIEW_AGAIN.texto],
   acceptedBy: ["acceptedBy", "Escriba el nombre de quien acepta."],
   "acceptedBy.largo": [
     "acceptedBy",
