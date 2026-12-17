@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 
@@ -340,7 +341,8 @@ describe("correcting (F2-H2, R12)", () => {
     await eraseCustomer(shop.ctx.owner, r.customer);
     expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
       correctionClosed: "borrado",
-      canVoid: true,
+      voidClosed: "borrado",
+      canVoid: false,
       erased: true,
     });
     as("owner");
@@ -525,6 +527,28 @@ describe("voiding (F2-H2, R12)", () => {
     as("owner");
     await voiding(r.id, "Se recibió por error.");
     expect((await draftById(ctx, id))!.lastVisit).toBeNull();
+  });
+
+  it("its customer erased: refused, no new reason is written, and lands on its page, said (R16, F2-H3)", async () => {
+    const r = await received();
+    // The «Anular» page was open when the customer was erased, from another screen.
+    await eraseCustomer(shop.ctx.owner, r.customer);
+    as("owner");
+    expect(landing(await voiding(r.id, "Se recibió por error."))).toBe(
+      `/app/recepciones/${r.id}?aviso=anulacion-borrado`,
+    );
+    expect(flashOf("anulacion-borrado")).toEqual({
+      variant: "warning",
+      text: "Los datos del cliente de esta recepción se borraron: ya no se anula.",
+    });
+    expect(await row(r.id)).toMatchObject({
+      status: "received",
+      void_reason: null,
+    });
+    // An empty reason is no different: the erasure is said first.
+    expect(landing(await voiding(r.id, " "))).toBe(
+      `/app/recepciones/${r.id}?aviso=anulacion-borrado`,
+    );
   });
 
   it("reception and a mechanic are refused", async () => {

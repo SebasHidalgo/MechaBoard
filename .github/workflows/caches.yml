@@ -1,0 +1,34 @@
+name: Caches
+
+# Keeps the Actions caches well under GitHub's 10 GB, so main's are never evicted (docs/deploy.md §5.10).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+# Two at once would delete the same caches.
+concurrency:
+  group: caches
+
+# Deletes caches; reads the open pull requests and this repository's own script, never a pull request's code.
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/ci/caches.mjs

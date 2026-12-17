@@ -21,11 +21,12 @@ import {
 } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import { LAST_STEP } from "@/lib/reception";
+import { cn } from "@/lib/utils";
 import { requireShopSession } from "@/server/auth/session";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
-import { Heading, Row } from "../../clientes/parts";
+import { Heading, Row, rowClass, termClass } from "../../clientes/parts";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
 
@@ -113,8 +114,13 @@ export default async function Page({
           <Heading id="entrega">Entrega</Heading>
           <div className="overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
             <dl className="divide-y-2 divide-border-subtle">
-              <div className="grid content-start gap-1 px-5 py-4">
-                <dt className="flex items-center justify-between gap-3 text-app-label text-ink-muted">
+              <div className={rowClass}>
+                <dt
+                  className={cn(
+                    termClass,
+                    "flex items-center justify-between gap-3",
+                  )}
+                >
                   Se lo prometió para
                   {open && (
                     <Link

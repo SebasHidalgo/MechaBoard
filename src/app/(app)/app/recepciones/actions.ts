@@ -109,9 +109,14 @@ export const voidReceptionAction = shopAction(
     const id = form.receptionId ?? "";
     const answer = await voidReception(ctx, id, form);
     if (!answer.ok) {
-      if (answer.codes.includes("recepcion.anulada") && UUID.test(id)) {
+      const away = answer.codes.includes("recepcion.anulada")
+        ? "recepcion-ya-anulada"
+        : answer.codes.includes("cliente.borrado")
+          ? "anulacion-borrado"
+          : null;
+      if (away && UUID.test(id)) {
         revalidatePath(...PAGE);
-        redirect(`${receptionHref(id)}?aviso=recepcion-ya-anulada`);
+        redirect(`${receptionHref(id)}?aviso=${away}`);
       }
       if (answer.codes.includes("recepcion.no-esta"))
         throw new Refusal(NOT_HERE, {

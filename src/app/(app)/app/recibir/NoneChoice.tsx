@@ -13,7 +13,7 @@ export const chipLabel =
 export const chip =
   "group/chip flex items-stretch overflow-hidden rounded-control border-2 border-border-field bg-surface-raised transition-colors duration-(--duration-fast) ease-standard hover:border-border-strong has-checked:border-border-strong has-checked:bg-surface-inverse has-checked:text-ink-inverse has-[input[type=checkbox]:focus-visible]:outline-3 has-[input[type=checkbox]:focus-visible]:outline-offset-2 has-[input[type=checkbox]:focus-visible]:outline-focus";
 /** A chip held while its other side holds something: off, not disabled, so the keyboard still reaches it and hears why. */
-export const heldChip =
+const heldChip =
   "cursor-not-allowed border-border-subtle bg-surface-sunken text-ink-muted hover:border-border-subtle";
 
 /** A step's «none» checkbox (F2-H3): it excludes the rest of its part both ways; while that part holds something it is held, with the line saying why. */

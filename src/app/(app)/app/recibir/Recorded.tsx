@@ -7,7 +7,9 @@ import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesShown, kindLabel, zoneLabel } from "@/lib/damage";
 import { Badge } from "@/components/ui/badge";
 import { LAST_STEP, type Missing, readingShown, STEPS } from "@/lib/reception";
+import { cn } from "@/lib/utils";
 import type { Draft } from "@/server/modules/receptions/receptions";
+import { rowClass, termClass } from "../clientes/parts";
 import { ownerName } from "./parts";
 
 /** What a reception holds, as a draft's steps and a received one's page show it. */
@@ -89,8 +91,13 @@ export function Recorded({
         const lacks = missing.find((m) => m.n === s.n);
         return (
           // «Cambiar» on the step's own line, its target over the row's padding, nothing painted under the value: the value takes the row's whole width.
-          <div key={s.n} className="grid gap-0.5 px-4 py-2.5">
-            <dt className="flex items-center justify-between gap-3 text-app-meta font-semibold text-ink-muted">
+          <div key={s.n} className={rowClass}>
+            <dt
+              className={cn(
+                termClass,
+                "flex items-center justify-between gap-3",
+              )}
+            >
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {s.title}
                 {lacks && (

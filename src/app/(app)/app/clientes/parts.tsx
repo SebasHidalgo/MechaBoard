@@ -31,6 +31,10 @@ export function Heading({
   );
 }
 
+/** A fact row's box and its term: every card of facts, «Lo anotado» too, reads the same (F2-H3). */
+export const rowClass = "grid content-start gap-1 px-5 py-4";
+export const termClass = "text-app-label text-ink-muted";
+
 export function Row({
   term,
   className,
@@ -41,8 +45,8 @@ export function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("grid content-start gap-1 px-5 py-4", className)}>
-      <dt className="text-app-label text-ink-muted">{term}</dt>
+    <div className={cn(rowClass, className)}>
+      <dt className={termClass}>{term}</dt>
       <dd className="grid justify-items-start gap-0.5">{children}</dd>
     </div>
   );

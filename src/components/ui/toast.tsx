@@ -71,9 +71,9 @@ const LOOK: Record<ToastVariant, { Icon: Icon; card: string; icon: string }> = {
   },
 };
 
-// The top, under a shell's top bar (--toast-top, globals.css); on a phone, the scripts dock it over the bottom bars (toast-dock.ts).
+// The top, under a shell's top bar (--toast-top, globals.css), the page's gutter from its sides; on a phone, the scripts dock it over the bottom bars (toast-dock.ts).
 const REGION =
-  "pointer-events-none fixed right-0 left-(--toast-left) top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw-1rem))] flex-col gap-2";
+  "pointer-events-none fixed right-0 left-(--toast-left) top-(--toast-top) z-toast mx-auto flex w-[min(30rem,calc(100vw_-_2_*_var(--toast-inset)))] flex-col gap-2";
 const CLOSE =
   "grid size-tap shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
 

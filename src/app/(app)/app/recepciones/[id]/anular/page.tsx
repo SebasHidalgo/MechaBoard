@@ -30,6 +30,22 @@ const HOW = [
   "Lo anotado y lo que aceptó el cliente quedan para consulta; ya no cuenta como la última visita del vehículo.",
 ];
 
+// Why this person may not void it now: the page's own state (R12, R16).
+const CLOSED = {
+  anulada: {
+    title: "Esta recepción ya está anulada",
+    text: "Su página dice quién la anuló, cuándo y por qué.",
+  },
+  rol: {
+    title: `Anular una recepción es para ${roleName("owner")} y ${roleName("admin")}`,
+    text: `Si se recibió por error, pídaselo a ${roleName("admin")} o al ${roleName("owner")}.`,
+  },
+  borrado: {
+    title: "Los datos de su cliente se borraron",
+    text: "Una recepción cuyo cliente se borró ya no se anula: no se le escribe nada nuevo, ni el motivo.",
+  },
+} as const;
+
 // Voiding a received reception (F2-H2, R12): the owner's and the admin's, with its reason.
 export default async function Page({
   params,
@@ -49,24 +65,15 @@ export default async function Page({
       lead={`${plateShown(r.vehicle.plate, r.vehicle.noPlate)}, ${r.vehicle.line}`}
     />
   );
-  // Voided already, or a role that does not void: the page's own state.
-  if (!r.canVoid)
+  // Voided already, a role that does not void, or its customer erased: the page's own state.
+  if (r.voidClosed) {
+    const closed = CLOSED[r.voidClosed];
     return (
       <div className="grid gap-8 md:gap-10">
         <ShopShown shopId={ctx.shopId} />
         {header}
         <div className="grid max-w-2xl justify-items-start gap-5">
-          <Notice
-            title={
-              r.voided
-                ? "Esta recepción ya está anulada"
-                : `Anular una recepción es para ${roleName("owner")} y ${roleName("admin")}`
-            }
-          >
-            {r.voided
-              ? "Su página dice quién la anuló, cuándo y por qué."
-              : `Si se recibió por error, pídaselo a ${roleName("admin")} o al ${roleName("owner")}.`}
-          </Notice>
+          <Notice title={closed.title}>{closed.text}</Notice>
           <Link
             href={back.href}
             className={buttonVariants({
@@ -80,6 +87,7 @@ export default async function Page({
         </div>
       </div>
     );
+  }
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />

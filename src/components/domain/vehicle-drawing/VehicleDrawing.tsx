@@ -154,32 +154,27 @@ export function VehicleDrawing({
                 ? ring(shape, i, [["stroke-border-strong", 3]])
                 : null,
           )}
-          {g.zones.map((shape, i) => {
-            const number = numbers.get(shape.zone);
-            const first = g.zones.findIndex((z) => z.zone === shape.zone) === i;
-            return number && first ? (
-              <g key={i}>
-                <circle
-                  cx={shape.at[0]}
-                  cy={shape.at[1]}
-                  r={12}
-                  strokeWidth={1.5}
-                  className="fill-danger stroke-surface-raised"
-                />
-                <text
-                  x={shape.at[0]}
-                  y={shape.at[1]}
-                  dy="0.36em"
-                  textAnchor="middle"
-                  className="fill-danger-ink font-sans text-app-label font-bold"
-                >
-                  {number}
-                </text>
-              </g>
-            ) : null;
-          })}
         </g>
       </svg>
+      {/* Each mark's number over its zone, never scaled with the picture: E's smallest size at any width (F2-H3). */}
+      {g.zones.map((shape, i) => {
+        const number = numbers.get(shape.zone);
+        const first = g.zones.findIndex((z) => z.zone === shape.zone) === i;
+        return number && first ? (
+          <span
+            key={i}
+            aria-hidden="true"
+            data-number={shape.zone}
+            className="pointer-events-none absolute grid size-5.5 -translate-1/2 place-items-center rounded-pill border-[1.5px] border-surface-raised bg-danger font-sans numeric text-app-meta leading-none font-bold text-danger-ink"
+            style={{
+              left: pct(shape.at[0], g.width),
+              top: pct(shape.at[1], g.height),
+            }}
+          >
+            {number}
+          </span>
+        ) : null;
+      })}
       {/* The views' names over the picture, never scaled with it: E's smallest size at any width (F2-H2). */}
       {g.labels.map(({ text, at }) => (
         <span

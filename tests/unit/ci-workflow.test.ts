@@ -217,6 +217,7 @@ describe("the CI workflow", () => {
 describe("the workflow in a public repository", () => {
   const FILES = [
     ".github/workflows/ci.yml",
+    ".github/workflows/caches.yml",
     ".github/actions/browsers/action.yml",
   ];
   const scripts = (text: string) =>

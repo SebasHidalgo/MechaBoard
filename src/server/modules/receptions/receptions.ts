@@ -896,12 +896,14 @@ export async function voidReception(
     assertCan(me.role, { action: "voidReception" });
     const r = await db.reception.findFirst({
       where: { id },
-      select: { status: true },
+      select: { status: true, customer: { select: { erasedAt: true } } },
     });
     if (!r || r.status === "draft")
       return { ok: false, codes: ["recepcion.no-esta"] };
     if (r.status === "voided")
       return { ok: false, codes: ["recepcion.anulada"] };
+    // An erased customer's reception takes no new free text, a reason included (R16, F2-H3).
+    if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
     if (codes.length) return { ok: false, codes };
     await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
     const { count } = await db.reception.updateMany({
@@ -1019,6 +1021,14 @@ export async function receptionById(
         person ? (names.get(person) ?? null) : null;
       const vehicle = vehicleOf(r.vehicle);
       const received = r.status === "received";
+      // Why this person may not void it now: voided, a role that does not, or its customer erased (R12, R16).
+      const voidClosed = !received
+        ? ("anulada" as const)
+        : !can(me.role, { action: "voidReception" })
+          ? ("rol" as const)
+          : r.customerSnapshot === null
+            ? ("borrado" as const)
+            : null;
       return {
         id: r.id,
         revision: r.revision,
@@ -1045,7 +1055,8 @@ export async function receptionById(
               : r.customerSnapshot === null
                 ? ("borrado" as const)
                 : null,
-        canVoid: received && can(me.role, { action: "voidReception" }),
+        voidClosed,
+        canVoid: voidClosed === null,
         erased: r.customerSnapshot === null,
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,

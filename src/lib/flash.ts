@@ -79,6 +79,10 @@ const FLASH = {
     text: "Los datos del cliente de esta recepción se borraron: ya no se corrige.",
   },
   "recepcion-anulada": { variant: "success", text: "Recepción anulada." },
+  "anulacion-borrado": {
+    variant: "warning",
+    text: "Los datos del cliente de esta recepción se borraron: ya no se anula.",
+  },
   "recepcion-ya-anulada": {
     variant: "info",
     text: "Esa recepción ya estaba anulada: así quedó.",

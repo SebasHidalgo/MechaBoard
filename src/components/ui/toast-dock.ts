@@ -9,6 +9,8 @@ const DOCKS = "[data-tab-bar], [data-action-bar], [role=dialog]";
 const CONTROLS =
   "button, a[href], summary, [role=button], [role=radio], [role=checkbox], [role=combobox], input[type=checkbox], input[type=radio]";
 const FIELDS = "input:not([type=hidden]), textarea, select";
+// The page's title: a computer's toast never covers it (F2-H3).
+const TITLES = "main h1, #step-title";
 const HIDDEN = '[style*="display: none"]';
 const SETTLE = 250;
 
@@ -53,15 +55,32 @@ function floor(room: number) {
   return Math.max(0, gap) + GAP;
 }
 
+// A title's words, not its block: a short one leaves a toast its place beside it.
+function wordsBox(el: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getBoundingClientRect();
+}
+
+// The page's gutter, in pixels (--toast-inset, globals.css).
+function inset() {
+  const root = getComputedStyle(document.documentElement);
+  return (
+    parseFloat(root.getPropertyValue("--toast-inset")) *
+    parseFloat(root.fontSize)
+  );
+}
+
 function band(
   el: Element | null,
   lo: number,
   hi: number,
   across: Across,
+  box = el?.getBoundingClientRect(),
 ): Band | null {
   if (!shown(el) || el === document.body || el.closest("[data-toaster]"))
     return null;
-  const r = el.getBoundingClientRect();
+  const r = box!;
   const beside = across && (r.right <= across.left || r.left >= across.right);
   return r.bottom > lo && r.top < hi && r.width > 0 && !beside
     ? { top: r.top, bottom: r.bottom }
@@ -129,6 +148,9 @@ function follow(el: HTMLElement) {
     return {
       controls: [...document.querySelectorAll(CONTROLS)].map(near).filter(keep),
       fields: words().map(near).filter(keep),
+      titles: [...document.querySelectorAll(TITLES)]
+        .map((t) => band(t, edge, hi, across, wordsBox(t)))
+        .filter(keep),
       used: [pressed, controlOf(document.activeElement)]
         .map((e) => band(e, edge, hi, across))
         .filter(keep),
@@ -170,16 +192,16 @@ function follow(el: HTMLElement) {
     if (keep !== null && performance.now() - scrolled < SETTLE) at = keep;
     else {
       const side = {
-        left: window.innerWidth - GAP - mid.width,
-        right: window.innerWidth - GAP,
+        left: window.innerWidth - inset() - mid.width,
+        right: window.innerWidth - inset(),
       };
       const find = (across: Across) => {
-        const { controls, fields, used } = bands(edge, hi, across);
+        const { controls, fields, titles, used } = bands(edge, hi, across);
         return free(
           edge,
           hi,
           height,
-          [...controls, ...fields, ...used],
+          [...controls, ...fields, ...titles, ...used],
           GAP,
           true,
         );
@@ -191,7 +213,7 @@ function follow(el: HTMLElement) {
     }
     if (right) {
       el.style.marginLeft = "auto";
-      el.style.marginRight = `${GAP}px`;
+      el.style.marginRight = `${inset()}px`;
     }
     el.style.top = `${at}px`;
   };
