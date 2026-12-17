@@ -77,16 +77,12 @@ describe("the CI workflow", () => {
   // On #26 the browsers came from the cache, and WebKit's system packages took the job's 20 minutes.
   describe("the browsers' action", () => {
     const action = readFileSync(".github/actions/browsers/action.yml", "utf8");
-    it("keeps the browsers and the system packages they need in one cache, by runner image", () => {
+    it("keeps the browsers and the system packages they need in one cache", () => {
       expect(action).toMatch(
         /~\/\.cache\/ms-playwright\n\s+~\/\.cache\/playwright-debs/,
       );
-      expect(action).toMatch(/\$ImageOS-\$ImageVersion/);
       expect(action).toMatch(
         /sudo cp ~\/\.cache\/playwright-debs\/\*\.deb \/var\/cache\/apt\/archives\//,
-      );
-      expect(action).toMatch(
-        /cp \/var\/cache\/apt\/archives\/\*\.deb ~\/\.cache\/playwright-debs\//,
       );
     });
     // After #35 and #47 (F2-H2): a cache saved once grew stale, and every run downloaded 48 MB from a slow mirror.
@@ -95,9 +91,72 @@ describe("the CI workflow", () => {
         /uses: actions\/cache\/restore@[0-9a-f]{40} # v\d+/,
       );
       expect(action).toMatch(/key: playwright-.+-\$\{\{ github\.run_id \}\}\n/);
-      expect(action).toMatch(/restore-keys: playwright-.+\}\}-\n/);
       expect(action).toMatch(
         /if: steps\.install\.outputs\.fresh == 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v\d+/,
+      );
+    });
+    // After #54's merge (F2-H2): main's first run on a name it had never saved found nothing, and a slow mirror cut it.
+    describe("its cache's name", () => {
+      const key = action.match(/\n\s+key: (playwright-.+)\n/)?.[1] ?? "";
+      const fallbacks = (
+        action.match(/restore-keys: \|\n((?: +playwright-.+\n)+)/)?.[1] ?? ""
+      )
+        .trim()
+        .split(/\n\s*/);
+      const named = (template: string, set: string, image = "20261129.15.1") =>
+        template
+          .replaceAll("${{ steps.pw.outputs.os }}", "ubuntu26")
+          .replaceAll("${{ steps.pw.outputs.set }}", set)
+          .replaceAll("${{ steps.pw.outputs.version }}", "1.65.1")
+          .replaceAll("${{ steps.pw.outputs.image }}", image)
+          .replaceAll("${{ github.run_id }}", "50114754448");
+      const restores = (set: string, saved: string) =>
+        fallbacks.findIndex((f) => saved.startsWith(named(f, set)));
+      it("names the system, the browsers joined by «+», Playwright, the image and the run", () => {
+        expect(action).toMatch(/os=\$ImageOS"/);
+        expect(action).toMatch(/image=\$ImageVersion"/);
+        expect(action).toMatch(/set=\$\(echo "\$BROWSERS" \| tr ' ' '\+'\)/);
+        expect(named(key, "chromium+webkit")).toBe(
+          "playwright-ubuntu26-chromium+webkit-1.65.1-20261129.15.1-50114754448",
+        );
+      });
+      it("restores this image's cache first, then these browsers' from any image, then any cache at all", () => {
+        const both = named(key, "chromium+webkit");
+        const elsewhere = named(key, "chromium+webkit", "20261214.36.1");
+        expect(fallbacks).toHaveLength(3);
+        expect(restores("chromium+webkit", both)).toBe(0);
+        expect(restores("chromium+webkit", elsewhere)).toBe(1);
+        expect(restores("chromium", both)).toBe(2);
+        expect(restores("chromium+webkit", named(key, "chromium"))).toBe(2);
+        expect(
+          restores(
+            "chromium",
+            "playwright-ubuntu26-20261129.15.1-1.65.1-chromium",
+          ),
+        ).toBe(2);
+      });
+    });
+    it("saves a cache under its own name whenever it restored another's", () => {
+      expect(action).toMatch(
+        /EXACT: \$\{\{ steps\.cache\.outputs\.cache-primary-key \}\}\n\s+MATCHED: \$\{\{ steps\.cache\.outputs\.cache-matched-key \}\}\n/,
+      );
+      expect(action).toMatch(
+        /if \[ -n "\$new" \] \|\| \[\[ "\$MATCHED" != "\$\{EXACT%-\*\}-"\* \]\]; then echo "fresh=true"/,
+      );
+    });
+    it("keeps only this set's browsers and the packages installed now, so a cache carries nothing old", () => {
+      expect(action).toMatch(
+        /case " \$BROWSERS " in \*" webkit "\*\) ;; \*\) rm -rf ~\/\.cache\/ms-playwright\/webkit-\*;; esac/,
+      );
+      expect(action).toMatch(
+        /dpkg-query -W -f='\$\{Package\}_\$\{Version\}\\n' \| sed 's\/:\/%3a\/g'/,
+      );
+      expect(action).toMatch(/rm -f ~\/\.cache\/playwright-debs\/\*\.deb\n/);
+      expect(action).toMatch(
+        /grep -qxF "\$\{name%_\*\}" <<< "\$installed"; then cp "\$deb" ~\/\.cache\/playwright-debs\/; fi/,
+      );
+      expect(action).toMatch(
+        /new=\$\(comm -13 <\(echo "\$held" \| sort\) <\(ls ~\/\.cache\/playwright-debs \| sort\)\)/,
       );
     });
     it("stops a stalled install and tries once more, never waiting out the job", () => {
