@@ -78,7 +78,7 @@ function useSections(items: NavItem[]) {
 // From `from`: the sections as pills in the top bar, the current one vermilion.
 export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
   const nav = useSections(items);
-  // From 768 to 1023 px the bar is shared with the shop's name: each pill its icon over its name, as in the tab bar (F2-H2).
+  // From 768 to 1279 px the bar is shared with the shop's name: each pill its icon over its name, as in the tab bar (F2-H2).
   const compact = from === "md";
   return (
     <nav aria-label="Secciones" className={TOP[from]}>
@@ -92,7 +92,7 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
               className={cn(
                 "flex min-h-tap items-center rounded-pill border-2 font-bold transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
                 compact
-                  ? "flex-col justify-center gap-0.5 px-3 text-app-meta lg:flex-row lg:gap-2 lg:pr-4 lg:pl-3 lg:text-app-body"
+                  ? "flex-col justify-center gap-0.5 px-3 text-app-meta xl:flex-row xl:gap-2 xl:pr-4 xl:pl-3 xl:text-app-body"
                   : "gap-2 pr-4 pl-3",
                 current
                   ? "border-border-strong bg-accent text-accent-ink"
@@ -108,14 +108,14 @@ export function TopNav({ items, from }: { items: NavItem[]; from: From }) {
                 {compact && (
                   <Count
                     count={count}
-                    className="absolute -top-2 -right-3.5 lg:hidden"
+                    className="absolute -top-2 -right-3.5 xl:hidden"
                   />
                 )}
               </span>
               {label}
               <Count
                 count={count}
-                className={cn("-mr-1", compact && "hidden lg:grid")}
+                className={cn("-mr-1", compact && "hidden xl:grid")}
               />
             </Link>
           </li>
