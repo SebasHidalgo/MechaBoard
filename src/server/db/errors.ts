@@ -115,6 +115,10 @@ export class DamageDrawingError extends Error {
 export class PromisePassedError extends Error {
   name = "PromisePassedError";
 }
+// One person's live reloads are full (form_reloads_guard): the page comes back without the values.
+export class ReloadLimitError extends Error {
+  name = "ReloadLimitError";
+}
 // What a refusal means to the app; the codes left out (MB006, MB007, MB010, MB027, MB032) would be a bug and stay the database's (retired: MB004, MB009).
 const REFUSALS: Record<string, () => Error> = {
   MB001: () => new LastOwnerError("last_owner"),
@@ -152,6 +156,8 @@ const REFUSALS: Record<string, () => Error> = {
   MB034: () => new ForbiddenError("reception_damages_missing"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
+  // The database alone counts a person's reloads (docs/forms.md).
+  MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),

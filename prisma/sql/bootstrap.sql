@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261226100000', true);
+SELECT set_config('app.bootstrap_version', '20261228100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1099,6 +1099,55 @@ $$;
 CREATE OR REPLACE TRIGGER form_submissions_sweep AFTER INSERT ON public.form_submissions
   FOR EACH STATEMENT EXECUTE FUNCTION app.form_submissions_sweep();
 
+-- A reload's values (docs/forms.md, "A reload's values"): app_form keeps one for the person app.form_person names, and reads it back, live only.
+ALTER TABLE public.form_reloads FORCE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION app.form_person() RETURNS uuid
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT nullif(current_setting('app.form_person', true), '')::uuid $$;
+-- Guillermo's default, changeable: live reloads one person may hold.
+CREATE OR REPLACE FUNCTION app.form_reloads_per_person() RETURNS integer
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT 20 $$;
+GRANT SELECT (key, person, sealed, expires_at), INSERT (key, person, sealed)
+  ON public.form_reloads TO app_form;
+DROP POLICY IF EXISTS form_reloads_read ON public.form_reloads;
+CREATE POLICY form_reloads_read ON public.form_reloads
+  FOR SELECT TO app_form
+  USING (key = (SELECT app.form_key()) AND person = (SELECT app.form_person()) AND expires_at > now());
+DROP POLICY IF EXISTS form_reloads_keep ON public.form_reloads;
+CREATE POLICY form_reloads_keep ON public.form_reloads
+  FOR INSERT TO app_form
+  WITH CHECK (key = (SELECT app.form_key()) AND person = (SELECT app.form_person()));
+-- The limit for every writer, under a lock per person; as the owner, since app_form sees only the row it names.
+CREATE OR REPLACE FUNCTION app.form_reloads_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('form_reloads:' || NEW.person::text));
+  IF (SELECT count(*) FROM public.form_reloads r
+      WHERE r.person = NEW.person AND r.expires_at > now()) >= app.form_reloads_per_person() THEN
+    RAISE EXCEPTION 'form_reload_limit' USING ERRCODE = 'MB035';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER form_reloads_guard BEFORE INSERT ON public.form_reloads
+  FOR EACH ROW EXECUTE FUNCTION app.form_reloads_guard();
+-- Up to 100 expired rows leave with each new one, as form_submissions_sweep; the daily job takes the rest (section 12).
+CREATE OR REPLACE FUNCTION app.form_reloads_sweep() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  WITH due AS MATERIALIZED (
+    SELECT f.key FROM public.form_reloads f WHERE f.expires_at <= now()
+    ORDER BY f.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.form_reloads s USING due WHERE s.key = due.key;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER form_reloads_sweep AFTER INSERT ON public.form_reloads
+  FOR EACH STATEMENT EXECUTE FUNCTION app.form_reloads_sweep();
+
 -- 12. Background jobs (as app_job, docs/tenancy.md): each names its kind, and reaches only that kind's rows.
 CREATE OR REPLACE FUNCTION app.job_kind() RETURNS text
   LANGUAGE sql STABLE SET search_path = ''
@@ -1127,6 +1176,16 @@ CREATE POLICY shop_invitations_expired_delete ON public.shop_invitations
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'shop_invitation_retention'
          AND used_at IS NULL AND LEAST(revoked_at, expires_at) < now() - interval '90 days');
+-- A reload's values (section 11): what no new one swept goes daily, once expired.
+GRANT SELECT (key, expires_at), DELETE ON public.form_reloads TO app_job;
+DROP POLICY IF EXISTS form_reloads_expired_read ON public.form_reloads;
+CREATE POLICY form_reloads_expired_read ON public.form_reloads
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'form_reload_retention' AND expires_at <= now());
+DROP POLICY IF EXISTS form_reloads_expired_delete ON public.form_reloads;
+CREATE POLICY form_reloads_expired_delete ON public.form_reloads
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'form_reload_retention' AND expires_at <= now());
 -- The IP hash's hour (/privacidad): the quota counts one hour back, so the daily job empties it after that.
 GRANT UPDATE (ip_hash) ON public.pilot_requests TO app_job;
 DROP POLICY IF EXISTS pilot_requests_ip_read ON public.pilot_requests;
@@ -2949,7 +3008,7 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.aal(), app.is_admin(), app.shop_
   app.record_shop_invitation_email(uuid, public.invitation_email_status) TO app_operator;
 GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot_requests_per_hour()
   TO app_pilot;
-GRANT EXECUTE ON FUNCTION app.form_key() TO app_form;
+GRANT EXECUTE ON FUNCTION app.form_key(), app.form_person() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
   app.prune_auth_log(), app.pilot_ip_hashes_due() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;

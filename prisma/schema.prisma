@@ -607,6 +607,19 @@ model FormSubmission {
   @@map("form_submissions")
 }
 
+// A reload's values before the scripts (docs/forms.md): one person's, sealed, ten minutes, 20 at once.
+model FormReload {
+  key       String   @id
+  person    String   @db.Uuid
+  sealed    Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @default(dbgenerated("(now() + '00:10:00'::interval)")) @map("expires_at") @db.Timestamptz(6)
+
+  @@index([person, expiresAt])
+  @@index([expiresAt])
+  @@map("form_reloads")
+}
+
 // A reception's life (R18): a draft step by step (F2-F), received with its number (F2-H), or voided.
 enum ReceptionStatus {
   draft

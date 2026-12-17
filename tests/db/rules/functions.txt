@@ -34,6 +34,10 @@ app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER
 app.email_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.forget_auth_log(uuid,text) → void: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.form_key() → text: sql, stable, invoker, search_path="", owner <owner>
+app.form_person() → uuid: sql, stable, invoker, search_path="", owner <owner>
+app.form_reloads_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.form_reloads_per_person() → integer: sql, immutable, invoker, search_path="", owner <owner>
+app.form_reloads_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.form_submissions_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.has_owner(uuid) → boolean: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.hold_shop(uuid) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

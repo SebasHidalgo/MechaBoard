@@ -52,6 +52,8 @@ export const REQUIRED_TRIGGERS = [
   "shop_invitation_emails.shop_invitation_emails_guard",
   "shop_invitation_emails.shop_invitation_emails_log",
   "form_submissions.form_submissions_sweep",
+  "form_reloads.form_reloads_guard",
+  "form_reloads.form_reloads_sweep",
   "code_requests.code_requests_guard",
   "profiles.profiles_link",
   "profiles.profiles_account",

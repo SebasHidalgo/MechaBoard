@@ -13,6 +13,7 @@ type JobKind =
   | "abandoned_account_cleanup"
   | "auth_log_retention"
   | "code_request_retention"
+  | "form_reload_retention"
   | "reception_drafts";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
