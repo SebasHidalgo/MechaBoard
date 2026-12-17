@@ -3,9 +3,11 @@ import pg from "pg";
 import { signIn } from "../support/auth";
 import {
   arranged,
+  chipOf,
   next,
   stepUrl,
   STEP_8,
+  throughReading,
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
@@ -156,7 +158,7 @@ test("both save the belongings at once, on phones: the dialog, and «Usar lo de 
   });
 });
 
-test("a reception discarded while someone chooses the belongings: they stay to read, and «Empezar otra con esto» brings them back after the damages' step", async ({
+test("a reception discarded while someone chooses the belongings: they stay to read, and «Empezar otra con esto» brings them back after the steps before them", async ({
   browser,
 }) => {
   const t = await team("idas6");
@@ -192,13 +194,13 @@ test("a reception discarded while someone chooses the belongings: they stay to r
     lucia.getByRole("textbox", { name: "Nota de las pertenencias" }),
   ).toHaveValue("Todo atrás");
 
-  // The new draft stops at the damages' step, which is required and never carried: the belongings wait for theirs.
+  // The new draft stops at the report's step, which is required and never carried (F2-H3): the belongings wait for theirs.
   await lucia
     .getByRole("button", { name: "Empezar otra con esto", exact: true })
     .click();
   await expect(lucia).toHaveURL(
     (url) =>
-      url.searchParams.get("paso") === "5" &&
+      url.searchParams.get("paso") === "3" &&
       /^[0-9a-f-]{36}$/.test(url.searchParams.get("recepcion") ?? "") &&
       url.searchParams.get("recepcion") !== d.id,
   );
@@ -206,11 +208,12 @@ test("a reception discarded while someone chooses the belongings: they stay to r
     toast(
       lucia,
       "status",
-      "Primero anote los daños: lo que escribió vuelve en su paso.",
+      "Primero anote lo que reporta el cliente: lo que escribió vuelve en su paso.",
     ),
   ).toBeVisible();
   const second = new URL(lucia.url()).searchParams.get("recepcion")!;
-  await lucia.getByRole("button", { name: "Sin daños visibles" }).click();
+  await throughReading(lucia);
+  await chipOf(lucia, "Sin daños visibles").click();
   await next(lucia);
   await expect(lucia).toHaveURL((url) => url.searchParams.get("paso") === "6");
   await expect(item(lucia, "Llanta de repuesto")).toBeChecked();

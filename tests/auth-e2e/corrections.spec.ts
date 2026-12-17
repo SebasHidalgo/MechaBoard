@@ -24,7 +24,7 @@ const ACCEPTED = "El cliente revisó y está de acuerdo.";
 // A reception received today, recorded at the counter: its report, reading, marks and belongings.
 async function received(label: string) {
   const t = await team(label);
-  const d = await draft(t);
+  const d = await draft(t, "automobile", 2);
   await written(
     t.reception,
     `UPDATE receptions SET step = 6, reported = 'Chilla al frenar.', odometer_km = 84500, fuel = 2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]' WHERE id = $1 RETURNING id`,
@@ -359,6 +359,48 @@ test("the owner voids it by keyboard on a computer: the reason at its field, the
     /Dueña anula anuló la recepción R-0001 del vehículo DÑ-\d{6}\./,
   );
   await expect(record).not.toContainText("dos veces");
+});
+
+test("an erased customer's reception is not voided: a page left open is refused and lands on the reception, said; then «Anular» is gone and its address says why (F2-H3)", async ({
+  browser,
+}) => {
+  const { t, id } = await received("anula-borrado");
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/anular`);
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  // Erased while the page stays open (the screen to erase comes in F2-K).
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, anular" })
+    .click();
+  await expect(owner).toHaveURL(RECEPTION(id));
+  await expect(
+    toast(
+      owner,
+      "alert",
+      "Los datos del cliente de esta recepción se borraron: ya no se anula.",
+      "warning",
+    ),
+  ).toBeVisible();
+  expect(await row(id)).toMatchObject({
+    status: "received",
+    void_reason: null,
+    voided_at: null,
+  });
+  await expect(
+    owner.getByRole("link", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+  await owner.goto(`/app/recepciones/${id}/anular`);
+  await expect(
+    owner.getByText("Los datos de su cliente se borraron"),
+  ).toBeVisible();
+  await expect(owner.getByLabel("Por qué la anula")).toHaveCount(0);
 });
 
 test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({

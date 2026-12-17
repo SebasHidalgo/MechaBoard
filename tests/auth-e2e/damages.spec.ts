@@ -20,7 +20,13 @@ import { toast } from "../support/toasts";
 
 // Step 5, «Daños visibles» (F2-G, F2-G2; docs/f2.md, R8): each drawing, the step's rules, a thumb's room, the keyboard, no scripts, each role.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
-const REQUIRED = "Marque al menos un daño, o elija «Sin daños visibles».";
+const REQUIRED = "Marque al menos un daño, o marque «Sin daños visibles».";
+const HELD = "Desmarque «Sin daños visibles» para marcar daños.";
+// «Sin daños visibles» is a checkbox (F2-H3): its label takes a tap anywhere on its words.
+const noneBox = (page: Page) =>
+  page.getByRole("checkbox", { name: "Sin daños visibles" });
+const noneChip = (page: Page) =>
+  page.locator("label").filter({ hasText: /^Sin daños visibles$/ });
 // A thumb's room on a 360 px phone, in CSS px.
 const THUMB = 48;
 // A class of its own, not another's variant of it (active:fill-…).
@@ -121,6 +127,14 @@ test.describe.serial("each type's drawing, on a phone", () => {
         .filter({ hasText: `${zoneLabel(a)}: rayón` });
       await expect(line).toContainText("Abajo, viejo");
       await expect(drawn(line, a)).toHaveAttribute("data-marked", "");
+      // The summary's numbers at E's smallest size at least (F2-H3).
+      const sizes = await line
+        .locator("[data-number]")
+        .evaluateAll((ns) =>
+          ns.map((n) => parseFloat(getComputedStyle(n).fontSize)),
+        );
+      expect(sizes).toHaveLength(1);
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
       expect(await saved(d.id)).toMatchObject({
         step: 6,
         damage_drawing: drawing,
@@ -129,13 +143,13 @@ test.describe.serial("each type's drawing, on a phone", () => {
     });
 });
 
-test("«Sin daños visibles» in one tap, never with marks; a type changed since says what it left out", async ({
+test("«Sin daños visibles» in one tap, never with marks, each holding the other by tap and by keyboard; a type changed since says what it left out", async ({
   browser,
 }) => {
   const t = await team("regla");
   const d = await draft(t);
   const page = await as(browser, t.admin);
-  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  const none = noneBox(page);
   const hood = page.getByRole("dialog", { name: "Capó" });
   // The summary's line of this step.
   const line = page
@@ -147,9 +161,20 @@ test("«Sin daños visibles» in one tap, never with marks; a type changed since
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
   await expect(marked(page)).toContainText("Ninguno todavía.");
-  await none.click();
-  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await noneChip(page).click();
+  await expect(none).toBeChecked();
   await expect(marked(page)).toContainText("Ninguno: sin daños visibles.");
+  // Checked, it holds the drawing (F2-H3): a tap marks nothing, and each part says why to the keyboard and a screen reader.
+  await expect(page.getByText(HELD)).toBeVisible();
+  await tap(page, "hood");
+  await expect(hood).toHaveCount(0);
+  await expect(zoneButton(page, "trunk")).toBeDisabled();
+  await expect(zoneButton(page, "trunk")).toHaveAccessibleDescription(HELD);
+  await zoneButton(page, "trunk").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(marked(page).getByRole("listitem")).toHaveCount(0);
+  await expect(none).toBeChecked();
   await toReceiving(page);
   await expect(line).toHaveText("Sin daños visibles");
   expect(await saved(d.id)).toMatchObject({
@@ -158,20 +183,27 @@ test("«Sin daños visibles» in one tap, never with marks; a type changed since
     damages: [],
   });
 
-  // A mark takes it off, and it waits while marks exist.
+  // Taken off, the drawing marks again; a mark holds it while marks exist.
   await page.goto(stepUrl(d.id));
-  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await expect(none).toBeChecked();
+  await noneChip(page).click();
+  await expect(none).not.toBeChecked();
+  await expect(page.getByText(HELD)).toHaveCount(0);
+  await expect(zoneButton(page, "trunk")).toBeEnabled();
   await tap(page, "hood");
   await hood.getByRole("button", { name: "Golpe" }).click();
   await hood.getByRole("button", { name: "Listo" }).click();
-  await expect(none).toHaveAttribute("aria-pressed", "false");
+  await expect(none).not.toBeChecked();
   await expect(none).toBeDisabled();
   await expect(none).toHaveAccessibleDescription(
     "Para elegirlo, quite primero el daño marcado.",
   );
-  // Off, not gone: a tap on it changes nothing.
-  await none.click({ force: true });
-  await expect(none).toHaveAttribute("aria-pressed", "false");
+  // Off, not gone: a tap on it, or Space from the keyboard, changes nothing.
+  await noneChip(page).click({ force: true });
+  await expect(none).not.toBeChecked();
+  await none.focus();
+  await page.keyboard.press("Space");
+  await expect(none).not.toBeChecked();
   await expect(marked(page).getByRole("listitem")).toHaveCount(1);
   // «Quitar», in the zone's own editor.
   await tap(page, "hood");
@@ -219,7 +251,7 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   const t = await team("obligatorio");
   const d = await draft(t);
   const page = await as(browser, t.reception);
-  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  const none = noneBox(page);
   const hood = page.getByRole("dialog", { name: "Capó" });
   const here = new RegExp(`recepcion=${d.id}&paso=5$`);
   await page.goto(stepUrl(d.id));
@@ -229,7 +261,7 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   // Nothing marked, nothing chosen: refused at the choice that settles it, with no toast, and nothing saved.
   await next(page);
   await expect(none).toHaveAccessibleDescription(REQUIRED);
-  await expect(page.locator("#sin-danos-error")).toBeVisible();
+  await expect(page.locator("#noDamage-error")).toBeVisible();
   await expect(page).toHaveURL(here);
   await expect(toast(page, "alert", /./)).toHaveCount(0);
   expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
@@ -251,8 +283,8 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
 
   // «Sin daños visibles» makes it go too, and the step is saved: step 6 is next.
-  await none.click();
-  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await noneChip(page).click();
+  await expect(none).toBeChecked();
   await expect(none).toHaveAccessibleDescription("");
   await expect(page.getByText(REQUIRED)).toHaveCount(0);
   await next(page);
@@ -411,7 +443,7 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
   await expect(gone).toHaveCount(0);
   await expect(zoneButton(page, "windshield")).toBeFocused();
   // «Sin daños visibles» waits while a mark exists, and the keyboard still reaches it to hear why.
-  const none = page.getByRole("button", { name: "Sin daños visibles" });
+  const none = noneBox(page);
   await none.focus();
   await expect(none).toBeFocused();
   await expect(none).toHaveAttribute("aria-disabled", "true");

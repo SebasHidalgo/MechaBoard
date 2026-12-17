@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useFormStatus } from "react-dom";
+import { hearFields } from "./heard";
 import {
   VehicleDrawing,
   zoneAt,
@@ -118,15 +119,10 @@ export function DamageFields({
     ),
   );
   // The fields are the truth: a kept draft, a carried one and the browser's own memory write there.
-  const heard = useCallback((changed: () => void) => {
-    const el = root.current;
-    el?.addEventListener("input", changed);
-    el?.addEventListener("change", changed);
-    return () => {
-      el?.removeEventListener("input", changed);
-      el?.removeEventListener("change", changed);
-    };
-  }, []);
+  const heard = useCallback(
+    (changed: () => void) => hearFields(root.current, changed),
+    [],
+  );
   const held = useSyncExternalStore(
     heard,
     () =>

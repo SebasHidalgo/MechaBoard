@@ -16,6 +16,7 @@ import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { receiveAsOwner } from "../support/received";
+import { chipOf } from "../support/damages";
 
 // Receiving a vehicle (F2-F, F2-F4; docs/f2.md, R8): one page, the plate as step 1, steps saved on the server, each role, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -245,13 +246,14 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   await expect(page).toHaveURL(STEP(5));
   await expect(heading(page, "Daños visibles")).toBeFocused();
   await expect(counted(page, "Paso 5 de 7")).toHaveCount(1);
-  await page.getByRole("button", { name: "Sin daños visibles" }).click();
+  await chipOf(page, "Sin daños visibles").click();
   await next(page);
 
-  // Step 6: nothing left in it, and on (its own spec fills it: belongings.spec.ts).
+  // Step 6: «No deja nada», required now, and on (its own spec fills it: belongings.spec.ts).
   await expect(page).toHaveURL(STEP(6));
   await expect(heading(page, "Pertenencias")).toBeFocused();
   await expect(counted(page, "Paso 6 de 7")).toHaveCount(1);
+  await chipOf(page, "No deja nada").click();
   await next(page);
 
   // Step 8, the last: what was recorded, each with «Cambiar», then the promise and the acceptance.
@@ -266,7 +268,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     "Frenos. Chilla al frenar.",
     "48 000 km · Combustible: ½",
     "Sin daños visibles",
-    "Nada anotado",
+    "No deja nada",
   ])
     await expect(
       page.getByRole("definition").filter({ hasText: text }),
@@ -942,8 +944,9 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     .getByRole("combobox", { name: "Capó: daño" })
     .selectOption("Golpe");
   await next(page);
-  // Step 6 is optional: on, with nothing chosen.
+  // Step 6 is required (F2-H3): «No deja nada», a native checkbox.
   await expect(page).toHaveURL(STEP(6));
+  await chipOf(page, "No deja nada").click();
   await next(page);
 
   // The lower reading, said by the server; discarding needs its confirmation, so the scripts.
@@ -1379,16 +1382,18 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await page.reload();
   await at(4, "Kilometraje y combustible");
   await km.fill("30 000");
+  await page.getByText("¼", { exact: true }).click();
   await next(page);
   await at(5, "Daños visibles");
   await page.reload();
   await at(5, "Daños visibles");
-  const none = page.getByRole("button", { name: "Sin daños visibles" });
-  await none.click();
+  const none = page.getByRole("checkbox", { name: "Sin daños visibles" });
+  await chipOf(page, "Sin daños visibles").click();
   await next(page);
   await at(6, "Pertenencias");
   await page.reload();
   await at(6, "Pertenencias");
+  await chipOf(page, "No deja nada").click();
   await next(page);
   await at(8, "Entrega y aceptación");
   await page.reload();
@@ -1399,7 +1404,7 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await at(6, "Pertenencias");
   await page.goBack();
   await at(5, "Daños visibles");
-  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await expect(none).toBeChecked();
   await page.goBack();
   await at(4, "Kilometraje y combustible");
   await expect(km).toHaveValue("30 000");
@@ -1439,7 +1444,7 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await expect(heading(page, "BÑT-999 es nuevo aquí")).toBeVisible();
 });
 
-// A draft past its last step before receiving, as the screens leave it: the customer's step, then the damages.
+// A draft past its last step before receiving, as the screens leave it: the customer's step, then each required one (R8, F2-H3).
 async function readyToReceive(t: Team, vehicleId: string) {
   const id = await written(
     t,
@@ -1453,7 +1458,7 @@ async function readyToReceive(t: Team, vehicleId: string) {
   );
   await written(
     t,
-    "UPDATE receptions SET damages = '[]', step = 6 WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
     [id],
   );
   return id;

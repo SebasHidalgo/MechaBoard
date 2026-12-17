@@ -3,6 +3,7 @@
 import { GasPump, Warning } from "@phosphor-icons/react/dist/ssr";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { FieldError } from "@/components/ui/field-error";
+import { hearFields } from "./heard";
 import { MaskedInput } from "@/components/ui/masked-input";
 import {
   FUEL_LEVELS,
@@ -51,15 +52,10 @@ export function ReadingFields({
   const live = useHydrated();
   const root = useRef<HTMLDivElement>(null);
   const [km, setKm] = useState(v.odometer);
-  const heard = useCallback((changed: () => void) => {
-    const el = root.current;
-    el?.addEventListener("input", changed);
-    el?.addEventListener("change", changed);
-    return () => {
-      el?.removeEventListener("input", changed);
-      el?.removeEventListener("change", changed);
-    };
-  }, []);
+  const heard = useCallback(
+    (changed: () => void) => hearFields(root.current, changed),
+    [],
+  );
   const drawn = [
     v.odometer.trim() ? "1" : "",
     v.odometerUnreadable,

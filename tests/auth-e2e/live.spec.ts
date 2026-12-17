@@ -797,12 +797,12 @@ test("a confirmation open while the team changes: the page waits for it, and the
   expect(rows).toEqual([{ role: "mechanic" }]);
 });
 
-// A draft past its last step before receiving (F2-H): the customer's step, then the damages.
+// A draft past its last step before receiving (F2-H): the customer's step, then each required one (R8, F2-H3).
 async function atReceiving(t: Team, vehicleId: string) {
   const id = await draft(t, vehicleId);
   await written(
     t.reception,
-    "UPDATE receptions SET damages = '[]', step = 6 WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
     [id],
   );
   return id;

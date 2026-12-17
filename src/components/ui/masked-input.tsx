@@ -95,6 +95,8 @@ export function useMask(
       else if (s.problem) live.current.onProblem?.(s.problem);
     };
     const onBeforeInput = (e: InputEvent) => {
+      // Read only (a «none» that holds it, F2-H3): the mask writes nothing either.
+      if (el.readOnly) return e.preventDefault();
       if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
         e.preventDefault();
         undo(e.inputType === "historyRedo");
@@ -137,7 +139,7 @@ export function useMask(
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || el.readOnly) return;
       if (key === "z" || key === "y") {
         e.preventDefault();
         undo(key === "y" || e.shiftKey);

@@ -1,14 +1,9 @@
 "use client";
 
 import { Check, Minus, Plus } from "@phosphor-icons/react/dist/ssr";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { legendClass } from "@/components/ui/field";
+import { hearFields } from "./heard";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,15 +83,10 @@ export function BelongingFields({
   const root = useRef<HTMLDivElement>(null);
   const drawn = belongingsText(typedBelongings(fields));
   // The fields are the truth: a kept draft, a carried one and the browser's own memory write there.
-  const heard = useCallback((changed: () => void) => {
-    const el = root.current;
-    el?.addEventListener("input", changed);
-    el?.addEventListener("change", changed);
-    return () => {
-      el?.removeEventListener("input", changed);
-      el?.removeEventListener("change", changed);
-    };
-  }, []);
+  const heard = useCallback(
+    (changed: () => void) => hearFields(root.current, changed),
+    [],
+  );
   const held = useSyncExternalStore(
     heard,
     () =>
@@ -127,11 +117,6 @@ export function BelongingFields({
       if (box.checked && (at === box || at === document.body))
         field(OTHER_TEXT)?.focus();
     }, 0);
-  // An item chosen takes «No deja nada» with it: the two never go together.
-  useEffect(() => {
-    if (chosen)
-      write(root.current?.querySelector(`[name="${NOTHING_LEFT}"]`), "");
-  }, [chosen]);
   const count = (id: string) =>
     Number(items.find((b) => b.item === id)?.qty ?? 1);
   // The count a button left, said to a screen reader: the field's own change is silent.

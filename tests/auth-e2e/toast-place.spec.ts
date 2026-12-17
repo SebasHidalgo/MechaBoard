@@ -92,11 +92,9 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
   await other.context().close();
 });
 
-// A phone docks toasts at the bottom (toast-dock.spec.ts); a tablet keeps them at the top.
-test("on a tablet, a toast starts under the page's way back, never over it", async ({
-  page,
-}) => {
-  const email = `toast-atras+${Date.now()}@mechaboard.test`;
+// An owner with a shop, signed in.
+async function owner(page: Page, tag: string) {
+  const email = `toast-${tag}+${Date.now()}@mechaboard.test`;
   await createAccount(email);
   await named(email, "Sofía Ñ");
   const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -111,6 +109,13 @@ test("on a tablet, a toast starts under the page's way back, never over it", asy
     phone: "2222-3333",
   });
   await signIn(page, email);
+}
+
+// A phone docks toasts at the bottom (toast-dock.spec.ts); a tablet keeps them at the top.
+test("on a tablet, a toast starts under the page's way back, never over it", async ({
+  page,
+}) => {
+  await owner(page, "atras");
   await page.setViewportSize({ width: 800, height: 1000 });
 
   // A page with its way back: the toast lands under it, and the link still takes the tap.
@@ -134,4 +139,64 @@ test("on a tablet, a toast starts under the page's way back, never over it", asy
     .locator(".top-bar")
     .evaluate((b) => b.getBoundingClientRect().bottom);
   expect(await top()).toBeCloseTo(under + 8, 0);
+});
+
+test("a toast keeps the page's gutter on a phone, and on a tablet never covers the page's title (F2-H3)", async ({
+  page,
+}) => {
+  await owner(page, "titulo");
+  const card = page
+    .locator("[data-toaster]")
+    .getByRole("status")
+    .filter({ hasText: "Cliente agregado." });
+  // Where the card rests, once its entrance is over.
+  const rest = async () => {
+    await expect(card).toBeVisible();
+    let last = NaN;
+    await expect
+      .poll(
+        async () => {
+          const y = (await card.boundingBox())?.y ?? NaN;
+          const still = y === last;
+          last = y;
+          return still;
+        },
+        { intervals: [250] },
+      )
+      .toBe(true);
+    return (await card.boundingBox())!;
+  };
+
+  // A phone: the page's own gutter, 16 px, on both sides.
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/app/clientes?aviso=cliente-agregado");
+  const phone = await rest();
+  expect(phone.x).toBeCloseTo(16, 0);
+  expect(360 - phone.x - phone.width).toBeCloseTo(16, 0);
+
+  // A tablet: the title's words stay in sight, with a way back above them or without.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const path of [
+    "/app/clientes/nuevo?aviso=cliente-agregado",
+    "/app/clientes?aviso=cliente-agregado",
+  ]) {
+    await page.goto(path);
+    const toast = await rest();
+    const title = await page
+      .getByRole("main")
+      .getByRole("heading", { level: 1 })
+      .evaluate((h) => {
+        const range = document.createRange();
+        range.selectNodeContents(h);
+        const r = range.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      });
+    const apart =
+      toast.x >= title.x + title.width ||
+      title.x >= toast.x + toast.width ||
+      toast.y >= title.y + title.height ||
+      title.y >= toast.y + toast.height;
+    expect(apart, path).toBe(true);
+    expect(768 - toast.x - toast.width, path).toBeGreaterThanOrEqual(24 - 1);
+  }
 });
