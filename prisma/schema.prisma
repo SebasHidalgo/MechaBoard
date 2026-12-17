@@ -346,17 +346,6 @@ enum PhoneLine {
   @@map("phone_line")
 }
 
-// The catalog's coarse family of a model (vehicle_models.kind).
-enum VehicleKind {
-  car
-  pickup_suv
-  motorcycle
-  truck
-  other
-
-  @@map("vehicle_kind")
-}
-
 // What a vehicle is (F2-E2).
 enum VehicleType {
   automobile
@@ -448,13 +437,11 @@ model Customer {
 
 // The catalog's makes: written by migrations and the deploy's load of prisma/catalog/catalog.json (F2-G3).
 model VehicleMake {
-  id          String               @id
-  name        String               @unique
-  cars        Boolean              @default(false)
-  motorcycles Boolean              @default(false)
-  models      VehicleModel[]
-  vehicles    Vehicle[]
-  misses      VehicleCatalogMiss[]
+  id       String               @id
+  name     String               @unique
+  models   VehicleModel[]
+  vehicles Vehicle[]
+  misses   VehicleCatalogMiss[]
 
   @@map("vehicle_makes")
 }
@@ -463,7 +450,6 @@ model VehicleModel {
   id       String             @id
   makeId   String             @map("make_id")
   name     String
-  kind     VehicleKind?
   make     VehicleMake        @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicles Vehicle[]
   types    VehicleModelType[]

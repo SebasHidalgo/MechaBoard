@@ -148,28 +148,24 @@ describe("the vehicle catalog", () => {
     ).toEqual([{ name: "i3" }]);
   });
 
-  // F2-B's columns, which main's code reads until the contract (docs/deploy.md §5.1).
-  it("gives every make models of its own kinds", async () => {
+  it("keeps no family: vehicle_makes.cars and motorcycles, vehicle_models.kind and the enum vehicle_kind are gone", async () => {
+    expect(
+      await rows(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name IN ('vehicle_makes', 'vehicle_models')
+         AND column_name IN ('cars', 'motorcycles', 'kind')`,
+      ),
+    ).toEqual([]);
+    expect(
+      await rows("SELECT to_regtype('public.vehicle_kind')::text AS t"),
+    ).toEqual([{ t: null }]);
+  });
+
+  it("gives every make a model", async () => {
     expect(
       await rows(
         `SELECT m.id FROM vehicle_makes m
-         WHERE ${OURS} AND (
-           NOT EXISTS (SELECT 1 FROM vehicle_models v WHERE v.make_id = m.id)
-           OR (m.motorcycles AND NOT EXISTS (
-             SELECT 1 FROM vehicle_models v WHERE v.make_id = m.id AND v.kind = 'motorcycle'))
-           OR (m.cars AND NOT EXISTS (
-             SELECT 1 FROM vehicle_models v WHERE v.make_id = m.id AND v.kind <> 'motorcycle')))`,
-      ),
-    ).toEqual([]);
-  });
-
-  it("gives a motorcycles-only make no car, pickup or truck, and a cars-only make no motorcycle", async () => {
-    expect(
-      await rows(
-        `SELECT v.id FROM vehicle_models v JOIN vehicle_makes m ON m.id = v.make_id
-         WHERE m.${OURS} AND (
-           (NOT m.cars AND v.kind NOT IN ('motorcycle', 'other'))
-           OR (NOT m.motorcycles AND v.kind = 'motorcycle'))`,
+         WHERE ${OURS} AND NOT EXISTS (SELECT 1 FROM vehicle_models v WHERE v.make_id = m.id)`,
       ),
     ).toEqual([]);
   });

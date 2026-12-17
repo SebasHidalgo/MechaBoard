@@ -2,15 +2,6 @@
 
 /** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[] }[], merges: { models: Record<string, string> } }} Catalog */
 
-const TWO_WHEELS = new Set(["motorcycle", "moped", "quad"]);
-const KIND = {
-  automobile: "car",
-  suv: "pickup_suv",
-  pickup: "pickup_suv",
-  special_equipment: "other",
-  other: "other",
-};
-
 /** Whether the deploy loads its dataset over the database's: only forward, from a checkout that built the loaded one. @param {string} loaded @param {string[]} history prisma/catalog/versions.txt */
 export function loadsOver(loaded, history) {
   if (loaded === history.at(-1)) return false;
@@ -18,14 +9,6 @@ export function loadsOver(loaded, history) {
   throw new Error(
     `db:catalog: the database holds the catalog's ${loaded}, which this checkout never built; deploy from a branch that has it (merge main first, docs/deploy.md §5.1).`,
   );
-}
-
-/** F2-B's kind, which main's code reads until its contract (docs/deploy.md §5.1). @param {string[]} types */
-export function legacyKind(types) {
-  const moto = types.filter((t) => TWO_WHEELS.has(t));
-  if (moto.length === types.length) return "motorcycle";
-  if (moto.length) return "other";
-  return KIND[types[0]] ?? "truck";
 }
 
 /** @param {import("pg").ClientBase} client inside a transaction, as the tables' owner @param {Catalog} catalog @param {{ scope?: string[] }} [options] the makes it may touch, for tests; all when left out */
@@ -113,35 +96,19 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
       [scoped, json(rows.map((m) => ({ id: m.id, name: m.name })))],
     );
 
-  const has = new Map();
-  for (const m of catalog.models)
-    for (const t of m.types)
-      has.set(m.make, (has.get(m.make) ?? new Set()).add(t));
-  const makes = catalog.makes.map((m) => {
-    const types = [...(has.get(m.id) ?? [])];
-    return {
-      id: m.id,
-      name: m.name,
-      cars: types.some((t) => !TWO_WHEELS.has(t)),
-      motorcycles: types.some((t) => TWO_WHEELS.has(t)),
-    };
-  });
   await q(
-    `INSERT INTO public.vehicle_makes (id, name, cars, motorcycles)
-     SELECT id, name, cars, motorcycles
-     FROM jsonb_to_recordset($1::jsonb) AS x(id text, name text, cars boolean, motorcycles boolean)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, cars = EXCLUDED.cars, motorcycles = EXCLUDED.motorcycles
-     WHERE (vehicle_makes.name, vehicle_makes.cars, vehicle_makes.motorcycles)
-           IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.cars, EXCLUDED.motorcycles)`,
-    [json(makes)],
+    `INSERT INTO public.vehicle_makes (id, name)
+     SELECT id, name FROM jsonb_to_recordset($1::jsonb) AS x(id text, name text)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+     WHERE vehicle_makes.name IS DISTINCT FROM EXCLUDED.name`,
+    [json(catalog.makes)],
   );
   await q(
-    `INSERT INTO public.vehicle_models (id, make_id, name, kind)
-     SELECT id, make, name, kind::public.vehicle_kind
-     FROM jsonb_to_recordset($1::jsonb) AS x(id text, make text, name text, kind text)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind
-     WHERE (vehicle_models.name, vehicle_models.kind) IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.kind)`,
-    [json(catalog.models.map((m) => ({ ...m, kind: legacyKind(m.types) })))],
+    `INSERT INTO public.vehicle_models (id, make_id, name)
+     SELECT id, make, name FROM jsonb_to_recordset($1::jsonb) AS x(id text, make text, name text)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+     WHERE vehicle_models.name IS DISTINCT FROM EXCLUDED.name`,
+    [json(catalog.models)],
   );
   await q(
     `DELETE FROM public.vehicle_model_types t USING public.vehicle_models d
