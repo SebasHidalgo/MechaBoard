@@ -1,11 +1,13 @@
 // Fails the build when a server function traces the project's own files (docs/deploy.md §5.11).
 import { resolve } from "node:path";
-import { strayTraces } from "./traces.mjs";
+import { cliOnlyTraces, strayTraces } from "./traces.mjs";
 
 const dist = resolve(process.env.NEXT_DIST_DIR || ".next");
 let stray;
+let cli;
 try {
   stray = strayTraces(dist, process.cwd());
+  cli = cliOnlyTraces(dist);
 } catch (e) {
   console.error(`The trace check could not read the build: ${String(e)}`);
   process.exit(1);
@@ -23,4 +25,14 @@ if (stray.length) {
   );
   process.exit(1);
 }
-console.log("Server functions carry only dependencies and build output.");
+if (cli.length) {
+  console.error(
+    `${cli.length} server function(s) carry a package only Prisma's CLI should run (the effect alert's reason, docs/deploy.md §5.11):`,
+  );
+  for (const { fn, packages } of cli)
+    console.error(`  ${fn}: ${packages.join(", ")}`);
+  process.exit(1);
+}
+console.log(
+  "Server functions carry only dependencies and build output, none of Prisma's CLI.",
+);
