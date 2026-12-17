@@ -11,58 +11,49 @@ import {
 } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { TimePicker } from "@/components/ui/time-picker";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import {
   ACCEPTED_BY_MAX,
-  hourShown,
-  OTHER_TIME,
-  PROMISE_DAYS,
-  PROMISE_HOURS,
+  promiseProblem,
+  promiseWords,
   REVIEW_AGAIN,
   type ReviewCause,
   reviewChange,
 } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
+import { addDays, addMonths } from "@/lib/calendar";
+import { HOUR } from "@/lib/time-of-day";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import { cn } from "@/lib/utils";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { holdAccepting, sentTyped } from "./carried";
 
-// A choice clears the problem of the field that goes with it.
-const LINKED = {
-  day: ["date"],
-  date: ["day"],
-  time: ["otherTime"],
-  otherTime: ["time"],
-};
-const SHOWN = ["day", "date", "time", "otherTime", "agreed", "acceptedBy"];
+// Typing in a picker clears the problem at its field.
+const LINKED = { dateText: ["date"], timeText: ["time"] };
+const SHOWN = ["date", "time", "agreed", "acceptedBy"];
 
-// A radio drawn as a chip: ink once chosen, the keyboard's ring around the whole of it; before the scripts too.
-const chip =
-  "flex cursor-pointer items-center justify-center rounded-control border-2 border-border-field bg-surface-raised px-3 text-center font-bold transition-colors duration-(--duration-fast) ease-standard select-none hover:border-border-strong has-checked:border-border-strong has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus";
-
-// The promise in words, for the page drawn again once someone else received the vehicle.
+// The promise in words, for the page drawn again once someone else received the vehicle; what could not be read, as typed.
 function promiseIn(form: HTMLFormElement | null) {
-  const get = (name: string) => {
-    const f = form?.elements.namedItem(name);
-    if (f instanceof RadioNodeList) return f.value;
-    return f instanceof HTMLInputElement ? f.value : "";
-  };
-  const day = get("day");
-  const time = get("time") === OTHER_TIME ? get("otherTime") : get("time");
-  const words = [
-    day === "fecha"
-      ? get("date")
-      : PROMISE_DAYS.find((d) => d.value === day)?.label,
-    /^[0-9]{2}:[0-9]{2}$/.test(time) ? hourShown(time) : "",
-  ];
-  return words.filter(Boolean).join(", ");
+  // By name alone: a picker's typed field carries the id its hidden one is named by.
+  const get = (name: string) =>
+    form
+      ?.querySelector<HTMLInputElement>(`input[name="${name}"]`)
+      ?.value.trim() ?? "";
+  const now = new Date();
+  const time = get("time");
+  return [
+    get("date") ? promiseWords(get("date"), "", now) : get("dateText"),
+    HOUR.test(time) ? promiseWords("", time, now) : get("timeText"),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 // Step 8 (docs/f2.md, R8, R14; F2-H): the promise, the text the customer accepts at the counter, and «Recibir».
@@ -97,12 +88,17 @@ export function AcceptanceForm({
     staleSafe(receiveReceptionAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste } = useFieldErrors(state, LINKED);
+  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
+    state,
+    LINKED,
+  );
   const live = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const sent = state?.ok === false ? state.values : undefined;
   const [accepted, setAccepted] = useState(sent?.acceptedBy ?? names[0] ?? "");
+  // The day chosen: today's times already past can't be chosen.
+  const [day, setDay] = useState(sent?.date ?? "");
   // Ticked for what the page showed before: something changed since, so the customer has not reviewed this; which, said.
   const [stale, setStale] = useState<ReviewCause | null>(null);
   const shown = useRef(reviewed);
@@ -167,105 +163,43 @@ export function AcceptanceForm({
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="formToken" value={formToken} />
 
-      <fieldset disabled={pending} className="group/promise grid gap-3">
+      <fieldset disabled={pending} className="grid gap-3">
         <legend className={groupLegendClass}>Se lo promete para</legend>
-        <div
-          role="radiogroup"
-          aria-label="Día"
-          {...invalid("day")}
-          className="flex flex-wrap gap-2"
-        >
-          {/* Each as wide as its words, then the row shared: «Elegir fecha» on one line at 360 px. */}
-          {PROMISE_DAYS.map((d) => (
-            <label
-              key={d.value}
-              className={cn(chip, "min-h-tap-lg flex-auto whitespace-nowrap")}
-            >
-              <input
-                type="radio"
-                name="day"
-                value={d.value}
-                defaultChecked={sent?.day === d.value}
-                className="sr-only"
-              />
-              {d.label}
+        <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
+          <div className="grid content-start gap-1.5">
+            <label htmlFor="date" className="text-app-label font-bold">
+              Fecha
             </label>
-          ))}
-        </div>
-        {said("day")}
-        {/* Shown while «Elegir fecha» is chosen, before the scripts too; a problem shows it whatever is chosen. */}
-        <div
-          className={cn(
-            "gap-1.5 sm:max-w-72",
-            errors.date
-              ? "grid"
-              : "hidden group-has-[input[name=day][value=fecha]:checked]/promise:grid",
-          )}
-        >
-          <label htmlFor="date" className="text-app-label font-bold">
-            Fecha
-          </label>
-          <Input
-            id="date"
-            name="date"
-            type="date"
-            min={today}
-            defaultValue={sent?.date ?? ""}
-            className="numeric"
-            {...invalid("date")}
-          />
-          {said("date")}
-        </div>
-        <div
-          role="radiogroup"
-          aria-label="Hora"
-          {...invalid("time")}
-          className="mt-2 flex flex-wrap gap-2"
-        >
-          {PROMISE_HOURS.map((h) => (
-            <label key={h} className={cn(chip, "min-h-tap numeric")}>
-              <input
-                type="radio"
-                name="time"
-                value={h}
-                defaultChecked={sent?.time === h}
-                className="sr-only"
-              />
-              {hourShown(h)}
-            </label>
-          ))}
-          <label className={cn(chip, "min-h-tap")}>
-            <input
-              type="radio"
-              name="time"
-              value={OTHER_TIME}
-              defaultChecked={sent?.time === OTHER_TIME}
-              className="sr-only"
+            <DatePicker
+              id="date"
+              name="date"
+              today={today}
+              min={today}
+              // Within the next year, as the server and the database hold it.
+              max={addDays(addMonths(today, 12), -1)}
+              defaultValue={sent?.date}
+              defaultText={sent?.dateText}
+              onValue={setDay}
+              onProblem={(p) => setProblem("date", promiseProblem.date(p))}
+              {...invalid("date")}
             />
-            Otra hora
-          </label>
-        </div>
-        {said("time")}
-        <div
-          className={cn(
-            "gap-1.5 sm:max-w-56",
-            errors.otherTime
-              ? "grid"
-              : "hidden group-has-[input[name=time][value=otra]:checked]/promise:grid",
-          )}
-        >
-          <label htmlFor="otherTime" className="text-app-label font-bold">
-            Hora exacta
-          </label>
-          <Input
-            id="otherTime"
-            name="otherTime"
-            type="time"
-            defaultValue={sent?.otherTime ?? ""}
-            className="numeric"
-            {...invalid("otherTime")}
-          />
-          {said("otherTime")}
+            {said("date")}
+          </div>
+          <div className="grid content-start gap-1.5">
+            <label htmlFor="time" className="text-app-label font-bold">
+              Hora
+            </label>
+            <TimePicker
+              id="time"
+              name="time"
+              today={day === today}
+              defaultValue={sent?.time}
+              defaultText={sent?.timeText}
+              onProblem={(p) => setProblem("time", promiseProblem.time(p))}
+              {...invalid("time")}
+            />
+            {said("time")}
+          </div>
         </div>
       </fieldset>
 

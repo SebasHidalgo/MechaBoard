@@ -142,7 +142,7 @@ async function ready(s = shop) {
   await saved(id, 5, { noDamage: "1" });
   return { ...c, id };
 }
-// Step 8 as the page sends it: tomorrow at 10, the box ticked for what the page shows, a name.
+// Step 8 as the page sends it: tomorrow at 10 (the pickers' date and time, F2-H2), the box ticked for what the page shows, a name.
 async function step8(id: string, more: Record<string, string> = {}) {
   const d = await draftById(shop.ctx.owner, id);
   const { rows } = await owner.query(
@@ -151,7 +151,7 @@ async function step8(id: string, more: Record<string, string> = {}) {
   );
   return {
     receptionId: id,
-    day: "manana",
+    date: crDay(new Date(Date.now() + 86_400_000)),
     time: "10:00",
     agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "  Ana Ñ Recibe ",
@@ -239,16 +239,24 @@ describe("receiving (F2-H)", () => {
     const d = await ready();
     const yesterday = new Date(Date.now() - 86_400_000);
     const cases: [Record<string, string>, Record<string, string>][] = [
-      [{ day: "" }, { day: "Elija para cuándo se lo promete." }],
-      [{ day: "fecha", date: "" }, { date: "Elija la fecha." }],
+      [{ date: "" }, { date: "Elija la fecha." }],
       [
-        { day: "fecha", date: crDay(yesterday) },
-        { date: "Esa fecha ya pasó." },
+        { date: "", dateText: "31/02/2027" },
+        {
+          date: "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
+        },
       ],
+      [{ date: crDay(yesterday) }, { date: "Esa fecha ya pasó." }],
       [{ time: "" }, { time: "Elija la hora." }],
-      [{ time: "otra", otherTime: "" }, { otherTime: "Escriba la hora." }],
+      [{ time: "", timeText: "4:30" }, { time: "Escriba si es a. m. o p. m." }],
       [
-        { day: "hoy", time: "otra", otherTime: "00:00" },
+        { time: "", timeText: "25:00" },
+        {
+          time: "Escriba la hora como 4:30 p. m., o elíjala en el reloj.",
+        },
+      ],
+      [
+        { date: crDay(new Date()), time: "00:00" },
         { time: "Esa hora ya pasó: elija una más tarde." },
       ],
       [
@@ -266,10 +274,7 @@ describe("receiving (F2-H)", () => {
         },
       ],
       [
-        {
-          day: "fecha",
-          date: crDay(new Date(Date.now() + 400 * 86_400_000)),
-        },
+        { date: crDay(new Date(Date.now() + 400 * 86_400_000)) },
         { date: "Elija una fecha dentro del próximo año." },
       ],
       // A box sent for no page: not what the customer reviewed.

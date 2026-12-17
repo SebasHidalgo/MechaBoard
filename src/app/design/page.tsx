@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { crDay } from "@/lib/acceptance";
 import { devRoutesEnabled } from "@/lib/dev-routes";
 import { Guide } from "./Guide";
 
@@ -15,5 +16,5 @@ export const instant = false;
 export default async function Page() {
   await connection();
   if (!devRoutesEnabled()) notFound();
-  return <Guide />;
+  return <Guide today={crDay(new Date())} />;
 }

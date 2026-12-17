@@ -66,12 +66,12 @@ export default defineConfig({
       testIgnore: full ? [] : HEAVY,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
-    // The confirmation dialog's centring and Escape, and the one select, on desktop WebKit (Safari).
+    // The confirmation dialog's centring and Escape, the one select and the date and time pickers, on desktop WebKit (Safari).
     ...(full
       ? [
           {
             name: "desktop-webkit",
-            testMatch: /(confirm-dialog|select)\.spec/,
+            testMatch: /(confirm-dialog|select|pickers)\.spec/,
             grepInvert: COPY,
             use: {
               ...devices["Desktop Safari"],

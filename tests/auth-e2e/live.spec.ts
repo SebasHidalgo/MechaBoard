@@ -7,11 +7,13 @@ import type {
 } from "@playwright/test";
 import pg from "pg";
 import { brand } from "../../src/lib/brand";
+import { dayShown } from "../../src/lib/calendar";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
+import { crDayIn, dateField, typePromise } from "../support/pickers";
 import { toast } from "../support/toasts";
 import { RECEIVED, TO_CUSTOMER } from "../support/received";
 
@@ -839,13 +841,11 @@ test("two people on step 8: who else is there; one receives, the other is told w
   );
 
   // The admin chooses, and types a name; Lucía receives first.
-  await admin.getByText("Mañana", { exact: true }).click();
-  await admin.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(admin);
   await admin
     .getByRole("textbox", { name: "Nombre de quien acepta" })
     .fill("Ana Ñ Admin");
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("4:00 p. m.", { exact: true }).click();
+  await typePromise(lucia, 1, "4:00 p. m.");
   await tick(lucia);
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
@@ -884,8 +884,7 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   );
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(stepUrl(id, 8));
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(lucia);
   await tick(lucia);
   await expect(agreedBox(lucia)).toBeChecked();
 
@@ -902,7 +901,7 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await expect(agreedBox(lucia)).toHaveAccessibleDescription(
     /^Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo\./,
   );
-  await expect(lucia.getByRole("radio", { name: "Mañana" })).toBeChecked();
+  await expect(dateField(lucia)).toHaveValue(dayShown(crDayIn(1)));
 
   // The vehicle edited elsewhere is heard too: what step 8 shows of it changed, so the box goes again.
   await tick(lucia);
@@ -924,8 +923,7 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
   const wire = await cable(lucia);
   await lucia.reload();
-  await lucia.getByText("Mañana", { exact: true }).click();
-  await lucia.getByText("10:00 a. m.", { exact: true }).click();
+  await typePromise(lucia);
   await tick(lucia);
   await wire.cut();
   await written(

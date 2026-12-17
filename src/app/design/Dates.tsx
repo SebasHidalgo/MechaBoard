@@ -1,0 +1,59 @@
+"use client";
+
+import { useState } from "react";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-error";
+import { Label } from "@/components/ui/label";
+import { TimePicker } from "@/components/ui/time-picker";
+import { promiseProblem } from "@/lib/acceptance";
+import { addDays, addMonths } from "@/lib/calendar";
+
+// The guide's date and time: the promise's pickers (docs/forms.md, "Dates and times").
+export function Dates({ today }: { today: string }) {
+  const [day, setDay] = useState("");
+  const [problems, setProblems] = useState<{
+    date?: string | null;
+    time?: string | null;
+  }>({});
+  const field = (name: "date" | "time") => ({
+    "aria-invalid": problems[name] ? true : undefined,
+    "aria-describedby": problems[name] ? `d-${name}-err` : undefined,
+  });
+  return (
+    <div className="grid gap-6 sm:max-w-xl sm:grid-cols-2">
+      <div className="grid content-start gap-1.5">
+        <Label htmlFor="d-date">Fecha</Label>
+        <DatePicker
+          id="d-date"
+          name="date"
+          today={today}
+          min={today}
+          max={addDays(addMonths(today, 12), -1)}
+          onValue={setDay}
+          onProblem={(p) =>
+            setProblems((was) => ({ ...was, date: promiseProblem.date(p) }))
+          }
+          {...field("date")}
+        />
+        {problems.date && (
+          <FieldError id="d-date-err">{problems.date}</FieldError>
+        )}
+      </div>
+      <div className="grid content-start gap-1.5">
+        <Label htmlFor="d-time">Hora</Label>
+        <TimePicker
+          id="d-time"
+          name="time"
+          today={day === today}
+          onProblem={(p) =>
+            setProblems((was) => ({ ...was, time: promiseProblem.time(p) }))
+          }
+          {...field("time")}
+        />
+        {problems.time && (
+          <FieldError id="d-time-err">{problems.time}</FieldError>
+        )}
+      </div>
+    </div>
+  );
+}

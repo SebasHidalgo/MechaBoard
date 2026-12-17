@@ -14,6 +14,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fold } from "@/lib/vehicle-form";
 import { fieldClass, selectClass } from "./field";
+import { setNative } from "./native-value";
 import { canPop, follow } from "./top-layer";
 
 // One select for every form (docs/forms.md, "One select"): a native one before the scripts, our own after.
@@ -104,18 +105,6 @@ function matching<T extends { label: string }>(
     (o) => !fold(o.label).startsWith(q) && fold(o.label).includes(q),
   );
   return [...starts, ...inside];
-}
-
-// The value set as a person's choice: React and the form both hear it (KeptForm, useFieldErrors).
-function setNative(el: HTMLSelectElement | HTMLInputElement, value: string) {
-  if (el.value === value) return false;
-  Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value",
-  )?.set?.call(el, value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-  return true;
 }
 
 // As Tab does: a radio group is entered at its checked option.
