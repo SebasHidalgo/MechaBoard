@@ -141,7 +141,7 @@ describe("the CI workflow", () => {
         /EXACT: \$\{\{ steps\.cache\.outputs\.cache-primary-key \}\}\n\s+MATCHED: \$\{\{ steps\.cache\.outputs\.cache-matched-key \}\}\n/,
       );
       expect(action).toMatch(
-        /\|\| \[\[ "\$MATCHED" != "\$\{EXACT%-\*\}-"\* \]\]; then echo "fresh=true"/,
+        /if \[ -n "\$new" \] \|\| \[\[ "\$MATCHED" != "\$\{EXACT%-\*\}-"\* \]\]; then echo "fresh=true"/,
       );
     });
     it("keeps only this set's browsers and the packages installed now, so a cache carries nothing old", () => {
