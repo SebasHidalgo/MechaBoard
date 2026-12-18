@@ -1,14 +1,15 @@
 "use client";
 
 import { useLayoutEffect, useState } from "react";
+import { firstValue } from "@/lib/first-value";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
 
-// Typed before the scripts arrived: read while React takes the page over, never from a page the router keeps.
+// Typed before the scripts arrived: read while React takes the page over, never from a page the router keeps; a second try reads the first.
 const typedBefore = (id: string | undefined) => {
   const el = id ? document.getElementById(id) : null;
-  return el instanceof HTMLTextAreaElement ? el.value : null;
+  return el instanceof HTMLTextAreaElement ? firstValue(el) : null;
 };
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
