@@ -38,6 +38,8 @@ type Shown = Pick<
   | "photosNoneReason"
 > & {
   owner: { name: string | null };
+  // A received reception whose erased customer's words this role may not read (R16).
+  restricted?: boolean;
   // A page's photos carry their thumbnails; the stepper's line only counts them.
   photos: (Omit<ShownPhoto, "thumb"> & { thumb?: string | null })[];
 };
@@ -61,9 +63,13 @@ function photosLine(d: Shown) {
     .join(" · ");
 }
 
+// What an erased customer's step says to a role that may not read the evidence kept (R16).
+const RESTRICTED = "Restringido: lo ven solo Dueño y Administración.";
+
 /** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet; a phone never broken at its hyphen. */
 export function summaryOf(d: Shown, n: number): React.ReactNode {
   const saved = n <= d.step;
+  const empty = d.restricted ? RESTRICTED : saved ? "Nada anotado" : "";
   if (n === LAST_STEP) return "";
   if (n === 1)
     return `${plateShown(d.vehicle.plate, d.vehicle.noPlate)}, ${d.vehicle.line}`;
@@ -82,18 +88,14 @@ export function summaryOf(d: Shown, n: number): React.ReactNode {
         )}
       </>
     );
-  if (n === 3) return d.reported ?? (saved ? "Nada anotado" : "");
-  if (n === 7) return photosLine(d) || (saved ? "Nada anotado" : "");
-  if (n === 5)
-    return (
-      damagesShown(d.damages).replaceAll("\n", " · ") ||
-      (saved ? "Nada anotado" : "")
-    );
+  if (n === 3) return d.reported ?? empty;
+  if (n === 7) return photosLine(d) || empty;
+  if (n === 5) return damagesShown(d.damages).replaceAll("\n", " · ") || empty;
   if (n === 6)
     return (
       [belongingsShown(d.belongings).replaceAll("\n", " · "), d.belongingsNote]
         .filter(Boolean)
-        .join(" · ") || (saved ? "Nada anotado" : "")
+        .join(" · ") || empty
     );
   return readingShown(d) || (saved ? "Nada anotado" : "");
 }

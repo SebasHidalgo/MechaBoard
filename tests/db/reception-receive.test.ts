@@ -624,6 +624,7 @@ describe("the received reception", () => {
         broughtByName: null,
         reported: "Frenos y ruido.",
         keptUntil: until,
+        restricted: false,
         accepted: { by: "Ana Ñ Recibe", text },
         corrections: [
           {
@@ -638,6 +639,8 @@ describe("the received reception", () => {
         owner: { name: null },
         reported: null,
         keptUntil: null,
+        // The page says the words are kept out of their sight, never «Nada anotado».
+        restricted: true,
         accepted: { by: null, text },
         corrections: [
           {

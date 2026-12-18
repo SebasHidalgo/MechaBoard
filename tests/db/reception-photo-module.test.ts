@@ -129,6 +129,26 @@ const slotsOf = async (receptionId: string) =>
     )
   ).rows;
 
+// Received yesterday, Costa Rica's day before today, as only the database's owner can set it.
+async function receivedYesterday(id: string) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(
+      "UPDATE receptions SET received_at = received_at - interval '1 day', promised_at = promised_at WHERE id = $1",
+      [id],
+    );
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 beforeAll(async () => {
   shop = await teamShop("fotos servidor");
   other = await teamShop("fotos servidor vecino");
@@ -297,6 +317,45 @@ describe("a photo's place (F2-I, R9, R12)", () => {
         )
       ).rows[0],
     ).toEqual({ photos_none_reason: null });
+  });
+
+  it("an extra whose day ends between its place and its row: the database refuses it at midnight, said as «cerrada»; the owner still adds one (R12)", async () => {
+    const d = await draft();
+    for (const slot of ["front", "back", "left", "right", "dashboard"] as const)
+      expect(await sent(shop.ctx.reception, input(d.id, slot))).toBeTypeOf(
+        "object",
+      );
+    await receiveAsOwner(owner, "id = $1", [d.id]);
+    await receivedYesterday(d.id);
+    const extra = input(d.id, "extra", { caption: "Rayón nuevo" });
+    expect(await sent(shop.ctx.reception, extra)).toBe("cerrada");
+    const { received_at } = (
+      await owner.query("SELECT received_at FROM receptions WHERE id = $1", [
+        d.id,
+      ])
+    ).rows[0];
+    // The server's clock still on the day received, the database's past its midnight.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(received_at.getTime() + 60_000));
+      const place = await photoPlace(shop.ctx.reception, extra, undefined);
+      if (!place.ok || place.recorded) throw new Error("no place");
+      expect(
+        await recordPhoto(shop.ctx.reception, {
+          ...extra,
+          id: place.id,
+          path: place.path,
+          thumbPath: place.thumbPath,
+          bytes: 240_000,
+          width: 1600,
+          height: 1200,
+        }),
+      ).toEqual({ ok: false, problem: "cerrada" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await sent(shop.ctx.owner, extra)).toBeTypeOf("object");
+    expect(await slotsOf(d.id)).toHaveLength(6);
   });
 });
 

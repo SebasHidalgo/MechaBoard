@@ -1162,6 +1162,10 @@ export async function receptionById(
         voidClosed,
         canVoid: voidClosed === null,
         erased: r.customerSnapshot === null,
+        // The erased customer's words are kept, out of this role's sight (R16): the page says so, never «Nada anotado».
+        restricted:
+          r.customerSnapshot === null &&
+          !can(me.role, { action: "readEvidence" }),
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,
         accepted: {
