@@ -168,6 +168,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB038: () => new ForbiddenError("reception_report_missing"),
   MB039: () => new ForbiddenError("reception_reading_missing"),
   MB040: () => new ForbiddenError("reception_belongings_missing"),
+  MB041: () => new ForbiddenError("reception_photos_missing"),
   // The server checks first (photoPlace, recordPhoto, removePhoto); only a change meanwhile meets these.
   MB042: () => new PhotoError("ninguna"),
   MB043: () => new PhotoError("llena"),
