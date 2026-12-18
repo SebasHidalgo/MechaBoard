@@ -6,9 +6,14 @@ import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import type { Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
-import type { StepValues } from "@/lib/step-values";
+import {
+  isFormStep,
+  STEP_FIELDS,
+  type StepValues,
+} from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -58,7 +63,9 @@ export function CorrectionForm({
   );
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
-  const v: StepValues = sent ? { ...shown.initial, ...sent } : shown.initial;
+  const v = isFormStep(step)
+    ? asSent(shown.initial, sent, STEP_FIELDS[step])
+    : shown.initial;
   const brought = sent
     ? sent[BROUGHT] === "1"
     : !!(shown.initial.broughtByName || shown.initial.broughtByPhone);

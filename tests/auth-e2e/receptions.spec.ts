@@ -978,7 +978,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await time.fill("00:00");
   const who = page.getByRole("textbox", { name: "Nombre de quien acepta" });
   await who.fill("Beto Ñ Sin");
-  // The box left empty too: back at their places with the warning to fill again (docs/forms.md, "Before the scripts"), nothing received.
+  // The box left empty too: back at their places as sent (docs/forms.md, "Before the scripts"), nothing received.
   await page.getByRole("button", { name: "Recibir" }).click();
   await expect(page).toHaveURL(
     /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=8&respuesta=[\w-]+$/,
@@ -992,9 +992,11 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await expect(time).toHaveAccessibleDescription(
     "Esa hora ya pasó: elija una más tarde.",
   );
-  await expect(
-    page.getByText(/^No se guardó: corrija lo marcado/),
-  ).toBeVisible();
+  await expect(who).toHaveValue("Beto Ñ Sin");
+  await expect(agreed).not.toBeChecked();
+  await expect(page.getByText(/^No se guardó: corrija lo marcado/)).toHaveCount(
+    0,
+  );
   expect((await draftOf(car)).step).toBe(6);
   await date.fill(crDayIn(7));
   await time.fill("07:45");

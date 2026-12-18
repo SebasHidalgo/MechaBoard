@@ -14,6 +14,7 @@ test.afterAll(() => db.end());
 
 const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
+const fixed = () => `2${String(randomInt(1_000_000, 9_999_999))}`;
 const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
 
 type Person = { email: string; id: string };
@@ -442,9 +443,11 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await expect(field(page, "Teléfono")).toHaveAccessibleDescription(
     /Ya existe un cliente con este teléfono: Begoña Sin Guion\./,
   );
-  await expect(
-    page.getByText(/No se guardó: corrija lo marcado/),
-  ).toBeVisible();
+  // What was sent comes back, kept apart from the address and the cookie (docs/forms.md).
+  await expect(field(page, "Nombre completo")).toHaveValue("Repetida Ñ");
+  await expect(page.getByText(/No se guardó: corrija lo marcado/)).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("link", { name: "Usar ese cliente" }),
   ).toHaveAttribute("href", `/app/clientes/${existing}`);
@@ -459,9 +462,12 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await expect(field(page, "Número")).toHaveAccessibleDescription(
     /La cédula física tiene 9 dígitos/,
   );
+  await expect(page.getByLabel("Tipo")).toHaveValue("cedula_fisica");
+  await expect(field(page, "Número")).toHaveValue("12");
 
   await field(page, "Nombre completo").fill("Nueva Sin Guion Ñ");
   await field(page, "Teléfono").fill(mobile());
+  await field(page, "Número").fill("1-0234-0567");
   await page.getByRole("button", { name: "Guardar cliente" }).click();
   await expect(page).toHaveURL(
     /\/app\/clientes\/[0-9a-f-]{36}\?aviso=cliente-agregado$/,
@@ -476,3 +482,33 @@ test("without scripts: the search, a new customer, a repeated phone and an edit"
   await expect(page).toHaveURL(/\?aviso=cliente-guardado$/);
   await expect(page.getByText("Sin scripts.")).toBeVisible();
 });
+
+// A refusal shows what was sent, cleared values included, never the saved ones (docs/forms.md).
+for (const scripts of [true, false])
+  test(`«Este fijo tiene WhatsApp» unchecked on an edit refused for its phone: the box still unchecked, ${scripts ? "with" : "without"} scripts`, async ({
+    page,
+  }) => {
+    const t = await team(scripts ? "fijo" : "fijosin");
+    const theirs = fixed();
+    await customer(t, { name: "Begoña Ñ Fija", phone: theirs });
+    const id = await customer(t, { name: "Ana Ñ Fija", phone: fixed() });
+    await signIn(page, t.reception.email);
+    if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+    await page.goto(`/app/clientes/${id}/editar`);
+    const box = page.getByRole("checkbox", {
+      name: "Este fijo tiene WhatsApp",
+    });
+    await expect(box).toBeChecked();
+    await field(page, "Teléfono").fill(shown(theirs));
+    await box.uncheck();
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(field(page, "Teléfono")).toHaveAccessibleDescription(
+      /Ya existe un cliente con este teléfono: Begoña Ñ Fija\./,
+    );
+    await expect(box).not.toBeChecked();
+    const { rows } = await db.query(
+      "SELECT has_whatsapp FROM customers WHERE id = $1",
+      [id],
+    );
+    expect(rows[0].has_whatsapp).toBe(true);
+  });

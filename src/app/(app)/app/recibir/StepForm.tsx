@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import { belongingsText, typedBelongings } from "@/lib/belongings";
 import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
 import { staleSafe } from "@/lib/stale-action";
@@ -180,7 +181,7 @@ export function StepForm({
   const [dropped, setDropped] = useState<unknown>(null);
   const sent =
     state?.ok === false && state !== dropped ? state.values : undefined;
-  const v: StepValues = sent ? { ...base.initial, ...sent } : base.initial;
+  const v = asSent(base.initial, sent, STEP_FIELDS[step]);
   // On with someone saved, with a problem at its fields, or as it was sent.
   const brought = sent
     ? sent[BROUGHT] === "1"

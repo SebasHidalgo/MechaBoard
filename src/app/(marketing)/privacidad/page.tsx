@@ -328,9 +328,11 @@ export default function Privacidad() {
           </p>
           <p>
             Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la
-            página termine de cargar, la página vuelve con lo que usted escribió
-            en ese formulario: lo guardamos cifrado en el servidor por 10
-            minutos, solo para usted y en ese taller.
+            página termine de cargar, o si un formulario de la app no se pudo
+            guardar en ese momento, la página vuelve con lo que usted escribió
+            en ese formulario (nunca un código de verificación): lo guardamos
+            cifrado en el servidor por 10 minutos, solo para usted y en ese
+            taller.
           </p>
           <p>
             Sentry y PostHog no usan cookies ni guardan nada en su navegador.

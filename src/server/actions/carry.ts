@@ -9,7 +9,7 @@ import { currentUser } from "@/server/auth/session";
 import { ReloadLimitError, reloadStore } from "@/server/db";
 import type { ActionResult } from "@/shared/result";
 
-// A refusal posted before the page's scripts, carried to the form's page (docs/forms.md, "Before the scripts"): never what was typed.
+// A refusal posted before the page's scripts, carried to the form's page (docs/forms.md, "Before the scripts"): what was sent waits in the reload store.
 
 export const ANSWER_COOKIE = "mechaboard_respuesta";
 // A reload's values, sealed in their own store under the address's nonce (F2-H, F2-H2): never in the address or a cookie.
@@ -27,6 +27,8 @@ type Failure = Extract<ActionResult<unknown>, { ok: false }>;
 const carried = z.object({
   n: z.string(),
   w: z.string(),
+  // The nonce of what was sent, in the reload store: never in the address or the cookie itself.
+  v: z.string().optional(),
   a: z.object({
     error: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional(),
@@ -43,15 +45,26 @@ async function holder() {
   return `${user?.id ?? ""}:${jar.get(SHOP_COOKIE)?.value ?? ""}`;
 }
 
-/** Keeps the answer for that page, sealed, and gives the page's address that names it. */
-export async function carryAnswer(page: string, answer: Failure) {
+/** Keeps the answer for that page, sealed, with what was sent when given, and gives the page's address that names it. */
+export async function carryAnswer(
+  page: string,
+  answer: Failure,
+  values?: Record<string, string>,
+) {
   const n = randomBytes(12).toString("base64url");
   const url = new URL(page, "http://page.invalid");
   const { error, fieldErrors, tone, existing } = answer;
   const a = { error, fieldErrors, tone, existing };
   const w = await holder();
+  // A full store keeps the answer alone: the fields come back empty, and the toast says to retype.
+  const v =
+    values &&
+    (await kept(values, w).catch((e: unknown) => {
+      if (e instanceof ReloadLimitError) return undefined;
+      throw e;
+    }));
   // One cookie for every page: a parent page's would hide its child's (the longer path is sent first, the last one read).
-  (await cookies()).set(ANSWER_COOKIE, seal(USE, JSON.stringify({ n, w, a })), {
+  (await cookies()).set(ANSWER_COOKIE, seal(USE, JSON.stringify({ n, w, a, v })), {
     httpOnly: true,
     sameSite: "lax",
     secure: requestOrigin(await headers())?.protocol === "https:",
@@ -75,33 +88,41 @@ const sentShape = z.object({
 export const RELOADS_FULL =
   "La página volvió sin lo que usted escribió: la recargó muchas veces en pocos minutos. Espere unos minutos y escríbalo de nuevo.";
 
+// What was sent, kept 10 minutes for that person in that shop, under a new nonce; none for someone not signed in, or past the store's size.
+async function kept(values: Record<string, string>, w: string) {
+  const n = randomBytes(16).toString("base64url");
+  const v = Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
+  );
+  const user = await currentUser();
+  const text = JSON.stringify({ w, v });
+  if (!user || Buffer.byteLength(text) > VALUES_MAX) return undefined;
+  await reloadStore.keep(
+    reloadKey(n),
+    user.id,
+    Buffer.from(seal(reloadUse(n), text)),
+  );
+  return n;
+}
+
 /** «Ver marcas» and the like before the scripts: what was typed, kept 10 minutes for that page and person, and the page's address that names it. */
 export async function carryValues(
   page: string,
   values: Record<string, string>,
 ) {
-  const n = randomBytes(16).toString("base64url");
-  const v = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
-  );
-  const [user, w] = await Promise.all([currentUser(), holder()]);
-  const text = JSON.stringify({ w, v });
-  // A person's own: nobody signed in keeps anything in the store.
-  if (user && Buffer.byteLength(text) <= VALUES_MAX)
-    try {
-      await reloadStore.keep(
-        reloadKey(n),
-        user.id,
-        Buffer.from(seal(reloadUse(n), text)),
-      );
-    } catch (e) {
-      if (!(e instanceof ReloadLimitError)) throw e;
-      return carryAnswer(page, {
-        ok: false,
-        error: RELOADS_FULL,
-        tone: "warning",
-      });
-    }
+  let n: string | undefined;
+  try {
+    n = await kept(values, await holder());
+  } catch (e) {
+    if (!(e instanceof ReloadLimitError)) throw e;
+    return carryAnswer(page, {
+      ok: false,
+      error: RELOADS_FULL,
+      tone: "warning",
+    });
+  }
+  // Nothing kept (not signed in, too long): the page again with nothing typed, as before.
+  n ??= randomBytes(16).toString("base64url");
   const url = new URL(page, "http://page.invalid");
   url.searchParams.delete(ANSWER_PARAM);
   url.searchParams.set(RELOAD_PARAM, n);
@@ -134,15 +155,17 @@ export async function carriedAnswer(
     if (values) return { ok: false, error: "", values, reloaded: true };
   }
   const n = params[ANSWER_PARAM];
-  const kept = (await cookies()).get(ANSWER_COOKIE)?.value;
-  if (typeof n !== "string" || !kept) return null;
+  const sealedAnswer = (await cookies()).get(ANSWER_COOKIE)?.value;
+  if (typeof n !== "string" || !sealedAnswer) return null;
   try {
-    const c = carried.parse(JSON.parse(unseal(USE, kept)));
+    const c = carried.parse(JSON.parse(unseal(USE, sealedAnswer)));
     if (c.n !== n || c.w !== (await holder())) return null;
     const { error, fieldErrors, tone, existing } = c.a;
+    const values = c.v && NONCE.test(c.v) ? await reloaded(c.v) : null;
     return {
       ok: false,
       error,
+      ...(values && { values }),
       ...(fieldErrors && { fieldErrors }),
       ...(tone && { tone }),
       ...(existing && { existing }),

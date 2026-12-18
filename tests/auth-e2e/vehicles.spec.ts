@@ -994,3 +994,36 @@ test("without scripts: a new vehicle with make and model chosen, a repeated plat
       .getByRole("link", { name: "Luis Ñ Sin Guion" }),
   ).toBeVisible();
 });
+
+// A refusal shows what was sent, cleared values included, never the saved ones (docs/forms.md).
+for (const scripts of [true, false])
+  test(`«Sin placa» unchecked on an edit whose plate is then a repeat: refused at the plate, the box still unchecked, ${scripts ? "with" : "without"} scripts`, async ({
+    page,
+  }) => {
+    const t = await team(scripts ? "libre" : "libresin");
+    const ana = await customer(t, "Ana Ñ Libre");
+    await vehicle(t, ana, "BÑR484");
+    const id = await written(
+      t,
+      `INSERT INTO vehicles (shop_id, customer_id, plate, no_plate, type, make_id, model_id, year, color)
+       VALUES ($1, $2, 'BÑR484', true, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
+      [t.shopId, ana],
+    );
+    await signIn(page, t.owner.email);
+    if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+    await page.goto(`/app/vehiculos/${id}/editar`);
+    const free = page.getByRole("checkbox", { name: "Sin placa / extranjera" });
+    await expect(free).toBeChecked();
+    await page.getByText("Sin placa / extranjera").click();
+    await expect(free).not.toBeChecked();
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(plate(page)).toHaveAccessibleDescription(
+      /Ya existe un vehículo con esta placa/,
+    );
+    await expect(free).not.toBeChecked();
+    await expect(plate(page)).toHaveValue(/^BÑR\W?484$/);
+    expect(await saved(t, id)).toMatchObject({
+      plate: "BÑR484",
+      no_plate: true,
+    });
+  });

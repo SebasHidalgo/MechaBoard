@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -36,12 +37,7 @@ export function ShopDetails({
   const answer = useAnswerKey(state);
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
-  const defaults: ShopValues = {
-    name: sent?.name ?? initial.name,
-    province: sent?.province ?? initial.province,
-    canton: sent?.canton ?? initial.canton,
-    phone: sent?.phone ?? initial.phone,
-  };
+  const defaults = asSent(initial, sent);
   // What the fields hold now, to tell a change; and the fields edited since the last answer.
   const [draft, setDraft] = useState({ for: state, ...defaults });
   const [fixed, setFixed] = useState<{ for: typeof state; k: ShopField[] }>({

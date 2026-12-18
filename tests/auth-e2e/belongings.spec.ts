@@ -207,10 +207,18 @@ test("the step is required: «Seguir» with nothing chosen is said at «No deja 
     "Escriba qué más deja, o quite «Otro».",
   );
   await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
+  // Beside another item too: never dropped without a word (F2-I).
+  await chip(page, "Herramientas").click();
+  await next(page);
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  expect((await saved(d.id)).belongings).toEqual([]);
   await words.fill("Casco");
   await next(page);
   await expect(page).toHaveURL(STEP_8);
   expect((await saved(d.id)).belongings).toEqual([
+    { item: "tools" },
     { item: "other", text: "Casco" },
   ]);
 });
@@ -280,9 +288,11 @@ test("without scripts the same chips and fields; a problem at its field; a save 
     "Escriba cuántas, de 1 a 9.",
   );
   expect((await saved(d.id)).belongings).toBeNull();
+  // Back as sent (docs/forms.md).
+  await expect(item(page, "Silla de bebé")).toBeChecked();
+  await expect(count(page, "Silla de bebé")).toHaveValue("0");
 
   // Things together with «No deja nada»: said at the checkbox, nothing saved.
-  await chip(page, "Silla de bebé").click();
   await count(page, "Silla de bebé").fill("2");
   await chip(page, "No deja nada").click();
   await next(page);
@@ -290,14 +300,22 @@ test("without scripts the same chips and fields; a problem at its field; a save 
     "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
   );
   expect((await saved(d.id)).belongings).toBeNull();
+  await expect(none).toBeChecked();
+  await expect(count(page, "Silla de bebé")).toHaveValue("2");
+
+  // «Otro» without its words beside another item: refused at its field (F2-I).
+  await chip(page, "No deja nada").click();
+  await chip(page, "Otro").click();
+  await next(page);
+  const words = page.getByRole("textbox", { name: "¿Qué más deja?" });
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  expect((await saved(d.id)).belongings).toBeNull();
 
   // The things, the person's own words and the note, saved; the summary says them.
-  await chip(page, "Silla de bebé").click();
-  await count(page, "Silla de bebé").fill("2");
-  await chip(page, "Otro").click();
-  await page
-    .getByRole("textbox", { name: "¿Qué más deja?" })
-    .fill("Coche de bebé");
+  await expect(item(page, "Otro")).toBeChecked();
+  await words.fill("Coche de bebé");
   await page.getByRole("textbox", { name: /^Nota/ }).fill("Todo atrás");
   await next(page);
   await expect(page).toHaveURL(STEP_8);

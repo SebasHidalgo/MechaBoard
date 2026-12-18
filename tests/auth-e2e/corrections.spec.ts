@@ -420,9 +420,9 @@ test("without scripts: a correction refused at its field then saved, and a voidi
   await expect(owner).toHaveURL(
     new RegExp(`/app/recepciones/${id}/corregir\\?paso=4&respuesta=[\\w-]+$`),
   );
-  // Carried before the scripts, a refusal brings its words, never what was typed (docs/forms.md).
+  // Carried before the scripts, a refusal brings its words and what was sent (docs/forms.md).
   await expect(km).toHaveAttribute("aria-invalid", "true");
-  await expect(km).toHaveValue("84 500");
+  await expect(km).toHaveValue(/^3\D?000\D?000$/);
   expect((await row(id)).odometer_km).toBe(84500);
   await km.fill("85000");
   await owner.getByRole("button", { name: "Guardar corrección" }).click();
@@ -439,3 +439,32 @@ test("without scripts: a correction refused at its field then saved, and a voidi
   await expect(owner.getByText("Esta recepción está anulada")).toBeVisible();
   expect((await row(id)).status).toBe("voided");
 });
+
+// A refusal shows what was sent, cleared values included, never the saved ones (docs/forms.md).
+for (const scripts of [true, false])
+  test(`a correction's mileage removed and its level cleared: refused at both fields, both shown empty, ${scripts ? "with" : "without"} scripts`, async ({
+    browser,
+  }) => {
+    const { t, id } = await received(scripts ? "vacia" : "vaciasin");
+    const owner = await as(browser, t.owner, { scripts });
+    await owner.goto(`/app/recepciones/${id}`);
+    await owner
+      .getByRole("link", { name: "Corregir kilometraje y combustible" })
+      .click();
+    const km = owner.getByRole("textbox", { name: "Kilometraje", exact: true });
+    const half = owner.getByRole("radio", { name: "Medio", exact: true });
+    await expect(km).toHaveValue(/^84\D?500$/);
+    await expect(half).toBeChecked();
+    await km.fill("");
+    if (scripts)
+      await owner.getByRole("button", { name: "Quitar el nivel" }).click();
+    else await owner.getByRole("radio", { name: "Sin nivel" }).check();
+    await owner.getByRole("button", { name: "Guardar corrección" }).click();
+    await expect(km).toHaveAccessibleDescription(/^Escriba el kilometraje/);
+    await expect(
+      owner.getByRole("group", { name: "Combustible" }),
+    ).toHaveAccessibleDescription(/^Elija cuánto combustible tiene/);
+    await expect(km).toHaveValue("");
+    await expect(half).not.toBeChecked();
+    expect(await row(id)).toMatchObject({ odometer_km: 84500, fuel: 2 });
+  });

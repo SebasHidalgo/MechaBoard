@@ -85,7 +85,7 @@ describe("a step's form", () => {
     });
   });
 
-  it("leaves «Otro» out while it says nothing; chosen alone, it asks for its words at its field, «No deja nada» being held", () => {
+  it("refuses «Otro» without its words at its field, alone or beside another item (F2-I)", () => {
     expect(belongingsOf({ ...on("other"), [OTHER_TEXT]: "  " })).toEqual({
       codes: [`${OTHER_TEXT}.falta`],
     });
@@ -94,12 +94,17 @@ describe("a step's form", () => {
       "Escriba qué más deja, o quite «Otro».",
     ]);
     expect(belongingsOf({ ...on("other"), ...on("jack") })).toEqual({
-      belongings: [{ item: "jack" }],
-      note: null,
+      codes: [`${OTHER_TEXT}.falta`],
     });
     expect(belongingsOf({ ...on("other"), [NOTHING_LEFT]: "1" })).toEqual({
-      belongings: [],
-      note: null,
+      codes: [`${NOTHING_LEFT}.ambos`],
+    });
+  });
+
+  it("asks for an item or «No deja nada» when nothing is marked, a note alone included", () => {
+    expect(belongingsOf({})).toEqual({ codes: [`${NOTHING_LEFT}.falta`] });
+    expect(belongingsOf({ [BELONGINGS_NOTE]: "Todo bien." })).toEqual({
+      codes: [`${NOTHING_LEFT}.falta`],
     });
   });
 

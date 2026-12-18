@@ -111,46 +111,62 @@ async function owner(page: Page, tag: string) {
   await signIn(page, email);
 }
 
+// Each address after the first in a page of its own: the one before still catches up live as its toast rewrites the address, and WebKit takes that for a navigation (F2-H3).
+async function opened(
+  page: Page,
+  path: string,
+  size: { width: number; height: number },
+) {
+  const next = await page.context().newPage();
+  await next.setViewportSize(size);
+  await next.goto(path);
+  return next;
+}
+const added = (page: Page) =>
+  page
+    .locator("[data-toaster]")
+    .getByRole("status")
+    .filter({ hasText: "Cliente agregado." });
+const regionTop = (page: Page) =>
+  page.locator("[data-toaster]").evaluate((r) => r.getBoundingClientRect().top);
+
 // A phone docks toasts at the bottom (toast-dock.spec.ts); a tablet keeps them at the top.
 test("on a tablet, a toast starts under the page's way back, never over it", async ({
   page,
 }) => {
   await owner(page, "atras");
-  await page.setViewportSize({ width: 800, height: 1000 });
+  const tablet = { width: 800, height: 1000 };
+  await page.setViewportSize(tablet);
 
   // A page with its way back: the toast lands under it, and the link still takes the tap.
   await page.goto("/app/clientes/nuevo?aviso=cliente-agregado");
   // The scripts' own toast, once it has taken the server's place; its region holds still while the card drops in.
-  const region = page.locator("[data-toaster]");
-  const card = region
-    .getByRole("status")
-    .filter({ hasText: "Cliente agregado." });
-  const top = () => region.evaluate((r) => r.getBoundingClientRect().top);
-  await expect(card).toBeVisible();
+  await expect(added(page)).toBeVisible();
   const back = page.getByRole("main").getByRole("link", { name: "Clientes" });
   const link = (await back.boundingBox())!;
-  expect(await top()).toBeGreaterThanOrEqual(link.y + link.height);
+  expect(await regionTop(page)).toBeGreaterThanOrEqual(link.y + link.height);
   await back.click({ trial: true });
 
   // Without one, it stays just under the top bar.
-  await page.goto("/app/clientes?aviso=cliente-agregado");
-  await expect(card).toBeVisible();
-  const under = await page
+  const plain = await opened(
+    page,
+    "/app/clientes?aviso=cliente-agregado",
+    tablet,
+  );
+  await expect(added(plain)).toBeVisible();
+  const under = await plain
     .locator(".top-bar")
     .evaluate((b) => b.getBoundingClientRect().bottom);
-  expect(await top()).toBeCloseTo(under + 8, 0);
+  expect(await regionTop(plain)).toBeCloseTo(under + 8, 0);
 });
 
 test("a toast keeps the page's gutter on a phone, and on a tablet never covers the page's title (F2-H3)", async ({
   page,
 }) => {
   await owner(page, "titulo");
-  const card = page
-    .locator("[data-toaster]")
-    .getByRole("status")
-    .filter({ hasText: "Cliente agregado." });
   // Where the card rests, once its entrance is over.
-  const rest = async () => {
+  const rest = async (on: Page) => {
+    const card = added(on);
     await expect(card).toBeVisible();
     let last = NaN;
     await expect
@@ -170,19 +186,18 @@ test("a toast keeps the page's gutter on a phone, and on a tablet never covers t
   // A phone: the page's own gutter, 16 px, on both sides.
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/app/clientes?aviso=cliente-agregado");
-  const phone = await rest();
+  const phone = await rest(page);
   expect(phone.x).toBeCloseTo(16, 0);
   expect(360 - phone.x - phone.width).toBeCloseTo(16, 0);
 
   // A tablet: the title's words stay in sight, with a way back above them or without.
-  await page.setViewportSize({ width: 768, height: 1024 });
   for (const path of [
     "/app/clientes/nuevo?aviso=cliente-agregado",
     "/app/clientes?aviso=cliente-agregado",
   ]) {
-    await page.goto(path);
-    const toast = await rest();
-    const title = await page
+    const on = await opened(page, path, { width: 768, height: 1024 });
+    const toast = await rest(on);
+    const title = await on
       .getByRole("main")
       .getByRole("heading", { level: 1 })
       .evaluate((h) => {

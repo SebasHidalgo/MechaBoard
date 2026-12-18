@@ -704,7 +704,7 @@ test("before the scripts, a refusal that is no field's shows as its toast: a pag
   );
   expect(rows).toEqual([{ name: "Taller Ñ Dos" }, { name: "Taller Ñ Uno" }]);
 
-  // A field's refusal comes back at its field, with a toast saying nothing was saved.
+  // A field's refusal comes back at its field, with what was sent.
   await page.goto("/app/perfil");
   await field(page, /^Teléfono/).fill("1234");
   await page.getByRole("button", { name: "Guardar" }).click();
@@ -712,7 +712,8 @@ test("before the scripts, a refusal that is no field's shows as its toast: a pag
   await expect(field(page, /^Teléfono/)).toHaveAccessibleDescription(
     "Escriba los 8 dígitos de su teléfono, o déjelo vacío.",
   );
-  await expect(
-    toast(page, "alert", /No se guardó: corrija lo marcado/, "warning"),
-  ).toBeVisible();
+  await expect(field(page, /^Teléfono/)).toHaveValue("1234");
+  await expect(page.getByText(/No se guardó: corrija lo marcado/)).toHaveCount(
+    0,
+  );
 });

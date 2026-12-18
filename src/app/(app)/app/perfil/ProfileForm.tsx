@@ -5,6 +5,7 @@ import { useKept } from "@/components/kept-form";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
@@ -36,16 +37,12 @@ export function ProfileForm({
   }, [state, saved]);
   // After a refusal the fields show what was sent; otherwise what is saved.
   const sent = state?.ok === false ? state.values : undefined;
-  const v = {
-    name: sent?.name ?? initial.name,
-    phone: sent?.phone ?? initial.phone,
-    roleForm: sent?.roleForm ?? initial.roleForm,
-  };
   // The role's choice is a field only while it shows; then everything else is a toast.
-  const refused = refusalToast(
-    state,
-    options ? ["name", "phone", "roleForm"] : ["name", "phone"],
-  );
+  const fields = options
+    ? (["name", "phone", "roleForm"] as const)
+    : (["name", "phone"] as const);
+  const v = asSent(initial, sent, fields);
+  const refused = refusalToast(state, fields);
   return (
     // Posts the action itself (docs/tenancy.md): it works before the page's scripts arrive.
     <form
