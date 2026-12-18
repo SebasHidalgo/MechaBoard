@@ -358,6 +358,7 @@ test("the five photos on a phone: each shrunk and without its location, its prog
 
 test("«No se pudieron tomar fotos» and the slots hold each other both ways; its reason is asked; extra photos with a caption, four at most; a draft's photo taken out", async ({
   page,
+  browserName,
 }) => {
   const t = await team("ninguna");
   const d = await atPhotos(t);
@@ -419,7 +420,9 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
 
   // Extra photos, each with what it shows: four at most. The first one's answer is lost: its retry finds it recorded, never twice.
   const caption = page.getByRole("textbox", { name: /^Qué muestra/ });
-  let lose = true;
+  // WebKit hands Playwright a multipart body without its file, so route.fetch() forwards no photo there.
+  const losing = browserName !== "webkit";
+  let lose = losing;
   await page.route("**/app/recibir/foto", async (r) => {
     if (!lose) return r.continue();
     lose = false;
@@ -443,7 +446,7 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
         page.getByRole("button", { name: "Agregar foto" }),
         file,
       );
-    if (i === 0) {
+    if (i === 0 && losing) {
       await expect(page.getByText(PHOTO_MESSAGES.red)).toBeVisible();
       await expect.poll(extras).toHaveLength(1);
       await page.getByRole("button", { name: "Reintentar" }).click();
@@ -559,24 +562,25 @@ test("each role: a mechanic never sends one and sees a received reception's; a c
     true,
   );
 
-  // Reception adds one the day it was received: marked as added after accepting; none is taken out.
-  await lucia.goto(page);
-  await lucia
+  // Reception adds one the day it was received, in a page of its own (Lucia's step 7 lands there by itself): marked as added after accepting; none is taken out.
+  const counter = await lucia.context().newPage();
+  await counter.goto(page);
+  await counter
     .getByRole("textbox", { name: /^Qué muestra/ })
     .fill("Rayón que no se vio");
   await choose(
-    lucia,
-    lucia.getByRole("button", { name: "Agregar una foto" }),
+    counter,
+    counter.getByRole("button", { name: "Agregar una foto" }),
     file,
   );
-  const added = lucia.getByRole("listitem").filter({
-    has: lucia.getByRole("link", {
+  const added = counter.getByRole("listitem").filter({
+    has: counter.getByRole("link", {
       name: "Abrir la foto: Rayón que no se vio",
     }),
   });
   await expect(added).toContainText("Agregada después de aceptar");
   await expect(
-    lucia.getByRole("button", { name: /^Quitar la foto/ }),
+    counter.getByRole("button", { name: /^Quitar la foto/ }),
   ).toHaveCount(0);
   expect(await rowsOf(d.id)).toHaveLength(6);
 

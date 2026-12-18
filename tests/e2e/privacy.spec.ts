@@ -15,7 +15,7 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /12 meses/,
     /La copia del correo la borramos cuando ya no la necesitamos para contactarle/,
     /acceso/,
-    /Versión 1\.12 · 16 de diciembre de 2026/,
+    /Versión 1\.13 · 18 de diciembre de 2026/,
     // F2-D2: a form's carried answer, and what is typed kept in the tab.
     /mechaboard_respuesta: si un formulario de la app no se pudo guardar/,
     /su navegador guarda lo escrito solo en esa pestaña \(sessionStorage\)/,
@@ -24,8 +24,8 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /Sentry y PostHog no usan cookies ni guardan nada en su navegador/,
     // Mail to the contact address: kept and answered in Resend, no other service named for it.
     /Si nos escribe a contacto@mechaboard\.com, ese correo llega, se guarda y se responde en Resend/,
-    // F2-H: a reload's values, kept on the server for that person in that shop.
-    /Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, la página vuelve con lo que usted escribió en ese formulario: lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller\./,
+    // F2-H: a reload's values, kept on the server for that person in that shop; F2-I: a refused form's too.
+    /Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, o si un formulario de la app no se pudo guardar en ese momento, la página vuelve con lo que usted escribió en ese formulario \(nunca un código de verificación\): lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller\./,
   ])
     await expect(page.locator("main")).toContainText(text);
 });
