@@ -262,6 +262,11 @@ async function updated(
   expect(Math.abs(now - y)).toBeLessThan(100);
 }
 type Door = Awaited<ReturnType<typeof liveDoor>>;
+// Signed in, then a page of its own: the one that landed still catches up live, and WebKit waits on it at the door (F2-H3).
+async function apart(browser: Browser, who: Person) {
+  const landed = await as(browser, who);
+  return landed.context().newPage();
+}
 
 test("a live update leaves the page where the person scrolled, once a save's answer left the address", async ({
   browser,
@@ -269,7 +274,7 @@ test("a live update leaves the page where the person scrolled, once a save's ans
   const t = await team("sitio");
   const ana = await customer(t);
   const car = await vehicle(t, ana);
-  const page = await as(browser, t.owner);
+  const page = await apart(browser, t.owner);
   const door = await liveDoor(page);
   await page.goto(`/app/vehiculos/${car}?aviso=dueno-cambiado`);
   await expect(page).toHaveURL(`/app/vehiculos/${car}`);
@@ -283,9 +288,11 @@ test("a live update leaves the page where the person scrolled, once the owner se
   const ana = await customer(t);
   for (let i = 0; i < 12; i++) await customer(t);
   const car = await vehicle(t, ana);
-  const page = await as(browser, t.owner);
-  await page.goto(`/app/vehiculos/${car}/dueno`);
+  const page = await apart(browser, t.owner);
+  // The page's catch-up fetch, sent on landing, held until the search wrote the address (PR #58's CI run).
   const door = await liveDoor(page);
+  await page.goto(`/app/vehiculos/${car}/dueno`);
+  await door.arrived();
   const search = page.getByLabel("Buscar al nuevo dueño");
   // Typed before the scripts run, a search never starts: typed again until it does.
   await expect(async () => {
@@ -298,5 +305,12 @@ test("a live update leaves the page where the person scrolled, once the owner se
       .getByRole("list", { name: "Clientes encontrados" })
       .getByRole("button"),
   ).toHaveCount(12);
-  await updated(t, page, ana, door, await scrolled(page));
+  const y = await scrolled(page);
+  // Answered once the address changed: Next fetches the page again as it now reads (docs/realtime.md).
+  await door.release();
+  await page.waitForLoadState("networkidle");
+  expect(
+    Math.abs((await page.evaluate(() => window.scrollY)) - y),
+  ).toBeLessThan(100);
+  await updated(t, page, ana, door, y);
 });
