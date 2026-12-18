@@ -29,6 +29,8 @@ export type Sending = {
   zone: string | null;
   caption: string | null;
   unmark?: boolean;
+  // The photo the slot showed when this one was taken: another one there later means another phone's came after.
+  replaces?: string | null;
   // From 0 to 1, while it travels.
   progress: number;
   failed: PhotoProblem | null;
@@ -193,7 +195,10 @@ let counter = 0;
 /** A photo taken for a slot (a damage's zone, an extra's caption): shrunk, then sent; a failure stays on the list with why. */
 export async function take(
   file: File,
-  to: Pick<Sending, "receptionId" | "slot" | "zone" | "caption" | "unmark">,
+  to: Pick<
+    Sending,
+    "receptionId" | "slot" | "zone" | "caption" | "unmark" | "replaces"
+  >,
   shopId: string,
   onSent: () => void,
 ) {

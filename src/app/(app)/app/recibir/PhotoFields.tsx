@@ -110,16 +110,26 @@ export function PhotoFields({
   const target = useRef<Target | null>(null);
   const saved = photos.filter((p) => !removing.includes(p.id));
 
-  // A photo the page now shows from the server leaves the list: sent, or recorded though its answer was lost.
-  const ids = photos.map((p) => p.id).join();
+  // A photo the page now shows from the server leaves the list: sent, or recorded though its answer was lost; so does one whose slot shows another phone's sent after it.
+  const held = photos.map((p) => `${p.id}/${p.slot}/${p.zone ?? ""}`).join();
   useEffect(() => {
-    const shown = new Set(ids.split(","));
+    const now = held.split(",").map((h) => h.split("/"));
+    const inSlot = (i: Sending) =>
+      now.find(
+        ([, slot, zone]) => slot === i.slot && zone === (i.zone ?? ""),
+      )?.[0] ?? null;
     forget(
       list
-        .filter((i) => (i.done || i.failed) && shown.has(i.id))
+        .filter(
+          (i) =>
+            ((i.done || i.failed) && now.some(([id]) => id === i.id)) ||
+            (i.done &&
+              i.slot !== "extra" &&
+              inSlot(i) !== (i.replaces ?? null)),
+        )
         .map((i) => i.key),
     );
-  }, [ids, list]);
+  }, [held, list]);
   // Leaving with a photo on its way asks first.
   const busy = travelling(list);
   useEffect(() => {
@@ -144,9 +154,17 @@ export function PhotoFields({
     const to = target.current;
     if (!file || !to) return;
     if (to.slot === "extra") setCaption("");
+    const before = saved.find(
+      (p) => p.slot === to.slot && p.zone === to.zone && to.slot !== "extra",
+    );
     void take(
       file,
-      { ...to, receptionId, unmark: savedNone && !noneOn },
+      {
+        ...to,
+        receptionId,
+        unmark: savedNone && !noneOn,
+        replaces: before?.id ?? null,
+      },
       shopId,
       sent,
     );

@@ -301,7 +301,16 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   for (const r of rows) {
     expect(Math.max(r.width, r.height)).toBe(1600);
     expect(r.created_by).toBe(t.reception.id);
+    // One folder a photo: the photo and its thumbnail, named so (F2-I2).
+    expect(r.path).toMatch(
+      new RegExp(`^${t.shopId}/${d.id}/[0-9a-f-]{36}/photo\\.jpg$`),
+    );
+    expect(r.thumb_path).toBe(r.path.replace(/photo\.jpg$/, "thumb.jpg"));
   }
+  // Storage holds each photo's two files, and nothing else: no copy, none of a send that failed.
+  await expect
+    .poll(async () => (await filesOf(t.shopId, d.id)).sort())
+    .toEqual(rows.flatMap((r) => [r.path, r.thumb_path]).sort());
   const front = rows.find((r) => r.slot === "front")!;
   const stored = await page.request.get(`/app/fotos/${front.id}`);
   expect(stored.ok()).toBe(true);
@@ -340,7 +349,7 @@ test("the five photos on a phone: each shrunk and without its location, its prog
     page.getByRole("link", { name: "Abrir la foto: Daño: Capó" }),
   ).toHaveCount(2);
   const thumb = await photosRow.locator("img").first().getAttribute("src");
-  expect(thumb).toMatch(/-t\.jpg\?token=/);
+  expect(thumb).toMatch(/\/thumb\.jpg\?token=/);
   // Loaded at once, never lazily: a link handed out again has only half its life left.
   await expect(page.locator('img[loading="lazy"]')).toHaveCount(0);
   expect(lifetime(thumb!)).toBe(600);
@@ -468,6 +477,58 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
   await expect(frente).toBeVisible();
   await expect.poll(() => filesOf(t.shopId, d.id)).not.toContain(frontRow.path);
   expect((await rowsOf(d.id)).some((r) => r.slot === "front")).toBe(false);
+});
+
+test("two people send the same slot at once: the one recorded last stands on both pages, neither says «guardada», and the other's files go (F2-I2)", async ({
+  browser,
+  browserName,
+}) => {
+  // WebKit hands Playwright a multipart body without its file, so route.fetch() forwards no photo there.
+  test.skip(browserName === "webkit", "route.fetch() drops WebKit's photo");
+  const t = await team("fotos-a-la-vez");
+  const d = await atPhotos(t);
+  const lucia = await as(browser, t.reception);
+  const admin = await as(browser, t.admin);
+  await lucia.goto(stepUrl(d.id, 7));
+  await admin.goto(stepUrl(d.id, 7));
+
+  // Both take it on an empty slot. Lucía's is recorded first, but its answer reaches her page after the admin's took the slot.
+  let go = () => {};
+  const adminWaits = new Promise<void>((r) => (go = r));
+  await admin.route(ROUTE, async (r) => {
+    await adminWaits;
+    await r.continue();
+  });
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let recorded = () => {};
+  const first = new Promise<void>((r) => (recorded = r));
+  await lucia.route(ROUTE, async (r) => {
+    const response = await r.fetch();
+    recorded();
+    await held;
+    await r.fulfill({ response });
+  });
+  await take(admin, "Frente", await phonePhoto(admin, 200));
+  await take(lucia, "Frente", await phonePhoto(lucia, 40));
+  await first;
+  go();
+  const fronts = async () =>
+    (await rowsOf(d.id)).filter((r) => r.slot === "front");
+  await expect
+    .poll(async () => (await fronts()).map((r) => r.created_by))
+    .toEqual([t.admin.id]);
+  release();
+
+  const [stands] = await fronts();
+  const its = new RegExp(stands.thumb_path.replace(/\./g, "\\."));
+  for (const page of [lucia, admin]) {
+    await expect(shownPhoto(page, "Frente")).toHaveAttribute("src", its);
+    await expect(page.getByText(PHOTO_MESSAGES.guardada)).toHaveCount(0);
+  }
+  await expect
+    .poll(async () => (await filesOf(t.shopId, d.id)).sort())
+    .toEqual([stands.path, stands.thumb_path].sort());
 });
 
 test("live: one person's photos show on another's step 7; a photo changed after the box was ticked takes it off and says why", async ({

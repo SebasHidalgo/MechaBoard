@@ -22,10 +22,13 @@ CREATE TABLE IF NOT EXISTS storage.objects (
   bucket_id text REFERENCES storage.buckets (id),
   name text,
   owner uuid,
+  owner_id text,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   metadata jsonb
 );
+-- A test database made before F2-I2 gets the column Storage's policies read.
+ALTER TABLE storage.objects ADD COLUMN IF NOT EXISTS owner_id text;
 ALTER TABLE storage.buckets OWNER TO supabase_storage_admin;
 ALTER TABLE storage.objects OWNER TO supabase_storage_admin;
 ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;

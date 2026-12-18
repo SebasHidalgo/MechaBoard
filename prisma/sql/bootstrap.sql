@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261231120000', true);
+SELECT set_config('app.bootstrap_version', '20270101100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2091,11 +2091,14 @@ BEGIN
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
-    -- Each received reception under 12 months old keeps its words and who accepted, for the owner and the admin, until then (F2-I, R16).
+    -- Each received reception under 12 months old keeps its words, who accepted and its corrections' words, for the owner and the admin, until then (F2-I, F2-I2, R16).
     INSERT INTO public.reception_evidence (shop_id, reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by,
-                                           photos_none_reason)
+                                           photos_none_reason, corrections)
     SELECT r.shop_id, r.id, r.received_at + interval '12 months', r.reported, r.belongings, r.belongings_note, r.damages, r.accepted_by,
-           r.photos_none_reason
+           r.photos_none_reason,
+           coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'before', c.before, 'after', c.after) ORDER BY c.created_at, c.id)
+                     FROM public.reception_corrections c
+                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND c.part IN ('reported', 'damages', 'belongings')), '[]')
     FROM public.receptions r
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
       AND r.received_at + interval '12 months' > now()
@@ -2504,7 +2507,7 @@ CREATE POLICY reception_corrections_members ON public.reception_corrections
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
 -- An erased customer's reception's words (F2-I, R16): the owner and the admin read them until they are 12 months old; the erasure alone writes them.
 GRANT SELECT (shop_id, reception_id, created_at, kept_until, reported, belongings, belongings_note, damages, accepted_by,
-              photos_none_reason)
+              photos_none_reason, corrections)
   ON public.reception_evidence TO app_user;
 DROP POLICY IF EXISTS reception_evidence_managers ON public.reception_evidence;
 CREATE POLICY reception_evidence_managers ON public.reception_evidence
@@ -2637,12 +2640,13 @@ $$;
 CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
 
--- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may).
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2).
 CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  INSERT INTO public.photo_deletions (path) VALUES (OLD.path), (OLD.thumb_path) ON CONFLICT DO NOTHING;
+  INSERT INTO public.photo_deletions (path, queued_by) VALUES (OLD.path, app.profile_id()), (OLD.thumb_path, app.profile_id())
+  ON CONFLICT DO NOTHING;
   RETURN NULL;
 END
 $$;
@@ -2695,6 +2699,14 @@ CREATE POLICY photo_deletions_job_delete ON public.photo_deletions
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'photo_deletions');
 
+-- A photo file's shop and reception, by its name: <send>/photo.jpg and thumb.jpg (F2-I2), or a flat <send>.jpg and -t.jpg sent before.
+CREATE OR REPLACE FUNCTION app.photo_file_parts(name text) RETURNS text[]
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT regexp_match(name, '^(' || r || ')/(' || r || ')/' || r || '(/photo\.jpg|/thumb\.jpg|\.jpg|-t\.jpg)$')
+  FROM (SELECT '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' AS r) AS id
+  $$;
+
 -- Storage's own check, as the JWT's role: a file of a draft of the person's shop from a role that receives, or of a received one it may correct; read where its photo is seen.
 CREATE OR REPLACE FUNCTION app.photo_file_allowed(name text, op text) RETURNS boolean
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
@@ -2703,7 +2715,7 @@ DECLARE
   id_re constant text := '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
   sub text := coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
                        nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub');
-  parts text[] := regexp_match(name, '^(' || id_re || ')/(' || id_re || ')/' || id_re || '(-t)?\.jpg$');
+  parts text[] := app.photo_file_parts(name);
   acting public.role;
   r record;
 BEGIN
@@ -2727,6 +2739,26 @@ BEGIN
               OR (r.status = 'received' AND (acting <> 'reception' OR app.cr_day(r.received_at) = app.cr_day(now()))));
 END
 $$;
+
+-- A file no photo names any more, for a member who receives (F2-I2): who took its photo out, or who sent it (a refused send); Storage reads it to delete it.
+CREATE OR REPLACE FUNCTION app.photo_file_gone(name text, sender text) RETURNS boolean
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  sub text := coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                       nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub');
+  parts text[] := app.photo_file_parts(name);
+BEGIN
+  IF sub IS NULL OR sub !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' OR parts IS NULL THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (SELECT 1 FROM public.memberships m
+                 WHERE m.shop_id = parts[1]::uuid AND m.profile_id = sub::uuid AND m.role IN ('owner', 'admin', 'reception'))
+    AND NOT EXISTS (SELECT 1 FROM public.reception_photos p
+                    WHERE p.shop_id = parts[1]::uuid AND p.reception_id = parts[2]::uuid AND name IN (p.path, p.thumb_path))
+    AND (sender = sub OR EXISTS (SELECT 1 FROM public.photo_deletions d WHERE d.path = name AND d.queued_by = sub::uuid));
+END
+$$;
 DO $$
 BEGIN
   IF to_regclass('storage.objects') IS NOT NULL THEN
@@ -2737,11 +2769,15 @@ BEGIN
     DROP POLICY IF EXISTS reception_photos_read ON storage.objects;
     CREATE POLICY reception_photos_read ON storage.objects
       FOR SELECT TO authenticated
-      USING (bucket_id = 'reception-photos' AND app.photo_file_allowed(name, 'read'));
+      USING (bucket_id = 'reception-photos' AND (app.photo_file_allowed(name, 'read') OR app.photo_file_gone(name, owner_id)));
     DROP POLICY IF EXISTS reception_photos_write ON storage.objects;
     CREATE POLICY reception_photos_write ON storage.objects
       FOR INSERT TO authenticated
       WITH CHECK (bucket_id = 'reception-photos' AND app.photo_file_allowed(name, 'write'));
+    DROP POLICY IF EXISTS reception_photos_delete ON storage.objects;
+    CREATE POLICY reception_photos_delete ON storage.objects
+      FOR DELETE TO authenticated
+      USING (bucket_id = 'reception-photos' AND app.photo_file_gone(name, owner_id));
   END IF;
 END
 $$;
@@ -3480,7 +3516,7 @@ REVOKE USAGE ON SCHEMA app FROM anon;
 GRANT USAGE ON SCHEMA app TO authenticated;
 GRANT EXECUTE ON FUNCTION app.live_allowed(text, text) TO authenticated;
 -- And Storage's, for the photos' files (section 18).
-GRANT EXECUTE ON FUNCTION app.photo_file_allowed(text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION app.photo_file_allowed(text, text), app.photo_file_gone(text, text) TO authenticated;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

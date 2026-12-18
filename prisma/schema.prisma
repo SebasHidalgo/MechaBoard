@@ -760,6 +760,8 @@ model ReceptionEvidence {
   damages          Json?
   acceptedBy       String?   @map("accepted_by")
   photosNoneReason String?   @map("photos_none_reason")
+  // Its corrections with their words, as reception_corrections held them before the erasure (F2-I2).
+  corrections      Json      @default("[]")
   shop             Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
   reception        Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -813,8 +815,11 @@ model ReceptionPhoto {
 model PhotoDeletion {
   path     String   @id
   queuedAt DateTime @default(now()) @map("queued_at") @db.Timestamptz(6)
+  // Who took its photo out (F2-I2): their own session deletes the file at once; none for a job's.
+  queuedBy String?  @map("queued_by") @db.Uuid
 
   @@index([queuedAt])
+  @@index([queuedBy])
   @@map("photo_deletions")
 }
 
