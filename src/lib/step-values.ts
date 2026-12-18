@@ -6,7 +6,8 @@ import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
 export const STEP_FIELDS = {
   2: ["broughtByName", "broughtByPhone"],
   3: ["reported"],
-  4: ["odometer", "fuel"],
+  // Each reading, and its «none» checkbox ("1" when marked, F2-H3).
+  4: ["odometer", "odometerUnreadable", "fuel", "fuelUnreadable"],
   // The marks as one value: a list as JSON, empty while not recorded (src/lib/damage.ts).
   5: ["damages"],
   // The list the same way (src/lib/belongings.ts), and its note.
@@ -24,7 +25,9 @@ export const NO_VALUES: StepValues = {
   broughtByPhone: "",
   reported: "",
   odometer: "",
+  odometerUnreadable: "",
   fuel: "",
+  fuelUnreadable: "",
   damages: "",
   belongings: "",
   belongingsNote: "",
@@ -49,7 +52,9 @@ export const FIELD_NAMES: Record<StepField, string> = {
   broughtByPhone: "Su teléfono",
   reported: "Lo que dice el cliente",
   odometer: "Kilometraje",
+  odometerUnreadable: "No se puede leer el kilometraje",
   fuel: "Combustible",
+  fuelUnreadable: "No se puede ver el combustible",
   damages: "Daños",
   belongings: "Pertenencias",
   belongingsNote: "Nota de las pertenencias",
@@ -89,6 +94,8 @@ export const sameStep = (
 export function shownValue(field: StepField, value: string) {
   const v = value.trim();
   if (!v) return "Nada";
+  if (field === "odometerUnreadable" || field === "fuelUnreadable")
+    return "Marcado";
   if (field === "damages") return damagesShown(damagesFrom(v)) || "Nada";
   if (field === "belongings")
     return belongingsShown(belongingsFrom(v)) || "Nada";

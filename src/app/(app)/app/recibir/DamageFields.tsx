@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useFormStatus } from "react-dom";
+import { hearFields } from "./heard";
 import {
   VehicleDrawing,
   zoneAt,
@@ -38,6 +39,7 @@ import {
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
+import { NoneChoice } from "./NoneChoice";
 import { write } from "./write";
 
 // Step 5's fields (F2-G): a kind and a note per zone, always in the form (the step without scripts); with scripts the drawing writes them.
@@ -104,7 +106,7 @@ export function DamageFields({
     () => matchMedia(WIDE).matches,
     () => false,
   );
-  const list = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const zones: readonly string[] = DRAWINGS[drawing];
   const drawn = damagesText(
@@ -117,36 +119,36 @@ export function DamageFields({
     ),
   );
   // The fields are the truth: a kept draft, a carried one and the browser's own memory write there.
-  const heard = useCallback((changed: () => void) => {
-    const el = list.current;
-    el?.addEventListener("input", changed);
-    el?.addEventListener("change", changed);
-    return () => {
-      el?.removeEventListener("input", changed);
-      el?.removeEventListener("change", changed);
-    };
-  }, []);
+  const heard = useCallback(
+    (changed: () => void) => hearFields(root.current, changed),
+    [],
+  );
   const held = useSyncExternalStore(
     heard,
     () =>
-      list.current ? damagesText(typedDamages(typedIn(list.current))) : drawn,
+      root.current ? damagesText(typedDamages(typedIn(root.current))) : drawn,
     () => drawn,
   );
   const value = damagesFrom(held);
   const marks = value ?? [];
   const none = value?.length === 0;
   const [zone, setZone] = useState<string | null>(null);
+  // «Sin daños visibles» checked closes an editor left open on a part with nothing marked yet.
+  if (none && zone) setZone(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const { pending } = useFormStatus();
   // Both chosen in the list before the scripts: the marks stay, and «Sin daños visibles» goes.
   useEffect(() => {
     if (marks.length)
-      write(list.current?.querySelector(`[name="${NO_DAMAGE}"]`), "");
+      write(root.current?.querySelector(`[name="${NO_DAMAGE}"]`), "");
   }, [marks.length]);
 
   const field = (name: string) =>
-    list.current?.querySelector(`[name="${name}"]`);
+    root.current?.querySelector(`[name="${name}"]`);
+  // Read at the tap, from the fields: «Sin daños visibles» holds the drawing (F2-H3).
+  const noneNow = () =>
+    !!root.current?.querySelector(`[name="${NO_DAMAGE}"]:checked`);
   const setKind = (z: string, kind: string) => {
     if (kind) write(field(NO_DAMAGE), "");
     write(field(kindField(z)), kind);
@@ -156,7 +158,7 @@ export function DamageFields({
     buttons.current.get(z)?.focus({ preventScroll: true });
   const open = (z: string) => {
     // A save on its way took the fields as they were: nothing is marked under it.
-    if (pending) return;
+    if (pending || noneNow()) return;
     setZone(z);
     toZone(z);
   };
@@ -179,29 +181,34 @@ export function DamageFields({
   );
 
   return (
-    <div className="grid gap-6">
+    <div ref={root} className="grid gap-6">
       {/* The drawing these fields are of: the server refuses another type's (saveStep). */}
       <input type="hidden" name="drawing" value={drawing} />
       {live && (
         <div className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start">
           <div className="grid gap-2">
-            <p className="text-app-label text-ink-muted">
-              Toque la parte del vehículo donde ve un daño.
+            <p id="dibujo-nota" className="text-app-label text-ink-muted">
+              {none
+                ? "Desmarque «Sin daños visibles» para marcar daños."
+                : "Toque la parte del vehículo donde ve un daño."}
             </p>
             {/* On a phone the drawing takes the screen's whole width: room for a thumb on its small parts. */}
             <div className="-mx-4 sm:mx-0">
               <div
                 data-drawing
-                className="relative mx-auto w-full max-w-104 sm:max-w-none"
+                className={cn(
+                  "relative mx-auto w-full max-w-104 sm:max-w-none",
+                  none && "cursor-not-allowed opacity-50",
+                )}
               >
                 <VehicleDrawing
                   drawing={drawing}
                   marks={marks}
                   active={zone}
                   focused={focused}
-                  hovered={hovered}
-                  onZone={open}
-                  onHover={setHovered}
+                  hovered={none ? null : hovered}
+                  onZone={none ? undefined : open}
+                  onHover={none ? undefined : setHovered}
                 />
                 {zones.map((z) => {
                   const m = marks.find((x) => x.zone === z);
@@ -214,6 +221,9 @@ export function DamageFields({
                       }}
                       type="button"
                       style={zoneAt(drawing, z)}
+                      // Off, not disabled: the keyboard still reaches each part and hears why.
+                      aria-disabled={none || undefined}
+                      aria-describedby={none ? "dibujo-nota" : undefined}
                       // A tap leaves no ring: only the keyboard's focus is drawn.
                       onFocus={(e) =>
                         e.currentTarget.matches(":focus-visible") &&
@@ -314,60 +324,11 @@ export function DamageFields({
                 </p>
               )}
             </section>
-            <div className="grid gap-2">
-              <button
-                type="button"
-                aria-pressed={none}
-                // Off, not disabled: the keyboard still reaches it and hears why.
-                aria-disabled={marks.length > 0 || undefined}
-                aria-describedby={
-                  marks.length
-                    ? "sin-danos-nota"
-                    : errors[NO_DAMAGE] && "sin-danos-error"
-                }
-                onClick={() =>
-                  marks.length || write(field(NO_DAMAGE), none ? "" : "1")
-                }
-                className={cn(
-                  chip,
-                  marks.length
-                    ? "cursor-not-allowed border-border-subtle bg-surface-sunken text-ink-muted"
-                    : none
-                      ? chipOn
-                      : chipOff,
-                )}
-              >
-                {none && (
-                  <Check
-                    aria-hidden="true"
-                    weight="bold"
-                    className="size-4.5 shrink-0"
-                  />
-                )}
-                Sin daños visibles
-              </button>
-              {marks.length > 0 && (
-                <p
-                  id="sin-danos-nota"
-                  className="text-app-label text-ink-muted"
-                >
-                  {marks.length === 1
-                    ? "Para elegirlo, quite primero el daño marcado."
-                    : `Para elegirlo, quite primero los ${marks.length} daños marcados.`}
-                </p>
-              )}
-              {/* The step is required (R8): its refusal, at the choice that settles it. */}
-              {errors[NO_DAMAGE] && (
-                <FieldError id="sin-danos-error">
-                  {errors[NO_DAMAGE]}
-                </FieldError>
-              )}
-            </div>
           </div>
         </div>
       )}
 
-      <div ref={list} hidden={live} className="grid gap-5">
+      <div hidden={live} className="grid gap-5">
         <p className="text-app-label text-ink-muted">
           Elija el daño de cada parte que tenga uno, con una nota si hace falta.
         </p>
@@ -425,33 +386,22 @@ export function DamageFields({
             );
           })}
         </ul>
-        <div className="grid gap-1.5">
-          <label className="group/none flex min-h-tap-lg cursor-pointer items-center gap-3 rounded-control border-2 border-border-strong bg-surface-raised px-4 font-bold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus">
-            <input
-              type="checkbox"
-              name={NO_DAMAGE}
-              value="1"
-              defaultChecked={fields[NO_DAMAGE] === "1"}
-              aria-describedby={errors[NO_DAMAGE] && `${NO_DAMAGE}-error`}
-              className="sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className="grid size-6.5 shrink-0 place-items-center rounded-plate border-2 border-border-strong bg-surface-raised text-ink-inverse group-has-checked/none:bg-surface-inverse"
-            >
-              <Check
-                weight="bold"
-                className="size-4.5 opacity-0 group-has-checked/none:opacity-100"
-              />
-            </span>
-            Sin daños visibles
-          </label>
-          {errors[NO_DAMAGE] && (
-            <FieldError id={`${NO_DAMAGE}-error`}>
-              {errors[NO_DAMAGE]}
-            </FieldError>
-          )}
-        </div>
+      </div>
+      {/* One checkbox, with scripts and without: each side excludes the other, both ways (R8, F2-H3). */}
+      <div className="sm:max-w-82">
+        <NoneChoice
+          name={NO_DAMAGE}
+          label="Sin daños visibles"
+          defaultChecked={fields[NO_DAMAGE] === "1"}
+          held={live && marks.length > 0}
+          heldNote={
+            marks.length === 1
+              ? "Para elegirlo, quite primero el daño marcado."
+              : `Para elegirlo, quite primero los ${marks.length} daños marcados.`
+          }
+          problem={errors[NO_DAMAGE]}
+          holds={() => !!typedDamages(typedIn(root.current))?.length}
+        />
       </div>
     </div>
   );

@@ -304,6 +304,43 @@ test.describe("with scripts", () => {
     await expect(year).toBeFocused();
   });
 
+  test("the year's paging by keyboard keeps the focus on its button, so Enter pages again; at the last page the focus goes to the years (F2-H3)", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: "Elegir el año" }).click();
+    const dialog = page.getByRole("dialog", { name: "Elegir el año" });
+    const years = dialog.getByRole("group");
+    const before = dialog.getByRole("button", { name: "Años anteriores" });
+    const after = dialog.getByRole("button", { name: "Años siguientes" });
+    await before.focus();
+    await page.keyboard.press("Enter");
+    await expect(years).toHaveAccessibleName("De 2004 a 2015");
+    await expect(before).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(years).toHaveAccessibleName("De 1992 a 2003");
+    await expect(before).toBeFocused();
+    await after.focus();
+    await page.keyboard.press(" ");
+    await expect(years).toHaveAccessibleName("De 2004 a 2015");
+    await expect(after).toBeFocused();
+    // The first page disables «Años anteriores»: the focus is not left on a disabled button.
+    for (const range of [
+      "De 1992 a 2003",
+      "De 1980 a 1991",
+      "De 1968 a 1979",
+      "De 1956 a 1967",
+    ]) {
+      await before.focus();
+      await page.keyboard.press("Enter");
+      await expect(years).toHaveAccessibleName(range);
+    }
+    await before.focus();
+    await page.keyboard.press("Enter");
+    await expect(years).toHaveAccessibleName("De 1950 a 1955");
+    await expect(before).toBeDisabled();
+    await expect(years.locator(":focus")).toHaveCount(1);
+  });
+
   // Safari focuses no button it taps: a press that moved the focus out would close the picker before the tap.
   test("the year by pointer: a press keeps the focus where it is, and the tap pages, picks or closes", async ({
     page,

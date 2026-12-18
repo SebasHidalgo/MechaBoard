@@ -130,10 +130,12 @@ column public.receptions.customer_snapshot: app_user SELECT
 column public.receptions.damage_drawing: app_user SELECT
 column public.receptions.damages: app_user SELECT, UPDATE
 column public.receptions.fuel: app_user SELECT, UPDATE
+column public.receptions.fuel_unreadable: app_user SELECT, UPDATE
 column public.receptions.id: app_job SELECT
 column public.receptions.id: app_user SELECT
 column public.receptions.number: app_user SELECT
 column public.receptions.odometer_km: app_user SELECT, UPDATE
+column public.receptions.odometer_unreadable: app_user SELECT, UPDATE
 column public.receptions.plate_snapshot: app_user SELECT
 column public.receptions.promised_at: app_user SELECT, UPDATE
 column public.receptions.received_at: app_user SELECT

@@ -51,7 +51,9 @@ export const valuesOf = (
     | "broughtByPhone"
     | "reported"
     | "odometerKm"
+    | "odometerUnreadable"
     | "fuel"
+    | "fuelUnreadable"
     | "damages"
     | "belongings"
     | "belongingsNote"
@@ -61,7 +63,9 @@ export const valuesOf = (
   broughtByPhone: d.broughtByPhone ? phoneShown(d.broughtByPhone) : "",
   reported: d.reported ?? "",
   odometer: d.odometerKm === null ? "" : kmGrouped(d.odometerKm),
+  odometerUnreadable: d.odometerUnreadable ? "1" : "",
   fuel: d.fuel === null ? "" : String(d.fuel),
+  fuelUnreadable: d.fuelUnreadable ? "1" : "",
   damages: damagesText(d.damages),
   belongings: belongingsText(d.belongings),
   belongingsNote: d.belongingsNote ?? "",

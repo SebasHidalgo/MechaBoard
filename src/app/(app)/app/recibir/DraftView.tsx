@@ -16,8 +16,10 @@ import {
   GONE_PAGE,
   kmShown,
   LAST_STEP,
+  missingOf,
   nextStep,
   ownerChangeHref,
+  placeOf,
   prevStep,
   RECIBIR,
   receptionHref,
@@ -64,10 +66,12 @@ import {
   VehicleCard,
 } from "./parts";
 import { ReceptionGone } from "./ReceptionGone";
-import { Recorded } from "./Recorded";
+import { missingLine, Recorded } from "./Recorded";
 import { StepForm } from "./StepForm";
 
 type Params = Record<string, string | string[] | undefined>;
+// The notice that says which steps «Recibir» waits for.
+const MISSING = "faltan-pasos";
 
 // A draft in Recibir (F2-F, R8; F2-F4): its step's own address, so a reload, another tab or another phone opens it as saved.
 export async function DraftView({
@@ -471,6 +475,8 @@ async function Receive({
     ),
   ];
   const step = STEPS[STEPS.length - 1];
+  // A draft from before steps 3, 4 and 6 were required: «Recibir» waits for them, and says which (F2-H3).
+  const missing = missingOf(d);
   return (
     <Frame
       draft={d}
@@ -480,6 +486,27 @@ async function Receive({
       title={step.title}
       lead={step.lead}
     >
+      {missing.length > 0 && (
+        <Notice
+          id={MISSING}
+          tone="warning"
+          title="Antes de recibir, complete estos pasos"
+        >
+          <ul className="grid gap-1">
+            {missing.map((m) => (
+              <li key={m.n}>
+                <Link
+                  href={stepHref(d.id, m.n)}
+                  className="inline-flex min-h-tap items-center font-bold underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus"
+                >
+                  Paso {placeOf(m.n)}, {STEPS.find((s) => s.n === m.n)?.title}
+                </Link>
+                : {missingLine(m).toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       {d.damagesLeft > 0 && (
         <Notice
           tone="warning"
@@ -516,9 +543,11 @@ async function Receive({
           terms={terms}
           names={names}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
+          waits={missing.length > 0 ? MISSING : undefined}
           summary={
             <Recorded
               shown={d}
+              missing={missing}
               edit={{ label: "Cambiar", href: (n) => stepHref(d.id, n) }}
             />
           }

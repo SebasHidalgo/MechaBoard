@@ -2,7 +2,7 @@ import { hourKept } from "./acceptance";
 import { belongingsShown, storedBelongings } from "./belongings";
 import { phoneShown } from "./customer-display";
 import { damagesShown, type Drawing, storedDamages } from "./damage";
-import { FUEL_LEVELS, kmShown } from "./reception";
+import { readingShown } from "./reception";
 import { crTime, timeShown } from "./time-of-day";
 
 // A received reception's corrections (docs/f2.md, R12, F2-H2): the steps a member may correct, and each from what to what.
@@ -76,12 +76,15 @@ function sideShown(
       return text(field(side, "reported")) ?? NOTHING;
     case "reading": {
       const km = field(side, "odometer_km");
-      const fuel = FUEL_LEVELS.find((f) => f.value === field(side, "fuel"));
-      const read = [
-        typeof km === "number" && kmShown(km),
-        fuel && `Combustible: ${fuel.label}`,
-      ].filter(Boolean);
-      return read.length ? read.join(" · ") : NOTHING;
+      const fuel = field(side, "fuel");
+      return (
+        readingShown({
+          odometerKm: typeof km === "number" ? km : null,
+          odometerUnreadable: field(side, "odometer_unreadable") === true,
+          fuel: typeof fuel === "number" ? fuel : null,
+          fuelUnreadable: field(side, "fuel_unreadable") === true,
+        }) || NOTHING
+      );
     }
     case "damages":
       return (

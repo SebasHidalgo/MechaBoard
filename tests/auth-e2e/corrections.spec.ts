@@ -24,7 +24,7 @@ const ACCEPTED = "El cliente revisó y está de acuerdo.";
 // A reception received today, recorded at the counter: its report, reading, marks and belongings.
 async function received(label: string) {
   const t = await team(label);
-  const d = await draft(t);
+  const d = await draft(t, "automobile", 2);
   await written(
     t.reception,
     `UPDATE receptions SET step = 6, reported = 'Chilla al frenar.', odometer_km = 84500, fuel = 2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]' WHERE id = $1 RETURNING id`,
@@ -160,22 +160,32 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
     number: 1,
   });
 
-  // The vehicle's and the customer's histories, for the owner: the fields, linked to the reception.
+  // The vehicle's and the customer's histories keep their one line, the reception received, linked; no line per correction (F2-H3).
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/vehiculos/${vehicle}`);
   const history = owner.getByRole("region", { name: "Historial" });
-  await expect(history).toContainText(
-    "Lucía corrige corrigió la recepción R-0001: lo que dice el cliente.",
-  );
-  await expect(history).toContainText(
-    "Lucía corrige corrigió la recepción R-0001: la hora prometida.",
-  );
-  await history.getByRole("link", { name: "R-0001" }).first().click();
+  await expect(history).toContainText("lo recibió: recepción R-0001.");
+  await expect(history).not.toContainText("corrigió");
+  await history.getByRole("link", { name: "R-0001" }).click();
   await expect(owner).toHaveURL(RECEPTION(id));
   await owner.getByRole("link", { name: "Dora Ñ Daños" }).click();
-  await expect(owner.getByRole("region", { name: "Historial" })).toContainText(
+  const theirs = owner.getByRole("region", { name: "Historial" });
+  await expect(theirs).toContainText(
+    /recibió el vehículo DÑ-\d{6}: recepción R-0001\./,
+  );
+  await expect(theirs).not.toContainText("corrigió");
+  // Who corrected which part, and when, in Equipo's history: never what it said.
+  await owner.goto("/app/ajustes/equipo");
+  const record = owner.getByRole("region", { name: "Historial" });
+  await expect(record).toContainText(
     /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: lo que dice el cliente\./,
   );
+  await expect(record).toContainText(
+    /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: la hora prometida\./,
+  );
+  await expect(record).not.toContainText("Chilla");
+  await record.getByRole("link", { name: "R-0001" }).first().click();
+  await expect(owner).toHaveURL(RECEPTION(id));
 });
 
 test("reception's day over: a correction from a page left open is refused by the server and said; then no «Corregir», the page says whom to ask, and the admin corrects", async ({
@@ -325,11 +335,74 @@ test("the owner voids it by keyboard on a computer: the reason at its field, the
     owner.getByRole("heading", { level: 1, name: "Recepción R-0002" }),
   ).toBeVisible();
 
-  // The vehicle's history: who voided it, never why.
+  // The vehicle's and the customer's histories: the received line, marked «Anulada», still linked; no line of its own (F2-H3).
   await owner.goto(`/app/vehiculos/${vehicle}`);
-  const history = owner.getByRole("region", { name: "Historial" });
-  await expect(history).toContainText("Dueña anula anuló la recepción R-0001.");
-  await expect(history).not.toContainText("dos veces");
+  for (const where of ["vehicle", "customer"]) {
+    if (where === "customer")
+      await owner.getByRole("link", { name: "Dora Ñ Daños" }).first().click();
+    const history = owner.getByRole("region", { name: "Historial" });
+    const line = history
+      .getByRole("listitem")
+      .filter({ hasText: "recepción R-0001" });
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("Anulada");
+    await expect(line.getByRole("link", { name: "R-0001" })).toHaveAttribute(
+      "href",
+      `/app/recepciones/${id}`,
+    );
+    await expect(history).not.toContainText("anuló");
+  }
+  // Who voided it and when, in Equipo's history: never why.
+  await owner.goto("/app/ajustes/equipo");
+  const record = owner.getByRole("region", { name: "Historial" });
+  await expect(record).toContainText(
+    /Dueña anula anuló la recepción R-0001 del vehículo DÑ-\d{6}\./,
+  );
+  await expect(record).not.toContainText("dos veces");
+});
+
+test("an erased customer's reception is not voided: a page left open is refused and lands on the reception, said; then «Anular» is gone and its address says why (F2-H3)", async ({
+  browser,
+}) => {
+  const { t, id } = await received("anula-borrado");
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}/anular`);
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  // Erased while the page stays open (the screen to erase comes in F2-K).
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, anular" })
+    .click();
+  await expect(owner).toHaveURL(RECEPTION(id));
+  await expect(
+    toast(
+      owner,
+      "alert",
+      "Los datos del cliente de esta recepción se borraron: ya no se anula.",
+      "warning",
+    ),
+  ).toBeVisible();
+  expect(await row(id)).toMatchObject({
+    status: "received",
+    void_reason: null,
+    voided_at: null,
+  });
+  await expect(
+    owner.getByRole("link", { name: "Anular recepción" }),
+  ).toHaveCount(0);
+  // Its address in a page of its own: the one that landed still catches up live, and WebKit takes its refresh for a navigation.
+  const again = await owner.context().newPage();
+  await again.goto(`/app/recepciones/${id}/anular`);
+  await expect(
+    again.getByText("Los datos de su cliente se borraron"),
+  ).toBeVisible();
+  await expect(again.getByLabel("Por qué la anula")).toHaveCount(0);
 });
 
 test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({

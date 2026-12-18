@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, GasPump, Warning } from "@phosphor-icons/react/dist/ssr";
+import { Check } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
@@ -28,10 +28,8 @@ import {
 } from "@/lib/damage";
 import {
   BROUGHT_BY_MAX,
-  FUEL_LEVELS,
-  KM_JUMP,
-  kmOf,
-  kmShown,
+  FUEL_UNREADABLE,
+  ODOMETER_UNREADABLE,
   REPORT_SHORTCUTS,
   REPORTED_MAX,
   toggleShortcut,
@@ -41,11 +39,11 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
+import { ReadingFields } from "./ReadingFields";
 
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
 export const BROUGHT = "broughtBy";
 const PHONE = { kind: "phone", world: true } as const;
-const KM = { kind: "km" } as const;
 
 // The steps' own fields, each with a place for its problem.
 export const FIELDS = [
@@ -53,13 +51,19 @@ export const FIELDS = [
   "broughtByPhone",
   "reported",
   "odometer",
+  ODOMETER_UNREADABLE,
   "fuel",
+  FUEL_UNREADABLE,
   "belongingsNote",
 ] as const;
 type Field = (typeof FIELDS)[number];
 
-// A choice that settles another field's problem: a mark, «Sin daños visibles»'s; an item, «No deja nada»'s.
+// A choice that settles another field's problem: a mark, «Sin daños visibles»'s; an item, «No deja nada»'s; a reading and its «none», each other's.
 export const LINKED = Object.fromEntries([
+  ["odometer", [ODOMETER_UNREADABLE]],
+  [ODOMETER_UNREADABLE, ["odometer"]],
+  ["fuel", [FUEL_UNREADABLE]],
+  [FUEL_UNREADABLE, ["fuel"]],
   ...[...new Set(Object.values(DRAWINGS).flat())].map((z) => [
     kindField(z),
     [NO_DAMAGE],
@@ -112,7 +116,6 @@ export function StepFields({
 }) {
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
-  const [km, setKm] = useState(v.odometer);
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
@@ -134,10 +137,6 @@ export function StepFields({
     )?.set?.call(el, toggleShortcut(el.value, label));
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const typedKm = kmOf(km);
-  const read = typedKm !== null && !Number.isNaN(typedKm) ? typedKm : null;
-  const lower = lastKm && read !== null && read < lastKm.km;
-  const jump = lastKm && read !== null && read - lastKm.km > KM_JUMP;
 
   return (
     <>
@@ -315,99 +314,12 @@ export function StepFields({
       )}
 
       {step === 4 && (
-        <div className="grid gap-7">
-          <div className="grid gap-1.5 sm:max-w-sm">
-            <label htmlFor="odometer" className="text-app-label font-bold">
-              Kilometraje
-            </label>
-            <div className="relative">
-              <MaskedInput
-                id="odometer"
-                name="odometer"
-                format={KM}
-                autoComplete="off"
-                defaultValue={v.odometer}
-                placeholder="Ej.: 45 300"
-                className="min-h-tap-lg pr-14 plate-text text-app-title"
-                onChange={(e) => setKm(e.currentTarget.value)}
-                onProblem={(p) => setProblem("odometer", p)}
-                {...field("odometer", true)}
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-bold text-ink-muted"
-              >
-                km
-              </span>
-            </div>
-            {err("odometer")}
-            <p id="odometer-hint" className="text-app-label text-ink-muted">
-              {lastKm ? (
-                <>
-                  Última vez:{" "}
-                  <span className="numeric font-bold text-ink">
-                    {kmShown(lastKm.km)}
-                  </span>{" "}
-                  ({lastKm.at}).
-                </>
-              ) : (
-                "Primera visita: no hay lectura anterior."
-              )}
-            </p>
-            <div role="status" className="empty:hidden">
-              {lastKm && read !== null && (lower || jump) && (
-                <p className="flex items-start gap-2 rounded-control border-2 border-warning bg-warning-soft px-3 py-2.5 text-app-label">
-                  <Warning
-                    aria-hidden="true"
-                    weight="bold"
-                    className="mt-0.5 size-4.5 shrink-0 text-warning"
-                  />
-                  <span>
-                    {lower
-                      ? `Es menos que la última vez (${kmShown(lastKm.km)}). Revise el número; si cambiaron el tablero, siga.`
-                      : `Son ${kmShown(read - lastKm.km)} más que la última vez. Revise que no sobre un número.`}
-                  </span>
-                </p>
-              )}
-            </div>
-          </div>
-          <fieldset className="grid gap-3" {...field("fuel")}>
-            <legend className="mb-3 flex items-center gap-2 text-app-label font-bold">
-              <GasPump aria-hidden="true" weight="bold" className="size-5" />
-              Combustible
-            </legend>
-            <div className="grid grid-cols-5 overflow-hidden rounded-control border-2 border-border-strong">
-              {FUEL_LEVELS.map((f) => (
-                <label
-                  key={f.value}
-                  // The level chosen and every one under it filled, as a gauge reads; no scripts needed.
-                  className={cn(
-                    "group/level relative grid min-h-18 cursor-pointer place-items-center border-l-2 border-border-strong bg-surface-raised font-bold transition-colors duration-(--duration-fast) first:border-l-0 hover:bg-surface-paper active:bg-surface-sunken has-checked:border-l-border-subtle has-checked:bg-surface-inverse has-checked:text-ink-inverse has-focus-visible:outline-3 has-focus-visible:-outline-offset-4 has-focus-visible:outline-focus [&:has(~label_input:checked)]:border-l-border-subtle [&:has(~label_input:checked)]:bg-surface-inverse [&:has(~label_input:checked)]:text-ink-inverse",
-                    f.value === 0 || f.value === 4
-                      ? "text-app-label"
-                      : "text-app-title",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="fuel"
-                    value={f.value}
-                    defaultChecked={v.fuel === String(f.value)}
-                    aria-label={f.name}
-                    className="sr-only"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="decoration-accent decoration-[3px] underline-offset-6 group-has-checked/level:underline"
-                  >
-                    {f.label}
-                  </span>
-                </label>
-              ))}
-            </div>
-            {err("fuel")}
-          </fieldset>
-        </div>
+        <ReadingFields
+          values={v}
+          errors={errors}
+          setProblem={setProblem}
+          lastKm={lastKm}
+        />
       )}
     </>
   );

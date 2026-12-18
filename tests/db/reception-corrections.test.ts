@@ -43,10 +43,19 @@ const corrections = async (id: string) =>
       [id],
     )
   ).rows;
+// The customer's and the vehicle's histories keep only the reception received (F2-H3).
 const trail = async (id: string) =>
   (
     await owner.query(
-      "SELECT action, detail, actor_id, customer_id, vehicle_id FROM customer_events WHERE reception_id = $1 AND action <> 'reception.received' ORDER BY seq",
+      "SELECT action FROM customer_events WHERE reception_id = $1 ORDER BY seq",
+      [id],
+    )
+  ).rows.map((e) => e.action);
+// The shop's record of staff actions (Equipo's Historial): who corrected or voided, never a value or the reason.
+const record = async (id: string) =>
+  (
+    await owner.query(
+      "SELECT action, detail, actor_id, subject_id, vehicle_id FROM membership_events WHERE reception_id = $1 ORDER BY seq",
       [id],
     )
   ).rows;
@@ -114,7 +123,7 @@ afterAll(async () => {
 });
 
 describe("correcting a received reception (F2-H2)", () => {
-  it("records each part changed from what to what, by whom, and a line on the trail with the reception", async () => {
+  it("records each part changed from what to what, by whom, and a line in the shop's record, none in the histories", async () => {
     const r = await received();
     const before = await row(r.id);
     const done = await update(
@@ -178,12 +187,13 @@ describe("correcting a received reception (F2-H2)", () => {
     });
     expect(new Date(by.promise.before.promised_at)).toEqual(before.promised_at);
     expect(new Date(by.promise.after.promised_at)).toEqual(after.promised_at);
-    expect(await trail(r.id)).toEqual([
+    expect(await trail(r.id)).toEqual(["reception.received"]);
+    expect(await record(r.id)).toEqual([
       {
         action: "reception.corrected",
         detail: "brought_by,reported,odometer,fuel,damages,belongings,promise",
         actor_id: shop.ctx.owner.profileId,
-        customer_id: r.customer,
+        subject_id: null,
         vehicle_id: r.vehicle,
       },
     ]);
@@ -242,7 +252,7 @@ describe("correcting a received reception (F2-H2)", () => {
     const r = await received();
     await update("owner", r.id, "reported = 'Frenos.', fuel = 2");
     expect(await corrections(r.id)).toEqual([]);
-    expect(await trail(r.id)).toEqual([]);
+    expect(await record(r.id)).toEqual([]);
   });
 
   it("refuses a promise already past and marks off the drawing received", async () => {
@@ -365,12 +375,13 @@ describe("voiding (R12)", () => {
       terms_text: before.terms_text,
     });
     expect(after.voided_at).toBeInstanceOf(Date);
-    expect(await trail(r.id)).toEqual([
+    expect(await trail(r.id)).toEqual(["reception.received"]);
+    expect(await record(r.id)).toEqual([
       {
         action: "reception.voided",
         detail: null,
         actor_id: shop.ctx.admin.profileId,
-        customer_id: r.customer,
+        subject_id: null,
         vehicle_id: r.vehicle,
       },
     ]);
@@ -518,7 +529,12 @@ describe("erasing the customer (R16)", () => {
     const by = Object.fromEntries(
       (await corrections(r.id)).map((c) => [c.part, c]),
     );
-    expect(by.reading.after).toEqual({ odometer_km: 51000, fuel: 2 });
+    expect(by.reading.after).toEqual({
+      odometer_km: 51000,
+      odometer_unreadable: false,
+      fuel: 2,
+      fuel_unreadable: false,
+    });
     expect(by.damages.after).toEqual({
       damages: [{ zone: "hood", kind: "dent" }],
     });

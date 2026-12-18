@@ -240,7 +240,7 @@ describe("a draft's belongings", () => {
       [d.id],
     );
     const { rows } = await owner.query(
-      "SELECT detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY created_at",
+      "SELECT detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY created_at",
       [d.vehicle],
     );
     expect(rows).toEqual([{ detail: "belongings" }, { detail: "belongings" }]);

@@ -83,7 +83,7 @@ describe("a step's form", () => {
     ).toEqual(missing);
     expect(damageError("noDamage.falta")).toEqual([
       NO_DAMAGE,
-      "Marque al menos un daño, o elija «Sin daños visibles».",
+      "Marque al menos un daño, o marque «Sin daños visibles».",
     ]);
   });
 

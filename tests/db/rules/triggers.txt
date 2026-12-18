@@ -26,7 +26,7 @@ CREATE TRIGGER profiles_link AFTER INSERT OR UPDATE OF id ON public.profiles FOR
 CREATE TRIGGER reception_conflicts_guard BEFORE INSERT OR UPDATE ON public.reception_conflicts FOR EACH ROW EXECUTE FUNCTION app.reception_conflicts_guard()
 CREATE TRIGGER live_signal AFTER INSERT OR DELETE OR UPDATE ON public.receptions FOR EACH ROW EXECUTE FUNCTION app.live_signal()
 CREATE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions FOR EACH ROW EXECUTE FUNCTION app.receptions_guard()
-CREATE TRIGGER receptions_log AFTER INSERT OR DELETE OR UPDATE ON public.receptions FOR EACH ROW EXECUTE FUNCTION app.receptions_log()
+CREATE TRIGGER receptions_log AFTER DELETE OR UPDATE ON public.receptions FOR EACH ROW EXECUTE FUNCTION app.receptions_log()
 CREATE TRIGGER shop_invitation_emails_guard AFTER INSERT ON public.shop_invitation_emails FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_guard()
 CREATE TRIGGER shop_invitation_emails_log AFTER INSERT OR UPDATE ON public.shop_invitation_emails FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_log()
 CREATE TRIGGER shop_invitation_emails_sender BEFORE INSERT ON public.shop_invitation_emails FOR EACH ROW EXECUTE FUNCTION app.shop_invitation_emails_sender()

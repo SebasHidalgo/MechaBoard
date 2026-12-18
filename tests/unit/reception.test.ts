@@ -4,6 +4,7 @@ import {
   kmOf,
   kmGrouped,
   kmShown,
+  missingOf,
   ownerChangeHref,
   ownerReturn,
   receptionFieldErrors,
@@ -16,6 +17,7 @@ import {
   nextStep,
   placeOf,
   prevStep,
+  readingShown,
   receptionHref,
   toggleShortcut,
 } from "@/lib/reception";
@@ -162,9 +164,99 @@ describe("its refusals", () => {
     expect(
       receptionFieldErrors(["noDamage.falta", "qty_child_seat", "otherText"]),
     ).toEqual({
-      noDamage: "Marque al menos un daño, o elija «Sin daños visibles».",
+      noDamage: "Marque al menos un daño, o marque «Sin daños visibles».",
       qty_child_seat: "Escriba cuántas, de 1 a 9.",
       otherText: "Lo que deja lleva hasta 200 letras.",
     });
+  });
+
+  it("say what a required step lacks, and what its «none» choice excludes (F2-H3)", () => {
+    expect(
+      receptionFieldErrors([
+        "reported.falta",
+        "odometer.falta",
+        "fuel.falta",
+        "nothingLeft.falta",
+      ]),
+    ).toEqual({
+      reported:
+        "Anote qué reporta el cliente: es la razón por la que trae el vehículo.",
+      odometer:
+        "Escriba el kilometraje, o marque «No se puede leer el kilometraje».",
+      fuel: "Elija cuánto combustible tiene, o marque «No se puede ver el combustible».",
+      nothingLeft: "Marque al menos una pertenencia, o marque «No deja nada».",
+    });
+    expect(
+      receptionFieldErrors([
+        "odometerUnreadable.ambos",
+        "fuelUnreadable.ambos",
+      ]),
+    ).toEqual({
+      odometerUnreadable:
+        "Hay un kilometraje escrito. Bórrelo, o desmarque «No se puede leer el kilometraje».",
+      fuelUnreadable:
+        "Hay un nivel elegido. Quítelo, o desmarque «No se puede ver el combustible».",
+    });
+  });
+});
+
+describe("a reading", () => {
+  const none = {
+    odometerKm: null,
+    odometerUnreadable: false,
+    fuel: null,
+    fuelUnreadable: false,
+  };
+  it("says the mileage and the fuel, or that they could not be read or seen", () => {
+    expect(readingShown({ ...none, odometerKm: 45_300, fuel: 2 })).toBe(
+      "45 300 km · Combustible: ½",
+    );
+    expect(
+      readingShown({ ...none, odometerUnreadable: true, fuelUnreadable: true }),
+    ).toBe("Kilometraje: no se pudo leer · Combustible: no se pudo ver");
+    expect(readingShown({ ...none, fuel: 0 })).toBe("Combustible: Vacío");
+    expect(readingShown(none)).toBe("");
+  });
+});
+
+describe("a draft's steps left incomplete (R8, F2-H3)", () => {
+  const done = {
+    step: 6,
+    reported: "Frenos.",
+    odometerKm: 45_300,
+    odometerUnreadable: false,
+    fuel: null,
+    fuelUnreadable: true,
+    damages: [],
+    belongings: [],
+  };
+  it("are none once each required step holds something or its «none»", () => {
+    expect(missingOf(done)).toEqual([]);
+  });
+  it("name each step saved without its answer, and what it lacks", () => {
+    expect(
+      missingOf({
+        ...done,
+        reported: null,
+        odometerKm: null,
+        fuelUnreadable: false,
+        belongings: null,
+      }),
+    ).toEqual([
+      { n: 3, what: "lo que reporta el cliente" },
+      { n: 4, what: "el kilometraje y el combustible" },
+      { n: 6, what: "las pertenencias" },
+    ]);
+    expect(missingOf({ ...done, odometerKm: null })).toEqual([
+      { n: 4, what: "el kilometraje" },
+    ]);
+    expect(missingOf({ ...done, fuelUnreadable: false })).toEqual([
+      { n: 4, what: "el combustible" },
+    ]);
+  });
+  it("leave out the steps not reached yet: those come in their turn", () => {
+    expect(
+      missingOf({ ...done, step: 3, odometerKm: null, belongings: null }),
+    ).toEqual([]);
   });
 });

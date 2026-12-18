@@ -285,7 +285,7 @@ describe("a draft's damages", () => {
       [d.id],
     );
     const { rows } = await owner.query(
-      "SELECT detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+      "SELECT detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
       [d.vehicle],
     );
     expect(rows).toEqual([{ detail: "damages" }]);

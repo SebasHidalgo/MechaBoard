@@ -48,6 +48,15 @@ const ERASED =
   "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
 const RECEIVED =
   "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.";
+// A required step before this one, left without its answer (R8; F2-G2, F2-H3).
+const EARLIER: Record<string, string> = {
+  "recepcion.orden": "Primero confirme el cliente, en el paso 2.",
+  "recepcion.reporte": "Primero anote lo que reporta el cliente, en el paso 3.",
+  "recepcion.lectura":
+    "Primero anote el kilometraje y el combustible, en el paso 4.",
+  "recepcion.danos": "Primero anote los daños, en el paso 5.",
+  "recepcion.pertenencias": "Primero anote las pertenencias, en el paso 6.",
+};
 
 // A step's page, by what was sent; a draft no longer there lands on Recibir.
 function stepPage(form: FormData) {
@@ -92,14 +101,8 @@ function refuse(codes: string[]): never {
     });
   if (codes.includes("cliente.borrado"))
     throw new Refusal(ERASED, { reason: "cliente.borrado" });
-  if (codes.includes("recepcion.orden"))
-    throw new Refusal("Primero confirme el cliente, en el paso 2.", {
-      reason: "recepcion.orden",
-    });
-  if (codes.includes("recepcion.danos"))
-    throw new Refusal("Primero anote los daños, en el paso 5.", {
-      reason: "recepcion.danos",
-    });
+  const earlier = Object.keys(EARLIER).find((c) => codes.includes(c));
+  if (earlier) throw new Refusal(EARLIER[earlier], { reason: earlier });
   // The page is drawn again as the received reception's notice, what was typed beside it.
   if (codes.includes("recepcion.recibida"))
     throw new Refusal(RECEIVED, {

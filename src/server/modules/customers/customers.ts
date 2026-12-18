@@ -235,6 +235,17 @@ export async function namesOf(
   return new Map(rows.map((p) => [p.id, p.name]));
 }
 
+// A customer's own lines (F2-H3): created, edited or erased, a vehicle added or passed, a reception received.
+const CUSTOMER_LINES = [
+  "customer.created",
+  "customer.updated",
+  "customer.erased",
+  "vehicle.created",
+  "vehicle.owner_changed",
+  "vehicle.owner_left",
+  "reception.received",
+];
+
 /** What happened to a customer and their vehicles, newest first, a page at a time: field names, never values (R12: owners and admins). */
 export async function customerTrail(
   ctx: ShopContext,
@@ -245,11 +256,12 @@ export async function customerTrail(
     return { events: [], page: 1, pages: 1 };
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "readCustomerTrail" });
-    const total = await db.customerEvent.count({ where: { customerId } });
+    const where = { customerId, action: { in: CUSTOMER_LINES } };
+    const total = await db.customerEvent.count({ where });
     const pages = Math.max(1, Math.ceil(total / TRAIL_PAGE));
     const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
     const rows = await db.customerEvent.findMany({
-      where: { customerId },
+      where,
       orderBy: { seq: "desc" },
       skip: (at - 1) * TRAIL_PAGE,
       take: TRAIL_PAGE,
@@ -260,7 +272,7 @@ export async function customerTrail(
         vehicleId: true,
         vehicle: { select: { plate: true, noPlate: true } },
         otherCustomer: { select: { id: true, name: true } },
-        reception: { select: { id: true, number: true } },
+        reception: { select: { id: true, number: true, status: true } },
         createdAt: true,
         actorId: true,
       },

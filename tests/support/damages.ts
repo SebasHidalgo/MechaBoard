@@ -62,8 +62,8 @@ export function arranged(db: pg.Pool) {
       client.release();
     }
   }
-  /** A vehicle of a type with its owner, and its draft with step 4 saved: step 5 is next. */
-  async function draft(t: Team, type = "automobile") {
+  /** A vehicle of a type with its owner, and its draft with steps 2 to 4 answered (R8, F2-H3), or only step 2: the step after is next. */
+  async function draft(t: Team, type = "automobile", through: 2 | 4 = 4) {
     const customer = await written(
       t.owner,
       `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
@@ -80,10 +80,15 @@ export function arranged(db: pg.Pool) {
       "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
       [t.shopId, vehicle],
     );
-    for (const step of [2, 4])
+    const answers: [number, string][] = [
+      [2, ""],
+      [3, "reported = 'Ruido al frenar.', "],
+      [4, "odometer_unreadable = true, fuel = 2, "],
+    ];
+    for (const [step, answer] of answers.filter(([n]) => n <= through))
       await written(
         t.reception,
-        "UPDATE receptions SET step = $2 WHERE id = $1 RETURNING id",
+        `UPDATE receptions SET ${answer}step = $2 WHERE id = $1 RETURNING id`,
         [id, step],
       );
     return { id: id!, vehicle: vehicle! };
@@ -115,15 +120,36 @@ export const next = (page: Page) =>
   page.getByRole("button", { name: "Seguir", exact: true }).click();
 /** Step 6's address: where step 5's «Seguir» lands. */
 export const STEP_6 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=6$/;
-/** «Seguir» on step 5, then on step 6 as it stands: receiving, step 8. */
+/** «Seguir» on step 5, then on step 6 with «No deja nada» (required now, F2-H3), marked unless it is: receiving, step 8. */
 export async function toReceiving(page: Page) {
   await next(page);
   await expect(page).toHaveURL(STEP_6);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Pertenencias" }),
+  ).toBeVisible();
+  const none = page.getByRole("checkbox", { name: "No deja nada" });
+  if (!(await none.isChecked())) await chipOf(page, "No deja nada").click();
+  await expect(none).toBeChecked();
   await next(page);
   await expect(page).toHaveURL(STEP_8);
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A checkbox drawn as a chip («No deja nada», «Sin daños visibles»): a tap anywhere on its words. */
+export const chipOf = (page: Page, name: string) =>
+  page.locator("label").filter({ hasText: new RegExp(`^${escaped(name)}$`) });
+/** Steps 3 and 4 as a person answers them, each required now (R8, F2-H3): the customer's words, then a mileage that cannot be read and half a tank; step 5 is next. */
+export async function throughReading(page: Page, words = "Ruido al frenar.") {
+  await page
+    .getByRole("textbox", { name: "Lo que dice el cliente" })
+    .fill(words);
+  await next(page);
+  await expect(page).toHaveURL(/&paso=4$/);
+  await chipOf(page, "No se puede leer el kilometraje").click();
+  await page.getByText("½", { exact: true }).click();
+  await next(page);
+  await expect(page).toHaveURL(/&paso=5$/);
+}
 /** A zone's own button: its name, and its kind once marked («Capó: golpe»). */
 export const zoneButton = (page: Page, zone: string) =>
   page.getByRole("button", {

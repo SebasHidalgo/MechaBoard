@@ -134,36 +134,53 @@ test("things added from the chips and in the person's own words, changed and tak
   });
 });
 
-test("«No deja nada» in one tap, apart from nothing recorded and never with things; the step may be left out", async ({
+test("the step is required: «Seguir» with nothing chosen is said at «No deja nada»; «No deja nada» and the things hold each other, by tap and by keyboard", async ({
   browser,
 }) => {
   const t = await team("nada");
   const d = await draftPast5(t);
   const page = await as(browser, t.admin);
   const none = item(page, "No deja nada");
+  const held = "Desmarque «No deja nada» para marcar lo que deja.";
 
-  // Nothing chosen: the step is optional (R8), and nothing is recorded.
+  // Nothing chosen: refused at the choice that settles it, and nothing is recorded (R8, F2-H3).
   await page.goto(stepUrl(d.id, 6));
   await expect(running(page)).toBeAttached();
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
-  await expect(line(page)).toHaveText("Nada anotado");
-  expect(await saved(d.id)).toMatchObject({ step: 6, belongings: null });
+  await expect(none).toHaveAccessibleDescription(
+    "Marque al menos una pertenencia, o marque «No deja nada».",
+  );
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
+  expect(await saved(d.id)).toMatchObject({ step: 5, belongings: null });
 
   // One tap records that nothing is left.
-  await page.goto(stepUrl(d.id, 6));
-  await expect(running(page)).toBeAttached();
   await chip(page, "No deja nada").click();
   await expect(none).toBeChecked();
+  // Checked, it holds the chips: a tap or Space chooses nothing, and each says why.
+  await expect(page.getByText(held)).toBeVisible();
+  await expect(item(page, "Herramientas")).toBeDisabled();
+  await expect(item(page, "Herramientas")).toHaveAccessibleDescription(held);
+  await chip(page, "Herramientas").click({ force: true });
+  await expect(item(page, "Herramientas")).not.toBeChecked();
+  await item(page, "Otro").focus();
+  await page.keyboard.press("Space");
+  await expect(item(page, "Otro")).not.toBeChecked();
+  await expect(
+    page.getByRole("textbox", { name: "¿Qué más deja?" }),
+  ).toBeHidden();
   await next(page);
   await expect(page).toHaveURL(STEP_8);
   await expect(line(page)).toHaveText("No deja nada");
   expect((await saved(d.id)).belongings).toEqual([]);
 
-  // A thing chosen takes it off, and it waits while things are chosen.
+  // Taken off, the chips are free; a thing chosen holds it while things are chosen.
   await page.goto(stepUrl(d.id, 6));
   await expect(running(page)).toBeAttached();
   await expect(none).toBeChecked();
+  await chip(page, "No deja nada").click();
+  await expect(none).not.toBeChecked();
+  await expect(page.getByText(held)).toBeHidden();
+  await expect(item(page, "Herramientas")).toBeEnabled();
   await chip(page, "Herramientas").click();
   await expect(none).not.toBeChecked();
   await expect(none).toBeDisabled();
@@ -178,11 +195,19 @@ test("«No deja nada» in one tap, apart from nothing recorded and never with th
   await expect(none).toBeEnabled();
   await chip(page, "No deja nada").click();
   await expect(none).toBeChecked();
-  // «Otro» chosen takes it off at once, before its words, as the page without scripts shows it.
+  // Off again, «Otro» holds it before its words, as the page without scripts shows it.
+  await chip(page, "No deja nada").click();
   await chip(page, "Otro").click();
   await expect(none).not.toBeChecked();
   await expect(none).toBeDisabled();
-  await page.getByRole("textbox", { name: "¿Qué más deja?" }).fill("Casco");
+  // Its words left empty, they are what «Seguir» asks for, at their field.
+  const words = page.getByRole("textbox", { name: "¿Qué más deja?" });
+  await next(page);
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
+  await words.fill("Casco");
   await next(page);
   await expect(page).toHaveURL(STEP_8);
   expect((await saved(d.id)).belongings).toEqual([
@@ -324,7 +349,7 @@ test("without scripts the same chips and fields; a problem at its field; a save 
     updated_by: t.reception.id,
   });
   const { rows } = await db.query(
-    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    "SELECT actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
     [d.vehicle],
   );
   expect(rows).toEqual([{ actor_id: t.reception.id, detail: "belongings" }]);

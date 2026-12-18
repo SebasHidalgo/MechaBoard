@@ -65,13 +65,21 @@ async function draft(role: Role = "reception") {
   if (typeof rows === "string") throw new Error(rows);
   return { ...c, id: rows[0].id as string };
 }
+// A draft's lines are the staff's, in the shop's record (F2-H3); the histories keep only a reception received.
 const events = (vehicleId: string) =>
   owner
     .query(
-      "SELECT action, actor_id, customer_id FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%' ORDER BY seq",
+      "SELECT action, actor_id FROM membership_events WHERE vehicle_id = $1 ORDER BY seq",
       [vehicleId],
     )
     .then((r) => r.rows);
+const histories = (vehicleId: string) =>
+  owner
+    .query(
+      "SELECT action FROM customer_events WHERE vehicle_id = $1 AND action LIKE 'reception.%' ORDER BY seq",
+      [vehicleId],
+    )
+    .then((r) => r.rows.map((e) => e.action));
 // As the database's owner: a received reception, its damages recorded (step 5 is required).
 const receive = (id: string, db: pg.Pool | pg.PoolClient = owner) =>
   receiveAsOwner(db, "id = $1", [id], {
@@ -109,7 +117,7 @@ afterAll(async () => {
 });
 
 describe("a draft", () => {
-  it("is started by reception: its customer the vehicle's owner, who started it, no number, and the trail says so", async () => {
+  it("is started by reception: its customer the vehicle's owner, who started it, no number, and no line anywhere", async () => {
     const c = await car();
     const rows = await start(c.vehicle);
     expect(rows).toEqual([
@@ -123,13 +131,8 @@ describe("a draft", () => {
         created_by: shop.ctx.reception.profileId,
       }),
     ]);
-    expect(await events(c.vehicle)).toEqual([
-      {
-        action: "reception.started",
-        actor_id: shop.ctx.reception.profileId,
-        customer_id: c.customer,
-      },
-    ]);
+    expect(await events(c.vehicle)).toEqual([]);
+    expect(await histories(c.vehicle)).toEqual([]);
   });
 
   it("is one per vehicle: a second is refused while the first is open", async () => {
@@ -176,6 +179,33 @@ describe("a draft", () => {
     expect(await save(d.id, "fuel = 4")).toEqual([
       expect.objectContaining({ fuel: 4 }),
     ]);
+  });
+
+  it("says the mileage could not be read, or the fuel seen, never with the reading it lacks (F2-H3)", async () => {
+    const d = await draft();
+    expect(
+      await save(d.id, "odometer_unreadable = true, odometer_km = 1000"),
+    ).toBe("23514");
+    expect(await save(d.id, "fuel_unreadable = true, fuel = 2")).toBe("23514");
+    expect(
+      await save(d.id, "odometer_unreadable = true, fuel_unreadable = true"),
+    ).toEqual([expect.objectContaining({ id: d.id })]);
+    expect(await row(d.id)).toMatchObject({
+      odometer_unreadable: true,
+      fuel_unreadable: true,
+    });
+    // A mechanic reads both of a received one, as the reading itself.
+    await save(d.id, "step = 2");
+    await save(d.id, "damages = '[]', step = 6");
+    await counter(d.id, "Ana Ñ Lee");
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "mechanic"),
+        "SELECT odometer_unreadable, fuel_unreadable FROM receptions WHERE id = $1",
+        [d.id],
+      ),
+    ).toEqual([{ odometer_unreadable: true, fuel_unreadable: true }]);
   });
 
   it("counts every save in its revision, keeps the furthest step reached, and never moves its vehicle, author or dates", async () => {
@@ -315,7 +345,7 @@ describe("each role", () => {
     ).toEqual([]);
   });
 
-  it("a draft discarded by the roles that write is gone, and the trail says who", async () => {
+  it("a draft discarded by the roles that write is gone, and the shop's record says who", async () => {
     const d = await draft();
     expect(
       await as(
@@ -326,13 +356,9 @@ describe("each role", () => {
       ),
     ).toEqual([{ id: d.id }]);
     expect(await events(d.vehicle)).toEqual([
-      expect.objectContaining({ action: "reception.started" }),
-      {
-        action: "reception.discarded",
-        actor_id: shop.ctx.admin.profileId,
-        customer_id: d.customer,
-      },
+      { action: "reception.discarded", actor_id: shop.ctx.admin.profileId },
     ]);
+    expect(await histories(d.vehicle)).toEqual([]);
   });
 
   it("a received reception is every member's to read, a mechanic's too, and no one's to save or delete as a draft", async () => {
@@ -711,8 +737,8 @@ describe("erasing the customer", () => {
     expect((await events(d.vehicle)).at(-1)).toEqual({
       action: "reception.erased",
       actor_id: shop.ctx.owner.profileId,
-      customer_id: d.customer,
     });
+    expect(await histories(d.vehicle)).toEqual([]);
     expect(await row(done.id)).toMatchObject({
       status: "received",
       brought_by_name: null,
@@ -761,11 +787,17 @@ describe("erasing the customer", () => {
       "SELECT * FROM customer_events WHERE customer_id = $1 OR vehicle_id = $2",
       [d.customer, d.vehicle],
     );
+    const record = await owner.query(
+      "SELECT * FROM membership_events WHERE vehicle_id = $1",
+      [d.vehicle],
+    );
     const person = await owner.query("SELECT * FROM customers WHERE id = $1", [
       d.customer,
     ]);
     expect(
-      JSON.stringify([after, trail.rows, person.rows]).includes(token),
+      JSON.stringify([after, trail.rows, record.rows, person.rows]).includes(
+        token,
+      ),
     ).toBe(false);
     expect(after).toMatchObject({
       status: "received",
@@ -818,7 +850,7 @@ describe("erasing the customer", () => {
 });
 
 describe("the daily job", () => {
-  it("deletes drafts untouched for 7 days, and the trail says they expired", async () => {
+  it("deletes drafts untouched for 7 days, and the shop's record says they expired", async () => {
     const old = await draft();
     const fresh = await draft();
     const done = await draft();
@@ -855,8 +887,8 @@ describe("the daily job", () => {
     expect((await events(old.vehicle)).at(-1)).toEqual({
       action: "reception.expired",
       actor_id: null,
-      customer_id: old.customer,
     });
+    expect(await histories(old.vehicle)).toEqual([]);
     expect(
       await as(
         "app_job",
@@ -872,7 +904,7 @@ describe("two people on one draft (F2-F2)", () => {
   const trail = (vehicleId: string) =>
     owner
       .query(
-        "SELECT action, actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY seq",
+        "SELECT action, actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY seq",
         [vehicleId],
       )
       .then((r) => r.rows);
@@ -1042,6 +1074,8 @@ describe("two people on one draft (F2-F2)", () => {
       { broughtByName: "x".repeat(121) },
       { odometer: "1".repeat(21) },
       { fuel: "12" },
+      { odometerUnreadable: "11" },
+      { fuelUnreadable: true },
       { damages: [] },
       { damages: "x".repeat(12001) },
       [],
@@ -1056,6 +1090,8 @@ describe("two people on one draft (F2-F2)", () => {
         reported: "Ruido",
         odometer: "120000",
         fuel: "3",
+        odometerUnreadable: "",
+        fuelUnreadable: "1",
       }),
     ).toEqual([{ profile_id: shop.ctx.reception.profileId }]);
     expect(

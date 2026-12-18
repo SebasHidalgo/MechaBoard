@@ -1,4 +1,5 @@
 import { brand } from "@/lib/brand";
+import { receptionRecordLine } from "@/lib/customer-display";
 import { roleName } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 import { Notice } from "@/components/ui/notice";
@@ -66,6 +67,13 @@ function describeEvent(e: Event, team: boolean): Line {
       return line`${actor} cambió ${list.format(
         (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
       )} del taller.`;
+    case "reception.replaced":
+    case "reception.corrected":
+    case "reception.voided":
+    case "reception.discarded":
+    case "reception.erased":
+    case "reception.expired":
+      return receptionRecordLine(e, { team });
     default:
       return [e.action];
   }

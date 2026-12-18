@@ -171,6 +171,63 @@ export const kmGrouped = (km: number) =>
 /** 45 300 km. */
 export const kmShown = (km: number) => `${kmGrouped(km)} km`;
 
+/** Step 4's «none» choices (F2-H3): each excludes its own reading. */
+export const ODOMETER_UNREADABLE = "odometerUnreadable";
+export const FUEL_UNREADABLE = "fuelUnreadable";
+
+/** Step 4 in the summary's words: the mileage and the fuel, or that they could not be read or seen. */
+export function readingShown(r: {
+  odometerKm: number | null;
+  odometerUnreadable: boolean;
+  fuel: number | null;
+  fuelUnreadable: boolean;
+}) {
+  const fuel = FUEL_LEVELS.find((f) => f.value === r.fuel);
+  return [
+    r.odometerKm !== null
+      ? kmShown(r.odometerKm)
+      : r.odometerUnreadable && "Kilometraje: no se pudo leer",
+    fuel
+      ? `Combustible: ${fuel.label}`
+      : r.fuelUnreadable && "Combustible: no se pudo ver",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export type Missing = { n: 3 | 4 | 5 | 6; what: string };
+
+/** The required steps a draft saved without their answer (R8, F2-H3), and what each lacks; the steps not reached yet come in their turn. */
+export function missingOf(d: {
+  step: number;
+  reported: string | null;
+  odometerKm: number | null;
+  odometerUnreadable: boolean;
+  fuel: number | null;
+  fuelUnreadable: boolean;
+  damages: unknown[] | null;
+  belongings: unknown[] | null;
+}): Missing[] {
+  const km = d.odometerKm === null && !d.odometerUnreadable;
+  const fuel = d.fuel === null && !d.fuelUnreadable;
+  const lacks: [3 | 4 | 5 | 6, string | false][] = [
+    [3, !d.reported && "lo que reporta el cliente"],
+    [
+      4,
+      km && fuel
+        ? "el kilometraje y el combustible"
+        : km
+          ? "el kilometraje"
+          : fuel && "el combustible",
+    ],
+    [5, d.damages === null && "los daños"],
+    [6, d.belongings === null && "las pertenencias"],
+  ];
+  return lacks.flatMap(([n, what]) =>
+    what && n <= d.step ? [{ n, what }] : [],
+  );
+}
+
 const MESSAGES = {
   broughtByName: `Escriba el nombre de quien lo trae, hasta ${BROUGHT_BY_MAX} letras.`,
   "broughtByName.falta":
@@ -178,8 +235,18 @@ const MESSAGES = {
   broughtByPhone:
     "Escriba los 8 dígitos (por ejemplo 8812-4471), o el número con + y el código del país.",
   reported: `Lo que reporta el cliente lleva hasta ${REPORTED_MAX} letras.`,
+  "reported.falta":
+    "Anote qué reporta el cliente: es la razón por la que trae el vehículo.",
   odometer: "Escriba el kilometraje en números, hasta 2 000 000.",
+  "odometer.falta":
+    "Escriba el kilometraje, o marque «No se puede leer el kilometraje».",
+  [`${ODOMETER_UNREADABLE}.ambos`]:
+    "Hay un kilometraje escrito. Bórrelo, o desmarque «No se puede leer el kilometraje».",
   fuel: "Elija cuánto combustible tiene.",
+  "fuel.falta":
+    "Elija cuánto combustible tiene, o marque «No se puede ver el combustible».",
+  [`${FUEL_UNREADABLE}.ambos`]:
+    "Hay un nivel elegido. Quítelo, o desmarque «No se puede ver el combustible».",
 } as const;
 const isCode = (c: string): c is keyof typeof MESSAGES =>
   Object.hasOwn(MESSAGES, c);

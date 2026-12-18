@@ -423,6 +423,8 @@ export function listMembershipEvents(
           toRole: true,
           detail: true,
           createdAt: true,
+          vehicle: { select: { id: true, plate: true, noPlate: true } },
+          reception: { select: { id: true, number: true } },
         },
       });
       const ids = [

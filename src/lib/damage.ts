@@ -240,7 +240,7 @@ const MESSAGES: Record<string, string> = {
   [`${NO_DAMAGE}.ambos`]:
     "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
   [`${NO_DAMAGE}.falta`]:
-    "Marque al menos un daño, o elija «Sin daños visibles».",
+    "Marque al menos un daño, o marque «Sin daños visibles».",
 };
 
 /** A code's field and its words, or null when the code is not this step's. */

@@ -83,7 +83,7 @@ function read(form: Form, { id, counted }: Item): Belonging | string | null {
 /** The step's form as the database stores it, or each field's code of what does not pass. */
 export function belongingsOf(
   form: Form,
-): { belongings: Belongings; note: string | null } | { codes: string[] } {
+): { belongings: Belonging[]; note: string | null } | { codes: string[] } {
   const items: Belonging[] = [];
   const codes: string[] = [];
   for (const item of BELONGING_ITEMS) {
@@ -97,18 +97,28 @@ export function belongingsOf(
   const note = trimmed(form[BELONGINGS_NOTE]).replace(/\r\n/g, "\n");
   if (length(note) > BELONGINGS_NOTE_MAX) codes.push(BELONGINGS_NOTE);
   if (codes.length) return { codes };
-  return {
-    belongings: items.length ? items : none ? [] : null,
-    note: note || null,
-  };
+  // Required (R8, F2-H3): something left, or «No deja nada»; a note alone is neither.
+  if (!items.length && !none)
+    return {
+      // «Otro» chosen alone holds «No deja nada»: its words are what is missing.
+      codes: [
+        form[itemField(OTHER)] === "1"
+          ? `${OTHER_TEXT}.falta`
+          : `${NOTHING_LEFT}.falta`,
+      ],
+    };
+  return { belongings: items, note: note || null };
 }
 
 const MESSAGES: Record<string, string> = {
   qty: `Escriba cuántas, de 1 a ${BELONGINGS_QTY_MAX}.`,
   [OTHER_TEXT]: `Lo que deja lleva hasta ${BELONGINGS_OTHER_MAX} letras.`,
+  [`${OTHER_TEXT}.falta`]: "Escriba qué más deja, o quite «Otro».",
   [BELONGINGS_NOTE]: `La nota lleva hasta ${BELONGINGS_NOTE_MAX} letras.`,
   [`${NOTHING_LEFT}.ambos`]:
     "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
+  [`${NOTHING_LEFT}.falta`]:
+    "Marque al menos una pertenencia, o marque «No deja nada».",
 };
 
 /** A code's field and its words, or null when the code is not this step's. */

@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 
@@ -46,6 +47,7 @@ const { createCustomer, customerTrail, eraseCustomer } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, vehicleTrail } =
   await import("@/server/modules/customers/vehicles");
+const { listMembershipEvents } = await import("@/server/modules/shops/members");
 const { draftById, receptionById, receiveReception, startReception, saveStep } =
   await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
@@ -105,11 +107,17 @@ async function received(s = shop) {
   const rev = async () => String((await row(id)).revision);
   await saveStep(ctx, id, 2, { revision: await rev() });
   await saveStep(ctx, id, 3, { revision: await rev(), reported: "Frenos." });
+  await saveStep(ctx, id, 4, {
+    revision: await rev(),
+    odometer: "84500",
+    fuel: "2",
+  });
   await saveStep(ctx, id, 5, {
     revision: await rev(),
     drawing: "car",
     noDamage: "1",
   });
+  await saveStep(ctx, id, 6, { revision: await rev(), nothingLeft: "1" });
   const { rows } = await owner.query(
     "SELECT name, phone FROM shops WHERE id = $1",
     [s.shopId],
@@ -333,7 +341,8 @@ describe("correcting (F2-H2, R12)", () => {
     await eraseCustomer(shop.ctx.owner, r.customer);
     expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
       correctionClosed: "borrado",
-      canVoid: true,
+      voidClosed: "borrado",
+      canVoid: false,
       erased: true,
     });
     as("owner");
@@ -366,6 +375,57 @@ describe("correcting (F2-H2, R12)", () => {
   });
 });
 
+describe("a reception received before steps 3, 4 and 6 were required (F2-H3)", () => {
+  it("keeps them empty; a correction of another part goes, and one of the reading asks for the whole of it", async () => {
+    const r = await received();
+    // As received before: no report, no reading, no belongings.
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER USER");
+      await c.query(
+        "UPDATE receptions SET reported = NULL, odometer_km = NULL, fuel = NULL, belongings = NULL WHERE id = $1",
+        [r.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER USER");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    const old = { ...r, revision: (await row(r.id)).revision as number };
+    expect(await receptionById(shop.ctx.owner, r.id)).toMatchObject({
+      reported: null,
+      odometerKm: null,
+      odometerUnreadable: false,
+      fuel: null,
+      fuelUnreadable: false,
+      belongings: null,
+    });
+    as("owner");
+    expect(await correct(old, 4, { fuel: "3" })).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        odometer:
+          "Escriba el kilometraje, o marque «No se puede leer el kilometraje».",
+      },
+    });
+    expect(
+      landing(
+        await correct(old, 8, {
+          date: crDay(new Date(Date.now() + 3 * 86_400_000)),
+          time: "16:30",
+        }),
+      ),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+    expect(await row(r.id)).toMatchObject({
+      reported: null,
+      odometer_km: null,
+      fuel: null,
+      belongings: null,
+    });
+  });
+});
+
 describe("voiding (F2-H2, R12)", () => {
   it("the owner and the admin, with a reason; the page says who, when and why; the trails say who, never why", async () => {
     const r = await received();
@@ -394,15 +454,67 @@ describe("voiding (F2-H2, R12)", () => {
     expect(landing(await correct(r, 3, { reported: "Después." }))).toBe(
       `/app/recepciones/${r.id}?aviso=correccion-anulada`,
     );
-    const line = (await customerTrail(shop.ctx.owner, r.customer)).events.find(
-      (e) => e.action === "reception.voided",
+    const record = await listMembershipEvents(shop.ctx.owner, { size: 50 });
+    const line = record.events.find(
+      (e) => e.action === "reception.voided" && e.reception?.id === r.id,
     );
-    expect(line).toMatchObject({ reception: { id: r.id } });
-    expect(JSON.stringify(line)).not.toContain("dos veces");
-    const own = (await vehicleTrail(shop.ctx.owner, r.vehicle)).events.find(
-      (e) => e.action === "reception.voided",
+    expect(line).toMatchObject({ actorName: expect.any(String) });
+    expect(JSON.stringify(record)).not.toContain("dos veces");
+  });
+
+  it("each history keeps its own lines before and after a correction and a voiding; the received one says «Anulada» (F2-H3)", async () => {
+    const r = await received();
+    const lines = async () => ({
+      customer: (await customerTrail(shop.ctx.owner, r.customer)).events,
+      vehicle: (await vehicleTrail(shop.ctx.owner, r.vehicle)).events,
+    });
+    const actions = (es: { action: string }[]) => es.map((e) => e.action);
+    const before = await lines();
+    expect(actions(before.customer)).toEqual([
+      "reception.received",
+      "vehicle.created",
+      "customer.created",
+    ]);
+    expect(actions(before.vehicle)).toEqual([
+      "reception.received",
+      "vehicle.created",
+    ]);
+    expect(before.customer[0]).toMatchObject({
+      reception: { id: r.id, status: "received" },
+    });
+    as("owner");
+    expect(landing(await correct(r, 3, { reported: "Frenos y ruido." }))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
     );
-    expect(own).toMatchObject({ reception: { id: r.id } });
+    expect(landing(await voiding(r.id, "Se recibió dos veces."))).toBe(
+      `/app/recepciones/${r.id}?aviso=recepcion-anulada`,
+    );
+    const after = await lines();
+    expect(actions(after.customer)).toEqual(actions(before.customer));
+    expect(actions(after.vehicle)).toEqual(actions(before.vehicle));
+    for (const es of [after.customer, after.vehicle])
+      expect(es[0]).toMatchObject({
+        reception: { id: r.id, status: "voided" },
+      });
+    // Who corrected and who voided, in the shop's record: never what or why.
+    const record = (await listMembershipEvents(shop.ctx.owner, { size: 50 }))
+      .events;
+    const mine = record.filter((e) => e.reception?.id === r.id);
+    expect(mine.map((e) => e.action)).toEqual([
+      "reception.voided",
+      "reception.corrected",
+    ]);
+    expect(mine[1]).toMatchObject({
+      detail: "reported",
+      actorName: expect.any(String),
+      vehicle: { id: r.vehicle, plate: expect.any(String) },
+      reception: { id: r.id, number: expect.any(Number) },
+    });
+    expect(JSON.stringify(mine)).not.toMatch(/ruido|dos veces/);
+    // An administrator reads the reception's page, not the owner's record.
+    await expect(
+      listMembershipEvents(shop.ctx.admin, { size: 50 }),
+    ).rejects.toThrow();
   });
 
   it("leaves where it was counted: the vehicle's last visit is no longer it", async () => {
@@ -415,6 +527,28 @@ describe("voiding (F2-H2, R12)", () => {
     as("owner");
     await voiding(r.id, "Se recibió por error.");
     expect((await draftById(ctx, id))!.lastVisit).toBeNull();
+  });
+
+  it("its customer erased: refused, no new reason is written, and lands on its page, said (R16, F2-H3)", async () => {
+    const r = await received();
+    // The «Anular» page was open when the customer was erased, from another screen.
+    await eraseCustomer(shop.ctx.owner, r.customer);
+    as("owner");
+    expect(landing(await voiding(r.id, "Se recibió por error."))).toBe(
+      `/app/recepciones/${r.id}?aviso=anulacion-borrado`,
+    );
+    expect(flashOf("anulacion-borrado")).toEqual({
+      variant: "warning",
+      text: "Los datos del cliente de esta recepción se borraron: ya no se anula.",
+    });
+    expect(await row(r.id)).toMatchObject({
+      status: "received",
+      void_reason: null,
+    });
+    // An empty reason is no different: the erasure is said first.
+    expect(landing(await voiding(r.id, " "))).toBe(
+      `/app/recepciones/${r.id}?aviso=anulacion-borrado`,
+    );
   });
 
   it("reception and a mechanic are refused", async () => {

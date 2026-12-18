@@ -10,6 +10,7 @@ import {
   STEP_6,
   stepUrl,
   tap,
+  throughReading,
   zoneButton,
   type Person,
 } from "../support/damages";
@@ -112,7 +113,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
     updated_by: t.owner.id,
   });
   const { rows } = await db.query(
-    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    "SELECT actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
     [d.vehicle],
   );
   expect(rows).toEqual([{ actor_id: t.owner.id, detail: "damages" }]);
@@ -222,17 +223,25 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   await expect(kept).toHaveValue("Capó: golpe");
   await expect(kept).not.toBeEditable();
 
-  // A new draft on the same step, the mark on its drawing and not saved until «Seguir».
+  // A new draft at the report's step, required and never carried (F2-H3); past it, the mark on its drawing, not saved until «Seguir».
   await lucia
     .getByRole("button", { name: "Empezar otra con esto", exact: true })
     .click();
   await expect(lucia).toHaveURL(
     (url) =>
-      url.searchParams.get("paso") === "5" &&
+      url.searchParams.get("paso") === "3" &&
       /^[0-9a-f-]{36}$/.test(url.searchParams.get("recepcion") ?? "") &&
       url.searchParams.get("recepcion") !== d.id,
   );
+  await expect(
+    toast(
+      lucia,
+      "status",
+      "Primero anote lo que reporta el cliente: lo que escribió vuelve en su paso.",
+    ),
+  ).toBeVisible();
   const second = new URL(lucia.url()).searchParams.get("recepcion")!;
+  await throughReading(lucia);
   await expect(drawn(lucia, "hood")).toHaveAttribute("data-marked", "");
   await expect(marked(lucia).getByRole("listitem")).toHaveText([
     /Capó\s*Golpe/,

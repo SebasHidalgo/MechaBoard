@@ -508,7 +508,7 @@ test("both save at once, on phones: the dialog, «Guardar lo mío» with its lin
     updated_by: t.owner.id,
   });
   const { rows } = await db.query(
-    "SELECT actor_id, detail FROM customer_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
+    "SELECT actor_id, detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced'",
     [car],
   );
   expect(rows).toEqual([{ actor_id: t.owner.id, detail: "reported" }]);
@@ -797,12 +797,12 @@ test("a confirmation open while the team changes: the page waits for it, and the
   expect(rows).toEqual([{ role: "mechanic" }]);
 });
 
-// A draft past its last step before receiving (F2-H): the customer's step, then the damages.
+// A draft past its last step before receiving (F2-H): the customer's step, then each required one (R8, F2-H3).
 async function atReceiving(t: Team, vehicleId: string) {
   const id = await draft(t, vehicleId);
   await written(
     t.reception,
-    "UPDATE receptions SET damages = '[]', step = 6 WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
     [id],
   );
   return id;
@@ -1028,6 +1028,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
   // Reception corrects what the customer reports, on a phone: the admin's page lists it.
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(lucia);
   await lucia.getByLabel("Lo que dice el cliente").fill("Vibra el volante.");
   await lucia.getByRole("button", { name: "Guardar corrección" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
@@ -1069,6 +1070,7 @@ test("a correction typed on a page left open keeps the revision it showed throug
   );
   const admin = await as(browser, t.admin);
   await admin.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(admin);
   const said = admin.getByLabel("Lo que dice el cliente");
   await expect(said).toHaveValue("Chilla al frenar.");
   await said.fill("La corrigió la administradora.");
@@ -1076,6 +1078,7 @@ test("a correction typed on a page left open keeps the revision it showed throug
   // The owner corrects the same part; then a draft started in the shop makes the admin's page fetch again.
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${id}/corregir?paso=3`);
+  await running(owner);
   await owner
     .getByLabel("Lo que dice el cliente")
     .fill("La corrigió la dueña.");

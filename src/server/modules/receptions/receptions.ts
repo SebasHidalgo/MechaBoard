@@ -21,9 +21,13 @@ import {
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
+  FUEL_UNREADABLE,
   IN_PROGRESS_MAX,
   kmOf,
+  LAST_STEP,
+  missingOf,
   ODOMETER_MAX,
+  ODOMETER_UNREADABLE,
   REPORTED_MAX,
 } from "@/lib/reception";
 import {
@@ -266,8 +270,8 @@ export async function startReception(ctx: ShopContext, vehicleId: string) {
   });
 }
 
-// A restart reaches the reading's step at most: the damages' is required, and never carried (the database's MB033, MB034).
-const RESTART_REACH = 4;
+// A restart reaches the customer's step at most: the report's is required, and what was typed is never carried (R8, F2-H3).
+const RESTART_REACH = 2;
 
 /** «Empezar otra con esto» (F2-F3): a new draft of the vehicle, reaching the step before the one typed; another open since is answered, never written over. */
 export async function restartReception(
@@ -334,7 +338,9 @@ export async function draftById(ctx: ShopContext, id: string) {
           broughtByName: true,
           reported: true,
           odometerKm: true,
+          odometerUnreadable: true,
           fuel: true,
+          fuelUnreadable: true,
           damages: true,
           belongings: true,
           belongingsNote: true,
@@ -377,7 +383,9 @@ export async function draftById(ctx: ShopContext, id: string) {
         broughtByPhone: brought[0]?.brought_by_phone ?? null,
         reported: d.reported,
         odometerKm: d.odometerKm,
+        odometerUnreadable: d.odometerUnreadable,
         fuel: d.fuel,
+        fuelUnreadable: d.fuelUnreadable,
         drawing,
         damages,
         damagesLeft: stored - (damages?.length ?? 0),
@@ -439,7 +447,9 @@ type Fields = Pick<
   | "broughtByPhone"
   | "reported"
   | "odometerKm"
+  | "odometerUnreadable"
   | "fuel"
+  | "fuelUnreadable"
   | "damages"
   | "belongings"
   | "belongingsNote"
@@ -463,10 +473,7 @@ function fieldsOf(
     const read = belongingsOf(form);
     return "codes" in read
       ? read.codes
-      : {
-          belongings: read.belongings ?? Prisma.DbNull,
-          belongingsNote: read.note,
-        };
+      : { belongings: read.belongings, belongingsNote: read.note };
   }
   if (step === 2) {
     const name = trimmed(form.broughtByName);
@@ -482,21 +489,62 @@ function fieldsOf(
           broughtByPhone: phone ? phoneE164(phone) : null,
         };
   }
+  // Required (R8, F2-H3): the customer's words, a shortcut's sentence among them.
   if (step === 3) {
     const reported = trimmed(form.reported).replace(/\r\n/g, "\n");
-    return length(reported) > REPORTED_MAX
-      ? ["reported"]
-      : { reported: reported || null };
+    if (!reported) return ["reported.falta"];
+    return length(reported) > REPORTED_MAX ? ["reported"] : { reported };
   }
+  // Each reading, or its «none» checkbox; never both (R8, F2-H3).
   const km = kmOf(form.odometer ?? "");
   const fuel = trimmed(form.fuel);
+  const noKm = form[ODOMETER_UNREADABLE] === "1";
+  const noFuel = form[FUEL_UNREADABLE] === "1";
   const codes: string[] = [];
   if (km !== null && !(Number.isSafeInteger(km) && km <= ODOMETER_MAX))
     codes.push("odometer");
+  else if (km !== null && noKm) codes.push(`${ODOMETER_UNREADABLE}.ambos`);
+  else if (km === null && !noKm) codes.push("odometer.falta");
   if (fuel && !/^[0-4]$/.test(fuel)) codes.push("fuel");
+  else if (fuel && noFuel) codes.push(`${FUEL_UNREADABLE}.ambos`);
+  else if (!fuel && !noFuel) codes.push("fuel.falta");
   return codes.length
     ? codes
-    : { odometerKm: km, fuel: fuel ? Number(fuel) : null };
+    : {
+        odometerKm: km,
+        odometerUnreadable: noKm,
+        fuel: fuel ? Number(fuel) : null,
+        fuelUnreadable: noFuel,
+      };
+}
+
+// A required step before `before` saved without its answer, on the drawing the vehicle has now (R8; F2-G2, F2-H3): its refusal's code.
+const EARLIER = {
+  3: "recepcion.reporte",
+  4: "recepcion.lectura",
+  5: "recepcion.danos",
+  6: "recepcion.pertenencias",
+} as const;
+function earlierMissing(
+  d: {
+    reported: string | null;
+    odometerKm: number | null;
+    odometerUnreadable: boolean;
+    fuel: number | null;
+    fuelUnreadable: boolean;
+    damages: Prisma.JsonValue;
+    belongings: Prisma.JsonValue;
+  },
+  drawing: Drawing,
+  before: number,
+) {
+  const [first] = missingOf({
+    ...d,
+    step: before - 1,
+    damages: storedDamages(d.damages, drawing),
+    belongings: storedBelongings(d.belongings),
+  });
+  return first && EARLIER[first.n];
 }
 
 // A write the page's revision missed: saved by someone since, received, or gone.
@@ -532,7 +580,13 @@ export async function saveStep(
       select: {
         status: true,
         step: true,
+        reported: true,
+        odometerKm: true,
+        odometerUnreadable: true,
+        fuel: true,
+        fuelUnreadable: true,
         damages: true,
+        belongings: true,
         vehicle: {
           select: { type: true, customer: { select: { erasedAt: true } } },
         },
@@ -541,9 +595,7 @@ export async function saveStep(
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
-    // Received or gone first: a reception no longer a draft never shows field errors (F2-H2).
-    if (Array.isArray(typed)) return { ok: false, codes: typed };
-    // The vehicle and the customer before any later step; the report and the reading may be left out (R8, the database's MB033).
+    // The vehicle and the customer before any later step (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
@@ -551,9 +603,11 @@ export async function saveStep(
       return { ok: false, codes: ["cliente.borrado"] };
     // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
     const drawing = drawingOf(d.vehicle.type);
-    // The damages' step is required before any later one, on the drawing the vehicle has now (R8, F2-G2; the database's MB034).
-    if (step > 5 && storedDamages(d.damages, drawing) === null)
-      return { ok: false, codes: ["recepcion.danos"] };
+    // Each required step before this one, answered (R8, F2-H3; the database's MB034; F2-H3's follow-up too).
+    const earlier = earlierMissing(d, drawing, step);
+    if (earlier) return { ok: false, codes: [earlier] };
+    // Gone, received or a step before it to answer first: then the fields have nothing to say (F2-H2, F2-H3).
+    if (Array.isArray(typed)) return { ok: false, codes: typed };
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
@@ -632,19 +686,25 @@ export async function receiveReception(
         status: true,
         step: true,
         revision: true,
+        reported: true,
+        odometerKm: true,
+        odometerUnreadable: true,
+        fuel: true,
+        fuelUnreadable: true,
         damages: true,
+        belongings: true,
         vehicle: { select: vehicleSelect },
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
-    // The vehicle, the customer and the damages are required (R8; the database's MB033, MB029, MB034).
+    // Every step before receiving is required (R8, F2-H3; the database's MB033, MB029, MB034; F2-H3's follow-up too).
     if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
-    if (storedDamages(d.damages, drawingOf(d.vehicle.type)) === null)
-      return { ok: false, codes: ["recepcion.danos"] };
+    const earlier = earlierMissing(d, drawingOf(d.vehicle.type), LAST_STEP);
+    if (earlier) return { ok: false, codes: [earlier] };
     const terms = shopTerms(
       await db.shop.findUniqueOrThrow({
         where: { id: ctx.shopId },
@@ -746,7 +806,9 @@ export async function correctReception(
         broughtByName: true,
         reported: true,
         odometerKm: true,
+        odometerUnreadable: true,
         fuel: true,
+        fuelUnreadable: true,
         damages: true,
         belongings: true,
         belongingsNote: true,
@@ -794,9 +856,7 @@ export async function correctReception(
 function unchanged(fields: object, now: object) {
   const was = now as Record<string, unknown>;
   return Object.entries(fields).every(
-    ([k, v]) =>
-      v === undefined ||
-      isDeepStrictEqual(v === Prisma.DbNull ? null : v, was[k] ?? null),
+    ([k, v]) => v === undefined || isDeepStrictEqual(v, was[k] ?? null),
   );
 }
 
@@ -836,12 +896,14 @@ export async function voidReception(
     assertCan(me.role, { action: "voidReception" });
     const r = await db.reception.findFirst({
       where: { id },
-      select: { status: true },
+      select: { status: true, customer: { select: { erasedAt: true } } },
     });
     if (!r || r.status === "draft")
       return { ok: false, codes: ["recepcion.no-esta"] };
     if (r.status === "voided")
       return { ok: false, codes: ["recepcion.anulada"] };
+    // An erased customer's reception takes no new free text, a reason included (R16, F2-H3).
+    if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
     if (codes.length) return { ok: false, codes };
     await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
     const { count } = await db.reception.updateMany({
@@ -850,7 +912,7 @@ export async function voidReception(
     });
     if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
     return { ok: true };
-  });
+  }).catch(laterRefusal);
 }
 
 const snapshotShape = z.object({
@@ -909,7 +971,9 @@ export async function receptionById(
           broughtByName: true,
           reported: true,
           odometerKm: true,
+          odometerUnreadable: true,
           fuel: true,
+          fuelUnreadable: true,
           damageDrawing: true,
           damages: true,
           belongings: true,
@@ -957,6 +1021,14 @@ export async function receptionById(
         person ? (names.get(person) ?? null) : null;
       const vehicle = vehicleOf(r.vehicle);
       const received = r.status === "received";
+      // Why this person may not void it now: voided, a role that does not, or its customer erased (R12, R16).
+      const voidClosed = !received
+        ? ("anulada" as const)
+        : !can(me.role, { action: "voidReception" })
+          ? ("rol" as const)
+          : r.customerSnapshot === null
+            ? ("borrado" as const)
+            : null;
       return {
         id: r.id,
         revision: r.revision,
@@ -983,7 +1055,8 @@ export async function receptionById(
               : r.customerSnapshot === null
                 ? ("borrado" as const)
                 : null,
-        canVoid: received && can(me.role, { action: "voidReception" }),
+        voidClosed,
+        canVoid: voidClosed === null,
         erased: r.customerSnapshot === null,
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,
@@ -1003,7 +1076,9 @@ export async function receptionById(
         broughtByPhone: brought[0]?.brought_by_phone ?? null,
         reported: r.reported,
         odometerKm: r.odometerKm,
+        odometerUnreadable: r.odometerUnreadable,
         fuel: r.fuel,
+        fuelUnreadable: r.fuelUnreadable,
         drawing,
         damages: storedDamages(r.damages, drawing),
         belongings: storedBelongings(r.belongings),
@@ -1021,7 +1096,9 @@ const TYPED_MAX = {
   broughtByPhone: 40,
   reported: REPORTED_MAX,
   odometer: 20,
+  odometerUnreadable: 1,
   fuel: 1,
+  fuelUnreadable: 1,
   damages: 12_000,
   belongings: 2000,
   belongingsNote: BELONGINGS_NOTE_MAX,

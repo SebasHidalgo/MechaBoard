@@ -276,6 +276,8 @@ test("a reception's step shows what was saved when it is opened again", async ({
   await expect(page).toHaveURL(/paso=4$/);
   const km = page.locator("#odometer");
   await km.fill("45300");
+  // The fuel is required too (R8, F2-H3).
+  await page.getByText("½", { exact: true }).click();
   await page.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(page).toHaveURL(/paso=5$/);
   // Out of Recibir and back to the draft from Inicio's «En curso».

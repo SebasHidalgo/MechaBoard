@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261228110000', true);
+SELECT set_config('app.bootstrap_version', '20261229100200', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2445,13 +2445,14 @@ $$;
 -- Owners, admins and reception write drafts and read every reception, a mechanic received ones only (R12); a contact, the phone of whoever brought it in, only through app.reception_contacts().
 REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
-              fuel, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
+              odometer_unreadable, fuel, fuel_unreadable, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
               promised_at, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, terms_text,
               voided_at, voided_by, void_reason, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
 -- Receiving (F2-H) writes the status, the promise, who accepted and the text, voiding (F2-H2) the reason; how, which member and when are the guard's.
-GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, fuel, damages, belongings, belongings_note,
+GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, odometer_unreadable, fuel, fuel_unreadable,
+              damages, belongings, belongings_note,
               status, promised_at, accepted_by, terms_version, terms_text, void_reason)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
@@ -2853,17 +2854,14 @@ $$;
 CREATE OR REPLACE TRIGGER receptions_guard BEFORE INSERT OR UPDATE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_guard();
 
--- The trail: a draft started, a step saved over another person's on purpose, received, corrected or voided (naming the reception), discarded, expired, or taken by its customer's erasure (the only trigger deleting one); none when its shop goes.
+-- A reception received is its customer's and vehicle's line; a staff action on one (saved over another's, corrected, voided, a draft discarded, expired or erased) is the shop's record's (F2-H3); none when its shop goes.
 CREATE OR REPLACE FUNCTION app.receptions_log() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   changed text;
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
-    VALUES (NEW.shop_id, app.profile_id(), 'reception.started', NEW.customer_id, NEW.vehicle_id);
-  ELSIF TG_OP = 'UPDATE' THEN
+  IF TG_OP = 'UPDATE' THEN
     -- «Guardar lo mío» (F2-F2): the server says so; only a save over someone else's counts, with what it changed.
     IF current_setting('app.replacing', true) = 'on' AND OLD.status = 'draft' AND NEW.status = 'draft'
        AND NEW.updated_by IS NOT NULL AND OLD.updated_by IS DISTINCT FROM NEW.updated_by THEN
@@ -2871,14 +2869,15 @@ BEGIN
         CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
              THEN 'brought_by' END,
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
-        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
-        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN (NEW.odometer_km, NEW.odometer_unreadable) IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable)
+             THEN 'odometer' END,
+        CASE WHEN (NEW.fuel, NEW.fuel_unreadable) IS DISTINCT FROM (OLD.fuel, OLD.fuel_unreadable) THEN 'fuel' END,
         CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
         CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
              THEN 'belongings' END);
       IF changed <> '' THEN
-        INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, detail)
-        VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.customer_id, NEW.vehicle_id, changed);
+        INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id, detail)
+        VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.vehicle_id, changed);
       END IF;
     END IF;
     -- A conflict's copy of what was typed ends with the draft (reception_conflicts).
@@ -2887,7 +2886,7 @@ BEGIN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
       VALUES (NEW.shop_id, app.profile_id(), 'reception.received', NEW.customer_id, NEW.vehicle_id, NEW.id);
     END IF;
-    -- A member's correction (F2-H2, R12): each part it changed, from what to what, then one line naming the fields, as «Guardar lo mío».
+    -- A member's correction (F2-H2, R12): each part it changed, from what to what, then the shop's record names the fields, as «Guardar lo mío».
     IF OLD.status = 'received' AND NEW.status = 'received' AND pg_trigger_depth() = 1 AND app.actor_role() IS NOT NULL THEN
       INSERT INTO public.reception_corrections (shop_id, reception_id, actor_id, part, before, after, phone_before, phone_after)
         SELECT NEW.shop_id, NEW.id, app.profile_id(), p.part, p.was, p.now, p.phone_was, p.phone_now
@@ -2897,9 +2896,12 @@ BEGIN
            OLD.brought_by_phone, NEW.brought_by_phone),
           ('reported', NEW.reported IS DISTINCT FROM OLD.reported,
            jsonb_build_object('reported', OLD.reported), jsonb_build_object('reported', NEW.reported), NULL, NULL),
-          ('reading', (NEW.odometer_km, NEW.fuel) IS DISTINCT FROM (OLD.odometer_km, OLD.fuel),
-           jsonb_build_object('odometer_km', OLD.odometer_km, 'fuel', OLD.fuel),
-           jsonb_build_object('odometer_km', NEW.odometer_km, 'fuel', NEW.fuel), NULL, NULL),
+          ('reading', (NEW.odometer_km, NEW.odometer_unreadable, NEW.fuel, NEW.fuel_unreadable)
+                      IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable, OLD.fuel, OLD.fuel_unreadable),
+           jsonb_build_object('odometer_km', OLD.odometer_km, 'odometer_unreadable', OLD.odometer_unreadable,
+                              'fuel', OLD.fuel, 'fuel_unreadable', OLD.fuel_unreadable),
+           jsonb_build_object('odometer_km', NEW.odometer_km, 'odometer_unreadable', NEW.odometer_unreadable,
+                              'fuel', NEW.fuel, 'fuel_unreadable', NEW.fuel_unreadable), NULL, NULL),
           ('damages', NEW.damages IS DISTINCT FROM OLD.damages,
            jsonb_build_object('damages', OLD.damages), jsonb_build_object('damages', NEW.damages), NULL, NULL),
           ('belongings', (NEW.belongings, NEW.belongings_note) IS DISTINCT FROM (OLD.belongings, OLD.belongings_note),
@@ -2913,32 +2915,34 @@ BEGIN
         CASE WHEN (NEW.brought_by_name, NEW.brought_by_phone) IS DISTINCT FROM (OLD.brought_by_name, OLD.brought_by_phone)
              THEN 'brought_by' END,
         CASE WHEN NEW.reported IS DISTINCT FROM OLD.reported THEN 'reported' END,
-        CASE WHEN NEW.odometer_km IS DISTINCT FROM OLD.odometer_km THEN 'odometer' END,
-        CASE WHEN NEW.fuel IS DISTINCT FROM OLD.fuel THEN 'fuel' END,
+        CASE WHEN (NEW.odometer_km, NEW.odometer_unreadable) IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable)
+             THEN 'odometer' END,
+        CASE WHEN (NEW.fuel, NEW.fuel_unreadable) IS DISTINCT FROM (OLD.fuel, OLD.fuel_unreadable) THEN 'fuel' END,
         CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
         CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
              THEN 'belongings' END,
         CASE WHEN NEW.promised_at IS DISTINCT FROM OLD.promised_at THEN 'promise' END);
       IF changed <> '' THEN
-        INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id, detail)
-        VALUES (NEW.shop_id, app.profile_id(), 'reception.corrected', NEW.customer_id, NEW.vehicle_id, NEW.id, changed);
+        INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id, reception_id, detail)
+        VALUES (NEW.shop_id, app.profile_id(), 'reception.corrected', NEW.vehicle_id, NEW.id, changed);
       END IF;
     END IF;
+    -- Who voided it, never why: the reason is its page's (F2-H3).
     IF OLD.status = 'received' AND NEW.status = 'voided' THEN
-      INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
-      VALUES (NEW.shop_id, app.profile_id(), 'reception.voided', NEW.customer_id, NEW.vehicle_id, NEW.id);
+      INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id, reception_id)
+      VALUES (NEW.shop_id, app.profile_id(), 'reception.voided', NEW.vehicle_id, NEW.id);
     END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
-    INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id)
+    INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id)
     VALUES (OLD.shop_id, app.profile_id(),
             CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
                  WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END,
-            OLD.customer_id, OLD.vehicle_id);
+            OLD.vehicle_id);
   END IF;
   RETURN NULL;
 END
 $$;
-CREATE OR REPLACE TRIGGER receptions_log AFTER INSERT OR UPDATE OR DELETE ON public.receptions
+CREATE OR REPLACE TRIGGER receptions_log AFTER UPDATE OR DELETE ON public.receptions
   FOR EACH ROW EXECUTE FUNCTION app.receptions_log();
 
 -- What a save without scripts typed when another save came first (F2-F2): its person's alone, in the roles that receive.
@@ -3058,9 +3062,8 @@ BEGIN
       IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status THEN
         PERFORM app.live_send('shop:' || shop || ':receptions', 'draft', r.id);
       END IF;
-      -- Started, gone, received, corrected, voided or «Guardar lo mío»: a line on its customer's and vehicle's trails.
-      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft'
-         OR current_setting('app.replacing', true) = 'on' THEN
+      -- Started, gone, received, corrected or voided: the screens that show its customer or its vehicle.
+      IF TG_OP <> 'UPDATE' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.status <> 'draft' THEN
         PERFORM app.live_send(people, 'customer', r.customer_id);
         PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
       END IF;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { differing, sameStep, shownValue } from "@/lib/step-values";
+import {
+  differing,
+  FIELD_NAMES,
+  sameStep,
+  shownValue,
+  STEP_FIELDS,
+} from "@/lib/step-values";
 
 // F2-F2: what a step holds, compared as saved: the screen never replaces typing, and a conflict shows only what differs.
 const empty = {
@@ -112,5 +118,22 @@ describe("a step's values", () => {
     expect(shownValue("fuel", "2")).toBe("½");
     expect(shownValue("reported", "")).toBe("Nada");
     expect(shownValue("odometer", "45300")).toBe("45 300 km");
+  });
+});
+
+describe("step 4's «none» choices (F2-H3)", () => {
+  it("are fields of the step, compared and shown as marked or not", () => {
+    expect(STEP_FIELDS[4]).toEqual([
+      "odometer",
+      "odometerUnreadable",
+      "fuel",
+      "fuelUnreadable",
+    ]);
+    expect(
+      differing(4, { odometerUnreadable: "1" }, { odometerUnreadable: "" }),
+    ).toEqual(["odometerUnreadable"]);
+    expect(shownValue("odometerUnreadable", "1")).toBe("Marcado");
+    expect(shownValue("fuelUnreadable", "")).toBe("Nada");
+    expect(FIELD_NAMES.fuelUnreadable).toBe("No se puede ver el combustible");
   });
 });

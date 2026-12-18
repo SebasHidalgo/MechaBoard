@@ -334,6 +334,14 @@
   --toast-top: 0.5rem;
   --toast-left: 0px;
   --top-bar: calc(4rem + 2px);
+  /* From the screen's sides, the page's own gutter: main's px-4, sm:px-6, lg:px-8. */
+  --toast-inset: 1rem;
+  @media (width >= 40rem) {
+    --toast-inset: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    --toast-inset: 2rem;
+  }
 }
 /* Wide sign-in screens centre them over the form, beside the ink panel (AuthFrame's 5fr and 6fr). */
 @media (width >= 64rem) {

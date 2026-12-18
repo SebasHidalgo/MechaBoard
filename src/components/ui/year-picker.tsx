@@ -36,6 +36,10 @@ type Props = Omit<
   defaultValue?: string;
 };
 
+// A tap leaves the focus in the grid (the box takes no mouse focus): it follows the page there; a key on the button keeps it there.
+const paged = (button: HTMLButtonElement, last: boolean) =>
+  last || document.activeElement !== button;
+
 // Pages end at the last year allowed: page 0 is the current years.
 const pageOf = (year: number, last: number) =>
   Math.max(0, Math.floor((last - year) / PAGE));
@@ -70,8 +74,10 @@ export function YearPicker({
       ? typed
       : null;
 
+  // Opening and the grid's own keys take the focus to the year; a paging button keeps it, unless it turns off (F2-H3).
+  const moving = useRef(false);
   useEffect(() => {
-    if (!open || focus === null) return;
+    if (!open || focus === null || !moving.current) return;
     grid.current
       ?.querySelector<HTMLButtonElement>(`[data-year="${focus}"]`)
       ?.focus({ preventScroll: layer });
@@ -95,6 +101,7 @@ export function YearPicker({
 
   const show = () => {
     const p = chosen ? pageOf(chosen, last) : 0;
+    moving.current = true;
     setPage(p);
     setFocus(chosen ?? last - 1);
     setOpen(true);
@@ -113,6 +120,7 @@ export function YearPicker({
   };
   const go = (year: number) => {
     const y = Math.max(first, Math.min(last, year));
+    moving.current = true;
     setPage(pageOf(y, last));
     setFocus(y);
   };
@@ -218,7 +226,8 @@ export function YearPicker({
                 type="button"
                 aria-label="Años anteriores"
                 disabled={page >= lastPage}
-                onClick={() => {
+                onClick={(e) => {
+                  moving.current = paged(e.currentTarget, page + 1 >= lastPage);
                   setPage(page + 1);
                   setFocus(yearsOf(page + 1, last).at(-1) ?? null);
                 }}
@@ -237,7 +246,8 @@ export function YearPicker({
                 type="button"
                 aria-label="Años siguientes"
                 disabled={page === 0}
-                onClick={() => {
+                onClick={(e) => {
+                  moving.current = paged(e.currentTarget, page - 1 === 0);
                   setPage(page - 1);
                   setFocus(yearsOf(page - 1, last)[0]);
                 }}
