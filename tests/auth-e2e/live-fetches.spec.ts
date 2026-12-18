@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
-import { liveFetches } from "../support/live";
+import { liveDoor, liveFetches, nudge } from "../support/live";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -225,4 +225,69 @@ test("the plate step hears what it shows: its draft's saves, or a vehicle added 
   await vehicle(t, beto);
   await page.waitForTimeout(2_000);
   expect(empty()).toBe(0);
+});
+
+// A live update never moves what the person reads, even once the scripts rewrote the address (docs/realtime.md, rule 6).
+const renamed = (t: Team, customerId: string) =>
+  written(t, "UPDATE customers SET name = $2 WHERE id = $1 RETURNING id", [
+    customerId,
+    "Ana Ñ Renombrada",
+  ]);
+async function scrolled(page: Page) {
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(200);
+  return y;
+}
+async function updated(t: Team, page: Page, ana: string, door: Door) {
+  await renamed(t, ana);
+  await nudge(db, t.owner.id);
+  await door.arrived();
+  await door.release();
+  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeAttached();
+}
+type Door = Awaited<ReturnType<typeof liveDoor>>;
+
+test("a live update leaves the page where the person scrolled, once a save's answer left the address", async ({
+  browser,
+}) => {
+  const t = await team("sitio");
+  const ana = await customer(t);
+  const car = await vehicle(t, ana);
+  const page = await as(browser, t.owner);
+  const door = await liveDoor(page);
+  await page.goto(`/app/vehiculos/${car}?aviso=dueno-cambiado`);
+  await expect(page).toHaveURL(`/app/vehiculos/${car}`);
+  const y = await scrolled(page);
+  await updated(t, page, ana, door);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+});
+
+test("a live update leaves the page where the person scrolled, once the owner search wrote the address", async ({
+  browser,
+}) => {
+  const t = await team("busca");
+  const ana = await customer(t);
+  for (let i = 0; i < 12; i++) await customer(t);
+  const car = await vehicle(t, ana);
+  const page = await as(browser, t.owner);
+  await page.goto(`/app/vehiculos/${car}/dueno`);
+  const door = await liveDoor(page);
+  const search = page.getByLabel("Buscar al nuevo dueño");
+  // Typed before the scripts run, a search never starts: typed again until it does.
+  await expect(async () => {
+    await search.fill("");
+    await search.fill("ana");
+    await expect(page).toHaveURL(/\?q=ana$/, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(
+    page
+      .getByRole("list", { name: "Clientes encontrados" })
+      .getByRole("button"),
+  ).toHaveCount(12);
+  const y = await scrolled(page);
+  await updated(t, page, ana, door);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
 });

@@ -62,6 +62,14 @@ F2-F5. At the counter, a save that silently never goes out is the worst failure 
 - **Tests:** `tests/auth-e2e/live-actions.spec.ts` holds a live fetch at the door (`liveDoor`, `tests/support/live.ts`), briefly and for 2 s, and meanwhile sends an invitation, saves a reception's step and a customer, confirms a resend, follows a link, and saves while the fetch finds the person removed (the save goes out, then the page follows the removal); at phone size, on Chromium and WebKit.
 - **Limit.** A server action cannot be aborted: a live fetch that never answers (a connection gone silent) holds the person's action behind it, as a slow save of their own would.
 
+## The address and the scroll
+
+F2-I, from `main`'s red run after #57. A live update never moves the page (rule 6 below), even after the scripts rewrote the address.
+
+- **What happened.** Some scripts write the address without Next's router: `Flash` and `CreatedToast` drop `?aviso=` and `?creado=` once shown, a toast drops its answer's params (`forget`), and the owner search (`OwnerFlow`) writes each search, so a reload or Back finds it. Next follows such a write (`history.replaceState`) but keeps its tree of the page on the old search. The next action that rendered the page again (a live fetch, or a save that stays on it) then read as a change of the search, and Next scrolled the page to its top: a person reading further down jumped up, and in CI a tap meant for «Cambiar dueño» landed on «Datos» (`saved-values.spec.ts`, phone-webkit). Both engines did it.
+- **The fix:** `patches/next@16.4.6.patch` (pnpm's `patchedDependencies`). An action that renders its own page again, without a redirect, never scrolls it; a redirect still opens its page at the top. Not `router.replace()` in those scripts: it fetches the page, and a fetch Safari drops makes Next load the page again over where the person was going (the reason for the action, in "How it works" 4). Next 16.5.3 has the same code.
+- **Upgrading Next:** pnpm stops the install while the patch names a version no longer installed. Check whether Next still scrolls after an action without a redirect, then move the patch to the new version or drop it. `tests/auth-e2e/live-fetches.spec.ts` («a live update leaves the page where the person scrolled», after an answer left the address and after the owner search wrote it) fails without it.
+
 ## Rules for a new live screen
 
 1. **Signals, never data.** A new kind goes in `LiveKind` and in `app.live_signal`; its payload stays a kind and an id. A test in `tests/db/live.test.ts` checks that no message carries anything else.

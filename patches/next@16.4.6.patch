@@ -1,0 +1,28 @@
+diff --git a/dist/client/components/router-reducer/reducers/server-action-reducer.js b/dist/client/components/router-reducer/reducers/server-action-reducer.js
+index 652f2c0a206336936bf67bc9faa84d80c0f61aa0..0c240f48ae04089afd672f2525f9ef6bcfc0c939 100644
+--- a/dist/client/components/router-reducer/reducers/server-action-reducer.js
++++ b/dist/client/components/router-reducer/reducers/server-action-reducer.js
+@@ -286,7 +286,8 @@ function serverActionReducer(state, action) {
+         const currentRenderedSearch = state.renderedSearch;
+         const redirectUrl = redirectLocation !== undefined ? redirectLocation : currentUrl;
+         const currentFlightRouterState = state.tree;
+-        const scrollBehavior = _routerreducertypes.ScrollBehavior.Default;
++        // MechaBoard: an action that renders its own page again never scrolls it (docs/realtime.md, "The address and the scroll").
++        const scrollBehavior = redirectLocation !== undefined ? _routerreducertypes.ScrollBehavior.Default : _routerreducertypes.ScrollBehavior.NoScroll;
+         // If the action triggered a revalidation of the cache, we should also
+         // refresh all the dynamic data.
+         const freshnessPolicy = revalidationKind === _actionrevalidationkind.ActionDidNotRevalidate ? _rendertree.FreshnessPolicy.Default : _rendertree.FreshnessPolicy.RefreshAll;
+diff --git a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js b/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
+index 00b8f93ec4f325afa074a2443268b3f443961f73..cb4ffa434096c07faa80bb00f1a9a5b0b9540f26 100644
+--- a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
++++ b/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
+@@ -281,7 +281,8 @@ async function fetchServerAction(state, nextUrl, action) {
+         const currentRenderedSearch = state.renderedSearch;
+         const redirectUrl = redirectLocation !== undefined ? redirectLocation : currentUrl;
+         const currentFlightRouterState = state.tree;
+-        const scrollBehavior = ScrollBehavior.Default;
++        // MechaBoard: an action that renders its own page again never scrolls it (docs/realtime.md, "The address and the scroll").
++        const scrollBehavior = redirectLocation !== undefined ? ScrollBehavior.Default : ScrollBehavior.NoScroll;
+         // If the action triggered a revalidation of the cache, we should also
+         // refresh all the dynamic data.
+         const freshnessPolicy = revalidationKind === ActionDidNotRevalidate ? FreshnessPolicy.Default : FreshnessPolicy.RefreshAll;
