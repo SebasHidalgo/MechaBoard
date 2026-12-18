@@ -8,3 +8,12 @@ export function firstValue(field: { value: string }): string {
   firsts.set(field, field.value);
   return field.value;
 }
+
+/** What to put back in a field once React took it over: the text typed before the scripts, only where React wrote the saved text over it; never over what was typed since. */
+export function typedBack(
+  typed: string | null,
+  now: string,
+  saved: string,
+): string | null {
+  return typed && now !== typed && now === saved ? typed : null;
+}
