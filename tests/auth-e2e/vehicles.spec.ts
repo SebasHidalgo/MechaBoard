@@ -374,7 +374,11 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
   await choose(page, "Tipo de vehículo", "Motocicleta");
   await plate(page).fill("MOT-4822");
   await make(page).fill("Yamaha");
+  // Its list closed first, as a person leaves it: a WebKit fill racing the closing list once lost the model on CI (F2-I2).
+  await make(page).press("Escape");
+  await expect(make(page)).toHaveAttribute("aria-expanded", "false");
   await model(page).fill(trail);
+  await expect(model(page)).toHaveValue(trail);
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
   expect(await saved(t, idOf(page))).toMatchObject({
