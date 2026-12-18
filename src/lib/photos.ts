@@ -91,6 +91,8 @@ export const PHOTO_MESSAGES = {
     "Está marcado «No se pudieron tomar fotos». Desmárquelo y guarde el paso para tomarlas.",
   zona: "Ese daño ya no está marcado en el paso 5.",
   llena: `Caben ${EXTRA_PHOTOS_MAX} fotos más. Quite una para tomar otra.`,
+  recibida:
+    "Esta recepción ya se recibió. Para agregar una foto, use «Corregir» en su página.",
   cerrada:
     "Esta recepción ya no se puede corregir. Pídaselo a Administración o al Dueño.",
   borrado: "Los datos del cliente de esta recepción se borraron.",

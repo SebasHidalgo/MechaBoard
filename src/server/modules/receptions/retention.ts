@@ -5,12 +5,14 @@ import { logStep } from "@/server/log";
 /** A draft untouched for 7 days goes, oldest first; its trail line says it expired (bootstrap.sql, section 18). */
 export async function deleteStaleDrafts() {
   const { deleted, batches } = await inBatches(() =>
-    withJob(
-      "reception_drafts",
-      (tx) =>
-        tx.$executeRaw`DELETE FROM receptions WHERE id IN (
-          SELECT id FROM receptions ORDER BY updated_at LIMIT ${JOB_BATCH})`,
-    ),
+    withJob("reception_drafts", async (tx) => {
+      // Each held first, as a photo's send holds it (app.hold_reception); one saved meanwhile is no longer stale.
+      const due = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM receptions ORDER BY updated_at LIMIT ${JOB_BATCH}`;
+      const ids = due.map((d) => d.id).sort();
+      await tx.$executeRaw`SELECT app.hold_reception(id) FROM unnest(${ids}::uuid[]) AS id`;
+      return tx.$executeRaw`DELETE FROM receptions WHERE id = ANY(${ids}::uuid[])`;
+    }),
   );
   logStep("job.reception_drafts", { deleted, batches });
   return deleted;

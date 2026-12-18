@@ -110,12 +110,14 @@ export function PhotoFields({
   const target = useRef<Target | null>(null);
   const saved = photos.filter((p) => !removing.includes(p.id));
 
-  // A photo the page now shows from the server leaves the list.
+  // A photo the page now shows from the server leaves the list: sent, or recorded though its answer was lost.
   const ids = photos.map((p) => p.id).join();
   useEffect(() => {
     const shown = new Set(ids.split(","));
     forget(
-      list.filter((i) => i.done && shown.has(i.done.id)).map((i) => i.key),
+      list
+        .filter((i) => (i.done || i.failed) && shown.has(i.id))
+        .map((i) => i.key),
     );
   }, [ids, list]);
   // Leaving with a photo on its way asks first.

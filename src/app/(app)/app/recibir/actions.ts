@@ -249,6 +249,8 @@ export const saveStepAction = shopAction(
       redirect(conflictHref(id, step));
     }
     if (!answer.ok) refuse(answer.codes);
+    // A mark taken out took its photo: its files go now.
+    if (step === 5) drainSoon();
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, nextStep(step)));
     // The page with scripts stays as it is; without them it opens the step again, saved.

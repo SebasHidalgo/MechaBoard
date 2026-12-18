@@ -66,7 +66,12 @@ function photo(
   receptionId: string,
   slot: string,
   role: Role = "reception",
-  more: { zone?: string; caption?: string; path?: string } = {},
+  more: {
+    zone?: string;
+    caption?: string;
+    path?: string;
+    thumbPath?: string;
+  } = {},
 ) {
   const id = randomUUID();
   const path = more.path ?? `${t.shopId}/${receptionId}/${id}.jpg`;
@@ -83,7 +88,7 @@ function photo(
       more.zone ?? null,
       more.caption ?? null,
       path,
-      path.replace(/\.jpg$/, "-t.jpg"),
+      more.thumbPath ?? path.replace(/\.jpg$/, "-t.jpg"),
     ],
   );
 }
@@ -201,6 +206,18 @@ describe("a draft's photos", () => {
     expect(
       await photo(shop, d.id, "front", "reception", {
         path: `${shop.shopId}/${elsewhere.id}/${randomUUID()}.jpg`,
+      }),
+    ).toBe("23514");
+    // A send's own file name is a uuid, and its thumbnail sits beside it.
+    expect(
+      await photo(shop, d.id, "extra", "reception", {
+        path: `${shop.shopId}/${d.id}/foto.jpg`,
+      }),
+    ).toBe("23514");
+    expect(
+      await photo(shop, d.id, "extra", "reception", {
+        path: `${shop.shopId}/${d.id}/${randomUUID()}.jpg`,
+        thumbPath: `${shop.shopId}/${d.id}/${randomUUID()}-t.jpg`,
       }),
     ).toBe("23514");
     expect(await photo(shop, d.id, "front")).toHaveLength(1);

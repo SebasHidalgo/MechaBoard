@@ -30,7 +30,7 @@ import {
   THUMB_SECONDS,
 } from "@/server/photos/storage";
 import { can, type Role } from "@/shared/permissions";
-import { mayCorrect } from "./receptions";
+import { holdReception, mayCorrect } from "./receptions";
 
 // Step 7's photos (docs/f2.md, R9, F2-I): checked before the files travel, recorded once Storage has them; the database holds every rule again.
 
@@ -101,13 +101,16 @@ async function placeFor(
   if (r.customer.erasedAt) return "borrado";
   if (r.status === "draft") {
     if (r.photosNoneReason && !input.unmark) return "ninguna";
-  } else if (
-    r.status !== "received" ||
-    !r.receivedAt ||
-    !mayCorrect(role, r.receivedAt, new Date()) ||
-    input.slot !== "extra"
-  )
-    return "cerrada";
+  } else {
+    if (
+      r.status !== "received" ||
+      !r.receivedAt ||
+      !mayCorrect(role, r.receivedAt, new Date())
+    )
+      return "cerrada";
+    // A correction only adds (R9): a slot's or a damage's photo is from step 7's page, left open after receiving.
+    if (input.slot !== "extra") return "recibida";
+  }
   const marked = Array.isArray(r.damages) ? r.damages : [];
   if (
     input.slot === "damage" &&
@@ -123,7 +126,29 @@ async function placeFor(
   return null;
 }
 
-/** Before the files travel to Storage: where they go, or why not; a send repeated after its answer was lost finds its photo recorded. */
+// The photo the phone's id already names: this person's on this reception, or an id that is not theirs to send.
+async function recordedAs(
+  db: Prisma.TransactionClient,
+  ctx: ShopContext,
+  id: string,
+  receptionId: string,
+): Promise<Answer<{ path: string; thumbPath: string }> | null> {
+  const p = await db.receptionPhoto.findFirst({
+    where: { id },
+    select: {
+      receptionId: true,
+      createdBy: true,
+      path: true,
+      thumbPath: true,
+    },
+  });
+  if (!p) return null;
+  return p.receptionId === receptionId && p.createdBy === ctx.profileId
+    ? { ok: true, path: p.path, thumbPath: p.thumbPath }
+    : { ok: false, problem: "archivo" };
+}
+
+/** Before the files travel to Storage: where they go, named apart for each send, or why not; a send repeated after its answer was lost finds its photo recorded. */
 export async function photoPlace(
   ctx: ShopContext,
   input: PhotoInput,
@@ -133,20 +158,19 @@ export async function photoPlace(
 > {
   return withShop(ctx, async (db, me) => {
     const id = uuid.safeParse(asked).success ? String(asked) : randomUUID();
-    const base = `${ctx.shopId}/${input.receptionId}/${id}`;
-    const place = { id, path: `${base}.jpg`, thumbPath: `${base}-t.jpg` };
-    const before = await db.receptionPhoto.findFirst({
-      where: { id },
-      select: { receptionId: true, createdBy: true },
-    });
-    if (before)
-      return before.receptionId === input.receptionId &&
-        before.createdBy === ctx.profileId
-        ? { ok: true, ...place, recorded: true }
-        : { ok: false, problem: "archivo" };
+    const before = await recordedAs(db, ctx, id, input.receptionId);
+    if (before) return before.ok ? { ...before, id, recorded: true } : before;
     const problem = await placeFor(db, me.role, input);
     if (problem) return { ok: false, problem };
-    return { ok: true, ...place, recorded: false };
+    // A send's own files: one repeated while the first is still on its way never touches the first one's.
+    const base = `${ctx.shopId}/${input.receptionId}/${randomUUID()}`;
+    return {
+      ok: true,
+      id,
+      path: `${base}.jpg`,
+      thumbPath: `${base}-t.jpg`,
+      recorded: false,
+    };
   });
 }
 
@@ -155,9 +179,10 @@ const PROBLEMS: Record<string, PhotoProblem> = {
   reception_photos_slot_key: "guardada",
   reception_photos_zone_key: "guardada",
   reception_photos_shop_id_reception_id_fkey: "no-esta",
+  reception_photos_pkey: "archivo",
 };
 
-/** Once Storage has both files: the row, the database's time; a draft's slot or damage takes its new photo in place of the old one. */
+/** Once Storage has both files: the row, the database's time; a draft's slot or damage takes its new photo in place of the old one. Answers the thumbnail recorded: another one's when a send repeated meanwhile recorded first. */
 export async function recordPhoto(
   ctx: ShopContext,
   input: PhotoInput & {
@@ -168,9 +193,15 @@ export async function recordPhoto(
     width: number;
     height: number;
   },
-): Promise<Answer<{ replaced: boolean }>> {
-  type Recorded = Answer<{ replaced: boolean }>;
+): Promise<Answer<{ replaced: boolean; thumbPath: string }>> {
+  type Recorded = Answer<{ replaced: boolean; thumbPath: string }>;
   return withShop(ctx, async (db, me): Promise<Recorded> => {
+    await holdReception(db, input.receptionId);
+    const first = await recordedAs(db, ctx, input.id, input.receptionId);
+    if (first)
+      return first.ok
+        ? { ok: true, replaced: false, thumbPath: first.thumbPath }
+        : first;
     const problem = await placeFor(db, me.role, input);
     if (problem) return { ok: false, problem };
     const draft = await db.reception.count({
@@ -207,7 +238,7 @@ export async function recordPhoto(
       },
       select: { id: true },
     });
-    return { ok: true, replaced: replaced > 0 };
+    return { ok: true, replaced: replaced > 0, thumbPath: input.thumbPath };
   }).catch((e: unknown): Recorded => {
     if (e instanceof PhotoError) return { ok: false, problem: e.problem };
     // An erasure, a voiding or midnight meanwhile (the database's MB029, MB036).
@@ -232,6 +263,7 @@ export async function removePhoto(
   return withShop(ctx, async (db, me) => {
     if (!can(me.role, { action: "receiveVehicles" }))
       return { ok: false as const, problem: "cerrada" as const };
+    await holdReception(db, receptionId);
     const r = await db.reception.findFirst({
       where: { id: receptionId },
       select: { status: true },

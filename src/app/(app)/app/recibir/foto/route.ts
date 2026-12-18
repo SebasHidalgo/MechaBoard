@@ -103,6 +103,11 @@ export async function POST(request: NextRequest) {
     after(forget(files));
     return refused(409, recorded.problem);
   }
+  // A send repeated meanwhile recorded first: its files stand, and this one's go.
+  if (recorded.thumbPath !== place.thumbPath) {
+    after(forget(files));
+    return sent({ id: place.id, thumbPath: recorded.thumbPath }, input);
+  }
   // The photo it took the place of waits in the queue: its files go now.
   if (recorded.replaced && removesFiles())
     after(() =>

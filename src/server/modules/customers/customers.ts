@@ -296,6 +296,12 @@ export async function eraseCustomer(ctx: ShopContext, id: string) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "eraseCustomer" });
     await liveCustomer(db, id);
+    // Their receptions' photos in flight finish first: the drafts and photos it deletes are then nobody's (app.hold_reception).
+    await db.$executeRaw`SELECT app.hold_reception(r.id) FROM (
+      SELECT r.id FROM receptions r
+      WHERE r.customer_id = ${id}::uuid
+         OR r.vehicle_id IN (SELECT v.id FROM vehicles v WHERE v.customer_id = ${id}::uuid)
+      ORDER BY r.id) r`;
     await db.customer.updateMany({
       where: { id },
       data: { erasedAt: new Date() },
