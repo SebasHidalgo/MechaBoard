@@ -233,20 +233,33 @@ const renamed = (t: Team, customerId: string) =>
     customerId,
     "Ana Ñ Renombrada",
   ]);
+// Halfway down: a toast's room at the bottom going away never clamps it.
 async function scrolled(page: Page) {
   await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight),
+    window.scrollTo(
+      0,
+      (document.documentElement.scrollHeight - innerHeight) / 2,
+    ),
   );
   const y = await page.evaluate(() => window.scrollY);
   expect(y).toBeGreaterThan(200);
   return y;
 }
-async function updated(t: Team, page: Page, ana: string, door: Door) {
+// The jump went to the top; a line wrapping above may still nudge it.
+async function updated(
+  t: Team,
+  page: Page,
+  ana: string,
+  door: Door,
+  y: number,
+) {
   await renamed(t, ana);
   await nudge(db, t.owner.id);
   await door.arrived();
   await door.release();
   await expect(page.getByText("Ana Ñ Renombrada").first()).toBeAttached();
+  const now = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(now - y)).toBeLessThan(100);
 }
 type Door = Awaited<ReturnType<typeof liveDoor>>;
 
@@ -260,9 +273,7 @@ test("a live update leaves the page where the person scrolled, once a save's ans
   const door = await liveDoor(page);
   await page.goto(`/app/vehiculos/${car}?aviso=dueno-cambiado`);
   await expect(page).toHaveURL(`/app/vehiculos/${car}`);
-  const y = await scrolled(page);
-  await updated(t, page, ana, door);
-  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await updated(t, page, ana, door, await scrolled(page));
 });
 
 test("a live update leaves the page where the person scrolled, once the owner search wrote the address", async ({
@@ -287,7 +298,5 @@ test("a live update leaves the page where the person scrolled, once the owner se
       .getByRole("list", { name: "Clientes encontrados" })
       .getByRole("button"),
   ).toHaveCount(12);
-  const y = await scrolled(page);
-  await updated(t, page, ana, door);
-  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await updated(t, page, ana, door, await scrolled(page));
 });
