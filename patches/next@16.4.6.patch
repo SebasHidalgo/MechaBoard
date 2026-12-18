@@ -85,6 +85,28 @@ index 07356e5797bd9b43ead91802e5931289aae50f13..403e9dcfeb5f993c1ab111815013b119
      };
      (0, _useactionqueue.dispatchAppRouterAction)(retryAction);
  }
+diff --git a/dist/client/components/router-reducer/reducers/restore-reducer.js b/dist/client/components/router-reducer/reducers/restore-reducer.js
+index 81420731ebbcf81d6595dfac60ca71ebf4ee4139..c26af1566a0461fb205f6de4ed4d8b43ca2b6eb3 100644
+--- a/dist/client/components/router-reducer/reducers/restore-reducer.js
++++ b/dist/client/components/router-reducer/reducers/restore-reducer.js
+@@ -14,6 +14,7 @@ const _approuterstate = require("../../app-router-state");
+ const _decodeserverresponse = require("../../segment-cache/decode-server-response");
+ const _cache = require("../../segment-cache/cache");
+ const _bfcache = require("../../segment-cache/bfcache");
++const _routerreducertypes = require("../router-reducer-types");
+ function restoreReducer(state, action) {
+     // This action is used to restore the router state from the history state.
+     // However, it's possible that the history state no longer contains the `FlightRouterState`.
+@@ -60,7 +61,8 @@ function restoreReducer(state, action) {
+     // normally rather than being withheld behind the lock.
+     null, // A history-traversal restore is bound to the shared map.
+     _cache.segmentCacheMap, // Not an HMR refresh, so there's no request generation to cancel.
+-    undefined);
++    undefined, // MechaBoard: a retry after Back or Forward keeps the place the browser restored (docs/realtime.md, "The address and the scroll").
++    _routerreducertypes.ScrollBehavior.NoScroll);
+     // Instant Navigation Testing API: a traversal resets the lock to a fresh
+     // pending scope — releasing any data withheld by prior forward navigations and
+     // returning the panel to "awaiting" — without ending the testing session.
 diff --git a/dist/client/components/router-reducer/reducers/server-action-reducer.js b/dist/client/components/router-reducer/reducers/server-action-reducer.js
 index 652f2c0a206336936bf67bc9faa84d80c0f61aa0..0c240f48ae04089afd672f2525f9ef6bcfc0c939 100644
 --- a/dist/client/components/router-reducer/reducers/server-action-reducer.js
@@ -200,6 +222,28 @@ index 8a08f4f16bd28e612836bbd551e34bd0cbb83ca1..391e79f80bc94c549c9ad80005d4dbb9
      };
      dispatchAppRouterAction(retryAction);
  }
+diff --git a/dist/esm/client/components/router-reducer/reducers/restore-reducer.js b/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
+index 6057344832f666e32f79c8e331fada01d2eb6241..2efb7ad43c10a47d5262741354ae254f05323d0a 100644
+--- a/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
++++ b/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
+@@ -4,6 +4,7 @@ import { completeHardNavigation, completeTraverseNavigation } from '../../app-ro
+ import { createNavigationSeed } from '../../segment-cache/decode-server-response';
+ import { segmentCacheMap } from '../../segment-cache/cache';
+ import { UnknownDynamicStaleTime } from '../../segment-cache/bfcache';
++import { ScrollBehavior } from '../router-reducer-types';
+ export function restoreReducer(state, action) {
+     // This action is used to restore the router state from the history state.
+     // However, it's possible that the history state no longer contains the `FlightRouterState`.
+@@ -50,7 +51,8 @@ export function restoreReducer(state, action) {
+     // normally rather than being withheld behind the lock.
+     null, // A history-traversal restore is bound to the shared map.
+     segmentCacheMap, // Not an HMR refresh, so there's no request generation to cancel.
+-    undefined);
++    undefined, // MechaBoard: a retry after Back or Forward keeps the place the browser restored (docs/realtime.md, "The address and the scroll").
++    ScrollBehavior.NoScroll);
+     // Instant Navigation Testing API: a traversal resets the lock to a fresh
+     // pending scope — releasing any data withheld by prior forward navigations and
+     // returning the panel to "awaiting" — without ending the testing session.
 diff --git a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js b/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
 index 00b8f93ec4f325afa074a2443268b3f443961f73..cb4ffa434096c07faa80bb00f1a9a5b0b9540f26 100644
 --- a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js

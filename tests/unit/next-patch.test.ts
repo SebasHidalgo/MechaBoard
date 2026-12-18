@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
-// The patch to Next (docs/realtime.md, "The address and the scroll"): an action without a redirect never scrolls, nor does a retry of what never scrolled.
+// The patch to Next (docs/realtime.md, "The address and the scroll"): an action without a redirect never scrolls, nor does a retry of what never scrolled or of a Back.
 const require = createRequire(import.meta.url);
 const COPIES = ["next/dist/client", "next/dist/esm/client"];
 const code = (copy: string, file: string) =>
@@ -37,6 +37,9 @@ describe.each(COPIES)("Next's router, as patched, in %s", (copy) => {
     expect(tree).toMatch(
       /function finishNavigationTask\([^)]*navigateType, scrollBehavior\)/,
     );
+    expect(tree).toMatch(
+      /finishNavigationTask\([^)]*navigateType, scrollBehavior\);/,
+    );
     const retries = tree.match(/dispatchRetryDueToTreeMismatch\([^)]*\);/g);
     expect(retries).toHaveLength(3);
     for (const call of retries ?? [])
@@ -47,6 +50,14 @@ describe.each(COPIES)("Next's router, as patched, in %s", (copy) => {
     );
     expect(code(copy, "app-router-state.js")).toMatch(
       /spawnDynamicRequests\)?\([^)]*map, signal, scrollBehavior\);/,
+    );
+  });
+
+  it("retries a Back or Forward without moving the place the browser restored", () => {
+    expect(code(copy, "router-reducer/reducers/restore-reducer.js")).toMatch(
+      new RegExp(
+        `spawnDynamicRequests\\)?\\([\\s\\S]*?undefined, //[^\\n]*\\n\\s*${TYPES}\\.NoScroll\\);`,
+      ),
     );
   });
 });

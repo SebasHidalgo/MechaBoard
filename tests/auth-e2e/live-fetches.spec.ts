@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Request } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { liveDoor, liveFetches, nudge } from "../support/live";
@@ -246,22 +246,49 @@ async function scrolled(page: Page) {
   return y;
 }
 // The jump went to the top; a line wrapping above may still nudge it.
-async function updated(
-  t: Team,
-  page: Page,
-  ana: string,
-  door: Door,
-  y: number,
-) {
-  await renamed(t, ana);
-  await nudge(db, t.owner.id);
-  await door.arrived();
-  await door.release();
-  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeAttached();
+async function stays(page: Page, y: number) {
   const now = await page.evaluate(() => window.scrollY);
   expect(Math.abs(now - y)).toBeLessThan(100);
 }
-type Door = Awaited<ReturnType<typeof liveDoor>>;
+async function updated(t: Team, page: Page, ana: string, y: number) {
+  const calm = fetchesDone(page, anyFetch);
+  await renamed(t, ana);
+  await nudge(db, t.owner.id);
+  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeAttached();
+  await calm();
+  await stays(page, y);
+}
+// Next's own fetches the test picks: done once none is open for a moment, and the frame after drawn.
+function fetchesDone(page: Page, ours: (r: Request) => boolean) {
+  const open = new Set<Request>();
+  let done = 0;
+  let last = Date.now();
+  page.on("request", (r) => {
+    if (!ours(r)) return;
+    open.add(r);
+    last = Date.now();
+  });
+  const ended = (r: Request) => {
+    if (!open.delete(r)) return;
+    done += 1;
+    last = Date.now();
+  };
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  return async () => {
+    await expect
+      .poll(() => done > 0 && !open.size && Date.now() - last > 300)
+      .toBe(true);
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))),
+    );
+  };
+}
+const rendered = (r: Request) =>
+  !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"];
+const pageFetch = (path: string) => (r: Request) =>
+  r.method() === "GET" && rendered(r) && new URL(r.url()).pathname === path;
+const anyFetch = (r: Request) => rendered(r) || !!r.headers()["next-action"];
 // Signed in, then a page of its own: the one that landed still catches up live, and WebKit waits on it at the door (F2-H3).
 async function apart(browser: Browser, who: Person) {
   const landed = await as(browser, who);
@@ -275,23 +302,22 @@ test("a live update leaves the page where the person scrolled, once a save's ans
   const ana = await customer(t);
   const car = await vehicle(t, ana);
   const page = await apart(browser, t.owner);
-  const door = await liveDoor(page);
   await page.goto(`/app/vehiculos/${car}?aviso=dueno-cambiado`);
   await expect(page).toHaveURL(`/app/vehiculos/${car}`);
-  await updated(t, page, ana, door, await scrolled(page));
+  await updated(t, page, ana, await scrolled(page));
 });
 
-test("a live update leaves the page where the person scrolled, once the owner search wrote the address", async ({
-  browser,
-}) => {
-  const t = await team("busca");
+// The owner search, a live fetch held as it opens, then searched and scrolled: Next's tree stays on the old address (PR #58's CI run).
+async function ownerSearch(browser: Browser, name: string) {
+  const t = await team(name);
   const ana = await customer(t);
   for (let i = 0; i < 12; i++) await customer(t);
   const car = await vehicle(t, ana);
   const page = await apart(browser, t.owner);
-  // The page's catch-up fetch, sent on landing, held until the search wrote the address (PR #58's CI run).
+  const path = `/app/vehiculos/${car}/dueno`;
   const door = await liveDoor(page);
-  await page.goto(`/app/vehiculos/${car}/dueno`);
+  await page.goto(path);
+  await nudge(db, t.owner.id);
   await door.arrived();
   const search = page.getByLabel("Buscar al nuevo dueño");
   // Typed before the scripts run, a search never starts: typed again until it does.
@@ -305,12 +331,39 @@ test("a live update leaves the page where the person scrolled, once the owner se
       .getByRole("list", { name: "Clientes encontrados" })
       .getByRole("button"),
   ).toHaveCount(12);
-  const y = await scrolled(page);
-  // Answered once the address changed: Next fetches the page again as it now reads (docs/realtime.md).
+  return { t, ana, page, path, door, y: await scrolled(page) };
+}
+
+test("a live update leaves the page where the person scrolled, once the owner search wrote the address", async ({
+  browser,
+}) => {
+  const { t, ana, page, path, door, y } = await ownerSearch(browser, "busca");
+  // Answered once the address changed, it is dropped, and Next fetches the page again as it now reads (docs/realtime.md).
+  const settled = fetchesDone(page, pageFetch(path));
   await door.release();
-  await page.waitForLoadState("networkidle");
-  expect(
-    Math.abs((await page.evaluate(() => window.scrollY)) - y),
-  ).toBeLessThan(100);
-  await updated(t, page, ana, door, y);
+  await settled();
+  await stays(page, y);
+  await updated(t, page, ana, y);
+});
+
+test("a live update elsewhere leaves the owner search where the person scrolled, once they come back to it", async ({
+  browser,
+}) => {
+  const { t, ana, page, path, door, y } = await ownerSearch(browser, "vuelta");
+  await page
+    .getByRole("link", { name: "Clientes", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  // A live update there, so Back fetches the owner page again; pressed once every fetch is done (docs/realtime.md).
+  const calm = fetchesDone(page, anyFetch);
+  await door.release();
+  await renamed(t, ana);
+  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeVisible();
+  await calm();
+  const settled = fetchesDone(page, pageFetch(path));
+  await page.goBack();
+  await expect(page).toHaveURL(/\?q=ana$/);
+  await settled();
+  await stays(page, y);
 });
