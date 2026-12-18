@@ -18,6 +18,7 @@ export {
   CorrectionClosedError,
   CustomerErasedError,
   DamageDrawingError,
+  PhotoError,
   PromisePassedError,
   DuplicateCustomerError,
   DuplicatePlateError,

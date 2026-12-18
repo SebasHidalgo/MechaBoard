@@ -30,15 +30,18 @@ import {
   BROUGHT_BY_MAX,
   FUEL_UNREADABLE,
   ODOMETER_UNREADABLE,
+  PHOTOS_NONE,
   REPORT_SHORTCUTS,
   REPORTED_MAX,
   toggleShortcut,
 } from "@/lib/reception";
+import type { ShownPhoto } from "@/lib/photos";
 import type { FormStep, StepValues } from "@/lib/step-values";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
+import { PhotoFields } from "./PhotoFields";
 import { ReadingFields } from "./ReadingFields";
 
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
@@ -55,6 +58,9 @@ export const FIELDS = [
   "fuel",
   FUEL_UNREADABLE,
   "belongingsNote",
+  "photos",
+  PHOTOS_NONE,
+  "photosNoneReason",
 ] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -70,6 +76,7 @@ export const LINKED = Object.fromEntries([
   ]),
   ...BELONGING_ITEMS.map((i) => [itemField(i.id), [NOTHING_LEFT]]),
   [OTHER_TEXT, [NOTHING_LEFT]],
+  [PHOTOS_NONE, ["photos"]],
 ]);
 
 /** The problems said at a field: the list's with a place; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always. */
@@ -83,7 +90,16 @@ export const shownFields = (
   ),
 ];
 
-/** Steps 2 to 6's fields (R8), a draft's step and a received reception's correction alike (F2-H2). */
+/** Step 7's photos and what they are taken for (F2-I). */
+export type PhotoStep = {
+  shopId: string;
+  receptionId: string;
+  photos: ShownPhoto[];
+  marks: { zone: string; label: string }[];
+  moto: boolean;
+};
+
+/** Steps 2 to 7's fields (R8), a draft's step and a received reception's correction alike (F2-H2). */
 export function StepFields({
   step,
   values: v,
@@ -97,6 +113,7 @@ export function StepFields({
   damagesLeft = 0,
   lastKm,
   lastReported,
+  photos,
 }: {
   step: FormStep;
   // What the fields start with: as saved, or as sent and refused.
@@ -113,6 +130,7 @@ export function StepFields({
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
   lastReported: { text: string; at: string } | null;
+  photos?: PhotoStep;
 }) {
   const live = useHydrated();
   const [reported, setReported] = useState(v.reported);
@@ -310,6 +328,17 @@ export function StepFields({
           fields={sent ?? belongingFields(belongingsFrom(saved.belongings))}
           note={v.belongingsNote}
           errors={errors}
+        />
+      )}
+
+      {step === 7 && photos && (
+        <PhotoFields
+          {...photos}
+          none={v.photosNone === "1"}
+          savedNone={saved.photosNone === "1"}
+          reason={v.photosNoneReason}
+          errors={errors}
+          setProblem={setProblem}
         />
       )}
 

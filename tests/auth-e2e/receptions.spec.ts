@@ -166,7 +166,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     page.getByRole("heading", { level: 1, name: "Recibir un vehículo" }),
   ).toHaveCount(1);
   await expect(heading(page, "Placa")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 8")).toHaveCount(1);
   await expect(search(page)).toBeFocused();
   await expect(page.locator("[data-tab-bar]")).toHaveCount(0);
   await shots(page, "recibir-placa");
@@ -182,7 +182,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   // Step 2: the owner, and who brings it.
   await expect(page).toHaveURL(STEP(2));
   await expect(heading(page, "Cliente")).toBeVisible();
-  await expect(counted(page, "Paso 2 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 2 de 8")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Dueño" })).toContainText(
     "Marta Ñ Conocida",
   );
@@ -245,21 +245,31 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   // Step 5: none to mark, in one tap (its own spec marks them: damages.spec.ts).
   await expect(page).toHaveURL(STEP(5));
   await expect(heading(page, "Daños visibles")).toBeFocused();
-  await expect(counted(page, "Paso 5 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 5 de 8")).toHaveCount(1);
   await chipOf(page, "Sin daños visibles").click();
   await next(page);
 
   // Step 6: «No deja nada», required now, and on (its own spec fills it: belongings.spec.ts).
   await expect(page).toHaveURL(STEP(6));
   await expect(heading(page, "Pertenencias")).toBeFocused();
-  await expect(counted(page, "Paso 6 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 6 de 8")).toHaveCount(1);
   await chipOf(page, "No deja nada").click();
+  await next(page);
+
+  // Step 7: «No se pudieron tomar fotos», and why (its own spec takes them: photos.spec.ts).
+  await expect(page).toHaveURL(STEP(7));
+  await expect(heading(page, "Fotos")).toBeFocused();
+  await expect(counted(page, "Paso 7 de 8")).toHaveCount(1);
+  await chipOf(page, "No se pudieron tomar fotos").click();
+  await page
+    .getByRole("textbox", { name: "Por qué no se pudieron tomar" })
+    .fill("Llegó de noche.");
   await next(page);
 
   // Step 8, the last: what was recorded, each with «Cambiar», then the promise and the acceptance.
   await expect(page).toHaveURL(STEP(8));
   await expect(heading(page, "Entrega y aceptación")).toBeFocused();
-  await expect(counted(page, "Paso 7 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 8 de 8")).toHaveCount(1);
   await expect(
     page.getByText("El kilometraje es menor que la última vez"),
   ).toBeVisible();
@@ -269,13 +279,14 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     "48 000 km · Combustible: ½",
     "Sin daños visibles",
     "No deja nada",
+    "No se pudieron tomar fotos: Llegó de noche.",
   ])
     await expect(
       page.getByRole("definition").filter({ hasText: text }),
     ).toHaveCount(1);
   await shots(page, "recibir-entrega");
   expect(await draftOf(car)).toMatchObject({
-    step: 6,
+    step: 7,
     damages: [],
     customer_id: marta,
     brought_by_name: "Beto Ñ Trae",
@@ -309,7 +320,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   await expect(agreed).toHaveAccessibleDescription(
     /^Marque que el cliente revisó y está de acuerdo\. El cliente revisó con Taller Ñ conocida /,
   );
-  expect((await draftOf(car)).step).toBe(6);
+  expect((await draftOf(car)).step).toBe(7);
 
   // Tomorrow at 4, tapped on the calendar and the clock (F2-H2); the box, and who accepts: the owner unless another is chosen.
   await pickDay(page, crDayIn(1));
@@ -377,7 +388,7 @@ test("an unknown plate: «Dueño» in the vehicle's form; «Cliente nuevo» in p
   // Still step 1, on the same page: the plate as searched, filled in and enabled (F2-F4); the type a select of its own.
   await expect(page).toHaveURL(/\/app\/recibir\?placa=CL248133&agregar=1$/);
   await expect(heading(page, "CL-248133 es nuevo aquí")).toBeVisible();
-  await expect(counted(page, "Paso 1 de 7")).toHaveCount(1);
+  await expect(counted(page, "Paso 1 de 8")).toHaveCount(1);
   const plate = page.getByRole("textbox", { name: "Placa", exact: true });
   await expect(plate).toBeEnabled();
   await expect(plate).toHaveValue("CL-248133");
@@ -948,6 +959,21 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await expect(page).toHaveURL(STEP(6));
   await chipOf(page, "No deja nada").click();
   await next(page);
+  // Step 7 without scripts: why photos need them, and only «No se pudieron tomar fotos» (F2-I).
+  await expect(page).toHaveURL(STEP(7));
+  await expect(
+    page
+      .locator("[data-notice]")
+      .filter({ hasText: "Las fotos necesitan JavaScript" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Tomar la foto/ }),
+  ).toHaveCount(0);
+  await chipOf(page, "No se pudieron tomar fotos").click();
+  await page
+    .getByRole("textbox", { name: "Por qué no se pudieron tomar" })
+    .fill("Sin JavaScript.");
+  await next(page);
 
   // The lower reading, said by the server; discarding needs its confirmation, so the scripts.
   await expect(page).toHaveURL(STEP(8));
@@ -958,7 +984,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     page.getByRole("button", { name: "Descartar recepción" }),
   ).toHaveCount(0);
   expect(await draftOf(car)).toMatchObject({
-    step: 6,
+    step: 7,
     brought_by_name: "Beto Ñ Sin",
     reported: "Ruido atrás.",
     odometer_km: 48000,
@@ -997,7 +1023,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await expect(page.getByText(/^No se guardó: corrija lo marcado/)).toHaveCount(
     0,
   );
-  expect((await draftOf(car)).step).toBe(6);
+  expect((await draftOf(car)).step).toBe(7);
   await date.fill(crDayIn(7));
   await time.fill("07:45");
   await who.fill("Beto Ñ Sin");
@@ -1397,11 +1423,23 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await at(6, "Pertenencias");
   await chipOf(page, "No deja nada").click();
   await next(page);
+  await at(7, "Fotos");
+  await page.reload();
+  await at(7, "Fotos");
+  await chipOf(page, "No se pudieron tomar fotos").click();
+  const why = page.getByRole("textbox", {
+    name: "Por qué no se pudieron tomar",
+  });
+  await why.fill("Sin luz.");
+  await next(page);
   await at(8, "Entrega y aceptación");
   await page.reload();
   await at(8, "Entrega y aceptación");
 
   // Back, step by step, each as saved; then the search the reception started from.
+  await page.goBack();
+  await at(7, "Fotos");
+  await expect(why).toHaveValue("Sin luz.");
   await page.goBack();
   await at(6, "Pertenencias");
   await page.goBack();
@@ -1460,7 +1498,7 @@ async function readyToReceive(t: Team, vehicleId: string) {
   );
   await written(
     t,
-    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id",
     [id],
   );
   return id;

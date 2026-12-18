@@ -279,10 +279,10 @@ test("a step its answer no longer settles (the vehicle's type changed under step
 }) => {
   const t = await team("faltan");
   const d = await draft(t);
-  // Step 5 saved with a car's trunk, step 6 with «No deja nada»; then the car is a motorcycle, which has no trunk.
+  // Step 5 saved with a car's trunk, step 6 with «No deja nada», step 7 without photos; then the car is a motorcycle, which has no trunk.
   await written(
     t.reception,
-    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id`,
     [d.id],
   );
   await db.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
@@ -312,7 +312,7 @@ test("a step its answer no longer settles (the vehicle's type changed under step
   );
   await receive.click({ force: true });
   await expect(page).toHaveURL(at(d.id, 8));
-  expect((await saved(d.id)).step).toBe(6);
+  expect((await saved(d.id)).step).toBe(7);
 
   // Without scripts the button is a plain submit: the server refuses, at the step lacking.
   await page.route(NO_SCRIPTS, (r) => r.abort());

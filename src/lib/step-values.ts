@@ -12,6 +12,8 @@ export const STEP_FIELDS = {
   5: ["damages"],
   // The list the same way (src/lib/belongings.ts), and its note.
   6: ["belongings", "belongingsNote"],
+  // «No se pudieron tomar fotos» and why (F2-I); the photos themselves are sent one by one, never with the step.
+  7: ["photosNone", "photosNoneReason"],
 } as const;
 /** The steps saved as a form: every one past the plate's. */
 export type FormStep = keyof typeof STEP_FIELDS;
@@ -31,6 +33,8 @@ export const NO_VALUES: StepValues = {
   damages: "",
   belongings: "",
   belongingsNote: "",
+  photosNone: "",
+  photosNoneReason: "",
 };
 
 /** Who saved the other version, as a sentence's subject and after «lo de». */
@@ -58,6 +62,8 @@ export const FIELD_NAMES: Record<StepField, string> = {
   damages: "Daños",
   belongings: "Pertenencias",
   belongingsNote: "Nota de las pertenencias",
+  photosNone: "No se pudieron tomar fotos",
+  photosNoneReason: "Por qué",
 };
 
 // As the server would store it: trimmed, a phone's or a reading's digits, one kind of line break.
@@ -94,7 +100,11 @@ export const sameStep = (
 export function shownValue(field: StepField, value: string) {
   const v = value.trim();
   if (!v) return "Nada";
-  if (field === "odometerUnreadable" || field === "fuelUnreadable")
+  if (
+    field === "odometerUnreadable" ||
+    field === "fuelUnreadable" ||
+    field === "photosNone"
+  )
     return "Marcado";
   if (field === "damages") return damagesShown(damagesFrom(v)) || "Nada";
   if (field === "belongings")

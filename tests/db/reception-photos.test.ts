@@ -1,0 +1,531 @@
+import { randomInt, randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Role } from "@/shared/permissions";
+import { as } from "./support/contexts";
+import { rollback } from "./support/rollback";
+import { teamShop } from "./support/team";
+
+// Step 7's photos (docs/f2.md, R9, F2-I): the rows, the step's rule, who sees them, retention, and Storage's own policies.
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+const BUCKET = "reception-photos";
+const REQUIRED = ["front", "back", "left", "right", "dashboard"] as const;
+// Steps 3 to 6 answered; step 7 is what these tests are about.
+const ANSWERED =
+  "reported = 'Ruido al frenar.', odometer_unreadable = true, fuel_unreadable = true, belongings = '[]'";
+
+const ctx = (t: Team, role: Role) => ({
+  person: t.ctx[role].profileId,
+  shop: t.shopId,
+});
+async function draft(t: Team = shop, role: Role = "reception") {
+  const c = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Foto', $2) RETURNING id",
+    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+  );
+  const v = await owner.query(
+    "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+    [t.shopId, c.rows[0].id, `FT${randomInt(10_000_000)}`],
+  );
+  const rows = await as(
+    "app_user",
+    ctx(t, role),
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, v.rows[0].id],
+  );
+  if (typeof rows === "string") throw new Error(rows);
+  const id = rows[0].id as string;
+  await step(id, "step = 2", t);
+  await step(
+    id,
+    `${ANSWERED}, damages = '[{"zone":"hood","kind":"dent"}]', step = 6`,
+    t,
+  );
+  return { id, customer: c.rows[0].id as string, vehicle: v.rows[0].id };
+}
+const step = (
+  id: string,
+  set: string,
+  t: Team = shop,
+  role: Role = "reception",
+) =>
+  as(
+    "app_user",
+    ctx(t, role),
+    `UPDATE receptions SET ${set} WHERE id = $1 RETURNING step`,
+    [id],
+  );
+// A photo's row as the server writes it once Storage has the file: its path names the shop and the reception.
+function photo(
+  t: Team,
+  receptionId: string,
+  slot: string,
+  role: Role = "reception",
+  more: { zone?: string; caption?: string; path?: string } = {},
+) {
+  const id = randomUUID();
+  const path = more.path ?? `${t.shopId}/${receptionId}/${id}.jpg`;
+  return as(
+    "app_user",
+    ctx(t, role),
+    `INSERT INTO reception_photos (shop_id, id, reception_id, slot, zone, caption, path, thumb_path, bytes, width, height)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 240000, 1600, 1200) RETURNING id, path, thumb_path`,
+    [
+      t.shopId,
+      id,
+      receptionId,
+      slot,
+      more.zone ?? null,
+      more.caption ?? null,
+      path,
+      path.replace(/\.jpg$/, "-t.jpg"),
+    ],
+  );
+}
+async function fiveOf(t: Team, receptionId: string) {
+  for (const s of REQUIRED) {
+    const r = await photo(t, receptionId, s);
+    if (typeof r === "string") throw new Error(`${s}: ${r}`);
+  }
+}
+const photosOf = (receptionId: string) =>
+  owner
+    .query(
+      "SELECT slot, zone, seen, created_by FROM reception_photos WHERE reception_id = $1 ORDER BY slot",
+      [receptionId],
+    )
+    .then((r) => r.rows);
+const queued = (receptionId: string) =>
+  owner
+    .query(
+      "SELECT path FROM photo_deletions WHERE path LIKE '%' || $1 || '%' ORDER BY path",
+      [receptionId],
+    )
+    .then((r) => r.rows.map((x) => x.path as string));
+const ACCEPTED =
+  "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+const seenAs = (t: Team, role: Role, receptionId: string) =>
+  as(
+    "app_user",
+    ctx(t, role),
+    "SELECT slot FROM reception_photos WHERE reception_id = $1",
+    [receptionId],
+  ).then((r) => (typeof r === "string" ? r : r.length));
+const erase = (customerId: string) =>
+  as(
+    "app_user",
+    ctx(shop, "owner"),
+    "UPDATE customers SET erased_at = now() WHERE id = $1",
+    [customerId],
+  );
+
+beforeAll(async () => {
+  shop = await teamShop("fotos");
+  other = await teamShop("fotos vecino");
+});
+afterAll(async () => {
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+
+describe("a draft's photos", () => {
+  it("are taken by the owner, the admin and reception; never a mechanic or another shop; the server's time and who", async () => {
+    const d = await draft();
+    for (const [role, slot] of [
+      ["owner", "front"],
+      ["admin", "back"],
+      ["reception", "left"],
+    ] as const)
+      expect(await photo(shop, d.id, slot, role), role).toHaveLength(1);
+    expect(await photo(shop, d.id, "right", "mechanic")).toBe("42501");
+    expect(await photo(other, d.id, "right", "owner")).toBe("42501");
+    const rows = await owner.query(
+      "SELECT created_by, now() - created_at < interval '1 minute' AS fresh FROM reception_photos WHERE reception_id = $1 AND slot = 'left'",
+      [d.id],
+    );
+    expect(rows.rows).toEqual([
+      { created_by: shop.ctx.reception.profileId, fresh: true },
+    ]);
+  });
+
+  it("keep their path in their shop and reception, one per guided slot and per marked damage, and at most 4 extra ones with a short caption", async () => {
+    const d = await draft();
+    const elsewhere = await draft();
+    expect(
+      await photo(shop, d.id, "front", "reception", {
+        path: `${shop.shopId}/${elsewhere.id}/${randomUUID()}.jpg`,
+      }),
+    ).toBe("23514");
+    expect(await photo(shop, d.id, "front")).toHaveLength(1);
+    expect(await photo(shop, d.id, "front")).toBe("23505");
+    expect(
+      await photo(shop, d.id, "damage", "reception", { zone: "hood" }),
+    ).toHaveLength(1);
+    expect(
+      await photo(shop, d.id, "damage", "reception", { zone: "hood" }),
+    ).toBe("23505");
+    // Only a zone step 5 marked.
+    expect(
+      await photo(shop, d.id, "damage", "reception", { zone: "roof" }),
+    ).toBe("23514");
+    expect(await photo(shop, d.id, "damage")).toBe("23514");
+    expect(
+      await photo(shop, d.id, "extra", "reception", {
+        caption: "x".repeat(121),
+      }),
+    ).toBe("23514");
+    for (let i = 0; i < 4; i++)
+      expect(
+        await photo(shop, d.id, "extra", "reception", {
+          caption: `Llanta ${i}`,
+        }),
+      ).toHaveLength(1);
+    expect(await photo(shop, d.id, "extra")).toBe("MB043");
+  });
+
+  it("make step 7 required: passed with the five or «No se pudieron tomar fotos» and its reason, never both; the reason cleared leaves it to do", async () => {
+    const d = await draft();
+    expect(await step(d.id, "step = 7")).toBe("MB041");
+    await fiveOf(shop, d.id);
+    expect(await step(d.id, "photos_none_reason = 'Sin luz.'")).toBe("MB042");
+    expect(await step(d.id, "step = 7")).toEqual([{ step: 7 }]);
+    const none = await draft();
+    expect(await step(none.id, "photos_none_reason = '   ', step = 7")).toBe(
+      "MB041",
+    );
+    expect(
+      await step(
+        none.id,
+        "photos_none_reason = ' La cámara no sirve. ', step = 7",
+      ),
+    ).toEqual([{ step: 7 }]);
+    expect(await photo(shop, none.id, "front")).toBe("MB042");
+    expect(
+      (
+        await owner.query(
+          "SELECT photos_none_reason FROM receptions WHERE id = $1",
+          [none.id],
+        )
+      ).rows,
+    ).toEqual([{ photos_none_reason: "La cámara no sirve." }]);
+    expect(
+      await step(none.id, `photos_none_reason = '${"x".repeat(301)}'`),
+    ).toBe("23514"); // Unmarked by a photo sent (the photo's route): the draft lacks step 7 again until its five arrive, and receiving waits.
+    expect(await step(none.id, "photos_none_reason = NULL")).toEqual([
+      { step: 7 },
+    ]);
+    expect(await photo(shop, none.id, "front")).toHaveLength(1);
+    expect(await step(none.id, ACCEPTED)).toBe("MB041");
+  });
+
+  it("is received only with its photos or the reason, and the customer saw each one received", async () => {
+    const d = await draft();
+    await step(d.id, "step = 6");
+    expect(await step(d.id, ACCEPTED)).toBe("MB041");
+    await fiveOf(shop, d.id);
+    expect(await step(d.id, ACCEPTED)).toEqual([{ step: 8 }]);
+    expect((await photosOf(d.id)).map((p) => p.seen)).toEqual(
+      REQUIRED.map(() => true),
+    );
+  });
+
+  it("go with their draft when it is discarded, and the files are queued for Storage", async () => {
+    const d = await draft();
+    const [front] = (await photo(shop, d.id, "front")) as {
+      path: string;
+      thumb_path: string;
+    }[];
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toHaveLength(1);
+    expect(await photosOf(d.id)).toEqual([]);
+    expect(await queued(d.id)).toEqual([front.path, front.thumb_path].sort());
+  });
+
+  it("is taken out of a draft by who receives, its files queued; a received reception's never", async () => {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    const removed = await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "DELETE FROM reception_photos WHERE reception_id = $1 AND slot = 'front' RETURNING id",
+      [d.id],
+    );
+    expect(removed).toHaveLength(1);
+    expect(await queued(d.id)).toHaveLength(2);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "mechanic"),
+        "DELETE FROM reception_photos WHERE reception_id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([]);
+    await photo(shop, d.id, "front");
+    await step(d.id, ACCEPTED);
+    for (const role of ["owner", "admin"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "DELETE FROM reception_photos WHERE reception_id = $1 RETURNING id",
+          [d.id],
+        ),
+        role,
+      ).toBe("MB044");
+    expect(await photosOf(d.id)).toHaveLength(5);
+  });
+});
+
+describe("a received reception's photos", () => {
+  async function received() {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    await step(d.id, ACCEPTED);
+    return d;
+  }
+
+  it("are seen by every member (R12), and by no other shop", async () => {
+    const d = await received();
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(await seenAs(shop, role, d.id), role).toBe(5);
+    expect(await seenAs(other, "owner", d.id)).toBe(0);
+  });
+
+  it("take a correction's new photo, never removing one the customer saw; reception only the day it was received", async () => {
+    const d = await received();
+    expect(
+      await photo(shop, d.id, "extra", "admin", { caption: "Después" }),
+    ).toHaveLength(1);
+    expect(await photo(shop, d.id, "front", "owner")).toBe("23505");
+    expect(await photo(shop, d.id, "extra", "mechanic")).toBe("42501");
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET received_at = received_at - interval '1 day', accepted_at = accepted_at - interval '1 day' WHERE id = $1",
+        [d.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    expect(await photo(shop, d.id, "extra", "reception")).toBe("MB036");
+    expect(
+      (await photosOf(d.id)).filter((p) => p.slot === "extra"),
+    ).toMatchObject([{ seen: false }]);
+  });
+
+  it("after an erasure: the owner and the admin alone, until 12 months; then the daily job takes them with the evidence", async () => {
+    const d = await received();
+    await erase(d.customer);
+    for (const role of ["owner", "admin"] as const)
+      expect(await seenAs(shop, role, d.id), role).toBe(5);
+    for (const role of ["reception", "mechanic"] as const)
+      expect(await seenAs(shop, role, d.id), role).toBe(0);
+    expect(await photo(shop, d.id, "extra", "owner")).toBe("MB029");
+    await owner.query(
+      "UPDATE reception_evidence SET created_at = now() - interval '13 months', kept_until = now() - interval '1 minute' WHERE reception_id = $1",
+      [d.id],
+    );
+    expect(await seenAs(shop, "owner", d.id)).toBe(0);
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_evidence" },
+        "DELETE FROM reception_evidence WHERE reception_id = $1 RETURNING reception_id",
+        [d.id],
+      ),
+    ).toHaveLength(1);
+    expect(await photosOf(d.id)).toEqual([]);
+    expect(await queued(d.id)).toHaveLength(10);
+  });
+
+  it("of a reception already 12 months old go at once with the erasure", async () => {
+    const d = await received();
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months', promised_at = promised_at - interval '13 months' WHERE id = $1",
+        [d.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    await erase(d.customer);
+    expect(await photosOf(d.id)).toEqual([]);
+    expect(await queued(d.id)).toHaveLength(10);
+  });
+});
+
+describe("the files' deletion queue", () => {
+  it("is read and emptied by its daily job alone", async () => {
+    const d = await draft();
+    await photo(shop, d.id, "front");
+    await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "DELETE FROM reception_photos WHERE reception_id = $1",
+      [d.id],
+    );
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "SELECT path FROM photo_deletions",
+        ),
+        role,
+      ).toBe("42501");
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_drafts" },
+        "SELECT path FROM photo_deletions",
+      ),
+    ).toEqual([]);
+    const job = { job: "photo_deletions" };
+    expect(
+      await as(
+        "app_job",
+        job,
+        "SELECT path FROM photo_deletions WHERE path LIKE '%' || $1 || '%'",
+        [d.id],
+      ),
+    ).toHaveLength(2);
+    expect(
+      await as(
+        "app_job",
+        job,
+        "DELETE FROM photo_deletions WHERE path LIKE '%' || $1 || '%' RETURNING path",
+        [d.id],
+      ),
+    ).toHaveLength(2);
+  });
+});
+
+// As Storage asks: the JWT's role and claims, then the object's row in storage.objects.
+async function storage(
+  person: string | null,
+  sql: string,
+  params: unknown[],
+): Promise<number | string> {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(`SET LOCAL ROLE ${person ? "authenticated" : "anon"}`);
+    await c.query("SELECT set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify(
+        person ? { sub: person, role: "authenticated" } : { role: "anon" },
+      ),
+    ]);
+    const r = await c.query(sql, params);
+    return r.rowCount ?? 0;
+  } catch (e) {
+    return (e as { code?: string }).code ?? String(e);
+  } finally {
+    await rollback(c);
+  }
+}
+const upload = (person: string | null, name: string) =>
+  storage(
+    person,
+    "INSERT INTO storage.objects (bucket_id, name) VALUES ($1, $2)",
+    [BUCKET, name],
+  );
+const read = (person: string | null, name: string) =>
+  storage(
+    person,
+    "SELECT 1 FROM storage.objects WHERE bucket_id = $1 AND name = $2",
+    [BUCKET, name],
+  );
+
+describe("Storage's own policies", () => {
+  it("keep the bucket private, JPEG only, 2 MB at most", async () => {
+    const b = await owner.query(
+      "SELECT public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = $1",
+      [BUCKET],
+    );
+    expect(b.rows).toEqual([
+      {
+        public: false,
+        file_size_limit: "2097152",
+        allowed_mime_types: ["image/jpeg"],
+      },
+    ]);
+  });
+
+  it("let a file in only for a draft of the person's shop, from a role that receives; no session, no other shop", async () => {
+    const d = await draft();
+    const name = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await upload(shop.ctx[role].profileId, name), role).toBe(1);
+    expect(await upload(shop.ctx.mechanic.profileId, name)).toBe("42501");
+    expect(await upload(other.ctx.owner.profileId, name)).toBe("42501");
+    expect(await upload(null, name)).toBe("42501");
+    expect(
+      await upload(
+        shop.ctx.owner.profileId,
+        `${other.shopId}/${d.id}/${randomUUID()}.jpg`,
+      ),
+    ).toBe("42501");
+    expect(
+      await upload(shop.ctx.owner.profileId, `${shop.shopId}/${d.id}/x.png`),
+    ).toBe("42501");
+  });
+
+  it("let a file be read only where its photo is seen: the shop's members, after an erasure the owner and the admin", async () => {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    await step(d.id, ACCEPTED);
+    const [p] = (
+      await owner.query(
+        "SELECT path, thumb_path FROM reception_photos WHERE reception_id = $1 AND slot = 'front'",
+        [d.id],
+      )
+    ).rows;
+    await owner.query(
+      "INSERT INTO storage.objects (bucket_id, name) VALUES ($1, $2), ($1, $3)",
+      [BUCKET, p.path, p.thumb_path],
+    );
+    try {
+      for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+        expect(await read(shop.ctx[role].profileId, p.thumb_path), role).toBe(
+          1,
+        );
+      expect(await read(other.ctx.owner.profileId, p.path)).toBe(0);
+      expect(await read(null, p.path)).toBe(0);
+      await erase(d.customer);
+      expect(await read(shop.ctx.owner.profileId, p.path)).toBe(1);
+      expect(await read(shop.ctx.mechanic.profileId, p.path)).toBe(0);
+      expect(await read(shop.ctx.reception.profileId, p.thumb_path)).toBe(0);
+      // A file no photo names is read by no one.
+      expect(
+        await read(
+          shop.ctx.owner.profileId,
+          `${shop.shopId}/${d.id}/${randomUUID()}.jpg`,
+        ),
+      ).toBe(0);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [p.path, p.thumb_path],
+      ]);
+    }
+  });
+});

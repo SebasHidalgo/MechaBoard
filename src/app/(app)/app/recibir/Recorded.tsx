@@ -6,6 +6,12 @@ import { type Correctable, isCorrectable } from "@/lib/corrections";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesShown, kindLabel, zoneLabel } from "@/lib/damage";
 import { Badge } from "@/components/ui/badge";
+import {
+  GUIDED_PHOTOS,
+  isGuided,
+  photoName,
+  type ShownPhoto,
+} from "@/lib/photos";
 import { LAST_STEP, type Missing, readingShown, STEPS } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import type { Draft } from "@/server/modules/receptions/receptions";
@@ -28,7 +34,31 @@ type Shown = Pick<
   | "damages"
   | "belongings"
   | "belongingsNote"
-> & { owner: { name: string | null } };
+  | "photosNoneReason"
+> & {
+  owner: { name: string | null };
+  // A page's photos carry their thumbnails; the stepper's line only counts them.
+  photos: (Omit<ShownPhoto, "thumb"> & { thumb?: string | null })[];
+};
+
+// «Las cinco fotos · 2 de daños · 1 más», or why none were taken.
+function photosLine(d: Shown) {
+  if (d.photosNoneReason)
+    return `No se pudieron tomar fotos: ${d.photosNoneReason}`;
+  const guided = d.photos.filter((p) => isGuided(p.slot)).length;
+  const damage = d.photos.filter((p) => p.slot === "damage").length;
+  const extra = d.photos.filter((p) => p.slot === "extra").length;
+  if (!d.photos.length) return "";
+  return [
+    guided === GUIDED_PHOTOS
+      ? "Las cinco fotos"
+      : `${guided} de ${GUIDED_PHOTOS} fotos`,
+    damage && `${damage} de daños`,
+    extra && `${extra} más`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet; a phone never broken at its hyphen. */
 export function summaryOf(d: Shown, n: number): React.ReactNode {
@@ -52,6 +82,7 @@ export function summaryOf(d: Shown, n: number): React.ReactNode {
       </>
     );
   if (n === 3) return d.reported ?? (saved ? "Nada anotado" : "");
+  if (n === 7) return photosLine(d) || (saved ? "Nada anotado" : "");
   if (n === 5)
     return (
       damagesShown(d.damages).replaceAll("\n", " · ") ||
@@ -125,26 +156,55 @@ export function Recorded({
                   className="mx-auto w-full max-w-52"
                 />
                 <ol className="grid gap-2">
-                  {d.damages.map((m, i) => (
-                    <li key={m.zone} className="flex items-start gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
-                      >
-                        {i + 1}
-                      </span>
-                      <span className="grid min-w-0 gap-0.5 pt-0.5">
-                        <span className="font-semibold break-words">
-                          {zoneLabel(m.zone)}: {kindLabel(m.kind).toLowerCase()}
+                  {d.damages.map((m, i) => {
+                    const photo = d.photos.find(
+                      (p) => p.slot === "damage" && p.zone === m.zone,
+                    );
+                    return (
+                      <li key={m.zone} className="flex items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
+                        >
+                          {i + 1}
                         </span>
-                        {m.note && (
-                          <span className="text-app-label break-words text-ink-muted">
-                            {m.note}
+                        <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
+                          <span className="font-semibold break-words">
+                            {zoneLabel(m.zone)}:{" "}
+                            {kindLabel(m.kind).toLowerCase()}
                           </span>
+                          {m.note && (
+                            <span className="text-app-label break-words text-ink-muted">
+                              {m.note}
+                            </span>
+                          )}
+                        </span>
+                        {photo && photo.thumb !== undefined && (
+                          <a
+                            href={`/app/fotos/${photo.id}`}
+                            target="_blank"
+                            rel="noopener"
+                            aria-label={`Abrir la foto: ${photoName(photo)}`}
+                            className="block w-16 shrink-0 overflow-hidden rounded-plate border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                          >
+                            {photo.thumb ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+                              <img
+                                src={photo.thumb}
+                                alt=""
+                                loading="lazy"
+                                className="aspect-[4/3] w-full object-cover"
+                              />
+                            ) : (
+                              <span className="grid aspect-[4/3] place-items-center text-app-meta text-ink-muted">
+                                Foto
+                              </span>
+                            )}
+                          </a>
                         )}
-                      </span>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ol>
               </dd>
             ) : s.n === 6 && (d.belongings?.length || d.belongingsNote) ? (
@@ -166,6 +226,56 @@ export function Recorded({
                     Nota: {d.belongingsNote}
                   </p>
                 )}
+              </dd>
+            ) : s.n === 7 && d.photos.some((p) => p.thumb !== undefined) ? (
+              // Each photo small; the full one only when opened (R9).
+              <dd className="grid gap-2 pb-1">
+                {d.photosNoneReason && (
+                  <p className="font-semibold break-words whitespace-pre-line">
+                    {photosLine(d)}
+                  </p>
+                )}
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
+                  {d.photos.map((p) => {
+                    const name = photoName(p);
+                    return (
+                      <li
+                        key={p.id}
+                        className="grid min-w-0 content-start gap-1"
+                      >
+                        <a
+                          href={`/app/fotos/${p.id}`}
+                          target="_blank"
+                          rel="noopener"
+                          aria-label={`Abrir la foto: ${name}`}
+                          className="block min-w-0 overflow-hidden rounded-control border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                        >
+                          {p.thumb ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+                            <img
+                              src={p.thumb}
+                              alt=""
+                              loading="lazy"
+                              className="aspect-[4/3] w-full object-cover"
+                            />
+                          ) : (
+                            <span className="grid aspect-[4/3] place-items-center text-app-meta text-ink-muted">
+                              Ver la foto
+                            </span>
+                          )}
+                        </a>
+                        <span className="text-app-meta font-semibold break-words">
+                          {name}
+                        </span>
+                        {p.seen === false && (
+                          <span className="text-app-meta text-ink-muted">
+                            Agregada después de aceptar
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </dd>
             ) : lacks ? (
               // Half a reading is shown, with what it still lacks under it.

@@ -1,4 +1,5 @@
 import "server-only";
+import type { PhotoProblem } from "@/lib/photos";
 import { ForbiddenError } from "@/shared/permissions";
 
 // The only place a database error is read (docs/tenancy.md, "Refusal codes").
@@ -119,6 +120,12 @@ export class PromisePassedError extends Error {
 export class CorrectionClosedError extends Error {
   name = "CorrectionClosedError";
 }
+/** A photo refused by the database (F2-I), in the words the photo's route says. */
+export class PhotoError extends Error {
+  constructor(readonly problem: PhotoProblem) {
+    super(problem);
+  }
+}
 // One person's live reloads are full (form_reloads_guard): the page comes back without the values.
 export class ReloadLimitError extends Error {
   name = "ReloadLimitError";
@@ -161,6 +168,11 @@ const REFUSALS: Record<string, () => Error> = {
   MB038: () => new ForbiddenError("reception_report_missing"),
   MB039: () => new ForbiddenError("reception_reading_missing"),
   MB040: () => new ForbiddenError("reception_belongings_missing"),
+  MB041: () => new ForbiddenError("reception_photos_missing"),
+  // The server checks first (photoPlace, recordPhoto, removePhoto); only a change meanwhile meets these.
+  MB042: () => new PhotoError("ninguna"),
+  MB043: () => new PhotoError("llena"),
+  MB044: () => new PhotoError("guardada"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // The server checks first (correctReception, voidReception); only a voiding or midnight meanwhile meets MB036, a forged request MB037.

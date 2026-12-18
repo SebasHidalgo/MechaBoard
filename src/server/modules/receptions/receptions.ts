@@ -28,8 +28,11 @@ import {
   missingOf,
   ODOMETER_MAX,
   ODOMETER_UNREADABLE,
+  PHOTOS_NONE,
+  PHOTOS_REASON_MAX,
   REPORTED_MAX,
 } from "@/lib/reception";
+import { GUIDED_PHOTOS, isGuided, type PhotoSlot } from "@/lib/photos";
 import {
   BELONGINGS_NOTE_MAX,
   belongingsOf,
@@ -56,6 +59,7 @@ import {
   CorrectionClosedError,
   CustomerErasedError,
   DamageDrawingError,
+  PhotoError,
   PromisePassedError,
   withShop,
   type ShopContext,
@@ -124,10 +128,11 @@ const part = (values: unknown[]) =>
     .digest("base64url")
     .slice(0, 22);
 
-/** Step 8's box, as what the customer reviewed (F2-H): the draft's revision, the vehicle, its owner as shown, and the text, a part each (REVIEW_PARTS); a change to any unticks it, and says which. */
+/** Step 8's box, as what the customer reviewed (F2-H, F2-I): the draft's revision, its photos, the vehicle, its owner as shown, and the text, a part each (REVIEW_PARTS); a change to any unticks it, and says which. */
 export function reviewedOf(
   d: {
     revision: number;
+    photos: { id: string }[];
     vehicle: ReturnType<typeof vehicleOf>;
     owner: ReturnType<typeof ownerOf>;
   },
@@ -136,6 +141,7 @@ export function reviewedOf(
   const { vehicle: v, owner: o } = d;
   return [
     part([d.revision]),
+    part(d.photos.map((p) => p.id).sort()),
     part([v.plate, v.noPlate, v.type, v.line]),
     part([o.id, o.name, o.kind, o.erased]),
     part([terms.version, terms.text]),
@@ -316,6 +322,19 @@ export async function goneAs(ctx: ShopContext, id: string) {
   });
 }
 
+const photoSelect = {
+  id: true,
+  slot: true,
+  zone: true,
+  caption: true,
+  thumbPath: true,
+  seen: true,
+  createdAt: true,
+} as const;
+// Step 7's guided photos taken: one a slot at most (reception_photos_slot_key).
+const guidedOf = (photos: { slot: PhotoSlot }[]) =>
+  photos.filter((p) => isGuided(p.slot)).length;
+
 export type Draft = NonNullable<Awaited<ReturnType<typeof draftById>>>;
 
 /** A draft as its steps show it, with the vehicle's last visit and reading; null once received, discarded or expired. */
@@ -344,6 +363,11 @@ export async function draftById(ctx: ShopContext, id: string) {
           damages: true,
           belongings: true,
           belongingsNote: true,
+          photosNoneReason: true,
+          photos: {
+            select: photoSelect,
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          },
           vehicle: { select: vehicleSelect },
         },
       });
@@ -391,6 +415,9 @@ export async function draftById(ctx: ShopContext, id: string) {
         damagesLeft: stored - (damages?.length ?? 0),
         belongings: storedBelongings(d.belongings),
         belongingsNote: d.belongingsNote,
+        photos: d.photos,
+        guided: guidedOf(d.photos),
+        photosNoneReason: d.photosNoneReason,
         ...history,
       };
     },
@@ -453,6 +480,7 @@ type Fields = Pick<
   | "damages"
   | "belongings"
   | "belongingsNote"
+  | "photosNoneReason"
 >;
 
 const trimmed = (v: string | undefined) => (v ?? "").trim();
@@ -474,6 +502,15 @@ function fieldsOf(
     return "codes" in read
       ? read.codes
       : { belongings: read.belongings, belongingsNote: read.note };
+  }
+  // The photos travel on their own (the photo's route); the step saves only «none» and why (R9, F2-I).
+  if (step === 7) {
+    if (form[PHOTOS_NONE] !== "1") return { photosNoneReason: null };
+    const reason = trimmed(form.photosNoneReason).replace(/\r\n/g, "\n");
+    if (!reason) return ["photosNoneReason.falta"];
+    return length(reason) > PHOTOS_REASON_MAX
+      ? ["photosNoneReason"]
+      : { photosNoneReason: reason };
   }
   if (step === 2) {
     const name = trimmed(form.broughtByName);
@@ -524,9 +561,12 @@ const EARLIER = {
   4: "recepcion.lectura",
   5: "recepcion.danos",
   6: "recepcion.pertenencias",
+  7: "recepcion.fotos",
 } as const;
 function earlierMissing(
   d: {
+    photos: { slot: PhotoSlot }[];
+    photosNoneReason: string | null;
     reported: string | null;
     odometerKm: number | null;
     odometerUnreadable: boolean;
@@ -543,6 +583,7 @@ function earlierMissing(
     step: before - 1,
     damages: storedDamages(d.damages, drawing),
     belongings: storedBelongings(d.belongings),
+    guided: guidedOf(d.photos),
   });
   return first && EARLIER[first.n];
 }
@@ -587,6 +628,8 @@ export async function saveStep(
         fuelUnreadable: true,
         damages: true,
         belongings: true,
+        photosNoneReason: true,
+        photos: { select: { slot: true } },
         vehicle: {
           select: { type: true, customer: { select: { erasedAt: true } } },
         },
@@ -614,6 +657,15 @@ export async function saveStep(
     const fields = typed ?? fieldsOf(step, form, drawing);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
+    // The five photos or «none» with its reason, never both (R9; the database's MB041, MB042).
+    if (step === 7 && fields.photosNoneReason && d.photos.length)
+      return { ok: false, codes: [`${PHOTOS_NONE}.ambos`] };
+    if (
+      step === 7 &&
+      !fields.photosNoneReason &&
+      guidedOf(d.photos) < GUIDED_PHOTOS
+    )
+      return { ok: false, codes: ["photos"] };
     // The trail's «guardó lo suyo sobre lo de otra persona» (bootstrap.sql, receptions_log).
     if (replacing)
       await db.$executeRaw`SELECT set_config('app.replacing', 'on', true)`;
@@ -630,6 +682,9 @@ export async function saveStep(
   return save.catch((e: unknown) => {
     if (e instanceof DamageDrawingError)
       return { ok: false, codes: ["recepcion.dibujo"] };
+    // A photo sent meanwhile, on another device.
+    if (e instanceof PhotoError)
+      return { ok: false, codes: [`${PHOTOS_NONE}.ambos`] };
     throw e;
   });
 }
@@ -693,13 +748,15 @@ export async function receiveReception(
         fuelUnreadable: true,
         damages: true,
         belongings: true,
+        photosNoneReason: true,
+        photos: { select: { id: true, slot: true } },
         vehicle: { select: vehicleSelect },
       },
     });
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
-    // Every step before receiving is required (R8, F2-H3; the database's MB033, MB029, MB038, MB039, MB034, MB040).
+    // Every step before receiving is required (R8, F2-H3, F2-I; the database's MB033, MB029, MB038, MB039, MB034, MB040, MB041).
     if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
@@ -715,7 +772,7 @@ export async function receiveReception(
     const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
     const cause = reviewChange(
       form.agreed ?? "",
-      reviewedOf({ revision: d.revision, ...shown }, terms),
+      reviewedOf({ revision: d.revision, photos: d.photos, ...shown }, terms),
     );
     if (cause) return { ok: false, codes: [`agreed.${cause}`] };
     // The text kept is the one the customer read.
@@ -751,7 +808,7 @@ export async function receiveReception(
 type Answer = { ok: true } | { ok: false; codes: string[] };
 
 // R12: the owner and the admin correct any day, reception on the day it was received, in Costa Rica.
-const mayCorrect = (role: Role, receivedAt: Date, now: Date) =>
+export const mayCorrect = (role: Role, receivedAt: Date, now: Date) =>
   can(role, {
     action: "correctReception",
     sameDay: crDay(receivedAt) === crDay(now),
@@ -978,6 +1035,11 @@ export async function receptionById(
           damages: true,
           belongings: true,
           belongingsNote: true,
+          photosNoneReason: true,
+          photos: {
+            select: photoSelect,
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          },
           vehicle: { select: vehicleSelect },
           customerId: true,
         },
@@ -1002,6 +1064,7 @@ export async function receptionById(
                 belongingsNote: true,
                 damages: true,
                 acceptedBy: true,
+                photosNoneReason: true,
               },
             })
           : null;
@@ -1098,6 +1161,9 @@ export async function receptionById(
         damages: storedDamages(kept?.damages ?? r.damages, drawing),
         belongings: storedBelongings(kept?.belongings ?? r.belongings),
         belongingsNote: kept?.belongingsNote ?? r.belongingsNote,
+        // The database shows each role the photos it may see (R12, R16: app.photo_seen).
+        photos: r.photos,
+        photosNoneReason: kept?.photosNoneReason ?? r.photosNoneReason,
         keptUntil: kept?.keptUntil ?? null,
       };
     },
@@ -1118,6 +1184,8 @@ const TYPED_MAX = {
   damages: 12_000,
   belongings: 2000,
   belongingsNote: BELONGINGS_NOTE_MAX,
+  photosNone: 1,
+  photosNoneReason: PHOTOS_REASON_MAX,
 } as const;
 // The lists go as one value, whole or not at all: a cut one would be none.
 const LISTS: Partial<Record<StepField, (form: Form) => string>> = {

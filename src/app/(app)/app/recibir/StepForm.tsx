@@ -37,7 +37,14 @@ import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
 import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
-import { BROUGHT, FIELDS, LINKED, shownFields, StepFields } from "./StepFields";
+import {
+  BROUGHT,
+  FIELDS,
+  LINKED,
+  type PhotoStep,
+  shownFields,
+  StepFields,
+} from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -77,6 +84,8 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     damages: damagesIn(form),
     belongings: belongingsIn(form),
     belongingsNote: get("belongingsNote"),
+    photosNone: get("photosNone"),
+    photosNoneReason: get("photosNoneReason"),
   };
 }
 
@@ -130,6 +139,7 @@ export function StepForm({
   lastReported,
   drawing,
   damagesLeft,
+  photos,
 }: {
   shopId: string;
   receptionId: string;
@@ -149,6 +159,7 @@ export function StepForm({
   // Step 5's drawing, by the vehicle's type, and the saved marks it has no zone for.
   drawing: Drawing;
   damagesLeft: number;
+  photos?: PhotoStep;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -391,6 +402,7 @@ export function StepForm({
           damagesLeft={damagesLeft}
           lastKm={lastKm}
           lastReported={lastReported}
+          photos={photos}
         />
       </fieldset>
 

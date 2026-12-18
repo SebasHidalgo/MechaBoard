@@ -57,6 +57,7 @@ export const valuesOf = (
     | "damages"
     | "belongings"
     | "belongingsNote"
+    | "photosNoneReason"
   >,
 ): StepValues => ({
   broughtByName: d.broughtByName ?? "",
@@ -69,6 +70,8 @@ export const valuesOf = (
   damages: damagesText(d.damages),
   belongings: belongingsText(d.belongings),
   belongingsNote: d.belongingsNote ?? "",
+  photosNone: d.photosNoneReason ? "1" : "",
+  photosNoneReason: d.photosNoneReason ?? "",
 });
 
 /** An erased customer keeps no name (R16). */

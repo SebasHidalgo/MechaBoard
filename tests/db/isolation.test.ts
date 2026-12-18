@@ -354,6 +354,18 @@ describe("permissions on the server", () => {
   });
 });
 
+// A photo's row, its files named by shop, reception and id (reception_photos_path).
+const photoRow = (shop: string, id: string, reception: string) => ({
+  sql: "INSERT INTO reception_photos (shop_id, id, reception_id, slot, path, thumb_path, bytes, width, height) VALUES ($1, $2, $3, 'front', $4, $5, 1000, 1600, 1200)",
+  params: [
+    shop,
+    id,
+    reception,
+    `${shop}/${reception}/${id}.jpg`,
+    `${shop}/${reception}/${id}-t.jpg`,
+  ],
+});
+
 // Tables come from the database: a new table with a shop_id fails here until it has its entry.
 const shopB = {
   invitation: randomUUID(),
@@ -370,6 +382,7 @@ const shopB = {
   vehicleA: randomUUID(),
   idCheck: randomUUID(),
   reception: randomUUID(),
+  photo: randomUUID(),
 };
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
@@ -412,6 +425,10 @@ beforeAll(async () => {
     "INSERT INTO reception_evidence (shop_id, reception_id, kept_until, reported) VALUES ($1, $2, now() + interval '1 day', 'Frenos')",
     [B, shopB.reception],
   );
+  {
+    const { sql, params } = photoRow(B, shopB.photo, shopB.reception);
+    await owner.query(sql, params);
+  }
   await owner.query(
     "INSERT INTO shop_counters (shop_id) VALUES ($1) ON CONFLICT DO NOTHING",
     [B],
@@ -461,6 +478,7 @@ type ShopTable = {
     | "receptionConflict"
     | "receptionCorrection"
     | "receptionEvidence"
+    | "receptionPhoto"
     | "shopCounter";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
@@ -565,6 +583,10 @@ const SHOP_TABLES: Record<string, ShopTable> = {
       sql: "INSERT INTO reception_evidence (shop_id, reception_id, kept_until) VALUES ($1, $2, now() + interval '1 day')",
       params: [B, shopB.reception],
     }),
+  },
+  reception_photos: {
+    model: "receptionPhoto",
+    insertForB: () => photoRow(B, randomUUID(), shopB.reception),
   },
   shop_counters: {
     model: "shopCounter",
@@ -738,6 +760,8 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     sql: "INSERT INTO reception_evidence (shop_id, reception_id, kept_until) VALUES ($1, $2, now() + interval '1 day')",
     params: [A, shopB.reception],
   }),
+  "reception_photos.reception_id → receptions": () =>
+    photoRow(A, randomUUID(), shopB.reception),
 };
 
 describe("every pointer between shops' tables", () => {

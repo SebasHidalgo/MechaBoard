@@ -180,6 +180,7 @@ describe("which actions carry a one-time token", () => {
       searchOwnersAction: null,
       ownerAction: null,
       removeMemberAction: null,
+      removePhotoAction: null,
       handOverAction: null,
       leaveAction: null,
       createCustomerAction: "customer",

@@ -2092,15 +2092,23 @@ BEGIN
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
     -- Each received reception under 12 months old keeps its words and who accepted, for the owner and the admin, until then (F2-I, R16).
-    INSERT INTO public.reception_evidence (shop_id, reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by)
-    SELECT r.shop_id, r.id, r.received_at + interval '12 months', r.reported, r.belongings, r.belongings_note, r.damages, r.accepted_by
+    INSERT INTO public.reception_evidence (shop_id, reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by,
+                                           photos_none_reason)
+    SELECT r.shop_id, r.id, r.received_at + interval '12 months', r.reported, r.belongings, r.belongings_note, r.damages, r.accepted_by,
+           r.photos_none_reason
     FROM public.receptions r
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
       AND r.received_at + interval '12 months' > now()
     ON CONFLICT DO NOTHING;
+    -- The photos of one already 12 months old go now; the others stay for the owner and the admin until then (F2-I, R16).
+    DELETE FROM public.reception_photos p
+    WHERE p.shop_id = NEW.shop_id AND p.reception_id IN (
+      SELECT r.id FROM public.receptions r
+      WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
+        AND r.received_at + interval '12 months' <= now());
     -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
-      reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL,
+      reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL, photos_none_reason = NULL,
       belongings = app.without_key(r.belongings, 'text'), damages = app.without_key(r.damages, 'note')
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id;
     -- And from what its receptions' corrections changed (F2-H2): the same words, and the phones.
@@ -2454,12 +2462,12 @@ REVOKE SELECT ON public.receptions FROM app_user;
 GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_id, brought_by_name, reported, odometer_km,
               odometer_unreadable, fuel, fuel_unreadable, damage_drawing, damages, belongings, belongings_note, received_at, plate_snapshot, customer_snapshot,
               promised_at, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, terms_text,
-              voided_at, voided_by, void_reason, created_by, created_at, updated_at, updated_by)
+              voided_at, voided_by, void_reason, photos_none_reason, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
 -- Receiving (F2-H) writes the status, the promise, who accepted and the text, voiding (F2-H2) the reason; how, which member and when are the guard's.
 GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, odometer_unreadable, fuel, fuel_unreadable,
-              damages, belongings, belongings_note,
+              damages, belongings, belongings_note, photos_none_reason,
               status, promised_at, accepted_by, terms_version, terms_text, void_reason)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
@@ -2495,7 +2503,8 @@ CREATE POLICY reception_corrections_members ON public.reception_corrections
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
 -- An erased customer's reception's words (F2-I, R16): the owner and the admin read them until they are 12 months old; the erasure alone writes them.
-GRANT SELECT (shop_id, reception_id, created_at, kept_until, reported, belongings, belongings_note, damages, accepted_by)
+GRANT SELECT (shop_id, reception_id, created_at, kept_until, reported, belongings, belongings_note, damages, accepted_by,
+              photos_none_reason)
   ON public.reception_evidence TO app_user;
 DROP POLICY IF EXISTS reception_evidence_managers ON public.reception_evidence;
 CREATE POLICY reception_evidence_managers ON public.reception_evidence
@@ -2527,6 +2536,179 @@ DROP POLICY IF EXISTS reception_evidence_due_delete ON public.reception_evidence
 CREATE POLICY reception_evidence_due_delete ON public.reception_evidence
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'reception_evidence' AND kept_until <= now());
+
+-- Step 7's photos (docs/f2.md, R9, F2-I): who sees a reception's photos, as its role and its customer's erasure say (R12, R16).
+CREATE OR REPLACE FUNCTION app.photo_visible(shop uuid, reception uuid, acting public.role) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+  SELECT acting IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.receptions r JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+    WHERE r.shop_id = shop AND r.id = reception
+      AND CASE WHEN r.status = 'draft' THEN acting IN ('owner', 'admin', 'reception')
+               WHEN c.erased_at IS NULL THEN true
+               ELSE acting IN ('owner', 'admin')
+                    AND EXISTS (SELECT 1 FROM public.reception_evidence e
+                                WHERE e.shop_id = shop AND e.reception_id = reception AND e.kept_until > now())
+          END)
+$$;
+-- The policy's way to it: the request's own shop and role only.
+CREATE OR REPLACE FUNCTION app.photo_seen(shop uuid, reception uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT shop = app.shop_id() AND app.photo_visible(shop, reception, app.actor_role()) $$;
+-- Every member reads the photos it may see; who receives adds them, and takes a draft's out; the server writes the row once Storage has the files.
+GRANT SELECT ON public.reception_photos TO app_user;
+GRANT INSERT (shop_id, id, reception_id, slot, zone, caption, path, thumb_path, bytes, width, height)
+  ON public.reception_photos TO app_user;
+GRANT DELETE ON public.reception_photos TO app_user;
+DROP POLICY IF EXISTS reception_photos_members ON public.reception_photos;
+CREATE POLICY reception_photos_members ON public.reception_photos
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND app.photo_seen(shop_id, reception_id));
+DROP POLICY IF EXISTS reception_photos_writers_add ON public.reception_photos;
+CREATE POLICY reception_photos_writers_add ON public.reception_photos
+  FOR INSERT TO app_user
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+DROP POLICY IF EXISTS reception_photos_writers_remove ON public.reception_photos;
+CREATE POLICY reception_photos_writers_remove ON public.reception_photos
+  FOR DELETE TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+
+-- As the caller: the database's time and who; a draft without its «none», or a correction of a received one (R12); a marked damage's; four extra ones.
+CREATE OR REPLACE FUNCTION app.reception_photos_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  r record;
+  acting public.role := app.actor_role();
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    -- A received one's photo goes only with its reception, its customer's erasure or the end of its evidence (R16).
+    IF pg_trigger_depth() = 1 AND acting IS NOT NULL
+       AND EXISTS (SELECT 1 FROM public.receptions x WHERE x.shop_id = OLD.shop_id AND x.id = OLD.reception_id AND x.status <> 'draft') THEN
+      RAISE EXCEPTION 'reception_photo_kept' USING ERRCODE = 'MB044';
+    END IF;
+    RETURN OLD;
+  END IF;
+  NEW.created_by := app.profile_id();
+  NEW.created_at := now();
+  NEW.seen := false;
+  NEW.caption := nullif(btrim(NEW.caption, E' \t\r\n'), '');
+  -- One send at a time per reception, so the extra ones' count sees every one before it.
+  PERFORM pg_advisory_xact_lock(hashtext(NEW.reception_id::text));
+  SELECT x.status, x.received_at, x.damages, x.photos_none_reason, c.erased_at IS NOT NULL AS erased INTO r
+  FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
+  WHERE x.shop_id = NEW.shop_id AND x.id = NEW.reception_id;
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+  IF r.erased THEN
+    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  IF r.status = 'voided' OR (r.status = 'received' AND acting = 'reception' AND app.cr_day(r.received_at) <> app.cr_day(now())) THEN
+    RAISE EXCEPTION 'reception_correction_not_allowed' USING ERRCODE = 'MB036';
+  END IF;
+  IF r.status = 'draft' AND r.photos_none_reason IS NOT NULL THEN
+    RAISE EXCEPTION 'reception_photos_both' USING ERRCODE = 'MB042';
+  END IF;
+  IF NEW.slot = 'damage' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(r.damages, '[]'::jsonb)) AS m
+                                         WHERE m ->> 'zone' = NEW.zone) THEN
+    RAISE EXCEPTION 'reception_photo_zone' USING ERRCODE = 'check_violation', CONSTRAINT = 'reception_photos_zone';
+  END IF;
+  IF NEW.slot = 'extra' AND (SELECT count(*) FROM public.reception_photos p
+                             WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.reception_id AND p.slot = 'extra') >= 4 THEN
+    RAISE EXCEPTION 'reception_photos_full' USING ERRCODE = 'MB043';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
+  FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
+
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may).
+CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  INSERT INTO public.photo_deletions (path) VALUES (OLD.path), (OLD.thumb_path) ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER reception_photos_gone AFTER DELETE ON public.reception_photos
+  FOR EACH ROW EXECUTE FUNCTION app.reception_photos_gone();
+
+-- The evidence's end takes the reception's photos with it (R16).
+CREATE OR REPLACE FUNCTION app.reception_evidence_gone() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  DELETE FROM public.reception_photos p WHERE p.shop_id = OLD.shop_id AND p.reception_id = OLD.reception_id;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER reception_evidence_gone AFTER DELETE ON public.reception_evidence
+  FOR EACH ROW EXECUTE FUNCTION app.reception_evidence_gone();
+
+-- The files' queue: its daily job (and the server, through it) reads the paths and deletes them once Storage has.
+GRANT SELECT, DELETE ON public.photo_deletions TO app_job;
+DROP POLICY IF EXISTS photo_deletions_job_read ON public.photo_deletions;
+CREATE POLICY photo_deletions_job_read ON public.photo_deletions
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'photo_deletions');
+DROP POLICY IF EXISTS photo_deletions_job_delete ON public.photo_deletions;
+CREATE POLICY photo_deletions_job_delete ON public.photo_deletions
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'photo_deletions');
+
+-- Storage's own check, as the JWT's role: a file of a draft of the person's shop from a role that receives, or of a received one it may correct; read where its photo is seen.
+CREATE OR REPLACE FUNCTION app.photo_file_allowed(name text, op text) RETURNS boolean
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  id_re constant text := '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  sub text := coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                       nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub');
+  parts text[] := regexp_match(name, '^(' || id_re || ')/(' || id_re || ')/' || id_re || '(-t)?\.jpg$');
+  acting public.role;
+  r record;
+BEGIN
+  IF sub IS NULL OR sub !~ ('^' || id_re || '$') OR parts IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT m.role INTO acting FROM public.memberships m WHERE m.shop_id = parts[1]::uuid AND m.profile_id = sub::uuid;
+  IF acting IS NULL THEN
+    RETURN false;
+  END IF;
+  IF op = 'read' THEN
+    RETURN EXISTS (SELECT 1 FROM public.reception_photos p
+                   WHERE p.shop_id = parts[1]::uuid AND p.reception_id = parts[2]::uuid AND name IN (p.path, p.thumb_path))
+           AND app.photo_visible(parts[1]::uuid, parts[2]::uuid, acting);
+  END IF;
+  SELECT x.status, x.received_at, c.erased_at IS NOT NULL AS erased INTO r
+  FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
+  WHERE x.shop_id = parts[1]::uuid AND x.id = parts[2]::uuid;
+  RETURN op = 'write' AND FOUND AND NOT r.erased AND acting IN ('owner', 'admin', 'reception')
+         AND (r.status = 'draft'
+              OR (r.status = 'received' AND (acting <> 'reception' OR app.cr_day(r.received_at) = app.cr_day(now()))));
+END
+$$;
+DO $$
+BEGIN
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    -- Private, JPEG only, 2 MB at most: Storage refuses anything else before a policy is asked.
+    INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    VALUES ('reception-photos', 'reception-photos', false, 2097152, ARRAY['image/jpeg'])
+    ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = 2097152, allowed_mime_types = ARRAY['image/jpeg'];
+    DROP POLICY IF EXISTS reception_photos_read ON storage.objects;
+    CREATE POLICY reception_photos_read ON storage.objects
+      FOR SELECT TO authenticated
+      USING (bucket_id = 'reception-photos' AND app.photo_file_allowed(name, 'read'));
+    DROP POLICY IF EXISTS reception_photos_write ON storage.objects;
+    CREATE POLICY reception_photos_write ON storage.objects
+      FOR INSERT TO authenticated
+      WITH CHECK (bucket_id = 'reception-photos' AND app.photo_file_allowed(name, 'write'));
+  END IF;
+END
+$$;
 
 -- Who brought each reception's phone, for the roles that see contacts (R12), in the caller's shop.
 CREATE OR REPLACE FUNCTION app.reception_contacts(ids uuid[])
@@ -2735,6 +2917,7 @@ BEGIN
   NEW.belongings_note := nullif(btrim(NEW.belongings_note, E' \t\r\n'), '');
   NEW.accepted_by := nullif(btrim(NEW.accepted_by, E' \t\r\n'), '');
   NEW.void_reason := nullif(btrim(NEW.void_reason, E' \t\r\n'), '');
+  NEW.photos_none_reason := nullif(btrim(NEW.photos_none_reason, E' \t\r\n'), '');
   -- R12: a voided one never changes; reception corrects only on the day it was received, in Costa Rica; voiding is the owner's and the admin's.
   IF own AND (OLD.status = 'voided' OR acting NOT IN ('owner', 'admin', 'reception')
               OR (acting = 'reception' AND NEW.status <> 'voided' AND app.cr_day(OLD.received_at) <> app.cr_day(now()))) THEN
@@ -2799,12 +2982,14 @@ BEGIN
       END IF;
       NEW.accepted_by := OLD.accepted_by;
       NEW.void_reason := OLD.void_reason;
+      NEW.photos_none_reason := OLD.photos_none_reason;
     ELSE
       -- The database's owner, or an erasure (R16): the marks' notes, who accepted and why it was voided may only be emptied.
       NEW.damages := CASE WHEN NEW.damages = app.without_key(OLD.damages, 'note') THEN NEW.damages ELSE OLD.damages END;
       NEW.promised_at := OLD.promised_at;
       NEW.accepted_by := CASE WHEN NEW.accepted_by IS NOT NULL THEN OLD.accepted_by END;
       NEW.void_reason := CASE WHEN NEW.void_reason IS NOT NULL THEN OLD.void_reason END;
+      NEW.photos_none_reason := CASE WHEN NEW.photos_none_reason IS NOT NULL THEN OLD.photos_none_reason END;
     END IF;
     -- It keeps its number, date, customer, drawing and copies, and what was accepted (R14); erasure may only empty the name's copy.
     NEW.step := OLD.step;
@@ -2873,6 +3058,19 @@ BEGIN
   IF NEW.belongings IS NULL AND (NEW.step >= 6 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
   END IF;
+  -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason with no photo in the draft, or the five guided ones, passing it or receiving; a draft may lack it again.
+  IF NEW.status = 'draft' AND NEW.photos_none_reason IS NOT NULL
+     AND EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id) THEN
+    RAISE EXCEPTION 'reception_photos_both' USING ERRCODE = 'MB042';
+  END IF;
+  IF NEW.photos_none_reason IS NULL
+     AND (NEW.status <> 'draft'
+          OR (NEW.step >= 7 AND (TG_OP = 'INSERT' OR OLD.step < 7)))
+     AND (SELECT count(*) FROM public.reception_photos p
+          WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id
+            AND p.slot IN ('front', 'back', 'left', 'right', 'dashboard')) < 5 THEN
+    RAISE EXCEPTION 'reception_photos_missing' USING ERRCODE = 'MB041';
+  END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;
     NEW.received_at := NULL;
@@ -2929,9 +3127,10 @@ BEGIN
         VALUES (NEW.shop_id, app.profile_id(), 'reception.replaced', NEW.vehicle_id, changed);
       END IF;
     END IF;
-    -- A conflict's copy of what was typed ends with the draft (reception_conflicts).
+    -- A conflict's copy of what was typed ends with the draft (reception_conflicts); the customer saw its photos (F2-I).
     IF OLD.status = 'draft' AND NEW.status <> 'draft' THEN
       DELETE FROM public.reception_conflicts c WHERE c.shop_id = NEW.shop_id AND c.reception_id = NEW.id;
+      UPDATE public.reception_photos p SET seen = true WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id;
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
       VALUES (NEW.shop_id, app.profile_id(), 'reception.received', NEW.customer_id, NEW.vehicle_id, NEW.id);
     END IF;
@@ -3121,6 +3320,14 @@ BEGIN
         PERFORM app.live_send(people, 'reception', r.id);
       END IF;
     END;
+  ELSIF TG_TABLE_NAME = 'reception_photos' THEN
+    DECLARE
+      p record;
+    BEGIN
+      IF TG_OP = 'DELETE' THEN p := OLD; ELSE p := NEW; END IF;
+      PERFORM app.live_send('shop:' || shop || ':reception:' || p.reception_id, 'reception', p.reception_id);
+      PERFORM app.live_send(people, 'reception', p.reception_id);
+    END;
   ELSIF TG_TABLE_NAME = 'memberships' THEN
     DECLARE
       m record;
@@ -3143,6 +3350,8 @@ CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.vehicles
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.receptions
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
@@ -3216,12 +3425,15 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz) TO app_user;
-GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]) TO app_user;
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
+  app.photo_seen(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
 REVOKE USAGE ON SCHEMA app FROM anon;
 GRANT USAGE ON SCHEMA app TO authenticated;
 GRANT EXECUTE ON FUNCTION app.live_allowed(text, text) TO authenticated;
+-- And Storage's, for the photos' files (section 18).
+GRANT EXECUTE ON FUNCTION app.photo_file_allowed(text, text) TO authenticated;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

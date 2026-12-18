@@ -161,6 +161,7 @@ export const PRODUCTION_ONLY = [
   "APP_URL",
   "APP_EMAIL_FROM",
   "CRON_SECRET",
+  "SUPABASE_SECRET_KEY",
   "NEXT_PUBLIC_SENTRY_DSN",
   "SENTRY_AUTH_TOKEN",
   "SENTRY_ORG",
@@ -204,6 +205,9 @@ export const appSchema = z.object({
   NEXT_PUBLIC_POSTHOG_KEY: opt(prefixed("phc_", "a PostHog project API key")),
   NEXT_PUBLIC_ANALYTICS_TEST: opt(flag),
   CRON_SECRET: opt(z.string().min(32, "must be at least 32 characters")),
+  SUPABASE_SECRET_KEY: opt(
+    prefixed("sb_secret_", "a Supabase secret key (sb_secret_…)"),
+  ),
 });
 
 // Scripts in tools/ and prisma.config.ts; each one requires only the variables it uses.

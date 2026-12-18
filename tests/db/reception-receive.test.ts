@@ -146,6 +146,7 @@ async function ready(s = shop) {
   await saved(id, 4, { odometerUnreadable: "1", fuel: "2" });
   await saved(id, 5, { noDamage: "1" });
   await saved(id, 6, { nothingLeft: "1" });
+  await saved(id, 7, { photosNone: "1", photosNoneReason: "Sin cámara." });
   return { ...c, id };
 }
 // Step 8 as the page sends it: tomorrow at 10 (the pickers' date and time, F2-H2), the box ticked for what the page shows, a name.
@@ -220,7 +221,7 @@ describe("receiving (F2-H)", () => {
     expect(cache.paths).toContain("/app/recibir");
   });
 
-  it("checks the required steps first, in order: the customer, the report, the reading, the damages, the belongings; the draft stays", async () => {
+  it("checks the required steps first, in order: the customer, the report, the reading, the damages, the belongings, the photos; the draft stays", async () => {
     const c = await car();
     as("reception");
     const to = landing(
@@ -235,19 +236,28 @@ describe("receiving (F2-H)", () => {
     });
     await saved(id, 2, {});
     const steps: [number, Record<string, string>, string][] = [
-      [3, { reported: "Frenos." }, "lo que reporta el cliente, en el paso 3"],
+      [
+        3,
+        { reported: "Frenos." },
+        "Primero anote lo que reporta el cliente, en el paso 3.",
+      ],
       [
         4,
         { odometer: "1000", fuelUnreadable: "1" },
-        "el kilometraje y el combustible, en el paso 4",
+        "Primero anote el kilometraje y el combustible, en el paso 4.",
       ],
-      [5, { noDamage: "1" }, "los daños, en el paso 5"],
-      [6, { item_jack: "1" }, "las pertenencias, en el paso 6"],
+      [5, { noDamage: "1" }, "Primero anote los daños, en el paso 5."],
+      [6, { item_jack: "1" }, "Primero anote las pertenencias, en el paso 6."],
+      [
+        7,
+        { photosNone: "1", photosNoneReason: "Sin cámara." },
+        "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
+      ],
     ];
-    for (const [n, fields, what] of steps) {
+    for (const [n, fields, error] of steps) {
       expect(await receive(await step8(id))).toMatchObject({
         ok: false,
-        error: `Primero anote ${what}.`,
+        error,
       });
       await saved(id, n, fields);
     }

@@ -780,7 +780,7 @@ describe("erasing the customer", () => {
     );
     // Received at the counter, the token in who accepted too (F2-H).
     await save(d.id, "step = 2");
-    await save(d.id, "step = 6");
+    await save(d.id, "photos_none_reason = 'Sin cámara.', step = 7");
     await counter(d.id, `Ana ${token}`);
     const received = await row(d.id);
     await as(
@@ -882,7 +882,7 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
       ],
     );
     await save(d.id, "step = 2");
-    await save(d.id, "step = 6");
+    await save(d.id, "photos_none_reason = 'Sin cámara.', step = 7");
     await counter(d.id, `Ana ${token}`);
     return d;
   }
@@ -1224,7 +1224,7 @@ describe("two people on one draft (F2-F2)", () => {
     ).toBe("42501");
   });
 
-  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 6", async () => {
+  it("holds only the step's own fields, as strings within their lengths, and steps 2 to 7", async () => {
     const d = await draft();
     for (const typed of [
       { plate: "ABC123" },
@@ -1240,7 +1240,7 @@ describe("two people on one draft (F2-F2)", () => {
       [],
     ])
       expect(await keep(d.id, "reception", typed)).toBe("23514");
-    for (const step of [1, 7])
+    for (const step of [1, 8])
       expect(await keep(d.id, "reception", {}, step)).toBe("23514");
     expect(
       await keep(d.id, "reception", {

@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -154,6 +154,16 @@ const ANSWERED: Record<number, Record<string, string>> = {
   4: { odometer: "1000", fuel: "2" },
   5: { noDamage: "1" },
 };
+// A photo's row as the photo's route records it once Storage has its files (F2-I).
+async function photo(reception: string, slot: string) {
+  const id = randomUUID();
+  const base = `${shop.shopId}/${reception}/${id}`;
+  await owner.query(
+    "INSERT INTO reception_photos (shop_id, id, reception_id, slot, path, thumb_path, bytes, width, height) VALUES ($1, $2, $3, $4, $5, $6, 1000, 1600, 1200)",
+    [shop.shopId, id, reception, slot, `${base}.jpg`, `${base}-t.jpg`],
+  );
+  return id;
+}
 async function through(id: string, last: number) {
   for (let step = 2; step <= last; step++)
     expect(landing(await saved(id, step, ANSWERED[step]))).toContain(
@@ -646,9 +656,74 @@ describe("the required steps (R8, F2-H3)", () => {
             "Marque al menos una pertenencia, o marque «No deja nada».",
         },
       });
-    expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 8));
+    expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 7));
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       belongings: [],
+    });
+  });
+
+  it("step 7: the five photos, or «No se pudieron tomar fotos» and why; never both (F2-I)", async () => {
+    const { id } = await at2();
+    await saved(id, 3, { reported: "Ruido." });
+    await saved(id, 4, { odometer: "1000", fuel: "4" });
+    await saved(id, 5, { noDamage: "1" });
+    await saved(id, 6, { nothingLeft: "1" });
+    const refused = async (
+      fields: Record<string, string>,
+      at: Record<string, string>,
+    ) =>
+      expect(await saved(id, 7, fields)).toMatchObject({
+        ok: false,
+        fieldErrors: at,
+      });
+    await refused(
+      {},
+      {
+        photos:
+          "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
+      },
+    );
+    await refused(
+      { photosNone: "1", photosNoneReason: "  " },
+      { photosNoneReason: "Diga por qué no se pudieron tomar las fotos." },
+    );
+    await refused(
+      { photosNone: "1", photosNoneReason: "x".repeat(301) },
+      { photosNoneReason: "Diga por qué en hasta 300 letras." },
+    );
+    // A photo sent, then «none» marked: refused at the box, both ways.
+    const front = await photo(id, "front");
+    await refused(
+      { photosNone: "1", photosNoneReason: "Sin luz." },
+      {
+        photosNone:
+          "Hay fotos tomadas. Quítelas, o desmarque «No se pudieron tomar fotos».",
+      },
+    );
+    await owner.query("DELETE FROM reception_photos WHERE id = $1", [front]);
+    expect(
+      landing(
+        await saved(id, 7, { photosNone: "1", photosNoneReason: " Sin luz. " }),
+      ),
+    ).toBe(to(id, 8));
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      photosNoneReason: "Sin luz.",
+    });
+    // Saved so, a photo is refused until a photo sent unmarked takes the reason's place (the photo's route).
+    await expect(photo(id, "front")).rejects.toThrow("reception_photos_both");
+    await refused({}, { photos: expect.any(String) });
+    await owner.query(
+      "UPDATE receptions SET photos_none_reason = NULL WHERE id = $1",
+      [id],
+    );
+    for (const slot of ["front", "back", "left", "right"])
+      await photo(id, slot);
+    await refused({}, { photos: expect.any(String) });
+    await photo(id, "dashboard");
+    expect(landing(await saved(id, 7, {}))).toBe(to(id, 8));
+    expect(await draftById(shop.ctx.owner, id)).toMatchObject({
+      photosNoneReason: null,
+      guided: 5,
     });
   });
 
@@ -681,7 +756,13 @@ describe("the required steps (R8, F2-H3)", () => {
       error: "Primero anote los daños, en el paso 5.",
     });
     expect(landing(await saved(id, 5, { noDamage: "1" }))).toBe(to(id, 6));
-    expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 8));
+    expect(
+      await saved(id, 7, { photosNone: "1", photosNoneReason: "No." }),
+    ).toMatchObject({
+      ok: false,
+      error: "Primero anote las pertenencias, en el paso 6.",
+    });
+    expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 7));
   });
 });
 
@@ -766,7 +847,7 @@ describe("the damages' step (F2-G)", () => {
     ]);
     // The hood is a pickup's too: one mark that fits is a record.
     expect(landing(await saved(id, 6, { item_jack: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=8`,
+      `/app/recibir?recepcion=${id}&paso=7`,
     );
     await owner.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
       c.vehicle,
@@ -781,7 +862,7 @@ describe("the damages' step (F2-G)", () => {
     ]);
     await saved(id, 5, { drawing: "motorcycle", kind_tank: "dent" });
     expect(landing(await saved(id, 6, { item_tools: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=8`,
+      `/app/recibir?recepcion=${id}&paso=7`,
     );
   });
 
@@ -1010,7 +1091,7 @@ describe("the belongings' step (F2-G2)", () => {
           belongingsNote: " La gata no está ",
         }),
       ),
-    ).toBe(`/app/recibir?recepcion=${id}&paso=8`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=7`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 6,
       belongings: [
@@ -1035,7 +1116,7 @@ describe("the belongings' step (F2-G2)", () => {
       landing(
         await saved(id, 6, { nothingLeft: "1", belongingsNote: "Sacó todo" }),
       ),
-    ).toBe(`/app/recibir?recepcion=${id}&paso=8`);
+    ).toBe(`/app/recibir?recepcion=${id}&paso=7`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 6,
       belongings: [],
@@ -1121,7 +1202,7 @@ describe("the belongings' step (F2-G2)", () => {
         }),
       ).catch((e: unknown) => e);
     expect(landing(await sent({ item_jack: "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=8`,
+      `/app/recibir?recepcion=${id}&paso=7`,
     );
     expect(
       landing(

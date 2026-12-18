@@ -170,6 +170,7 @@ model Shop {
   receptionConflicts   ReceptionConflict[]
   receptionCorrections ReceptionCorrection[]
   receptionEvidence    ReceptionEvidence[]
+  receptionPhotos      ReceptionPhoto[]
 
   @@index([canton])
   @@map("shops")
@@ -639,7 +640,7 @@ enum ReceptionStatus {
   @@map("reception_status")
 }
 
-// How the customer accepted a reception (R8, amendment 1): at the counter by a member, or through their link (F2-I).
+// How the customer accepted a reception (R8, amendment 1): at the counter by a member, or through their link (F2-J).
 enum ReceptionAcceptance {
   counter
   link
@@ -693,6 +694,8 @@ model Reception {
   // No foreign key, as created_by.
   voidedBy           String?               @map("voided_by") @db.Uuid
   voidReason         String?               @map("void_reason")
+  // Step 7's «No se pudieron tomar fotos», with why (F2-I); never with photos in a draft.
+  photosNoneReason   String?               @map("photos_none_reason")
   plateSnapshot      String?               @map("plate_snapshot")
   customerSnapshot   Json?                 @map("customer_snapshot")
   // Who started it; no foreign key, as the trail's actor_id.
@@ -707,6 +710,7 @@ model Reception {
   conflicts          ReceptionConflict[]
   corrections        ReceptionCorrection[]
   evidence           ReceptionEvidence?
+  photos             ReceptionPhoto[]
   events             CustomerEvent[]
   staffEvents        MembershipEvent[]
 
@@ -744,23 +748,74 @@ model ReceptionCorrection {
 
 // An erased customer's received reception's words, kept for the owner and the admin until it is 12 months old (F2-I, R16); only the database writes them.
 model ReceptionEvidence {
-  shopId         String    @map("shop_id") @db.Uuid
-  receptionId    String    @map("reception_id") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  shopId           String    @map("shop_id") @db.Uuid
+  receptionId      String    @map("reception_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   // Received at, plus 12 months: the daily job deletes it then, and no one reads it after.
-  keptUntil      DateTime  @map("kept_until") @db.Timestamptz(6)
-  reported       String?
+  keptUntil        DateTime  @map("kept_until") @db.Timestamptz(6)
+  reported         String?
   // The lists as they were, with their words.
-  belongings     Json?
-  belongingsNote String?   @map("belongings_note")
-  damages        Json?
-  acceptedBy     String?   @map("accepted_by")
-  shop           Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  reception      Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  belongings       Json?
+  belongingsNote   String?   @map("belongings_note")
+  damages          Json?
+  acceptedBy       String?   @map("accepted_by")
+  photosNoneReason String?   @map("photos_none_reason")
+  shop             Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception        Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([shopId, receptionId])
   @@index([keptUntil])
   @@map("reception_evidence")
+}
+
+// Step 7's photo slots (F2-I): the five guided views, a marked damage's, and the extra ones.
+enum PhotoSlot {
+  front
+  back
+  left
+  right
+  dashboard
+  damage
+  extra
+
+  @@map("photo_slot")
+}
+
+// A reception's photo (docs/f2.md, R9): its files in Storage's private bucket, the full one and its thumbnail; the database's time.
+model ReceptionPhoto {
+  shopId      String    @map("shop_id") @db.Uuid
+  id          String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receptionId String    @map("reception_id") @db.Uuid
+  slot        PhotoSlot
+  // A damage's zone, as step 5 marked it.
+  zone        String?
+  caption     String?
+  path        String
+  thumbPath   String    @map("thumb_path")
+  bytes       Int
+  width       Int
+  height      Int
+  // On the reception when it was received: the customer saw it.
+  seen        Boolean   @default(dbgenerated("false"))
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception   Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shopId, id])
+  @@unique([shopId, receptionId, slot], map: "reception_photos_slot_key", where: raw("slot = ANY (ARRAY['front'::photo_slot, 'back'::photo_slot, 'left'::photo_slot, 'right'::photo_slot, 'dashboard'::photo_slot])"))
+  @@unique([shopId, receptionId, zone], map: "reception_photos_zone_key", where: raw("slot = 'damage'::photo_slot"))
+  @@index([shopId, receptionId])
+  @@map("reception_photos")
+}
+
+// A photo's file whose row went, until the daily job or the server deletes it through Storage's API (F2-I).
+model PhotoDeletion {
+  path     String   @id
+  queuedAt DateTime @default(now()) @map("queued_at") @db.Timestamptz(6)
+
+  @@index([queuedAt])
+  @@map("photo_deletions")
 }
 
 // What a save without scripts typed when another save came first, until its person chooses (F2-F2).

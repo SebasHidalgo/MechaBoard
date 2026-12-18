@@ -101,6 +101,8 @@ export const promisedShown = (at: Date, now: Date) =>
 export const REVIEW_AGAIN = {
   anotado:
     "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+  fotos:
+    "Cambiaron las fotos mientras usted lo tenía abierto: revíselas con el cliente y marque de nuevo.",
   vehiculo:
     "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
   cliente:
@@ -109,9 +111,10 @@ export const REVIEW_AGAIN = {
     "Cambió el texto de aceptación del taller (su nombre o su teléfono) mientras usted lo tenía abierto: léalo con el cliente y marque de nuevo.",
 };
 export type ReviewCause = keyof typeof REVIEW_AGAIN;
-/** The box's value's parts, in this order (reviewedOf): the notes, the vehicle, its owner, the shop's text. */
+/** The box's value's parts, in this order (reviewedOf): the notes, the photos, the vehicle, its owner, the shop's text. */
 const REVIEW_PARTS: readonly ReviewCause[] = [
   "anotado",
+  "fotos",
   "vehiculo",
   "cliente",
   "texto",
@@ -141,6 +144,7 @@ const MESSAGES: Record<string, [field: string, text: string]> = {
   "time.pasada": ["time", "Esa hora ya pasó: elija una más tarde."],
   agreed: ["agreed", "Marque que el cliente revisó y está de acuerdo."],
   "agreed.anotado": ["agreed", REVIEW_AGAIN.anotado],
+  "agreed.fotos": ["agreed", REVIEW_AGAIN.fotos],
   "agreed.vehiculo": ["agreed", REVIEW_AGAIN.vehiculo],
   "agreed.cliente": ["agreed", REVIEW_AGAIN.cliente],
   "agreed.texto": ["agreed", REVIEW_AGAIN.texto],

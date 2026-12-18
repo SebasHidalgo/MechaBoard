@@ -24,10 +24,12 @@ import { plateShown } from "@/lib/customer-display";
 import { LAST_STEP } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { requireShopSession } from "@/server/auth/session";
+import { withThumbs } from "@/server/modules/receptions/photos";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 import { Heading, Row, rowClass, termClass } from "../../clientes/parts";
+import { AddPhoto } from "../../recibir/AddPhoto";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
 
@@ -193,7 +195,11 @@ export default async function Page({
           <section aria-labelledby="anotado" className="grid gap-4">
             <Heading id="anotado">Lo anotado</Heading>
             <Recorded
-              shown={{ ...r, step: LAST_STEP }}
+              shown={{
+                ...r,
+                step: LAST_STEP,
+                photos: await withThumbs(r.photos, { received: true }),
+              }}
               edit={
                 open
                   ? {
@@ -208,6 +214,13 @@ export default async function Page({
               <p className="max-w-[62ch] text-app-label text-ink-muted">
                 {hint}
               </p>
+            )}
+            {open && (
+              <AddPhoto
+                shopId={ctx.shopId}
+                receptionId={r.id}
+                extras={r.photos.filter((p) => p.slot === "extra").length}
+              />
             )}
           </section>
           {r.corrections.length > 0 && (

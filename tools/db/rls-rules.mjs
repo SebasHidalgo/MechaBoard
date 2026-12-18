@@ -65,9 +65,13 @@ export const REQUIRED_TRIGGERS = [
   "receptions.receptions_guard",
   "receptions.receptions_log",
   "reception_conflicts.reception_conflicts_guard",
+  "reception_photos.reception_photos_guard",
+  "reception_photos.reception_photos_gone",
+  "reception_evidence.reception_evidence_gone",
   "customers.live_signal",
   "vehicles.live_signal",
   "receptions.live_signal",
+  "reception_photos.live_signal",
   "memberships.live_signal",
   "invitations.live_signal",
   "invitation_emails.live_signal",
@@ -122,13 +126,18 @@ const ONBOARDING = [
 ];
 const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
 
-// What the Data API's roles may run of ours: Realtime's policies ask the one (docs/realtime.md).
+// What the Data API's roles may run of ours: Realtime's policies ask the one, Storage's the other (docs/realtime.md; docs/f2.md, R9).
 export const API_FUNCTIONS = {
   anon: [],
-  authenticated: ["app.live_allowed(topic text, extension text)"],
+  authenticated: [
+    "app.live_allowed(topic text, extension text)",
+    "app.photo_file_allowed(name text, op text)",
+  ],
 };
 // Our policies on Realtime's messages, when Realtime is there; any other would widen who hears what.
 const LIVE_POLICIES = ["live_hear", "live_track"];
+// Our policies on Storage's objects, when Storage is there; any other would open a file to someone (F2-I).
+const STORAGE_POLICIES = ["reception_photos_read", "reception_photos_write"];
 
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
 export const DEFINER_FUNCTIONS = {
@@ -144,6 +153,8 @@ export const DEFINER_FUNCTIONS = {
     "app.member_contacts()",
     // Refuses any caller but the receptions guard, in the caller's own shop.
     "app.next_reception_number(shop uuid)",
+    // Answers only for the request's own shop and role.
+    "app.photo_seen(shop uuid, reception uuid)",
     "app.reception_contacts(ids uuid[])",
     // Only counts the caller's own checks, in the caller's own shop.
     "app.record_id_check(id_kind id_type, id_key text)",
@@ -589,6 +600,28 @@ export async function findProblems(db) {
       if (!LIVE_POLICIES.includes(p))
         problems.push(
           `realtime.messages: policy ${p} is not ours; it may let someone hear another shop.`,
+        );
+  }
+
+  // Storage's objects, when Storage is there, are read and written only through our policies.
+  const files = await db.query(
+    "SELECT to_regclass('storage.objects')::oid AS oid",
+  );
+  if (files.rows[0].oid) {
+    const policies = (
+      await db.query("SELECT polname FROM pg_policy WHERE polrelid = $1", [
+        files.rows[0].oid,
+      ])
+    ).rows.map((r) => r.polname);
+    for (const p of STORAGE_POLICIES)
+      if (!policies.includes(p))
+        problems.push(
+          `storage.objects: policy ${p} is missing; run the bootstrap.`,
+        );
+    for (const p of policies)
+      if (!STORAGE_POLICIES.includes(p))
+        problems.push(
+          `storage.objects: policy ${p} is not ours; it may open a photo to someone.`,
         );
   }
 

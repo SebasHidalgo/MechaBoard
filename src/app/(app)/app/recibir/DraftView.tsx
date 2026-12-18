@@ -11,7 +11,7 @@ import { refusalToast } from "@/lib/answer";
 import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
-import { damageFields, damagesFrom } from "@/lib/damage";
+import { damageFields, damagesFrom, zoneLabel } from "@/lib/damage";
 import {
   GONE_PAGE,
   kmShown,
@@ -49,6 +49,7 @@ import {
   shopTerms,
   type Draft,
 } from "@/server/modules/receptions/receptions";
+import { withThumbs } from "@/server/modules/receptions/photos";
 import { shopDetails } from "@/server/modules/shops/admin";
 import { OwnerChange } from "../vehiculos/[id]/dueno/OwnerChange";
 import { foundOf, ownerFrom } from "../vehiculos/owner";
@@ -180,6 +181,20 @@ export async function DraftView({
         }
         drawing={d.drawing}
         damagesLeft={d.damagesLeft}
+        photos={
+          step === 7
+            ? {
+                shopId: ctx.shopId,
+                receptionId: d.id,
+                photos: await withThumbs(d.photos),
+                marks: (d.damages ?? []).map((m) => ({
+                  zone: m.zone,
+                  label: zoneLabel(m.zone),
+                })),
+                moto: d.drawing === "motorcycle",
+              }
+            : undefined
+        }
       />
     </KeptForm>
   );
@@ -546,7 +561,7 @@ async function Receive({
           waits={missing.length > 0 ? MISSING : undefined}
           summary={
             <Recorded
-              shown={d}
+              shown={{ ...d, photos: await withThumbs(d.photos) }}
               missing={missing}
               edit={{ label: "Cambiar", href: (n) => stepHref(d.id, n) }}
             />

@@ -25,5 +25,7 @@ export function stackEnv() {
     DATABASE_URL: status.DB_URL && localRuntimeUrl(status.DB_URL),
     DIRECT_URL: status.DB_URL,
     MAILPIT_URL: status.MAILPIT_URL ?? "http://127.0.0.1:25324",
+    // Deletes the photos' files through Storage's API (docs/deploy.md §3).
+    SUPABASE_SECRET_KEY: status.SECRET_KEY,
   };
 }

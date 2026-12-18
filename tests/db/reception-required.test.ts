@@ -71,6 +71,7 @@ async function received() {
     `${READING}, step = 4`,
     "damages = '[]', step = 5",
     "belongings = '[]', step = 6",
+    "photos_none_reason = 'Sin cámara.', step = 7",
     RECEIVE,
   ])
     ok(await save(d.id, set));
@@ -133,7 +134,7 @@ describe("the steps a draft passes (R8, F2-H3)", () => {
     ]);
   });
 
-  it("receiving needs each of them, the first lacking said: the report, the reading, the damages, the belongings", async () => {
+  it("receiving needs each of them, the first lacking said: the report, the reading, the damages, the belongings, the photos", async () => {
     const d = await draft();
     expect(await save(d.id, RECEIVE)).toBe("MB038");
     ok(await save(d.id, REPORT));
@@ -143,6 +144,8 @@ describe("the steps a draft passes (R8, F2-H3)", () => {
     ok(await save(d.id, "damages = '[]'"));
     expect(await save(d.id, RECEIVE)).toBe("MB040");
     ok(await save(d.id, "belongings = '[]'"));
+    expect(await save(d.id, RECEIVE)).toBe("MB041");
+    ok(await save(d.id, "photos_none_reason = 'Sin cámara.'"));
     ok(await save(d.id, RECEIVE));
     expect(await row(d.id)).toMatchObject({ status: "received", step: 8 });
   });

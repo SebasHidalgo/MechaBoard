@@ -25,7 +25,7 @@ import {
 // The reception flow's shared rules (docs/f2.md, R8; F2-F).
 
 describe("the steps", () => {
-  it("are 1 to 6 and 8 so far, on Recibir's one page, shown by their place: step 7 (photos) comes later (F2-H)", () => {
+  it("are all eight, on Recibir's one page, shown by their place: step 7 is the photos (F2-I)", () => {
     expect(STEPS.map((s) => [s.n, s.title])).toEqual([
       [1, "Placa"],
       [2, "Cliente"],
@@ -33,10 +33,11 @@ describe("the steps", () => {
       [4, "Kilometraje y combustible"],
       [5, "Daños visibles"],
       [6, "Pertenencias"],
+      [7, "Fotos"],
       [8, "Entrega y aceptación"],
     ]);
     expect(LAST_STEP).toBe(8);
-    expect(STEPS.map((s) => placeOf(s.n))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(STEPS.map((s) => placeOf(s.n))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it("each keep their own address, resume after the last one saved, and end at receiving", () => {
@@ -45,10 +46,11 @@ describe("the steps", () => {
     expect(resumeHref("r", 3)).toBe("/app/recibir?recepcion=r&paso=4");
     expect(resumeHref("r", 4)).toBe("/app/recibir?recepcion=r&paso=5");
     expect(resumeHref("r", 5)).toBe("/app/recibir?recepcion=r&paso=6");
-    expect(resumeHref("r", 6)).toBe("/app/recibir?recepcion=r&paso=8");
+    expect(resumeHref("r", 6)).toBe("/app/recibir?recepcion=r&paso=7");
+    expect(resumeHref("r", 7)).toBe("/app/recibir?recepcion=r&paso=8");
     expect(stepHref("r", 8)).toBe("/app/recibir?recepcion=r&paso=8");
     expect([nextStep(6), prevStep(8), prevStep(2), nextStep(8)]).toEqual([
-      8, 6, 1, 8,
+      7, 7, 1, 8,
     ]);
     // Received, it has its own page.
     expect(receptionHref("r")).toBe("/app/recepciones/r");
@@ -60,11 +62,12 @@ describe("the steps", () => {
   it("read a step from the address, and nothing else", () => {
     expect(stepOf("1")).toBe(1);
     expect(stepOf("6")).toBe(6);
+    expect(stepOf("7")).toBe(7);
     expect(stepOf("8")).toBe(8);
     // The summary's old address resumes the draft where it stopped.
     for (const sent of [
       "0",
-      "7",
+      "9",
       "resumen",
       "2.0",
       " 2",
@@ -229,9 +232,20 @@ describe("a draft's steps left incomplete (R8, F2-H3)", () => {
     fuelUnreadable: true,
     damages: [],
     belongings: [],
+    guided: 0,
+    photosNoneReason: null,
   };
   it("are none once each required step holds something or its «none»", () => {
     expect(missingOf(done)).toEqual([]);
+    expect(missingOf({ ...done, step: 7, guided: 5 })).toEqual([]);
+    expect(
+      missingOf({ ...done, step: 7, photosNoneReason: "Sin batería." }),
+    ).toEqual([]);
+  });
+  it("name step 7 passed without its five photos and without «none» (F2-I)", () => {
+    expect(missingOf({ ...done, step: 7, guided: 4 })).toEqual([
+      { n: 7, what: "las fotos" },
+    ]);
   });
   it("name each step saved without its answer, and what it lacks", () => {
     expect(

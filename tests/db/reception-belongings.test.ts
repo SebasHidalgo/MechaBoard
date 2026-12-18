@@ -266,7 +266,12 @@ describe("a draft's belongings", () => {
     expect(await keep({ belongings: "x".repeat(2001) })).toBe("23514");
     expect(await keep({ belongingsNote: "x".repeat(301) })).toBe("23514");
     expect(await keep({ belongings: 7 })).toBe("23514");
-    expect(await keep({}, 7)).toBe("23514");
+    expect(await keep({}, 8)).toBe("23514");
+    // Step 7's two values, «none» and why (F2-I).
+    expect(
+      await keep({ photosNone: "1", photosNoneReason: "Sin luz." }, 7),
+    ).toEqual([{ step: 7 }]);
+    expect(await keep({ photosNoneReason: "x".repeat(301) }, 7)).toBe("23514");
   });
 });
 

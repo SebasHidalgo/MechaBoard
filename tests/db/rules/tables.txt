@@ -11,6 +11,7 @@ invitation_emails: rls on, forced
 invitations: rls on, forced
 membership_events: rls on, forced
 memberships: rls on, forced
+photo_deletions: rls on, not forced
 pilot_requests: rls on, not forced
 platform_admins: rls on, forced
 profiles: rls on, not forced
@@ -18,6 +19,7 @@ provinces: rls on, not forced
 reception_conflicts: rls on, forced
 reception_corrections: rls on, forced
 reception_evidence: rls on, forced
+reception_photos: rls on, forced
 receptions: rls on, forced
 shop_counters: rls on, forced
 shop_invitation_emails: rls on, forced
