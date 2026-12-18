@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Trash, X } from "@phosphor-icons/react/dist/ssr";
+import { Trash, X } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import {
   useCallback,
@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { OptionButton, OptionTiles } from "@/components/ui/option-tiles";
 import { Select } from "@/components/ui/select";
 import {
   DAMAGE_KINDS,
@@ -36,6 +37,7 @@ import {
   typedDamages,
   zoneLabel,
 } from "@/lib/damage";
+import { STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
@@ -83,12 +85,6 @@ const widened = (heard: () => void) => {
   media.addEventListener("change", heard);
   return () => media.removeEventListener("change", heard);
 };
-
-const chip =
-  "inline-flex min-h-tap-lg cursor-pointer items-center justify-center gap-1.5 rounded-control border-2 px-4 font-bold transition-colors duration-(--duration-fast) ease-standard select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
-const chipOn = "border-border-strong bg-surface-inverse text-ink-inverse";
-const chipOff =
-  "border-border-field bg-surface-raised hover:border-border-strong active:bg-surface-sunken";
 
 export function DamageFields({
   drawing,
@@ -180,12 +176,17 @@ export function DamageFields({
     />
   );
 
+  // Seguir with nothing marked: the drawing and «Sin daños visibles» are marked a moment (docs/forms.md).
+  const missing = !!errors[STEP_PROBLEM];
   return (
     <div ref={root} className="grid gap-6">
       {/* The drawing these fields are of: the server refuses another type's (saveStep). */}
       <input type="hidden" name="drawing" value={drawing} />
       {live && (
-        <div className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start">
+        <div
+          data-step-missing={missing || undefined}
+          className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start"
+        >
           <div className="grid gap-2">
             <p id="dibujo-nota" className="text-app-label text-ink-muted">
               {none
@@ -332,7 +333,10 @@ export function DamageFields({
         <p className="text-app-label text-ink-muted">
           Elija el daño de cada parte que tenga uno, con una nota si hace falta.
         </p>
-        <ul className="divide-y-2 divide-border-subtle rounded-control border-2 border-border-strong bg-surface-raised">
+        <ul
+          data-step-missing={(!live && missing) || undefined}
+          className="divide-y-2 divide-border-subtle rounded-control border-2 border-border-strong bg-surface-raised"
+        >
           {zones.map((z) => {
             const name = zoneLabel(z);
             const kindError = errors[kindField(z)];
@@ -399,7 +403,7 @@ export function DamageFields({
               ? "Para elegirlo, quite primero el daño marcado."
               : `Para elegirlo, quite primero los ${marks.length} daños marcados.`
           }
-          problem={errors[NO_DAMAGE]}
+          missing={missing}
           holds={() => !!typedDamages(typedIn(root.current))?.length}
         />
       </div>
@@ -453,60 +457,47 @@ function Editor({
           {zoneLabel(zone)}
         </Title>
       </div>
-      <div
-        ref={kinds}
-        role="group"
-        aria-label="Tipo de daño"
-        className="grid grid-cols-2 gap-2"
-      >
-        {DAMAGE_KINDS.map((k) => {
-          const on = mark?.kind === k.id;
-          return (
-            <button
-              key={k.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onKind(k.id)}
-              className={cn(chip, on ? chipOn : chipOff)}
-            >
-              {on && (
-                <Check
-                  aria-hidden="true"
-                  weight="bold"
-                  className="size-4.5 shrink-0"
-                />
-              )}
-              {k.label}
-            </button>
-          );
-        })}
+      <OptionTiles ref={kinds} role="group" aria-label="Tipo de daño">
+        {DAMAGE_KINDS.map((k) => (
+          <OptionButton
+            key={k.id}
+            pressed={mark?.kind === k.id}
+            onClick={() => onKind(k.id)}
+          >
+            {k.label}
+          </OptionButton>
+        ))}
+      </OptionTiles>
+      {/* Drawn before a kind too, so choosing one moves nothing: the sheet keeps its height. */}
+      <div className="grid gap-1.5">
+        <label htmlFor="damage-note" className="text-app-label font-bold">
+          Nota <span className="font-normal text-ink-muted">(opcional)</span>
+        </label>
+        <Input
+          // A new mark starts its note empty.
+          key={mark ? "mark" : "none"}
+          id="damage-note"
+          name={NOTE}
+          form={NO_FORM}
+          disabled={!mark}
+          autoComplete="off"
+          maxLength={DAMAGE_NOTE_MAX}
+          defaultValue={mark?.note ?? ""}
+          placeholder={
+            mark ? "Ej.: abajo, cerca de la manija" : "Elija primero el daño"
+          }
+          onChange={(e) => onNote(e.currentTarget.value)}
+          // Enter here is «Listo», never the step's «Seguir».
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            onDone();
+          }}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem && "damage-note-error"}
+        />
+        {problem && <FieldError id="damage-note-error">{problem}</FieldError>}
       </div>
-      {mark && (
-        <div className="grid gap-1.5">
-          <label htmlFor="damage-note" className="text-app-label font-bold">
-            Nota <span className="font-normal text-ink-muted">(opcional)</span>
-          </label>
-          <Input
-            id="damage-note"
-            name={NOTE}
-            form={NO_FORM}
-            autoComplete="off"
-            maxLength={DAMAGE_NOTE_MAX}
-            defaultValue={mark.note ?? ""}
-            placeholder="Ej.: abajo, cerca de la manija"
-            onChange={(e) => onNote(e.currentTarget.value)}
-            // Enter here is «Listo», never the step's «Seguir».
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              onDone();
-            }}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem && "damage-note-error"}
-          />
-          {problem && <FieldError id="damage-note-error">{problem}</FieldError>}
-        </div>
-      )}
       <div className="flex flex-wrap justify-end gap-2 border-t-2 border-border-subtle pt-4">
         {mark && (
           <Button

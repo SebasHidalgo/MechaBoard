@@ -1,44 +1,36 @@
 "use client";
 
-import { Check } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { Notice } from "@/components/ui/notice";
+import { OptionButton, OptionTiles } from "@/components/ui/option-tiles";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  BELONGING_ITEMS,
   belongingFields,
   belongingsFrom,
-  itemField,
-  NOTHING_LEFT,
-  OTHER_TEXT,
   saysBelongingError,
 } from "@/lib/belongings";
 import {
   damageFields,
   damagesFrom,
   type Drawing,
-  DRAWINGS,
   isDamageField,
-  kindField,
-  NO_DAMAGE,
 } from "@/lib/damage";
 import {
   BROUGHT_BY_MAX,
   FUEL_UNREADABLE,
   ODOMETER_UNREADABLE,
-  PHOTOS_NONE,
   REPORT_SHORTCUTS,
   REPORTED_MAX,
+  STEP_PROBLEM,
   toggleShortcut,
 } from "@/lib/reception";
 import type { ShownPhoto } from "@/lib/photos";
 import type { FormStep, StepValues } from "@/lib/step-values";
 import { useHydrated } from "@/lib/use-hydrated";
-import { cn } from "@/lib/utils";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
 import { PhotoFields } from "./PhotoFields";
@@ -49,7 +41,7 @@ export const BROUGHT = "broughtBy";
 const PHONE = { kind: "phone", world: true } as const;
 
 // The steps' own fields, each with a place for its problem.
-export const FIELDS = [
+const FIELDS = [
   "broughtByName",
   "broughtByPhone",
   "reported",
@@ -58,35 +50,26 @@ export const FIELDS = [
   "fuel",
   FUEL_UNREADABLE,
   "belongingsNote",
-  "photos",
-  PHOTOS_NONE,
   "photosNoneReason",
 ] as const;
 type Field = (typeof FIELDS)[number];
 
-// A choice that settles another field's problem: a mark, «Sin daños visibles»'s; an item, «No deja nada»'s; a reading and its «none», each other's.
-export const LINKED = Object.fromEntries([
-  ["odometer", [ODOMETER_UNREADABLE]],
-  [ODOMETER_UNREADABLE, ["odometer"]],
-  ["fuel", [FUEL_UNREADABLE]],
-  [FUEL_UNREADABLE, ["fuel"]],
-  ...[...new Set(Object.values(DRAWINGS).flat())].map((z) => [
-    kindField(z),
-    [NO_DAMAGE],
-  ]),
-  ...BELONGING_ITEMS.map((i) => [itemField(i.id), [NOTHING_LEFT]]),
-  [OTHER_TEXT, [NOTHING_LEFT]],
-  [PHOTOS_NONE, ["photos"]],
-]);
+// A reading and its «none» settle each other's problem; the steps' own rules any change settles (STEP_PROBLEM).
+export const LINKED = {
+  odometer: [ODOMETER_UNREADABLE],
+  [ODOMETER_UNREADABLE]: ["odometer"],
+  fuel: [FUEL_UNREADABLE],
+  [FUEL_UNREADABLE]: ["fuel"],
+};
 
-/** The problems said at a field: the list's with a place; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always. */
+/** The problems said at a field: the list's with a place; the zones' only before the scripts (the drawing has no place for them). */
 export const shownFields = (
   state: { ok: boolean; fieldErrors?: Partial<Record<string, string>> } | null,
   live: boolean,
 ) => [
   ...FIELDS,
   ...Object.keys((state?.ok === false && state.fieldErrors) || {}).filter(
-    (f) => saysBelongingError(f) || (live ? f === NO_DAMAGE : isDamageField(f)),
+    (f) => saysBelongingError(f) || (!live && isDamageField(f)),
   ),
 ];
 
@@ -239,40 +222,26 @@ export function StepFields({
       )}
 
       {step === 3 && (
-        <div className="grid gap-4">
+        <div
+          data-step-missing={!!errors[STEP_PROBLEM] || undefined}
+          className="grid gap-4"
+        >
           {live && (
             <fieldset className="grid gap-2">
               <legend className={legendClass}>Toque lo que reporta</legend>
-              <div className="flex flex-wrap gap-2">
-                {REPORT_SHORTCUTS.map((s) => {
-                  const on = reported
-                    .split(/(?<=\.)\s+/)
-                    .some((p) => p.trim() === `${s}.`);
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => shortcut(s)}
-                      className={cn(
-                        "inline-flex min-h-tap cursor-pointer items-center justify-center gap-1.5 rounded-pill border-2 px-4 font-bold transition-colors duration-(--duration-fast) ease-standard select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
-                        on
-                          ? "border-border-strong bg-surface-inverse text-ink-inverse"
-                          : "border-border-field bg-surface-raised hover:border-border-strong active:bg-surface-sunken",
-                      )}
-                    >
-                      {on && (
-                        <Check
-                          aria-hidden="true"
-                          weight="bold"
-                          className="size-4.5 shrink-0"
-                        />
-                      )}
-                      {s}
-                    </button>
-                  );
-                })}
-              </div>
+              <OptionTiles>
+                {REPORT_SHORTCUTS.map((s) => (
+                  <OptionButton
+                    key={s}
+                    pressed={reported
+                      .split(/(?<=\.)\s+/)
+                      .some((p) => p.trim() === `${s}.`)}
+                    onClick={() => shortcut(s)}
+                  >
+                    {s}
+                  </OptionButton>
+                ))}
+              </OptionTiles>
             </fieldset>
           )}
           <div className="grid gap-1.5">
@@ -338,7 +307,6 @@ export function StepFields({
           savedNone={saved.photosNone === "1"}
           reason={v.photosNoneReason}
           errors={errors}
-          setProblem={setProblem}
         />
       )}
 

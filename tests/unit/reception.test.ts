@@ -10,6 +10,7 @@ import {
   receptionFieldErrors,
   receptionVehicleHref,
   resumeHref,
+  STEP_PROBLEM,
   STEPS,
   stepHref,
   stepOf,
@@ -165,29 +166,22 @@ describe("its refusals", () => {
     expect(receptionFieldErrors(["recepcion.cambio"])).toEqual({});
     // Each step's own codes, by its own words.
     expect(
-      receptionFieldErrors(["noDamage.falta", "qty_child_seat", "otherText"]),
+      receptionFieldErrors(["kind_hood.falta", "qty_child_seat", "otherText"]),
     ).toEqual({
-      noDamage: "Marque al menos un daño, o marque «Sin daños visibles».",
+      kind_hood: "Elija qué daño tiene esta parte, o borre la nota.",
       qty_child_seat: "Escriba cuántas, de 1 a 9.",
       otherText: "Lo que deja lleva hasta 200 letras.",
     });
   });
 
-  it("say what a required step lacks, and what its «none» choice excludes (F2-H3)", () => {
+  it("say what a required step lacks, and what its «none» choice excludes (F2-H3): step 4's at its two readings", () => {
     expect(
-      receptionFieldErrors([
-        "reported.falta",
-        "odometer.falta",
-        "fuel.falta",
-        "nothingLeft.falta",
-      ]),
+      receptionFieldErrors(["reported", "odometer.falta", "fuel.falta"]),
     ).toEqual({
-      reported:
-        "Anote qué reporta el cliente: es la razón por la que trae el vehículo.",
+      reported: "Lo que reporta el cliente lleva hasta 2000 letras.",
       odometer:
         "Escriba el kilometraje, o marque «No se puede leer el kilometraje».",
       fuel: "Elija cuánto combustible tiene, o marque «No se puede ver el combustible».",
-      nothingLeft: "Marque al menos una pertenencia, o marque «No deja nada».",
     });
     expect(
       receptionFieldErrors([
@@ -199,6 +193,44 @@ describe("its refusals", () => {
         "Hay un kilometraje escrito. Bórrelo, o desmarque «No se puede leer el kilometraje».",
       fuelUnreadable:
         "Hay un nivel elegido. Quítelo, o desmarque «No se puede ver el combustible».",
+    });
+  });
+
+  it("say a rule about a whole step as the step's, never at a field: steps 3, 5, 6 and 7 (F2-I2)", () => {
+    const step = (code: string) => receptionFieldErrors([code]);
+    expect(step("reported.falta")).toEqual({
+      [STEP_PROBLEM]:
+        "Anote qué reporta el cliente: es la razón por la que trae el vehículo.",
+    });
+    expect(step("noDamage.falta")).toEqual({
+      [STEP_PROBLEM]: "Marque al menos un daño, o marque «Sin daños visibles».",
+    });
+    expect(step("noDamage.ambos")).toEqual({
+      [STEP_PROBLEM]:
+        "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
+    });
+    expect(step("nothingLeft.falta")).toEqual({
+      [STEP_PROBLEM]:
+        "Marque al menos una pertenencia, o marque «No deja nada».",
+    });
+    expect(step("nothingLeft.ambos")).toEqual({
+      [STEP_PROBLEM]:
+        "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
+    });
+    expect(step("photos")).toEqual({
+      [STEP_PROBLEM]:
+        "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
+    });
+    expect(step("photosNone.ambos")).toEqual({
+      [STEP_PROBLEM]:
+        "Hay fotos tomadas. Quítelas, o desmarque «No se pudieron tomar fotos».",
+    });
+    // A field's own problem on the same step stays at its field.
+    expect(
+      receptionFieldErrors(["photosNoneReason.falta", "otherText.falta"]),
+    ).toEqual({
+      photosNoneReason: "Diga por qué no se pudieron tomar las fotos.",
+      otherText: "Escriba qué más deja, o quite «Otro».",
     });
   });
 });

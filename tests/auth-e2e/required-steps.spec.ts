@@ -5,6 +5,8 @@ import {
   arranged,
   chipOf,
   next,
+  stepRefused,
+  stepSettled,
   stepUrl,
   toReceiving,
 } from "../support/damages";
@@ -45,22 +47,24 @@ const KM_MISSING =
 const FUEL_MISSING =
   "Elija cuánto combustible tiene, o marque «No se puede ver el combustible».";
 
-test("steps 3 and 4 are required: «Seguir» with nothing is said at the field, and a chip or a «none» settles each", async ({
+test("steps 3 and 4 are required: «Seguir» with nothing is step 3's own message and step 4's two fields' (F2-I2), and a tile or a «none» settles each", async ({
   page,
 }) => {
   const t = await team("requeridos");
   const d = await draft(t, "automobile", 2);
   await signIn(page, t.reception.email);
 
-  // Step 3 empty: said at the customer's words, nothing saved.
+  // Step 3 empty: the step's own message, its content marked, nothing saved.
   await page.goto(stepUrl(d.id, 3));
   await next(page);
-  await expect(words(page)).toHaveAccessibleDescription(REPORT_MISSING);
+  await stepRefused(page, REPORT_MISSING);
+  await expect(words(page)).toHaveAccessibleDescription("");
   await expect(page).toHaveURL(at(d.id, 3));
   expect(await saved(d.id)).toMatchObject({ step: 2, reported: null });
 
-  // One chip is enough.
+  // One tile is enough, and settles the message.
   await page.getByRole("button", { name: "Frenos" }).click();
+  await stepSettled(page, REPORT_MISSING);
   await next(page);
   await expect(page).toHaveURL(at(d.id, 4));
   expect(await saved(d.id)).toMatchObject({ step: 3, reported: "Frenos." });
@@ -212,7 +216,7 @@ for (const scripts of [true, false])
     expect(await saved(d.id)).toMatchObject({ odometer_km: 45300, fuel: 2 });
   });
 
-test("without scripts: an empty step 3 or 4 said at its fields, a value with its «none» refused at the checkbox, then saved", async ({
+test("without scripts: an empty step 3 said at the top of the page, step 4 at its fields, a value with its «none» refused at the checkbox, then saved", async ({
   page,
 }) => {
   const t = await team("lecturasin");
@@ -224,7 +228,7 @@ test("without scripts: an empty step 3 or 4 said at its fields, a value with its
   await page.goto(stepUrl(d.id, 3));
   await next(page);
   await expect(page).toHaveURL(/&paso=3&respuesta=[\w-]+$/);
-  await expect(words(page)).toHaveAccessibleDescription(REPORT_MISSING);
+  await stepRefused(page, REPORT_MISSING);
   expect((await saved(d.id)).step).toBe(2);
   await words(page).fill("Ruido al frenar.");
   await next(page);

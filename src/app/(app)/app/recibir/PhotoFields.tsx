@@ -23,7 +23,7 @@ import {
   type PhotoSlot,
   type ShownPhoto,
 } from "@/lib/photos";
-import { PHOTOS_NONE, PHOTOS_REASON_MAX } from "@/lib/reception";
+import { PHOTOS_NONE, PHOTOS_REASON_MAX, STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { removePhotoAction } from "./actions";
@@ -83,7 +83,6 @@ export function PhotoFields({
   savedNone,
   reason,
   errors,
-  setProblem,
 }: {
   shopId: string;
   receptionId: string;
@@ -97,9 +96,10 @@ export function PhotoFields({
   savedNone: boolean;
   reason: string;
   errors: Partial<Record<string, string>>;
-  setProblem: (name: string, problem: string | null) => void;
 }) {
   const live = useHydrated();
+  // Seguir with neither the five nor «none»: the five slots and «none» are marked a moment (docs/forms.md).
+  const missing = !!errors[STEP_PROBLEM];
   const router = useRouter();
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const list = all.filter((i) => i.receptionId === receptionId);
@@ -141,10 +141,7 @@ export function PhotoFields({
     return () => window.removeEventListener("beforeunload", ask);
   }, [busy]);
 
-  const sent = () => {
-    setProblem("photos", null);
-    router.refresh();
-  };
+  const sent = () => router.refresh();
   const open = (to: Target) => {
     if (noneOn) return;
     target.current = to;
@@ -371,7 +368,7 @@ export function PhotoFields({
         defaultChecked={none}
         held={live && holds}
         heldNote="Hay fotos tomadas. Quítelas para marcar esto."
-        problem={errors[PHOTOS_NONE]}
+        missing={missing}
         holds={() => holds}
       />
       {/* Shown while it is marked, before the scripts too. */}
@@ -396,33 +393,54 @@ export function PhotoFields({
     </div>
   );
 
-  // Without the scripts nothing is shrunk nor freed of its location: only «none» is offered (docs/f2.md, R9).
-  if (!live)
+  const viewed = saved.map((p) => ({
+    id: p.id,
+    name: photoName(p),
+    thumb: p.thumb,
+    href: `/app/fotos/${p.id}`,
+  }));
+
+  // Without the scripts nothing is shrunk nor freed of its location (docs/f2.md, R9): the photos sent show, the five go on, else only «none» is offered.
+  if (!live) {
+    const five = taken === GUIDED_PHOTOS;
     return (
-      <div className="grid gap-5">
-        <Notice tone="warning" title="Las fotos necesitan JavaScript">
-          Antes de enviar cada foto, esta página la achica y le quita la
-          ubicación en el teléfono; sin JavaScript no puede hacerlo, y una foto
-          del teléfono pesa más de lo que el servidor recibe. Active JavaScript
-          o use otro navegador. Si no se puede, marque «No se pudieron tomar
-          fotos» y diga por qué.
-        </Notice>
-        {errors.photos && (
-          <FieldError id="photos-error">{errors.photos}</FieldError>
-        )}
-        {noneChoice}
-      </div>
+      <PhotoViewer photos={viewed}>
+        <div className="grid gap-5">
+          {five ? (
+            <Notice title="Las cinco fotos ya están">
+              Se enviaron con JavaScript; puede seguir. Para cambiar una, active
+              JavaScript.
+            </Notice>
+          ) : (
+            <Notice tone="warning" title="Las fotos necesitan JavaScript">
+              Antes de enviar cada foto, esta página la achica y le quita la
+              ubicación en el teléfono; sin JavaScript no puede hacerlo, y una
+              foto del teléfono pesa más de lo que el servidor recibe. Active
+              JavaScript o use otro navegador. Si no se puede, marque «No se
+              pudieron tomar fotos» y diga por qué.
+            </Notice>
+          )}
+          {saved.length > 0 && (
+            <ul
+              aria-label="Fotos enviadas"
+              data-step-missing={missing || undefined}
+              className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3"
+            >
+              {saved.map((p) => (
+                <li key={p.id} className="grid min-w-0 content-start gap-2">
+                  {picture(shownOf(undefined, p), photoName(p), null)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!five && noneChoice}
+        </div>
+      </PhotoViewer>
     );
+  }
 
   return (
-    <PhotoViewer
-      photos={saved.map((p) => ({
-        id: p.id,
-        name: photoName(p),
-        thumb: p.thumb,
-        href: `/app/fotos/${p.id}`,
-      }))}
-    >
+    <PhotoViewer photos={viewed}>
       <div className="grid gap-7">
         <input
           ref={input}
@@ -433,10 +451,7 @@ export function PhotoFields({
           aria-hidden="true"
           onChange={chosen}
         />
-        <fieldset
-          className="grid gap-3"
-          aria-describedby={errors.photos ? "photos-error" : undefined}
-        >
+        <fieldset className="grid gap-3">
           <legend
             className={cn(
               legendClass,
@@ -453,7 +468,10 @@ export function PhotoFields({
               {heldNote}
             </p>
           )}
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
+          <ul
+            data-step-missing={missing || undefined}
+            className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3"
+          >
             {guided.map((g) => (
               <li key={g.slot} className="grid min-w-0 content-start gap-2">
                 {picture(
@@ -470,9 +488,6 @@ export function PhotoFields({
               </li>
             ))}
           </ul>
-          {errors.photos && (
-            <FieldError id="photos-error">{errors.photos}</FieldError>
-          )}
         </fieldset>
 
         {(marks.length > 0 || strays.length > 0) && (

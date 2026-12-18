@@ -6,6 +6,7 @@ import { legendClass } from "@/components/ui/field";
 import { hearFields } from "./heard";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { OptionCheckbox, OptionTiles } from "@/components/ui/option-tiles";
 import { Textarea } from "@/components/ui/textarea";
 import {
   BELONGING_ITEMS,
@@ -23,6 +24,7 @@ import {
   qtyField,
   typedBelongings,
 } from "@/lib/belongings";
+import { STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
@@ -108,6 +110,8 @@ export function BelongingFields({
     () => fields[NOTHING_LEFT] === "1",
   );
   const stopped = live && none;
+  // Seguir with nothing chosen: the tiles and «No deja nada» are marked a moment (docs/forms.md).
+  const missing = !!errors[STEP_PROBLEM];
   const field = (name: string) =>
     root.current?.querySelector<Field>(`[name="${name}"]`);
   // Once the click is done: WebKit on Linux has the label focus its checkbox after the handler, which took the cursor back.
@@ -138,8 +142,7 @@ export function BelongingFields({
         >
           Desmarque «No deja nada» para marcar lo que deja.
         </p>
-        {/* One column on the narrowest phones: a long word («Herramientas») never breaks in its chip. */}
-        <div className="grid gap-2 min-[23.5rem]:grid-cols-2 sm:grid-cols-3">
+        <OptionTiles data-step-missing={missing || undefined}>
           {BELONGING_ITEMS.map(({ id, label, counted }) => {
             const qty = qtyField(id);
             const problem = errors[qty];
@@ -148,16 +151,14 @@ export function BelongingFields({
                 key={id}
                 className={cn(
                   "grid content-start gap-1.5",
-                  counted && "min-[23.5rem]:col-span-2",
+                  counted && "col-span-2",
                 )}
               >
-                <div className={cn(chip, stops)}>
-                  <label
-                    className={cn(
-                      chipLabel,
-                      "group-has-[[data-none]:checked]/belongings:cursor-not-allowed",
-                    )}
-                  >
+                <OptionCheckbox
+                  className={stops}
+                  labelClassName="group-has-[[data-none]:checked]/belongings:cursor-not-allowed"
+                  label={label}
+                  input={
                     <input
                       id={itemField(id)}
                       type="checkbox"
@@ -186,66 +187,66 @@ export function BelongingFields({
                       }
                       className="sr-only"
                     />
-                    <span aria-hidden="true" className={box}>
-                      <Check weight="bold" className={tick} />
-                    </span>
-                    <span className="min-w-0 break-words">{label}</span>
-                  </label>
-                  {counted && (
-                    // How many, once chosen: a field before the scripts, with its two buttons after; a problem shows it whatever its chip.
-                    <div
-                      className={cn(
-                        "items-stretch border-l-2 border-border-strong bg-surface-raised text-ink",
-                        problem ? "flex" : "hidden group-has-checked/chip:flex",
-                      )}
-                    >
-                      {live && (
-                        <button
-                          type="button"
-                          aria-label={`${label}: una menos`}
-                          aria-disabled={count(id) <= 1 || undefined}
-                          onClick={() => step(id, label, -1)}
-                          className={stepButton}
-                        >
-                          <Minus aria-hidden="true" weight="bold" />
-                        </button>
-                      )}
-                      <input
-                        id={qty}
-                        name={qty}
-                        inputMode="numeric"
-                        autoComplete="off"
-                        maxLength={1}
-                        defaultValue={fields[qty] || "1"}
-                        aria-label={`${label}: cuántas`}
-                        aria-invalid={problem ? true : undefined}
-                        aria-describedby={problem && `${qty}-error`}
-                        onFocus={(e) => e.currentTarget.select()}
-                        className="w-11 bg-transparent text-center numeric font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus aria-invalid:bg-danger-soft aria-invalid:text-danger"
-                      />
-                      {live && (
-                        <button
-                          type="button"
-                          aria-label={`${label}: una más`}
-                          aria-disabled={
-                            count(id) >= BELONGINGS_QTY_MAX || undefined
-                          }
-                          onClick={() => step(id, label, 1)}
-                          className={stepButton}
-                        >
-                          <Plus aria-hidden="true" weight="bold" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
+                  }
+                  extra={
+                    counted && (
+                      // How many, once chosen: its room kept while hidden, so choosing moves nothing; a field before the scripts, with its two buttons after.
+                      <div
+                        className={cn(
+                          "relative flex items-stretch border-x-2 border-border-strong bg-surface-raised text-ink",
+                          problem
+                            ? "visible"
+                            : "invisible group-has-checked/tile:visible",
+                        )}
+                      >
+                        {live && (
+                          <button
+                            type="button"
+                            aria-label={`${label}: una menos`}
+                            aria-disabled={count(id) <= 1 || undefined}
+                            onClick={() => step(id, label, -1)}
+                            className={stepButton}
+                          >
+                            <Minus aria-hidden="true" weight="bold" />
+                          </button>
+                        )}
+                        <input
+                          id={qty}
+                          name={qty}
+                          inputMode="numeric"
+                          autoComplete="off"
+                          maxLength={1}
+                          defaultValue={fields[qty] || "1"}
+                          aria-label={`${label}: cuántas`}
+                          aria-invalid={problem ? true : undefined}
+                          aria-describedby={problem && `${qty}-error`}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="w-11 bg-transparent text-center numeric font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus aria-invalid:bg-danger-soft aria-invalid:text-danger"
+                        />
+                        {live && (
+                          <button
+                            type="button"
+                            aria-label={`${label}: una más`}
+                            aria-disabled={
+                              count(id) >= BELONGINGS_QTY_MAX || undefined
+                            }
+                            onClick={() => step(id, label, 1)}
+                            className={stepButton}
+                          >
+                            <Plus aria-hidden="true" weight="bold" />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  }
+                />
                 {problem && (
                   <FieldError id={`${qty}-error`}>{problem}</FieldError>
                 )}
               </div>
             );
           })}
-        </div>
+        </OptionTiles>
         <p role="status" className="sr-only">
           {said}
         </p>
@@ -281,7 +282,10 @@ export function BelongingFields({
 
       <div className="grid gap-2 border-t-2 border-border-subtle pt-5">
         {/* Off while something is chosen, not disabled: the keyboard still reaches it and hears why. */}
-        <div className={cn(chip, waits)}>
+        <div
+          data-step-missing={missing || undefined}
+          className={cn(chip, waits)}
+        >
           <label
             className={cn(
               chipLabel,
@@ -295,15 +299,7 @@ export function BelongingFields({
               defaultChecked={fields[NOTHING_LEFT] === "1"}
               data-none=""
               aria-disabled={(live && chosen) || undefined}
-              aria-invalid={errors[NOTHING_LEFT] ? true : undefined}
-              aria-describedby={
-                [
-                  live && chosen && "no-deja-nota",
-                  errors[NOTHING_LEFT] && `${NOTHING_LEFT}-error`,
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
+              aria-describedby={(live && chosen && "no-deja-nota") || undefined}
               // Held from being chosen only, by what the fields hold at the click: taking it off always goes through.
               onClick={(e) =>
                 root.current?.querySelector(CHOSEN) &&
@@ -324,11 +320,6 @@ export function BelongingFields({
         >
           Para elegirlo, quite primero lo marcado.
         </p>
-        {errors[NOTHING_LEFT] && (
-          <FieldError id={`${NOTHING_LEFT}-error`}>
-            {errors[NOTHING_LEFT]}
-          </FieldError>
-        )}
       </div>
 
       <div className="grid gap-1.5">

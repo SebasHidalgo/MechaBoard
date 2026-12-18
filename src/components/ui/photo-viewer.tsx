@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
 
 // A reception's photos, large, over the page (docs/design-system.md, "Photo viewer"); without scripts each link opens its photo, as before.
 
-export type ViewedPhoto = {
+type ViewedPhoto = {
   id: string;
   name: string;
   thumb: string | null;
-  // The full photo, loaded only when it is view.
+  // The full photo, loaded only when it is viewed.
   href: string;
 };
 

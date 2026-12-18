@@ -33,6 +33,20 @@ function heldIn(root: HTMLElement) {
   ].join("|");
 }
 
+// A reading and its «none», one choice: one panel, an «o» between (docs/design-system.md, "A «none» checkbox").
+const pair =
+  "grid gap-4 rounded-panel border-2 border-border-subtle bg-surface-paper p-4 sm:p-5";
+function Or() {
+  return (
+    <p
+      aria-hidden="true"
+      className="flex items-center gap-3 text-app-label font-bold text-ink-muted before:h-0.5 before:flex-1 before:bg-border-subtle after:h-0.5 after:flex-1 after:bg-border-subtle"
+    >
+      o
+    </p>
+  );
+}
+
 const heldInput =
   "aria-disabled:cursor-not-allowed aria-disabled:border-border-subtle aria-disabled:bg-surface-sunken aria-disabled:text-ink-muted";
 
@@ -93,8 +107,11 @@ export function ReadingFields({
   };
 
   return (
-    <div ref={root} className="grid gap-8">
-      <div className="grid gap-4 sm:max-w-sm">
+    <div
+      ref={root}
+      className="grid gap-5 sm:max-w-xl lg:max-w-4xl lg:grid-cols-2 lg:items-start"
+    >
+      <div data-pair="odometer" className={pair}>
         <div className="grid gap-1.5">
           <label htmlFor="odometer" className="text-app-label font-bold">
             Kilometraje
@@ -167,6 +184,7 @@ export function ReadingFields({
             )}
           </div>
         </div>
+        <Or />
         <NoneChoice
           name={ODOMETER_UNREADABLE}
           label="No se puede leer el kilometraje"
@@ -182,7 +200,7 @@ export function ReadingFields({
         />
       </div>
 
-      <div className="grid gap-4">
+      <div data-pair="fuel" className={pair}>
         <fieldset
           className="grid gap-3"
           aria-invalid={errors.fuel ? true : undefined}
@@ -270,17 +288,16 @@ export function ReadingFields({
             </button>
           )}
         </fieldset>
-        <div className="sm:max-w-sm">
-          <NoneChoice
-            name={FUEL_UNREADABLE}
-            label="No se puede ver el combustible"
-            defaultChecked={v.fuelUnreadable === "1"}
-            held={noFuelHeld}
-            heldNote="Para elegirlo, quite primero el nivel de combustible."
-            problem={errors[FUEL_UNREADABLE]}
-            holds={() => has(`${LEVEL}:checked`)}
-          />
-        </div>
+        <Or />
+        <NoneChoice
+          name={FUEL_UNREADABLE}
+          label="No se puede ver el combustible"
+          defaultChecked={v.fuelUnreadable === "1"}
+          held={noFuelHeld}
+          heldNote="Para elegirlo, quite primero el nivel de combustible."
+          problem={errors[FUEL_UNREADABLE]}
+          holds={() => has(`${LEVEL}:checked`)}
+        />
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { belongingsText, typedBelongings } from "@/lib/belongings";
 import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
+import { STEP_PROBLEM } from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
 import {
   differing,
@@ -39,7 +40,6 @@ import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
 import {
   BROUGHT,
-  FIELDS,
   LINKED,
   type PhotoStep,
   shownFields,
@@ -47,8 +47,6 @@ import {
 } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
-
-type Field = (typeof FIELDS)[number];
 
 // What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list.
 const meant = (values: Record<string, string> | undefined) =>
@@ -65,14 +63,15 @@ const broughtOn = (form: HTMLFormElement | null) => {
 
 // What the form holds now, disabled or not (a save in flight disables it).
 function valuesIn(form: HTMLFormElement | null): StepValues {
-  const get = (name: Field) => {
+  const get = (name: keyof StepValues) => {
     const f = form?.elements.namedItem(name);
     // A checkbox's value is "1" when marked, nothing when not.
     if (f instanceof HTMLInputElement && f.type === "checkbox")
       return f.checked ? f.value : "";
     return f && "value" in f ? String(f.value) : "";
   };
-  const brought = (name: Field) => (broughtOn(form) ? get(name) : "");
+  const brought = (name: keyof StepValues) =>
+    broughtOn(form) ? get(name) : "";
   return {
     broughtByName: brought("broughtByName"),
     broughtByPhone: brought("broughtByPhone"),
@@ -170,7 +169,13 @@ export function StepForm({
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
     LINKED,
+    STEP_PROBLEM,
   );
+  // Acting on the step settles its own rule: the toast goes with the mark (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (errors[STEP_PROBLEM]) toast.dismiss("recepcion");
+    onChange(e);
+  };
   const form = useRef<HTMLFormElement>(null);
   const fields = useRef<HTMLFieldSetElement>(null);
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
@@ -314,11 +319,11 @@ export function StepForm({
       ref={form}
       action={submit}
       onInput={(e) => {
-        onChange(e);
+        settle(e);
         typed();
         hold();
       }}
-      onChange={onChange}
+      onChange={settle}
       onPaste={onPaste}
       onSubmit={() => sentTyped(receptionId)}
       className="grid gap-6"

@@ -4,6 +4,7 @@ import type pg from "pg";
 import { zoneLabel } from "../../src/lib/damage";
 import { createAccount, named } from "./auth";
 import { shopWithOwner } from "./shops";
+import { toast } from "./toasts";
 
 // Step 5's and step 6's specs (F2-G, F2-G2): a shop's people, a vehicle of a type, its draft ready for the step, and the drawing's zones.
 
@@ -171,6 +172,24 @@ export async function throughReading(page: Page, words = "Ruido al frenar.") {
   await page.getByText("½", { exact: true }).click();
   await next(page);
   await expect(page).toHaveURL(/&paso=5$/);
+}
+/** A step refused by its own rule (docs/forms.md, "A step's own rule"): an error toast says it and no field does; the step's content and its «none» are marked. */
+export async function stepRefused(page: Page, text: string, none?: string) {
+  await expect(toast(page, "alert", text, "error")).toBeVisible();
+  await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+  const marks = page.locator("[data-step-missing]");
+  await expect(marks).toHaveCount(none ? 2 : 1);
+  if (none)
+    await expect(
+      marks.filter({
+        has: page.getByRole("checkbox", { name: none, exact: true }),
+      }),
+    ).toHaveCount(1);
+}
+/** Acting on the step settles its own rule: the toast and the marks go. */
+export async function stepSettled(page: Page, text: string) {
+  await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+  await expect(page.locator("[data-step-missing]")).toHaveCount(0);
 }
 /** A zone's own button: its name, and its kind once marked («Capó: golpe»). */
 export const zoneButton = (page: Page, zone: string) =>

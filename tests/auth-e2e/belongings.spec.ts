@@ -4,6 +4,8 @@ import { signIn } from "../support/auth";
 import {
   arranged,
   next,
+  stepRefused,
+  stepSettled,
   stepUrl,
   STEP_7,
   withoutPhotos,
@@ -137,7 +139,7 @@ test("things added from the chips and in the person's own words, changed and tak
   });
 });
 
-test("the step is required: «Seguir» with nothing chosen is said at «No deja nada»; «No deja nada» and the things hold each other, by tap and by keyboard", async ({
+test("the step is required: «Seguir» with nothing chosen is the step's own message, the tiles and «No deja nada» marked (F2-I2); «No deja nada» and the things hold each other, by tap and by keyboard", async ({
   browser,
 }) => {
   const t = await team("nada");
@@ -146,19 +148,19 @@ test("the step is required: «Seguir» with nothing chosen is said at «No deja 
   const none = item(page, "No deja nada");
   const held = "Desmarque «No deja nada» para marcar lo que deja.";
 
-  // Nothing chosen: refused at the choice that settles it, and nothing is recorded (R8, F2-H3).
+  // Nothing chosen: refused as the step's own rule, and nothing is recorded (R8, F2-H3, F2-I2).
+  const nothing = "Marque al menos una pertenencia, o marque «No deja nada».";
   await page.goto(stepUrl(d.id, 6));
   await expect(running(page)).toBeAttached();
   await next(page);
-  await expect(none).toHaveAccessibleDescription(
-    "Marque al menos una pertenencia, o marque «No deja nada».",
-  );
+  await stepRefused(page, nothing, "No deja nada");
   await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
   expect(await saved(d.id)).toMatchObject({ step: 5, belongings: null });
 
-  // One tap records that nothing is left.
+  // One tap records that nothing is left, and settles the message.
   await chip(page, "No deja nada").click();
   await expect(none).toBeChecked();
+  await stepSettled(page, nothing);
   // Checked, it holds the chips: a tap or Space chooses nothing, and each says why.
   await expect(page.getByText(held)).toBeVisible();
   await expect(item(page, "Herramientas")).toBeDisabled();
@@ -296,12 +298,14 @@ test("without scripts the same chips and fields; a problem at its field; a save 
   await expect(item(page, "Silla de bebé")).toBeChecked();
   await expect(count(page, "Silla de bebé")).toHaveValue("0");
 
-  // Things together with «No deja nada»: said at the checkbox, nothing saved.
+  // Things together with «No deja nada»: the step's message at the top of the page, nothing saved.
   await count(page, "Silla de bebé").fill("2");
   await chip(page, "No deja nada").click();
   await next(page);
-  await expect(none).toHaveAccessibleDescription(
+  await stepRefused(
+    page,
     "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
+    "No deja nada",
   );
   expect((await saved(d.id)).belongings).toBeNull();
   await expect(none).toBeChecked();
