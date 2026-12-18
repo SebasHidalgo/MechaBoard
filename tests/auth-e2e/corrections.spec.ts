@@ -396,11 +396,13 @@ test("an erased customer's reception is not voided: a page left open is refused 
   await expect(
     owner.getByRole("link", { name: "Anular recepción" }),
   ).toHaveCount(0);
-  await owner.goto(`/app/recepciones/${id}/anular`);
+  // Its address in a page of its own: the one that landed still catches up live, and WebKit takes its refresh for a navigation.
+  const again = await owner.context().newPage();
+  await again.goto(`/app/recepciones/${id}/anular`);
   await expect(
-    owner.getByText("Los datos de su cliente se borraron"),
+    again.getByText("Los datos de su cliente se borraron"),
   ).toBeVisible();
-  await expect(owner.getByLabel("Por qué la anula")).toHaveCount(0);
+  await expect(again.getByLabel("Por qué la anula")).toHaveCount(0);
 });
 
 test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({
