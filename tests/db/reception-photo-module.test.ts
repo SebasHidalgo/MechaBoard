@@ -227,6 +227,8 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     expect(
       await sent(shop.ctx.reception, input(d.id, "damage", { zone: "hood" })),
     ).toMatchObject({ id: expect.any(String) });
+    // Every extra says what it shows (F2-I2).
+    expect(await sent(shop.ctx.admin, input(d.id, "extra"))).toBe("leyenda");
     for (let i = 0; i < 4; i++)
       expect(
         await sent(
@@ -234,7 +236,9 @@ describe("a photo's place (F2-I, R9, R12)", () => {
           input(d.id, "extra", { caption: `Foto ${i}` }),
         ),
       ).toMatchObject({ id: expect.any(String) });
-    expect(await sent(shop.ctx.owner, input(d.id, "extra"))).toBe("llena");
+    expect(
+      await sent(shop.ctx.owner, input(d.id, "extra", { caption: "Otra" })),
+    ).toBe("llena");
   });
 
   it("a send repeated while the first one is still on its way keeps the first one's photo, and names its own files apart", async () => {
@@ -512,9 +516,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     expect(
       await sent(shop.ctx.reception, input(r.id, "damage", { zone: "hood" })),
     ).toBe("recibida");
-    expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toMatchObject({
-      ok: true,
-    });
+    expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toBe("leyenda");
+    expect(
+      await sent(shop.ctx.owner, input(r.id, "extra", { caption: "Rayón" })),
+    ).toMatchObject({ ok: true });
   });
 
   it("opens the full photo for each role that sees it: a draft's for those who receive, a received one's for every member, after an erasure for the owner and the admin", async () => {

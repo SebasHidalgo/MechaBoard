@@ -102,5 +102,6 @@ export const PHOTO_MESSAGES = {
   sesion: "Su sesión terminó. Entre de nuevo para seguir.",
   taller: "Cambió de taller en otra pestaña. Recargue esta página para seguir.",
   guardada: "Esta foto ya la vio el cliente al aceptar: queda en la recepción.",
+  leyenda: "Escriba qué muestra la foto.",
 } as const;
 export type PhotoProblem = keyof typeof PHOTO_MESSAGES;

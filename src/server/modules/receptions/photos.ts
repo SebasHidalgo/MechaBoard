@@ -119,6 +119,8 @@ async function placeFor(
   )
     return "zona";
   if (input.slot === "extra") {
+    // Every extra photo says what it shows (F2-I2).
+    if (!input.caption) return "leyenda";
     const extras = await db.receptionPhoto.count({
       where: { receptionId: input.receptionId, slot: "extra" },
     });

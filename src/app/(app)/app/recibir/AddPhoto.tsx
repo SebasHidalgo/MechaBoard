@@ -3,10 +3,10 @@
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { CAPTION_MAX, EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
+import { EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cn } from "@/lib/utils";
 import {
   forget,
   retry,
@@ -15,6 +15,7 @@ import {
   subscribe,
   take,
 } from "./photo-send";
+import { PhotoCaption } from "./PhotoCaption";
 
 const button =
   "inline-flex min-h-tap-lg cursor-pointer items-center justify-center gap-1.5 rounded-pill border-2 border-border-strong bg-surface-paper px-5 font-bold select-none hover:bg-surface focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-surface-sunken";
@@ -33,6 +34,8 @@ export function AddPhoto({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState("");
+  const [captionMissing, setCaptionMissing] = useState(false);
+  const captionField = useRef<HTMLInputElement>(null);
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const mine = all.filter(
     (i) => i.receptionId === receptionId && i.slot === "extra" && !i.done,
@@ -42,6 +45,16 @@ export function AddPhoto({
   const sent = () => {
     toast.success("Se agregó la foto.");
     router.refresh();
+  };
+  // What it shows first: the photo is asked for only with its caption (F2-I2).
+  const add = () => {
+    if (sending) return;
+    if (!caption.trim()) {
+      setCaptionMissing(true);
+      captionField.current?.focus();
+      return;
+    }
+    input.current?.click();
   };
   if (!live)
     return (
@@ -76,7 +89,7 @@ export function AddPhoto({
               receptionId,
               slot: "extra",
               zone: null,
-              caption: caption.trim() || null,
+              caption: caption.trim(),
             },
             shopId,
             () => {
@@ -86,26 +99,24 @@ export function AddPhoto({
           );
         }}
       />
-      <div className="grid gap-2 sm:flex sm:items-end">
-        <div className="grid flex-1 gap-1.5">
-          <label htmlFor="foto-agregada" className="text-app-label font-bold">
-            Qué muestra{" "}
-            <span className="font-semibold text-ink-muted">(opcional)</span>
-          </label>
-          <Input
-            id="foto-agregada"
-            autoComplete="off"
-            maxLength={CAPTION_MAX}
-            value={caption}
-            onChange={(e) => setCaption(e.currentTarget.value)}
-            placeholder="Ej.: Rayón que no se vio al recibir"
-          />
-        </div>
+      <div className="grid gap-2 sm:flex sm:items-start">
+        <PhotoCaption
+          ref={captionField}
+          id="foto-agregada"
+          value={caption}
+          onValue={(v) => {
+            setCaption(v);
+            if (v.trim()) setCaptionMissing(false);
+          }}
+          missing={captionMissing}
+          onEnter={add}
+          placeholder="Ej.: Rayón que no se vio al recibir"
+        />
         <button
           type="button"
           disabled={!!sending}
-          className={button}
-          onClick={() => input.current?.click()}
+          className={cn(button, "sm:mt-beside-field")}
+          onClick={add}
         >
           <Plus aria-hidden="true" weight="bold" className="size-4.5" />
           Agregar una foto

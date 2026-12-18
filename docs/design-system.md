@@ -206,6 +206,8 @@ Patterns on `/design` without a component of their own yet: tables (white panel,
 
 **A bar over a list** («Mostrando…», with its filter's way out): one panel, `rounded-panel border-2 border-border-strong bg-surface-paper`, at every width. No accent stripe along one side: on a rounded corner it is the coloured left border the anti-slop list bans.
 
+**Photo viewer** (`PhotoViewer`, `PhotoLink`, `src/components/ui/photo-viewer.tsx`; step 7, step 8's summary and a received reception): a tapped thumbnail opens its photo over the page, on an opaque ink backdrop. The photo fades and settles in (`dialog-in`) over its own thumbnail, blurred, until the full photo, fetched only now, has loaded; closing plays it backwards. The head holds the photo's name, «n de m» and a 56 px X («Cerrar la foto»); a tap beside the photo closes it too, a tap on it does not. Arrows move between the reception's photos: beside the photo from 40 rem, under it on a phone, dimmed and `aria-disabled` at either end; the keyboard's arrows and a swipe (48 px) do the same, and the next photo slides in from the side it comes from (`photo-next`, `photo-prev`). It is a Radix dialog: focus starts on the X and goes back to the thumbnail it opened from, the name is its title, and a move is announced. With reduced motion nothing slides or fades. Without scripts each thumbnail is a plain link that opens the photo in a tab of its own, as before.
+
 Icons: **Phosphor** (`@phosphor-icons/react/dist/ssr`) only, `weight="bold"` (or `fill` for the current nav item and error marks), 16–24 px, `aria-hidden` next to text. No emoji as icons.
 
 ### Money

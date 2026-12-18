@@ -1082,7 +1082,15 @@ export async function receptionById(
         (Array.isArray(kept?.corrections) ? kept.corrections : []).flatMap(
           (w) =>
             w && typeof w === "object" && "id" in w && typeof w.id === "string"
-              ? [[w.id, w as { before?: Prisma.JsonValue; after?: Prisma.JsonValue }] as const]
+              ? [
+                  [
+                    w.id,
+                    w as {
+                      before?: Prisma.JsonValue;
+                      after?: Prisma.JsonValue;
+                    },
+                  ] as const,
+                ]
               : [],
         ),
       );

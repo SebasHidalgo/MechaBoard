@@ -111,6 +111,10 @@
   --spacing-gut: clamp(1.25rem, 4vw, 2.5rem);
   --spacing-tap: 2.75rem;
   --spacing-tap-lg: 3.5rem;
+  /* A tall button beside a labelled field: its bottom on the field's (label, gap 1.5, then the 0.25rem it is taller). */
+  --spacing-beside-field: calc(
+    var(--text-app-label) * var(--text-app-label--line-height) + 0.125rem
+  );
   --spacing-app-xs: 0.25rem;
   --spacing-app-sm: 0.5rem;
   --spacing-app-md: 0.75rem;
@@ -169,6 +173,8 @@
   --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in);
   --animate-drop-in: drop-in var(--duration-drop) var(--ease-standard) both;
   --animate-pop-in: pop-in var(--duration-base) var(--ease-standard) both;
+  --animate-photo-next: photo-next var(--duration-base) var(--ease-standard);
+  --animate-photo-prev: photo-prev var(--duration-base) var(--ease-standard);
   @keyframes fade-in {
     from {
       opacity: 0;
@@ -216,6 +222,19 @@
     }
     100% {
       translate: 0 0;
+    }
+  }
+  /* The photo viewer's next or previous photo comes in from its side. */
+  @keyframes photo-next {
+    from {
+      opacity: 0;
+      translate: 2rem 0;
+    }
+  }
+  @keyframes photo-prev {
+    from {
+      opacity: 0;
+      translate: -2rem 0;
     }
   }
   @keyframes pop-in {
