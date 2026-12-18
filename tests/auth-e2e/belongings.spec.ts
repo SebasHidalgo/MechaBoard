@@ -100,7 +100,7 @@ test("things added from the chips and in the person's own words, changed and tak
   ]);
   await expect(line(page)).toContainText("Nota: La gata va en la cajuela");
   expect(await saved(d.id)).toMatchObject({
-    step: 6,
+    step: 7,
     belongings: [
       { item: "spare_tire", qty: 2 },
       { item: "jack" },

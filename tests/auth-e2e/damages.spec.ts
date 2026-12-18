@@ -142,7 +142,7 @@ test.describe.serial("each type's drawing, on a phone", () => {
       expect(sizes).toHaveLength(1);
       expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
       expect(await saved(d.id)).toMatchObject({
-        step: 6,
+        step: 7,
         damage_drawing: drawing,
         damages: [{ zone: a, kind: "scratch", note: "Abajo, viejo" }],
       });
@@ -184,7 +184,7 @@ test("«Sin daños visibles» in one tap, never with marks, each holding the oth
   await toReceiving(page);
   await expect(line).toHaveText("Sin daños visibles");
   expect(await saved(d.id)).toMatchObject({
-    step: 6,
+    step: 7,
     damage_drawing: "car",
     damages: [],
   });
