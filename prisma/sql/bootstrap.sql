@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261230100000', true);
+SELECT set_config('app.bootstrap_version', '20261231120000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3100,10 +3100,18 @@ BEGIN
   IF NEW.belongings IS NULL AND (NEW.step >= 6 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
   END IF;
-  -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason never beside a photo in a draft.
+  -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason with no photo in the draft, or the five guided ones, passing it or receiving; a draft may lack it again.
   IF NEW.status = 'draft' AND NEW.photos_none_reason IS NOT NULL
      AND EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id) THEN
     RAISE EXCEPTION 'reception_photos_both' USING ERRCODE = 'MB042';
+  END IF;
+  IF NEW.photos_none_reason IS NULL
+     AND (NEW.status <> 'draft'
+          OR (NEW.step >= 7 AND (TG_OP = 'INSERT' OR OLD.step < 7)))
+     AND (SELECT count(*) FROM public.reception_photos p
+          WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id
+            AND p.slot IN ('front', 'back', 'left', 'right', 'dashboard')) < 5 THEN
+    RAISE EXCEPTION 'reception_photos_missing' USING ERRCODE = 'MB041';
   END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;

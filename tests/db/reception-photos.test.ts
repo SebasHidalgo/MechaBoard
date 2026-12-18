@@ -230,12 +230,16 @@ describe("a draft's photos", () => {
     expect(await photo(shop, d.id, "extra")).toBe("MB043");
   });
 
-  it("never hold «No se pudieron tomar fotos» and its reason beside a photo in a draft; the reason trimmed, at most 300", async () => {
+  it("make step 7 required: passed with the five or «No se pudieron tomar fotos» and its reason, never both; the reason cleared leaves it to do", async () => {
     const d = await draft();
+    expect(await step(d.id, "step = 7")).toBe("MB041");
     await fiveOf(shop, d.id);
     expect(await step(d.id, "photos_none_reason = 'Sin luz.'")).toBe("MB042");
     expect(await step(d.id, "step = 7")).toEqual([{ step: 7 }]);
     const none = await draft();
+    expect(await step(none.id, "photos_none_reason = '   ', step = 7")).toBe(
+      "MB041",
+    );
     expect(
       await step(
         none.id,
@@ -253,16 +257,18 @@ describe("a draft's photos", () => {
     ).toEqual([{ photos_none_reason: "La cámara no sirve." }]);
     expect(
       await step(none.id, `photos_none_reason = '${"x".repeat(301)}'`),
-    ).toBe("23514"); // Unmarked by a photo sent (the photo's route): the reason goes, and the photo stays.
+    ).toBe("23514"); // Unmarked by a photo sent (the photo's route): the draft lacks step 7 again until its five arrive, and receiving waits.
     expect(await step(none.id, "photos_none_reason = NULL")).toEqual([
       { step: 7 },
     ]);
     expect(await photo(shop, none.id, "front")).toHaveLength(1);
+    expect(await step(none.id, ACCEPTED)).toBe("MB041");
   });
 
-  it("is received with its photos, and the customer saw each one received", async () => {
+  it("is received only with its photos or the reason, and the customer saw each one received", async () => {
     const d = await draft();
     await step(d.id, "step = 6");
+    expect(await step(d.id, ACCEPTED)).toBe("MB041");
     await fiveOf(shop, d.id);
     expect(await step(d.id, ACCEPTED)).toEqual([{ step: 8 }]);
     expect((await photosOf(d.id)).map((p) => p.seen)).toEqual(

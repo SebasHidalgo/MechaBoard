@@ -657,7 +657,7 @@ export async function saveStep(
     const fields = typed ?? fieldsOf(step, form, drawing);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
-    // The five photos or «none» with its reason, never both (R9; the database's MB042).
+    // The five photos or «none» with its reason, never both (R9; the database's MB041, MB042).
     if (step === 7 && fields.photosNoneReason && d.photos.length)
       return { ok: false, codes: [`${PHOTOS_NONE}.ambos`] };
     if (
@@ -756,7 +756,7 @@ export async function receiveReception(
     if (!d) return { ok: false, codes: ["recepcion.no-esta"] };
     if (d.status !== "draft")
       return { ok: false, codes: ["recepcion.recibida"] };
-    // Every step before receiving is required (R8, F2-H3, F2-I; the database's MB033, MB029, MB038, MB039, MB034, MB040).
+    // Every step before receiving is required (R8, F2-H3, F2-I; the database's MB033, MB029, MB038, MB039, MB034, MB040, MB041).
     if (d.step < 2) return { ok: false, codes: ["recepcion.orden"] };
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
