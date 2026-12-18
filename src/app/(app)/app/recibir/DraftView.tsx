@@ -475,7 +475,7 @@ async function Receive({
     ),
   ];
   const step = STEPS[STEPS.length - 1];
-  // A draft from before steps 3, 4 and 6 were required: «Recibir» waits for them, and says which (F2-H3).
+  // A required step without its answer (marks off a type changed since; F2-H3): «Recibir» waits for it, and says which.
   const missing = missingOf(d);
   return (
     <Frame

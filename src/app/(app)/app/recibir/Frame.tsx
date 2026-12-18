@@ -36,7 +36,7 @@ export function Frame({
   children: React.ReactNode;
 }) {
   const last = STEPS.length;
-  // A draft from before steps 3, 4 and 6 were required may lack them: each is marked until answered (F2-H3).
+  // A required step without its answer (marks off a type changed since; F2-H3) is marked until answered.
   const missing = draft ? missingOf(draft) : [];
   // No draft yet: nothing to keep. A draft stays in «En curso» on Inicio.
   const out = (

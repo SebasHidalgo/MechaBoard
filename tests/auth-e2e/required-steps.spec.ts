@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
-import { arranged, chipOf, next, stepUrl } from "../support/damages";
+import {
+  arranged,
+  chipOf,
+  next,
+  stepUrl,
+  toReceiving,
+} from "../support/damages";
 import { crDayIn, typePromise } from "../support/pickers";
 import { expect, test } from "../support/test";
 
@@ -232,35 +238,31 @@ test("without scripts: an empty step 3 or 4 said at its fields, a value with its
   });
 });
 
-test("a draft from before the steps were required: the summary marks what it lacks, and «Recibir» waits; without scripts the server refuses it", async ({
+test("a step its answer no longer settles (the vehicle's type changed under step 5's marks): the summary marks it, and «Recibir» waits; without scripts the server refuses it", async ({
   page,
 }) => {
   const t = await team("faltan");
-  const d = await draft(t, "automobile", 2);
-  // Saved under the old rule (F2-H2): steps 3, 4 and 6 skipped.
+  const d = await draft(t);
+  // Step 5 saved with a car's trunk, step 6 with «No deja nada»; then the car is a motorcycle, which has no trunk.
   await written(
     t.reception,
-    "UPDATE receptions SET damages = '[]', step = 6 WHERE id = $1 RETURNING id",
+    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id`,
     [d.id],
   );
+  await db.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
+    d.vehicle,
+  ]);
   await signIn(page, t.reception.email);
   await page.goto(stepUrl(d.id, 8));
   const missing = page.locator("[data-notice]").filter({
     hasText: "Antes de recibir, complete estos pasos",
   });
   await expect(missing.getByRole("listitem")).toHaveText([
-    "Paso 3, Qué reporta el cliente: falta anotar lo que reporta el cliente.",
-    "Paso 4, Kilometraje y combustible: falta anotar el kilometraje y el combustible.",
-    "Paso 6, Pertenencias: falta anotar las pertenencias.",
+    "Paso 5, Daños visibles: falta anotar los daños.",
   ]);
-  for (const line of [
-    "Falta anotar lo que reporta el cliente.",
-    "Falta anotar el kilometraje y el combustible.",
-    "Falta anotar las pertenencias.",
-  ])
-    await expect(
-      page.getByRole("definition").filter({ hasText: line }),
-    ).toHaveCount(1);
+  await expect(
+    page.getByRole("definition").filter({ hasText: "Falta anotar los daños." }),
+  ).toHaveCount(1);
 
   // Everything else ready: «Recibir» is held, says why, and a tap receives nothing.
   await typePromise(page);
@@ -276,21 +278,7 @@ test("a draft from before the steps were required: the summary marks what it lac
   await expect(page).toHaveURL(at(d.id, 8));
   expect((await saved(d.id)).step).toBe(6);
 
-  // The step's link goes there, past the question a typed promise asks; once it is saved, the summary drops it.
-  await missing.getByRole("link", { name: /^Paso 3/ }).click();
-  await page
-    .getByRole("alertdialog")
-    .or(page.getByRole("dialog"))
-    .getByRole("button", { name: "Salir", exact: true })
-    .click();
-  await expect(page).toHaveURL(at(d.id, 3));
-  await words(page).fill("Ruido al frenar.");
-  await next(page);
-  await expect(page).toHaveURL(at(d.id, 4));
-  await page.goto(stepUrl(d.id, 8));
-  await expect(missing.getByRole("listitem")).toHaveCount(2);
-
-  // Without scripts the button is a plain submit: the server refuses, at the first step lacking.
+  // Without scripts the button is a plain submit: the server refuses, at the step lacking.
   await page.route(NO_SCRIPTS, (r) => r.abort());
   await page.reload();
   await page.getByLabel("Fecha", { exact: true }).fill(crDayIn(7));
@@ -304,13 +292,21 @@ test("a draft from before the steps were required: the summary marks what it lac
   await receive.click({ force: true });
   await expect(page).toHaveURL(/&paso=8&respuesta=[\w-]+$/);
   await expect(
-    page.getByText(
-      "Primero anote el kilometraje y el combustible, en el paso 4.",
-    ),
+    page.getByText("Primero anote los daños, en el paso 5."),
   ).toHaveCount(1);
   const { rows } = await db.query(
     "SELECT status FROM receptions WHERE id = $1",
     [d.id],
   );
   expect(rows).toEqual([{ status: "draft" }]);
+
+  // The step's link goes there; once it is saved on the motorcycle's drawing, the summary drops it and «Recibir» is free.
+  await page.unroute(NO_SCRIPTS);
+  await page.goto(stepUrl(d.id, 8));
+  await missing.getByRole("link", { name: /^Paso 5/ }).click();
+  await expect(page).toHaveURL(at(d.id, 5));
+  await chipOf(page, "Sin daños visibles").click();
+  await toReceiving(page);
+  await expect(missing).toHaveCount(0);
+  await expect(receive).not.toHaveAttribute("aria-disabled", "true");
 });

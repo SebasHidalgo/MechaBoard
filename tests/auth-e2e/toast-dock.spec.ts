@@ -129,7 +129,7 @@ for (const size of [
          SELECT $1, c.id, $2, 'suv', 'toyota', 'toyota-rush', 2020, 'red' FROM c RETURNING id, customer_id
        )
        INSERT INTO receptions (shop_id, vehicle_id, customer_id, step)
-       SELECT $1, v.id, v.customer_id, 3 FROM v RETURNING id`,
+       SELECT $1, v.id, v.customer_id, 2 FROM v RETURNING id`,
       [shopId, `DCK${size.width}`],
     );
     await page.goto(`/app/recibir?recepcion=${rows[0].id}&paso=3`);

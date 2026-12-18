@@ -551,6 +551,43 @@ describe("voiding (F2-H2, R12)", () => {
     );
   });
 
+  it("an erasure landing between the server's read and its write: the database refuses (MB029), and the page says the same (F2-H3's second PR)", async () => {
+    const r = await received();
+    const lock = await owner.connect();
+    try {
+      await lock.query("BEGIN");
+      // The row held: the voiding reads it, then waits at its write while the erasure commits.
+      await lock.query("SELECT 1 FROM receptions WHERE id = $1 FOR UPDATE", [
+        r.id,
+      ]);
+      const { rows } = await lock.query("SELECT pg_backend_pid() AS pid");
+      as("owner");
+      const pending = voiding(r.id, "Se recibió por error.");
+      await expect
+        .poll(async () => {
+          const { rows: waiting } = await owner.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          return waiting[0].n;
+        })
+        .toBe(1);
+      await lock.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+        r.customer,
+      ]);
+      await lock.query("COMMIT");
+      expect(landing(await pending)).toBe(
+        `/app/recepciones/${r.id}?aviso=anulacion-borrado`,
+      );
+    } finally {
+      lock.release();
+    }
+    expect(await row(r.id)).toMatchObject({
+      status: "received",
+      void_reason: null,
+    });
+  });
+
   it("reception and a mechanic are refused", async () => {
     const r = await received();
     for (const role of ["reception", "mechanic"] as const) {

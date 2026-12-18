@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261229100200', true);
+SELECT set_config('app.bootstrap_version', '20261229110000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2731,6 +2731,11 @@ BEGIN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
+    -- Nothing new once its customer is erased (R16): no correction, nor a voiding's reason (F2-H3).
+    IF own AND EXISTS (SELECT 1 FROM public.customers c
+                       WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+    END IF;
     -- Voiding changes nothing else: who, when and why are recorded; the number stays, never used again (R18).
     IF own AND NEW.status = 'voided' THEN
       reason := NEW.void_reason;
@@ -2749,10 +2754,17 @@ BEGIN
       RETURN NEW;
     END IF;
     IF own THEN
-      -- A correction (F2-H2): none once its customer is erased; marks on the drawing received; a promise still ahead.
-      IF EXISTS (SELECT 1 FROM public.customers c
-                 WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
-        RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+      -- A correction (F2-H2): a required part never emptied, one received without it kept so (F2-H3); marks on the drawing received; a promise still ahead.
+      IF NEW.reported IS NULL AND OLD.reported IS NOT NULL THEN
+        RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';
+      END IF;
+      IF (NEW.odometer_km, NEW.odometer_unreadable, NEW.fuel, NEW.fuel_unreadable)
+           IS DISTINCT FROM (OLD.odometer_km, OLD.odometer_unreadable, OLD.fuel, OLD.fuel_unreadable)
+         AND ((NEW.odometer_km IS NULL AND NOT NEW.odometer_unreadable) OR (NEW.fuel IS NULL AND NOT NEW.fuel_unreadable)) THEN
+        RAISE EXCEPTION 'reception_reading_missing' USING ERRCODE = 'MB039';
+      END IF;
+      IF NEW.belongings IS NULL AND OLD.belongings IS NOT NULL THEN
+        RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
       END IF;
       IF NEW.damages IS DISTINCT FROM OLD.damages AND NOT coalesce(app.damages_ok(OLD.damage_drawing, NEW.damages), false) THEN
         RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
@@ -2798,8 +2810,8 @@ BEGIN
     RAISE EXCEPTION 'reception_vehicle' USING ERRCODE = 'foreign_key_violation',
       CONSTRAINT = 'receptions_shop_id_vehicle_id_fkey';
   END IF;
-  -- The vehicle and the customer before any later step (R8, F2-F5); a restart carries its reach, step 4 at most, in the transaction that starts it (F2-F3).
-  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 AND (OLD.created_at <> now() OR NEW.step > 4) THEN
+  -- The vehicle and the customer before any later step (R8, F2-F5); a restart reaches step 2 at most, the report being required (F2-H3).
+  IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 THEN
     RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
   END IF;
   -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).
@@ -2817,12 +2829,24 @@ BEGIN
   ELSE
     RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
   END IF;
+  -- Steps 3 and 4 are required (R8, F2-H3): the report, then the mileage or its «none» and the level or its «none».
+  IF NEW.reported IS NULL AND (NEW.step >= 3 OR NEW.status <> 'draft') THEN
+    RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';
+  END IF;
+  IF ((NEW.odometer_km IS NULL AND NOT NEW.odometer_unreadable) OR (NEW.fuel IS NULL AND NOT NEW.fuel_unreadable))
+     AND (NEW.step >= 4 OR NEW.status <> 'draft') THEN
+    RAISE EXCEPTION 'reception_reading_missing' USING ERRCODE = 'MB039';
+  END IF;
   -- Step 5 is required (R8, F2-G2): no draft reaches it or goes past it with nothing recorded, and none is received with no mark on the drawing it has now.
   IF (NEW.damages IS NULL AND (NEW.step >= 5 OR NEW.status <> 'draft'))
      OR (NEW.status <> 'draft' AND NEW.damages <> '[]'::jsonb
          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(NEW.damages) AS m
                          WHERE m ->> 'zone' = ANY (app.damage_zones(app.damage_drawing(car_type))))) THEN
     RAISE EXCEPTION 'reception_damages_missing' USING ERRCODE = 'MB034';
+  END IF;
+  -- Step 6 is required (R8, F2-H3): something left, or «No deja nada» (an empty list).
+  IF NEW.belongings IS NULL AND (NEW.step >= 6 OR NEW.status <> 'draft') THEN
+    RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
   END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;

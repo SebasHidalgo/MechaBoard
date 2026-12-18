@@ -81,7 +81,7 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
   for (const set of [
     "step = 2",
     "reported = 'Frenos.', odometer_km = 48000, fuel = 2, step = 4",
-    "damages = '[]', step = 6",
+    "damages = '[]', belongings = '[]', step = 6",
     "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
   ]) {
     const done = await update("reception", id, set, [], t);
@@ -176,7 +176,7 @@ describe("correcting a received reception (F2-H2)", () => {
       after: { damages: [{ zone: "hood", kind: "dent", note: "Golpe Ñ" }] },
     });
     expect(by.belongings).toMatchObject({
-      before: { belongings: null, note: null },
+      before: { belongings: [], note: null },
       after: {
         belongings: [
           { item: "spare_tire", qty: 2 },
@@ -549,7 +549,7 @@ describe("erasing the customer (R16)", () => {
     expect((await row(r.id)).status).toBe("voided");
   });
 
-  it("after it, nothing is corrected back in; voiding still is, with its reason", async () => {
+  it("after it, nothing is corrected back in, nor voided: no reason is written (F2-H3)", async () => {
     const r = await received(shop, "Ana Ñ Borrada");
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       r.customer,
@@ -557,47 +557,15 @@ describe("erasing the customer (R16)", () => {
     expect(await update("owner", r.id, "brought_by_name = 'Otra vez Ñ'")).toBe(
       "MB029",
     );
-    expect(
-      await update(
-        "owner",
-        r.id,
-        "status = 'voided', void_reason = 'Duplicada.'",
-      ),
-    ).not.toBeTypeOf("string");
+    for (const role of ["owner", "admin"] as const)
+      expect(
+        await update(role, r.id, "status = 'voided', void_reason = 'Doble.'"),
+      ).toBe("MB029");
     expect(await row(r.id)).toMatchObject({
-      status: "voided",
-      void_reason: "Duplicada.",
+      status: "received",
+      void_reason: null,
+      voided_at: null,
       brought_by_name: null,
     });
-  });
-
-  it("an «Otro» left wordless by the erasure still lets it be voided", async () => {
-    const r = await received(shop, "Ana Ñ Otro");
-    await update("owner", r.id, "belongings = $2::jsonb", [
-      JSON.stringify([{ item: "other", text: "Caja de herramientas" }]),
-    ]);
-    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
-      r.customer,
-    ]);
-    expect((await row(r.id)).belongings).toEqual([{ item: "other" }]);
-    expect(
-      await update("admin", r.id, "status = 'voided', void_reason = 'Doble.'"),
-    ).not.toBeTypeOf("string");
-    expect(await row(r.id)).toMatchObject({
-      status: "voided",
-      belongings: [{ item: "other" }],
-    });
-  });
-
-  it("a voiding says why, an erased customer's reception too", async () => {
-    const r = await received(shop, "Ana Ñ Sin Motivo");
-    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
-      r.customer,
-    ]);
-    expect(await update("owner", r.id, "status = 'voided'")).toBe("23514");
-    expect(
-      await update("owner", r.id, "status = 'voided', void_reason = '  '"),
-    ).toBe("23514");
-    expect((await row(r.id)).status).toBe("received");
   });
 });

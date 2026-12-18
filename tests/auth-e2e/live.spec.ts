@@ -15,7 +15,7 @@ import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
 import { crDayIn, dateField, typePromise } from "../support/pickers";
 import { toast } from "../support/toasts";
-import { RECEIVED, TO_CUSTOMER } from "../support/received";
+import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -401,7 +401,7 @@ test("a reception discarded or received while someone types: what they typed sta
   await words(lucia).fill("Ahora también vibra.");
   await written(
     t.owner,
-    `UPDATE receptions SET ${TO_CUSTOMER} WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED} WHERE id = $1 RETURNING id`,
     [second],
   );
   await written(

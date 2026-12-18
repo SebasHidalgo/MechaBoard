@@ -158,6 +158,9 @@ const REFUSALS: Record<string, () => Error> = {
   // The server refuses it first (saveStep); this holds it for any other writer.
   MB033: () => new ForbiddenError("reception_step_order"),
   MB034: () => new ForbiddenError("reception_damages_missing"),
+  MB038: () => new ForbiddenError("reception_report_missing"),
+  MB039: () => new ForbiddenError("reception_reading_missing"),
+  MB040: () => new ForbiddenError("reception_belongings_missing"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // The server checks first (correctReception, voidReception); only a voiding or midnight meanwhile meets MB036, a forged request MB037.
