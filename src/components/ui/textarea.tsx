@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useState } from "react";
-import { firstValue } from "@/lib/first-value";
+import { firstValue, typedBack } from "@/lib/first-value";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
@@ -19,16 +19,19 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
     live || typeof document === "undefined" ? null : typedBefore(props.id),
   );
   const id = props.id;
+  const saved = String(props.defaultValue ?? props.value ?? "");
   useLayoutEffect(() => {
     const el = id ? document.getElementById(id) : null;
     if (!(el instanceof HTMLTextAreaElement)) return;
-    if (typed === null || el.value === typed) return;
+    // Typing while React took the page over is newer than the first read: it stays.
+    const back = typedBack(typed, el.value, saved);
+    if (back === null) return;
     Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
       "value",
-    )?.set?.call(el, typed);
+    )?.set?.call(el, back);
     el.dispatchEvent(new Event("input", { bubbles: true }));
-  }, [id, typed]);
+  }, [id, typed, saved]);
   return (
     <textarea
       data-slot="textarea"
