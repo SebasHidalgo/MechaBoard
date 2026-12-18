@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20261229110000', true);
+SELECT set_config('app.bootstrap_version', '20261230100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2091,6 +2091,13 @@ BEGIN
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
       AND (r.customer_id = NEW.id OR r.vehicle_id IN (
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
+    -- Each received reception under 12 months old keeps its words and who accepted, for the owner and the admin, until then (F2-I, R16).
+    INSERT INTO public.reception_evidence (shop_id, reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by)
+    SELECT r.shop_id, r.id, r.received_at + interval '12 months', r.reported, r.belongings, r.belongings_note, r.damages, r.accepted_by
+    FROM public.receptions r
+    WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
+      AND r.received_at + interval '12 months' > now()
+    ON CONFLICT DO NOTHING;
     -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
       reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL,
@@ -2487,6 +2494,13 @@ DROP POLICY IF EXISTS reception_corrections_members ON public.reception_correcti
 CREATE POLICY reception_corrections_members ON public.reception_corrections
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+-- An erased customer's reception's words (F2-I, R16): the owner and the admin read them until they are 12 months old; the erasure alone writes them.
+GRANT SELECT (shop_id, reception_id, created_at, kept_until, reported, belongings, belongings_note, damages, accepted_by)
+  ON public.reception_evidence TO app_user;
+DROP POLICY IF EXISTS reception_evidence_managers ON public.reception_evidence;
+CREATE POLICY reception_evidence_managers ON public.reception_evidence
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin') AND kept_until > now());
 DROP POLICY IF EXISTS shop_counters_members ON public.shop_counters;
 CREATE POLICY shop_counters_members ON public.shop_counters
   FOR SELECT TO app_user
@@ -2502,6 +2516,17 @@ DROP POLICY IF EXISTS receptions_stale_delete ON public.receptions;
 CREATE POLICY receptions_stale_delete ON public.receptions
   FOR DELETE TO app_job
   USING ((SELECT app.job_kind()) = 'reception_drafts' AND status = 'draft' AND updated_at < now() - interval '7 days');
+
+-- Evidence 12 months old (F2-I, R16): the daily job deletes it.
+GRANT SELECT (shop_id, reception_id, kept_until), DELETE ON public.reception_evidence TO app_job;
+DROP POLICY IF EXISTS reception_evidence_due_read ON public.reception_evidence;
+CREATE POLICY reception_evidence_due_read ON public.reception_evidence
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'reception_evidence' AND kept_until <= now());
+DROP POLICY IF EXISTS reception_evidence_due_delete ON public.reception_evidence;
+CREATE POLICY reception_evidence_due_delete ON public.reception_evidence
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'reception_evidence' AND kept_until <= now());
 
 -- Who brought each reception's phone, for the roles that see contacts (R12), in the caller's shop.
 CREATE OR REPLACE FUNCTION app.reception_contacts(ids uuid[])

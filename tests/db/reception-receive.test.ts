@@ -56,11 +56,14 @@ const {
   draftById,
   draftCount,
   draftsInProgress,
+  findPlate,
   receiveReception,
   receptionById,
   reviewedOf,
   shopTerms,
 } = await import("@/server/modules/receptions/receptions");
+const { deleteExpiredEvidence } =
+  await import("@/server/modules/receptions/retention");
 const { carriedAnswer } = await import("@/server/actions/carry");
 const { newFormToken } = await import("@/server/actions/once");
 const { ACCEPTED_BY_MAX, crDay, REVIEW_AGAIN } =
@@ -573,7 +576,7 @@ describe("the received reception", () => {
     expect(await receptionById(shop.ctx.owner, open.id)).toBeNull();
   });
 
-  it("keeps the customer as received, and loses their name with an erasure (R16, R18); the text stays", async () => {
+  it("keeps the customer as received; an erasure takes their name, and leaves the words and who accepted to the owner and the admin for 12 months (R16, R18)", async () => {
     const d = await ready();
     await receive(await step8(d.id));
     await owner.query(
@@ -584,14 +587,73 @@ describe("the received reception", () => {
       "Ana Ñ Recibe",
     );
     await eraseCustomer(shop.ctx.owner, d.customer);
-    expect(await receptionById(shop.ctx.owner, d.id)).toMatchObject({
-      owner: { name: null },
-      broughtByName: null,
-      accepted: {
-        by: null,
-        text: expect.stringContaining("El cliente revisó con"),
-      },
+    const until = new Date((await row(d.id)).received_at);
+    until.setUTCFullYear(until.getUTCFullYear() + 1);
+    const text = expect.stringContaining("El cliente revisó con");
+    for (const role of ["owner", "admin"] as const)
+      expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
+        owner: { name: null },
+        broughtByName: null,
+        reported: "Frenos.",
+        keptUntil: until,
+        accepted: { by: "Ana Ñ Recibe", text },
+      });
+    for (const role of ["reception", "mechanic"] as const)
+      expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
+        owner: { name: null },
+        reported: null,
+        keptUntil: null,
+        accepted: { by: null, text },
+      });
+  });
+
+  it("is still found after an erasure: «Recibir» finds its vehicle by the plate, and the vehicle's history lists it by its number", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    const { number, plate_snapshot: plate } = await row(d.id);
+    await eraseCustomer(shop.ctx.owner, d.customer);
+    const found = await findPlate(shop.ctx.reception, plate);
+    expect(found.exact).toMatchObject({
+      vehicle: { id: d.vehicle },
+      owner: { erased: true },
+      lastVisit: { at: expect.any(Date) },
     });
+    for (const role of ["owner", "admin"] as const)
+      expect(
+        (await vehicleTrail(shop.ctx[role], d.vehicle)).events,
+        role,
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: "reception.received",
+            reception: { id: d.id, number, status: "received" },
+          }),
+        ]),
+      );
+  });
+
+  it("shows an erased customer's words to no one once 12 months old, and the daily job deletes them", async () => {
+    const due = await ready();
+    await receive(await step8(due.id));
+    const kept = await ready();
+    await receive(await step8(kept.id));
+    await eraseCustomer(shop.ctx.owner, due.customer);
+    await eraseCustomer(shop.ctx.owner, kept.customer);
+    await owner.query(
+      "UPDATE reception_evidence SET created_at = now() - interval '13 months', kept_until = now() - interval '1 minute' WHERE reception_id = $1",
+      [due.id],
+    );
+    expect(await receptionById(shop.ctx.owner, due.id)).toMatchObject({
+      reported: null,
+      keptUntil: null,
+      accepted: { by: null },
+    });
+    expect(await deleteExpiredEvidence()).toBeGreaterThanOrEqual(1);
+    const left = await owner.query(
+      "SELECT reception_id FROM reception_evidence WHERE reception_id = ANY($1)",
+      [[due.id, kept.id]],
+    );
+    expect(left.rows).toEqual([{ reception_id: kept.id }]);
   });
 
   it("puts a line with its number in the customer's and the vehicle's trails", async () => {

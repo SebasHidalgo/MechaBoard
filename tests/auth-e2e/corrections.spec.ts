@@ -1,6 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
-import { promisedShown } from "../../src/lib/acceptance";
+import { crDay, promisedShown } from "../../src/lib/acceptance";
+import { dayShown } from "../../src/lib/calendar";
 import { signIn } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
@@ -403,6 +404,42 @@ test("an erased customer's reception is not voided: a page left open is refused 
     again.getByText("Los datos de su cliente se borraron"),
   ).toBeVisible();
   await expect(again.getByLabel("Por qué la anula")).toHaveCount(0);
+});
+
+test("an erased customer's reception keeps what was reported and who accepted for the owner, until the day it says; reception sees neither (F2-I, R16)", async ({
+  browser,
+}) => {
+  const { t, id } = await received("respaldo");
+  // The screen to erase comes in F2-K.
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  const until = new Date((await row(id)).received_at);
+  until.setUTCFullYear(until.getUTCFullYear() + 1);
+  const owner = await as(browser, t.owner);
+  await owner.goto(`/app/recepciones/${id}`);
+  await expect(owner.getByText("Respaldo de esta recepción")).toBeVisible();
+  await expect(
+    owner.getByText(
+      `Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(until))}, y solo los ven el Dueño y Administración.`,
+    ),
+  ).toBeVisible();
+  await expect(owner.getByText("Chilla al frenar.")).toBeVisible();
+  await expect(
+    owner.getByText(/^Ana Ñ Acepta aceptó en el mostrador/),
+  ).toBeVisible();
+  await expect(owner.getByText("Cliente borrado").first()).toBeVisible();
+  const desk = await as(browser, t.reception);
+  await desk.goto(`/app/recepciones/${id}`);
+  await expect(desk.getByText("Cliente borrado").first()).toBeVisible();
+  await expect(
+    desk.getByText(/^El cliente aceptó en el mostrador/),
+  ).toBeVisible();
+  await expect(desk.getByText("Chilla al frenar.")).toHaveCount(0);
+  await expect(desk.getByText("Ana Ñ Acepta")).toHaveCount(0);
+  await expect(desk.getByText("Respaldo de esta recepción")).toHaveCount(0);
 });
 
 test("without scripts: a correction refused at its field then saved, and a voiding, through the pages' own forms", async ({

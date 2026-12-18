@@ -41,7 +41,9 @@ export type Attempt =
   | { action: "receiveVehicles" }
   // A received reception (R12, F2-H2): reception corrects it on the day it was received only, in Costa Rica.
   | { action: "correctReception"; sameDay: boolean }
-  | { action: "voidReception" };
+  | { action: "voidReception" }
+  // An erased customer's reception's words and photos, kept 12 months (R16, F2-I).
+  | { action: "readEvidence" };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -75,6 +77,7 @@ export function can(actor: Role, a: Attempt): boolean {
       return actor !== "mechanic";
     case "viewFullIdNumber":
     case "readCustomerTrail":
+    case "readEvidence":
       return actor === "owner" || actor === "admin";
     case "eraseCustomer":
       return actor === "owner";

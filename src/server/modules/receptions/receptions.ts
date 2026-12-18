@@ -990,6 +990,21 @@ export async function receptionById(
           ? (r.damageDrawing as Drawing)
           : drawingOf(r.vehicle.type);
       const seesContacts = can(me.role, { action: "viewCustomerContacts" });
+      // An erased customer's words, kept for the owner and the admin until the reception is 12 months old (R16).
+      const kept =
+        r.customerSnapshot === null && can(me.role, { action: "readEvidence" })
+          ? await db.receptionEvidence.findFirst({
+              where: { receptionId: id },
+              select: {
+                keptUntil: true,
+                reported: true,
+                belongings: true,
+                belongingsNote: true,
+                damages: true,
+                acceptedBy: true,
+              },
+            })
+          : null;
       const [names, brought, phones] = await Promise.all([
         namesOf(db, [
           r.acceptedStaffId,
@@ -1062,7 +1077,7 @@ export async function receptionById(
         promisedAt: r.promisedAt,
         accepted: {
           via: r.acceptedVia,
-          by: r.acceptedBy,
+          by: kept?.acceptedBy ?? r.acceptedBy,
           staff: (r.acceptedStaffId && names.get(r.acceptedStaffId)) ?? null,
           at: r.acceptedAt,
           version: r.termsVersion ?? "",
@@ -1074,15 +1089,16 @@ export async function receptionById(
         owner: { id: r.customerId, ...ownerAsReceived(r.customerSnapshot) },
         broughtByName: r.broughtByName,
         broughtByPhone: brought[0]?.brought_by_phone ?? null,
-        reported: r.reported,
+        reported: kept?.reported ?? r.reported,
         odometerKm: r.odometerKm,
         odometerUnreadable: r.odometerUnreadable,
         fuel: r.fuel,
         fuelUnreadable: r.fuelUnreadable,
         drawing,
-        damages: storedDamages(r.damages, drawing),
-        belongings: storedBelongings(r.belongings),
-        belongingsNote: r.belongingsNote,
+        damages: storedDamages(kept?.damages ?? r.damages, drawing),
+        belongings: storedBelongings(kept?.belongings ?? r.belongings),
+        belongingsNote: kept?.belongingsNote ?? r.belongingsNote,
+        keptUntil: kept?.keptUntil ?? null,
       };
     },
     { snapshot: true },

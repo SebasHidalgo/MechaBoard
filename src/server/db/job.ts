@@ -14,7 +14,8 @@ type JobKind =
   | "auth_log_retention"
   | "code_request_retention"
   | "form_reload_retention"
-  | "reception_drafts";
+  | "reception_drafts"
+  | "reception_evidence";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
 /** One short transaction for a job, with every context's timeouts (docs/tenancy.md, "Contexts"). */

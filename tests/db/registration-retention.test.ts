@@ -282,6 +282,7 @@ describe("the daily run", () => {
       "pilotIpHashes",
       "pilotRequests",
       "receptionDrafts",
+      "receptionEvidence",
       "shopInvitations",
     ]);
     expect(counts.shopInvitations).toBeGreaterThanOrEqual(1);

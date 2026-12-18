@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { promisedShown, receptionNumber } from "@/lib/acceptance";
+import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
+import { dayShown } from "@/lib/calendar";
 import {
   CORRECT_TITLE,
   correctHref,
@@ -106,6 +107,13 @@ export default async function Page({
                 Motivo: {r.voided.reason}
               </span>
             )}
+          </span>
+        </Notice>
+      )}
+      {r.keptUntil && (
+        <Notice title="Respaldo de esta recepción">
+          <span className="numeric">
+            {`Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(r.keptUntil))}, y solo los ven el ${roleName("owner")} y ${roleName("admin")}.`}
           </span>
         </Notice>
       )}

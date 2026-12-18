@@ -169,6 +169,7 @@ model Shop {
   counter              ShopCounter?
   receptionConflicts   ReceptionConflict[]
   receptionCorrections ReceptionCorrection[]
+  receptionEvidence    ReceptionEvidence[]
 
   @@index([canton])
   @@map("shops")
@@ -705,6 +706,7 @@ model Reception {
   customer           Customer              @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
   conflicts          ReceptionConflict[]
   corrections        ReceptionCorrection[]
+  evidence           ReceptionEvidence?
   events             CustomerEvent[]
   staffEvents        MembershipEvent[]
 
@@ -738,6 +740,27 @@ model ReceptionCorrection {
 
   @@index([shopId, receptionId, createdAt])
   @@map("reception_corrections")
+}
+
+// An erased customer's received reception's words, kept for the owner and the admin until it is 12 months old (F2-I, R16); only the database writes them.
+model ReceptionEvidence {
+  shopId         String    @map("shop_id") @db.Uuid
+  receptionId    String    @map("reception_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // Received at, plus 12 months: the daily job deletes it then, and no one reads it after.
+  keptUntil      DateTime  @map("kept_until") @db.Timestamptz(6)
+  reported       String?
+  // The lists as they were, with their words.
+  belongings     Json?
+  belongingsNote String?   @map("belongings_note")
+  damages        Json?
+  acceptedBy     String?   @map("accepted_by")
+  shop           Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception      Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shopId, receptionId])
+  @@index([keptUntil])
+  @@map("reception_evidence")
 }
 
 // What a save without scripts typed when another save came first, until its person chooses (F2-F2).

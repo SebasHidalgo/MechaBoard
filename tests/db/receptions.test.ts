@@ -856,6 +856,158 @@ describe("erasing the customer", () => {
   });
 });
 
+describe("an erased customer's evidence (F2-I, R16)", () => {
+  const EVIDENCE =
+    "SELECT reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by FROM reception_evidence WHERE reception_id = $1";
+  const erase = (customerId: string) =>
+    as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customers SET erased_at = now() WHERE id = $1",
+      [customerId],
+    );
+  // Received at the counter with a word of its own in each free text.
+  async function worded(token: string) {
+    const d = await draft();
+    await save(
+      d.id,
+      "reported = $2, odometer_km = 45300, fuel = 2, damages = $3, belongings = $4, belongings_note = $5",
+      [
+        `Frenos ${token}`,
+        JSON.stringify([
+          { zone: "hood", kind: "dent", note: `Abajo ${token}` },
+        ]),
+        JSON.stringify([{ item: "other", text: `Caja ${token}` }]),
+        `Nota ${token}`,
+      ],
+    );
+    await save(d.id, "step = 2");
+    await save(d.id, "step = 6");
+    await counter(d.id, `Ana ${token}`);
+    return d;
+  }
+  // Moved back in time as only the database's owner can.
+  async function aged(id: string, interval: string) {
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        `UPDATE receptions SET received_at = received_at - interval '${interval}', accepted_at = accepted_at - interval '${interval}', promised_at = promised_at - interval '${interval}' WHERE id = $1`,
+        [id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+  }
+
+  it("keeps a received reception's words and who accepted, until it is 12 months old, for the owner and the admin alone", async () => {
+    const token = `GUARDAR${randomInt(1_000_000)}`;
+    const d = await worded(token);
+    const received = await row(d.id);
+    expect(await erase(d.customer)).toEqual([]);
+    expect(await row(d.id)).toMatchObject({
+      reported: null,
+      belongings_note: null,
+      accepted_by: null,
+      customer_snapshot: null,
+    });
+    const kept = {
+      reception_id: d.id,
+      reported: `Frenos ${token}`,
+      belongings: [{ item: "other", text: `Caja ${token}` }],
+      belongings_note: `Nota ${token}`,
+      damages: [{ zone: "hood", kind: "dent", note: `Abajo ${token}` }],
+      accepted_by: `Ana ${token}`,
+    };
+    for (const role of ["owner", "admin"] as const) {
+      const seen = await as("app_user", ctx(shop, role), EVIDENCE, [d.id]);
+      expect(seen, role).toMatchObject([kept]);
+      const until = new Date(received.received_at);
+      until.setUTCFullYear(until.getUTCFullYear() + 1);
+      expect((seen as { kept_until: Date }[])[0].kept_until, role).toEqual(
+        until,
+      );
+    }
+    for (const role of ["reception", "mechanic"] as const)
+      expect(
+        await as("app_user", ctx(shop, role), EVIDENCE, [d.id]),
+        role,
+      ).toEqual([]);
+    expect(await as("app_user", ctx(other, "owner"), EVIDENCE, [d.id])).toEqual(
+      [],
+    );
+  });
+
+  it("keeps nothing of a reception already 12 months old, and nothing of a customer not erased", async () => {
+    const old = await worded("VIEJA");
+    await aged(old.id, "12 months 1 day");
+    const kept = await worded("SIGUE");
+    await erase(old.customer);
+    expect((await owner.query(EVIDENCE, [old.id])).rows).toEqual([]);
+    expect(await row(old.id)).toMatchObject({ reported: null });
+    expect((await owner.query(EVIDENCE, [kept.id])).rows).toEqual([]);
+    expect(await row(kept.id)).toMatchObject({ reported: "Frenos SIGUE" });
+  });
+
+  it("is read by no one once 12 months old, and the daily job deletes it then", async () => {
+    const due = await worded("VENCE");
+    const fresh = await worded("QUEDA");
+    await erase(due.customer);
+    await erase(fresh.customer);
+    await owner.query(
+      "UPDATE reception_evidence SET created_at = now() - interval '13 months', kept_until = now() - interval '1 minute' WHERE reception_id = $1",
+      [due.id],
+    );
+    expect(
+      await as("app_user", ctx(shop, "owner"), EVIDENCE, [due.id]),
+    ).toEqual([]);
+    const job = { job: "reception_evidence" };
+    const ids = [[due.id, fresh.id]];
+    expect(
+      await as(
+        "app_job",
+        job,
+        "SELECT reception_id FROM reception_evidence WHERE reception_id = ANY($1)",
+        ids,
+      ),
+    ).toEqual([{ reception_id: due.id }]);
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_drafts" },
+        "DELETE FROM reception_evidence WHERE reception_id = ANY($1) RETURNING reception_id",
+        ids,
+      ),
+    ).toEqual([]);
+    expect(
+      await as(
+        "app_job",
+        job,
+        "DELETE FROM reception_evidence WHERE reception_id = ANY($1) RETURNING reception_id",
+        ids,
+      ),
+    ).toEqual([{ reception_id: due.id }]);
+    expect((await owner.query(EVIDENCE, [fresh.id])).rows).toHaveLength(1);
+  });
+
+  it("is written by the erasure alone: no app role inserts, changes or deletes it", async () => {
+    const d = await worded("SOLA");
+    await erase(d.customer);
+    for (const sql of [
+      "INSERT INTO reception_evidence (shop_id, reception_id, kept_until) VALUES ($1, gen_random_uuid(), now() + interval '1 day')",
+      "UPDATE reception_evidence SET reported = 'otra' WHERE shop_id = $1",
+      "DELETE FROM reception_evidence WHERE shop_id = $1",
+    ])
+      expect(
+        await as("app_user", ctx(shop, "owner"), sql, [shop.shopId]),
+        sql,
+      ).toBe("42501");
+    expect((await owner.query(EVIDENCE, [d.id])).rows).toHaveLength(1);
+  });
+});
 describe("the daily job", () => {
   it("deletes drafts untouched for 7 days, and the shop's record says they expired", async () => {
     const old = await draft();

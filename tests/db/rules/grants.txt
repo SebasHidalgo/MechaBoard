@@ -115,6 +115,18 @@ column public.reception_corrections.id: app_user SELECT
 column public.reception_corrections.part: app_user SELECT
 column public.reception_corrections.reception_id: app_user SELECT
 column public.reception_corrections.shop_id: app_user SELECT
+column public.reception_evidence.accepted_by: app_user SELECT
+column public.reception_evidence.belongings: app_user SELECT
+column public.reception_evidence.belongings_note: app_user SELECT
+column public.reception_evidence.created_at: app_user SELECT
+column public.reception_evidence.damages: app_user SELECT
+column public.reception_evidence.kept_until: app_job SELECT
+column public.reception_evidence.kept_until: app_user SELECT
+column public.reception_evidence.reception_id: app_job SELECT
+column public.reception_evidence.reception_id: app_user SELECT
+column public.reception_evidence.reported: app_user SELECT
+column public.reception_evidence.shop_id: app_job SELECT
+column public.reception_evidence.shop_id: app_user SELECT
 column public.receptions.accepted_at: app_user SELECT
 column public.receptions.accepted_by: app_user SELECT, UPDATE
 column public.receptions.accepted_staff_id: app_user SELECT
@@ -314,6 +326,7 @@ table public.membership_events: app_user SELECT
 table public.memberships: app_user DELETE, SELECT
 table public.pilot_requests: app_job DELETE
 table public.reception_conflicts: app_user DELETE
+table public.reception_evidence: app_job DELETE
 table public.receptions: app_job DELETE
 table public.receptions: app_user DELETE
 table public.shop_counters: app_user SELECT
