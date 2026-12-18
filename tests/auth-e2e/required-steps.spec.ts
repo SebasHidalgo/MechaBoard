@@ -206,7 +206,9 @@ for (const scripts of [true, false])
     await expect(km(page)).toHaveValue("");
     await expect(level(page, "Medio")).not.toBeChecked();
     if (!scripts)
-      await expect(page.getByRole("radio", { name: "Sin nivel" })).toBeChecked();
+      await expect(
+        page.getByRole("radio", { name: "Sin nivel" }),
+      ).toBeChecked();
     expect(await saved(d.id)).toMatchObject({ odometer_km: 45300, fuel: 2 });
   });
 

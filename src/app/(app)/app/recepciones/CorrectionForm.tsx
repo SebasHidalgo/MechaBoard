@@ -9,11 +9,7 @@ import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import type { Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
-import {
-  isFormStep,
-  STEP_FIELDS,
-  type StepValues,
-} from "@/lib/step-values";
+import { isFormStep, STEP_FIELDS, type StepValues } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";

@@ -64,13 +64,17 @@ export async function carryAnswer(
       throw e;
     }));
   // One cookie for every page: a parent page's would hide its child's (the longer path is sent first, the last one read).
-  (await cookies()).set(ANSWER_COOKIE, seal(USE, JSON.stringify({ n, w, a, v })), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: requestOrigin(await headers())?.protocol === "https:",
-    path: "/",
-    maxAge: SECONDS,
-  });
+  (await cookies()).set(
+    ANSWER_COOKIE,
+    seal(USE, JSON.stringify({ n, w, a, v })),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: requestOrigin(await headers())?.protocol === "https:",
+      path: "/",
+      maxAge: SECONDS,
+    },
+  );
   url.searchParams.delete(RELOAD_PARAM);
   url.searchParams.set(ANSWER_PARAM, n);
   return `${url.pathname}${url.search}${url.hash}`;
