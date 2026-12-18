@@ -1,0 +1,274 @@
+diff --git a/dist/client/components/app-router-state.js b/dist/client/components/app-router-state.js
+index c6e87f7cfa35f25988c8165c53846a172e10fd59..e86d7e1b19b2f804fb20d1c1f4db481ea04c040a 100644
+--- a/dist/client/components/app-router-state.js
++++ b/dist/client/components/app-router-state.js
+@@ -193,7 +193,7 @@ routeCacheEntry, signal) {
+     const navigation = (0, _rendertree.startPPRNavigation)(now, currentUrl, currentRenderedSearch, currentRoot, navigationSeed.root, freshnessPolicy, navigationSeed.dynamicStaleAt, isSamePageNavigation, accumulation, map, restrictToShell);
+     if (navigation !== null) {
+         if (freshnessPolicy !== _rendertree.FreshnessPolicy.Gesture) {
+-            (0, _rendertree.spawnDynamicRequests)(navigation, url, nextUrl, freshnessPolicy, accumulation, routeCacheEntry, navigateType, navigationLock, map, signal);
++            (0, _rendertree.spawnDynamicRequests)(navigation, url, nextUrl, freshnessPolicy, accumulation, routeCacheEntry, navigateType, navigationLock, map, signal, scrollBehavior);
+         }
+         return completeSoftNavigation(state, url, nextUrl, navigation, navigationSeed.renderedSearch, canonicalUrl, navigateType, scrollBehavior, accumulation.scrollRef, debugInfo);
+     }
+diff --git a/dist/client/components/render-tree.js b/dist/client/components/render-tree.js
+index 07356e5797bd9b43ead91802e5931289aae50f13..403e9dcfeb5f993c1ab111815013b1195b21809e 100644
+--- a/dist/client/components/render-tree.js
++++ b/dist/client/components/render-tree.js
+@@ -825,7 +825,7 @@ routeCacheEntry, // The original navigation's push/replace intent. Threaded thro
+ // transition hasn't committed yet.
+ navigateType, navigationLock, // The segment cache map this navigation is bound to. See `segmentCacheMap`
+ // in cache.ts.
+-map, signal) {
++map, signal, scrollBehavior) {
+     let dynamicRequestTree = navigation.tree.dynamicRequestTree;
+     if (dynamicRequestTree === null) {
+         if (navigation.head.status === 0) {
+@@ -889,12 +889,12 @@ map, signal) {
+     }
+     // Further async operations are moved into this separate function to
+     // discourage sequential network requests.
+-    const voidPromise = finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType);
++    const voidPromise = finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType, scrollBehavior);
+     // `finishNavigationTask` is responsible for error handling, so we can attach
+     // noop callbacks to this promise.
+     voidPromise.then(noop, noop);
+ }
+-async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType) {
++async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType, scrollBehavior) {
+     // Wait for all the requests to finish, or for the first one to fail.
+     let exitStatus = await waitForRequestsToFinish(primaryRequestPromise, refreshRequestPromises);
+     // Once the all the requests have finished, check the tree for any remaining
+@@ -939,7 +939,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // happen in a row, fall back to a hard retry.
+                 const isHardRetry = false;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3, scrollBehavior);
+                 return;
+             }
+         case 3:
+@@ -950,7 +950,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // (HistoryTraversal) instead of re-fetching it. See issue #95195.
+                 const isHardRetry = false;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 2);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 2, scrollBehavior);
+                 return;
+             }
+         case 2:
+@@ -965,7 +965,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // doesn't exist yet.
+                 const isHardRetry = true;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3, scrollBehavior);
+                 return;
+             }
+         default:
+@@ -1022,7 +1022,7 @@ originalNavigateType, // Freshness policy for the retry navigation. `RefreshAll`
+ // tree's dynamic data (used for genuine tree mismatches). `HistoryTraversal`
+ // reuses the data already in the tree (used when only the URL needs
+ // correcting after a redirect).
+-retryFreshnessPolicy) {
++retryFreshnessPolicy, scrollBehavior) {
+     // If the navigation used a route prediction, mark the node it was predicted
+     // from as having a dynamic rewrite since it resulted in a mismatch. A route
+     // entry the server resolved has nothing to mark: nothing was predicted
+@@ -1078,7 +1078,8 @@ retryFreshnessPolicy) {
+         seed,
+         mpa: isHardRetry,
+         navigateType: retryNavigateType,
+-        freshnessPolicy: retryFreshnessPolicy
++        freshnessPolicy: retryFreshnessPolicy,
++        scrollBehavior
+     };
+     (0, _useactionqueue.dispatchAppRouterAction)(retryAction);
+ }
+diff --git a/dist/client/components/router-reducer/reducers/restore-reducer.js b/dist/client/components/router-reducer/reducers/restore-reducer.js
+index 81420731ebbcf81d6595dfac60ca71ebf4ee4139..c26af1566a0461fb205f6de4ed4d8b43ca2b6eb3 100644
+--- a/dist/client/components/router-reducer/reducers/restore-reducer.js
++++ b/dist/client/components/router-reducer/reducers/restore-reducer.js
+@@ -14,6 +14,7 @@ const _approuterstate = require("../../app-router-state");
+ const _decodeserverresponse = require("../../segment-cache/decode-server-response");
+ const _cache = require("../../segment-cache/cache");
+ const _bfcache = require("../../segment-cache/bfcache");
++const _routerreducertypes = require("../router-reducer-types");
+ function restoreReducer(state, action) {
+     // This action is used to restore the router state from the history state.
+     // However, it's possible that the history state no longer contains the `FlightRouterState`.
+@@ -60,7 +61,8 @@ function restoreReducer(state, action) {
+     // normally rather than being withheld behind the lock.
+     null, // A history-traversal restore is bound to the shared map.
+     _cache.segmentCacheMap, // Not an HMR refresh, so there's no request generation to cancel.
+-    undefined);
++    undefined, // MechaBoard: a retry after Back or Forward keeps the place the browser restored (docs/realtime.md, "The address and the scroll").
++    _routerreducertypes.ScrollBehavior.NoScroll);
+     // Instant Navigation Testing API: a traversal resets the lock to a fresh
+     // pending scope — releasing any data withheld by prior forward navigations and
+     // returning the panel to "awaiting" — without ending the testing session.
+diff --git a/dist/client/components/router-reducer/reducers/server-action-reducer.js b/dist/client/components/router-reducer/reducers/server-action-reducer.js
+index 652f2c0a206336936bf67bc9faa84d80c0f61aa0..0c240f48ae04089afd672f2525f9ef6bcfc0c939 100644
+--- a/dist/client/components/router-reducer/reducers/server-action-reducer.js
++++ b/dist/client/components/router-reducer/reducers/server-action-reducer.js
+@@ -286,7 +286,8 @@ function serverActionReducer(state, action) {
+         const currentRenderedSearch = state.renderedSearch;
+         const redirectUrl = redirectLocation !== undefined ? redirectLocation : currentUrl;
+         const currentFlightRouterState = state.tree;
+-        const scrollBehavior = _routerreducertypes.ScrollBehavior.Default;
++        // MechaBoard: an action that renders its own page again never scrolls it (docs/realtime.md, "The address and the scroll").
++        const scrollBehavior = redirectLocation !== undefined ? _routerreducertypes.ScrollBehavior.Default : _routerreducertypes.ScrollBehavior.NoScroll;
+         // If the action triggered a revalidation of the cache, we should also
+         // refresh all the dynamic data.
+         const freshnessPolicy = revalidationKind === _actionrevalidationkind.ActionDidNotRevalidate ? _rendertree.FreshnessPolicy.Default : _rendertree.FreshnessPolicy.RefreshAll;
+diff --git a/dist/client/components/router-reducer/reducers/server-patch-reducer.js b/dist/client/components/router-reducer/reducers/server-patch-reducer.js
+index 7621d0303b76f0fb09621ae91b2f4255a5153664..d1f9b6b494fb58d0f684fe4574290589cf409f2f 100644
+--- a/dist/client/components/router-reducer/reducers/server-patch-reducer.js
++++ b/dist/client/components/router-reducer/reducers/server-patch-reducer.js
+@@ -47,7 +47,8 @@ function serverPatchReducer(state, action) {
+     // (`HistoryTraversal`), since the data we received is correct.
+     const retryCanonicalUrl = (0, _createhreffromurl.createHrefFromUrl)(retryUrl);
+     const retryNextUrl = action.nextUrl;
+-    const scrollBehavior = _routerreducertypes.ScrollBehavior.Default;
++    // MechaBoard: a retry scrolls only as the navigation it retries would have (docs/realtime.md, "The address and the scroll").
++    const scrollBehavior = action.scrollBehavior ?? _routerreducertypes.ScrollBehavior.Default;
+     const navigationLock = (0, _rendertree.getCurrentNavigationLock)();
+     const now = Date.now();
+     return (0, _approuterstate.navigateToKnownRoute)(now, state, retryUrl, retryCanonicalUrl, retrySeed, currentUrl, currentRenderedSearch, state.root, action.freshnessPolicy, retryNextUrl, scrollBehavior, navigateType, navigationLock, // A server-patch retry navigation is bound to the shared map.
+diff --git a/dist/esm/client/components/app-router-state.js b/dist/esm/client/components/app-router-state.js
+index a0b9c558ef981f929daf13d673fdc89a1aae56fb..56284a0f15066f11f60471dc566e2fda59d1bfce 100644
+--- a/dist/esm/client/components/app-router-state.js
++++ b/dist/esm/client/components/app-router-state.js
+@@ -166,7 +166,7 @@ routeCacheEntry, signal) {
+     const navigation = startPPRNavigation(now, currentUrl, currentRenderedSearch, currentRoot, navigationSeed.root, freshnessPolicy, navigationSeed.dynamicStaleAt, isSamePageNavigation, accumulation, map, restrictToShell);
+     if (navigation !== null) {
+         if (freshnessPolicy !== FreshnessPolicy.Gesture) {
+-            spawnDynamicRequests(navigation, url, nextUrl, freshnessPolicy, accumulation, routeCacheEntry, navigateType, navigationLock, map, signal);
++            spawnDynamicRequests(navigation, url, nextUrl, freshnessPolicy, accumulation, routeCacheEntry, navigateType, navigationLock, map, signal, scrollBehavior);
+         }
+         return completeSoftNavigation(state, url, nextUrl, navigation, navigationSeed.renderedSearch, canonicalUrl, navigateType, scrollBehavior, accumulation.scrollRef, debugInfo);
+     }
+diff --git a/dist/esm/client/components/render-tree.js b/dist/esm/client/components/render-tree.js
+index 8a08f4f16bd28e612836bbd551e34bd0cbb83ca1..391e79f80bc94c549c9ad80005d4dbb99f5c30b5 100644
+--- a/dist/esm/client/components/render-tree.js
++++ b/dist/esm/client/components/render-tree.js
+@@ -819,7 +819,7 @@ routeCacheEntry, // The original navigation's push/replace intent. Threaded thro
+ // transition hasn't committed yet.
+ navigateType, navigationLock, // The segment cache map this navigation is bound to. See `segmentCacheMap`
+ // in cache.ts.
+-map, signal) {
++map, signal, scrollBehavior) {
+     let dynamicRequestTree = navigation.tree.dynamicRequestTree;
+     if (dynamicRequestTree === null) {
+         if (navigation.head.status === 0) {
+@@ -883,12 +883,12 @@ map, signal) {
+     }
+     // Further async operations are moved into this separate function to
+     // discourage sequential network requests.
+-    const voidPromise = finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType);
++    const voidPromise = finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType, scrollBehavior);
+     // `finishNavigationTask` is responsible for error handling, so we can attach
+     // noop callbacks to this promise.
+     voidPromise.then(noop, noop);
+ }
+-async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType) {
++async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise, refreshRequestPromises, routeCacheEntry, navigateType, scrollBehavior) {
+     // Wait for all the requests to finish, or for the first one to fail.
+     let exitStatus = await waitForRequestsToFinish(primaryRequestPromise, refreshRequestPromises);
+     // Once the all the requests have finished, check the tree for any remaining
+@@ -933,7 +933,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // happen in a row, fall back to a hard retry.
+                 const isHardRetry = false;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3, scrollBehavior);
+                 return;
+             }
+         case 3:
+@@ -944,7 +944,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // (HistoryTraversal) instead of re-fetching it. See issue #95195.
+                 const isHardRetry = false;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 2);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 2, scrollBehavior);
+                 return;
+             }
+         case 2:
+@@ -959,7 +959,7 @@ async function finishNavigationTask(navigation, nextUrl, primaryRequestPromise,
+                 // doesn't exist yet.
+                 const isHardRetry = true;
+                 const primaryRequestResult = await primaryRequestPromise;
+-                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3);
++                dispatchRetryDueToTreeMismatch(isHardRetry, primaryRequestResult.url, nextUrl, primaryRequestResult.seed, navigation, routeCacheEntry, navigateType, 3, scrollBehavior);
+                 return;
+             }
+         default:
+@@ -1016,7 +1016,7 @@ originalNavigateType, // Freshness policy for the retry navigation. `RefreshAll`
+ // tree's dynamic data (used for genuine tree mismatches). `HistoryTraversal`
+ // reuses the data already in the tree (used when only the URL needs
+ // correcting after a redirect).
+-retryFreshnessPolicy) {
++retryFreshnessPolicy, scrollBehavior) {
+     // If the navigation used a route prediction, mark the node it was predicted
+     // from as having a dynamic rewrite since it resulted in a mismatch. A route
+     // entry the server resolved has nothing to mark: nothing was predicted
+@@ -1072,7 +1072,8 @@ retryFreshnessPolicy) {
+         seed,
+         mpa: isHardRetry,
+         navigateType: retryNavigateType,
+-        freshnessPolicy: retryFreshnessPolicy
++        freshnessPolicy: retryFreshnessPolicy,
++        scrollBehavior
+     };
+     dispatchAppRouterAction(retryAction);
+ }
+diff --git a/dist/esm/client/components/router-reducer/reducers/restore-reducer.js b/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
+index 6057344832f666e32f79c8e331fada01d2eb6241..2efb7ad43c10a47d5262741354ae254f05323d0a 100644
+--- a/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
++++ b/dist/esm/client/components/router-reducer/reducers/restore-reducer.js
+@@ -4,6 +4,7 @@ import { completeHardNavigation, completeTraverseNavigation } from '../../app-ro
+ import { createNavigationSeed } from '../../segment-cache/decode-server-response';
+ import { segmentCacheMap } from '../../segment-cache/cache';
+ import { UnknownDynamicStaleTime } from '../../segment-cache/bfcache';
++import { ScrollBehavior } from '../router-reducer-types';
+ export function restoreReducer(state, action) {
+     // This action is used to restore the router state from the history state.
+     // However, it's possible that the history state no longer contains the `FlightRouterState`.
+@@ -50,7 +51,8 @@ export function restoreReducer(state, action) {
+     // normally rather than being withheld behind the lock.
+     null, // A history-traversal restore is bound to the shared map.
+     segmentCacheMap, // Not an HMR refresh, so there's no request generation to cancel.
+-    undefined);
++    undefined, // MechaBoard: a retry after Back or Forward keeps the place the browser restored (docs/realtime.md, "The address and the scroll").
++    ScrollBehavior.NoScroll);
+     // Instant Navigation Testing API: a traversal resets the lock to a fresh
+     // pending scope — releasing any data withheld by prior forward navigations and
+     // returning the panel to "awaiting" — without ending the testing session.
+diff --git a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js b/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
+index 00b8f93ec4f325afa074a2443268b3f443961f73..cb4ffa434096c07faa80bb00f1a9a5b0b9540f26 100644
+--- a/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
++++ b/dist/esm/client/components/router-reducer/reducers/server-action-reducer.js
+@@ -281,7 +281,8 @@ async function fetchServerAction(state, nextUrl, action) {
+         const currentRenderedSearch = state.renderedSearch;
+         const redirectUrl = redirectLocation !== undefined ? redirectLocation : currentUrl;
+         const currentFlightRouterState = state.tree;
+-        const scrollBehavior = ScrollBehavior.Default;
++        // MechaBoard: an action that renders its own page again never scrolls it (docs/realtime.md, "The address and the scroll").
++        const scrollBehavior = redirectLocation !== undefined ? ScrollBehavior.Default : ScrollBehavior.NoScroll;
+         // If the action triggered a revalidation of the cache, we should also
+         // refresh all the dynamic data.
+         const freshnessPolicy = revalidationKind === ActionDidNotRevalidate ? FreshnessPolicy.Default : FreshnessPolicy.RefreshAll;
+diff --git a/dist/esm/client/components/router-reducer/reducers/server-patch-reducer.js b/dist/esm/client/components/router-reducer/reducers/server-patch-reducer.js
+index 8f8bef1ab90d442e0f3e8bbd116e4049fedfa6ff..b8c4d42f26ad066d6558c355306a6c881e8d57b7 100644
+--- a/dist/esm/client/components/router-reducer/reducers/server-patch-reducer.js
++++ b/dist/esm/client/components/router-reducer/reducers/server-patch-reducer.js
+@@ -37,7 +37,8 @@ export function serverPatchReducer(state, action) {
+     // (`HistoryTraversal`), since the data we received is correct.
+     const retryCanonicalUrl = createHrefFromUrl(retryUrl);
+     const retryNextUrl = action.nextUrl;
+-    const scrollBehavior = ScrollBehavior.Default;
++    // MechaBoard: a retry scrolls only as the navigation it retries would have (docs/realtime.md, "The address and the scroll").
++    const scrollBehavior = action.scrollBehavior ?? ScrollBehavior.Default;
+     const navigationLock = getCurrentNavigationLock();
+     const now = Date.now();
+     return navigateToKnownRoute(now, state, retryUrl, retryCanonicalUrl, retrySeed, currentUrl, currentRenderedSearch, state.root, action.freshnessPolicy, retryNextUrl, scrollBehavior, navigateType, navigationLock, // A server-patch retry navigation is bound to the shared map.

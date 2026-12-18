@@ -1,8 +1,8 @@
 import { randomInt } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Request } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
-import { liveFetches } from "../support/live";
+import { liveDoor, liveFetches, nudge } from "../support/live";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -225,4 +225,145 @@ test("the plate step hears what it shows: its draft's saves, or a vehicle added 
   await vehicle(t, beto);
   await page.waitForTimeout(2_000);
   expect(empty()).toBe(0);
+});
+
+// A live update never moves what the person reads, even once the scripts rewrote the address (docs/realtime.md, rule 6).
+const renamed = (t: Team, customerId: string) =>
+  written(t, "UPDATE customers SET name = $2 WHERE id = $1 RETURNING id", [
+    customerId,
+    "Ana Ñ Renombrada",
+  ]);
+// Halfway down: a toast's room at the bottom going away never clamps it.
+async function scrolled(page: Page) {
+  await page.evaluate(() =>
+    window.scrollTo(
+      0,
+      (document.documentElement.scrollHeight - innerHeight) / 2,
+    ),
+  );
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(200);
+  return y;
+}
+// The jump went to the top; a line wrapping above may still nudge it.
+async function stays(page: Page, y: number) {
+  const now = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(now - y)).toBeLessThan(100);
+}
+async function updated(t: Team, page: Page, ana: string, y: number) {
+  const calm = fetchesDone(page, anyFetch);
+  await renamed(t, ana);
+  await nudge(db, t.owner.id);
+  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeAttached();
+  await calm();
+  await stays(page, y);
+}
+// Next's own fetches the test picks: done once none is open for a moment, and the frame after drawn.
+function fetchesDone(page: Page, ours: (r: Request) => boolean) {
+  const open = new Set<Request>();
+  let done = 0;
+  let last = Date.now();
+  page.on("request", (r) => {
+    if (!ours(r)) return;
+    open.add(r);
+    last = Date.now();
+  });
+  const ended = (r: Request) => {
+    if (!open.delete(r)) return;
+    done += 1;
+    last = Date.now();
+  };
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  return async () => {
+    await expect
+      .poll(() => done > 0 && !open.size && Date.now() - last > 300)
+      .toBe(true);
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))),
+    );
+  };
+}
+const rendered = (r: Request) =>
+  !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"];
+const pageFetch = (path: string) => (r: Request) =>
+  r.method() === "GET" && rendered(r) && new URL(r.url()).pathname === path;
+const anyFetch = (r: Request) => rendered(r) || !!r.headers()["next-action"];
+// Signed in, then a page of its own: the one that landed still catches up live, and WebKit waits on it at the door (F2-H3).
+async function apart(browser: Browser, who: Person) {
+  const landed = await as(browser, who);
+  return landed.context().newPage();
+}
+
+test("a live update leaves the page where the person scrolled, once a save's answer left the address", async ({
+  browser,
+}) => {
+  const t = await team("sitio");
+  const ana = await customer(t);
+  const car = await vehicle(t, ana);
+  const page = await apart(browser, t.owner);
+  await page.goto(`/app/vehiculos/${car}?aviso=dueno-cambiado`);
+  await expect(page).toHaveURL(`/app/vehiculos/${car}`);
+  await updated(t, page, ana, await scrolled(page));
+});
+
+// The owner search, a live fetch held as it opens, then searched and scrolled: Next's tree stays on the old address (PR #58's CI run).
+async function ownerSearch(browser: Browser, name: string) {
+  const t = await team(name);
+  const ana = await customer(t);
+  for (let i = 0; i < 12; i++) await customer(t);
+  const car = await vehicle(t, ana);
+  const page = await apart(browser, t.owner);
+  const path = `/app/vehiculos/${car}/dueno`;
+  const door = await liveDoor(page);
+  await page.goto(path);
+  await nudge(db, t.owner.id);
+  await door.arrived();
+  const search = page.getByLabel("Buscar al nuevo dueño");
+  // Typed before the scripts run, a search never starts: typed again until it does.
+  await expect(async () => {
+    await search.fill("");
+    await search.fill("ana");
+    await expect(page).toHaveURL(/\?q=ana$/, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(
+    page
+      .getByRole("list", { name: "Clientes encontrados" })
+      .getByRole("button"),
+  ).toHaveCount(12);
+  return { t, ana, page, path, door, y: await scrolled(page) };
+}
+
+test("a live update leaves the page where the person scrolled, once the owner search wrote the address", async ({
+  browser,
+}) => {
+  const { t, ana, page, path, door, y } = await ownerSearch(browser, "busca");
+  // Answered once the address changed, it is dropped, and Next fetches the page again as it now reads (docs/realtime.md).
+  const settled = fetchesDone(page, pageFetch(path));
+  await door.release();
+  await settled();
+  await stays(page, y);
+  await updated(t, page, ana, y);
+});
+
+test("a live update elsewhere leaves the owner search where the person scrolled, once they come back to it", async ({
+  browser,
+}) => {
+  const { t, ana, page, path, door, y } = await ownerSearch(browser, "vuelta");
+  await page
+    .getByRole("link", { name: "Clientes", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/app\/clientes$/);
+  // A live update there, so Back fetches the owner page again; pressed once every fetch is done (docs/realtime.md).
+  const calm = fetchesDone(page, anyFetch);
+  await door.release();
+  await renamed(t, ana);
+  await expect(page.getByText("Ana Ñ Renombrada").first()).toBeVisible();
+  await calm();
+  const settled = fetchesDone(page, pageFetch(path));
+  await page.goBack();
+  await expect(page).toHaveURL(/\?q=ana$/);
+  await settled();
+  await stays(page, y);
 });

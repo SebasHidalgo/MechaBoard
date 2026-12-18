@@ -66,6 +66,8 @@ It runs as written in PowerShell and in macOS or Linux shells. In Git Bash, star
 
 **`pnpm db:deploy:hosted` or `pnpm auth:sync` says it needs a terminal, under Git Bash.** Git Bash's window (mintty) gives a program no terminal to type the project ref in. Run them from PowerShell.
 
+**`pnpm install` stops with "The following patches were not used: next@…", after upgrading Next.** `patches/` holds one fix to Next, for the version it names. See `docs/realtime.md`, "The address and the scroll", before moving it to the new version or dropping it.
+
 **PowerShell says "running scripts is disabled on this system" for `pnpm`.** Windows' default policy blocks the `pnpm.ps1` launcher. Allow your own and signed scripts once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Daily commands
