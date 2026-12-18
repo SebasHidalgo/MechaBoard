@@ -5,7 +5,8 @@ import {
   arranged,
   next,
   stepUrl,
-  STEP_8,
+  STEP_7,
+  withoutPhotos,
   type Person,
 } from "../support/damages";
 import { expect, test } from "../support/test";
@@ -56,7 +57,7 @@ test("things added from the chips and in the person's own words, changed and tak
   await expect(
     page.getByRole("heading", { level: 2, name: "Pertenencias" }),
   ).toBeVisible();
-  await expect(page.getByText("Paso 6 de 7").first()).toBeVisible();
+  await expect(page.getByText("Paso 6 de 8").first()).toBeVisible();
   await expect(item(page, "Gata")).toBeVisible();
   await expect(running(page)).toBeAttached();
   // One tap each.
@@ -89,7 +90,8 @@ test("things added from the chips and in the person's own words, changed and tak
     .getByRole("textbox", { name: /^Nota/ })
     .fill("La gata va en la cajuela");
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
+  await withoutPhotos(page);
   await expect(line(page).getByRole("listitem")).toHaveText([
     "Llanta de repuesto (2)",
     "Gata",
@@ -98,7 +100,7 @@ test("things added from the chips and in the person's own words, changed and tak
   ]);
   await expect(line(page)).toContainText("Nota: La gata va en la cajuela");
   expect(await saved(d.id)).toMatchObject({
-    step: 6,
+    step: 7,
     belongings: [
       { item: "spare_tire", qty: 2 },
       { item: "jack" },
@@ -120,7 +122,8 @@ test("things added from the chips and in the person's own words, changed and tak
   await words.fill("Un paraguas negro");
   await page.getByRole("textbox", { name: /^Nota/ }).fill("");
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
+  await withoutPhotos(page);
   await expect(line(page).getByRole("listitem")).toHaveText([
     "Documentos",
     "Un paraguas negro",
@@ -169,7 +172,8 @@ test("the step is required: «Seguir» with nothing chosen is said at «No deja 
     page.getByRole("textbox", { name: "¿Qué más deja?" }),
   ).toBeHidden();
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
+  await withoutPhotos(page);
   await expect(line(page)).toHaveText("No deja nada");
   expect((await saved(d.id)).belongings).toEqual([]);
 
@@ -207,10 +211,18 @@ test("the step is required: «Seguir» with nothing chosen is said at «No deja 
     "Escriba qué más deja, o quite «Otro».",
   );
   await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=6$`));
+  // Beside another item too: never dropped without a word (F2-I).
+  await chip(page, "Herramientas").click();
+  await next(page);
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  expect((await saved(d.id)).belongings).toEqual([]);
   await words.fill("Casco");
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
   expect((await saved(d.id)).belongings).toEqual([
+    { item: "tools" },
     { item: "other", text: "Casco" },
   ]);
 });
@@ -251,7 +263,7 @@ test("by keyboard on a computer: each chip a checkbox, the count typed, and Ente
   await page.keyboard.type("Silla de ruedas");
   // Enter in a field of the step is «Seguir».
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
   expect((await saved(d.id)).belongings).toEqual([
     { item: "spare_tire", qty: 5 },
     { item: "jack" },
@@ -280,9 +292,11 @@ test("without scripts the same chips and fields; a problem at its field; a save 
     "Escriba cuántas, de 1 a 9.",
   );
   expect((await saved(d.id)).belongings).toBeNull();
+  // Back as sent (docs/forms.md).
+  await expect(item(page, "Silla de bebé")).toBeChecked();
+  await expect(count(page, "Silla de bebé")).toHaveValue("0");
 
   // Things together with «No deja nada»: said at the checkbox, nothing saved.
-  await chip(page, "Silla de bebé").click();
   await count(page, "Silla de bebé").fill("2");
   await chip(page, "No deja nada").click();
   await next(page);
@@ -290,17 +304,26 @@ test("without scripts the same chips and fields; a problem at its field; a save 
     "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
   );
   expect((await saved(d.id)).belongings).toBeNull();
+  await expect(none).toBeChecked();
+  await expect(count(page, "Silla de bebé")).toHaveValue("2");
+
+  // «Otro» without its words beside another item: refused at its field (F2-I).
+  await chip(page, "No deja nada").click();
+  await chip(page, "Otro").click();
+  await next(page);
+  const words = page.getByRole("textbox", { name: "¿Qué más deja?" });
+  await expect(words).toHaveAccessibleDescription(
+    "Escriba qué más deja, o quite «Otro».",
+  );
+  expect((await saved(d.id)).belongings).toBeNull();
 
   // The things, the person's own words and the note, saved; the summary says them.
-  await chip(page, "Silla de bebé").click();
-  await count(page, "Silla de bebé").fill("2");
-  await chip(page, "Otro").click();
-  await page
-    .getByRole("textbox", { name: "¿Qué más deja?" })
-    .fill("Coche de bebé");
+  await expect(item(page, "Otro")).toBeChecked();
+  await words.fill("Coche de bebé");
   await page.getByRole("textbox", { name: /^Nota/ }).fill("Todo atrás");
   await next(page);
-  await expect(page).toHaveURL(STEP_8);
+  await expect(page).toHaveURL(STEP_7);
+  await withoutPhotos(page);
   await expect(line(page).getByRole("listitem")).toHaveText([
     "Silla de bebé (2)",
     "Coche de bebé",
@@ -371,7 +394,7 @@ test("owner, admin and reception record belongings; a mechanic does not open the
     await expect(running(page)).toBeAttached();
     await chip(page, things[role]).click();
     await next(page);
-    await expect(page).toHaveURL(STEP_8);
+    await expect(page).toHaveURL(STEP_7);
     expect((await saved(d.id)).updated_by).toBe(t[role].id);
   }
   expect((await saved(d.id)).belongings).toEqual([

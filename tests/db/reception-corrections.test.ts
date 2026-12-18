@@ -60,7 +60,7 @@ const record = async (id: string) =>
     )
   ).rows;
 
-// A reception received at the counter by reception, today; its damages and the customer's step saved.
+// A reception received at the counter by reception, today; its damages, the customer's step and «no photos» saved.
 async function received(t: Team = shop, name = "Ana Ñ Corrige") {
   const { rows: c } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
@@ -81,7 +81,7 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
   for (const set of [
     "step = 2",
     "reported = 'Frenos.', odometer_km = 48000, fuel = 2, step = 4",
-    "damages = '[]', belongings = '[]', step = 6",
+    "damages = '[]', belongings = '[]', photos_none_reason = 'Sin cámara.', step = 7",
     "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
   ]) {
     const done = await update("reception", id, set, [], t);

@@ -802,7 +802,7 @@ async function atReceiving(t: Team, vehicleId: string) {
   const id = await draft(t, vehicleId);
   await written(
     t.reception,
-    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
+    "UPDATE receptions SET reported = 'Ruido al frenar.', odometer_unreadable = true, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id",
     [id],
   );
   return id;
@@ -837,7 +837,7 @@ test("two people on step 8: who else is there; one receives, the other is told w
   await lucia.goto(stepUrl(id, 8));
   await admin.goto(stepUrl(id, 8));
   await expect(presence(admin)).toHaveText(
-    "Lucía entrega también está en esta recepción, en el paso 7, Entrega y aceptación.",
+    "Lucía entrega también está en esta recepción, en el paso 8, Entrega y aceptación.",
   );
 
   // The admin chooses, and types a name; Lucía receives first.

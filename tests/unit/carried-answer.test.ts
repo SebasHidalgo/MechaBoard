@@ -166,6 +166,54 @@ describe("a refusal posted before the scripts", () => {
     expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(parent) })).toBeNull();
   });
 
+  it("for someone signed in, what was sent comes back with it, a cleared field empty, never in the cookie", async () => {
+    req.user = { id: "persona-a" };
+    const to = await landing(save(form({ name: "Ñ", why: "x", fuel: "" })));
+    expect(req.jar.get(ANSWER_COOKIE)?.value).not.toContain("Ñ");
+    const kept = [...req.store.values()].map((r) => r.sealed.toString());
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).not.toContain("Ñ");
+    const back = await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) });
+    expect(back).toMatchObject({
+      carried: true,
+      fieldErrors: { name: "Escriba su nombre." },
+      values: { name: "Ñ", why: "x", fuel: "" },
+    });
+    // Every problem at its field and nothing to type again: no toast.
+    expect(refusalToast(back, ["name"])).toBeNull();
+  });
+
+  it("a one-time code never comes back, and the page asks for everything again", async () => {
+    req.user = { id: "persona-a" };
+    const code = publicAction(
+      {
+        schema: z.object({ code: z.string().length(6) }),
+        fields: { code: "Escriba los 6 dígitos." },
+        page: "/admin/seguridad",
+        keep: false,
+      },
+      async () => null,
+    );
+    const to = await landing(code(form({ code: "12" })));
+    expect(req.store.size).toBe(0);
+    const back = await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) });
+    expect(back).not.toHaveProperty("values");
+    expect(refusalToast(back, ["code"])).toMatchObject({ variant: "warning" });
+  });
+
+  it("past the person's live reloads, the answer still lands, without what was sent", async () => {
+    req.user = { id: "persona-a" };
+    req.full = true;
+    const to = await landing(save(form({ name: "Ñ", why: "x" })));
+    expect(to).toMatch(/^\/registro\?paso=2&respuesta=[\w-]+$/);
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toEqual({
+      ok: false,
+      error: "Escriba su nombre.",
+      fieldErrors: { name: "Escriba su nombre." },
+      carried: true,
+    });
+  });
+
   it("with the scripts, it answers in place with what was sent", async () => {
     req.scripts = true;
     expect(await save(form({ name: "Ñ", why: "x" }))).toMatchObject({
@@ -270,14 +318,17 @@ describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
     expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toBeNull();
   });
 
-  it("only a form whose action takes it: any other is checked as sent, nothing kept", async () => {
+  it("only a form whose action takes it: any other is checked as sent and refused with it", async () => {
     req.user = { id: "persona-a" };
     const other = publicAction(spec, async () => null);
     const to = await landing(
       other(form({ plate: "b", type: "pickup", [RELOAD]: "marcas" })),
     );
     expect(to).toMatch(/\?respuesta=[\w-]+$/);
-    expect(req.store.size).toBe(0);
+    expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toMatchObject({
+      carried: true,
+      values: { plate: "b", type: "pickup" },
+    });
   });
 
   it("with the scripts there is no such button: the form is checked as sent", async () => {

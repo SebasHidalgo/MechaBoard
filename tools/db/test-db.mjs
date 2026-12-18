@@ -117,6 +117,8 @@ await a.connect();
 await a.query(readFileSync("tests/db/supabase-auth.sql", "utf8"));
 // And Realtime's table, topic and send, which the live updates' policies and triggers use.
 await a.query(readFileSync("tests/db/supabase-realtime.sql", "utf8"));
+// And Storage's buckets and objects, which the photos' bucket and policies use (F2-I).
+await a.query(readFileSync("tests/db/supabase-storage.sql", "utf8"));
 await a.end();
 
 // A db test stopped before its cleanup leaves these probes, which would fail this deploy's check.

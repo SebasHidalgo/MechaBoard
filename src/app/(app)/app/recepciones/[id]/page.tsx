@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { promisedShown, receptionNumber } from "@/lib/acceptance";
+import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
+import { dayShown } from "@/lib/calendar";
 import {
   CORRECT_TITLE,
   correctHref,
@@ -23,10 +24,12 @@ import { plateShown } from "@/lib/customer-display";
 import { LAST_STEP } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { requireShopSession } from "@/server/auth/session";
+import { withThumbs } from "@/server/modules/receptions/photos";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 import { Heading, Row, rowClass, termClass } from "../../clientes/parts";
+import { AddPhoto } from "../../recibir/AddPhoto";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
 
@@ -109,6 +112,13 @@ export default async function Page({
           </span>
         </Notice>
       )}
+      {r.keptUntil && (
+        <Notice title="Respaldo de esta recepción">
+          <span className="numeric">
+            {`Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(r.keptUntil))}, y solo los ven el ${roleName("owner")} y ${roleName("admin")}.`}
+          </span>
+        </Notice>
+      )}
       <div className="grid items-start gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-10">
         <section aria-labelledby="entrega" className="grid gap-4">
           <Heading id="entrega">Entrega</Heading>
@@ -185,7 +195,11 @@ export default async function Page({
           <section aria-labelledby="anotado" className="grid gap-4">
             <Heading id="anotado">Lo anotado</Heading>
             <Recorded
-              shown={{ ...r, step: LAST_STEP }}
+              shown={{
+                ...r,
+                step: LAST_STEP,
+                photos: await withThumbs(r.photos, ctx, { received: true }),
+              }}
               edit={
                 open
                   ? {
@@ -200,6 +214,13 @@ export default async function Page({
               <p className="max-w-[62ch] text-app-label text-ink-muted">
                 {hint}
               </p>
+            )}
+            {open && (
+              <AddPhoto
+                shopId={ctx.shopId}
+                receptionId={r.id}
+                extras={r.photos.filter((p) => p.slot === "extra").length}
+              />
             )}
           </section>
           {r.corrections.length > 0 && (

@@ -103,6 +103,7 @@ export const codeStep = publicAction(
     fields: { code: "El código tiene 6 dígitos." },
     page: (form) =>
       withNext("/entrar/codigo", String(form.get("next") ?? "") || undefined),
+    keep: false,
     once: {
       name: "code.step",
       when: (input) => input.intent !== "back",

@@ -12,29 +12,38 @@ import {
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
 import { deleteExpiredReloads } from "@/server/modules/forms/retention";
-import { deleteStaleDrafts } from "@/server/modules/receptions/retention";
+import {
+  deleteExpiredEvidence,
+  deleteStaleDrafts,
+} from "@/server/modules/receptions/retention";
+import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { deleteOldCodeRequests } from "@/server/modules/signin/limit";
 
-/** The daily run of /privacidad's deletions, one transaction each; the accounts and Auth's log last, the only ones in Auth's tables. */
+/** The daily run of /privacidad's deletions, one transaction each; the accounts and Auth's log next to last, the only ones in Auth's tables; Storage's files last, so its outage stops no other. */
 export async function runRetention(now: Date) {
   const pilotRequests = await deleteExpiredPilotRequests(now);
   const pilotIpHashes = await clearPilotIpHashes();
   const shopInvitations = await deleteExpiredShopInvitations();
   const codeRequests = await deleteOldCodeRequests();
   const receptionDrafts = await deleteStaleDrafts();
+  const receptionEvidence = await deleteExpiredEvidence();
   const formReloads = await deleteExpiredReloads();
   const accounts = await deleteEmptyAccounts();
   const abandonedAccounts = await deleteAbandonedAccounts();
   const authLog = await pruneAuthLog();
+  // The files of the photos the steps above took, and of any removed since.
+  const photoFiles = await drainPhotoDeletions({ strays: true });
   return {
     pilotRequests,
     pilotIpHashes,
     shopInvitations,
     codeRequests,
     receptionDrafts,
+    receptionEvidence,
     formReloads,
     accounts,
     abandonedAccounts,
     authLog,
+    photoFiles,
   };
 }

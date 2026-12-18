@@ -58,15 +58,21 @@ const DRAWN = [
   ["special_equipment", "other", "top", "right_side"],
 ] as const;
 
-// One test per drawing, the team and its phone shared: a hang fails within its own two minutes, with its trace.
+// One test per drawing, the team and its sign-in shared: a hang fails within its own two minutes, with its trace.
 test.describe.serial("each type's drawing, on a phone", () => {
   let t: Awaited<ReturnType<typeof team>>;
+  let signedIn: Page;
   let page: Page;
   test.beforeAll(async ({ browser }) => {
     t = await team("dibujos");
-    page = await as(browser, t.reception);
+    signedIn = await as(browser, t.reception);
   });
-  test.afterAll(() => page?.context().close());
+  // A page of its own each: the last one still catches up live on the next draft as it opens, and WebKit takes that for a navigation (F2-H3).
+  test.beforeEach(async () => {
+    page = await signedIn.context().newPage();
+  });
+  test.afterEach(() => page?.close());
+  test.afterAll(() => signedIn?.context().close());
   for (const [type, drawing, a, b] of DRAWN)
     test(`a damage marked, changed and removed on the ${drawing} drawing, and the summary shows it`, async () => {
       const d = await draft(t, type);
@@ -136,7 +142,7 @@ test.describe.serial("each type's drawing, on a phone", () => {
       expect(sizes).toHaveLength(1);
       expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
       expect(await saved(d.id)).toMatchObject({
-        step: 6,
+        step: 7,
         damage_drawing: drawing,
         damages: [{ zone: a, kind: "scratch", note: "Abajo, viejo" }],
       });
@@ -178,7 +184,7 @@ test("«Sin daños visibles» in one tap, never with marks, each holding the oth
   await toReceiving(page);
   await expect(line).toHaveText("Sin daños visibles");
   expect(await saved(d.id)).toMatchObject({
-    step: 6,
+    step: 7,
     damage_drawing: "car",
     damages: [],
   });
@@ -315,12 +321,18 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
 
 test.describe.serial("a 360 px phone", () => {
   let t: Awaited<ReturnType<typeof team>>;
+  let signedIn: Page;
   let page: Page;
   test.beforeAll(async ({ browser }) => {
     t = await team("pulgar");
-    page = await as(browser, t.reception, { width: 360, height: 780 });
+    signedIn = await as(browser, t.reception, { width: 360, height: 780 });
   });
-  test.afterAll(() => page?.context().close());
+  // A page of its own each, as above.
+  test.beforeEach(async () => {
+    page = await signedIn.context().newPage();
+  });
+  test.afterEach(() => page?.close());
+  test.afterAll(() => signedIn?.context().close());
   for (const [type, drawing] of DRAWN)
     test(`the ${drawing} drawing takes the screen's whole width, and every zone has a thumb's room`, async () => {
       const d = await draft(t, type);
@@ -555,16 +567,17 @@ test("without scripts the step is a list of zones, each with its kind and its no
   );
   await expect(kind("Maletero")).toHaveCount(0);
 
-  // A note without its kind: said at the kind, nothing saved.
+  // A note without its kind: said at the kind, nothing saved, the note back as sent (docs/forms.md).
   await note("Cajón").fill("Rayado por dentro");
   await next(page);
   await expect(page).toHaveURL(/&paso=5&respuesta=[\w-]+$/);
   await expect(kind("Cajón")).toHaveAccessibleDescription(
     "Elija qué daño tiene esta parte, o borre la nota.",
   );
+  await expect(note("Cajón")).toHaveValue("Rayado por dentro");
   expect((await saved(d.id)).damages).toBeNull();
 
-  // Marks together with «Sin daños visibles»: said at the checkbox.
+  // Marks together with «Sin daños visibles»: said at the checkbox, both back as sent.
   await kind("Cajón").selectOption("Rayón");
   await page.getByText("Sin daños visibles", { exact: true }).click();
   await expect(none).toBeChecked();
@@ -572,11 +585,13 @@ test("without scripts the step is a list of zones, each with its kind and its no
   await expect(none).toHaveAccessibleDescription(
     "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
   );
+  await expect(none).toBeChecked();
+  await expect(kind("Cajón")).toHaveValue("scratch");
   expect((await saved(d.id)).damages).toBeNull();
 
-  // The kind and its note, saved; the summary says them.
-  await kind("Cajón").selectOption("Rayón");
-  await note("Cajón").fill("Rayado por dentro");
+  // «Sin daños visibles» unchecked: the kind and its note, saved; the summary says them.
+  await page.getByText("Sin daños visibles", { exact: true }).click();
+  await expect(none).not.toBeChecked();
   await toReceiving(page);
   await expect(
     page.getByRole("definition").filter({ hasText: "Cajón: rayón" }),

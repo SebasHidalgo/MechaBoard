@@ -26,14 +26,25 @@ const ok = (form: Record<string, string>) => {
 
 describe("the box (F2-H2)", () => {
   const value = (...parts: string[]) => parts.join(".");
-  const was = value("a1", "v1", "c1", "t1");
+  const was = value("a1", "f1", "v1", "c1", "t1");
 
-  it("names what changed since the page showed it, the notes first", () => {
+  it("names what changed since the page showed it, the notes first, then the photos (F2-I)", () => {
     expect(reviewChange(was, was)).toBeNull();
-    expect(reviewChange(was, value("a1", "v1", "c1", "t2"))).toBe("texto");
-    expect(reviewChange(was, value("a1", "v1", "c2", "t1"))).toBe("cliente");
-    expect(reviewChange(was, value("a1", "v2", "c1", "t1"))).toBe("vehiculo");
-    expect(reviewChange(was, value("a2", "v2", "c2", "t2"))).toBe("anotado");
+    expect(reviewChange(was, value("a1", "f1", "v1", "c1", "t2"))).toBe(
+      "texto",
+    );
+    expect(reviewChange(was, value("a1", "f1", "v1", "c2", "t1"))).toBe(
+      "cliente",
+    );
+    expect(reviewChange(was, value("a1", "f1", "v2", "c1", "t1"))).toBe(
+      "vehiculo",
+    );
+    expect(reviewChange(was, value("a1", "f2", "v2", "c1", "t1"))).toBe(
+      "fotos",
+    );
+    expect(reviewChange(was, value("a2", "f2", "v2", "c2", "t2"))).toBe(
+      "anotado",
+    );
     // A value from no page: nothing of it was reviewed.
     expect(reviewChange("x", was)).toBe("anotado");
   });
@@ -42,6 +53,8 @@ describe("the box (F2-H2)", () => {
     expect(REVIEW_AGAIN).toEqual({
       anotado:
         "Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo.",
+      fotos:
+        "Cambiaron las fotos mientras usted lo tenía abierto: revíselas con el cliente y marque de nuevo.",
       vehiculo:
         "Cambiaron los datos del vehículo mientras usted lo tenía abierto: revíselos con el cliente y marque de nuevo.",
       cliente:

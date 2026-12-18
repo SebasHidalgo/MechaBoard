@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import { belongingsText, typedBelongings } from "@/lib/belongings";
 import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
 import { staleSafe } from "@/lib/stale-action";
@@ -36,7 +37,14 @@ import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
 import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
-import { BROUGHT, FIELDS, LINKED, shownFields, StepFields } from "./StepFields";
+import {
+  BROUGHT,
+  FIELDS,
+  LINKED,
+  type PhotoStep,
+  shownFields,
+  StepFields,
+} from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -76,6 +84,9 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     damages: damagesIn(form),
     belongings: belongingsIn(form),
     belongingsNote: get("belongingsNote"),
+    photosNone: get("photosNone"),
+    // Unticked, its reason is no value: the server takes none (fieldsOf).
+    photosNoneReason: get("photosNone") ? get("photosNoneReason") : "",
   };
 }
 
@@ -129,6 +140,7 @@ export function StepForm({
   lastReported,
   drawing,
   damagesLeft,
+  photos,
 }: {
   shopId: string;
   receptionId: string;
@@ -148,6 +160,7 @@ export function StepForm({
   // Step 5's drawing, by the vehicle's type, and the saved marks it has no zone for.
   drawing: Drawing;
   damagesLeft: number;
+  photos?: PhotoStep;
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
@@ -180,7 +193,7 @@ export function StepForm({
   const [dropped, setDropped] = useState<unknown>(null);
   const sent =
     state?.ok === false && state !== dropped ? state.values : undefined;
-  const v: StepValues = sent ? { ...base.initial, ...sent } : base.initial;
+  const v = asSent(base.initial, sent, STEP_FIELDS[step]);
   // On with someone saved, with a problem at its fields, or as it was sent.
   const brought = sent
     ? sent[BROUGHT] === "1"
@@ -390,6 +403,7 @@ export function StepForm({
           damagesLeft={damagesLeft}
           lastKm={lastKm}
           lastReported={lastReported}
+          photos={photos}
         />
       </fieldset>
 

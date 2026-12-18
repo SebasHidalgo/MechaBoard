@@ -137,3 +137,19 @@ describe("step 4's «none» choices (F2-H3)", () => {
     expect(FIELD_NAMES.fuelUnreadable).toBe("No se puede ver el combustible");
   });
 });
+
+describe("step 7's «No se pudieron tomar fotos» (F2-I)", () => {
+  it("and its reason are the step's fields, compared and shown in words; the photos are rows, never a field", () => {
+    expect(STEP_FIELDS[7]).toEqual(["photosNone", "photosNoneReason"]);
+    expect(
+      differing(
+        7,
+        { photosNone: "1", photosNoneReason: "Sin luz." },
+        { photosNone: "1", photosNoneReason: "Sin cámara." },
+      ),
+    ).toEqual(["photosNoneReason"]);
+    expect(shownValue("photosNone", "1")).toBe("Marcado");
+    expect(shownValue("photosNoneReason", "")).toBe("Nada");
+    expect(FIELD_NAMES.photosNone).toBe("No se pudieron tomar fotos");
+  });
+});

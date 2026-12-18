@@ -92,6 +92,7 @@ export const confirmFactor = sessionAction(
     fields: FIELDS,
     signIn: () => "/entrar?next=/admin/seguridad",
     page: "/admin/seguridad?paso=escanear",
+    keep: false,
     before: listedOnly,
   },
   async ({ code: c }, user): Promise<never> => {
@@ -112,6 +113,7 @@ export const verifyFactor = sessionAction(
     fields: FIELDS,
     signIn: () => "/entrar?next=/admin",
     page: checkPage,
+    keep: false,
     before: listedOnly,
   },
   async ({ code: c, next }): Promise<never> => {

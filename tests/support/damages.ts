@@ -115,12 +115,13 @@ export function arranged(db: pg.Pool) {
 
 export const stepUrl = (id: string, n = 5) =>
   `/app/recibir?recepcion=${id}&paso=${n}`;
+export const STEP_7 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=7$/;
 export const STEP_8 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=8$/;
 export const next = (page: Page) =>
   page.getByRole("button", { name: "Seguir", exact: true }).click();
 /** Step 6's address: where step 5's «Seguir» lands. */
 export const STEP_6 = /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=6$/;
-/** «Seguir» on step 5, then on step 6 with «No deja nada» (required now, F2-H3), marked unless it is: receiving, step 8. */
+/** «Seguir» on step 5, then on step 6 with «No deja nada» (required now, F2-H3), marked unless it is, then step 7 without photos: receiving, step 8. */
 export async function toReceiving(page: Page) {
   await next(page);
   await expect(page).toHaveURL(STEP_6);
@@ -130,6 +131,27 @@ export async function toReceiving(page: Page) {
   const none = page.getByRole("checkbox", { name: "No deja nada" });
   if (!(await none.isChecked())) await chipOf(page, "No deja nada").click();
   await expect(none).toBeChecked();
+  await next(page);
+  await expect(page).toHaveURL(STEP_7);
+  await withoutPhotos(page);
+}
+/** Step 7 answered with «No se pudieron tomar fotos» and why (F2-I): receiving, step 8, is next. */
+export async function withoutPhotos(
+  page: Page,
+  why = "Sin cámara en esta prueba.",
+) {
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Fotos" }),
+  ).toBeVisible();
+  const none = page.getByRole("checkbox", {
+    name: "No se pudieron tomar fotos",
+  });
+  if (!(await none.isChecked()))
+    await chipOf(page, "No se pudieron tomar fotos").click();
+  await expect(none).toBeChecked();
+  await page
+    .getByRole("textbox", { name: "Por qué no se pudieron tomar" })
+    .fill(why);
   await next(page);
   await expect(page).toHaveURL(STEP_8);
 }

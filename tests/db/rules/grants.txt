@@ -115,6 +115,30 @@ column public.reception_corrections.id: app_user SELECT
 column public.reception_corrections.part: app_user SELECT
 column public.reception_corrections.reception_id: app_user SELECT
 column public.reception_corrections.shop_id: app_user SELECT
+column public.reception_evidence.accepted_by: app_user SELECT
+column public.reception_evidence.belongings: app_user SELECT
+column public.reception_evidence.belongings_note: app_user SELECT
+column public.reception_evidence.created_at: app_user SELECT
+column public.reception_evidence.damages: app_user SELECT
+column public.reception_evidence.kept_until: app_job SELECT
+column public.reception_evidence.kept_until: app_user SELECT
+column public.reception_evidence.photos_none_reason: app_user SELECT
+column public.reception_evidence.reception_id: app_job SELECT
+column public.reception_evidence.reception_id: app_user SELECT
+column public.reception_evidence.reported: app_user SELECT
+column public.reception_evidence.shop_id: app_job SELECT
+column public.reception_evidence.shop_id: app_user SELECT
+column public.reception_photos.bytes: app_user INSERT
+column public.reception_photos.caption: app_user INSERT
+column public.reception_photos.height: app_user INSERT
+column public.reception_photos.id: app_user INSERT
+column public.reception_photos.path: app_user INSERT
+column public.reception_photos.reception_id: app_user INSERT
+column public.reception_photos.shop_id: app_user INSERT
+column public.reception_photos.slot: app_user INSERT
+column public.reception_photos.thumb_path: app_user INSERT
+column public.reception_photos.width: app_user INSERT
+column public.reception_photos.zone: app_user INSERT
 column public.receptions.accepted_at: app_user SELECT
 column public.receptions.accepted_by: app_user SELECT, UPDATE
 column public.receptions.accepted_staff_id: app_user SELECT
@@ -136,6 +160,7 @@ column public.receptions.id: app_user SELECT
 column public.receptions.number: app_user SELECT
 column public.receptions.odometer_km: app_user SELECT, UPDATE
 column public.receptions.odometer_unreadable: app_user SELECT, UPDATE
+column public.receptions.photos_none_reason: app_user SELECT, UPDATE
 column public.receptions.plate_snapshot: app_user SELECT
 column public.receptions.promised_at: app_user SELECT, UPDATE
 column public.receptions.received_at: app_user SELECT
@@ -240,6 +265,8 @@ function app.form_key(): app_form EXECUTE
 function app.form_person(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
 function app.has_owner(uuid): app_user EXECUTE
+function app.hold_reception(uuid): app_job EXECUTE
+function app.hold_reception(uuid): app_user EXECUTE
 function app.hold_shop(uuid): app_onboarding EXECUTE
 function app.hold_shop(uuid): app_user EXECUTE
 function app.id_number_key(id_type,text): app_user EXECUTE
@@ -257,6 +284,8 @@ function app.next_reception_number(uuid): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
+function app.photo_file_allowed(text,text): authenticated EXECUTE
+function app.photo_seen(uuid,uuid): app_user EXECUTE
 function app.pilot_ip_hashes_due(): app_job EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE
 function app.pilot_requests_since(text,timestamp with time zone): app_pilot EXECUTE
@@ -266,6 +295,7 @@ function app.profile_id(): app_operator EXECUTE
 function app.profile_id(): app_self EXECUTE
 function app.profile_id(): app_user EXECUTE
 function app.prune_auth_log(): app_job EXECUTE
+function app.queue_stray_photo_files(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.reception_contacts(uuid[]): app_user EXECUTE
 function app.record_id_check(id_type,text): app_user EXECUTE
@@ -312,8 +342,11 @@ table public.invitation_emails: app_user SELECT
 table public.invitations: app_user SELECT
 table public.membership_events: app_user SELECT
 table public.memberships: app_user DELETE, SELECT
+table public.photo_deletions: app_job DELETE, SELECT
 table public.pilot_requests: app_job DELETE
 table public.reception_conflicts: app_user DELETE
+table public.reception_evidence: app_job DELETE
+table public.reception_photos: app_user DELETE, SELECT
 table public.receptions: app_job DELETE
 table public.receptions: app_user DELETE
 table public.shop_counters: app_user SELECT

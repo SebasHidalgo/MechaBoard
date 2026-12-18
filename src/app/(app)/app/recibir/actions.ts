@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { acceptanceErrors } from "@/lib/acceptance";
+import { PHOTO_MESSAGES } from "@/lib/photos";
 import {
   conflictHref,
   GONE_PAGE,
@@ -22,7 +24,13 @@ import {
   STEP_FIELDS,
 } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
+import { logUnexpected } from "@/server/log";
 import { NotFoundError } from "@/server/modules/customers/errors";
+import {
+  drainPhotoDeletions,
+  removePhoto,
+} from "@/server/modules/receptions/photos";
+import { removesFiles } from "@/server/photos/storage";
 import {
   discardDraft,
   draftById,
@@ -56,6 +64,18 @@ const EARLIER: Record<string, string> = {
     "Primero anote el kilometraje y el combustible, en el paso 4.",
   "recepcion.danos": "Primero anote los daños, en el paso 5.",
   "recepcion.pertenencias": "Primero anote las pertenencias, en el paso 6.",
+  "recepcion.fotos":
+    "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
+};
+
+// A draft's photos gone (removed, replaced, discarded): their files go now where the server holds the key, else the daily job takes them.
+const drainSoon = () => {
+  if (!removesFiles()) return;
+  after(() =>
+    drainPhotoDeletions().catch((e: unknown) =>
+      logUnexpected("photo.drain_failed", e),
+    ),
+  );
 };
 
 // A step's page, by what was sent; a draft no longer there lands on Recibir.
@@ -229,6 +249,8 @@ export const saveStepAction = shopAction(
       redirect(conflictHref(id, step));
     }
     if (!answer.ok) refuse(answer.codes);
+    // A mark taken out took its photo: its files go now.
+    if (step === 5) drainSoon();
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, nextStep(step)));
     // The page with scripts stays as it is; without them it opens the step again, saved.
@@ -268,6 +290,7 @@ export const discardDraftAction = shopAction(
   },
   async ({ receptionId, revision }, { ctx }) => {
     const answer = await discardDraft(ctx, receptionId, revision);
+    if (answer.ok) drainSoon();
     // The dialog closes, and the page is drawn again as the received reception's.
     if (!answer.ok && answer.codes.includes("recepcion.recibida"))
       throw new Refusal(
@@ -275,6 +298,24 @@ export const discardDraftAction = shopAction(
         { reason: "recepcion.recibida", rowChanged: true, tone: "warning" },
       );
     if (!answer.ok) refuse(answer.codes);
+    return null;
+  },
+);
+
+// «Quitar» on a draft's photo (F2-I): one the customer saw stays (the database's MB044).
+export const removePhotoAction = shopAction(
+  {
+    schema: z.object({ receptionId: z.uuid(), photoId: z.uuid() }),
+    revalidate: [FLOW],
+  },
+  async ({ receptionId, photoId }, { ctx }) => {
+    const answer = await removePhoto(ctx, receptionId, photoId);
+    if (!answer.ok)
+      throw new Refusal(PHOTO_MESSAGES[answer.problem], {
+        reason: `foto.${answer.problem}`,
+        tone: "warning",
+      });
+    drainSoon();
     return null;
   },
 );

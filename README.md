@@ -25,7 +25,7 @@ pnpm local:start   # Docker must be running; the first run downloads images for 
 pnpm dev           # http://localhost:3000
 ```
 
-`pnpm local:start` starts the local Supabase stack (Postgres, Auth, API gateway and Mailpit, on ports 25321, 25322 and 25324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` keeps every line it has: the stack's addresses it lacks are added at the end, and an address or `auth:sync` secret for the hosted project is named for you to move to `.env.hosted` (`docs/deploy.md` §2.3). The stack is shared by every checkout of this repo on the machine.
+`pnpm local:start` starts the local Supabase stack (Postgres, Auth, Realtime, Storage for the reception photos, API gateway and Mailpit, on ports 25321, 25322 and 25324), migrates its database like a deploy, loads the sample seed and, only if there is no `.env.local`, writes one with the stack's values and `ENABLE_DEV_ROUTES=1`. An existing `.env.local` keeps every line it has: the stack's addresses it lacks are added at the end, and an address or `auth:sync` secret for the hosted project is named for you to move to `.env.hosted` (`docs/deploy.md` §2.3). The stack is shared by every checkout of this repo on the machine.
 
 Links the app builds (invitations, metadata) start at `APP_URL`, or at `http://localhost:3000` when it is empty; on another port, set `APP_URL` in `.env.local`. Production sets it to `https://www.mechaboard.com` (`docs/deploy.md` §2.13).
 
@@ -34,6 +34,8 @@ Sign in at http://localhost:3000/entrar with an address that has an account with
 The Supabase CLI publishes the stack's ports on every network interface, and Docker Desktop has no per-project way to change that: on a shared Wi-Fi, other devices can reach the local database (password `postgres`) and Mailpit (sign-in codes). Use it on a trusted network, or block inbound connections to ports 25321–25324 in the Windows firewall (or set Docker Desktop's default bind address to 127.0.0.1). Only sample data lives there.
 
 The stack sends the sign-in code email filled like the hosted one (name, contact address and colours, from `supabase/auth/templates/code.html`); it reads the template when it starts, so after changing it run `pnpm local:stop`, then `pnpm local:start`.
+
+A stack started before F2-I runs without Storage, so the photo step cannot store a photo: run `pnpm local:stop`, then `pnpm local:start`, which keeps the data and adds it.
 
 `pnpm local:stop` stops the stack and keeps its data; `pnpm local:stop --reset` also deletes it, so the next `pnpm local:start` migrates and seeds a fresh database (for a stack whose test rows a new migration refuses).
 

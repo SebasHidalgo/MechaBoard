@@ -118,6 +118,11 @@ async function received(s = shop) {
     noDamage: "1",
   });
   await saveStep(ctx, id, 6, { revision: await rev(), nothingLeft: "1" });
+  await saveStep(ctx, id, 7, {
+    revision: await rev(),
+    photosNone: "1",
+    photosNoneReason: "Sin cámara.",
+  });
   const { rows } = await owner.query(
     "SELECT name, phone FROM shops WHERE id = $1",
     [s.shopId],

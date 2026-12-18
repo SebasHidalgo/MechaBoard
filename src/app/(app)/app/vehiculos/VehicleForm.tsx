@@ -19,6 +19,7 @@ import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { YearPicker } from "@/components/ui/year-picker";
 import { DefaultSubmit } from "@/components/ui/default-submit";
 import { refusalToast, RELOAD } from "@/lib/answer";
+import { asSent } from "@/lib/as-sent";
 import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
@@ -129,9 +130,7 @@ export function VehicleForm({
     LINKED,
   );
   const sent = state?.ok === false ? state.values : undefined;
-  const v: VehicleValues = sent
-    ? { ...initial, ...sent, noPlate: sent.noPlate ?? "" }
-    : initial;
+  const v = asSent(initial, sent);
   const [type, setType] = useState(v.type);
   const [noPlate, setNoPlate] = useState(v.noPlate === "on");
   const [make, setMake] = useState(v.make);

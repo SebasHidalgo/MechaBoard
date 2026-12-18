@@ -53,8 +53,8 @@ export default defineConfig({
   projects: [
     {
       name: "other-device",
-      // Live updates need the stack's Realtime, at 127.0.0.1, which this device cannot reach: the desktops and phone-chromium run them.
-      testIgnore: /(team-dialog|live|live-actions|live-fetches)\.spec/,
+      // Live updates and photos need the stack's Realtime and Storage, at 127.0.0.1, which this device cannot reach: the desktops and the phones run them.
+      testIgnore: /(team-dialog|live|live-actions|live-fetches|photos)\.spec/,
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
@@ -72,10 +72,10 @@ export default defineConfig({
       grepInvert: COPY,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
-    // A person's own actions and what a live signal fetches, at phone size, on Chromium too (F2-F5).
+    // A person's own actions, what a live signal fetches and the photos, at phone size, on Chromium too (F2-F5, F2-I).
     {
       name: "phone-chromium",
-      testMatch: /live-(actions|fetches)\.spec/,
+      testMatch: /(live-(actions|fetches)|photos)\.spec/,
       use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
     },
     // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.
@@ -106,6 +106,7 @@ export default defineConfig({
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       DATABASE_URL: stack.DATABASE_URL,
       DIRECT_URL: stack.DIRECT_URL,
+      SUPABASE_SECRET_KEY: stack.SUPABASE_SECRET_KEY,
       // PostHog as in production, for the signed-in page views; its relay sends nothing out.
       NEXT_PUBLIC_ANALYTICS_TEST: "1",
       NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e-placeholder",

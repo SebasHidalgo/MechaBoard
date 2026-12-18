@@ -66,17 +66,17 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.12", () => {
+  it("is version 1.13", () => {
     expect(PRIVACY).toEqual({
-      version: "1.12",
-      date: "16 de diciembre de 2026",
+      version: "1.13",
+      date: "18 de diciembre de 2026",
     });
   });
 
-  // F2-H: «Ver marcas» and the like keep what was typed on the server, briefly, for the person who typed it.
-  it("says what a reload before the scripts keeps on the server, for whom and how long", () => {
+  // F2-H: «Ver marcas» and the like keep what was typed on the server, briefly, for the person who typed it; F2-I: a refusal before the scripts too.
+  it("says what a reload or a refusal before the scripts keeps on the server, for whom and how long", () => {
     expect(html).toContain(
-      "Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, la página vuelve con lo que usted escribió en ese formulario: lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller.",
+      "Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, o si un formulario de la app no se pudo guardar en ese momento, la página vuelve con lo que usted escribió en ese formulario (nunca un código de verificación): lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller.",
     );
   });
 

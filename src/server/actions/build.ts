@@ -65,6 +65,8 @@ type Spec<S extends z.ZodType, T = unknown> = {
   page?: string | ((form: FormData) => string | null);
   // Its form has «Ver marcas» or the like: before the scripts, the page again with what was typed (docs/forms.md).
   reload?: true;
+  // A one-time code: a refusal before the scripts never brings it back.
+  keep?: false;
 };
 
 type Failure = Extract<ActionResult<never>, { ok: false }>;
@@ -126,7 +128,8 @@ function run<S extends z.ZodType, T>(
         const own = spec.refused?.(refusal ?? null, form);
         const page =
           typeof spec.page === "function" ? spec.page(form) : spec.page;
-        const to = own || (page && (await carryAnswer(page, answer)));
+        const sent = spec.keep === false ? undefined : values;
+        const to = own || (page && (await carryAnswer(page, answer, sent)));
         if (to) redirect(to);
       }
       return { ...answer, values };

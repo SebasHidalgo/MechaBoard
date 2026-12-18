@@ -178,6 +178,40 @@ test("step 4's «none» and its value hold each other, by tap and by keyboard; a
   });
 });
 
+// A refusal shows what was sent, cleared values included, never the saved ones (docs/forms.md).
+for (const scripts of [true, false])
+  test(`step 4 saved, then its mileage removed and its level cleared: refused, both shown empty ${scripts ? "with" : "without"} scripts`, async ({
+    page,
+  }) => {
+    const t = await team(scripts ? "vaciado" : "vaciadosin");
+    const d = await draft(t, "automobile", 2);
+    await written(
+      t.reception,
+      "UPDATE receptions SET reported = 'Ruido.', odometer_km = 45300, fuel = 2, step = 4 WHERE id = $1 RETURNING id",
+      [d.id],
+    );
+    await signIn(page, t.reception.email);
+    if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+    await page.goto(stepUrl(d.id, 4));
+    await expect(km(page)).toHaveValue(/^45\D?300$/);
+    await expect(level(page, "Medio")).toBeChecked();
+
+    await km(page).fill("");
+    if (scripts)
+      await page.getByRole("button", { name: "Quitar el nivel" }).click();
+    else await page.getByRole("radio", { name: "Sin nivel" }).check();
+    await next(page);
+    await expect(km(page)).toHaveAccessibleDescription(KM_MISSING);
+    await expect(fuel(page)).toHaveAccessibleDescription(FUEL_MISSING);
+    await expect(km(page)).toHaveValue("");
+    await expect(level(page, "Medio")).not.toBeChecked();
+    if (!scripts)
+      await expect(
+        page.getByRole("radio", { name: "Sin nivel" }),
+      ).toBeChecked();
+    expect(await saved(d.id)).toMatchObject({ odometer_km: 45300, fuel: 2 });
+  });
+
 test("without scripts: an empty step 3 or 4 said at its fields, a value with its «none» refused at the checkbox, then saved", async ({
   page,
 }) => {
@@ -222,11 +256,13 @@ test("without scripts: an empty step 3 or 4 said at its fields, a value with its
     odometer_unreadable: false,
   });
 
-  // What was typed does not come back before the scripts (docs/forms.md): the mileage alone, and the fuel's «none», saved.
-  await expect(km(page)).toHaveValue("");
-  await expect(kmBox(page)).not.toBeChecked();
-  await km(page).fill("45300");
-  await chipOf(page, "No se puede ver el combustible").click();
+  // What was sent comes back, as sent (docs/forms.md): the mileage alone, and the fuel's «none», saved.
+  await expect(km(page)).toHaveValue("45300");
+  await expect(kmBox(page)).toBeChecked();
+  await expect(level(page, "Medio")).toBeChecked();
+  await expect(fuelBox(page)).toBeChecked();
+  await chipOf(page, "No se puede leer el kilometraje").click();
+  await page.getByRole("radio", { name: "Sin nivel" }).check();
   await next(page);
   await expect(page).toHaveURL(at(d.id, 5));
   expect(await saved(d.id)).toMatchObject({
@@ -243,10 +279,10 @@ test("a step its answer no longer settles (the vehicle's type changed under step
 }) => {
   const t = await team("faltan");
   const d = await draft(t);
-  // Step 5 saved with a car's trunk, step 6 with «No deja nada»; then the car is a motorcycle, which has no trunk.
+  // Step 5 saved with a car's trunk, step 6 with «No deja nada», step 7 without photos; then the car is a motorcycle, which has no trunk.
   await written(
     t.reception,
-    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id`,
     [d.id],
   );
   await db.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [
@@ -276,7 +312,7 @@ test("a step its answer no longer settles (the vehicle's type changed under step
   );
   await receive.click({ force: true });
   await expect(page).toHaveURL(at(d.id, 8));
-  expect((await saved(d.id)).step).toBe(6);
+  expect((await saved(d.id)).step).toBe(7);
 
   // Without scripts the button is a plain submit: the server refuses, at the step lacking.
   await page.route(NO_SCRIPTS, (r) => r.abort());

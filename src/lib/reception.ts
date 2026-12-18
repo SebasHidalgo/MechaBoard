@@ -1,10 +1,11 @@
 import type { FieldErrors } from "@/shared/result";
 import { belongingError } from "./belongings";
 import { damageError } from "./damage";
+import { GUIDED_PHOTOS } from "./photos";
 
 // The reception flow (docs/f2.md, R8): the steps built so far, what each keeps, and its answers.
 
-/** The steps a draft goes through, in order; step 7 (photos, F2-J) comes later, and each step shows by its place. */
+/** The steps a draft goes through, in order; each step shows by its place. */
 export const STEPS = [
   {
     n: 1,
@@ -35,6 +36,11 @@ export const STEPS = [
     n: 6,
     title: "Pertenencias",
     lead: "Lo que el cliente deja dentro del vehículo, para devolverlo igual.",
+  },
+  {
+    n: 7,
+    title: "Fotos",
+    lead: "Cinco fotos que muestran cómo llegó: frente, atrás, los dos lados y el tablero.",
   },
   {
     n: 8,
@@ -121,6 +127,9 @@ export const ODOMETER_MAX = 2_000_000;
 /** A reading this far past the last one asks to check it (as the prototype): only a warning. */
 export const KM_JUMP = 60_000;
 export const BROUGHT_BY_MAX = 120;
+/** Step 7's «none» (F2-I): why no photo could be taken, instead of the five. */
+export const PHOTOS_NONE = "photosNone";
+export const PHOTOS_REASON_MAX = 300;
 
 /** Five levels, stored 0 to 4; the name is what a screen reader says. */
 export const FUEL_LEVELS = [
@@ -195,7 +204,7 @@ export function readingShown(r: {
     .join(" · ");
 }
 
-export type Missing = { n: 3 | 4 | 5 | 6; what: string };
+export type Missing = { n: 3 | 4 | 5 | 6 | 7; what: string };
 
 /** The required steps a draft saved without their answer (R8, F2-H3), and what each lacks; the steps not reached yet come in their turn. */
 export function missingOf(d: {
@@ -207,10 +216,13 @@ export function missingOf(d: {
   fuelUnreadable: boolean;
   damages: unknown[] | null;
   belongings: unknown[] | null;
+  // Step 7's guided photos taken, and its «none» reason.
+  guided: number;
+  photosNoneReason: string | null;
 }): Missing[] {
   const km = d.odometerKm === null && !d.odometerUnreadable;
   const fuel = d.fuel === null && !d.fuelUnreadable;
-  const lacks: [3 | 4 | 5 | 6, string | false][] = [
+  const lacks: [3 | 4 | 5 | 6 | 7, string | false][] = [
     [3, !d.reported && "lo que reporta el cliente"],
     [
       4,
@@ -222,6 +234,7 @@ export function missingOf(d: {
     ],
     [5, d.damages === null && "los daños"],
     [6, d.belongings === null && "las pertenencias"],
+    [7, d.guided < GUIDED_PHOTOS && !d.photosNoneReason && "las fotos"],
   ];
   return lacks.flatMap(([n, what]) =>
     what && n <= d.step ? [{ n, what }] : [],
@@ -247,6 +260,12 @@ const MESSAGES = {
     "Elija cuánto combustible tiene, o marque «No se puede ver el combustible».",
   [`${FUEL_UNREADABLE}.ambos`]:
     "Hay un nivel elegido. Quítelo, o desmarque «No se puede ver el combustible».",
+  photos:
+    "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
+  photosNoneReason: `Diga por qué en hasta ${PHOTOS_REASON_MAX} letras.`,
+  "photosNoneReason.falta": "Diga por qué no se pudieron tomar las fotos.",
+  [`${PHOTOS_NONE}.ambos`]:
+    "Hay fotos tomadas. Quítelas, o desmarque «No se pudieron tomar fotos».",
 } as const;
 const isCode = (c: string): c is keyof typeof MESSAGES =>
   Object.hasOwn(MESSAGES, c);

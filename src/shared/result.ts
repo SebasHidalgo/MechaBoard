@@ -20,7 +20,7 @@ export type ActionResult<T = null> =
       // Something was saved anyway (an invitation whose email did not go out): the form has nothing left unsaved.
       changed?: true;
       existing?: Existing;
-      // Posted before the scripts and carried to the form's page, without what was typed (docs/forms.md).
+      // Posted before the scripts and carried to the form's page, with what was sent when it could be kept (docs/forms.md).
       carried?: true;
       // «Ver marcas» and the like before the scripts: the form's page again, with what was typed (docs/forms.md).
       reloaded?: true;

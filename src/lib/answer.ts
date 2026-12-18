@@ -13,7 +13,7 @@ export const ANSWER_PARAM = "respuesta";
 /** A button that sends the form back to its page with a dependent list filled, before the scripts (docs/forms.md). */
 export const RELOAD = "recargar";
 const FROM = [ANSWER_PARAM] as const;
-// A carried answer brings back no typed value: the fields show what is saved, or nothing.
+// A carried answer without what was sent (not signed in, a one-time code, a full store): the fields come back empty.
 const RETYPE =
   "No se guardó: corrija lo marcado y revise los demás datos antes de guardar.";
 
@@ -34,7 +34,9 @@ export function refusalToast(
   const errors = Object.entries(state.fieldErrors ?? {}).filter(([, v]) => v);
   const elsewhere = errors.find(([field]) => !fields.includes(field));
   if (errors.length && !elsewhere)
-    return state.carried ? { variant: "warning", text: RETYPE, ...from } : null;
+    return state.carried && !state.values
+      ? { variant: "warning", text: RETYPE, ...from }
+      : null;
   return {
     variant: state.tone ?? "error",
     text: elsewhere?.[1] ?? state.error,

@@ -64,12 +64,12 @@ const trimmed = (v: string | undefined) => (v ?? "").trim();
 const length = (v: string) => [...v].length;
 const QTY = /^[1-9]$/;
 
-// An item as its fields say it: itself, a code of what does not pass, or nothing while «Otro» says nothing.
+// An item as its fields say it: itself, a code of what does not pass, or nothing when not chosen.
 function read(form: Form, { id, counted }: Item): Belonging | string | null {
   if (form[itemField(id)] !== "1") return null;
   if (id === OTHER) {
     const text = trimmed(form[OTHER_TEXT]);
-    if (!text) return null;
+    if (!text) return `${OTHER_TEXT}.falta`;
     return length(text) > BELONGINGS_OTHER_MAX
       ? OTHER_TEXT
       : { item: id, text };
@@ -98,15 +98,7 @@ export function belongingsOf(
   if (length(note) > BELONGINGS_NOTE_MAX) codes.push(BELONGINGS_NOTE);
   if (codes.length) return { codes };
   // Required (R8, F2-H3): something left, or «No deja nada»; a note alone is neither.
-  if (!items.length && !none)
-    return {
-      // «Otro» chosen alone holds «No deja nada»: its words are what is missing.
-      codes: [
-        form[itemField(OTHER)] === "1"
-          ? `${OTHER_TEXT}.falta`
-          : `${NOTHING_LEFT}.falta`,
-      ],
-    };
+  if (!items.length && !none) return { codes: [`${NOTHING_LEFT}.falta`] };
   return { belongings: items, note: note || null };
 }
 
