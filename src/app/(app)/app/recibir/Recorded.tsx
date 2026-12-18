@@ -192,7 +192,6 @@ export function Recorded({
                               <img
                                 src={photo.thumb}
                                 alt=""
-                                loading="lazy"
                                 className="aspect-[4/3] w-full object-cover"
                               />
                             ) : (
@@ -255,7 +254,6 @@ export function Recorded({
                             <img
                               src={p.thumb}
                               alt=""
-                              loading="lazy"
                               className="aspect-[4/3] w-full object-cover"
                             />
                           ) : (

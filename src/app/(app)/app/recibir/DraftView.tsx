@@ -186,7 +186,7 @@ export async function DraftView({
             ? {
                 shopId: ctx.shopId,
                 receptionId: d.id,
-                photos: await withThumbs(d.photos),
+                photos: await withThumbs(d.photos, ctx),
                 marks: (d.damages ?? []).map((m) => ({
                   zone: m.zone,
                   label: zoneLabel(m.zone),
@@ -561,7 +561,7 @@ async function Receive({
           waits={missing.length > 0 ? MISSING : undefined}
           summary={
             <Recorded
-              shown={{ ...d, photos: await withThumbs(d.photos) }}
+              shown={{ ...d, photos: await withThumbs(d.photos, ctx) }}
               missing={missing}
               edit={{ label: "Cambiar", href: (n) => stepHref(d.id, n) }}
             />

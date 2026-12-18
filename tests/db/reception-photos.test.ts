@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runRetention } from "@/server/modules/retention";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { rollback } from "./support/rollback";
@@ -122,6 +123,22 @@ const erase = (customerId: string) =>
     "UPDATE customers SET erased_at = now() WHERE id = $1",
     [customerId],
   );
+// A reception's dates moved back, past what its guard lets anyone write.
+async function aged(id: string, set: string) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(`UPDATE receptions SET ${set} WHERE id = $1`, [id]);
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
 
 beforeAll(async () => {
   shop = await teamShop("fotos");
@@ -134,6 +151,31 @@ afterAll(async () => {
 });
 
 describe("a draft's photos", () => {
+  it("lose a damage's photo with its mark, changed or «Sin daños visibles»; the files wait in the queue", async () => {
+    const d = await draft();
+    await step(
+      d.id,
+      `damages = '[{"zone":"hood","kind":"dent"},{"zone":"left_front_door","kind":"scratch"}]'`,
+    );
+    await photo(shop, d.id, "damage", "reception", { zone: "hood" });
+    await photo(shop, d.id, "damage", "reception", { zone: "left_front_door" });
+    await photo(shop, d.id, "front");
+    expect(
+      await step(
+        d.id,
+        `damages = '[{"zone":"left_front_door","kind":"dent"}]'`,
+      ),
+    ).toEqual([{ step: 6 }]);
+    expect((await photosOf(d.id)).map((p) => p.zone ?? p.slot)).toEqual([
+      "front",
+      "left_front_door",
+    ]);
+    expect(await queued(d.id)).toHaveLength(2);
+    await step(d.id, "damages = '[]'");
+    expect((await photosOf(d.id)).map((p) => p.slot)).toEqual(["front"]);
+    expect(await queued(d.id)).toHaveLength(4);
+  });
+
   it("are taken by the owner, the admin and reception; never a mechanic or another shop; the server's time and who", async () => {
     const d = await draft();
     for (const [role, slot] of [
@@ -188,16 +230,12 @@ describe("a draft's photos", () => {
     expect(await photo(shop, d.id, "extra")).toBe("MB043");
   });
 
-  it("make step 7 required: passed with the five or «No se pudieron tomar fotos» and its reason, never both; the reason cleared leaves it to do", async () => {
+  it("never hold «No se pudieron tomar fotos» and its reason beside a photo in a draft; the reason trimmed, at most 300", async () => {
     const d = await draft();
-    expect(await step(d.id, "step = 7")).toBe("MB041");
     await fiveOf(shop, d.id);
     expect(await step(d.id, "photos_none_reason = 'Sin luz.'")).toBe("MB042");
     expect(await step(d.id, "step = 7")).toEqual([{ step: 7 }]);
     const none = await draft();
-    expect(await step(none.id, "photos_none_reason = '   ', step = 7")).toBe(
-      "MB041",
-    );
     expect(
       await step(
         none.id,
@@ -215,18 +253,16 @@ describe("a draft's photos", () => {
     ).toEqual([{ photos_none_reason: "La cámara no sirve." }]);
     expect(
       await step(none.id, `photos_none_reason = '${"x".repeat(301)}'`),
-    ).toBe("23514"); // Unmarked by a photo sent (the photo's route): the draft lacks step 7 again until its five arrive, and receiving waits.
+    ).toBe("23514"); // Unmarked by a photo sent (the photo's route): the reason goes, and the photo stays.
     expect(await step(none.id, "photos_none_reason = NULL")).toEqual([
       { step: 7 },
     ]);
     expect(await photo(shop, none.id, "front")).toHaveLength(1);
-    expect(await step(none.id, ACCEPTED)).toBe("MB041");
   });
 
-  it("is received only with its photos or the reason, and the customer saw each one received", async () => {
+  it("is received with its photos, and the customer saw each one received", async () => {
     const d = await draft();
     await step(d.id, "step = 6");
-    expect(await step(d.id, ACCEPTED)).toBe("MB041");
     await fiveOf(shop, d.id);
     expect(await step(d.id, ACCEPTED)).toEqual([{ step: 8 }]);
     expect((await photosOf(d.id)).map((p) => p.seen)).toEqual(
@@ -295,6 +331,17 @@ describe("a received reception's photos", () => {
     return d;
   }
 
+  it("stay while their customer is not erased, however old, through the daily run (R15)", async () => {
+    const d = await received();
+    await aged(
+      d.id,
+      "received_at = received_at - interval '400 days', promised_at = promised_at - interval '400 days', created_at = created_at - interval '400 days'",
+    );
+    await runRetention(new Date());
+    expect(await photosOf(d.id)).toHaveLength(5);
+    expect(await queued(d.id)).toEqual([]);
+  });
+
   it("are seen by every member (R12), and by no other shop", async () => {
     const d = await received();
     for (const role of ["owner", "admin", "reception", "mechanic"] as const)
@@ -302,12 +349,14 @@ describe("a received reception's photos", () => {
     expect(await seenAs(other, "owner", d.id)).toBe(0);
   });
 
-  it("take a correction's new photo, never removing one the customer saw; reception only the day it was received", async () => {
+  it("take a correction's new photo, only one more, never a slot's, never removing one the customer saw; reception only the day it was received", async () => {
     const d = await received();
     expect(
       await photo(shop, d.id, "extra", "admin", { caption: "Después" }),
     ).toHaveLength(1);
-    expect(await photo(shop, d.id, "front", "owner")).toBe("23505");
+    // A correction only adds (R9): never a slot's photo, nor a damage's.
+    expect(await photo(shop, d.id, "front", "owner")).toBe("MB036");
+    expect(await photo(shop, d.id, "dashboard", "admin")).toBe("MB036");
     expect(await photo(shop, d.id, "extra", "mechanic")).toBe("42501");
     const c = await owner.connect();
     try {
@@ -375,6 +424,56 @@ describe("a received reception's photos", () => {
 });
 
 describe("the files' deletion queue", () => {
+  it("takes an expired draft's files", async () => {
+    const d = await draft();
+    await photo(shop, d.id, "front");
+    await aged(d.id, "updated_at = now() - interval '7 days 1 minute'");
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_drafts" },
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([{ id: d.id }]);
+    expect(await queued(d.id)).toHaveLength(2);
+  });
+
+  it("takes every file no photo names once a day old, through the daily job alone (a send refused after Storage took it, or one sent to Storage alone)", async () => {
+    const d = await draft();
+    const [p] = (await photo(shop, d.id, "front")) as { path: string }[];
+    const stray = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    const fresh = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    await owner.query(
+      `INSERT INTO storage.objects (bucket_id, name, created_at)
+       VALUES ($1, $2, now() - interval '2 days'), ($1, $3, now() - interval '2 days'), ($1, $4, now())`,
+      [BUCKET, stray, p.path, fresh],
+    );
+    const sweep = "SELECT app.queue_stray_photo_files() AS n";
+    try {
+      for (const role of ["owner", "admin", "reception"] as const)
+        expect(await as("app_user", ctx(shop, role), sweep), role).toBe(
+          "42501",
+        );
+      expect(await as("app_job", { job: "reception_drafts" }, sweep)).toEqual([
+        { n: 0 },
+      ]);
+      expect(await queued(d.id)).toEqual([]);
+      const [{ n }] = (await as(
+        "app_job",
+        { job: "photo_deletions" },
+        sweep,
+      )) as { n: number }[];
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(await queued(d.id)).toEqual([stray]);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [stray, p.path, fresh],
+      ]);
+      await owner.query("DELETE FROM photo_deletions WHERE path = $1", [stray]);
+    }
+  });
+
   it("is read and emptied by its daily job alone", async () => {
     const d = await draft();
     await photo(shop, d.id, "front");
@@ -488,6 +587,24 @@ describe("Storage's own policies", () => {
     expect(
       await upload(shop.ctx.owner.profileId, `${shop.shopId}/${d.id}/x.png`),
     ).toBe("42501");
+  });
+
+  it("let a correction's file in only where a correction may go: reception the day it was received, the owner and the admin later; no one once the customer is erased", async () => {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    await step(d.id, ACCEPTED);
+    const name = () => `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await upload(shop.ctx[role].profileId, name()), role).toBe(1);
+    expect(await upload(shop.ctx.mechanic.profileId, name())).toBe("42501");
+    await aged(d.id, "received_at = received_at - interval '2 days'");
+    expect(await upload(shop.ctx.reception.profileId, name())).toBe("42501");
+    expect(await upload(shop.ctx.admin.profileId, name())).toBe(1);
+    await erase(d.customer);
+    for (const role of ["owner", "admin"] as const)
+      expect(await upload(shop.ctx[role].profileId, name()), role).toBe(
+        "42501",
+      );
   });
 
   it("let a file be read only where its photo is seen: the shop's members, after an erasure the owner and the admin", async () => {

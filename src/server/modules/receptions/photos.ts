@@ -12,6 +12,8 @@ import {
   type ShownPhoto,
 } from "@/lib/photos";
 import {
+  CorrectionClosedError,
+  CustomerErasedError,
   inBatches,
   JOB_BATCH,
   PhotoError,
@@ -102,7 +104,8 @@ async function placeFor(
   } else if (
     r.status !== "received" ||
     !r.receivedAt ||
-    !mayCorrect(role, r.receivedAt, new Date())
+    !mayCorrect(role, r.receivedAt, new Date()) ||
+    input.slot !== "extra"
   )
     return "cerrada";
   const marked = Array.isArray(r.damages) ? r.damages : [];
@@ -120,17 +123,30 @@ async function placeFor(
   return null;
 }
 
-/** Before the files travel to Storage: where they go, or why not. */
+/** Before the files travel to Storage: where they go, or why not; a send repeated after its answer was lost finds its photo recorded. */
 export async function photoPlace(
   ctx: ShopContext,
   input: PhotoInput,
-): Promise<Answer<{ id: string; path: string; thumbPath: string }>> {
+  asked: unknown,
+): Promise<
+  Answer<{ id: string; path: string; thumbPath: string; recorded: boolean }>
+> {
   return withShop(ctx, async (db, me) => {
+    const id = uuid.safeParse(asked).success ? String(asked) : randomUUID();
+    const base = `${ctx.shopId}/${input.receptionId}/${id}`;
+    const place = { id, path: `${base}.jpg`, thumbPath: `${base}-t.jpg` };
+    const before = await db.receptionPhoto.findFirst({
+      where: { id },
+      select: { receptionId: true, createdBy: true },
+    });
+    if (before)
+      return before.receptionId === input.receptionId &&
+        before.createdBy === ctx.profileId
+        ? { ok: true, ...place, recorded: true }
+        : { ok: false, problem: "archivo" };
     const problem = await placeFor(db, me.role, input);
     if (problem) return { ok: false, problem };
-    const id = randomUUID();
-    const base = `${ctx.shopId}/${input.receptionId}/${id}`;
-    return { ok: true, id, path: `${base}.jpg`, thumbPath: `${base}-t.jpg` };
+    return { ok: true, ...place, recorded: false };
   });
 }
 
@@ -138,6 +154,7 @@ const PROBLEMS: Record<string, PhotoProblem> = {
   reception_photos_zone: "zona",
   reception_photos_slot_key: "guardada",
   reception_photos_zone_key: "guardada",
+  reception_photos_shop_id_reception_id_fkey: "no-esta",
 };
 
 /** Once Storage has both files: the row, the database's time; a draft's slot or damage takes its new photo in place of the old one. */
@@ -151,13 +168,8 @@ export async function recordPhoto(
     width: number;
     height: number;
   },
-): Promise<
-  Answer<{ photo: { id: string; createdAt: Date }; replaced: boolean }>
-> {
-  type Recorded = Answer<{
-    photo: { id: string; createdAt: Date };
-    replaced: boolean;
-  }>;
+): Promise<Answer<{ replaced: boolean }>> {
+  type Recorded = Answer<{ replaced: boolean }>;
   return withShop(ctx, async (db, me): Promise<Recorded> => {
     const problem = await placeFor(db, me.role, input);
     if (problem) return { ok: false, problem };
@@ -179,7 +191,7 @@ export async function recordPhoto(
             },
           })
         : { count: 0 };
-    const photo = await db.receptionPhoto.create({
+    await db.receptionPhoto.create({
       data: {
         shopId: ctx.shopId,
         id: input.id,
@@ -193,11 +205,16 @@ export async function recordPhoto(
         width: input.width,
         height: input.height,
       },
-      select: { id: true, createdAt: true },
+      select: { id: true },
     });
-    return { ok: true, photo, replaced: replaced > 0 };
+    return { ok: true, replaced: replaced > 0 };
   }).catch((e: unknown): Recorded => {
     if (e instanceof PhotoError) return { ok: false, problem: e.problem };
+    // An erasure, a voiding or midnight meanwhile (the database's MB029, MB036).
+    if (e instanceof CustomerErasedError)
+      return { ok: false, problem: "borrado" };
+    if (e instanceof CorrectionClosedError)
+      return { ok: false, problem: "cerrada" };
     const known = PROBLEMS[dbFacts(e)?.constraint ?? ""];
     if (known) return { ok: false, problem: known };
     throw e;
@@ -242,11 +259,13 @@ export async function withThumbs(
     thumbPath: string;
     seen: boolean;
   }[],
+  who: { profileId: string },
   { received = false } = {},
 ): Promise<ShownPhoto[]> {
   const links = await signedLinks(
     photos.map((p) => p.thumbPath),
     THUMB_SECONDS,
+    who,
   );
   return inStepOrder(photos).map((p) => ({
     id: p.id,
@@ -259,23 +278,24 @@ export async function withThumbs(
 }
 
 /** A photo's file, as its role may see it (R12, R16): the full one only when opened. */
-export async function photoFile(
-  ctx: ShopContext,
-  photoId: string,
-  thumb = false,
-) {
+export async function photoFile(ctx: ShopContext, photoId: string) {
   if (!uuid.safeParse(photoId).success) return null;
   return withShop(ctx, async (db) => {
     const p = await db.receptionPhoto.findFirst({
       where: { id: photoId },
-      select: { path: true, thumbPath: true },
+      select: { path: true },
     });
-    return p && (thumb ? p.thumbPath : p.path);
+    return p?.path ?? null;
   });
 }
 
-/** The files whose rows went, deleted through Storage's API, oldest first; then their queue's rows (bootstrap.sql, section 18). */
-export async function drainPhotoDeletions() {
+/** The files whose rows went, deleted through Storage's API, oldest first; then their queue's rows (bootstrap.sql, section 18). The daily job first queues the files no photo names. */
+export async function drainPhotoDeletions({ strays = false } = {}) {
+  if (strays)
+    await withJob(
+      "photo_deletions",
+      (tx) => tx.$queryRaw`SELECT app.queue_stray_photo_files()`,
+    );
   if (!removesFiles()) {
     logStep("job.photo_deletions", { skipped: "no_secret_key" });
     return 0;

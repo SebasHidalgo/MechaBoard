@@ -1,6 +1,14 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { PhotoSlot } from "@/lib/photos";
 import {
   drainPhotoDeletions,
@@ -69,9 +77,10 @@ const input = (
   ...more,
 });
 // A photo through both steps, as the route takes it: its place, then its row once Storage has the files.
-async function sent(ctx: ShopContext, i: PhotoInput) {
-  const place = await photoPlace(ctx, i);
+async function sent(ctx: ShopContext, i: PhotoInput, asked?: string) {
+  const place = await photoPlace(ctx, i, asked);
   if (!place.ok) return place.problem;
+  if (place.recorded) return place;
   const r = await recordPhoto(ctx, {
     ...i,
     id: place.id,
@@ -146,9 +155,39 @@ describe("a photo's fields, as sent", () => {
 });
 
 describe("a photo's place (F2-I, R9, R12)", () => {
+  it("finds a send repeated after its answer was lost already recorded: never twice; another person's or another reception's id is refused", async () => {
+    const d = await draft();
+    const e = await draft();
+    const asked = randomUUID();
+    const extra = input(d.id, "extra", { caption: "Llanta" });
+    expect(await sent(shop.ctx.reception, extra, asked)).toMatchObject({
+      ok: true,
+      id: asked,
+      recorded: false,
+    });
+    expect(await sent(shop.ctx.reception, extra, asked)).toMatchObject({
+      ok: true,
+      id: asked,
+      recorded: true,
+    });
+    expect(await slotsOf(d.id)).toEqual([{ slot: "extra", zone: null }]);
+    expect(await sent(shop.ctx.admin, extra, asked)).toBe("archivo");
+    expect(await sent(shop.ctx.reception, input(e.id, "extra"), asked)).toBe(
+      "archivo",
+    );
+    expect(await sent(shop.ctx.reception, extra, "no-es-un-id")).toMatchObject({
+      ok: true,
+      recorded: false,
+    });
+  });
+
   it("names its files by shop, reception and photo; refuses another role, another shop's reception, an unmarked zone, a fifth extra", async () => {
     const d = await draft();
-    const place = await photoPlace(shop.ctx.reception, input(d.id, "front"));
+    const place = await photoPlace(
+      shop.ctx.reception,
+      input(d.id, "front"),
+      undefined,
+    );
     expect(place).toMatchObject({ ok: true });
     if (!place.ok) return;
     expect(place.path).toBe(`${shop.shopId}/${d.id}/${place.id}.jpg`);
@@ -243,14 +282,18 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
       problem: "guardada",
     });
     expect(await slotsOf(r.id)).toHaveLength(5);
+    // A correction only adds (R9): one more photo, never a slot's.
+    expect(await sent(shop.ctx.owner, input(r.id, "front"))).toBe("cerrada");
+    expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toMatchObject({
+      ok: true,
+    });
   });
 
-  it("opens the full photo, or its thumbnail, for each role that sees it: a draft's for those who receive, a received one's for every member, after an erasure for the owner and the admin", async () => {
+  it("opens the full photo for each role that sees it: a draft's for those who receive, a received one's for every member, after an erasure for the owner and the admin", async () => {
     const d = await draft();
     const p = await sent(shop.ctx.reception, input(d.id, "front"));
     if (typeof p !== "object") throw new Error(String(p));
     expect(await photoFile(shop.ctx.reception, p.id)).toBe(p.path);
-    expect(await photoFile(shop.ctx.reception, p.id, true)).toBe(p.thumbPath);
     expect(await photoFile(shop.ctx.mechanic, p.id)).toBeNull();
     expect(await photoFile(other.ctx.owner, p.id)).toBeNull();
     expect(await photoFile(shop.ctx.owner, "no-es-un-id")).toBeNull();
@@ -269,6 +312,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
 });
 
 describe("the files' deletion", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("waits in its queue on a server without the key", async () => {
     vi.stubEnv("SUPABASE_SECRET_KEY", "");
     const d = await draft();
@@ -277,6 +324,5 @@ describe("the files' deletion", () => {
     await removePhoto(shop.ctx.reception, d.id, p.id);
     expect(await drainPhotoDeletions()).toBe(0);
     expect(await queued(d.id)).toEqual([p.path, p.thumbPath].sort());
-    vi.unstubAllEnvs();
   });
 });

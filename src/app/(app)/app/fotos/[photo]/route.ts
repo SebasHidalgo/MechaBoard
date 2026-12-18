@@ -16,7 +16,9 @@ export async function GET(
   if (!s.ok) return new Response(null, NONE);
   const path = await photoFile(s.session.ctx, (await params).photo);
   if (!path) return new Response(null, NONE);
-  const link = (await signedLinks([path], PHOTO_SECONDS)).get(path);
+  const link = (await signedLinks([path], PHOTO_SECONDS, s.session.ctx)).get(
+    path,
+  );
   if (!link) return new Response(null, NONE);
   return new Response(null, {
     status: 302,

@@ -85,7 +85,8 @@ function valuesIn(form: HTMLFormElement | null): StepValues {
     belongings: belongingsIn(form),
     belongingsNote: get("belongingsNote"),
     photosNone: get("photosNone"),
-    photosNoneReason: get("photosNoneReason"),
+    // Unticked, its reason is no value: the server takes none (fieldsOf).
+    photosNoneReason: get("photosNone") ? get("photosNoneReason") : "",
   };
 }
 

@@ -2582,6 +2582,10 @@ DECLARE
   acting public.role := app.actor_role();
 BEGIN
   IF TG_OP = 'DELETE' THEN
+    -- A photo taken out or replaced waits for a receiving in flight (receptions_guard takes the same lock), then finds it received.
+    IF pg_trigger_depth() = 1 THEN
+      PERFORM pg_advisory_xact_lock(hashtext(OLD.reception_id::text));
+    END IF;
     -- A received one's photo goes only with its reception, its customer's erasure or the end of its evidence (R16).
     IF pg_trigger_depth() = 1 AND acting IS NOT NULL
        AND EXISTS (SELECT 1 FROM public.receptions x WHERE x.shop_id = OLD.shop_id AND x.id = OLD.reception_id AND x.status <> 'draft') THEN
@@ -2605,6 +2609,10 @@ BEGIN
     RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
   END IF;
   IF r.status = 'voided' OR (r.status = 'received' AND acting = 'reception' AND app.cr_day(r.received_at) <> app.cr_day(now())) THEN
+    RAISE EXCEPTION 'reception_correction_not_allowed' USING ERRCODE = 'MB036';
+  END IF;
+  -- A correction only adds (R9): one more photo, never a slot's or a damage's the customer accepted without.
+  IF r.status = 'received' AND NEW.slot <> 'extra' THEN
     RAISE EXCEPTION 'reception_correction_not_allowed' USING ERRCODE = 'MB036';
   END IF;
   IF r.status = 'draft' AND r.photos_none_reason IS NOT NULL THEN
@@ -2647,6 +2655,29 @@ END
 $$;
 CREATE OR REPLACE TRIGGER reception_evidence_gone AFTER DELETE ON public.reception_evidence
   FOR EACH ROW EXECUTE FUNCTION app.reception_evidence_gone();
+
+-- Files no photo names after a day (a send refused once Storage had them, or a file sent to Storage alone) join the queue (R15).
+CREATE OR REPLACE FUNCTION app.queue_stray_photo_files() RETURNS integer
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  queued integer;
+BEGIN
+  IF app.job_kind() IS DISTINCT FROM 'photo_deletions' OR to_regclass('storage.objects') IS NULL THEN
+    RETURN 0;
+  END IF;
+  INSERT INTO public.photo_deletions (path)
+  SELECT o.name FROM storage.objects o
+  WHERE o.bucket_id = 'reception-photos' AND o.created_at < now() - interval '1 day'
+    AND NOT EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.path = o.name)
+    AND NOT EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.thumb_path = o.name)
+  ORDER BY o.created_at
+  LIMIT 1000
+  ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS queued = ROW_COUNT;
+  RETURN queued;
+END
+$$;
 
 -- The files' queue: its daily job (and the server, through it) reads the paths and deletes them once Storage has.
 GRANT SELECT, DELETE ON public.photo_deletions TO app_job;
@@ -3012,6 +3043,10 @@ BEGIN
   IF NEW.status <> 'draft' THEN
     NEW.step := 8;
   END IF;
+  -- A draft's save or receiving and its photos' sends one at a time (reception_photos_guard), so neither misses the other.
+  IF TG_OP = 'UPDATE' THEN
+    PERFORM pg_advisory_xact_lock(hashtext(NEW.id::text));
+  END IF;
   SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate, v.type INTO owner_id, erased, car_plate, car_type
   FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
   WHERE v.shop_id = NEW.shop_id AND v.id = NEW.vehicle_id;
@@ -3039,6 +3074,13 @@ BEGIN
   ELSE
     RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
   END IF;
+  -- A mark taken out takes its photo with it (R9); the files wait in their queue.
+  IF TG_OP = 'UPDATE' AND NEW.damages IS DISTINCT FROM OLD.damages THEN
+    DELETE FROM public.reception_photos p
+    WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id AND p.slot = 'damage'
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(NEW.damages, '[]'::jsonb)) AS m
+                      WHERE m ->> 'zone' = p.zone);
+  END IF;
   -- Steps 3 and 4 are required (R8, F2-H3): the report, then the mileage or its «none» and the level or its «none».
   IF NEW.reported IS NULL AND (NEW.step >= 3 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';
@@ -3058,18 +3100,10 @@ BEGIN
   IF NEW.belongings IS NULL AND (NEW.step >= 6 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
   END IF;
-  -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason with no photo in the draft, or the five guided ones, passing it or receiving; a draft may lack it again.
+  -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason never beside a photo in a draft.
   IF NEW.status = 'draft' AND NEW.photos_none_reason IS NOT NULL
      AND EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id) THEN
     RAISE EXCEPTION 'reception_photos_both' USING ERRCODE = 'MB042';
-  END IF;
-  IF NEW.photos_none_reason IS NULL
-     AND (NEW.status <> 'draft'
-          OR (NEW.step >= 7 AND (TG_OP = 'INSERT' OR OLD.step < 7)))
-     AND (SELECT count(*) FROM public.reception_photos p
-          WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.id
-            AND p.slot IN ('front', 'back', 'left', 'right', 'dashboard')) < 5 THEN
-    RAISE EXCEPTION 'reception_photos_missing' USING ERRCODE = 'MB041';
   END IF;
   IF NEW.status = 'draft' THEN
     NEW.number := NULL;
@@ -3414,7 +3448,7 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key(), app.form_person() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
-  app.prune_auth_log(), app.pilot_ip_hashes_due() TO app_job;
+  app.prune_auth_log(), app.pilot_ip_hashes_due(), app.queue_stray_photo_files() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Customers and vehicles (section 16): the guards' normalizers and check count run as the writer; the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),

@@ -32,7 +32,7 @@ export async function runRetention(now: Date) {
   const abandonedAccounts = await deleteAbandonedAccounts();
   const authLog = await pruneAuthLog();
   // The files of the photos the steps above took, and of any removed since.
-  const photoFiles = await drainPhotoDeletions();
+  const photoFiles = await drainPhotoDeletions({ strays: true });
   return {
     pilotRequests,
     pilotIpHashes,

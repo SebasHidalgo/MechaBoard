@@ -20,6 +20,7 @@ import {
   GUIDED,
   GUIDED_PHOTOS,
   PHOTO_MESSAGES,
+  photoName,
   type PhotoSlot,
   type ShownPhoto,
 } from "@/lib/photos";
@@ -184,6 +185,13 @@ export function PhotoFields({
   const extras =
     extrasSaved.length + extrasOnWay.filter((i) => !i.failed).length;
   const holds = saved.length > 0 || list.some((i) => !i.failed);
+  // A damage's photo whose mark the drawing now leaves out (its type changed): shown, so it can be taken out.
+  const strays = saved.filter(
+    (p) => p.slot === "damage" && !marks.some((m) => m.zone === p.zone),
+  );
+  const addExtra = () =>
+    !noneOn &&
+    open({ slot: "extra", zone: null, caption: caption.trim() || null });
   const heldNote = "Desmarque «No se pudieron tomar fotos» para tomarlas.";
 
   const actions = (s: Shown, to: Target, name: string) => {
@@ -218,6 +226,15 @@ export function PhotoFields({
                 Tomar de nuevo
               </button>
             )}
+            <button
+              type="button"
+              aria-label={`Quitar la foto que no se envió: ${name}`}
+              className={quiet}
+              onClick={() => forget([s.item.key])}
+            >
+              <Trash aria-hidden="true" weight="bold" className="size-4" />
+              Quitar
+            </button>
           </div>
         </div>
       );
@@ -414,7 +431,7 @@ export function PhotoFields({
         )}
       </fieldset>
 
-      {marks.length > 0 && (
+      {(marks.length > 0 || strays.length > 0) && (
         <fieldset className="grid gap-3">
           <legend className={legendClass}>
             Fotos de los daños{" "}
@@ -443,6 +460,31 @@ export function PhotoFields({
                     { slot: "damage", zone: m.zone, caption: null },
                     name,
                   )}
+                </li>
+              );
+            })}
+            {strays.map((p) => {
+              const name = photoName(p);
+              return (
+                <li key={p.id} className="grid min-w-0 content-start gap-2">
+                  {picture(
+                    { state: "sent", id: p.id, thumb: p.thumb },
+                    name,
+                    null,
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Quitar la foto: ${name}`}
+                    className={quiet}
+                    onClick={() => void remove(p.id, name)}
+                  >
+                    <Trash
+                      aria-hidden="true"
+                      weight="bold"
+                      className="size-4"
+                    />
+                    Quitar
+                  </button>
                 </li>
               );
             })}
@@ -515,6 +557,12 @@ export function PhotoFields({
                 maxLength={CAPTION_MAX}
                 value={caption}
                 onChange={(e) => setCaption(e.currentTarget.value)}
+                // Enter here is «Agregar foto», never the step's «Seguir».
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  addExtra();
+                }}
                 placeholder="Ej.: Llanta de repuesto"
               />
             </div>
@@ -523,14 +571,7 @@ export function PhotoFields({
               aria-disabled={noneOn || undefined}
               aria-describedby={noneOn ? "fotos-nota" : undefined}
               className={cn(quiet, "min-h-tap-lg flex-none px-5 sm:w-auto")}
-              onClick={() =>
-                !noneOn &&
-                open({
-                  slot: "extra",
-                  zone: null,
-                  caption: caption.trim() || null,
-                })
-              }
+              onClick={addExtra}
             >
               <Plus aria-hidden="true" weight="bold" className="size-4.5" />
               Agregar foto

@@ -198,7 +198,7 @@ export default async function Page({
               shown={{
                 ...r,
                 step: LAST_STEP,
-                photos: await withThumbs(r.photos, { received: true }),
+                photos: await withThumbs(r.photos, ctx, { received: true }),
               }}
               edit={
                 open

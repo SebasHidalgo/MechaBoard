@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || !host || new URL(origin).host !== host)
+  if (!origin || !host || URL.parse(origin)?.host !== host)
     return refused(403, "sesion");
   const s = await shopSession();
   if (!s.ok) return refused(401, "sesion");
@@ -75,8 +75,9 @@ export async function POST(request: NextRequest) {
     Math.max(small.width, small.height) > THUMB_SIDE
   )
     return refused(422, "archivo");
-  const place = await photoPlace(ctx, input);
+  const place = await photoPlace(ctx, input, form.get("id"));
   if (!place.ok) return refused(409, place.problem);
+  if (place.recorded) return sent(place, input);
   const files = [place.path, place.thumbPath];
   const stored = await storePhoto([
     { path: place.path, bytes: full.bytes },
@@ -94,6 +95,9 @@ export async function POST(request: NextRequest) {
     bytes: full.bytes.length,
     width: full.width,
     height: full.height,
+  }).catch((e: unknown) => {
+    after(forget(files));
+    throw e;
   });
   if (!recorded.ok) {
     after(forget(files));
@@ -106,18 +110,25 @@ export async function POST(request: NextRequest) {
         logUnexpected("photo.drain_failed", e),
       ),
     );
-  const links = await signedLinks([place.thumbPath], THUMB_SECONDS);
-  return Response.json(
-    {
-      ok: true,
-      photo: {
-        id: place.id,
-        slot: input.slot,
-        zone: input.zone,
-        caption: input.caption,
-        thumbUrl: links.get(place.thumbPath) ?? null,
+  return sent(place, input);
+
+  async function sent(
+    p: { id: string; thumbPath: string },
+    i: { slot: string; zone: string | null; caption: string | null },
+  ) {
+    const links = await signedLinks([p.thumbPath], THUMB_SECONDS, ctx);
+    return Response.json(
+      {
+        ok: true,
+        photo: {
+          id: p.id,
+          slot: i.slot,
+          zone: i.zone,
+          caption: i.caption,
+          thumbUrl: links.get(p.thumbPath) ?? null,
+        },
       },
-    },
-    { headers: { "cache-control": "no-store" } },
-  );
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
 }

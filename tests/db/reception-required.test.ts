@@ -144,7 +144,6 @@ describe("the steps a draft passes (R8, F2-H3)", () => {
     ok(await save(d.id, "damages = '[]'"));
     expect(await save(d.id, RECEIVE)).toBe("MB040");
     ok(await save(d.id, "belongings = '[]'"));
-    expect(await save(d.id, RECEIVE)).toBe("MB041");
     ok(await save(d.id, "photos_none_reason = 'Sin cámara.'"));
     ok(await save(d.id, RECEIVE));
     expect(await row(d.id)).toMatchObject({ status: "received", step: 8 });

@@ -22,6 +22,8 @@ export type SentPhoto = {
 };
 export type Sending = {
   key: string;
+  // The photo's own id, the same on every retry: a send whose answer was lost is found recorded, never twice.
+  id: string;
   receptionId: string;
   slot: PhotoSlot;
   zone: string | null;
@@ -134,6 +136,7 @@ const answerOf = (text: string): unknown => {
 function post(item: Sending, shopId: string) {
   const form = new FormData();
   form.set("shopId", shopId);
+  form.set("id", item.id);
   form.set("receptionId", item.receptionId);
   form.set("slot", item.slot);
   if (item.zone) form.set("zone", item.zone);
@@ -214,6 +217,7 @@ export async function take(
     {
       ...to,
       key,
+      id: crypto.randomUUID(),
       progress: 0,
       failed: null,
       preview: null,

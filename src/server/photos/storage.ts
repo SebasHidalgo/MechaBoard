@@ -36,12 +36,17 @@ const storageStatus = (e: unknown) =>
 const given = new Map<string, { url: string; until: number }>();
 const GIVEN_MAX = 5000;
 
-/** Short-lived links to files the person may read; a file they may not read gets none. The caller has read each photo's row as this person. */
-export async function signedLinks(paths: string[], seconds: number) {
+/** Short-lived links to files the person may read; a file they may not read gets none. The caller has read each photo's row as this person, and a link is given again only to them. */
+export async function signedLinks(
+  paths: string[],
+  seconds: number,
+  who: { profileId: string },
+) {
   const links = new Map<string, string>();
   const now = Date.now();
+  const keyOf = (p: string) => `${who.profileId}:${seconds}:${p}`;
   const missing = paths.filter((p) => {
-    const g = given.get(`${seconds}:${p}`);
+    const g = given.get(keyOf(p));
     if (g && g.until - now > (seconds * 1000) / 2) links.set(p, g.url);
     return !links.has(p);
   });
@@ -59,7 +64,7 @@ export async function signedLinks(paths: string[], seconds: number) {
   for (const d of data ?? [])
     if (d.path && d.signedUrl && !d.error) {
       links.set(d.path, d.signedUrl);
-      given.set(`${seconds}:${d.path}`, {
+      given.set(keyOf(d.path), {
         url: d.signedUrl,
         until: now + seconds * 1000,
       });

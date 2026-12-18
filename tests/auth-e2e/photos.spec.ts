@@ -367,13 +367,27 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
     "Diga por qué no se pudieron tomar las fotos.",
   );
 
-  // Unmarked, a photo; then the box is held while it is there.
+  // Saved with its reason, then unmarked: a photo takes the reason's place, and the page stays the person's own, never another's save.
+  await why.fill("La cámara no sirve.");
+  await next(page);
+  await expect(page).toHaveURL(STEP_8);
+  await page.goto(stepUrl(d.id, 7));
+  await expect(none).toBeChecked();
   await chip.click();
   await expect(none).not.toBeChecked();
   const file = await phonePhoto(page, 200);
   await take(page, "Frente", file);
   await expect(shownPhoto(page, "Frente")).toBeVisible();
-  // Held, not disabled: a tap reaches it, and it stays off.
+  await expect(page.getByText(/guardó este paso/)).toHaveCount(0);
+  await next(page);
+  await expect(
+    page.getByText(
+      "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The box is held while a photo is there: not disabled, a tap reaches it, and it stays off.
   await expect(none).toHaveAttribute("aria-disabled", "true");
   await chip.click({ force: true });
   await expect(none).not.toBeChecked();
@@ -384,16 +398,36 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
     "Hay fotos tomadas. Quítelas para marcar esto.",
   );
 
-  // Extra photos, each with what it shows: four at most.
+  // Extra photos, each with what it shows: four at most. The first one's answer is lost: its retry finds it recorded, never twice.
   const caption = page.getByRole("textbox", { name: /^Qué muestra/ });
-  for (const words of ["Llanta de repuesto", "", "Rayón en el techo", ""]) {
+  let lose = true;
+  await page.route("**/app/recibir/foto", async (r) => {
+    if (!lose) return r.continue();
+    lose = false;
+    await r.fetch();
+    await r.abort();
+  });
+  const extras = async () =>
+    (await rowsOf(d.id)).filter((r) => r.slot === "extra");
+  for (const [i, words] of [
+    "Llanta de repuesto",
+    "",
+    "Rayón en el techo",
+    "",
+  ].entries()) {
     await caption.fill(words);
     await choose(
       page,
       page.getByRole("button", { name: "Agregar foto" }),
       file,
     );
+    if (i === 0) {
+      await expect(page.getByText(PHOTO_MESSAGES.red)).toBeVisible();
+      await expect.poll(extras).toHaveLength(1);
+      await page.getByRole("button", { name: "Reintentar" }).click();
+    }
     await expect(shownPhoto(page, words || "Otra foto").first()).toBeVisible();
+    if (i === 0) await expect.poll(extras).toHaveLength(1);
   }
   await expect(page.getByText("4 de 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Agregar foto" })).toHaveCount(
@@ -546,7 +580,7 @@ test("each role: a mechanic never sends one and sees a received reception's; a c
   expect((await admin.request.get(`/app/fotos/${front.id}`)).ok()).toBe(true);
 });
 
-test("Storage itself refuses: no session, another shop, a role that does not receive, a file that is not an image or too large; a discarded draft's files are deleted", async ({
+test("Storage itself refuses: no session, another shop, a role that does not receive, a file that is not an image or too large, a link past its seconds; so does the app's route; a discarded draft's files are deleted", async ({
   browser,
 }) => {
   const t = await team("fotos-storage");
@@ -595,10 +629,55 @@ test("Storage itself refuses: no session, another shop, a role that does not rec
   expect((await stranger.request.get(`/app/fotos/${front.id}`)).status()).toBe(
     404,
   );
+  // A link lives only its seconds: Storage refuses it after.
+  const brief = (await fetch(
+    `${STORAGE}/object/sign/reception-photos/${front.path}`,
+    {
+      method: "POST",
+      headers: headers(mine, "application/json"),
+      body: JSON.stringify({ expiresIn: 1 }),
+    },
+  ).then((r) => r.json())) as { signedURL: string };
+  const briefly = () =>
+    fetch(`${STORAGE}${brief.signedURL}`).then((r) => r.status);
+  expect(await briefly()).toBe(200);
+  await expect.poll(briefly, { timeout: 10_000 }).not.toBe(200);
+
+  // The app's own checks before Storage: the page's origin, the person's shop, a JPEG it can read, 2 MB and 1,600 px at most.
+  const origin = new URL(lucia.url()).origin;
+  const small = await smallPhoto(lucia);
+  const send = (
+    photo: Buffer,
+    more: Record<string, string> = {},
+    from = origin,
+  ) =>
+    lucia.request.post(`${origin}/app/recibir/foto`, {
+      headers: { origin: from },
+      multipart: {
+        shopId: t.shopId,
+        receptionId: d.id,
+        slot: "back",
+        photo: { name: "foto.jpg", mimeType: "image/jpeg", buffer: photo },
+        thumb: { name: "miniatura.jpg", mimeType: "image/jpeg", buffer: small },
+        ...more,
+      },
+      maxRedirects: 0,
+    });
+  expect((await send(small, {}, "https://otro.example")).status()).toBe(403);
+  expect((await send(small, {}, "null")).status()).toBe(403);
+  const shopless = await send(small, { shopId: other.shopId });
+  expect([shopless.status(), await shopless.json()]).toEqual([
+    409,
+    { ok: false, problem: "taller" },
+  ]);
+  expect((await send(Buffer.from("not a photo"))).status()).toBe(422);
+  expect((await send(file)).status()).toBe(422);
+  expect((await send(Buffer.alloc(2_200_000))).status()).toBe(413);
+  expect(await rowsOf(d.id)).toHaveLength(1);
+
   // The app's own way in, without a session: the proxy sends it to the sign-in, no photo kept.
   const anonymous = await browser.newContext();
   opened.push(anonymous);
-  const origin = new URL(lucia.url()).origin;
   const without = await anonymous.request.post(`${origin}/app/recibir/foto`, {
     headers: { origin },
     multipart: { shopId: t.shopId, receptionId: d.id, slot: "back" },

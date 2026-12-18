@@ -179,6 +179,7 @@ export const DEFINER_FUNCTIONS = {
     "app.delete_empty_accounts(account uuid)",
     "app.pilot_ip_hashes_due()",
     "app.prune_auth_log()",
+    "app.queue_stray_photo_files()",
   ],
   app_guest: [
     "app.allow_signup(link_hash text, address text)",
