@@ -588,6 +588,10 @@ function earlierMissing(
   return first && EARLIER[first.n];
 }
 
+/** One writer at a time per reception, before any row it reads or locks: a draft's saves, receiving, discarding and its photos (bootstrap.sql, app.hold_reception). */
+export const holdReception = (db: Prisma.TransactionClient, id: string) =>
+  db.$executeRaw`SELECT app.hold_reception(${id}::uuid)`;
+
 // A write the page's revision missed: saved by someone since, received, or gone.
 async function whyNot(db: Prisma.TransactionClient, id: string) {
   const r = await db.reception.findFirst({
@@ -616,6 +620,7 @@ export async function saveStep(
   const typed = fieldsOf(step, form);
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
+    await holdReception(db, id);
     const d = await db.reception.findFirst({
       where: { id },
       select: {
@@ -699,6 +704,7 @@ export async function discardDraft(
     return { ok: false, codes: ["recepcion.no-esta"] };
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
+    await holdReception(db, id);
     const { count } = await db.reception.deleteMany({
       where: { id, revision, status: "draft" },
     });
@@ -728,6 +734,8 @@ export async function receiveReception(
   if (codes.length || "codes" in promise) return { ok: false, codes };
   const receive = withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
+    // A photo sent or taken out meanwhile waits for this, or is read below: the customer accepts what was there.
+    await holdReception(db, id);
     // The vehicle and its owner held as read until this records: the box's check and the guard's copies see the same.
     await db.$queryRaw`
       SELECT 1 FROM receptions r

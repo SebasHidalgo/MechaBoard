@@ -2573,6 +2573,11 @@ CREATE POLICY reception_photos_writers_remove ON public.reception_photos
   FOR DELETE TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 
+-- One writer at a time per reception: each takes it before any row, so a draft's saves, receiving and its photos never miss nor wait on each other in a circle.
+CREATE OR REPLACE FUNCTION app.hold_reception(reception uuid) RETURNS void
+  LANGUAGE sql SET search_path = ''
+  AS $$ SELECT pg_advisory_xact_lock(hashtext('reception:' || reception::text)) $$;
+
 -- As the caller: the database's time and who; a draft without its «none», or a correction of a received one (R12); a marked damage's; four extra ones.
 CREATE OR REPLACE FUNCTION app.reception_photos_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2582,9 +2587,9 @@ DECLARE
   acting public.role := app.actor_role();
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    -- A photo taken out or replaced waits for a receiving in flight (receptions_guard takes the same lock), then finds it received.
+    -- The server holds it already (app.hold_reception); a writer that does not still waits for a receiving in flight.
     IF pg_trigger_depth() = 1 THEN
-      PERFORM pg_advisory_xact_lock(hashtext(OLD.reception_id::text));
+      PERFORM app.hold_reception(OLD.reception_id);
     END IF;
     -- A received one's photo goes only with its reception, its customer's erasure or the end of its evidence (R16).
     IF pg_trigger_depth() = 1 AND acting IS NOT NULL
@@ -2598,7 +2603,7 @@ BEGIN
   NEW.seen := false;
   NEW.caption := nullif(btrim(NEW.caption, E' \t\r\n'), '');
   -- One send at a time per reception, so the extra ones' count sees every one before it.
-  PERFORM pg_advisory_xact_lock(hashtext(NEW.reception_id::text));
+  PERFORM app.hold_reception(NEW.reception_id);
   SELECT x.status, x.received_at, x.damages, x.photos_none_reason, c.erased_at IS NOT NULL AS erased INTO r
   FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
   WHERE x.shop_id = NEW.shop_id AND x.id = NEW.reception_id;
@@ -3043,9 +3048,9 @@ BEGIN
   IF NEW.status <> 'draft' THEN
     NEW.step := 8;
   END IF;
-  -- A draft's save or receiving and its photos' sends one at a time (reception_photos_guard), so neither misses the other.
+  -- A draft's save or receiving and its photos' sends one at a time (app.hold_reception), so neither misses the other.
   IF TG_OP = 'UPDATE' THEN
-    PERFORM pg_advisory_xact_lock(hashtext(NEW.id::text));
+    PERFORM app.hold_reception(NEW.id);
   END IF;
   SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate, v.type INTO owner_id, erased, car_plate, car_type
   FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
@@ -3456,7 +3461,7 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
   TO app_pilot;
 GRANT EXECUTE ON FUNCTION app.form_key(), app.form_person() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
-  app.prune_auth_log(), app.pilot_ip_hashes_due(), app.queue_stray_photo_files() TO app_job;
+  app.prune_auth_log(), app.pilot_ip_hashes_due(), app.queue_stray_photo_files(), app.hold_reception(uuid) TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Customers and vehicles (section 16): the guards' normalizers and check count run as the writer; the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
@@ -3466,7 +3471,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
-  app.cr_day(timestamptz) TO app_user;
+  app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
   app.photo_seen(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.

@@ -85,7 +85,12 @@ async function phonePhoto(page: Page, hue = 20) {
 // One listener per page for the whole test: removing and adding it between photos races Playwright's interception, and the phone's chooser opens unseen.
 const queued = new WeakMap<Page, Buffer[]>();
 /** A tap that opens the phone's chooser, and the file it gives. */
-async function choose(page: Page, button: Locator, file: Buffer) {
+async function choose(
+  page: Page,
+  button: Locator,
+  file: Buffer,
+  how = (b: Locator) => b.click(),
+) {
   let files = queued.get(page);
   if (!files) {
     const q: Buffer[] = [];
@@ -101,7 +106,7 @@ async function choose(page: Page, button: Locator, file: Buffer) {
     });
   }
   files.push(file);
-  await button.click();
+  await how(button);
   await expect.poll(() => files.length).toBe(0);
 }
 /** A slot's «Tomar foto», and the file the phone gives. */
@@ -247,6 +252,18 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   ).toBeVisible();
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(shownPhoto(page, "Atrás")).toBeVisible();
+  // A failed send can also be taken off its slot, which is then empty again.
+  await page.route(ROUTE, (r) => r.abort("failed"), { times: 1 });
+  await take(page, "Lado izquierdo", file);
+  await page
+    .getByRole("button", {
+      name: "Quitar la foto que no se envió: Lado izquierdo",
+    })
+    .click();
+  await expect(page.getByText(PHOTO_MESSAGES.red)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Tomar la foto: Lado izquierdo" }),
+  ).toBeVisible();
   for (const name of FIVE.slice(2)) {
     await take(page, name, file);
     await expect(shownPhoto(page, name)).toBeVisible();
@@ -324,6 +341,8 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   ).toHaveCount(2);
   const thumb = await photosRow.locator("img").first().getAttribute("src");
   expect(thumb).toMatch(/-t\.jpg\?token=/);
+  // Loaded at once, never lazily: a link handed out again has only half its life left.
+  await expect(page.locator('img[loading="lazy"]')).toHaveCount(0);
   expect(lifetime(thumb!)).toBe(600);
   expect(full).toEqual([]);
   const popup = page.waitForEvent("popup");
@@ -331,7 +350,7 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   const shown = await popup;
   await expect(shown).toHaveURL(
     new RegExp(
-      `/object/sign/reception-photos/${t.shopId}/${d.id}/${front.id}\\.jpg\\?token=`,
+      `/object/sign/reception-photos/${front.path.replaceAll(".", "\\.")}\\?token=`,
     ),
   );
   expect(lifetime(shown.url())).toBe(60);
@@ -416,11 +435,14 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
     "",
   ].entries()) {
     await caption.fill(words);
-    await choose(
-      page,
-      page.getByRole("button", { name: "Agregar foto" }),
-      file,
-    );
+    // Enter in the caption is «Agregar foto».
+    if (i === 2) await choose(page, caption, file, (c) => c.press("Enter"));
+    else
+      await choose(
+        page,
+        page.getByRole("button", { name: "Agregar foto" }),
+        file,
+      );
     if (i === 0) {
       await expect(page.getByText(PHOTO_MESSAGES.red)).toBeVisible();
       await expect.poll(extras).toHaveLength(1);

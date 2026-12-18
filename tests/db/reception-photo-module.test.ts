@@ -18,8 +18,13 @@ import {
   recordPhoto,
   removePhoto,
 } from "@/server/modules/receptions/photos";
+import { crDay } from "@/lib/acceptance";
 import {
+  draftById,
+  receiveReception,
+  reviewedOf,
   saveStep,
+  shopTerms,
   startReception,
 } from "@/server/modules/receptions/receptions";
 import type { ShopContext } from "@/server/db";
@@ -181,7 +186,7 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     });
   });
 
-  it("names its files by shop, reception and photo; refuses another role, another shop's reception, an unmarked zone, a fifth extra", async () => {
+  it("names its files by shop, reception and a name of the send's own; refuses another role, another shop's reception, an unmarked zone, a fifth extra", async () => {
     const d = await draft();
     const place = await photoPlace(
       shop.ctx.reception,
@@ -190,8 +195,13 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     );
     expect(place).toMatchObject({ ok: true });
     if (!place.ok) return;
-    expect(place.path).toBe(`${shop.shopId}/${d.id}/${place.id}.jpg`);
-    expect(place.thumbPath).toBe(`${shop.shopId}/${d.id}/${place.id}-t.jpg`);
+    const file = place.path.slice(`${shop.shopId}/${d.id}/`.length, -4);
+    expect(place.path).toMatch(
+      /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/,
+    );
+    expect(place.path.startsWith(`${shop.shopId}/${d.id}/`)).toBe(true);
+    expect(file).not.toBe(place.id);
+    expect(place.thumbPath).toBe(`${shop.shopId}/${d.id}/${file}-t.jpg`);
     expect(await sent(shop.ctx.mechanic, input(d.id, "front"))).toBe("cerrada");
     expect(await sent(other.ctx.owner, input(d.id, "front"))).toBe("no-esta");
     expect(
@@ -208,6 +218,29 @@ describe("a photo's place (F2-I, R9, R12)", () => {
         ),
       ).toMatchObject({ id: expect.any(String) });
     expect(await sent(shop.ctx.owner, input(d.id, "extra"))).toBe("llena");
+  });
+
+  it("a send repeated while the first one is still on its way keeps the first one's photo, and names its own files apart", async () => {
+    const d = await draft();
+    const asked = randomUUID();
+    const front = input(d.id, "front");
+    const a = await photoPlace(shop.ctx.reception, front, asked);
+    const b = await photoPlace(shop.ctx.reception, front, asked);
+    if (!a.ok || !b.ok) throw new Error("no place");
+    expect(b).toMatchObject({ id: asked, recorded: false });
+    expect(b.path).not.toBe(a.path);
+    const files = { bytes: 240_000, width: 1600, height: 1200 };
+    expect(
+      await recordPhoto(shop.ctx.reception, { ...front, ...a, ...files }),
+    ).toEqual({ ok: true, replaced: false, thumbPath: a.thumbPath });
+    expect(
+      await recordPhoto(shop.ctx.reception, { ...front, ...b, ...files }),
+    ).toEqual({ ok: true, replaced: false, thumbPath: a.thumbPath });
+    expect(await slotsOf(d.id)).toEqual([{ slot: "front", zone: null }]);
+    expect(await queued(d.id)).toEqual([]);
+    expect(
+      await recordPhoto(shop.ctx.admin, { ...front, ...b, ...files }),
+    ).toEqual({ ok: false, problem: "archivo" });
   });
 
   it("in a draft, a slot's or a damage's new photo takes the old one's place; the old files wait for deletion", async () => {
@@ -243,6 +276,154 @@ describe("a photo's place (F2-I, R9, R12)", () => {
         )
       ).rows[0],
     ).toEqual({ photos_none_reason: null });
+  });
+});
+
+describe("one at a time per reception (F2-I, R9)", () => {
+  const GUIDED = ["front", "back", "left", "right", "dashboard"] as const;
+  async function withFive() {
+    const d = await draft();
+    const ids: string[] = [];
+    for (const slot of GUIDED) {
+      const p = await sent(shop.ctx.reception, input(d.id, slot));
+      if (typeof p !== "object") throw new Error(String(p));
+      ids.push(p.id);
+    }
+    return { ...d, ids };
+  }
+  // Another device's write holds the reception from `first` until `then`; `meanwhile` starts once it holds it, and must wait for it.
+  async function whileHeld<T>(
+    first: (c: pg.PoolClient) => Promise<unknown>,
+    meanwhile: () => Promise<T>,
+    then: (c: pg.PoolClient) => Promise<unknown> = async () => {},
+  ) {
+    const held = await owner.connect();
+    try {
+      await held.query("BEGIN");
+      await first(held);
+      const pid = (await held.query("SELECT pg_backend_pid() AS pid")).rows[0]
+        .pid;
+      const waiting = meanwhile();
+      let waited = false;
+      for (let i = 0; i < 100 && !waited; i++) {
+        const { rows } = await owner.query(
+          "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
+          [pid],
+        );
+        waited = rows.length > 0;
+        if (!waited) await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(waited).toBe(true);
+      await then(held);
+      await held.query("COMMIT");
+      return await waiting;
+    } finally {
+      await held.query("ROLLBACK").catch(() => {});
+      held.release();
+    }
+  }
+  const takeOut = (id: string, slot: string) => (c: pg.PoolClient) =>
+    c.query(
+      "DELETE FROM reception_photos WHERE reception_id = $1 AND slot = $2",
+      [id, slot],
+    );
+
+  it("a step 7 saved while a photo is taken out reads the photos after it: never saved with four", async () => {
+    const d = await withFive();
+    const rev = await revision(d.id);
+    expect(
+      await whileHeld(takeOut(d.id, "front"), () =>
+        saveStep(shop.ctx.reception, d.id, 7, { revision: rev }),
+      ),
+    ).toEqual({ ok: false, codes: ["photos"] });
+  });
+
+  it("a reception received while a photo is taken out reads the photos after it: never received without what the customer saw", async () => {
+    const d = await withFive();
+    expect(
+      await saveStep(shop.ctx.reception, d.id, 7, {
+        revision: await revision(d.id),
+      }),
+    ).toMatchObject({ ok: true });
+    const draft = await draftById(shop.ctx.owner, d.id);
+    const { rows } = await owner.query(
+      "SELECT name, phone FROM shops WHERE id = $1",
+      [shop.shopId],
+    );
+    const step8 = {
+      date: crDay(new Date(Date.now() + 86_400_000)),
+      time: "10:00",
+      agreed: draft ? reviewedOf(draft, shopTerms(rows[0])) : "",
+      acceptedBy: "Ana Ñ Acepta",
+    };
+    expect(
+      await whileHeld(takeOut(d.id, "front"), () =>
+        receiveReception(shop.ctx.reception, d.id, step8),
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      (await owner.query("SELECT status FROM receptions WHERE id = $1", [d.id]))
+        .rows[0],
+    ).toEqual({ status: "draft" });
+  });
+
+  it("a photo taken out while the reception is received waits for it, then finds it received: never a deadlock", async () => {
+    const d = await withFive();
+    const answer = await whileHeld(
+      (c) =>
+        c.query(
+          "UPDATE receptions SET step = greatest(step, 2), reported = coalesce(reported, 'Ruido.') WHERE id = $1",
+          [d.id],
+        ),
+      () => removePhoto(shop.ctx.reception, d.id, d.ids[0]),
+      (c) => receiveAsOwner(c, "id = $1", [d.id]),
+    );
+    expect(answer).toEqual({ ok: false, problem: "guardada" });
+    expect(
+      (
+        await owner.query(
+          "SELECT count(*)::int AS n FROM reception_photos WHERE reception_id = $1 AND seen",
+          [d.id],
+        )
+      ).rows[0],
+    ).toEqual({ n: 5 });
+  });
+
+  it("a mark taken out at step 5 while its photo is sent again waits for it: never a deadlock", async () => {
+    const d = await draft();
+    const p = await sent(
+      shop.ctx.reception,
+      input(d.id, "damage", { zone: "hood" }),
+    );
+    if (typeof p !== "object") throw new Error(String(p));
+    const answer = await whileHeld(
+      (c) =>
+        c.query("UPDATE receptions SET reported = reported WHERE id = $1", [
+          d.id,
+        ]),
+      () => sent(shop.ctx.reception, input(d.id, "damage", { zone: "hood" })),
+      (c) =>
+        c.query(
+          'UPDATE receptions SET damages = \'[{"zone": "roof", "kind": "dent"}]\' WHERE id = $1',
+          [d.id],
+        ),
+    );
+    expect(answer).toBe("zona");
+    expect(await slotsOf(d.id)).toEqual([]);
+  });
+
+  it("a draft discarded while a photo is sent waits for it: never a deadlock", async () => {
+    const d = await withFive();
+    const answer = await whileHeld(
+      (c) =>
+        c.query("UPDATE receptions SET reported = reported WHERE id = $1", [
+          d.id,
+        ]),
+      () => sent(shop.ctx.reception, input(d.id, "front")),
+      (c) => c.query("DELETE FROM receptions WHERE id = $1", [d.id]),
+    );
+    expect(answer).toBe("no-esta");
+    expect(await slotsOf(d.id)).toEqual([]);
   });
 });
 
@@ -282,8 +463,11 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
       problem: "guardada",
     });
     expect(await slotsOf(r.id)).toHaveLength(5);
-    // A correction only adds (R9): one more photo, never a slot's.
-    expect(await sent(shop.ctx.owner, input(r.id, "front"))).toBe("cerrada");
+    // A correction only adds (R9): one more photo, never a slot's; the step's own page left open is told where.
+    expect(await sent(shop.ctx.owner, input(r.id, "front"))).toBe("recibida");
+    expect(
+      await sent(shop.ctx.reception, input(r.id, "damage", { zone: "hood" })),
+    ).toBe("recibida");
     expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toMatchObject({
       ok: true,
     });
