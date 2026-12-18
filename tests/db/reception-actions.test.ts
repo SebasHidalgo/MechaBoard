@@ -28,6 +28,11 @@ vi.mock("@/server/auth/session", async (original) => ({
   requireShopSession: async () => fake.session,
   currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
 }));
+// The files of photos taken out go after the answer (dropTakenOut): the photo module's tests cover it.
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: () => {},
+}));
 vi.mock("next/headers", () => ({
   headers: async () =>
     new Headers(fake.scripts ? { "next-action": "test" } : {}),

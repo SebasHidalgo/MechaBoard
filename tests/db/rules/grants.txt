@@ -118,6 +118,7 @@ column public.reception_corrections.shop_id: app_user SELECT
 column public.reception_evidence.accepted_by: app_user SELECT
 column public.reception_evidence.belongings: app_user SELECT
 column public.reception_evidence.belongings_note: app_user SELECT
+column public.reception_evidence.corrections: app_user SELECT
 column public.reception_evidence.created_at: app_user SELECT
 column public.reception_evidence.damages: app_user SELECT
 column public.reception_evidence.kept_until: app_job SELECT
@@ -285,6 +286,7 @@ function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
 function app.photo_file_allowed(text,text): authenticated EXECUTE
+function app.photo_file_gone(text,text): authenticated EXECUTE
 function app.photo_seen(uuid,uuid): app_user EXECUTE
 function app.pilot_ip_hashes_due(): app_job EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE

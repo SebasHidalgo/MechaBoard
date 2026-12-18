@@ -1073,9 +1073,19 @@ export async function receptionById(
                 damages: true,
                 acceptedBy: true,
                 photosNoneReason: true,
+                corrections: true,
               },
             })
           : null;
+      // Each correction's words as they were, kept with the evidence (F2-I2): the text the customer accepted is its first «before».
+      const keptWords = new Map(
+        (Array.isArray(kept?.corrections) ? kept.corrections : []).flatMap(
+          (w) =>
+            w && typeof w === "object" && "id" in w && typeof w.id === "string"
+              ? [[w.id, w as { before?: Prisma.JsonValue; after?: Prisma.JsonValue }] as const]
+              : [],
+        ),
+      );
       const [names, brought, phones] = await Promise.all([
         namesOf(db, [
           r.acceptedStaffId,
@@ -1126,8 +1136,8 @@ export async function receptionById(
         corrections: r.corrections.map((c) => ({
           id: c.id,
           part: c.part as Part,
-          before: c.before,
-          after: c.after,
+          before: keptWords.get(c.id)?.before ?? c.before,
+          after: keptWords.get(c.id)?.after ?? c.after,
           phones: seesContacts ? (phonesOf.get(c.id) ?? null) : null,
           by: who(c.actorId),
           at: c.createdAt,
