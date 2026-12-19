@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270101100000', true);
+SELECT set_config('app.bootstrap_version', '20270101110000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2633,6 +2633,10 @@ BEGIN
   IF NEW.slot = 'extra' AND (SELECT count(*) FROM public.reception_photos p
                              WHERE p.shop_id = NEW.shop_id AND p.reception_id = NEW.reception_id AND p.slot = 'extra') >= 4 THEN
     RAISE EXCEPTION 'reception_photos_full' USING ERRCODE = 'MB043';
+  END IF;
+  -- Every extra says what it shows (R9, F2-I2's second PR).
+  IF NEW.slot = 'extra' AND NEW.caption IS NULL THEN
+    RAISE EXCEPTION 'reception_photo_caption_missing' USING ERRCODE = 'MB045';
   END IF;
   RETURN NEW;
 END
