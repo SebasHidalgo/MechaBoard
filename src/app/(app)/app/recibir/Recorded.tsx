@@ -63,7 +63,6 @@ function photosLine(d: Shown) {
     .join(" · ");
 }
 
-// What an erased customer's step says to a role that may not read the evidence kept (R16).
 /** A step's line in the summary that fills itself (R8): what it holds so far, or nothing yet; a phone never broken at its hyphen. */
 export function summaryOf(d: Shown, n: number): React.ReactNode {
   const saved = n <= d.step;

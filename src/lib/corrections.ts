@@ -53,7 +53,7 @@ export const momentShown = (d: Date) =>
   `${dayOf.format(d)}, ${hourKept(timeShown(crTime(d)))}`;
 
 const NOTHING = "Nada anotado";
-/** An erased customer's words kept from this role (R16). */
+/** What an erased customer's step says to a role that may not read the evidence kept (R16). */
 export const RESTRICTED = "Restringido: lo ven solo Dueño y Administración.";
 // The parts whose words an erasure keeps for the owner and the admin (app.reception_evidence).
 const KEPT = new Set(["reported", "damages", "belongings"]);
