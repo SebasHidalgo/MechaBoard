@@ -27,7 +27,11 @@ describe("typedBack", () => {
     ).toBe("Escrito antes.");
   });
 
-  it("never writes over what was typed since the read, nor an empty read", () => {
+  it("puts back a field cleared before the scripts, where React wrote its saved text again", () => {
+    expect(typedBack("", "Guardado antes.", "Guardado antes.")).toBe("");
+  });
+
+  it("never writes over what was typed since the read", () => {
     expect(typedBack("", "Se recibió por error.", "")).toBeNull();
     expect(typedBack("Escrito", "Escrito antes y después.", "")).toBeNull();
     expect(typedBack("Igual.", "Igual.", "")).toBeNull();

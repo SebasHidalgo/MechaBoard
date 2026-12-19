@@ -58,6 +58,7 @@ async function customer(
     phone: string;
     idNumber?: string;
     idType?: "cedula_fisica" | "passport";
+    notes?: string;
   },
 ) {
   const client = await db.connect();
@@ -67,14 +68,15 @@ async function customer(
       t.owner.id,
     ]);
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, id_type, id_number)
-       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, id_type, id_number, notes)
+       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6) RETURNING id`,
       [
         t.shopId,
         c.name,
         `+506${c.phone}`,
         c.idNumber ? (c.idType ?? "cedula_fisica") : null,
         c.idNumber ?? null,
+        c.notes ?? null,
       ],
     );
     await client.query("COMMIT");
@@ -308,6 +310,32 @@ test("a repeated phone is refused at its field, and «Usar ese cliente» opens t
     [t.shopId],
   );
   expect(rows[0].n).toBe(1);
+});
+
+test("a saved note edited once the scripts run, then a save the server refuses: the note keeps the edit, never the saved one", async ({
+  page,
+}) => {
+  const t = await team("nota");
+  const taken = mobile();
+  await customer(t, { name: "Begoña Núñez", phone: taken });
+  const id = await customer(t, {
+    name: "Ana Ñ Nota",
+    phone: mobile(),
+    notes: "Nota guardada.",
+  });
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${id}/editar`);
+  // The scripts have run: «Número» waits for its type.
+  await expect(field(page, "Número")).toBeDisabled();
+  const notes = field(page, /^Notas/);
+  await expect(notes).toHaveValue("Nota guardada.");
+  await notes.fill("Nota editada.");
+  await field(page, "Teléfono").fill(shown(taken));
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(field(page, "Teléfono")).toHaveAccessibleDescription(
+    /Ya existe un cliente con este teléfono: Begoña Núñez\./,
+  );
+  await expect(notes).toHaveValue("Nota editada.");
 });
 
 test("each role's view: the owner sees everything, reception the last 4, a mechanic the name alone", async ({
