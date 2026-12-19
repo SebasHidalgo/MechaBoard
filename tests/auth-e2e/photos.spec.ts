@@ -639,7 +639,7 @@ test("the photo viewer: a photo opens large over the page, its full photo loaded
   await expect(still).toHaveURL(STEP_8);
 });
 
-test("without scripts, step 7 shows a photo already sent and asks for the scripts to finish, never offering a «none» the server refuses beside it; with none sent, only «No se pudieron tomar fotos» is offered (F2-I2)", async ({
+test("without scripts, step 7 shows a photo already sent; short of five, only «No se pudieron tomar fotos» is offered, with none sent too (F2-I2)", async ({
   browser,
   baseURL,
 }) => {
@@ -659,16 +659,13 @@ test("without scripts, step 7 shows a photo already sent and asks for the script
   await still.goto(stepUrl(d.id, 7));
   await expect(still.getByText("Las fotos necesitan JavaScript")).toBeVisible();
   await expect(
-    still.getByText("Ya se enviaron fotos con JavaScript.", { exact: false }),
-  ).toBeVisible();
-  await expect(
     still
       .getByRole("list", { name: "Fotos enviadas" })
       .getByRole("link", { name: "Abrir la foto: Frente" }),
   ).toBeVisible();
   await expect(
     still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
-  ).toHaveCount(0);
+  ).toBeAttached();
 
   // None sent: the step offers «No se pudieron tomar fotos».
   const none = await atPhotos(t);

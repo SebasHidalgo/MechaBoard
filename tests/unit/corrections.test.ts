@@ -39,6 +39,7 @@ describe("from what to what", () => {
       phones,
       drawing: "car",
       erased: false,
+      restricted: false,
     });
     return { before: shown.before, after: shown.after };
   };
@@ -129,7 +130,14 @@ describe("from what to what", () => {
       after: { name: "Beto" },
       drawing: "car" as const,
     };
-    expect(correctionSides({ ...beto, phones: null, erased: false })).toEqual({
+    expect(
+      correctionSides({
+        ...beto,
+        phones: null,
+        erased: false,
+        restricted: false,
+      }),
+    ).toEqual({
       before: "Beto",
       after: "Beto",
       note: "Cambió solo el teléfono de quien lo trae.",
@@ -139,6 +147,7 @@ describe("from what to what", () => {
         ...beto,
         phones: { before: null, after: "+50688881234" },
         erased: false,
+        restricted: false,
       }).note,
     ).toBeNull();
     expect(
@@ -149,6 +158,7 @@ describe("from what to what", () => {
         phones: null,
         drawing: "car",
         erased: true,
+        restricted: false,
       }).note,
     ).toBe("Lo anotado se borró con los datos del cliente.");
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  yearOn,
   addDays,
   addMonths,
   dayLabel,
@@ -101,5 +102,16 @@ describe("a month's grid", () => {
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(addMonths("2026-12-16", -12)).toBe("2025-12-16");
+  });
+});
+
+describe("yearOn", () => {
+  it("is the same moment a year on, as Postgres adds 12 months: a 29 February lands on the 28th (R16)", () => {
+    expect(yearOn(new Date("2028-02-29T15:30:00Z"))).toEqual(
+      new Date("2029-02-28T15:30:00Z"),
+    );
+    expect(yearOn(new Date("2027-01-31T06:00:00Z"))).toEqual(
+      new Date("2028-01-31T06:00:00Z"),
+    );
   });
 });
