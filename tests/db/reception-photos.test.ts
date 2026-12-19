@@ -422,7 +422,10 @@ describe("a received reception's photos", () => {
         [d.id],
       );
     expect(
-      await corrected("reception", '[{"zone":"left_front_door","kind":"dent"}]'),
+      await corrected(
+        "reception",
+        '[{"zone":"left_front_door","kind":"dent"}]',
+      ),
     ).toHaveLength(1);
     expect(await corrected("owner", "[]")).toHaveLength(1);
     expect(
@@ -768,6 +771,69 @@ describe("Storage's own policies", () => {
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
         [p.path, p.thumb_path],
+      ]);
+    }
+  });
+
+  it("an erased customer's stray files (a send refused once Storage had them): queued by the erasure, out of their sender's reach, deleted only by who erased (F2-I3)", async () => {
+    const r = await draft();
+    await fiveOf(shop, r.id);
+    await step(r.id, ACCEPTED);
+    const again = await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+      [shop.shopId, r.vehicle],
+    );
+    if (typeof again === "string") throw new Error(again);
+    const elsewhere = await draft();
+    const sender = shop.ctx.reception.profileId;
+    const stray = (id: string) =>
+      `${shop.shopId}/${id}/${randomUUID()}/photo.jpg`;
+    const [received, drafted, kept] = [
+      stray(r.id),
+      stray(again[0].id as string),
+      stray(elsewhere.id),
+    ];
+    await owner.query(
+      "INSERT INTO storage.objects (bucket_id, name, owner_id) VALUES ($1, $2, $5), ($1, $3, $5), ($1, $4, $5)",
+      [BUCKET, received, drafted, kept, sender],
+    );
+    const drop = (who: string, name: string) =>
+      storage(
+        who,
+        "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+        [BUCKET, name],
+      );
+    try {
+      for (const name of [received, drafted])
+        expect(await read(sender, name), name).toBe(1);
+      await erase(r.customer);
+      for (const name of [received, drafted]) {
+        expect(await read(sender, name), name).toBe(0);
+        expect(await drop(sender, name), name).toBe(0);
+      }
+      expect(
+        (
+          await owner.query(
+            "SELECT path, queued_by FROM photo_deletions WHERE path = ANY($1) ORDER BY path",
+            [[received, drafted, kept]],
+          )
+        ).rows,
+      ).toEqual(
+        [received, drafted]
+          .sort()
+          .map((path) => ({ path, queued_by: shop.ctx.owner.profileId })),
+      );
+      for (const name of [received, drafted])
+        expect(await drop(shop.ctx.owner.profileId, name), name).toBe(1);
+      expect(await read(sender, kept)).toBe(1);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [received, drafted, kept],
+      ]);
+      await owner.query("DELETE FROM photo_deletions WHERE path = ANY($1)", [
+        [received, drafted],
       ]);
     }
   });

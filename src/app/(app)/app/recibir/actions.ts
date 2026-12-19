@@ -11,11 +11,15 @@ import {
   conflictHref,
   GONE_PAGE,
   LAST_STEP,
+  LEAVE,
+  MOVE,
+  MOVE_PROBLEM,
   nextStep,
   receptionFieldErrors,
   receptionHref,
   resumeHref,
   stepHref,
+  stepOf,
 } from "@/lib/reception";
 import {
   type FormStep,
@@ -63,6 +67,11 @@ const EARLIER: Record<string, string> = {
   "recepcion.fotos":
     "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
 };
+// A move or «Guardar y salir» refused at a field (F2-I3): why the person is still on the step.
+const MOVED =
+  "No cambió de paso: lo marcado no se puede guardar así. Corríjalo y elija el paso de nuevo.";
+const LEFT =
+  "No salió de la recepción: lo marcado no se puede guardar así. Corríjalo, o salga sin guardar.";
 
 // A draft's photos gone (removed, replaced, discarded): who took them out deletes their files now; the daily job takes what fails.
 const dropSoon = (ctx: Parameters<typeof dropTakenOut>[0]) =>
@@ -92,7 +101,7 @@ const gone =
       : undefined;
   };
 
-function refuse(codes: string[]): never {
+function refuse(codes: string[], why?: string): never {
   if (codes.includes("recepcion.no-esta"))
     throw new Refusal(
       "Esta recepción ya no está: la descartaron, o pasó 7 días sin cambios.",
@@ -125,6 +134,7 @@ function refuse(codes: string[]): never {
       tone: "warning",
     });
   const fieldErrors = {
+    ...(why && { [MOVE_PROBLEM]: why }),
     ...receptionFieldErrors(codes),
     ...acceptanceErrors(codes),
   };
@@ -195,7 +205,7 @@ export const restartReceptionAction = shopAction(
 // The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
 const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
 
-// «Seguir»: the step as the page showed it (its revision), then the next step. «Guardar lo mío» (replace, stay): over another's save, on the same step.
+// «Seguir»: the step as the page showed it (its revision), then the next step. «Guardar lo mío» (replace, stay): over another's save, on the same step. A move (`ir`, `salir`): saved as typed, then the step chosen, or the page leaves (F2-I3).
 export const saveStepAction = shopAction(
   {
     schema: sent,
@@ -214,11 +224,19 @@ export const saveStepAction = shopAction(
         ? { ...sentForm, broughtByName: "", broughtByPhone: "" }
         : sentForm;
     const stay = form.stay === "1";
-    let answer = await saveStep(ctx, id, step, form, form.replace === "1");
+    const to = stepOf(form[MOVE]);
+    const leaving = form[LEAVE] === "1";
+    const moving = to !== null || leaving;
+    let answer = await saveStep(ctx, id, step, form, {
+      replacing: form.replace === "1",
+      moving,
+    });
     const noScripts = !(await headers()).has("next-action");
-    const stale = (a: typeof answer) =>
-      !a.ok && a.codes.includes("recepcion.cambio") && noScripts;
-    if (stale(answer) && isFormStep(step)) {
+    const changed = (a: typeof answer) =>
+      !a.ok && a.codes.includes("recepcion.cambio");
+    const stale = (a: typeof answer) => changed(a) && noScripts;
+    // A move goes where the person chose with the scripts too: only a save of its own step is the conflict.
+    if (changed(answer) && (noScripts || moving) && isFormStep(step)) {
       const d = await draftById(ctx, id);
       const base = Object.fromEntries(
         STEP_FIELDS[step].map((f) => [f, form[`base_${f}`]]),
@@ -234,7 +252,7 @@ export const saveStepAction = shopAction(
           id,
           step,
           { ...form, revision: String(d.revision) },
-          false,
+          { moving },
         );
     }
     // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
@@ -242,10 +260,14 @@ export const saveStepAction = shopAction(
       await keepConflict(ctx, id, step, form);
       redirect(conflictHref(id, step));
     }
-    if (!answer.ok) refuse(answer.codes);
+    if (!answer.ok)
+      refuse(answer.codes, moving ? (leaving ? LEFT : MOVED) : undefined);
     // A mark taken out took its photo: its files go now.
     if (step === 5) dropSoon(ctx);
     revalidatePath(...FLOW);
+    if (to !== null) redirect(stepHref(id, to));
+    // «Guardar y salir»: the page leaves once it hears the save.
+    if (leaving) return null;
     if (!stay) redirect(stepHref(id, nextStep(step)));
     // The page with scripts stays as it is; without them it opens the step again, saved.
     if (noScripts) redirect(`${stepHref(id, step)}&aviso=recepcion-lo-suyo`);

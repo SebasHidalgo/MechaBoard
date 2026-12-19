@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270101110000', true);
+SELECT set_config('app.bootstrap_version', '20270102100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2086,6 +2086,19 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
+    -- Their receptions' files no photo names (a send refused once Storage had them) leave their sender's reach now; who erased deletes them (F2-I3).
+    IF to_regclass('storage.objects') IS NOT NULL THEN
+      INSERT INTO public.photo_deletions (path, queued_by)
+      SELECT o.name, app.profile_id()
+      FROM public.receptions r
+      JOIN storage.objects o ON o.bucket_id = 'reception-photos' AND o.name LIKE r.shop_id::text || '/' || r.id::text || '/%'
+      WHERE r.shop_id = NEW.shop_id
+        AND (r.customer_id = NEW.id OR (r.status = 'draft' AND r.vehicle_id IN (
+          SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id)))
+        AND NOT EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.path = o.name)
+        AND NOT EXISTS (SELECT 1 FROM public.reception_photos p WHERE p.thumb_path = o.name)
+      ON CONFLICT DO NOTHING;
+    END IF;
     -- Their drafts, and their vehicles' (a draft's owner is set at its next save), go; the rest keep no copy of them (amendment 3).
     DELETE FROM public.receptions r
     WHERE r.shop_id = NEW.shop_id AND r.status = 'draft'
@@ -2971,6 +2984,11 @@ DECLARE
   acting public.role := app.actor_role();
   -- A member's own change of a received or voided reception (F2-H2); the database's owner and an erasure's trigger (R16) only empty words.
   own boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NOT NULL;
+  -- A member's save of the step they leave for another (F2-I3): kept as typed, the furthest step unchanged.
+  moving boolean := TG_OP = 'UPDATE' AND OLD.status = 'draft' AND NEW.status = 'draft' AND pg_trigger_depth() = 1
+    AND acting IS NOT NULL AND coalesce(current_setting('app.moving', true), '') = 'on';
+  -- The steps whose answers this save must hold: none for a move, all for receiving.
+  due integer;
   reason text;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
@@ -2978,7 +2996,7 @@ BEGIN
     NEW.created_by := OLD.created_by;
     NEW.created_at := OLD.created_at;
     NEW.revision := OLD.revision + 1;
-    NEW.step := greatest(NEW.step, OLD.step);
+    NEW.step := CASE WHEN moving THEN OLD.step ELSE greatest(NEW.step, OLD.step) END;
     NEW.updated_by := coalesce(app.profile_id(), OLD.updated_by);
   ELSE
     NEW.created_by := app.profile_id();
@@ -3127,23 +3145,24 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(NEW.damages, '[]'::jsonb)) AS m
                       WHERE m ->> 'zone' = p.zone);
   END IF;
+  due := CASE WHEN moving THEN 0 WHEN NEW.status <> 'draft' THEN 8 ELSE NEW.step END;
   -- Steps 3 and 4 are required (R8, F2-H3): the report, then the mileage or its «none» and the level or its «none».
-  IF NEW.reported IS NULL AND (NEW.step >= 3 OR NEW.status <> 'draft') THEN
+  IF NEW.reported IS NULL AND due >= 3 THEN
     RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';
   END IF;
   IF ((NEW.odometer_km IS NULL AND NOT NEW.odometer_unreadable) OR (NEW.fuel IS NULL AND NOT NEW.fuel_unreadable))
-     AND (NEW.step >= 4 OR NEW.status <> 'draft') THEN
+     AND due >= 4 THEN
     RAISE EXCEPTION 'reception_reading_missing' USING ERRCODE = 'MB039';
   END IF;
   -- Step 5 is required (R8, F2-G2): no draft reaches it or goes past it with nothing recorded, and none is received with no mark on the drawing it has now.
-  IF (NEW.damages IS NULL AND (NEW.step >= 5 OR NEW.status <> 'draft'))
+  IF (NEW.damages IS NULL AND due >= 5)
      OR (NEW.status <> 'draft' AND NEW.damages <> '[]'::jsonb
          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(NEW.damages) AS m
                          WHERE m ->> 'zone' = ANY (app.damage_zones(app.damage_drawing(car_type))))) THEN
     RAISE EXCEPTION 'reception_damages_missing' USING ERRCODE = 'MB034';
   END IF;
   -- Step 6 is required (R8, F2-H3): something left, or «No deja nada» (an empty list).
-  IF NEW.belongings IS NULL AND (NEW.step >= 6 OR NEW.status <> 'draft') THEN
+  IF NEW.belongings IS NULL AND due >= 6 THEN
     RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
   END IF;
   -- Step 7 (R8, F2-I): «No se pudieron tomar fotos» and its reason with no photo in the draft, or the five guided ones, passing it or receiving; a draft may lack it again.

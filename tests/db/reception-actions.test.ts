@@ -10,7 +10,8 @@ import {
   vi,
 } from "vitest";
 import type { VehicleType } from "@/lib/customers";
-import { STEP_PROBLEM } from "@/lib/reception";
+import { missingOf, MOVE_PROBLEM, STEP_PROBLEM } from "@/lib/reception";
+import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
@@ -69,6 +70,7 @@ const {
   openDraft,
 } = await import("@/server/modules/receptions/receptions");
 const { withShop } = await import("@/server/db/tenant");
+const { valuesOf } = await import("@/app/(app)/app/recibir/parts");
 const { deleteStaleDrafts } =
   await import("@/server/modules/receptions/retention");
 const { carriedAnswer } = await import("@/server/actions/carry");
@@ -769,6 +771,190 @@ describe("the required steps (R8, F2-H3)", () => {
       error: "Primero anote las pertenencias, en el paso 6.",
     });
     expect(landing(await saved(id, 6, { nothingLeft: "1" }))).toBe(to(id, 7));
+  });
+});
+
+describe("moving between the steps (F2-I3)", () => {
+  const to = (id: string, n: number) =>
+    `/app/recibir?recepcion=${id}&paso=${n}`;
+  // A draft with each step to 6 answered: its furthest step is 6.
+  async function at6() {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    for (const [n, fields] of [
+      [2, {}],
+      [3, { reported: "Ruido." }],
+      [4, { odometer: "1000", fuel: "2" }],
+      [5, { noDamage: "1" }],
+      [6, { nothingLeft: "1" }],
+    ] as const)
+      expect(landing(await saved(id, n, fields))).toBe(to(id, n + 1));
+    return id;
+  }
+  const draft = async (id: string) => (await draftById(shop.ctx.owner, id))!;
+  // As the step's page sends it: what it was drawn with (base_), and the step chosen.
+  const moved = async (
+    id: string,
+    step: FormStep,
+    fields: Record<string, string>,
+    go: Record<string, string>,
+  ) => {
+    const drawn = valuesOf(await draft(id));
+    const base = Object.fromEntries(
+      STEP_FIELDS[step].map((f) => [`base_${f}`, drawn[f]]),
+    );
+    return saved(id, step, { ...base, ...fields, ...go });
+  };
+
+  it("saves the step as typed, its answer missing too, and goes to the chosen one; the furthest step stays, and «Seguir» still asks for each", async () => {
+    const id = await at6();
+    expect(landing(await moved(id, 3, { reported: "" }, { ir: "6" }))).toBe(
+      to(id, 6),
+    );
+    expect(landing(await moved(id, 4, { fuel: "3" }, { ir: "1" }))).toBe(
+      to(id, 1),
+    );
+    expect(landing(await moved(id, 5, {}, { ir: "7" }))).toBe(to(id, 7));
+    expect(
+      landing(
+        await moved(id, 6, { belongingsNote: "Bajo el asiento." }, { ir: "2" }),
+      ),
+    ).toBe(to(id, 2));
+    expect(await draft(id)).toMatchObject({
+      step: 6,
+      reported: null,
+      odometerKm: null,
+      fuel: 3,
+      damages: null,
+      belongings: null,
+      belongingsNote: "Bajo el asiento.",
+    });
+    expect(missingOf(await draft(id)).map((m) => m.n)).toEqual([3, 4, 5, 6]);
+    expect(
+      await saved(id, 7, { photosNone: "1", photosNoneReason: "Sin cámara." }),
+    ).toMatchObject({
+      ok: false,
+      error: "Primero anote lo que reporta el cliente, en el paso 3.",
+    });
+  });
+
+  it("saves a step not reached yet, which stays to do; never one past the customer's before it", async () => {
+    as("reception");
+    const id = await started((await car()).vehicle);
+    expect(
+      await moved(id, 3, { reported: "Frenos." }, { ir: "1" }),
+    ).toMatchObject({
+      ok: false,
+      error: "Primero confirme el cliente, en el paso 2.",
+    });
+    await saved(id, 2, {});
+    expect(
+      landing(await moved(id, 3, { reported: "Frenos." }, { ir: "2" })),
+    ).toBe(to(id, 2));
+    expect(await draft(id)).toMatchObject({ step: 2, reported: "Frenos." });
+  });
+
+  it("keeps the person on the step when what was typed cannot be saved as is, at its field, and says why", async () => {
+    const id = await at6();
+    const before = await revisionOf(id);
+    const why = {
+      ir: "No cambió de paso: lo marcado no se puede guardar así. Corríjalo y elija el paso de nuevo.",
+      salir:
+        "No salió de la recepción: lo marcado no se puede guardar así. Corríjalo, o salga sin guardar.",
+    };
+    for (const [go, says] of [
+      [{ ir: "8" }, why.ir],
+      [{ salir: "1" }, why.salir],
+    ] as const) {
+      expect(
+        await moved(id, 3, { reported: "x".repeat(2001) }, go),
+      ).toMatchObject({
+        ok: false,
+        error: says,
+        fieldErrors: { reported: expect.any(String), [MOVE_PROBLEM]: says },
+      });
+      expect(
+        await moved(id, 2, { broughtBy: "1", broughtByPhone: "88881234" }, go),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          broughtByName: expect.any(String),
+          [MOVE_PROBLEM]: says,
+        },
+      });
+      expect(
+        await moved(id, 6, { item_other: "1", otherText: " " }, go),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: { otherText: expect.any(String), [MOVE_PROBLEM]: says },
+      });
+      expect(
+        await moved(id, 7, { photosNone: "1", photosNoneReason: "" }, go),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          photosNoneReason: expect.any(String),
+          [MOVE_PROBLEM]: says,
+        },
+      });
+    }
+    expect(await revisionOf(id)).toBe(before);
+  });
+
+  it("writes nothing when nothing changed: the same revision, nothing for the others to hear", async () => {
+    const id = await at6();
+    const before = await revisionOf(id);
+    expect(
+      landing(await moved(id, 3, { reported: " Ruido. " }, { ir: "5" })),
+    ).toBe(to(id, 5));
+    expect(
+      await moved(id, 4, { odometer: "1 000", fuel: "2" }, { salir: "1" }),
+    ).toMatchObject({ ok: true });
+    expect(await revisionOf(id)).toBe(before);
+  });
+
+  it("«Guardar y salir»: saved as a move, answered in place for the page to leave", async () => {
+    const id = await at6();
+    expect(await moved(id, 3, { reported: "" }, { salir: "1" })).toMatchObject({
+      ok: true,
+    });
+    expect(await draft(id)).toMatchObject({ step: 6, reported: null });
+  });
+
+  it("goes over another step's save meanwhile, with or without scripts; another save of its own step is the conflict", async () => {
+    const id = await at6();
+    for (const scripts of [true, false]) {
+      fake.scripts = scripts;
+      const page = await draft(id);
+      await saved(id, 4, {
+        odometer: String(2000 + Number(scripts)),
+        fuel: "1",
+      });
+      expect(
+        landing(
+          await saved(id, 3, {
+            revision: String(page.revision),
+            base_reported: valuesOf(page).reported,
+            reported: `Frenos ${scripts}.`,
+            ir: "8",
+          }),
+        ),
+      ).toBe(to(id, 8));
+      const again = await draft(id);
+      expect(again.reported).toBe(`Frenos ${scripts}.`);
+      await saved(id, 3, { reported: "Lo de la otra persona." });
+      const answer = await saved(id, 3, {
+        revision: String(again.revision),
+        base_reported: valuesOf(again).reported,
+        reported: "Lo mío.",
+        ir: "8",
+      });
+      if (scripts)
+        expect(answer).toMatchObject({ ok: false, rowChanged: true });
+      else expect(landing(answer)).toBe(`${to(id, 3)}&conflicto=1`);
+      expect((await draft(id)).reported).toBe("Lo de la otra persona.");
+    }
   });
 });
 
