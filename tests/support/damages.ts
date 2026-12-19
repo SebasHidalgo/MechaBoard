@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type pg from "pg";
 import { zoneLabel } from "../../src/lib/damage";
 import { createAccount, named } from "./auth";
+import { literal } from "./regex";
 import { shopWithOwner } from "./shops";
 import { toast } from "./toasts";
 
@@ -157,10 +158,9 @@ export async function withoutPhotos(
   await expect(page).toHaveURL(STEP_8);
 }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A checkbox drawn as a chip («No deja nada», «Sin daños visibles»): a tap anywhere on its words. */
 export const chipOf = (page: Page, name: string) =>
-  page.locator("label").filter({ hasText: new RegExp(`^${escaped(name)}$`) });
+  page.locator("label").filter({ hasText: new RegExp(`^${literal(name)}$`) });
 /** Steps 3 and 4 as a person answers them, each required now (R8, F2-H3): the customer's words, then a mileage that cannot be read and half a tank; step 5 is next. */
 export async function throughReading(page: Page, words = "Ruido al frenar.") {
   await page
@@ -194,7 +194,7 @@ export async function stepSettled(page: Page, text: string) {
 /** A zone's own button: its name, and its kind once marked («Capó: golpe»). */
 export const zoneButton = (page: Page, zone: string) =>
   page.getByRole("button", {
-    name: new RegExp(`^${escaped(zoneLabel(zone))}(: |$)`),
+    name: new RegExp(`^${literal(zoneLabel(zone))}(: |$)`),
   });
 /** The zone as the drawing shows it. */
 export const drawn = (scope: Page | Locator, zone: string) =>
