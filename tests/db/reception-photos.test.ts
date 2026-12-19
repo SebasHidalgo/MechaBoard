@@ -775,7 +775,7 @@ describe("Storage's own policies", () => {
     }
   });
 
-  it("an erased customer's stray files (a send refused once Storage had them): queued by the erasure, out of their sender's reach, deleted only by who erased (F2-I3)", async () => {
+  it("an erased customer's stray files (a send refused once Storage had them): queued by the erasure as the daily sweep does, out of every member's reach, left to the daily job (F2-I3)", async () => {
     const r = await draft();
     await fiveOf(shop, r.id);
     await step(r.id, ACCEPTED);
@@ -809,10 +809,11 @@ describe("Storage's own policies", () => {
       for (const name of [received, drafted])
         expect(await read(sender, name), name).toBe(1);
       await erase(r.customer);
-      for (const name of [received, drafted]) {
-        expect(await read(sender, name), name).toBe(0);
-        expect(await drop(sender, name), name).toBe(0);
-      }
+      for (const who of [sender, shop.ctx.owner.profileId])
+        for (const name of [received, drafted]) {
+          expect(await read(who, name), name).toBe(0);
+          expect(await drop(who, name), name).toBe(0);
+        }
       expect(
         (
           await owner.query(
@@ -821,12 +822,8 @@ describe("Storage's own policies", () => {
           )
         ).rows,
       ).toEqual(
-        [received, drafted]
-          .sort()
-          .map((path) => ({ path, queued_by: shop.ctx.owner.profileId })),
+        [received, drafted].sort().map((path) => ({ path, queued_by: null })),
       );
-      for (const name of [received, drafted])
-        expect(await drop(shop.ctx.owner.profileId, name), name).toBe(1);
       expect(await read(sender, kept)).toBe(1);
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [

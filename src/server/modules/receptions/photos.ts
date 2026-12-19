@@ -208,11 +208,14 @@ export async function recordPhoto(
     const draft = await db.reception.count({
       where: { id: input.receptionId, status: "draft" },
     });
-    if (draft && input.unmark)
+    if (draft && input.unmark) {
+      // Unticking passes no step, as a move (bootstrap.sql, receptions_guard).
+      await db.$executeRaw`SELECT set_config('app.moving', 'on', true)`;
       await db.reception.updateMany({
         where: { id: input.receptionId, status: "draft" },
         data: { photosNoneReason: null },
       });
+    }
     const { count: replaced } =
       draft && (isGuided(input.slot) || input.slot === "damage")
         ? await db.receptionPhoto.deleteMany({

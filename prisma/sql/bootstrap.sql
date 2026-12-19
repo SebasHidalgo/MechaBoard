@@ -2086,10 +2086,10 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
-    -- Their receptions' files no photo names (a send refused once Storage had them) leave their sender's reach now; who erased deletes them (F2-I3).
+    -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would: no member reaches them (F2-I3).
     IF to_regclass('storage.objects') IS NOT NULL THEN
-      INSERT INTO public.photo_deletions (path, queued_by)
-      SELECT o.name, app.profile_id()
+      INSERT INTO public.photo_deletions (path)
+      SELECT o.name
       FROM public.receptions r
       JOIN storage.objects o ON o.bucket_id = 'reception-photos' AND o.name LIKE r.shop_id::text || '/' || r.id::text || '/%'
       WHERE r.shop_id = NEW.shop_id
@@ -2984,9 +2984,11 @@ DECLARE
   acting public.role := app.actor_role();
   -- A member's own change of a received or voided reception (F2-H2); the database's owner and an erasure's trigger (R16) only empty words.
   own boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NOT NULL;
-  -- A member's save of the step they leave for another (F2-I3): kept as typed, the furthest step unchanged.
+  -- A member's save that passes no step (F2-I3): a move's, kept as typed, or a photo's that unticks «none»; the furthest step unchanged.
   moving boolean := TG_OP = 'UPDATE' AND OLD.status = 'draft' AND NEW.status = 'draft' AND pg_trigger_depth() = 1
     AND acting IS NOT NULL AND coalesce(current_setting('app.moving', true), '') = 'on';
+  -- The step a save writes, before the furthest one is kept: a step left without its answer by a move is asked only by a save past it.
+  asked integer := NEW.step;
   -- The steps whose answers this save must hold: none for a move, all for receiving.
   due integer;
   reason text;
@@ -3145,7 +3147,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(NEW.damages, '[]'::jsonb)) AS m
                       WHERE m ->> 'zone' = p.zone);
   END IF;
-  due := CASE WHEN moving THEN 0 WHEN NEW.status <> 'draft' THEN 8 ELSE NEW.step END;
+  due := CASE WHEN moving THEN 0 WHEN NEW.status <> 'draft' THEN 8 ELSE asked END;
   -- Steps 3 and 4 are required (R8, F2-H3): the report, then the mileage or its «none» and the level or its «none».
   IF NEW.reported IS NULL AND due >= 3 THEN
     RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';

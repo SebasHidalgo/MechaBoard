@@ -193,6 +193,26 @@ describe("a move between the steps (F2-I3)", () => {
     expect(await row(d.id)).toMatchObject({ status: "draft", step: 7 });
   });
 
+  it("a step a move left without its answer: a plain save asks the steps up to its own, so an earlier step's «Seguir» goes and a later one's is refused", async () => {
+    const d = await draft();
+    for (const set of [
+      `${REPORT}, step = 3`,
+      `${READING}, step = 4`,
+      "damages = '[]', step = 5",
+    ])
+      ok(await save(d.id, set));
+    expect(await move(d.id, "reported = NULL")).toEqual([{ step: 5 }]);
+    ok(await save(d.id, "brought_by_name = 'Eva Ñ', step = 2"));
+    expect(await save(d.id, `${READING}, step = 4`)).toBe("MB038");
+    expect(await save(d.id, "belongings = '[]', step = 6")).toBe("MB038");
+    ok(await save(d.id, `${REPORT}, step = 3`));
+    expect(await row(d.id)).toMatchObject({
+      brought_by_name: "Eva Ñ",
+      reported: "Frenos.",
+      step: 5,
+    });
+  });
+
   it("never takes the draft further than it was: a step not reached yet saved by a move stays to do", async () => {
     const d = await draft();
     expect(await move(d.id, `${REPORT}, step = 3`)).toEqual([{ step: 2 }]);

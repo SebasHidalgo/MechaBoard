@@ -320,6 +320,36 @@ describe("a photo's place (F2-I, R9, R12)", () => {
         )
       ).rows[0],
     ).toEqual({ photos_none_reason: null });
+
+    // A step a move left without its answer (F2-I3): unticking passes no step, so it still goes.
+    const e = await draft();
+    expect(
+      await saveStep(shop.ctx.reception, e.id, 7, {
+        revision: await revision(e.id),
+        photosNone: "1",
+        photosNoneReason: "Sin luz.",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await saveStep(
+        shop.ctx.reception,
+        e.id,
+        3,
+        { revision: await revision(e.id), reported: "" },
+        { moving: true },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(
+      await sent(shop.ctx.reception, input(e.id, "front", { unmark: true })),
+    ).toMatchObject({ id: expect.any(String) });
+    expect(
+      (
+        await owner.query(
+          "SELECT reported, photos_none_reason FROM receptions WHERE id = $1",
+          [e.id],
+        )
+      ).rows[0],
+    ).toEqual({ reported: null, photos_none_reason: null });
   });
 
   it("an extra whose day ends between its place and its row: the database refuses it at midnight, said as «cerrada»; the owner still adds one (R12)", async () => {
@@ -605,7 +635,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
           ...form,
         }),
       ).toEqual({ ok: true });
-    expect(await slotsOf(d.id)).toContainEqual({ slot: "damage", zone: "hood" });
+    expect(await slotsOf(d.id)).toContainEqual({
+      slot: "damage",
+      zone: "hood",
+    });
     expect(await queued(d.id)).toEqual([]);
     const page = await receptionById(shop.ctx.mechanic, d.id);
     expect(page?.photos.map((p) => p.id)).toContain(hood.id);

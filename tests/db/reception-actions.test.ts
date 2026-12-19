@@ -839,6 +839,30 @@ describe("moving between the steps (F2-I3)", () => {
     });
   });
 
+  it("a step a move left without its answer: «Seguir» on an earlier step saves and goes to the next, the one left included", async () => {
+    const id = await at6();
+    await moved(id, 4, { odometer: "", fuel: "" }, { ir: "2" });
+    expect(
+      landing(
+        await saved(id, 2, { broughtBy: "1", broughtByName: "Eva Ñ Trae" }),
+      ),
+    ).toBe(to(id, 3));
+    expect(landing(await saved(id, 3, { reported: "Frenos." }))).toBe(
+      to(id, 4),
+    );
+    expect(await draft(id)).toMatchObject({
+      step: 6,
+      broughtByName: "Eva Ñ Trae",
+      reported: "Frenos.",
+      odometerKm: null,
+      fuel: null,
+    });
+    expect(await saved(id, 5, { noDamage: "1" })).toMatchObject({
+      ok: false,
+      error: "Primero anote el kilometraje y el combustible, en el paso 4.",
+    });
+  });
+
   it("saves a step not reached yet, which stays to do; never one past the customer's before it", async () => {
     as("reception");
     const id = await started((await car()).vehicle);
