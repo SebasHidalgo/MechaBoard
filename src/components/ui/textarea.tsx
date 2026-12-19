@@ -15,23 +15,25 @@ const typedBefore = (id: string | undefined) => {
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   const live = useHydrated();
   // React writes a filled textarea's own text over what was typed as it takes it over (docs/forms.md, "Before the scripts").
-  const [typed] = useState(() =>
-    live || typeof document === "undefined" ? null : typedBefore(props.id),
-  );
+  // Read once, as the page arrived: a later saved text (a refusal's, a newer save's) is the form's own.
+  const [first] = useState(() => ({
+    typed:
+      live || typeof document === "undefined" ? null : typedBefore(props.id),
+    saved: String(props.defaultValue ?? props.value ?? ""),
+  }));
   const id = props.id;
-  const saved = String(props.defaultValue ?? props.value ?? "");
   useLayoutEffect(() => {
     const el = id ? document.getElementById(id) : null;
     if (!(el instanceof HTMLTextAreaElement)) return;
     // Typing while React took the page over is newer than the first read: it stays.
-    const back = typedBack(typed, el.value, saved);
+    const back = typedBack(first.typed, el.value, first.saved);
     if (back === null) return;
     Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
       "value",
     )?.set?.call(el, back);
     el.dispatchEvent(new Event("input", { bubbles: true }));
-  }, [id, typed, saved]);
+  }, [id, first]);
   return (
     <textarea
       data-slot="textarea"

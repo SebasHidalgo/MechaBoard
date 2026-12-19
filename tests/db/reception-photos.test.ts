@@ -691,7 +691,9 @@ describe("Storage's own policies", () => {
       expect(await read(shop.ctx.owner.profileId, p.path)).toBe(0);
       expect(await drop(shop.ctx.admin.profileId, p.path)).toBe(1);
       expect(await drop(shop.ctx.admin.profileId, p.thumb_path)).toBe(1);
-      expect(await drop(sender, p.thumb_path)).toBe(1);
+      // Its sender, once a photo named it, neither reads nor deletes it: it is who took it out's.
+      expect(await read(sender, p.path)).toBe(0);
+      expect(await drop(sender, p.thumb_path)).toBe(0);
       expect(await drop(shop.ctx.owner.profileId, p.path)).toBe(0);
       expect(await drop(shop.ctx.mechanic.profileId, p.path)).toBe(0);
       expect(await drop(other.ctx.owner.profileId, p.path)).toBe(0);
@@ -701,6 +703,44 @@ describe("Storage's own policies", () => {
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
         [p.path, p.thumb_path, stray],
+      ]);
+    }
+  });
+
+  it("an erased customer's draft photos: their files are read by no one who sent them, only deleted by who erased (R16, F2-I2's review)", async () => {
+    const d = await draft();
+    const [p] = (await photo(shop, d.id, "front")) as {
+      path: string;
+      thumb_path: string;
+    }[];
+    const sender = shop.ctx.reception.profileId;
+    await owner.query(
+      "INSERT INTO storage.objects (bucket_id, name, owner_id) VALUES ($1, $2, $4), ($1, $3, $4)",
+      [BUCKET, p.path, p.thumb_path, sender],
+    );
+    try {
+      await erase(d.customer);
+      expect(await read(sender, p.path)).toBe(0);
+      expect(await read(sender, p.thumb_path)).toBe(0);
+      expect(await read(shop.ctx.admin.profileId, p.path)).toBe(0);
+      expect(await read(shop.ctx.mechanic.profileId, p.path)).toBe(0);
+      expect(
+        await storage(
+          sender,
+          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+          [BUCKET, p.path],
+        ),
+      ).toBe(0);
+      expect(
+        await storage(
+          shop.ctx.owner.profileId,
+          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+          [BUCKET, p.path],
+        ),
+      ).toBe(1);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [p.path, p.thumb_path],
       ]);
     }
   });
