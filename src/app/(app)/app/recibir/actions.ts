@@ -67,6 +67,9 @@ const EARLIER: Record<string, string> = {
   "recepcion.fotos":
     "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
 };
+// A move to a step the list never offered (F2-I3): only a stale or forged page sends one.
+const AHEAD =
+  "Ese paso todavía no se puede abrir: siga en orden, con «Seguir».";
 // A move or «Guardar y salir» refused at a field (F2-I3): why the person is still on the step.
 const MOVED =
   "No cambió de paso: lo marcado no se puede guardar así. Corríjalo y elija el paso de nuevo.";
@@ -124,6 +127,8 @@ function refuse(codes: string[], why?: string): never {
     });
   if (codes.includes("cliente.borrado"))
     throw new Refusal(ERASED, { reason: "cliente.borrado" });
+  if (codes.includes("recepcion.adelante"))
+    throw new Refusal(AHEAD, { reason: "recepcion.adelante" });
   const earlier = Object.keys(EARLIER).find((c) => codes.includes(c));
   if (earlier) throw new Refusal(EARLIER[earlier], { reason: earlier });
   // The page is drawn again as the received reception's notice, what was typed beside it.

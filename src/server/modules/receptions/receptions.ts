@@ -673,10 +673,7 @@ export async function saveStep(
       return { ok: false, codes: ["recepcion.orden"] };
     // A move writes a step the list offers: one seen, or the next (F2-I3; the database's MB033).
     if (moving && step > nextStep(d.step))
-      return {
-        ok: false,
-        codes: [EARLIER[nextStep(d.step) as keyof typeof EARLIER]],
-      };
+      return { ok: false, codes: ["recepcion.adelante"] };
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };

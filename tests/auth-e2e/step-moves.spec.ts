@@ -195,7 +195,7 @@ async function as(browser: Browser, who: Person) {
   return page;
 }
 
-test("while a new customer is written on step 2, the list's steps are links: that form asks before one leaves it, and «Seguir editando» keeps what was typed", async ({
+test("while a new customer is written on step 2, the list's steps are links: that form asks before one leaves it, the step's own typed too, and «Seguir editando» keeps what was typed", async ({
   page,
 }) => {
   const t = await team("mover-nuevo");
@@ -203,6 +203,11 @@ test("while a new customer is written on step 2, the list's steps are links: tha
   const { revision } = await row(d.id);
   await signIn(page, t.reception.email);
   await page.goto(stepUrl(d.id, 2));
+  // The step typed too, then out of sight behind the new customer: the one on screen asks.
+  await page.getByText("Lo trae otra persona").click();
+  await page
+    .getByRole("textbox", { name: "Nombre de quien lo trae" })
+    .fill("Eva Ñ Trae");
   await page.getByRole("link", { name: "El vehículo cambió de dueño" }).click();
   const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
   const find = owner.getByRole("searchbox", { name: "Buscar al nuevo dueño" });
@@ -219,6 +224,7 @@ test("while a new customer is written on step 2, the list's steps are links: tha
     name: "Tiene cambios sin guardar. ¿Salir sin guardar?",
   });
   await expect(asks).toBeVisible();
+  await expect(leave(page)).toHaveCount(0);
   await asks.getByRole("button", { name: "Seguir editando" }).click();
   await expect(page).toHaveURL(/paso=2/);
   await expect(name).toHaveValue("Rosa Ñ Nueva");

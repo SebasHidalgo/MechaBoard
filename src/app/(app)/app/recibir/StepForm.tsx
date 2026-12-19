@@ -352,8 +352,9 @@ export function StepForm({
   const sending = (e: React.FormEvent<HTMLFormElement>) => {
     const by = (e.nativeEvent as SubmitEvent).submitter;
     if (pending) {
-      // «Guardar y salir» dropped here never leaves after the send on its way.
-      if (by === leaveButton.current) leaveTo.current = null;
+      // «Guardar y salir» dropped here never leaves after another send on its way; a leave on its way takes the newer address.
+      if (by === leaveButton.current && last.current !== leaveButton.current)
+        leaveTo.current = null;
       return e.preventDefault();
     }
     last.current = by;

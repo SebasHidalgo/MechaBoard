@@ -38,6 +38,9 @@ export const useKept = () => useContext(Kept);
 const carried = new Map<string, Draft>();
 /** The flow is left: nothing carried comes back. */
 export const forgetCarried = () => carried.clear();
+// The page's kept forms, so one out of sight leaves a link to one on screen with changes.
+const onPage = new Set<{ form: HTMLFormElement; dirty: () => boolean }>();
+const shown = (form: HTMLFormElement) => form.getClientRects().length > 0;
 
 const PREFIX = "mechaboard:borrador:";
 // Only what a person typed or chose: never a token or a hidden value.
@@ -283,6 +286,8 @@ export function KeptForm({
       storage.set(key, null);
       adopt();
     };
+    const me = { form, dirty: () => ask && live.current.dirty };
+    onPage.add(me);
     const onClick = (e: MouseEvent) => {
       if (!ask || !live.current.dirty) return;
       if (e.defaultPrevented || e.button !== 0) return;
@@ -298,6 +303,11 @@ export function KeptForm({
       if (to.origin !== location.origin) return;
       if (to.pathname === location.pathname && to.search === location.search)
         return;
+      // Out of sight (step 2 behind «Cliente nuevo»): the form on screen with changes asks instead.
+      const asks = [...onPage].some(
+        (o) => o !== me && o.dirty() && shown(o.form),
+      );
+      if (asks && !shown(form)) return;
       if (
         carry &&
         carriedKey &&
@@ -326,6 +336,7 @@ export function KeptForm({
       form.removeEventListener("change", changed);
       form.removeEventListener("focusout", left);
       document.removeEventListener("click", onClick, true);
+      onPage.delete(me);
       // Hidden by the router (Activity) or gone: the next visit starts empty.
       pendingLeave.current = setTimeout(() => {
         storage.set(key, null);

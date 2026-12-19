@@ -880,7 +880,7 @@ describe("moving between the steps (F2-I3)", () => {
     // The list offers the steps seen and the next one: a step past it is refused, as the database's MB033.
     expect(await moved(id, 5, { noDamage: "1" }, { ir: "3" })).toMatchObject({
       ok: false,
-      error: "Primero anote lo que reporta el cliente, en el paso 3.",
+      error: "Ese paso todavía no se puede abrir: siga en orden, con «Seguir».",
     });
     expect(await draft(id)).toMatchObject({ step: 2, damages: null });
   });
