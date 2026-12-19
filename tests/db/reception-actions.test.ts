@@ -863,7 +863,7 @@ describe("moving between the steps (F2-I3)", () => {
     });
   });
 
-  it("saves a step not reached yet, which stays to do; never one past the customer's before it", async () => {
+  it("saves a step not reached yet, which stays to do; never one past the customer's before it, nor past the next one", async () => {
     as("reception");
     const id = await started((await car()).vehicle);
     expect(
@@ -877,6 +877,12 @@ describe("moving between the steps (F2-I3)", () => {
       landing(await moved(id, 3, { reported: "Frenos." }, { ir: "2" })),
     ).toBe(to(id, 2));
     expect(await draft(id)).toMatchObject({ step: 2, reported: "Frenos." });
+    // The list offers the steps seen and the next one: a step past it is refused, as the database's MB033.
+    expect(await moved(id, 5, { noDamage: "1" }, { ir: "3" })).toMatchObject({
+      ok: false,
+      error: "Primero anote lo que reporta el cliente, en el paso 3.",
+    });
+    expect(await draft(id)).toMatchObject({ step: 2, damages: null });
   });
 
   it("keeps the person on the step when what was typed cannot be saved as is, at its field, and says why", async () => {
@@ -935,7 +941,25 @@ describe("moving between the steps (F2-I3)", () => {
     expect(
       await moved(id, 4, { odometer: "1 000", fuel: "2" }, { salir: "1" }),
     ).toMatchObject({ ok: true });
+    // The lists too: the damages and the belongings as drawn.
+    expect(
+      landing(
+        await moved(id, 5, { drawing: "car", noDamage: "1" }, { ir: "6" }),
+      ),
+    ).toBe(to(id, 6));
+    expect(landing(await moved(id, 6, { nothingLeft: "1" }, { ir: "5" }))).toBe(
+      to(id, 5),
+    );
     expect(await revisionOf(id)).toBe(before);
+    // A change in a list is written.
+    expect(
+      landing(
+        await moved(id, 5, { drawing: "car", kind_hood: "dent" }, { ir: "6" }),
+      ),
+    ).toBe(to(id, 6));
+    expect(await draft(id)).toMatchObject({
+      damages: [{ zone: "hood", kind: "dent" }],
+    });
   });
 
   it("«Guardar y salir»: saved as a move, answered in place for the page to leave", async () => {

@@ -213,11 +213,38 @@ describe("a move between the steps (F2-I3)", () => {
     });
   });
 
-  it("never takes the draft further than it was: a step not reached yet saved by a move stays to do", async () => {
+  it("never takes the draft further than it was: a step not reached yet saved by a move stays to do; one past it is refused (MB033)", async () => {
     const d = await draft();
     expect(await move(d.id, `${REPORT}, step = 3`)).toEqual([{ step: 2 }]);
-    expect(await move(d.id, "step = 7")).toEqual([{ step: 2 }]);
-    expect(await row(d.id)).toMatchObject({ reported: "Frenos.", step: 2 });
+    expect(await move(d.id, "damages = '[]', step = 4")).toBe("MB033");
+    expect(await row(d.id)).toMatchObject({
+      reported: "Frenos.",
+      damages: null,
+      step: 2,
+    });
+  });
+
+  it("an erased owner: a move writes no step past the vehicle's (MB029), as a plain save", async () => {
+    const { rows: c } = await owner.query(
+      "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Borrada Ñ Pasos', $2) RETURNING id",
+      [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    );
+    const { rows: v } = await owner.query(
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+      [shop.shopId, c[0].id, `RB${randomInt(10_000_000)}`],
+    );
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      c[0].id,
+    ]);
+    const started = await as(
+      "app_user",
+      ctx("reception"),
+      "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+      [shop.shopId, v[0].id],
+    );
+    const id = (started as { id: string }[])[0].id;
+    expect(await move(id, "brought_by_name = 'Eva Ñ', step = 2")).toBe("MB029");
+    expect(await save(id, "brought_by_name = 'Eva Ñ', step = 2")).toBe("MB029");
   });
 
   it("still refuses what cannot be stored: a reading with its «none», a reason beside a photo", async () => {

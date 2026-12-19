@@ -27,6 +27,7 @@ import {
   kmOf,
   LAST_STEP,
   missingOf,
+  nextStep,
   ODOMETER_MAX,
   ODOMETER_UNREADABLE,
   PHOTOS_NONE,
@@ -670,6 +671,12 @@ export async function saveStep(
     // The vehicle and the customer before any later step (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
+    // A move writes a step the list offers: one seen, or the next (F2-I3; the database's MB033).
+    if (moving && step > nextStep(d.step))
+      return {
+        ok: false,
+        codes: [EARLIER[nextStep(d.step) as keyof typeof EARLIER]],
+      };
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
@@ -705,7 +712,7 @@ export async function saveStep(
       await db.$executeRaw`SELECT set_config('app.moving', 'on', true)`;
     const { count } = await db.reception.updateMany({
       where: { id, revision, status: "draft" },
-      data: moving ? fields : { ...fields, step },
+      data: { ...fields, step },
     });
     if (count !== 1) return { ok: false, codes: [await whyNot(db, id)] };
     // A conflict's copy of what was typed (no scripts) is done with once saved.

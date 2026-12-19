@@ -3125,9 +3125,13 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.step > 2 AND OLD.step < 2 THEN
     RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
   END IF;
+  -- A move writes a step already reached or the next one, as the screen offers them (F2-I3).
+  IF moving AND asked > OLD.step + 1 THEN
+    RAISE EXCEPTION 'reception_step_order' USING ERRCODE = 'MB033';
+  END IF;
   -- The customer is the vehicle's owner; an erased one lets the vehicle be confirmed, and nothing past it (MB029).
   NEW.customer_id := owner_id;
-  IF erased AND (NEW.step >= 2 OR NEW.status <> 'draft') THEN
+  IF erased AND (greatest(asked, NEW.step) >= 2 OR NEW.status <> 'draft') THEN
     RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
   END IF;
   -- Step 5's marks (F2-G) are on the drawing of the vehicle's type; saved ones that no longer fit it stay on theirs until they change.
