@@ -674,31 +674,32 @@ test("the viewer: the full photo fades in over its thumbnail, a quiet sign while
   const shown = viewer.locator("figure[data-shown]");
   const full = shown.locator("img[alt]:not([alt=''])");
   const sign = viewer.locator("[data-loading-full]");
-  // The first frame the full photo shows at all: how far its fade has come, and whether the thumbnail still stands under it.
-  const afterLoad = () =>
-    full.evaluate(
-      (img: HTMLImageElement) =>
-        new Promise<{ opacity: number; thumb: string }>((done) =>
-          img.addEventListener(
-            "load",
-            () => {
-              const from = performance.now();
-              const frame = () => {
-                const opacity = Number(getComputedStyle(img).opacity);
-                if (opacity > 0 || performance.now() - from > 3000)
-                  return done({
-                    opacity,
-                    thumb: getComputedStyle(img.previousElementSibling!)
-                      .visibility,
-                  });
-                requestAnimationFrame(frame);
-              };
+  // The full photo's first frame (its fade, the thumbnail under it), watched before the photo is let through so its load is never missed.
+  const afterLoad = async () => {
+    const watch = await full.evaluateHandle((img: HTMLImageElement) => ({
+      seen: new Promise<{ opacity: number; thumb: string }>((done) =>
+        img.addEventListener(
+          "load",
+          () => {
+            const from = performance.now();
+            const frame = () => {
+              const opacity = Number(getComputedStyle(img).opacity);
+              if (opacity > 0 || performance.now() - from > 3000)
+                return done({
+                  opacity,
+                  thumb: getComputedStyle(img.previousElementSibling!)
+                    .visibility,
+                });
               requestAnimationFrame(frame);
-            },
-            { once: true },
-          ),
+            };
+            requestAnimationFrame(frame);
+          },
+          { once: true },
         ),
-    );
+      ),
+    }));
+    return () => watch.evaluate((w) => w.seen);
+  };
   // Read before the viewer opens: it hides the page behind it.
   const [front, back, left, dashboard] = await Promise.all(
     ["Frente", "Atrás", "Lado izquierdo", "Tablero"].map(idOf),
@@ -713,9 +714,9 @@ test("the viewer: the full photo fades in over its thumbnail, a quiet sign while
   await expect(shown.locator("img[alt='']")).toBeVisible();
   await expect(sign).toBeVisible();
   await expect(sign).toHaveText("Cargando la foto completa");
-  const fading = afterLoad();
+  const fading = await afterLoad();
   await release(back);
-  const seen = await fading;
+  const seen = await fading();
   expect(seen.opacity).toBeGreaterThan(0);
   expect(seen.opacity).toBeLessThan(1);
   expect(seen.thumb).toBe("visible");
@@ -740,9 +741,9 @@ test("the viewer: the full photo fades in over its thumbnail, a quiet sign while
   await page.emulateMedia({ reducedMotion: "reduce" });
   await thumb("Tablero").click();
   await expect(viewer).toHaveAccessibleName("Tablero");
-  const still = afterLoad();
+  const still = await afterLoad();
   await release(dashboard);
-  expect((await still).opacity).toBe(1);
+  expect((await still()).opacity).toBe(1);
   for (const go of waiting.values()) go();
 
   // Five sent: without scripts they go on, and none is offered to take out.
