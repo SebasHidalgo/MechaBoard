@@ -24,7 +24,7 @@ export const GUIDED_PHOTOS = GUIDED.length;
 export const isGuided = (slot: string): slot is GuidedSlot =>
   GUIDED.some((g) => g.slot === slot);
 
-/** Extra photos beside the guided ones and the damages', each with an optional caption. */
+/** Extra photos beside the guided ones and the damages', each with its caption (F2-I2). */
 export const EXTRA_PHOTOS_MAX = 4;
 export const CAPTION_MAX = 120;
 
