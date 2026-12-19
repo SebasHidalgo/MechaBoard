@@ -745,6 +745,36 @@ test("the viewer: the full photo fades in over its thumbnail, a quiet sign while
   for (const go of waiting.values()) go();
 });
 
+test("the viewer with one photo on a wide screen: the photo takes the viewer's width, its loading sign under it (F2-I3)", async ({
+  browser,
+}) => {
+  const t = await team("visor-uno");
+  const d = await atPhotos(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id, 7));
+  await take(page, "Frente", await phonePhoto(page));
+  await expect(shownPhoto(page, "Frente")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let letGo = () => {};
+  await page.route("**/app/fotos/*", async (route) => {
+    await new Promise<void>((go) => (letGo = go));
+    await route.continue().catch(() => {});
+  });
+  await page.getByRole("link", { name: "Abrir la foto: Frente" }).click();
+  const viewer = page.getByRole("dialog", { name: "Frente" });
+  const photo = (await viewer.locator("figure[data-shown]").boundingBox())!;
+  expect(photo.width).toBeGreaterThan(1000);
+  const sign = viewer.locator("[data-loading-full]");
+  await expect(sign).toBeVisible();
+  const at = (await sign.locator("span").boundingBox())!;
+  expect(
+    Math.abs(at.x + at.width / 2 - (photo.x + photo.width / 2)),
+  ).toBeLessThan(2);
+  expect(at.width).toBeLessThan(400);
+  letGo();
+  await expect(sign).toHaveCount(0);
+});
+
 test("without scripts, step 7 shows a photo already sent; short of five, only «No se pudieron tomar fotos» is offered, with none sent too (F2-I2); «Quitar» takes a photo out, so «none» can be marked (F2-I3)", async ({
   browser,
   baseURL,

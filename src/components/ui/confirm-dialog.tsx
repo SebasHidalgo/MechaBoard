@@ -145,7 +145,13 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
-          <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4 sm:flex-row sm:justify-end">
+          {/* A third choice never fits one row beside the others: the three stack at every width, the main one first. */}
+          <div
+            className={cn(
+              "flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4",
+              !(other && !blocked) && "sm:flex-row sm:justify-end",
+            )}
+          >
             <Dialog.Close asChild>
               <Button
                 type="button"

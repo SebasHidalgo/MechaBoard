@@ -245,7 +245,8 @@ export function PhotoViewer({
                     />
                   </button>
                 )}
-                <div className="relative h-full min-h-0 w-full">
+                {/* The middle column, with arrows or without: its photos are laid over each other, so they give it no width. */}
+                <div className="relative h-full min-h-0 w-full sm:col-start-2">
                   {near.map((p) => {
                     const shown = p.id === view.id;
                     const sharp = loaded.has(p.id);
@@ -314,7 +315,7 @@ export function PhotoViewer({
                       data-loading-full
                       className="pointer-events-none absolute inset-x-0 bottom-3 flex animate-loading-in justify-center"
                     >
-                      <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-inverse/80 px-3 py-1 text-app-meta font-semibold text-ink-inverse">
+                      <span className="inline-flex items-center gap-1.5 rounded-pill border border-ink-inverse/25 bg-surface-inverse/80 px-3 py-1 text-app-meta font-semibold text-ink-inverse">
                         <CircleNotch
                           weight="bold"
                           className="size-3.5 animate-spin motion-reduce:animate-none"

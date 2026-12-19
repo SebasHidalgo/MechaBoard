@@ -221,7 +221,7 @@ export function Frame({
               current={current}
               missing={missing}
               form={form}
-              className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface-raised p-2"
+              className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface p-2"
             />
           </details>
           <Link href="/app" className={cn(outLink, "absolute top-0 -right-2")}>
