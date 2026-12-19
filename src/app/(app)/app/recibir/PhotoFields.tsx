@@ -400,10 +400,9 @@ export function PhotoFields({
     href: `/app/fotos/${p.id}`,
   }));
 
-  // Without the scripts nothing is shrunk nor freed of its location (docs/f2.md, R9): the photos sent show, the five go on; with none sent, only «none» is offered.
+  // Without the scripts nothing is shrunk nor freed of its location (docs/f2.md, R9): the photos sent show, the five go on, else only «none» is offered.
   if (!live) {
     const five = taken === GUIDED_PHOTOS;
-    const some = !five && saved.length > 0;
     return (
       <PhotoViewer photos={viewed}>
         <div className="grid gap-5">
@@ -411,12 +410,6 @@ export function PhotoFields({
             <Notice title="Las cinco fotos ya están">
               Se enviaron con JavaScript; puede seguir. Para cambiar una, active
               JavaScript.
-            </Notice>
-          ) : some ? (
-            <Notice tone="warning" title="Las fotos necesitan JavaScript">
-              Ya se enviaron fotos con JavaScript. Para completar las cinco, o
-              para quitarlas y marcar «No se pudieron tomar fotos», active
-              JavaScript o use otro navegador.
             </Notice>
           ) : (
             <Notice tone="warning" title="Las fotos necesitan JavaScript">
@@ -440,7 +433,7 @@ export function PhotoFields({
               ))}
             </ul>
           )}
-          {!five && !some && noneChoice}
+          {!five && noneChoice}
         </div>
       </PhotoViewer>
     );
