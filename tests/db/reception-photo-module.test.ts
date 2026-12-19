@@ -21,8 +21,10 @@ import {
 } from "@/server/modules/receptions/photos";
 import { crDay } from "@/lib/acceptance";
 import {
+  correctReception,
   draftById,
   receiveReception,
+  receptionById,
   reviewedOf,
   saveStep,
   shopTerms,
@@ -53,6 +55,7 @@ vi.mock("@/server/photos/storage", async (original) => ({
     storage.removed.push(paths);
   },
 }));
+const GUIDED = ["front", "back", "left", "right", "dashboard"] as const;
 type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
@@ -360,7 +363,6 @@ describe("a photo's place (F2-I, R9, R12)", () => {
 });
 
 describe("one at a time per reception (F2-I, R9)", () => {
-  const GUIDED = ["front", "back", "left", "right", "dashboard"] as const;
   async function withFive() {
     const d = await draft();
     const ids: string[] = [];
@@ -579,6 +581,34 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     expect(
       await sent(shop.ctx.owner, input(r.id, "extra", { caption: "Rayón" })),
     ).toMatchObject({ ok: true });
+  });
+
+  it("keeps a damage's photo the customer saw through a correction that takes its mark out, and the page still shows it (F2-I3)", async () => {
+    const d = await draft();
+    for (const slot of GUIDED)
+      expect(await sent(shop.ctx.reception, input(d.id, slot))).toMatchObject({
+        ok: true,
+      });
+    const hood = await sent(
+      shop.ctx.reception,
+      input(d.id, "damage", { zone: "hood" }),
+    );
+    if (typeof hood !== "object") throw new Error(String(hood));
+    await receiveAsOwner(owner, "id = $1", [d.id]);
+    for (const [ctx, form] of [
+      [shop.ctx.reception, { drawing: "car", kind_left_front_door: "dent" }],
+      [shop.ctx.owner, { drawing: "car", noDamage: "1" }],
+    ] as const)
+      expect(
+        await correctReception(ctx, d.id, 5, {
+          revision: await revision(d.id),
+          ...form,
+        }),
+      ).toEqual({ ok: true });
+    expect(await slotsOf(d.id)).toContainEqual({ slot: "damage", zone: "hood" });
+    expect(await queued(d.id)).toEqual([]);
+    const page = await receptionById(shop.ctx.mechanic, d.id);
+    expect(page?.photos.map((p) => p.id)).toContain(hood.id);
   });
 
   it("opens the full photo for each role that sees it: a draft's for those who receive, a received one's for every member, after an erasure for the owner and the admin", async () => {

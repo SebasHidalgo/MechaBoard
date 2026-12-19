@@ -409,6 +409,29 @@ describe("a received reception's photos", () => {
     ).toMatchObject([{ seen: false }]);
   });
 
+  it("keep a damage's photo the customer saw when a correction takes its mark out, or marks «Sin daños visibles» (F2-I3)", async () => {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    await photo(shop, d.id, "damage", "reception", { zone: "hood" });
+    await step(d.id, ACCEPTED);
+    const corrected = (role: Role, damages: string) =>
+      as(
+        "app_user",
+        { ...ctx(shop, role), settings: { "app.correcting": "on" } },
+        `UPDATE receptions SET damages = '${damages}' WHERE id = $1 RETURNING id`,
+        [d.id],
+      );
+    expect(
+      await corrected("reception", '[{"zone":"left_front_door","kind":"dent"}]'),
+    ).toHaveLength(1);
+    expect(await corrected("owner", "[]")).toHaveLength(1);
+    expect(
+      (await photosOf(d.id)).filter((p) => p.slot === "damage"),
+    ).toMatchObject([{ zone: "hood", seen: true }]);
+    expect(await photosOf(d.id)).toHaveLength(6);
+    expect(await queued(d.id)).toEqual([]);
+  });
+
   it("after an erasure: the owner and the admin alone, until 12 months; then the daily job takes them with the evidence", async () => {
     const d = await received();
     await erase(d.customer);
