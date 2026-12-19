@@ -200,7 +200,7 @@ describe("a draft's photos", () => {
     ]);
   });
 
-  it("keep their path in their shop and reception, one per guided slot and per marked damage, and at most 4 extra ones with a short caption", async () => {
+  it("keep their path in their shop and reception, one per guided slot and per marked damage, and at most 4 extra ones, each with its short caption", async () => {
     const d = await draft();
     const elsewhere = await draft();
     expect(
@@ -212,12 +212,14 @@ describe("a draft's photos", () => {
     expect(
       await photo(shop, d.id, "extra", "reception", {
         path: `${shop.shopId}/${d.id}/foto.jpg`,
+        caption: "Llanta",
       }),
     ).toBe("23514");
     expect(
       await photo(shop, d.id, "extra", "reception", {
         path: `${shop.shopId}/${d.id}/${randomUUID()}.jpg`,
         thumbPath: `${shop.shopId}/${d.id}/${randomUUID()}-t.jpg`,
+        caption: "Llanta",
       }),
     ).toBe("23514");
     expect(await photo(shop, d.id, "front")).toHaveLength(1);
@@ -238,6 +240,11 @@ describe("a draft's photos", () => {
         caption: "x".repeat(121),
       }),
     ).toBe("23514");
+    // Every extra says what it shows (F2-I2): none, or blank, is refused.
+    expect(await photo(shop, d.id, "extra")).toBe("MB045");
+    expect(
+      await photo(shop, d.id, "extra", "reception", { caption: " \t " }),
+    ).toBe("MB045");
     for (let i = 0; i < 4; i++)
       expect(
         await photo(shop, d.id, "extra", "reception", {
@@ -380,7 +387,9 @@ describe("a received reception's photos", () => {
     // A correction only adds (R9): never a slot's photo, nor a damage's.
     expect(await photo(shop, d.id, "front", "owner")).toBe("MB036");
     expect(await photo(shop, d.id, "dashboard", "admin")).toBe("MB036");
-    expect(await photo(shop, d.id, "extra", "mechanic")).toBe("42501");
+    expect(
+      await photo(shop, d.id, "extra", "mechanic", { caption: "Después" }),
+    ).toBe("42501");
     const c = await owner.connect();
     try {
       await c.query("BEGIN");

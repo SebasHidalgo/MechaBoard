@@ -173,6 +173,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB042: () => new PhotoError("ninguna"),
   MB043: () => new PhotoError("llena"),
   MB044: () => new PhotoError("guardada"),
+  MB045: () => new PhotoError("leyenda"),
   // The server counts first; only checks made meanwhile, or the server skipped, meet this.
   MB031: () => new IdCheckLimitError("customer_id_check_limit"),
   // The server checks first (correctReception, voidReception); only a voiding or midnight meanwhile meets MB036, a forged request MB037.
