@@ -318,10 +318,14 @@ export const discardDraftAction = shopAction(
   },
 );
 
-// «Quitar» on a draft's photo (F2-I): one the customer saw stays (the database's MB044).
+// «Quitar» on a draft's photo (F2-I): one the customer saw stays (the database's MB044); without scripts, step 7 again (F2-I3).
 export const removePhotoAction = shopAction(
   {
     schema: z.object({ receptionId: z.uuid(), photoId: z.uuid() }),
+    page: (form) => {
+      const id = String(form.get("receptionId") ?? "");
+      return UUID.test(id) ? stepHref(id, 7) : null;
+    },
     revalidate: [FLOW],
   },
   async ({ receptionId, photoId }, { ctx }) => {
@@ -332,6 +336,8 @@ export const removePhotoAction = shopAction(
         tone: "warning",
       });
     dropSoon(ctx);
+    if (!(await headers()).has("next-action"))
+      redirect(`${stepHref(receptionId, 7)}&aviso=foto-quitada`);
     return null;
   },
 );

@@ -26,6 +26,7 @@ export function ConfirmDialog({
   onConfirm,
   success,
   onSuccess,
+  other,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,6 +43,8 @@ export function ConfirmDialog({
   // The toast once the answer is a success, and what follows it.
   success?: string;
   onSuccess?: () => void;
+  // A third way out, between cancelling and confirming («Salir sin guardar»): it closes the dialog first.
+  other?: { label: string; onSelect: () => void };
 }) {
   const confirm = useAction(
     onConfirm ?? (async () => ({ ok: true, data: null })),
@@ -153,6 +156,20 @@ export function ConfirmDialog({
                 {blocked ? "Entendido" : cancelLabel}
               </Button>
             </Dialog.Close>
+            {!blocked && other && (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={pending}
+                onClick={() => {
+                  onOpenChange(false);
+                  other.onSelect();
+                }}
+              >
+                {other.label}
+              </Button>
+            )}
             {!blocked && (
               <Button
                 type="button"

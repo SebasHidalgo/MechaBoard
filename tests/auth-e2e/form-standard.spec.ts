@@ -325,13 +325,15 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
       box,
     );
     await expect(area).toHaveValue("Escrito antes de los scripts.");
-    // Kept as a change: leaving asks first.
+    // Kept as a change: leaving asks first (the reception offers to save it, F2-I3).
     await page
-      .getByRole("link", { name: /^(Atrás|Cancelar)$/ })
+      .getByRole("link", { name: /^(Salir|Cancelar)$/ })
       .first()
       .click();
     await expect(page.getByRole("dialog")).toContainText(
-      "Tiene cambios sin guardar",
+      path.includes("recibir")
+        ? "¿Guarda los cambios antes de salir?"
+        : "Tiene cambios sin guardar",
     );
     await page.getByRole("button", { name: "Seguir editando" }).click();
     await expect(area).toHaveValue("Escrito antes de los scripts.");

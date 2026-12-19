@@ -17,18 +17,27 @@ import type { ActionResult } from "@/shared/result";
 // What a form keeps (docs/forms.md, "What's kept when you leave"): its values across a reload, nothing once the person leaves; unsaved changes ask first.
 
 type Answer = ActionResult<never> | null;
+// How a form saves before the page leaves («Guardar y salir», F2-I3): it goes to `to` itself once saved.
+type SaveFirst = (to: string) => void;
 const Kept = createContext<{
   answer: Answer;
   saved: () => void;
   dirty: () => boolean;
+  saveFirst: (save: SaveFirst | null) => void;
 }>({
   answer: null,
   saved: () => {},
   dirty: () => false,
+  saveFirst: () => {},
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, and `dirty` for a way out that is not a link. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. */
 export const useKept = () => useContext(Kept);
+
+// A form's values carried to another address of the same flow (`carry`), until it shows again or the flow is left.
+const carried = new Map<string, Draft>();
+/** The flow is left: nothing carried comes back. */
+export const forgetCarried = () => carried.clear();
 
 const PREFIX = "mechaboard:borrador:";
 // Only what a person typed or chose: never a token or a hidden value.
@@ -162,6 +171,7 @@ export function KeptForm({
   keep = true,
   ask = true,
   saved = null,
+  carry,
   children,
 }: {
   // Whose draft it is (the person, and the shop if any): another never gets it back.
@@ -175,6 +185,8 @@ export function KeptForm({
   ask?: boolean;
   // What the form shows as saved: a newer one draws the form again (docs/forms.md, "What a form shows").
   saved?: unknown;
+  // The addresses that start so are the same flow's (a reception's other steps): going there carries the values, without asking.
+  carry?: string;
   children: ReactNode;
 }) {
   const [round, setRound] = useState(0);
@@ -204,11 +216,17 @@ export function KeptForm({
     undefined,
   );
   const router = useRouter();
+  const saveFirst = useRef<SaveFirst | null>(null);
+  const [savesFirst, setSavesFirst] = useState(false);
   const kept = useMemo(
     () => ({
       answer: round === 0 ? answer : null,
       saved: () => live.current.saved(),
       dirty: () => live.current.dirty,
+      saveFirst: (save: SaveFirst | null) => {
+        saveFirst.current = save;
+        setSavesFirst(save !== null);
+      },
     }),
     [round, answer],
   );
@@ -227,19 +245,25 @@ export function KeptForm({
     const page = `${PREFIX}${owner}:${location.pathname}:`;
     storage.others(page);
     const key = `${page}${name}`;
+    const carriedKey = carry && `${owner}:${carry}:${name}`;
     let base = print(form, true);
     let later: ReturnType<typeof setTimeout> | undefined;
-    // Typed or chosen before the scripts arrived: what is on screen wins over the draft.
-    if (keep && round === 0 && reloaded() && print(form) === base) {
+    const restore = (draft: Draft) => {
+      const again = (n: number) => {
+        if (write(form, draft) && n > 0)
+          later = setTimeout(() => again(n - 1), 0);
+      };
+      again(ROUNDS);
+    };
+    const back = carriedKey ? carried.get(carriedKey) : undefined;
+    if (carriedKey && back) {
+      carried.delete(carriedKey);
+      restore(back);
+    } else if (keep && round === 0 && reloaded() && print(form) === base) {
+      // Typed or chosen before the scripts arrived: what is on screen wins over the draft.
       try {
         const draft: unknown = JSON.parse(storage.get(key) ?? "null");
-        if (Array.isArray(draft)) {
-          const again = (n: number) => {
-            if (write(form, draft as Draft) && n > 0)
-              later = setTimeout(() => again(n - 1), 0);
-          };
-          again(ROUNDS);
-        }
+        if (Array.isArray(draft)) restore(draft as Draft);
       } catch {}
     } else storage.set(key, null);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -274,6 +298,14 @@ export function KeptForm({
       if (to.origin !== location.origin) return;
       if (to.pathname === location.pathname && to.search === location.search)
         return;
+      if (
+        carry &&
+        carriedKey &&
+        `${to.pathname}${to.search}`.startsWith(carry)
+      ) {
+        carried.set(carriedKey, read(form));
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setLeaving(`${to.pathname}${to.search}${to.hash}`);
@@ -300,9 +332,13 @@ export function KeptForm({
         redraw();
       }, 0);
     };
-  }, [owner, name, round, keep, ask]);
+  }, [owner, name, round, keep, ask, carry]);
   // A newer save while the form is on screen (a live update, another session's save).
   useEffect(() => follow(), [stamp]);
+  const go = (to: string | null) => {
+    live.current.dirty = false;
+    if (to) router.push(to);
+  };
 
   return (
     <Kept.Provider value={kept}>
@@ -314,13 +350,27 @@ export function KeptForm({
         onOpenChange={(open) => {
           if (!open) setLeaving(null);
         }}
-        eyebrow="Se pierden los cambios"
-        title="Tiene cambios sin guardar. ¿Salir sin guardar?"
-        confirmLabel="Salir"
+        {...(savesFirst
+          ? {
+              eyebrow: "Cambios sin guardar",
+              title: "¿Guarda los cambios antes de salir?",
+              description: "Si sale sin guardar, se pierden.",
+              confirmLabel: "Guardar y salir",
+              other: {
+                label: "Salir sin guardar",
+                onSelect: () => go(leaving),
+              },
+            }
+          : {
+              eyebrow: "Se pierden los cambios",
+              title: "Tiene cambios sin guardar. ¿Salir sin guardar?",
+              confirmLabel: "Salir",
+            })}
         cancelLabel="Seguir editando"
         onSuccess={() => {
-          live.current.dirty = false;
-          if (leaving) router.push(leaving);
+          const save = saveFirst.current;
+          if (save && leaving) save(leaving);
+          else go(leaving);
         }}
       />
     </Kept.Provider>

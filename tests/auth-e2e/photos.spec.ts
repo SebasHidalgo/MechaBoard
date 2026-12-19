@@ -358,14 +358,18 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   await expect(page.locator('img[loading="lazy"]')).toHaveCount(0);
   expect(lifetime(thumb!)).toBe(600);
   expect(full).toEqual([]);
-  // Opened in the viewer (F2-I2): only now the full photo, by a one-minute link.
+  // Opened in the viewer (F2-I2): only now the full photo, and the one beside it (F2-I3), by one-minute links.
   await photosRow.getByRole("link", { name: "Abrir la foto: Frente" }).click();
   await expect(page.getByRole("dialog", { name: "Frente" })).toBeVisible();
-  await expect.poll(() => full.length).toBe(1);
-  expect(full[0]).toMatch(
-    new RegExp(`/object/sign/reception-photos/${literal(front.path)}\\?token=`),
-  );
-  expect(lifetime(full[0])).toBe(60);
+  await expect.poll(() => full.length).toBe(2);
+  const back = rows.find((r) => r.slot === "back")!;
+  for (const { path } of [front, back])
+    expect(full).toContainEqual(
+      expect.stringMatching(
+        new RegExp(`/object/sign/reception-photos/${literal(path)}\\?token=`),
+      ),
+    );
+  expect(full.map(lifetime)).toEqual([60, 60]);
 
   // A photo that could not open opens once it is closed and opened again.
   await page.keyboard.press("Escape");
@@ -553,7 +557,7 @@ test("the photo viewer: a photo opens large over the page, its full photo loaded
     .poll(() => full.evaluate((i: HTMLImageElement) => i.naturalWidth))
     .toBe(1600);
   // The photo itself keeps it open.
-  const box = (await viewer.locator("figure").boundingBox())!;
+  const box = (await viewer.locator("figure[data-shown]").boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(viewer).toBeVisible();
 
@@ -585,7 +589,7 @@ test("the photo viewer: a photo opens large over the page, its full photo loaded
   await expect(viewer).toBeVisible();
   expect(
     await viewer
-      .locator("figure")
+      .locator("figure[data-shown]")
       .evaluate((f) => getComputedStyle(f).animationName),
   ).toBe("none");
   await page.mouse.click(box.x + 4, box.y + 4);
@@ -639,7 +643,109 @@ test("the photo viewer: a photo opens large over the page, its full photo loaded
   await expect(still).toHaveURL(STEP_8);
 });
 
-test("without scripts, step 7 shows a photo already sent; short of five, only «No se pudieron tomar fotos» is offered, with none sent too (F2-I2)", async ({
+test("the viewer: the full photo fades in over its thumbnail, a quiet sign while it comes; the photos on either side load as it opens, and show sharp at once; with reduced motion no fade (F2-I3)", async ({
+  browser,
+}) => {
+  const t = await team("visor-suave");
+  const d = await atPhotos(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id, 7));
+  await takeFive(page, await phonePhoto(page));
+  const viewer = page.getByRole("dialog");
+  const thumb = (name: string) =>
+    page.getByRole("link", { name: `Abrir la foto: ${name}` });
+  const idOf = async (name: string) =>
+    (await thumb(name).getAttribute("data-photo"))!;
+  // Each full photo waits until the test lets it through; the files asked for, counted.
+  const asked: string[] = [];
+  const waiting = new Map<string, () => void>();
+  await page.route("**/app/fotos/*", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").pop()!;
+    asked.push(id);
+    await new Promise<void>((go) => waiting.set(id, go));
+    // Let through after the viewer closed: nothing waits for it any more.
+    await route.continue().catch(() => {});
+  });
+  const release = async (id: string) => {
+    await expect.poll(() => waiting.has(id)).toBe(true);
+    waiting.get(id)!();
+  };
+  const shown = viewer.locator("figure[data-shown]");
+  const full = shown.locator("img[alt]:not([alt=''])");
+  const sign = viewer.locator("[data-loading-full]");
+  // The first frame the full photo shows at all: how far its fade has come, and whether the thumbnail still stands under it.
+  const afterLoad = () =>
+    full.evaluate(
+      (img: HTMLImageElement) =>
+        new Promise<{ opacity: number; thumb: string }>((done) =>
+          img.addEventListener(
+            "load",
+            () => {
+              const from = performance.now();
+              const frame = () => {
+                const opacity = Number(getComputedStyle(img).opacity);
+                if (opacity > 0 || performance.now() - from > 3000)
+                  return done({
+                    opacity,
+                    thumb: getComputedStyle(img.previousElementSibling!)
+                      .visibility,
+                  });
+                requestAnimationFrame(frame);
+              };
+              requestAnimationFrame(frame);
+            },
+            { once: true },
+          ),
+        ),
+    );
+  // Read before the viewer opens: it hides the page behind it.
+  const [front, back, left, dashboard] = await Promise.all(
+    ["Frente", "Atrás", "Lado izquierdo", "Tablero"].map(idOf),
+  );
+
+  // Opened on the second: its photo and both beside it are asked for at once.
+  await thumb("Atrás").click();
+  await expect(viewer).toHaveAccessibleName("Atrás");
+  await expect
+    .poll(() => [...asked].sort())
+    .toEqual([front, back, left].sort());
+  await expect(shown.locator("img[alt='']")).toBeVisible();
+  await expect(sign).toBeVisible();
+  await expect(sign).toHaveText("Cargando la foto completa");
+  const fading = afterLoad();
+  await release(back);
+  const seen = await fading;
+  expect(seen.opacity).toBeGreaterThan(0);
+  expect(seen.opacity).toBeLessThan(1);
+  expect(seen.thumb).toBe("visible");
+  await expect(sign).toHaveCount(0);
+  await expect
+    .poll(() => full.evaluate((i) => getComputedStyle(i).opacity))
+    .toBe("1");
+  await expect(shown.locator("img[alt='']")).toBeHidden();
+
+  // The next one came while this one showed: sharp at once, asked for once.
+  await release(left);
+  await release(front);
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer).toHaveAccessibleName("Lado izquierdo");
+  await expect(sign).toHaveCount(0);
+  await expect(full).toHaveCSS("opacity", "1");
+  expect(asked.filter((id) => id === left)).toHaveLength(1);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+
+  // With reduced motion the full photo comes in place, without a fade.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await thumb("Tablero").click();
+  await expect(viewer).toHaveAccessibleName("Tablero");
+  const still = afterLoad();
+  await release(dashboard);
+  expect((await still).opacity).toBe(1);
+  for (const go of waiting.values()) go();
+});
+
+test("without scripts, step 7 shows a photo already sent; short of five, only «No se pudieron tomar fotos» is offered, with none sent too (F2-I2); «Quitar» takes a photo out, so «none» can be marked (F2-I3)", async ({
   browser,
   baseURL,
 }) => {
@@ -666,6 +772,28 @@ test("without scripts, step 7 shows a photo already sent; short of five, only «
   await expect(
     still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
   ).toBeAttached();
+
+  // «Quitar» without scripts: the step again without it, said; then «none» and why go on (F2-I3).
+  await still.getByRole("button", { name: "Quitar la foto: Frente" }).click();
+  await expect(still).toHaveURL(/paso=7&aviso=foto-quitada$/);
+  // Its toast streams in, placed by React's inline script: with JavaScript off it stays hidden, as every redirect's.
+  await expect(still.getByText("Se quitó la foto.")).toBeAttached();
+  await expect(still.getByRole("list", { name: "Fotos enviadas" })).toHaveCount(
+    0,
+  );
+  expect(await rowsOf(d.id)).toEqual([]);
+  await still
+    .locator("label")
+    .filter({ hasText: /^No se pudieron tomar fotos$/ })
+    .click();
+  await expect(
+    still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
+  ).toBeChecked();
+  await still
+    .getByRole("textbox", { name: "Por qué no se pudieron tomar" })
+    .fill("Sin luz en el taller.");
+  await still.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(still).toHaveURL(STEP_8);
 
   // None sent: the step offers «No se pudieron tomar fotos».
   const none = await atPhotos(t);

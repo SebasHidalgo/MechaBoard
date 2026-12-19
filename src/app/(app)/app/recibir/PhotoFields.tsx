@@ -21,6 +21,7 @@ import {
   PHOTO_MESSAGES,
   photoName,
   type PhotoSlot,
+  removalForm,
   type ShownPhoto,
 } from "@/lib/photos";
 import { PHOTOS_NONE, PHOTOS_REASON_MAX, STEP_PROBLEM } from "@/lib/reception";
@@ -416,8 +417,9 @@ export function PhotoFields({
               Antes de enviar cada foto, esta página la achica y le quita la
               ubicación en el teléfono; sin JavaScript no puede hacerlo, y una
               foto del teléfono pesa más de lo que el servidor recibe. Active
-              JavaScript o use otro navegador. Si no se puede, marque «No se
-              pudieron tomar fotos» y diga por qué.
+              JavaScript o use otro navegador. Si no se puede,{" "}
+              {saved.length > 0 && "quite las fotos que se enviaron, "}marque
+              «No se pudieron tomar fotos» y diga por qué.
             </Notice>
           )}
           {saved.length > 0 && (
@@ -429,6 +431,20 @@ export function PhotoFields({
               {saved.map((p) => (
                 <li key={p.id} className="grid min-w-0 content-start gap-2">
                   {picture(shownOf(undefined, p), photoName(p), null)}
+                  {/* Its own form, outside the step's (DraftView): the page comes back without it. */}
+                  <button
+                    type="submit"
+                    form={removalForm(p.id)}
+                    aria-label={`Quitar la foto: ${photoName(p)}`}
+                    className={cn(quiet, "justify-self-start")}
+                  >
+                    <Trash
+                      aria-hidden="true"
+                      weight="bold"
+                      className="size-4"
+                    />
+                    Quitar
+                  </button>
                 </li>
               ))}
             </ul>

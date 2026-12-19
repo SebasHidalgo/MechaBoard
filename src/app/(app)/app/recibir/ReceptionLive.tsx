@@ -2,7 +2,8 @@
 
 import { UsersThree } from "@phosphor-icons/react/dist/ssr";
 import { useSearchParams } from "next/navigation";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { forgetCarried } from "@/components/kept-form";
 import { LiveRefresh, usePresence } from "@/components/live/live";
 import type { Seen } from "@/components/live/hub";
 import { placeOf, STEPS, stepOf } from "@/lib/reception";
@@ -36,6 +37,8 @@ export function ReceptionLive({
   const topic = UUID.test(id) ? topics.reception(shopId, id) : null;
   const step = stepOf(params.get("paso")) ?? 0;
   const others = usePresence(topic, person, step);
+  // Leaving Recibir: step 8's typed promise, carried between its steps, goes (KeptForm's `carry`).
+  useEffect(() => forgetCarried, []);
   return (
     <Others value={{ others, people }}>
       {/* Heard before presence opens the channel: a listener that comes later fetches the page again. */}
