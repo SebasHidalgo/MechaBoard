@@ -783,7 +783,7 @@ test("a draft resumes after the page is closed, on another phone and by another 
   await row.click();
   await expect(again).toHaveURL(STEP(3));
   await expect(heading(again, "Qué reporta el cliente")).toBeVisible();
-  await again.getByRole("link", { name: "Atrás" }).click();
+  await again.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(again).toHaveURL(STEP(2));
   await expect(
     again.getByRole("switch", { name: /^Lo trae otra persona/ }),
@@ -1367,7 +1367,7 @@ test("the browser's back, or «Atrás», shows a step as saved: saving it again 
   await expect(page).toHaveURL(STEP(4));
   expect((await draftOf(car)).reported).toBe("Segundo.");
 
-  await page.getByRole("link", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(page).toHaveURL(STEP(3));
   await expect(words).toHaveValue("Segundo.");
   await words.fill("Tercero.");
@@ -1461,7 +1461,7 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   // Step 1 of the draft: the vehicle being received, and on.
   await page.goForward();
   await at(2, "Cliente");
-  await page.getByRole("link", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await at(1, "Placa");
   await expect(page.getByText("De Ana Ñ Pasos")).toBeVisible();
   await page.getByRole("link", { name: "Seguir", exact: true }).click();

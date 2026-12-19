@@ -12,6 +12,7 @@ import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { damageFields, damagesFrom, zoneLabel } from "@/lib/damage";
+import { removalForm } from "@/lib/photos";
 import {
   GONE_PAGE,
   kmShown,
@@ -24,9 +25,11 @@ import {
   RECIBIR,
   receptionHref,
   resumeHref,
+  STEP_FORM,
   STEPS,
   stepHref,
   stepOf,
+  stepsOf,
   TO_RECIBIR,
 } from "@/lib/reception";
 import {
@@ -56,7 +59,11 @@ import { foundOf, ownerFrom } from "../vehiculos/owner";
 import { OwnerFlow } from "../vehiculos/OwnerFlow";
 import { AcceptanceForm } from "./AcceptanceForm";
 import { ActionBar } from "./ActionBar";
-import { dropConflictAction, saveStepAction } from "./actions";
+import {
+  dropConflictAction,
+  removePhotoAction,
+  saveStepAction,
+} from "./actions";
 import { CompareList } from "./CompareList";
 import { Frame } from "./Frame";
 import {
@@ -172,7 +179,7 @@ export async function DraftView({
         initial={valuesOf(d)}
         updatedBy={d.updatedBy}
         me={ctx.profileId}
-        backHref={stepHref(d.id, prevStep(step))}
+        back={prevStep(step)}
         lastKm={d.lastKm && { km: d.lastKm.km, at: dayOf.format(d.lastKm.at) }}
         lastReported={
           d.lastVisit?.reported
@@ -204,6 +211,7 @@ export async function DraftView({
       current={step}
       title={STEPS[step - 1].title}
       lead={STEPS[step - 1].lead}
+      form={STEP_FORM}
     >
       {step === 2 ? (
         <Owner ctx={ctx} draft={d} params={params} answer={answer}>
@@ -212,6 +220,20 @@ export async function DraftView({
       ) : (
         form
       )}
+      {/* Step 7's «Quitar» before the scripts: each photo's own form, outside the step's (F2-I3). */}
+      {step === 7 &&
+        d.photos.map((p) => (
+          <form
+            key={p.id}
+            id={removalForm(p.id)}
+            action={removePhotoAction}
+            hidden
+          >
+            <input type="hidden" name="shopId" value={ctx.shopId} />
+            <input type="hidden" name="receptionId" value={d.id} />
+            <input type="hidden" name="photoId" value={p.id} />
+          </form>
+        ))}
     </Frame>
   );
 }
@@ -548,6 +570,7 @@ async function Receive({
         owner={`${ctx.profileId}:${ctx.shopId}`}
         name={`paso-${LAST_STEP}`}
         answer={answer}
+        carry={stepsOf(d.id)}
       >
         <AcceptanceForm
           shopId={shopId}

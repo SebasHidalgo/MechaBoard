@@ -40,6 +40,7 @@ const FLASH = {
     variant: "success",
     text: "Se guardó lo suyo sobre lo de la otra persona.",
   },
+  "foto-quitada": { variant: "success", text: "Se quitó la foto." },
   "recepcion-lo-otro": {
     variant: "info",
     text: "Quedó lo que guardó la otra persona.",

@@ -74,9 +74,20 @@ export function stepOf(paso: unknown) {
   return STEPS.some((s) => s.n === n) ? n : null;
 }
 
+/** Every step's address of a draft, but its number. */
+export const stepsOf = (id: string) =>
+  `${RECIBIR}?${new URLSearchParams({ recepcion: id })}&paso=`;
 /** A step's address. */
-export const stepHref = (id: string, n: number) =>
-  `${RECIBIR}?${new URLSearchParams({ recepcion: id, paso: String(n) })}`;
+export const stepHref = (id: string, n: number) => `${stepsOf(id)}${n}`;
+
+/** A step's form (steps 2 to 7): the list of steps, beside it, sends it too (F2-I3). */
+export const STEP_FORM = "paso-actual";
+/** The step a send goes to once saved: a move, saved even incomplete, never past the furthest step (docs/forms.md). */
+export const MOVE = "ir";
+/** A send that saves as a move, then leaves the reception («Guardar y salir»). */
+export const LEAVE = "salir";
+/** Why a move or a leave did not happen: no field shows it; the toast does. */
+export const MOVE_PROBLEM = "mover";
 
 /** A save without scripts that met another person's: the choice between both (F2-F2). */
 export const conflictHref = (id: string, n: number) =>
