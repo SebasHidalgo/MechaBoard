@@ -14,8 +14,7 @@ const typedBefore = (id: string | undefined) => {
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   const live = useHydrated();
-  // React writes a filled textarea's own text over what was typed as it takes it over (docs/forms.md, "Before the scripts").
-  // Read once, as the page arrived: a later saved text (a refusal's, a newer save's) is the form's own.
+  // React writes a filled textarea's text over what was typed as it takes over; read once, as the page arrived (docs/forms.md, "Before the scripts").
   const [first] = useState(() => ({
     typed:
       live || typeof document === "undefined" ? null : typedBefore(props.id),
