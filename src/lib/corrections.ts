@@ -53,6 +53,10 @@ export const momentShown = (d: Date) =>
   `${dayOf.format(d)}, ${hourKept(timeShown(crTime(d)))}`;
 
 const NOTHING = "Nada anotado";
+/** What an erased customer's step says to a role that may not read the evidence kept (R16). */
+export const RESTRICTED = "Restringido: lo ven solo Dueño y Administración.";
+// The parts whose words an erasure keeps for the owner and the admin (app.reception_evidence).
+const KEPT = new Set(["reported", "damages", "belongings"]);
 const field = (side: unknown, key: string) =>
   side && typeof side === "object"
     ? (side as Record<string, unknown>)[key]
@@ -124,6 +128,7 @@ export function correctionSides(c: {
   phones: { before: string | null; after: string | null } | null;
   drawing: Drawing;
   erased: boolean;
+  restricted: boolean;
 }) {
   const before = sideShown(
     c.part,
@@ -136,7 +141,9 @@ export function correctionSides(c: {
     before !== after
       ? null
       : c.erased
-        ? "Lo anotado se borró con los datos del cliente."
+        ? c.restricted && KEPT.has(c.part)
+          ? RESTRICTED
+          : "Lo anotado se borró con los datos del cliente."
         : c.part === "brought_by" && !c.phones
           ? "Cambió solo el teléfono de quien lo trae."
           : null;

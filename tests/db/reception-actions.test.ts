@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { VehicleType } from "@/lib/customers";
+import { STEP_PROBLEM } from "@/lib/reception";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
@@ -27,6 +28,11 @@ vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
   requireShopSession: async () => fake.session,
   currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
+}));
+// The files of photos taken out go after the answer (dropTakenOut): the photo module's tests cover it.
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: () => {},
 }));
 vi.mock("next/headers", () => ({
   headers: async () =>
@@ -573,13 +579,13 @@ describe("the required steps (R8, F2-H3)", () => {
   const to = (id: string, n: number) =>
     `/app/recibir?recepcion=${id}&paso=${n}`;
 
-  it("step 3: nothing reported is refused at its field; the customer's words, or a shortcut's sentence, go on", async () => {
+  it("step 3: nothing reported is refused as the step's own rule (F2-I2); the customer's words, or a shortcut's sentence, go on", async () => {
     const { id } = await at2();
     for (const reported of ["", "  \n "])
       expect(await saved(id, 3, { reported })).toMatchObject({
         ok: false,
         fieldErrors: {
-          reported:
+          [STEP_PROBLEM]:
             "Anote qué reporta el cliente: es la razón por la que trae el vehículo.",
         },
       });
@@ -652,7 +658,7 @@ describe("the required steps (R8, F2-H3)", () => {
       expect(await saved(id, 6, fields)).toMatchObject({
         ok: false,
         fieldErrors: {
-          nothingLeft:
+          [STEP_PROBLEM]:
             "Marque al menos una pertenencia, o marque «No deja nada».",
         },
       });
@@ -679,7 +685,7 @@ describe("the required steps (R8, F2-H3)", () => {
     await refused(
       {},
       {
-        photos:
+        [STEP_PROBLEM]:
           "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
       },
     );
@@ -691,12 +697,12 @@ describe("the required steps (R8, F2-H3)", () => {
       { photosNone: "1", photosNoneReason: "x".repeat(301) },
       { photosNoneReason: "Diga por qué en hasta 300 letras." },
     );
-    // A photo sent, then «none» marked: refused at the box, both ways.
+    // A photo sent, then «none» marked: refused as the step's, both ways.
     const front = await photo(id, "front");
     await refused(
       { photosNone: "1", photosNoneReason: "Sin luz." },
       {
-        photosNone:
+        [STEP_PROBLEM]:
           "Hay fotos tomadas. Quítelas, o desmarque «No se pudieron tomar fotos».",
       },
     );
@@ -711,14 +717,14 @@ describe("the required steps (R8, F2-H3)", () => {
     });
     // Saved so, a photo is refused until a photo sent unmarked takes the reason's place (the photo's route).
     await expect(photo(id, "front")).rejects.toThrow("reception_photos_both");
-    await refused({}, { photos: expect.any(String) });
+    await refused({}, { [STEP_PROBLEM]: expect.any(String) });
     await owner.query(
       "UPDATE receptions SET photos_none_reason = NULL WHERE id = $1",
       [id],
     );
     for (const slot of ["front", "back", "left", "right"])
       await photo(id, slot);
-    await refused({}, { photos: expect.any(String) });
+    await refused({}, { [STEP_PROBLEM]: expect.any(String) });
     await photo(id, "dashboard");
     expect(landing(await saved(id, 7, {}))).toBe(to(id, 8));
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
@@ -800,7 +806,7 @@ describe("the damages' step (F2-G)", () => {
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([]);
   });
 
-  it("is required (R8, F2-G2): nothing marked and no «Sin daños visibles» is refused at its field, and no later step saves before it", async () => {
+  it("is required (R8, F2-G2): nothing marked and no «Sin daños visibles» is refused as the step's own rule (F2-I2), and no later step saves before it", async () => {
     const c = await car();
     as("reception");
     const id = await started(c.vehicle);
@@ -808,7 +814,8 @@ describe("the damages' step (F2-G)", () => {
     const missing = {
       ok: false,
       fieldErrors: {
-        noDamage: "Marque al menos un daño, o marque «Sin daños visibles».",
+        [STEP_PROBLEM]:
+          "Marque al menos un daño, o marque «Sin daños visibles».",
       },
     };
     expect(await saved(id, 5, {})).toMatchObject(missing);
@@ -930,7 +937,9 @@ describe("the damages' step (F2-G)", () => {
       await saved(id, 5, { noDamage: "1", kind_hood: "dent" }),
     ).toMatchObject({
       ok: false,
-      fieldErrors: { noDamage: expect.stringContaining("Sin daños visibles") },
+      fieldErrors: {
+        [STEP_PROBLEM]: expect.stringContaining("Sin daños visibles"),
+      },
     });
     expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
   });
@@ -1127,7 +1136,7 @@ describe("the belongings' step (F2-G2)", () => {
     ).toMatchObject({
       ok: false,
       fieldErrors: {
-        nothingLeft:
+        [STEP_PROBLEM]:
           "Hay pertenencias marcadas. Quítelas, o desmarque «No deja nada».",
       },
     });

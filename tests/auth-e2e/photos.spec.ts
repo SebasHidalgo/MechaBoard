@@ -8,12 +8,15 @@ import {
   arranged,
   next,
   STEP_8,
+  stepRefused,
+  stepSettled,
   stepUrl,
   type Person,
   type Team,
 } from "../support/damages";
 import { typePromise } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
+import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
 
 // Step 7, «Fotos» (F2-I; docs/f2.md, R9): the five, a damage's, the extra ones, the send and its retry, what is kept, who sees them, Storage's own refusals.
@@ -200,6 +203,9 @@ const filesOf = (shopId: string, id: string) =>
     )
     .then((r) => r.rows.map((x) => x.name));
 
+const FIVE_OR_NONE =
+  "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.";
+
 test("the five photos on a phone: each shrunk and without its location, its progress, a failed send and its retry, a damage's on its mark, kept on leaving; thumbnails, and the full photo only when opened, by short links", async ({
   page,
 }) => {
@@ -218,13 +224,9 @@ test("the five photos on a phone: each shrunk and without its location, its prog
       page.getByRole("button", { name: `Tomar la foto: ${name}` }),
     ).toBeVisible();
 
-  // «Seguir» before any: said at the five, the step stays.
+  // «Seguir» before any: the step's own message, the five and «none» marked; the step stays (F2-I2).
   await next(page);
-  await expect(
-    page.getByText(
-      "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
-    ),
-  ).toBeVisible();
+  await stepRefused(page, FIVE_OR_NONE, "No se pudieron tomar fotos");
   expect(await rowsOf(d.id)).toEqual([]);
 
   const file = await phonePhoto(page);
@@ -237,6 +239,8 @@ test("the five photos on a phone: each shrunk and without its location, its prog
     await r.continue();
   });
   await take(page, "Frente", file);
+  // Choosing a photo is acting on the step: the message goes.
+  await stepSettled(page, FIVE_OR_NONE);
   await expect(
     page.getByRole("progressbar", { name: "Enviando la foto: Frente" }),
   ).toBeVisible();
@@ -301,7 +305,16 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   for (const r of rows) {
     expect(Math.max(r.width, r.height)).toBe(1600);
     expect(r.created_by).toBe(t.reception.id);
+    // One folder a photo: the photo and its thumbnail, named so (F2-I2).
+    expect(r.path).toMatch(
+      new RegExp(`^${t.shopId}/${d.id}/[0-9a-f-]{36}/photo\\.jpg$`),
+    );
+    expect(r.thumb_path).toBe(r.path.replace(/photo\.jpg$/, "thumb.jpg"));
   }
+  // Storage holds each photo's two files, and nothing else: no copy, none of a send that failed.
+  await expect
+    .poll(async () => (await filesOf(t.shopId, d.id)).sort())
+    .toEqual(rows.flatMap((r) => [r.path, r.thumb_path]).sort());
   const front = rows.find((r) => r.slot === "front")!;
   const stored = await page.request.get(`/app/fotos/${front.id}`);
   expect(stored.ok()).toBe(true);
@@ -324,7 +337,7 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   // The summary: thumbnails only, a damage's beside its mark; the full photo loads when it is opened, by a one-minute link.
   const full: string[] = [];
   page.on("request", (r) => {
-    if (/\/storage\/v1\/object\/sign\/.+(?<!-t)\.jpg/.test(r.url()))
+    if (/\/storage\/v1\/object\/sign\/.+\/photo\.jpg\?/.test(r.url()))
       full.push(r.url());
   });
   await next(page);
@@ -340,20 +353,56 @@ test("the five photos on a phone: each shrunk and without its location, its prog
     page.getByRole("link", { name: "Abrir la foto: Daño: Capó" }),
   ).toHaveCount(2);
   const thumb = await photosRow.locator("img").first().getAttribute("src");
-  expect(thumb).toMatch(/-t\.jpg\?token=/);
+  expect(thumb).toMatch(/\/thumb\.jpg\?token=/);
   // Loaded at once, never lazily: a link handed out again has only half its life left.
   await expect(page.locator('img[loading="lazy"]')).toHaveCount(0);
   expect(lifetime(thumb!)).toBe(600);
   expect(full).toEqual([]);
-  const popup = page.waitForEvent("popup");
+  // Opened in the viewer (F2-I2): only now the full photo, by a one-minute link.
   await photosRow.getByRole("link", { name: "Abrir la foto: Frente" }).click();
-  const shown = await popup;
-  await expect(shown).toHaveURL(
-    new RegExp(
-      `/object/sign/reception-photos/${front.path.replaceAll(".", "\\.")}\\?token=`,
-    ),
+  await expect(page.getByRole("dialog", { name: "Frente" })).toBeVisible();
+  await expect.poll(() => full.length).toBe(1);
+  expect(full[0]).toMatch(
+    new RegExp(`/object/sign/reception-photos/${literal(front.path)}\\?token=`),
   );
-  expect(lifetime(shown.url())).toBe(60);
+  expect(lifetime(full[0])).toBe(60);
+
+  // A photo that could not open opens once it is closed and opened again.
+  await page.keyboard.press("Escape");
+  const dashboard = rows.find((r) => r.slot === "dashboard")!;
+  await page.route(`**/app/fotos/${dashboard.id}`, (r) => r.abort(), {
+    times: 1,
+  });
+  const tablero = photosRow.getByRole("link", {
+    name: "Abrir la foto: Tablero",
+  });
+  const shown = page.getByRole("dialog", { name: "Tablero" });
+  await tablero.click();
+  await expect(
+    shown.getByText(
+      "Esta foto no se pudo abrir. Cierre y vuelva a intentarlo.",
+    ),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(shown).toBeHidden();
+  await tablero.click();
+  await expect
+    .poll(() =>
+      shown
+        .getByRole("img", { name: "Tablero" })
+        .evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBe(1600);
+
+  // A damage's photo has two thumbnails: closed, focus goes back to the one it opened from (F2-I2's review).
+  await page.keyboard.press("Escape");
+  const damage = photosRow.getByRole("link", {
+    name: "Abrir la foto: Daño: Capó",
+  });
+  await damage.click();
+  await expect(page.getByRole("dialog", { name: "Daño: Capó" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(damage).toBeFocused();
 });
 
 test("«No se pudieron tomar fotos» and the slots hold each other both ways; its reason is asked; extra photos with a caption, four at most; a draft's photo taken out", async ({
@@ -400,11 +449,7 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
   await expect(shownPhoto(page, "Frente")).toBeVisible();
   await expect(page.getByText(/guardó este paso/)).toHaveCount(0);
   await next(page);
-  await expect(
-    page.getByText(
-      "Tome las cinco fotos, o marque «No se pudieron tomar fotos» y diga por qué.",
-    ),
-  ).toBeVisible();
+  await stepRefused(page, FIVE_OR_NONE, "No se pudieron tomar fotos");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The box is held while a photo is there: not disabled, a tap reaches it, and it stays off.
@@ -431,11 +476,17 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
   });
   const extras = async () =>
     (await rowsOf(d.id)).filter((r) => r.slot === "extra");
+  // Without what it shows, no photo is asked for: the caption says so, at the field (F2-I2).
+  await page.getByRole("button", { name: "Agregar foto" }).click();
+  await expect(caption).toBeFocused();
+  await expect(caption).toHaveAccessibleDescription(PHOTO_MESSAGES.leyenda);
+  await caption.fill("Llanta");
+  await expect(caption).not.toHaveAttribute("aria-invalid", "true");
   for (const [i, words] of [
     "Llanta de repuesto",
-    "",
+    "Silla de niño",
     "Rayón en el techo",
-    "",
+    "Antena doblada",
   ].entries()) {
     await caption.fill(words);
     // Enter in the caption is «Agregar foto».
@@ -451,7 +502,7 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
       await expect.poll(extras).toHaveLength(1);
       await page.getByRole("button", { name: "Reintentar" }).click();
     }
-    await expect(shownPhoto(page, words || "Otra foto").first()).toBeVisible();
+    await expect(shownPhoto(page, words).first()).toBeVisible();
     if (i === 0) await expect.poll(extras).toHaveLength(1);
   }
   await expect(page.getByText("4 de 4", { exact: true })).toBeVisible();
@@ -466,8 +517,215 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
   const frontRow = (await rowsOf(d.id)).find((r) => r.slot === "front")!;
   await page.getByRole("button", { name: "Quitar la foto: Frente" }).click();
   await expect(frente).toBeVisible();
-  await expect.poll(() => filesOf(t.shopId, d.id)).not.toContain(frontRow.path);
+  await expect
+    .poll(async () => {
+      const files = await filesOf(t.shopId, d.id);
+      return [frontRow.path, frontRow.thumb_path].filter((f) =>
+        files.includes(f),
+      );
+    })
+    .toEqual([]);
   expect((await rowsOf(d.id)).some((r) => r.slot === "front")).toBe(false);
+});
+
+test("the photo viewer: a photo opens large over the page, its full photo loaded then; its X, a tap beside it or Esc close it, focus back on the thumbnail; arrows, the keyboard and a swipe move between them; still with reduced motion; a plain link without scripts (F2-I2)", async ({
+  browser,
+  baseURL,
+}) => {
+  const t = await team("fotos-visor");
+  const d = await atPhotos(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id, 7));
+  await takeFive(page, await phonePhoto(page));
+  const viewer = page.getByRole("dialog");
+  const thumb = (name: string) =>
+    page.getByRole("link", { name: `Abrir la foto: ${name}` });
+
+  await thumb("Frente").click();
+  await expect(viewer).toHaveAccessibleName("Frente");
+  await expect(
+    viewer.getByRole("button", { name: "Cerrar la foto" }),
+  ).toBeFocused();
+  await expect(viewer.getByText("1 de 5", { exact: true })).toBeVisible();
+  const full = viewer.getByRole("img", { name: "Frente" });
+  await expect(full).toHaveAttribute("src", /\/app\/fotos\/[0-9a-f-]{36}$/);
+  await expect
+    .poll(() => full.evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBe(1600);
+  // The photo itself keeps it open.
+  const box = (await viewer.locator("figure").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(viewer).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer).toHaveAccessibleName("Atrás");
+  await viewer.getByRole("button", { name: "Foto siguiente" }).click();
+  await expect(viewer).toHaveAccessibleName("Lado izquierdo");
+  await viewer.getByRole("button", { name: "Foto anterior" }).click();
+  await expect(viewer).toHaveAccessibleName("Atrás");
+  // A swipe to the left shows the next one.
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.8, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(viewer).toHaveAccessibleName("Lado izquierdo");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(thumb("Lado izquierdo")).toBeFocused();
+
+  await thumb("Tablero").click();
+  await viewer.getByRole("button", { name: "Cerrar la foto" }).click();
+  await expect(viewer).toBeHidden();
+  await expect(thumb("Tablero")).toBeFocused();
+
+  // A tap beside the photo closes it; with reduced motion nothing moves.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await thumb("Frente").click();
+  await expect(viewer).toBeVisible();
+  expect(
+    await viewer
+      .locator("figure")
+      .evaluate((f) => getComputedStyle(f).animationName),
+  ).toBe("none");
+  await page.mouse.click(box.x + 4, box.y + 4);
+  await expect(viewer).toBeHidden();
+
+  // Step 8's summary opens the same viewer, over all of them.
+  await next(page);
+  await expect(page).toHaveURL(STEP_8);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await thumb("Atrás").click();
+  await expect(viewer).toHaveAccessibleName("Atrás");
+  await expect(viewer.getByText("2 de 5", { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      viewer
+        .getByRole("img", { name: "Atrás" })
+        .evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBe(1600);
+  await page.keyboard.press("Escape");
+
+  // Without scripts a tap opens the photo itself, in a tab of its own.
+  const plain = await browser.newContext({
+    baseURL,
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  opened.push(plain);
+  const still = await plain.newPage();
+  await still.goto(stepUrl(d.id, 8));
+  const [tab] = await Promise.all([
+    plain.waitForEvent("page"),
+    still.getByRole("link", { name: "Abrir la foto: Frente" }).click(),
+  ]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toMatch(/\/storage\/v1\/object\/sign\/reception-photos\//);
+  await expect(still.getByRole("dialog")).toHaveCount(0);
+
+  // Step 7 without scripts: the five sent show, and the person goes on; «none» is not offered (F2-I2).
+  await still.goto(stepUrl(d.id, 7));
+  await expect(still.getByText("Las cinco fotos ya están")).toBeVisible();
+  await expect(
+    still
+      .getByRole("list", { name: "Fotos enviadas" })
+      .getByRole("link", { name: /^Abrir la foto: / }),
+  ).toHaveCount(5);
+  await expect(
+    still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
+  ).toHaveCount(0);
+  await next(still);
+  await expect(still).toHaveURL(STEP_8);
+});
+
+test("without scripts, step 7 shows a photo already sent; short of five, only «No se pudieron tomar fotos» is offered, with none sent too (F2-I2)", async ({
+  browser,
+  baseURL,
+}) => {
+  const t = await team("fotos-sin");
+  const d = await atPhotos(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id, 7));
+  await take(page, "Frente", await phonePhoto(page));
+  await expect(shownPhoto(page, "Frente")).toBeVisible();
+  const plain = await browser.newContext({
+    baseURL,
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  opened.push(plain);
+  const still = await plain.newPage();
+  await still.goto(stepUrl(d.id, 7));
+  await expect(still.getByText("Las fotos necesitan JavaScript")).toBeVisible();
+  await expect(
+    still
+      .getByRole("list", { name: "Fotos enviadas" })
+      .getByRole("link", { name: "Abrir la foto: Frente" }),
+  ).toBeVisible();
+  await expect(
+    still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
+  ).toBeAttached();
+
+  // None sent: the step offers «No se pudieron tomar fotos».
+  const none = await atPhotos(t);
+  await still.goto(stepUrl(none.id, 7));
+  await expect(still.getByText("Las fotos necesitan JavaScript")).toBeVisible();
+  await expect(
+    still.getByRole("checkbox", { name: "No se pudieron tomar fotos" }),
+  ).toBeAttached();
+});
+
+test("two people send the same slot at once: the one recorded last stands on both pages, neither says «guardada», and the other's files go (F2-I2)", async ({
+  browser,
+  browserName,
+}) => {
+  // WebKit hands Playwright a multipart body without its file, so route.fetch() forwards no photo there.
+  test.skip(browserName === "webkit", "route.fetch() drops WebKit's photo");
+  const t = await team("fotos-a-la-vez");
+  const d = await atPhotos(t);
+  const lucia = await as(browser, t.reception);
+  const admin = await as(browser, t.admin);
+  await lucia.goto(stepUrl(d.id, 7));
+  await admin.goto(stepUrl(d.id, 7));
+
+  // Both take it on an empty slot. Lucía's is recorded first, but its answer reaches her page after the admin's took the slot.
+  let go = () => {};
+  const adminWaits = new Promise<void>((r) => (go = r));
+  await admin.route(ROUTE, async (r) => {
+    await adminWaits;
+    await r.continue();
+  });
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let recorded = () => {};
+  const first = new Promise<void>((r) => (recorded = r));
+  await lucia.route(ROUTE, async (r) => {
+    const response = await r.fetch();
+    recorded();
+    await held;
+    await r.fulfill({ response });
+  });
+  await take(admin, "Frente", await phonePhoto(admin, 200));
+  await take(lucia, "Frente", await phonePhoto(lucia, 40));
+  await first;
+  go();
+  const fronts = async () =>
+    (await rowsOf(d.id)).filter((r) => r.slot === "front");
+  await expect
+    .poll(async () => (await fronts()).map((r) => r.created_by))
+    .toEqual([t.admin.id]);
+  release();
+
+  const [stands] = await fronts();
+  const its = new RegExp(literal(stands.thumb_path));
+  for (const page of [lucia, admin]) {
+    await expect(shownPhoto(page, "Frente")).toHaveAttribute("src", its);
+    await expect(page.getByText(PHOTO_MESSAGES.guardada)).toHaveCount(0);
+  }
+  await expect
+    .poll(async () => (await filesOf(t.shopId, d.id)).sort())
+    .toEqual([stands.path, stands.thumb_path].sort());
 });
 
 test("live: one person's photos show on another's step 7; a photo changed after the box was ticked takes it off and says why", async ({
@@ -499,19 +757,24 @@ test("live: one person's photos show on another's step 7; a photo changed after 
   });
   await expect(agreed).toBeChecked();
 
-  // The admin takes the front again: Lucía's box waits for the customer to see it.
+  // The admin takes the front again: Lucía's box waits for the customer to see it; her viewer on the old one closes, focus on the new one's thumbnail.
+  const front = lucia.getByRole("link", { name: "Abrir la foto: Frente" });
+  await front.click();
+  await expect(lucia.getByRole("dialog", { name: "Frente" })).toBeVisible();
   await choose(
     admin,
     admin.getByRole("button", { name: "Repetir la foto: Frente" }),
     await phonePhoto(admin, 300),
   );
+  await expect(lucia.getByRole("dialog")).toBeHidden();
+  await expect(front).toBeFocused();
   await expect(agreed).not.toBeChecked();
   await expect(agreed).toHaveAccessibleDescription(
-    new RegExp(`^${REVIEW_AGAIN.fotos.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+    new RegExp(`^${literal(REVIEW_AGAIN.fotos)}`),
   );
 });
 
-test("each role: a mechanic never sends one and sees a received reception's; a correction adds one, never removing what the customer saw; after an erasure only the owner and the admin see them", async ({
+test("each role: a mechanic never sends one and sees a received reception's in the viewer; a correction adds one, never removing what the customer saw; after an erasure only the owner and the admin see them, and the mechanic reads that they are restricted", async ({
   browser,
 }) => {
   const t = await team("fotos-roles");
@@ -552,9 +815,12 @@ test("each role: a mechanic never sends one and sees a received reception's; a c
   await receiveAsOwner(db, "id = $1", [d.id]);
   const page = `/app/recepciones/${d.id}`;
   await mechanic.goto(page);
-  await expect(
-    mechanic.getByRole("link", { name: "Abrir la foto: Frente" }),
-  ).toBeVisible();
+  await mechanic.getByRole("link", { name: "Abrir la foto: Frente" }).click();
+  const viewer = mechanic.getByRole("dialog");
+  await expect(viewer).toHaveAccessibleName("Frente");
+  await expect(viewer.getByText("1 de 5", { exact: true })).toBeVisible();
+  await mechanic.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
   await expect(
     mechanic.getByRole("button", { name: "Agregar una foto" }),
   ).toHaveCount(0);
@@ -592,6 +858,13 @@ test("each role: a mechanic never sends one and sees a received reception's; a c
   );
   await mechanic.goto(page);
   await expect(mechanic.getByText("Cliente borrado").first()).toBeVisible();
+  // What the customer said and the photos are kept, out of the mechanic's sight: said so, never «Nada anotado» (F2-I2).
+  await expect(
+    mechanic.getByText("Restringido: lo ven solo Dueño y Administración.", {
+      exact: true,
+    }),
+  ).not.toHaveCount(0);
+  await expect(mechanic.getByText("Nada anotado")).toHaveCount(0);
   await expect(
     mechanic.getByRole("link", { name: /^Abrir la foto/ }),
   ).toHaveCount(0);

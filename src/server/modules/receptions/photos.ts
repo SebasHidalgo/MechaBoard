@@ -24,6 +24,7 @@ import {
 import { dbFacts } from "@/server/db/errors";
 import { logStep } from "@/server/log";
 import {
+  dropFiles,
   removeFiles,
   removesFiles,
   signedLinks,
@@ -118,6 +119,8 @@ async function placeFor(
   )
     return "zona";
   if (input.slot === "extra") {
+    // Every extra photo says what it shows (F2-I2).
+    if (!input.caption) return "leyenda";
     const extras = await db.receptionPhoto.count({
       where: { receptionId: input.receptionId, slot: "extra" },
     });
@@ -162,13 +165,13 @@ export async function photoPlace(
     if (before) return before.ok ? { ...before, id, recorded: true } : before;
     const problem = await placeFor(db, me.role, input);
     if (problem) return { ok: false, problem };
-    // A send's own files: one repeated while the first is still on its way never touches the first one's.
-    const base = `${ctx.shopId}/${input.receptionId}/${randomUUID()}`;
+    // A send's own folder: one repeated while the first is still on its way never touches the first one's.
+    const folder = `${ctx.shopId}/${input.receptionId}/${randomUUID()}`;
     return {
       ok: true,
       id,
-      path: `${base}.jpg`,
-      thumbPath: `${base}-t.jpg`,
+      path: `${folder}/photo.jpg`,
+      thumbPath: `${folder}/thumb.jpg`,
       recorded: false,
     };
   });
@@ -176,8 +179,6 @@ export async function photoPlace(
 
 const PROBLEMS: Record<string, PhotoProblem> = {
   reception_photos_zone: "zona",
-  reception_photos_slot_key: "guardada",
-  reception_photos_zone_key: "guardada",
   reception_photos_shop_id_reception_id_fkey: "no-esta",
   reception_photos_pkey: "archivo",
 };
@@ -319,6 +320,24 @@ export async function photoFile(ctx: ShopContext, photoId: string) {
     });
     return p?.path ?? null;
   });
+}
+
+/** The files of the photos this person took out, deleted at once with their own session (Storage asks app.photo_file_gone); one that fails waits for the daily job. */
+export async function dropTakenOut(ctx: ShopContext) {
+  const due = await withJob(
+    "photo_deletions",
+    (tx) =>
+      tx.$queryRaw<{ path: string }[]>`
+      SELECT path FROM photo_deletions WHERE queued_by = ${ctx.profileId}::uuid ORDER BY queued_at LIMIT ${JOB_BATCH}`,
+  );
+  if (!due.length) return 0;
+  const gone = await dropFiles(due.map((d) => d.path));
+  if (!gone.length) return 0;
+  return withJob(
+    "photo_deletions",
+    (tx) =>
+      tx.$executeRaw`DELETE FROM photo_deletions WHERE path = ANY(${gone})`,
+  );
 }
 
 /** The files whose rows went, deleted through Storage's API, oldest first; then their queue's rows (bootstrap.sql, section 18). The daily job first queues the files no photo names. */

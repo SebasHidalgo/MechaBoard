@@ -24,6 +24,7 @@ export function NoneChoice({
   held,
   heldNote,
   problem,
+  missing = false,
   holds,
 }: {
   name: string;
@@ -33,12 +34,17 @@ export function NoneChoice({
   held: boolean;
   heldNote: string;
   problem?: string;
+  // The step's own rule refused the step: marked a moment with the step's content (docs/forms.md).
+  missing?: boolean;
   // Read at the click, from the fields: whether the part holds something now.
   holds: () => boolean;
 }) {
   return (
     <div className="grid gap-1.5">
-      <div className={cn(chip, held && heldChip)}>
+      <div
+        data-step-missing={missing || undefined}
+        className={cn(chip, held && heldChip)}
+      >
         <label
           className={cn(
             chipLabel,

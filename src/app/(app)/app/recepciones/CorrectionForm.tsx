@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import type { Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
+import { STEP_PROBLEM } from "@/lib/reception";
 import { isFormStep, STEP_FIELDS, type StepValues } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
@@ -56,7 +57,13 @@ export function CorrectionForm({
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
     step === 8 ? PROMISE_LINKED : LINKED,
+    STEP_PROBLEM,
   );
+  // Acting on the part settles its own rule: the toast goes with the mark (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (errors[STEP_PROBLEM]) toast.dismiss("correccion");
+    onChange(e);
+  };
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
   const v = isFormStep(step)
@@ -72,8 +79,8 @@ export function CorrectionForm({
   return (
     <form
       action={submit}
-      onInput={onChange}
-      onChange={onChange}
+      onInput={settle}
+      onChange={settle}
       onPaste={onPaste}
       className="grid gap-6"
     >

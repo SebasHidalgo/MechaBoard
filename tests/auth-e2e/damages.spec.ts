@@ -9,6 +9,8 @@ import {
   next,
   running,
   STEP_6,
+  stepRefused,
+  stepSettled,
   stepUrl,
   tap,
   toReceiving,
@@ -251,7 +253,7 @@ test("«Sin daños visibles» in one tap, never with marks, each holding the oth
   });
 });
 
-test("the step is required: «Seguir» with nothing marked stays, said at «Sin daños visibles»; a mark or that choice settles it; the same without scripts", async ({
+test("the step is required: «Seguir» with nothing marked stays, said as the step's own message (F2-I2); a mark or «Sin daños visibles» settles it; the same without scripts, at the top of the page", async ({
   browser,
 }) => {
   const t = await team("obligatorio");
@@ -262,14 +264,12 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   const here = new RegExp(`recepcion=${d.id}&paso=5$`);
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
-  await expect(none).toHaveAccessibleDescription("");
 
-  // Nothing marked, nothing chosen: refused at the choice that settles it, with no toast, and nothing saved.
+  // Nothing marked, nothing chosen: the step's own message, the drawing and «Sin daños visibles» marked, nothing saved (F2-I2).
   await next(page);
-  await expect(none).toHaveAccessibleDescription(REQUIRED);
-  await expect(page.locator("#noDamage-error")).toBeVisible();
+  await stepRefused(page, REQUIRED, "Sin daños visibles");
+  await expect(none).toHaveAccessibleDescription("");
   await expect(page).toHaveURL(here);
-  await expect(toast(page, "alert", /./)).toHaveCount(0);
   expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
 
   // A mark makes it go.
@@ -277,22 +277,19 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   await hood.getByRole("button", { name: "Golpe" }).click();
   await hood.getByRole("button", { name: "Listo" }).click();
   await expect(marked(page).getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByText(REQUIRED)).toHaveCount(0);
+  await stepSettled(page, REQUIRED);
   // Unmarked, the step has nothing again: refused again.
   await marked(page).getByRole("button", { name: "Quitar: Capó" }).click();
   await expect(marked(page)).toContainText("Ninguno todavía.");
-  await expect(none).toHaveAccessibleDescription("");
   await next(page);
-  await expect(none).toHaveAccessibleDescription(REQUIRED);
+  await stepRefused(page, REQUIRED, "Sin daños visibles");
   await expect(page).toHaveURL(here);
-  await expect(toast(page, "alert", /./)).toHaveCount(0);
   expect(await saved(d.id)).toMatchObject({ step: 4, damages: null });
 
   // «Sin daños visibles» makes it go too, and the step is saved: step 6 is next.
   await noneChip(page).click();
   await expect(none).toBeChecked();
-  await expect(none).toHaveAccessibleDescription("");
-  await expect(page.getByText(REQUIRED)).toHaveCount(0);
+  await stepSettled(page, REQUIRED);
   await next(page);
   await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({ step: 5, damages: [] });
@@ -300,16 +297,15 @@ test("the step is required: «Seguir» with nothing marked stays, said at «Sin 
   await page.goto(`/app/recibir?recepcion=${d.id}&paso=8`);
   await expect(page).toHaveURL(STEP_6);
 
-  // Without scripts, another draft: the same words at the checkbox, after the refused send.
+  // Without scripts, another draft: the same words at the top of the page, after the refused send.
   const e = await draft(t);
   const plain = await page.context().newPage();
   await plain.route(NO_SCRIPTS, (r) => r.abort());
   await plain.goto(stepUrl(e.id));
   const box = plain.getByRole("checkbox", { name: "Sin daños visibles" });
-  await expect(box).toHaveAccessibleDescription("");
   await next(plain);
   await expect(plain).toHaveURL(/&paso=5&respuesta=[\w-]+$/);
-  await expect(box).toHaveAccessibleDescription(REQUIRED);
+  await stepRefused(plain, REQUIRED, "Sin daños visibles");
   await expect(box).not.toBeChecked();
   expect(await saved(e.id)).toMatchObject({ step: 4, damages: null });
   await plain.getByText("Sin daños visibles", { exact: true }).click();
@@ -577,13 +573,15 @@ test("without scripts the step is a list of zones, each with its kind and its no
   await expect(note("Cajón")).toHaveValue("Rayado por dentro");
   expect((await saved(d.id)).damages).toBeNull();
 
-  // Marks together with «Sin daños visibles»: said at the checkbox, both back as sent.
+  // Marks together with «Sin daños visibles»: the step's message, both back as sent.
   await kind("Cajón").selectOption("Rayón");
   await page.getByText("Sin daños visibles", { exact: true }).click();
   await expect(none).toBeChecked();
   await next(page);
-  await expect(none).toHaveAccessibleDescription(
+  await stepRefused(
+    page,
     "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
+    "Sin daños visibles",
   );
   await expect(none).toBeChecked();
   await expect(kind("Cajón")).toHaveValue("scratch");

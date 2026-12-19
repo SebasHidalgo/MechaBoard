@@ -467,13 +467,15 @@ describe("the files' deletion queue", () => {
     const [p] = (await photo(shop, d.id, "front")) as { path: string }[];
     const stray = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
     const fresh = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    const sender = shop.ctx.reception.profileId;
     await owner.query(
-      `INSERT INTO storage.objects (bucket_id, name, created_at)
-       VALUES ($1, $2, now() - interval '2 days'), ($1, $3, now() - interval '2 days'), ($1, $4, now())`,
-      [BUCKET, stray, p.path, fresh],
+      `INSERT INTO storage.objects (bucket_id, name, created_at, owner_id)
+       VALUES ($1, $2, now() - interval '2 days', $5), ($1, $3, now() - interval '2 days', $5), ($1, $4, now(), $5)`,
+      [BUCKET, stray, p.path, fresh, sender],
     );
     const sweep = "SELECT app.queue_stray_photo_files() AS n";
     try {
+      expect(await read(sender, stray)).toBe(1);
       for (const role of ["owner", "admin", "reception"] as const)
         expect(await as("app_user", ctx(shop, role), sweep), role).toBe(
           "42501",
@@ -489,6 +491,8 @@ describe("the files' deletion queue", () => {
       )) as { n: number }[];
       expect(n).toBeGreaterThanOrEqual(1);
       expect(await queued(d.id)).toEqual([stray]);
+      // Once the job queued it, its sender reads it no more: it is the job's (F2-I2's review).
+      expect(await read(sender, stray)).toBe(0);
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
         [stray, p.path, fresh],
@@ -610,6 +614,130 @@ describe("Storage's own policies", () => {
     expect(
       await upload(shop.ctx.owner.profileId, `${shop.shopId}/${d.id}/x.png`),
     ).toBe("42501");
+  });
+
+  it("let a send's files in under a folder of their own, photo.jpg and thumb.jpg; a photo sent before F2-I2 keeps its flat names", async () => {
+    const d = await draft();
+    const send = `${shop.shopId}/${d.id}/${randomUUID()}`;
+    const who = shop.ctx.reception.profileId;
+    expect(await upload(who, `${send}/photo.jpg`)).toBe(1);
+    expect(await upload(who, `${send}/thumb.jpg`)).toBe(1);
+    expect(await upload(who, `${send}/otra.jpg`)).toBe("42501");
+    expect(await upload(who, `${send}/photo.jpg/thumb.jpg`)).toBe("42501");
+    expect(await upload(who, `${send}.jpg`)).toBe(1);
+    expect(
+      await photo(shop, d.id, "front", "reception", {
+        path: `${send}/photo.jpg`,
+        thumbPath: `${send}/thumb.jpg`,
+      }),
+    ).toEqual([
+      {
+        id: expect.any(String),
+        path: `${send}/photo.jpg`,
+        thumb_path: `${send}/thumb.jpg`,
+      },
+    ]);
+    const elsewhere = `${shop.shopId}/${d.id}/${randomUUID()}`;
+    expect(
+      await photo(shop, d.id, "back", "reception", {
+        path: `${elsewhere}/photo.jpg`,
+        thumbPath: `${send}/thumb.jpg`,
+      }),
+    ).toBe("23514");
+  });
+
+  it("let a file no photo names be deleted at once by who took its photo out, or by who sent it; never one a photo names, nor by another shop, a mechanic or no session (F2-I2)", async () => {
+    const d = await draft();
+    const [p] = (await photo(shop, d.id, "front")) as {
+      path: string;
+      thumb_path: string;
+    }[];
+    const sender = shop.ctx.reception.profileId;
+    const stray = `${shop.shopId}/${d.id}/${randomUUID()}/photo.jpg`;
+    await owner.query(
+      "INSERT INTO storage.objects (bucket_id, name, owner_id) VALUES ($1, $2, $4), ($1, $3, $4), ($1, $5, $4)",
+      [BUCKET, p.path, p.thumb_path, sender, stray],
+    );
+    const drop = (who: string | null, name: string) =>
+      storage(
+        who,
+        "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+        [BUCKET, name],
+      );
+    try {
+      for (const role of ["owner", "admin", "reception"] as const)
+        expect(await drop(shop.ctx[role].profileId, p.path), role).toBe(0);
+      await as(
+        "app_user",
+        ctx(shop, "admin"),
+        "DELETE FROM reception_photos WHERE reception_id = $1",
+        [d.id],
+      );
+      expect(
+        (
+          await owner.query(
+            "SELECT DISTINCT queued_by FROM photo_deletions WHERE path = ANY($1)",
+            [[p.path, p.thumb_path]],
+          )
+        ).rows,
+      ).toEqual([{ queued_by: shop.ctx.admin.profileId }]);
+      // Storage reads what it deletes: who took it out reads it, no one else.
+      expect(await read(shop.ctx.admin.profileId, p.path)).toBe(1);
+      expect(await read(shop.ctx.owner.profileId, p.path)).toBe(0);
+      expect(await drop(shop.ctx.admin.profileId, p.path)).toBe(1);
+      expect(await drop(shop.ctx.admin.profileId, p.thumb_path)).toBe(1);
+      // Its sender, once a photo named it, neither reads nor deletes it: it is who took it out's.
+      expect(await read(sender, p.path)).toBe(0);
+      expect(await drop(sender, p.thumb_path)).toBe(0);
+      expect(await drop(shop.ctx.owner.profileId, p.path)).toBe(0);
+      expect(await drop(shop.ctx.mechanic.profileId, p.path)).toBe(0);
+      expect(await drop(other.ctx.owner.profileId, p.path)).toBe(0);
+      expect(await drop(null, p.path)).toBe(0);
+      expect(await drop(sender, stray)).toBe(1);
+      expect(await drop(shop.ctx.admin.profileId, stray)).toBe(0);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [p.path, p.thumb_path, stray],
+      ]);
+    }
+  });
+
+  it("an erased customer's draft photos: their files are read by no one who sent them, only deleted by who erased (R16, F2-I2's review)", async () => {
+    const d = await draft();
+    const [p] = (await photo(shop, d.id, "front")) as {
+      path: string;
+      thumb_path: string;
+    }[];
+    const sender = shop.ctx.reception.profileId;
+    await owner.query(
+      "INSERT INTO storage.objects (bucket_id, name, owner_id) VALUES ($1, $2, $4), ($1, $3, $4)",
+      [BUCKET, p.path, p.thumb_path, sender],
+    );
+    try {
+      await erase(d.customer);
+      expect(await read(sender, p.path)).toBe(0);
+      expect(await read(sender, p.thumb_path)).toBe(0);
+      expect(await read(shop.ctx.admin.profileId, p.path)).toBe(0);
+      expect(await read(shop.ctx.mechanic.profileId, p.path)).toBe(0);
+      expect(
+        await storage(
+          sender,
+          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+          [BUCKET, p.path],
+        ),
+      ).toBe(0);
+      expect(
+        await storage(
+          shop.ctx.owner.profileId,
+          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+          [BUCKET, p.path],
+        ),
+      ).toBe(1);
+    } finally {
+      await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
+        [p.path, p.thumb_path],
+      ]);
+    }
   });
 
   it("let a correction's file in only where a correction may go: reception the day it was received, the owner and the admin later; no one once the customer is erased", async () => {

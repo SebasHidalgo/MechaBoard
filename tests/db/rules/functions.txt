@@ -74,6 +74,8 @@ app.pending_invitations() → TABLE(kind text, invitation uuid, shop_name text, 
 app.phone_e164(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.phone_line(text) → phone_line: sql, immutable, invoker, search_path="", owner <owner>
 app.photo_file_allowed(text,text) → boolean: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.photo_file_gone(text,text) → boolean: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.photo_file_parts(text) → text[]: sql, immutable, invoker, search_path="", owner <owner>
 app.photo_seen(uuid,uuid) → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.photo_visible(uuid,uuid,role) → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.pilot_ip_hashes_due() → SETOF uuid: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>

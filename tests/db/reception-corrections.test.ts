@@ -549,6 +549,62 @@ describe("erasing the customer (R16)", () => {
     expect((await row(r.id)).status).toBe("voided");
   });
 
+  it("keeps the corrections' words with the evidence, as the customer accepted them and as corrected, for the owner and the admin alone; never who brought it (F2-I2)", async () => {
+    const r = await received(shop, "Ana Ñ Respaldo");
+    const accepted = (await row(r.id)).reported;
+    await update(
+      "owner",
+      r.id,
+      `brought_by_name = 'TOKEN-NAME', brought_by_phone = '8888-9999', reported = 'TOKEN-REPORTED',
+       damages = '[{"zone":"hood","kind":"dent","note":"TOKEN-MARK"}]',
+       belongings = '[{"item":"other","text":"TOKEN-OTHER"}]', belongings_note = 'TOKEN-NOTE'`,
+    );
+    await update("admin", r.id, "reported = 'TOKEN-AGAIN'");
+    const ids = (
+      await owner.query(
+        "SELECT id FROM reception_corrections WHERE reception_id = $1",
+        [r.id],
+      )
+    ).rows.map((c) => c.id as string);
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      r.customer,
+    ]);
+    const read =
+      "SELECT corrections FROM reception_evidence WHERE reception_id = $1";
+    const [kept] = (await run("owner", read, [r.id])) as {
+      corrections: { id: string; before: unknown; after: unknown }[];
+    }[];
+    expect(kept.corrections.length).toBeGreaterThan(0);
+    for (const c of kept.corrections) expect(ids).toContain(c.id);
+    const words = JSON.stringify(kept.corrections);
+    for (const token of [
+      "TOKEN-REPORTED",
+      "TOKEN-AGAIN",
+      "TOKEN-MARK",
+      "TOKEN-OTHER",
+      "TOKEN-NOTE",
+      accepted,
+    ])
+      expect(words).toContain(token);
+    expect(words).not.toMatch(/TOKEN-NAME|8888-?9999/);
+    const reported = kept.corrections.filter((c) =>
+      JSON.stringify(c).includes("reported"),
+    );
+    expect(reported).toEqual([
+      expect.objectContaining({
+        before: { reported: accepted },
+        after: { reported: "TOKEN-REPORTED" },
+      }),
+      expect.objectContaining({
+        before: { reported: "TOKEN-REPORTED" },
+        after: { reported: "TOKEN-AGAIN" },
+      }),
+    ]);
+    expect(await run("admin", read, [r.id])).toHaveLength(1);
+    for (const role of ["reception", "mechanic"] as const)
+      expect(await run(role, read, [r.id]), role).toEqual([]);
+  });
+
   it("after it, nothing is corrected back in, nor voided: no reason is written (F2-H3)", async () => {
     const r = await received(shop, "Ana Ñ Borrada");
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [

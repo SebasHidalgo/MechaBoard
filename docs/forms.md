@@ -141,6 +141,16 @@ There is no «Tiene WhatsApp» checkbox. A customer's phone carries its line, `c
 
 A field's error goes as soon as the person changes that field, in every form: `useFieldErrors(state, linked)` hides the answer's error for each field changed since that answer (`linked` names the fields one change also settles: a type and its number). The form's own problems (a paste too long, a live check) join the server's and go the same way. The form listens with `onInput` and `onChange`, so typing, a paste, a choice and autofill all count.
 
+### A step's own rule
+
+**A rule about the whole step gets a step-level message; a rule about one field gets a field error** (F2-I2). Steps 3, 5, 6 and 7 are "something, or none": what the customer reports, a damage or «Sin daños visibles», a belonging or «No deja nada», the five photos or «No se pudieron tomar fotos». Their refusals (`reported.falta`, `noDamage.falta` and `.ambos`, `nothingLeft.falta` and `.ambos`, `photos`, `photosNone.ambos`) are said under one key, `STEP_PROBLEM` (`paso`, `src/lib/reception.ts`), that no field shows:
+
+- **«Seguir» with nothing chosen** answers with the step's message as an error toast, by the messages rule (`docs/design-system.md`, "Messages"): it stays until it is closed, or until the person acts on the step: any change in the step's fields, a photo chosen included, settles it (`useFieldErrors(state, linked, whole)`) and closes the toast. An error toast is an alert, so a screen reader announces it.
+- **The step's content and its «none» checkbox are marked a moment** (`data-step-missing`): a crimson ring that fades, again on each refusal; under reduced motion it stays, still, until the person acts.
+- **Before the scripts,** the message shows at the top of the page, as every carried answer does.
+- **A field's own problem stays at its field,** on the same steps: step 4's two readings (each with its «none»), an extra photo's caption, «Otro»'s words, a count, a damage's note, the reason no photos could be taken.
+- The correction of a received reception (`CorrectionForm`) says them the same way.
+
 ### Live checks
 
 Once a customer's phone or identification is complete (8 digits for Costa Rica; the type's length; another country's number, a DIMEX of 11 or a passport on leaving the field), the form asks the server after a 400 ms pause (`checkRepeatAction`), and a repeat shows at the field at once: «Ya existe un cliente con este teléfono: …» with «Usar ese cliente», which leaves without asking (rule 6) since the form cannot be saved. An answer about a value since changed is dropped. Saving checks again, and the database's unique indexes still refuse.

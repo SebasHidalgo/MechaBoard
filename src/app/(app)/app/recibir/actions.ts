@@ -26,11 +26,7 @@ import {
 import { Refusal, shopAction } from "@/server/actions/build";
 import { logUnexpected } from "@/server/log";
 import { NotFoundError } from "@/server/modules/customers/errors";
-import {
-  drainPhotoDeletions,
-  removePhoto,
-} from "@/server/modules/receptions/photos";
-import { removesFiles } from "@/server/photos/storage";
+import { dropTakenOut, removePhoto } from "@/server/modules/receptions/photos";
 import {
   discardDraft,
   draftById,
@@ -68,15 +64,13 @@ const EARLIER: Record<string, string> = {
     "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
 };
 
-// A draft's photos gone (removed, replaced, discarded): their files go now where the server holds the key, else the daily job takes them.
-const drainSoon = () => {
-  if (!removesFiles()) return;
+// A draft's photos gone (removed, replaced, discarded): who took them out deletes their files now; the daily job takes what fails.
+const dropSoon = (ctx: Parameters<typeof dropTakenOut>[0]) =>
   after(() =>
-    drainPhotoDeletions().catch((e: unknown) =>
-      logUnexpected("photo.drain_failed", e),
+    dropTakenOut(ctx).catch((e: unknown) =>
+      logUnexpected("photo.drop_failed", e),
     ),
   );
-};
 
 // A step's page, by what was sent; a draft no longer there lands on Recibir.
 function stepPage(form: FormData) {
@@ -250,7 +244,7 @@ export const saveStepAction = shopAction(
     }
     if (!answer.ok) refuse(answer.codes);
     // A mark taken out took its photo: its files go now.
-    if (step === 5) drainSoon();
+    if (step === 5) dropSoon(ctx);
     revalidatePath(...FLOW);
     if (!stay) redirect(stepHref(id, nextStep(step)));
     // The page with scripts stays as it is; without them it opens the step again, saved.
@@ -290,7 +284,7 @@ export const discardDraftAction = shopAction(
   },
   async ({ receptionId, revision }, { ctx }) => {
     const answer = await discardDraft(ctx, receptionId, revision);
-    if (answer.ok) drainSoon();
+    if (answer.ok) dropSoon(ctx);
     // The dialog closes, and the page is drawn again as the received reception's.
     if (!answer.ok && answer.codes.includes("recepcion.recibida"))
       throw new Refusal(
@@ -315,7 +309,7 @@ export const removePhotoAction = shopAction(
         reason: `foto.${answer.problem}`,
         tone: "warning",
       });
-    drainSoon();
+    dropSoon(ctx);
     return null;
   },
 );

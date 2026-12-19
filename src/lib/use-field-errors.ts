@@ -3,7 +3,7 @@
 import { useState, type ClipboardEvent, type FormEvent } from "react";
 import type { ActionResult, FieldErrors } from "@/shared/result";
 
-// A field's error goes as soon as the field changes (docs/forms.md, "Errors that go away"); `linked` names the fields a change also clears.
+// A field's error goes as soon as the field changes (docs/forms.md, "Errors that go away"); `linked` names the fields a change also clears, `whole` a problem any change settles.
 
 type State = ActionResult<unknown> | null;
 
@@ -35,6 +35,7 @@ export function pasteGuard(onProblem: (field: string, text: string) => void) {
 export function useFieldErrors(
   state: State,
   linked: Partial<Record<string, readonly string[]>> = {},
+  whole?: string,
 ) {
   // The fields changed since this answer, and the form's own problems (a paste too long, a live check).
   const [changed, setChanged] = useState<{ answer: State; names: string[] }>({
@@ -51,7 +52,7 @@ export function useFieldErrors(
     if (text) errors[field] = text;
 
   const clear = (field: string) => {
-    const gone = [field, ...(linked[field] ?? [])];
+    const gone = [field, ...(linked[field] ?? []), ...(whole ? [whole] : [])];
     setChanged((c) => ({
       answer: state,
       names: [...(c.answer === state ? c.names : []), ...gone],
@@ -64,6 +65,7 @@ export function useFieldErrors(
   const onChange = (e: FormEvent<HTMLFormElement>) => {
     const name = (e.target as { name?: unknown }).name;
     if (typeof name === "string" && name) clear(name);
+    else if (whole) clear(whole);
   };
   const setProblem = (field: string, text: string | null) =>
     setOwn((o) => ({ ...o, [field]: text ?? undefined }));

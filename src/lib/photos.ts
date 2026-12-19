@@ -24,7 +24,7 @@ export const GUIDED_PHOTOS = GUIDED.length;
 export const isGuided = (slot: string): slot is GuidedSlot =>
   GUIDED.some((g) => g.slot === slot);
 
-/** Extra photos beside the guided ones and the damages', each with an optional caption. */
+/** Extra photos beside the guided ones and the damages', each with its caption (F2-I2). */
 export const EXTRA_PHOTOS_MAX = 4;
 export const CAPTION_MAX = 120;
 
@@ -102,5 +102,6 @@ export const PHOTO_MESSAGES = {
   sesion: "Su sesión terminó. Entre de nuevo para seguir.",
   taller: "Cambió de taller en otra pestaña. Recargue esta página para seguir.",
   guardada: "Esta foto ya la vio el cliente al aceptar: queda en la recepción.",
+  leyenda: "Escriba qué muestra la foto.",
 } as const;
 export type PhotoProblem = keyof typeof PHOTO_MESSAGES;

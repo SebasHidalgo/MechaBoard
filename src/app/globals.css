@@ -111,6 +111,10 @@
   --spacing-gut: clamp(1.25rem, 4vw, 2.5rem);
   --spacing-tap: 2.75rem;
   --spacing-tap-lg: 3.5rem;
+  /* A tall button beside a labelled field: its bottom on the field's (label, gap 1.5, then the 0.25rem it is taller). */
+  --spacing-beside-field: calc(
+    var(--text-app-label) * var(--text-app-label--line-height) + 0.125rem
+  );
   --spacing-app-xs: 0.25rem;
   --spacing-app-sm: 0.5rem;
   --spacing-app-md: 0.75rem;
@@ -169,6 +173,8 @@
   --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in);
   --animate-drop-in: drop-in var(--duration-drop) var(--ease-standard) both;
   --animate-pop-in: pop-in var(--duration-base) var(--ease-standard) both;
+  --animate-photo-next: photo-next var(--duration-base) var(--ease-standard);
+  --animate-photo-prev: photo-prev var(--duration-base) var(--ease-standard);
   @keyframes fade-in {
     from {
       opacity: 0;
@@ -216,6 +222,19 @@
     }
     100% {
       translate: 0 0;
+    }
+  }
+  /* The photo viewer's next or previous photo comes in from its side. */
+  @keyframes photo-next {
+    from {
+      opacity: 0;
+      translate: 2rem 0;
+    }
+  }
+  @keyframes photo-prev {
+    from {
+      opacity: 0;
+      translate: -2rem 0;
     }
   }
   @keyframes pop-in {
@@ -351,9 +370,16 @@
     --toast-left: calc(100% * 5 / 11);
   }
 }
-/* Only the page shown counts: one the router keeps sits under an inline display: none (docs/design-system.md, Place). */
+/* Only the page shown counts: one the router keeps sits under an inline display: none (docs/design-system.md, Place); a focused field or a section link lands a little under the sticky top bar (WebKit reveals a field's text, not its box). */
 :root:has(.top-bar:not([style*="display: none"], [style*="display: none"] *)) {
   --toast-top: calc(var(--top-bar) + 0.5rem);
+  scroll-padding-top: calc(var(--top-bar) + var(--spacing-app-lg));
+}
+/* Below 64rem a step's action bar is fixed at the bottom (ActionBar.tsx: its rule, padding and 56 px button): a focused field lands above it. */
+@media (width < 64rem) {
+  :root:has([data-action-bar]:not([style*="display: none"] *)) {
+    scroll-padding-bottom: calc(2px + 5rem + env(safe-area-inset-bottom));
+  }
 }
 /* Below 60rem a toast is wide enough to cover a page's way back (BackLink, first in main): it starts under it. */
 @media (width < 60rem) {
@@ -367,11 +393,6 @@
     }
   }
 }
-/* A section link (#cerradas) lands just under the shell's sticky top bar; only the shell's own page, never one the router keeps hidden. */
-.top-bar ~ main [id] {
-  scroll-margin-top: var(--top-bar);
-}
-
 @utility numeric {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
@@ -428,6 +449,33 @@
   }
   100% {
     box-shadow: inset 0.25rem 0 0 transparent;
+  }
+}
+
+/* A step refused by its own rule (docs/forms.md, "A step's own rule"): its content and its «none» ringed in crimson a moment, again on each refusal; held still under reduced motion. */
+[data-step-missing] {
+  border-radius: var(--radius-control);
+  animation: step-missing 2.4s var(--ease-standard) both;
+}
+fieldset:disabled [data-step-missing] {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-step-missing] {
+    animation: none;
+    outline: 3px solid var(--color-danger);
+    outline-offset: 0.375rem;
+  }
+}
+@keyframes step-missing {
+  0%,
+  65% {
+    outline: 3px solid var(--color-danger);
+    outline-offset: 0.375rem;
+  }
+  100% {
+    outline: 3px solid transparent;
+    outline-offset: 0.375rem;
   }
 }
 

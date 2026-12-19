@@ -9,15 +9,14 @@ import {
 import { shopSession } from "@/server/auth/session";
 import { logUnexpected } from "@/server/log";
 import {
-  drainPhotoDeletions,
+  dropTakenOut,
   photoInput,
   photoPlace,
   recordPhoto,
 } from "@/server/modules/receptions/photos";
 import { cleanJpeg } from "@/server/photos/jpeg";
 import {
-  removeFiles,
-  removesFiles,
+  dropFiles,
   signedLinks,
   storePhoto,
   THUMB_SECONDS,
@@ -30,10 +29,9 @@ const refused = (status: number, problem: PhotoProblem) =>
     { ok: false, problem },
     { status, headers: { "cache-control": "no-store" } },
   );
-// Files Storage took for a photo that was then refused: deleted at once where the server holds the key.
+// Files Storage took for a photo that was then refused: deleted at once by who sent them; the daily job takes what fails.
 const forget = (paths: string[]) => async () => {
-  if (!removesFiles()) return;
-  await removeFiles(paths).catch((e: unknown) =>
+  await dropFiles(paths).catch((e: unknown) =>
     logUnexpected("photo.forget_failed", e, { files: paths.length }),
   );
 };
@@ -109,10 +107,10 @@ export async function POST(request: NextRequest) {
     return sent({ id: place.id, thumbPath: recorded.thumbPath }, input);
   }
   // The photo it took the place of waits in the queue: its files go now.
-  if (recorded.replaced && removesFiles())
+  if (recorded.replaced)
     after(() =>
-      drainPhotoDeletions().catch((e: unknown) =>
-        logUnexpected("photo.drain_failed", e),
+      dropTakenOut(ctx).catch((e: unknown) =>
+        logUnexpected("photo.drop_failed", e),
       ),
     );
   return sent(place, input);

@@ -10,12 +10,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
-import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
-  CAPTION_MAX,
   EXTRA_PHOTOS_MAX,
   GUIDED,
   GUIDED_PHOTOS,
@@ -24,7 +23,7 @@ import {
   type PhotoSlot,
   type ShownPhoto,
 } from "@/lib/photos";
-import { PHOTOS_NONE, PHOTOS_REASON_MAX } from "@/lib/reception";
+import { PHOTOS_NONE, PHOTOS_REASON_MAX, STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { removePhotoAction } from "./actions";
@@ -39,6 +38,7 @@ import {
   take,
   travelling,
 } from "./photo-send";
+import { PhotoCaption } from "./PhotoCaption";
 import { PhotoOutline } from "./PhotoOutline";
 
 const REASON = "photosNoneReason";
@@ -83,7 +83,6 @@ export function PhotoFields({
   savedNone,
   reason,
   errors,
-  setProblem,
 }: {
   shopId: string;
   receptionId: string;
@@ -97,29 +96,42 @@ export function PhotoFields({
   savedNone: boolean;
   reason: string;
   errors: Partial<Record<string, string>>;
-  setProblem: (name: string, problem: string | null) => void;
 }) {
   const live = useHydrated();
+  // Seguir with neither the five nor «none»: the five slots and «none» are marked a moment (docs/forms.md).
+  const missing = !!errors[STEP_PROBLEM];
   const router = useRouter();
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const list = all.filter((i) => i.receptionId === receptionId);
   const [noneOn, setNoneOn] = useState(none);
   const [removing, setRemoving] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
+  const [captionMissing, setCaptionMissing] = useState(false);
+  const captionField = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<Target | null>(null);
   const saved = photos.filter((p) => !removing.includes(p.id));
 
-  // A photo the page now shows from the server leaves the list: sent, or recorded though its answer was lost.
-  const ids = photos.map((p) => p.id).join();
+  // A photo the page now shows from the server leaves the list: sent, or recorded though its answer was lost; so does one whose slot shows another phone's sent after it.
+  const held = photos.map((p) => `${p.id}/${p.slot}/${p.zone ?? ""}`).join();
   useEffect(() => {
-    const shown = new Set(ids.split(","));
+    const now = held.split(",").map((h) => h.split("/"));
+    const inSlot = (i: Sending) =>
+      now.find(
+        ([, slot, zone]) => slot === i.slot && zone === (i.zone ?? ""),
+      )?.[0] ?? null;
     forget(
       list
-        .filter((i) => (i.done || i.failed) && shown.has(i.id))
+        .filter(
+          (i) =>
+            ((i.done || i.failed) && now.some(([id]) => id === i.id)) ||
+            (i.done &&
+              i.slot !== "extra" &&
+              inSlot(i) !== (i.replaces ?? null)),
+        )
         .map((i) => i.key),
     );
-  }, [ids, list]);
+  }, [held, list]);
   // Leaving with a photo on its way asks first.
   const busy = travelling(list);
   useEffect(() => {
@@ -129,10 +141,7 @@ export function PhotoFields({
     return () => window.removeEventListener("beforeunload", ask);
   }, [busy]);
 
-  const sent = () => {
-    setProblem("photos", null);
-    router.refresh();
-  };
+  const sent = () => router.refresh();
   const open = (to: Target) => {
     if (noneOn) return;
     target.current = to;
@@ -144,9 +153,17 @@ export function PhotoFields({
     const to = target.current;
     if (!file || !to) return;
     if (to.slot === "extra") setCaption("");
+    const before = saved.find(
+      (p) => p.slot === to.slot && p.zone === to.zone && to.slot !== "extra",
+    );
     void take(
       file,
-      { ...to, receptionId, unmark: savedNone && !noneOn },
+      {
+        ...to,
+        receptionId,
+        unmark: savedNone && !noneOn,
+        replaces: before?.id ?? null,
+      },
       shopId,
       sent,
     );
@@ -191,9 +208,16 @@ export function PhotoFields({
   const strays = saved.filter(
     (p) => p.slot === "damage" && !marks.some((m) => m.zone === p.zone),
   );
-  const addExtra = () =>
-    !noneOn &&
-    open({ slot: "extra", zone: null, caption: caption.trim() || null });
+  const addExtra = () => {
+    if (noneOn) return;
+    // What it shows first: the photo is asked for only with its caption (F2-I2).
+    if (!caption.trim()) {
+      setCaptionMissing(true);
+      captionField.current?.focus();
+      return;
+    }
+    open({ slot: "extra", zone: null, caption: caption.trim() });
+  };
   const heldNote = "Desmarque «No se pudieron tomar fotos» para tomarlas.";
 
   const actions = (s: Shown, to: Target, name: string) => {
@@ -284,12 +308,19 @@ export function PhotoFields({
   const picture = (s: Shown, name: string, outline: React.ReactNode) => (
     <figure className="relative aspect-[4/3] min-w-0 overflow-hidden rounded-control border-2 border-border-strong bg-surface-sunken">
       {s.state === "sent" && s.thumb ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
-        <img
-          src={s.thumb}
-          alt={`Foto: ${name}`}
-          className="size-full object-cover"
-        />
+        <PhotoLink
+          id={s.id}
+          href={`/app/fotos/${s.id}`}
+          label={`Abrir la foto: ${name}`}
+          className="block size-full focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-focus"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised */}
+          <img
+            src={s.thumb}
+            alt={`Foto: ${name}`}
+            className="size-full object-cover"
+          />
+        </PhotoLink>
       ) : (s.state === "sending" || s.state === "failed") && s.item.preview ? (
         // eslint-disable-next-line @next/next/no-img-element -- the photo on this phone, before it is sent
         <img
@@ -337,7 +368,7 @@ export function PhotoFields({
         defaultChecked={none}
         held={live && holds}
         heldNote="Hay fotos tomadas. Quítelas para marcar esto."
-        problem={errors[PHOTOS_NONE]}
+        missing={missing}
         holds={() => holds}
       />
       {/* Shown while it is marked, before the scripts too. */}
@@ -362,227 +393,249 @@ export function PhotoFields({
     </div>
   );
 
-  // Without the scripts nothing is shrunk nor freed of its location: only «none» is offered (docs/f2.md, R9).
-  if (!live)
+  const viewed = saved.map((p) => ({
+    id: p.id,
+    name: photoName(p),
+    thumb: p.thumb,
+    href: `/app/fotos/${p.id}`,
+  }));
+
+  // Without the scripts nothing is shrunk nor freed of its location (docs/f2.md, R9): the photos sent show, the five go on, else only «none» is offered.
+  if (!live) {
+    const five = taken === GUIDED_PHOTOS;
     return (
-      <div className="grid gap-5">
-        <Notice tone="warning" title="Las fotos necesitan JavaScript">
-          Antes de enviar cada foto, esta página la achica y le quita la
-          ubicación en el teléfono; sin JavaScript no puede hacerlo, y una foto
-          del teléfono pesa más de lo que el servidor recibe. Active JavaScript
-          o use otro navegador. Si no se puede, marque «No se pudieron tomar
-          fotos» y diga por qué.
-        </Notice>
-        {errors.photos && (
-          <FieldError id="photos-error">{errors.photos}</FieldError>
-        )}
-        {noneChoice}
-      </div>
+      <PhotoViewer photos={viewed}>
+        <div className="grid gap-5">
+          {five ? (
+            <Notice title="Las cinco fotos ya están">
+              Se enviaron con JavaScript; puede seguir. Para cambiar una, active
+              JavaScript.
+            </Notice>
+          ) : (
+            <Notice tone="warning" title="Las fotos necesitan JavaScript">
+              Antes de enviar cada foto, esta página la achica y le quita la
+              ubicación en el teléfono; sin JavaScript no puede hacerlo, y una
+              foto del teléfono pesa más de lo que el servidor recibe. Active
+              JavaScript o use otro navegador. Si no se puede, marque «No se
+              pudieron tomar fotos» y diga por qué.
+            </Notice>
+          )}
+          {saved.length > 0 && (
+            <ul
+              aria-label="Fotos enviadas"
+              data-step-missing={missing || undefined}
+              className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3"
+            >
+              {saved.map((p) => (
+                <li key={p.id} className="grid min-w-0 content-start gap-2">
+                  {picture(shownOf(undefined, p), photoName(p), null)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!five && noneChoice}
+        </div>
+      </PhotoViewer>
     );
+  }
 
   return (
-    <div className="grid gap-7">
-      <input
-        ref={input}
-        type="file"
-        accept="image/*,.heic,.heif"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={chosen}
-      />
-      <fieldset
-        className="grid gap-3"
-        aria-describedby={errors.photos ? "photos-error" : undefined}
-      >
-        <legend
-          className={cn(
-            legendClass,
-            "flex w-full items-baseline justify-between gap-3",
-          )}
-        >
-          <span>Las cinco fotos</span>
-          <span className="numeric text-app-label font-semibold text-ink-muted">
-            {taken} de {GUIDED_PHOTOS}
-          </span>
-        </legend>
-        {noneOn && (
-          <p id="fotos-nota" className="text-app-label text-ink-muted">
-            {heldNote}
-          </p>
-        )}
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
-          {guided.map((g) => (
-            <li key={g.slot} className="grid min-w-0 content-start gap-2">
-              {picture(
-                g.shown,
-                g.label,
-                <PhotoOutline slot={g.slot} moto={moto} />,
-              )}
-              <p className="text-app-meta text-ink-muted">{g.hint}</p>
-              {actions(
-                g.shown,
-                { slot: g.slot, zone: null, caption: null },
-                g.label,
-              )}
-            </li>
-          ))}
-        </ul>
-        {errors.photos && (
-          <FieldError id="photos-error">{errors.photos}</FieldError>
-        )}
-      </fieldset>
-
-      {(marks.length > 0 || strays.length > 0) && (
+    <PhotoViewer photos={viewed}>
+      <div className="grid gap-7">
+        <input
+          ref={input}
+          type="file"
+          accept="image/*,.heic,.heif"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={chosen}
+        />
         <fieldset className="grid gap-3">
-          <legend className={legendClass}>
-            Fotos de los daños{" "}
-            <span className="font-semibold text-ink-muted">(opcional)</span>
+          <legend
+            className={cn(
+              legendClass,
+              "flex w-full items-baseline justify-between gap-3",
+            )}
+          >
+            <span>Las cinco fotos</span>
+            <span className="numeric text-app-label font-semibold text-ink-muted">
+              {taken} de {GUIDED_PHOTOS}
+            </span>
           </legend>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
-            {marks.map((m, i) => {
-              const name = `Daño ${i + 1}: ${m.label}`;
-              const s = shownOf(
-                itemOf("damage", m.zone),
-                saved.find((p) => p.slot === "damage" && p.zone === m.zone),
-              );
-              return (
-                <li key={m.zone} className="grid min-w-0 content-start gap-2">
-                  {picture(
-                    s,
-                    `${i + 1}. ${m.label}`,
-                    <span className="grid size-full place-items-center bg-surface-paper">
-                      <span className="grid size-10 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink">
-                        {i + 1}
-                      </span>
-                    </span>,
-                  )}
-                  {actions(
-                    s,
-                    { slot: "damage", zone: m.zone, caption: null },
-                    name,
-                  )}
-                </li>
-              );
-            })}
-            {strays.map((p) => {
-              const name = photoName(p);
-              return (
-                <li key={p.id} className="grid min-w-0 content-start gap-2">
-                  {picture(
-                    { state: "sent", id: p.id, thumb: p.thumb },
-                    name,
-                    null,
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Quitar la foto: ${name}`}
-                    className={quiet}
-                    onClick={() => void remove(p.id, name)}
-                  >
-                    <Trash
-                      aria-hidden="true"
-                      weight="bold"
-                      className="size-4"
-                    />
-                    Quitar
-                  </button>
-                </li>
-              );
-            })}
+          {noneOn && (
+            <p id="fotos-nota" className="text-app-label text-ink-muted">
+              {heldNote}
+            </p>
+          )}
+          <ul
+            data-step-missing={missing || undefined}
+            className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3"
+          >
+            {guided.map((g) => (
+              <li key={g.slot} className="grid min-w-0 content-start gap-2">
+                {picture(
+                  g.shown,
+                  g.label,
+                  <PhotoOutline slot={g.slot} moto={moto} />,
+                )}
+                <p className="text-app-meta text-ink-muted">{g.hint}</p>
+                {actions(
+                  g.shown,
+                  { slot: g.slot, zone: null, caption: null },
+                  g.label,
+                )}
+              </li>
+            ))}
           </ul>
         </fieldset>
-      )}
 
-      <fieldset className="grid gap-3">
-        <legend
-          className={cn(
-            legendClass,
-            "flex w-full items-baseline justify-between gap-3",
-          )}
-        >
-          <span>
-            Otras fotos{" "}
-            <span className="font-semibold text-ink-muted">(opcional)</span>
-          </span>
-          <span className="numeric text-app-label font-semibold text-ink-muted">
-            {extras} de {EXTRA_PHOTOS_MAX}
-          </span>
-        </legend>
-        {(extrasSaved.length > 0 || extrasOnWay.length > 0) && (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
-            {extrasSaved.map((p) => {
-              const name = p.caption ?? "Otra foto";
-              const s: Shown = { state: "sent", id: p.id, thumb: p.thumb };
-              return (
-                <li key={p.id} className="grid min-w-0 content-start gap-2">
-                  {picture(s, name, null)}
-                  {actions(
-                    s,
-                    { slot: "extra", zone: null, caption: p.caption },
-                    name,
-                  )}
-                </li>
-              );
-            })}
-            {extrasOnWay
-              .filter((i) => !i.done)
-              .map((i) => {
-                const name = i.caption ?? "Otra foto";
-                const s = shownOf(i, undefined);
+        {(marks.length > 0 || strays.length > 0) && (
+          <fieldset className="grid gap-3">
+            <legend className={legendClass}>
+              Fotos de los daños{" "}
+              <span className="font-semibold text-ink-muted">(opcional)</span>
+            </legend>
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
+              {marks.map((m, i) => {
+                const name = `Daño ${i + 1}: ${m.label}`;
+                const s = shownOf(
+                  itemOf("damage", m.zone),
+                  saved.find((p) => p.slot === "damage" && p.zone === m.zone),
+                );
                 return (
-                  <li key={i.key} className="grid min-w-0 content-start gap-2">
-                    {picture(s, name, null)}
+                  <li key={m.zone} className="grid min-w-0 content-start gap-2">
+                    {picture(
+                      s,
+                      `${i + 1}. ${m.label}`,
+                      <span className="grid size-full place-items-center bg-surface-paper">
+                        <span className="grid size-10 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink">
+                          {i + 1}
+                        </span>
+                      </span>,
+                    )}
                     {actions(
                       s,
-                      { slot: "extra", zone: null, caption: i.caption },
+                      { slot: "damage", zone: m.zone, caption: null },
                       name,
                     )}
                   </li>
                 );
               })}
-          </ul>
+              {strays.map((p) => {
+                const name = photoName(p);
+                return (
+                  <li key={p.id} className="grid min-w-0 content-start gap-2">
+                    {picture(
+                      { state: "sent", id: p.id, thumb: p.thumb },
+                      name,
+                      null,
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Quitar la foto: ${name}`}
+                      className={quiet}
+                      onClick={() => void remove(p.id, name)}
+                    >
+                      <Trash
+                        aria-hidden="true"
+                        weight="bold"
+                        className="size-4"
+                      />
+                      Quitar
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
         )}
-        {extras < EXTRA_PHOTOS_MAX && (
-          <div className="grid gap-2 sm:flex sm:items-end">
-            <div className="grid flex-1 gap-1.5">
-              <label
-                htmlFor="foto-leyenda"
-                className="text-app-label font-bold"
-              >
-                Qué muestra{" "}
-                <span className="font-semibold text-ink-muted">(opcional)</span>
-              </label>
-              <Input
+
+        <fieldset className="grid gap-3">
+          <legend
+            className={cn(
+              legendClass,
+              "flex w-full items-baseline justify-between gap-3",
+            )}
+          >
+            <span>
+              Otras fotos{" "}
+              <span className="font-semibold text-ink-muted">(opcional)</span>
+            </span>
+            <span className="numeric text-app-label font-semibold text-ink-muted">
+              {extras} de {EXTRA_PHOTOS_MAX}
+            </span>
+          </legend>
+          {(extrasSaved.length > 0 || extrasOnWay.length > 0) && (
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
+              {extrasSaved.map((p) => {
+                const name = p.caption ?? "Otra foto";
+                const s: Shown = { state: "sent", id: p.id, thumb: p.thumb };
+                return (
+                  <li key={p.id} className="grid min-w-0 content-start gap-2">
+                    {picture(s, name, null)}
+                    {actions(
+                      s,
+                      { slot: "extra", zone: null, caption: p.caption },
+                      name,
+                    )}
+                  </li>
+                );
+              })}
+              {extrasOnWay
+                .filter((i) => !i.done)
+                .map((i) => {
+                  const name = i.caption ?? "Otra foto";
+                  const s = shownOf(i, undefined);
+                  return (
+                    <li
+                      key={i.key}
+                      className="grid min-w-0 content-start gap-2"
+                    >
+                      {picture(s, name, null)}
+                      {actions(
+                        s,
+                        { slot: "extra", zone: null, caption: i.caption },
+                        name,
+                      )}
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+          {extras < EXTRA_PHOTOS_MAX && (
+            <div className="grid gap-2 sm:flex sm:items-start">
+              <PhotoCaption
+                ref={captionField}
                 id="foto-leyenda"
-                autoComplete="off"
-                maxLength={CAPTION_MAX}
                 value={caption}
-                onChange={(e) => setCaption(e.currentTarget.value)}
-                // Enter here is «Agregar foto», never the step's «Seguir».
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                  e.preventDefault();
-                  addExtra();
+                onValue={(v) => {
+                  setCaption(v);
+                  if (v.trim()) setCaptionMissing(false);
                 }}
+                missing={captionMissing}
+                onEnter={addExtra}
                 placeholder="Ej.: Llanta de repuesto"
               />
+              <button
+                type="button"
+                aria-disabled={noneOn || undefined}
+                aria-describedby={noneOn ? "fotos-nota" : undefined}
+                className={cn(
+                  quiet,
+                  "min-h-tap-lg flex-none px-5 sm:mt-beside-field sm:w-auto",
+                )}
+                onClick={addExtra}
+              >
+                <Plus aria-hidden="true" weight="bold" className="size-4.5" />
+                Agregar foto
+              </button>
             </div>
-            <button
-              type="button"
-              aria-disabled={noneOn || undefined}
-              aria-describedby={noneOn ? "fotos-nota" : undefined}
-              className={cn(quiet, "min-h-tap-lg flex-none px-5 sm:w-auto")}
-              onClick={addExtra}
-            >
-              <Plus aria-hidden="true" weight="bold" className="size-4.5" />
-              Agregar foto
-            </button>
-          </div>
-        )}
-      </fieldset>
+          )}
+        </fieldset>
 
-      {noneChoice}
-    </div>
+        {noneChoice}
+      </div>
+    </PhotoViewer>
   );
 }

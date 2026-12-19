@@ -1,6 +1,6 @@
 import type { FieldErrors } from "@/shared/result";
-import { belongingError } from "./belongings";
-import { damageError } from "./damage";
+import { belongingError, NOTHING_LEFT } from "./belongings";
+import { damageError, NO_DAMAGE } from "./damage";
 import { GUIDED_PHOTOS } from "./photos";
 
 // The reception flow (docs/f2.md, R8): the steps built so far, what each keeps, and its answers.
@@ -270,14 +270,28 @@ const MESSAGES = {
 const isCode = (c: string): c is keyof typeof MESSAGES =>
   Object.hasOwn(MESSAGES, c);
 
-/** Each code's words at its field. */
+/** Where a rule about a whole step is said (docs/forms.md, "A step's own rule"): no field shows it; the step's toast does. */
+export const STEP_PROBLEM = "paso";
+// Something, or the step's «none»: steps 3, 5, 6 and 7.
+const WHOLE_STEP = new Set([
+  "reported.falta",
+  `${NO_DAMAGE}.falta`,
+  `${NO_DAMAGE}.ambos`,
+  `${NOTHING_LEFT}.falta`,
+  `${NOTHING_LEFT}.ambos`,
+  "photos",
+  `${PHOTOS_NONE}.ambos`,
+]);
+
+/** Each code's words at its field, or the step's. */
 export function receptionFieldErrors(codes: string[]): FieldErrors {
   const out: FieldErrors = {};
   for (const code of codes) {
     const [field, text] = isCode(code)
       ? [code.split(".")[0], MESSAGES[code]]
       : (damageError(code) ?? belongingError(code) ?? []);
-    if (field && text) out[field] ??= text;
+    if (field && text)
+      out[WHOLE_STEP.has(code) ? STEP_PROBLEM : field] ??= text;
   }
   return out;
 }

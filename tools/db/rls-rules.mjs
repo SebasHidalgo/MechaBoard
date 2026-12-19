@@ -132,12 +132,17 @@ export const API_FUNCTIONS = {
   authenticated: [
     "app.live_allowed(topic text, extension text)",
     "app.photo_file_allowed(name text, op text)",
+    "app.photo_file_gone(name text, sender text)",
   ],
 };
 // Our policies on Realtime's messages, when Realtime is there; any other would widen who hears what.
 const LIVE_POLICIES = ["live_hear", "live_track"];
 // Our policies on Storage's objects, when Storage is there; any other would open a file to someone (F2-I).
-const STORAGE_POLICIES = ["reception_photos_read", "reception_photos_write"];
+const STORAGE_POLICIES = [
+  "reception_photos_read",
+  "reception_photos_write",
+  "reception_photos_delete",
+];
 
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
 export const DEFINER_FUNCTIONS = {

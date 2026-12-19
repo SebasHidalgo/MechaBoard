@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logStep } from "@/server/log";
 
-// The photos' private bucket (docs/f2.md, R9): the person's own session writes and signs, so Storage's policies ask app.photo_file_allowed; deletions take the server's key.
+// The photos' private bucket (docs/f2.md, R9): the person's own session writes, signs and deletes, so Storage's policies ask the database; the daily job's deletions take the server's key.
 
 const PHOTO_BUCKET = "reception-photos";
 /** A thumbnail's link lasts as long as a page is read; the full photo's only to open it. */
@@ -70,6 +70,20 @@ export async function signedLinks(
       });
     }
   return links;
+}
+
+/** Deletes files as the person: Storage lets them delete only a file no photo names, that they took out or sent (app.photo_file_gone). Answers the ones it deleted. */
+export async function dropFiles(paths: string[]): Promise<string[]> {
+  const { data, error } = await (
+    await supabaseServer()
+  ).storage
+    .from(PHOTO_BUCKET)
+    .remove(paths);
+  if (error) {
+    logStep("photo.drop_failed", { status: storageStatus(error) });
+    return [];
+  }
+  return (data ?? []).map((o) => o.name);
 }
 
 /** Whether this server holds the key that deletes files; without it (a local build) they wait in their queue. */

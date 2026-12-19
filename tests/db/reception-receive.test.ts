@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
+import { as as inContext } from "./support/contexts";
 import { teamShop } from "./support/team";
 
 // Receiving at the counter (F2-H, R8's step 8, R14, R18): the action and the module, called directly; each rule step 8 shows, the server holds.
@@ -26,6 +27,11 @@ vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
   requireShopSession: async () => fake.session,
   currentUser: async () => fake.session && { id: fake.session.ctx.profileId },
+}));
+// The files of photos taken out go after the answer (dropTakenOut): the photo module's tests cover it.
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: () => {},
 }));
 vi.mock("next/headers", () => ({
   headers: async () =>
@@ -586,9 +592,21 @@ describe("the received reception", () => {
     expect(await receptionById(shop.ctx.owner, open.id)).toBeNull();
   });
 
-  it("keeps the customer as received; an erasure takes their name, and leaves the words and who accepted to the owner and the admin for 12 months (R16, R18)", async () => {
+  it("keeps the customer as received; an erasure takes their name, and leaves the words, who accepted and the corrections' words to the owner and the admin for 12 months (R16, R18, F2-I2)", async () => {
     const d = await ready();
     await receive(await step8(d.id));
+    expect(
+      await inContext(
+        "app_user",
+        {
+          person: shop.ctx.admin.profileId,
+          shop: shop.shopId,
+          settings: { "app.correcting": "on" },
+        },
+        "UPDATE receptions SET reported = 'Frenos y ruido.' WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([{ id: d.id }]);
     await owner.query(
       "UPDATE customers SET name = 'Ana Ñ Cambiada' WHERE id = $1",
       [d.customer],
@@ -604,16 +622,58 @@ describe("the received reception", () => {
       expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
         owner: { name: null },
         broughtByName: null,
-        reported: "Frenos.",
+        reported: "Frenos y ruido.",
         keptUntil: until,
+        restricted: false,
         accepted: { by: "Ana Ñ Recibe", text },
+        corrections: [
+          {
+            part: "reported",
+            before: { reported: "Frenos." },
+            after: { reported: "Frenos y ruido." },
+          },
+        ],
       });
     for (const role of ["reception", "mechanic"] as const)
       expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
         owner: { name: null },
         reported: null,
         keptUntil: null,
+        // The page says the words are kept out of their sight, never «Nada anotado».
+        restricted: true,
         accepted: { by: null, text },
+        corrections: [
+          {
+            part: "reported",
+            before: { reported: null },
+            after: { reported: null },
+          },
+        ],
+      });
+  });
+
+  it("keeps nothing of one already 12 months old at its erasure: no role is told its words are kept (R16, F2-I2's review)", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months', promised_at = promised_at - interval '13 months' WHERE id = $1",
+        [d.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    await eraseCustomer(shop.ctx.owner, d.customer);
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
+        reported: null,
+        keptUntil: null,
+        restricted: false,
       });
   });
 

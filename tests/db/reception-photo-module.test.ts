@@ -12,6 +12,7 @@ import {
 import type { PhotoSlot } from "@/lib/photos";
 import {
   drainPhotoDeletions,
+  dropTakenOut,
   photoFile,
   photoInput,
   photoPlace,
@@ -36,6 +37,22 @@ type PhotoInput = NonNullable<ReturnType<typeof photoInput>>;
 // The photo's server side (docs/f2.md, R9, F2-I): where a photo may go before its files travel, its row once they arrived, removing, and opening the full one.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+// Storage's API, as each deletion asks it: what the person's session deletes, and what the daily job's key does.
+const storage = vi.hoisted(() => ({
+  drops: (paths: string[]) => paths,
+  dropped: [] as string[][],
+  removed: [] as string[][],
+}));
+vi.mock("@/server/photos/storage", async (original) => ({
+  ...(await original<typeof import("@/server/photos/storage")>()),
+  dropFiles: async (paths: string[]) => {
+    storage.dropped.push(paths);
+    return storage.drops(paths);
+  },
+  removeFiles: async (paths: string[]) => {
+    storage.removed.push(paths);
+  },
+}));
 type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
@@ -112,6 +129,26 @@ const slotsOf = async (receptionId: string) =>
     )
   ).rows;
 
+// Received yesterday, Costa Rica's day before today, as only the database's owner can set it.
+async function receivedYesterday(id: string) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(
+      "UPDATE receptions SET received_at = received_at - interval '1 day', promised_at = promised_at WHERE id = $1",
+      [id],
+    );
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 beforeAll(async () => {
   shop = await teamShop("fotos servidor");
   other = await teamShop("fotos servidor vecino");
@@ -186,7 +223,7 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     });
   });
 
-  it("names its files by shop, reception and a name of the send's own; refuses another role, another shop's reception, an unmarked zone, a fifth extra", async () => {
+  it("names its files by shop, reception and a folder of the send's own, photo.jpg and thumb.jpg (F2-I2); refuses another role, another shop's reception, an unmarked zone, a fifth extra", async () => {
     const d = await draft();
     const place = await photoPlace(
       shop.ctx.reception,
@@ -195,13 +232,13 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     );
     expect(place).toMatchObject({ ok: true });
     if (!place.ok) return;
-    const file = place.path.slice(`${shop.shopId}/${d.id}/`.length, -4);
+    const folder = place.path.slice(`${shop.shopId}/${d.id}/`.length, -10);
     expect(place.path).toMatch(
-      /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/,
+      /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/photo\.jpg$/,
     );
     expect(place.path.startsWith(`${shop.shopId}/${d.id}/`)).toBe(true);
-    expect(file).not.toBe(place.id);
-    expect(place.thumbPath).toBe(`${shop.shopId}/${d.id}/${file}-t.jpg`);
+    expect(folder).not.toBe(place.id);
+    expect(place.thumbPath).toBe(`${shop.shopId}/${d.id}/${folder}/thumb.jpg`);
     expect(await sent(shop.ctx.mechanic, input(d.id, "front"))).toBe("cerrada");
     expect(await sent(other.ctx.owner, input(d.id, "front"))).toBe("no-esta");
     expect(
@@ -210,6 +247,8 @@ describe("a photo's place (F2-I, R9, R12)", () => {
     expect(
       await sent(shop.ctx.reception, input(d.id, "damage", { zone: "hood" })),
     ).toMatchObject({ id: expect.any(String) });
+    // Every extra says what it shows (F2-I2).
+    expect(await sent(shop.ctx.admin, input(d.id, "extra"))).toBe("leyenda");
     for (let i = 0; i < 4; i++)
       expect(
         await sent(
@@ -217,7 +256,9 @@ describe("a photo's place (F2-I, R9, R12)", () => {
           input(d.id, "extra", { caption: `Foto ${i}` }),
         ),
       ).toMatchObject({ id: expect.any(String) });
-    expect(await sent(shop.ctx.owner, input(d.id, "extra"))).toBe("llena");
+    expect(
+      await sent(shop.ctx.owner, input(d.id, "extra", { caption: "Otra" })),
+    ).toBe("llena");
   });
 
   it("a send repeated while the first one is still on its way keeps the first one's photo, and names its own files apart", async () => {
@@ -277,6 +318,45 @@ describe("a photo's place (F2-I, R9, R12)", () => {
       ).rows[0],
     ).toEqual({ photos_none_reason: null });
   });
+
+  it("an extra whose day ends between its place and its row: the database refuses it at midnight, said as «cerrada»; the owner still adds one (R12)", async () => {
+    const d = await draft();
+    for (const slot of ["front", "back", "left", "right", "dashboard"] as const)
+      expect(await sent(shop.ctx.reception, input(d.id, slot))).toBeTypeOf(
+        "object",
+      );
+    await receiveAsOwner(owner, "id = $1", [d.id]);
+    await receivedYesterday(d.id);
+    const extra = input(d.id, "extra", { caption: "Rayón nuevo" });
+    expect(await sent(shop.ctx.reception, extra)).toBe("cerrada");
+    const { received_at } = (
+      await owner.query("SELECT received_at FROM receptions WHERE id = $1", [
+        d.id,
+      ])
+    ).rows[0];
+    // The server's clock still on the day received, the database's past its midnight.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(received_at.getTime() + 60_000));
+      const place = await photoPlace(shop.ctx.reception, extra, undefined);
+      if (!place.ok || place.recorded) throw new Error("no place");
+      expect(
+        await recordPhoto(shop.ctx.reception, {
+          ...extra,
+          id: place.id,
+          path: place.path,
+          thumbPath: place.thumbPath,
+          bytes: 240_000,
+          width: 1600,
+          height: 1200,
+        }),
+      ).toEqual({ ok: false, problem: "cerrada" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await sent(shop.ctx.owner, extra)).toBeTypeOf("object");
+    expect(await slotsOf(d.id)).toHaveLength(6);
+  });
 });
 
 describe("one at a time per reception (F2-I, R9)", () => {
@@ -327,6 +407,33 @@ describe("one at a time per reception (F2-I, R9)", () => {
       "DELETE FROM reception_photos WHERE reception_id = $1 AND slot = $2",
       [id, slot],
     );
+
+  it("two sends to one slot at once, from two phones: both recorded in turn, the later one stands, the earlier one's files wait for deletion", async () => {
+    const d = await draft();
+    const front = input(d.id, "front");
+    const a = await photoPlace(shop.ctx.reception, front, randomUUID());
+    const b = await photoPlace(shop.ctx.admin, front, randomUUID());
+    if (!a.ok || !b.ok) throw new Error("no place");
+    const files = { bytes: 240_000, width: 1600, height: 1200 };
+    const [ra, rb] = await whileHeld(
+      (c) => c.query("SELECT app.hold_reception($1)", [d.id]),
+      () =>
+        Promise.all([
+          recordPhoto(shop.ctx.reception, { ...front, ...a, ...files }),
+          recordPhoto(shop.ctx.admin, { ...front, ...b, ...files }),
+        ]),
+    );
+    expect([ra.ok, rb.ok]).toEqual([true, true]);
+    const stands = (
+      await owner.query(
+        "SELECT id FROM reception_photos WHERE reception_id = $1",
+        [d.id],
+      )
+    ).rows.map((r) => r.id);
+    expect(stands).toHaveLength(1);
+    const gone = stands[0] === a.id ? b : a;
+    expect(await queued(d.id)).toEqual([gone.path, gone.thumbPath].sort());
+  });
 
   it("a step 7 saved while a photo is taken out reads the photos after it: never saved with four", async () => {
     const d = await withFive();
@@ -468,9 +575,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     expect(
       await sent(shop.ctx.reception, input(r.id, "damage", { zone: "hood" })),
     ).toBe("recibida");
-    expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toMatchObject({
-      ok: true,
-    });
+    expect(await sent(shop.ctx.owner, input(r.id, "extra"))).toBe("leyenda");
+    expect(
+      await sent(shop.ctx.owner, input(r.id, "extra", { caption: "Rayón" })),
+    ).toMatchObject({ ok: true });
   });
 
   it("opens the full photo for each role that sees it: a draft's for those who receive, a received one's for every member, after an erasure for the owner and the admin", async () => {
@@ -498,6 +606,36 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
 describe("the files' deletion", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    storage.drops = (paths) => paths;
+    storage.dropped.length = 0;
+    storage.removed.length = 0;
+  });
+
+  it("goes at once for who took the photo out, as them; what Storage refuses waits in its queue for the daily job (F2-I2)", async () => {
+    const d = await draft();
+    const a = await sent(shop.ctx.reception, input(d.id, "front"));
+    const b = await sent(shop.ctx.reception, input(d.id, "back"));
+    if (typeof a !== "object" || typeof b !== "object")
+      throw new Error("no photo");
+    await removePhoto(shop.ctx.admin, d.id, a.id);
+    const ofThis = () => storage.dropped.flat().filter((p) => p.includes(d.id));
+    // Another person's call deletes nothing of theirs.
+    await dropTakenOut(shop.ctx.reception);
+    expect(ofThis()).toEqual([]);
+    expect(await dropTakenOut(shop.ctx.admin)).toBeGreaterThanOrEqual(2);
+    expect(ofThis().sort()).toEqual([a.path, a.thumbPath].sort());
+    expect(await queued(d.id)).toEqual([]);
+
+    storage.drops = () => [];
+    await removePhoto(shop.ctx.admin, d.id, b.id);
+    expect(await dropTakenOut(shop.ctx.admin)).toBe(0);
+    expect(await queued(d.id)).toEqual([b.path, b.thumbPath].sort());
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
+    expect(await drainPhotoDeletions()).toBeGreaterThanOrEqual(2);
+    expect(storage.removed.flat()).toEqual(
+      expect.arrayContaining([b.path, b.thumbPath]),
+    );
+    expect(await queued(d.id)).toEqual([]);
   });
 
   it("waits in its queue on a server without the key", async () => {
