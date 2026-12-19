@@ -26,6 +26,13 @@ const row = (id: string) =>
 const at = (id: string, n: number) => new RegExp(`recepcion=${id}&paso=${n}$`);
 const words = (page: Page) =>
   page.getByRole("textbox", { name: "Lo que dice el cliente" });
+// Step 3 loaded: its shortcuts come with the scripts, so its field is hydrated (React rewrites a textarea's value then).
+async function typable(page: Page) {
+  await expect(
+    page.getByRole("group", { name: "Toque lo que reporta" }),
+  ).toBeVisible();
+  return words(page);
+}
 // A step of the list: a button on a step's form, a link elsewhere; the phone's step header opens it.
 const chosen = (page: Page, title: string) =>
   page
@@ -154,7 +161,7 @@ test("leaving the reception with changes asks: «Seguir editando», «Salir sin 
   const d = await ready(t);
   await signIn(page, t.reception.email);
   await page.goto(stepUrl(d.id, 3));
-  await words(page).fill("Primero.");
+  await (await typable(page)).fill("Primero.");
   const out = page.getByRole("link", { name: "Salir" });
 
   await out.click();
@@ -170,7 +177,7 @@ test("leaving the reception with changes asks: «Seguir editando», «Salir sin 
 
   // Emptied, as a move: saved, then out.
   await page.goto(stepUrl(d.id, 3));
-  await words(page).fill("");
+  await (await typable(page)).fill("");
   await out.click();
   await leave(page).getByRole("button", { name: "Guardar y salir" }).click();
   await expect(page).toHaveURL(/\/app$/);
@@ -238,7 +245,7 @@ test("another person's save of the same step meanwhile opens the conflict; «Gua
   const d = await ready(t);
   const page = await as(browser, t.reception);
   await page.goto(stepUrl(d.id, 3));
-  await words(page).fill("Lo mío.");
+  await (await typable(page)).fill("Lo mío.");
   await written(
     t.owner,
     "UPDATE receptions SET reported = 'Lo de la dueña.' WHERE id = $1 RETURNING id",
