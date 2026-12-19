@@ -1,6 +1,11 @@
 "use client";
 
-import { CaretLeft, CaretRight, X } from "@phosphor-icons/react/dist/ssr";
+import {
+  CaretLeft,
+  CaretRight,
+  CircleNotch,
+  X,
+} from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -89,8 +94,9 @@ export function PhotoViewer({
   const [isOpen, setIsOpen] = useState(false);
   // Which way the last move went, for its slide; 0 as it opens.
   const [way, setWay] = useState<-1 | 0 | 1>(0);
-  const [loaded, setLoaded] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  // The photos whose full file has arrived, or could not, since the viewer opened.
+  const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const full = useRef<HTMLImageElement>(null);
   const thumb = useRef<HTMLImageElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -112,7 +118,8 @@ export function PhotoViewer({
     if (!photos.some((p) => p.id === id)) return false;
     opener.current = { link: from, list: from.closest("ul, ol") };
     setWay(0);
-    setFailed(null);
+    setLoaded(new Set());
+    setFailed(new Set());
     setShownId(id);
     setIsOpen(true);
     return true;
@@ -124,6 +131,9 @@ export function PhotoViewer({
     setShownId(next.id);
   };
   const close = () => setIsOpen(false);
+  const add = (to: ReadonlySet<string>, id: string) => new Set(to).add(id);
+  // The photo shown and those on either side: theirs start loading now, so a move shows them sharp sooner (F2-I3).
+  const near = [at - 1, at, at + 1].flatMap((i) => photos[i] ?? []);
 
   return (
     <Opener.Provider value={open}>
@@ -235,50 +245,85 @@ export function PhotoViewer({
                     />
                   </button>
                 )}
-                <figure
-                  key={view.id}
-                  className={cn(
-                    "relative h-full min-h-0 w-full group-data-[state=closed]:animate-dialog-out motion-reduce:animate-none",
-                    way === 1
-                      ? "animate-photo-next"
-                      : way === -1
-                        ? "animate-photo-prev"
-                        : "animate-dialog-in",
-                  )}
-                >
-                  {view.thumb && (
-                    // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
-                    <img
-                      ref={thumb}
-                      src={view.thumb}
-                      alt=""
-                      draggable={false}
-                      className={cn(
-                        "absolute inset-0 size-full object-contain",
-                        loaded === view.id && "invisible",
-                      )}
-                    />
-                  )}
-                  {failed === view.id ? (
-                    <p className="absolute inset-0 grid place-items-center text-center font-semibold">
-                      Esta foto no se pudo abrir. Cierre y vuelva a intentarlo.
+                <div className="relative h-full min-h-0 w-full">
+                  {near.map((p) => {
+                    const shown = p.id === view.id;
+                    const sharp = loaded.has(p.id);
+                    return (
+                      <figure
+                        key={p.id}
+                        aria-hidden={!shown || undefined}
+                        data-shown={shown || undefined}
+                        className={cn(
+                          "absolute inset-0",
+                          !shown
+                            ? "invisible"
+                            : cn(
+                                "group-data-[state=closed]:animate-dialog-out motion-reduce:animate-none",
+                                way === 1
+                                  ? "animate-photo-next"
+                                  : way === -1
+                                    ? "animate-photo-prev"
+                                    : "animate-dialog-in",
+                              ),
+                        )}
+                      >
+                        {p.thumb && (
+                          // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+                          <img
+                            ref={shown ? thumb : undefined}
+                            src={p.thumb}
+                            alt=""
+                            draggable={false}
+                            // Under the full photo until its fade is over: never a jump.
+                            className={cn(
+                              "absolute inset-0 size-full object-contain",
+                              sharp &&
+                                "invisible transition-[visibility] delay-(--duration-slow)",
+                            )}
+                          />
+                        )}
+                        {failed.has(p.id) ? (
+                          <p className="absolute inset-0 grid place-items-center text-center font-semibold">
+                            Esta foto no se pudo abrir. Cierre y vuelva a
+                            intentarlo.
+                          </p>
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+                          <img
+                            ref={shown ? full : undefined}
+                            src={p.href}
+                            alt={p.name}
+                            onLoad={() => setLoaded((l) => add(l, p.id))}
+                            onError={() => setFailed((f) => add(f, p.id))}
+                            draggable={false}
+                            className={cn(
+                              "absolute inset-0 size-full object-contain transition-opacity duration-(--duration-slow) ease-standard motion-reduce:transition-none",
+                              sharp ? "opacity-100" : "opacity-0",
+                            )}
+                          />
+                        )}
+                      </figure>
+                    );
+                  })}
+                  {/* Quiet, and only once it takes a moment: the sharp photo is on its way. */}
+                  {!loaded.has(view.id) && !failed.has(view.id) && (
+                    <p
+                      key={view.id}
+                      aria-hidden="true"
+                      data-loading-full
+                      className="pointer-events-none absolute inset-x-0 bottom-3 flex animate-loading-in justify-center"
+                    >
+                      <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-inverse/80 px-3 py-1 text-app-meta font-semibold text-ink-inverse">
+                        <CircleNotch
+                          weight="bold"
+                          className="size-3.5 animate-spin motion-reduce:animate-none"
+                        />
+                        Cargando la foto completa
+                      </span>
                     </p>
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
-                    <img
-                      ref={full}
-                      src={view.href}
-                      alt={view.name}
-                      onLoad={() => setLoaded(view.id)}
-                      onError={() => setFailed(view.id)}
-                      draggable={false}
-                      className={cn(
-                        "duration-base absolute inset-0 size-full object-contain transition-opacity",
-                        loaded === view.id ? "opacity-100" : "opacity-0",
-                      )}
-                    />
                   )}
-                </figure>
+                </div>
                 {photos.length > 1 && (
                   <button
                     type="button"

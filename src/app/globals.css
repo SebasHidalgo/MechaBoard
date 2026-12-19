@@ -175,6 +175,8 @@
   --animate-pop-in: pop-in var(--duration-base) var(--ease-standard) both;
   --animate-photo-next: photo-next var(--duration-base) var(--ease-standard);
   --animate-photo-prev: photo-prev var(--duration-base) var(--ease-standard);
+  --animate-loading-in: fade-in var(--duration-base) var(--ease-standard)
+    var(--duration-slow) both;
   @keyframes fade-in {
     from {
       opacity: 0;
