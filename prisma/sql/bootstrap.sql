@@ -2740,7 +2740,7 @@ BEGIN
 END
 $$;
 
--- A file no photo names any more, for a member who receives (F2-I2): who took its photo out, or who sent it (a refused send); Storage reads it to delete it.
+-- A file no photo names, for a member who receives (F2-I2): who queued it (took its photo out), or who sent one never queued (a refused send); Storage reads it to delete it.
 CREATE OR REPLACE FUNCTION app.photo_file_gone(name text, sender text) RETURNS boolean
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2756,7 +2756,8 @@ BEGIN
                  WHERE m.shop_id = parts[1]::uuid AND m.profile_id = sub::uuid AND m.role IN ('owner', 'admin', 'reception'))
     AND NOT EXISTS (SELECT 1 FROM public.reception_photos p
                     WHERE p.shop_id = parts[1]::uuid AND p.reception_id = parts[2]::uuid AND name IN (p.path, p.thumb_path))
-    AND (sender = sub OR EXISTS (SELECT 1 FROM public.photo_deletions d WHERE d.path = name AND d.queued_by = sub::uuid));
+    AND ((sender = sub AND NOT EXISTS (SELECT 1 FROM public.photo_deletions d WHERE d.path = name))
+         OR EXISTS (SELECT 1 FROM public.photo_deletions d WHERE d.path = name AND d.queued_by = sub::uuid));
 END
 $$;
 DO $$

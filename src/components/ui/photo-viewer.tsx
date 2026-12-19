@@ -2,7 +2,7 @@
 
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,9 @@ type ViewedPhoto = {
   href: string;
 };
 
-const Opener = createContext<((id: string) => boolean) | null>(null);
+const Opener = createContext<
+  ((id: string, from: HTMLElement) => boolean) | null
+>(null);
 // Far enough to be a swipe, not a shaky tap.
 const SWIPE = 48;
 
@@ -48,7 +50,7 @@ export function PhotoLink({
       onClick={(e) => {
         if (!open || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey)
           return;
-        if (open(id)) e.preventDefault();
+        if (open(id, e.currentTarget)) e.preventDefault();
       }}
     >
       {children}
@@ -93,13 +95,24 @@ export function PhotoViewer({
   const thumb = useRef<HTMLImageElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
+  // The thumbnail it opened from and its list: a damage's photo has two (step 5's and step 7's).
+  const opener = useRef<{ link: HTMLElement; list: Element | null } | null>(
+    null,
+  );
 
   // A photo taken out meanwhile closes it.
   const at = photos.findIndex((p) => p.id === shownId);
   const view = at >= 0 ? photos[at] : null;
-  const open = (id: string) => {
+  // The photos now and where the last one shown stood, for the focus once it closes.
+  const latest = useRef({ photos, at });
+  useEffect(() => {
+    latest.current = { photos, at: at >= 0 ? at : latest.current.at };
+  });
+  const open = (id: string, from: HTMLElement) => {
     if (!photos.some((p) => p.id === id)) return false;
+    opener.current = { link: from, list: from.closest("ul, ol") };
     setWay(0);
+    setFailed(null);
     setShownId(id);
     setIsOpen(true);
     return true;
@@ -128,10 +141,19 @@ export function PhotoViewer({
                 else if (e.key === "ArrowRight") move(1);
               }}
               onCloseAutoFocus={(e) => {
-                // Back to the thumbnail of the photo it showed last.
-                const link = document.querySelector<HTMLElement>(
-                  `a[data-photo="${view.id}"]`,
-                );
+                // Back to the last photo's thumbnail, in the list it opened from; one taken out meanwhile, the one now in its place.
+                const now = latest.current.photos;
+                const id = now.some((p) => p.id === view.id)
+                  ? view.id
+                  : now[Math.min(latest.current.at, now.length - 1)]?.id;
+                if (!id) return;
+                const from = opener.current;
+                const shown = `a[data-photo="${CSS.escape(id)}"]`;
+                const link =
+                  from?.link.isConnected && from.link.dataset.photo === id
+                    ? from.link
+                    : (from?.list?.querySelector<HTMLElement>(shown) ??
+                      document.querySelector<HTMLElement>(shown));
                 if (!link) return;
                 e.preventDefault();
                 link.focus();

@@ -652,6 +652,31 @@ describe("the received reception", () => {
       });
   });
 
+  it("keeps nothing of one already 12 months old at its erasure: no role is told its words are kept (R16, F2-I2's review)", async () => {
+    const d = await ready();
+    await receive(await step8(d.id));
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+      await c.query(
+        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months', promised_at = promised_at - interval '13 months' WHERE id = $1",
+        [d.id],
+      );
+      await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    await eraseCustomer(shop.ctx.owner, d.customer);
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
+        reported: null,
+        keptUntil: null,
+        restricted: false,
+      });
+  });
+
   it("is still found after an erasure: «Recibir» finds its vehicle by the plate, and the vehicle's history lists it by its number", async () => {
     const d = await ready();
     await receive(await step8(d.id));

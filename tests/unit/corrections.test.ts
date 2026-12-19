@@ -153,6 +153,29 @@ describe("from what to what", () => {
     ).toBe("Lo anotado se borró con los datos del cliente.");
   });
 
+  it("words kept from an erasure, for a role that cannot read them, say so; what is not kept says it went (R16, F2-I2's review)", () => {
+    const erased = {
+      before: { reported: null },
+      after: { reported: null },
+      phones: null,
+      drawing: "car" as const,
+      erased: true,
+      restricted: true,
+    };
+    for (const part of ["reported", "damages", "belongings"])
+      expect(correctionSides({ ...erased, part }).note, part).toBe(
+        "Restringido: lo ven solo Dueño y Administración.",
+      );
+    expect(
+      correctionSides({
+        ...erased,
+        part: "brought_by",
+        before: {},
+        after: {},
+      }).note,
+    ).toBe("Lo anotado se borró con los datos del cliente.");
+  });
+
   it("a side it cannot read says so, never breaks the page", () => {
     expect(sides("reported", null, "x")).toEqual({
       before: "Nada anotado",

@@ -234,6 +234,7 @@ export default async function Page({
                     ...c,
                     drawing: r.drawing,
                     erased: r.erased,
+                    restricted: r.restricted,
                   });
                   return (
                     <li key={c.id} className="grid gap-2 px-4 py-3.5">
