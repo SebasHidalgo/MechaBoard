@@ -370,10 +370,10 @@
     --toast-left: calc(100% * 5 / 11);
   }
 }
-/* Only the page shown counts: one the router keeps sits under an inline display: none (docs/design-system.md, Place); a focused field or a section link lands under the sticky top bar. */
+/* Only the page shown counts: one the router keeps sits under an inline display: none (docs/design-system.md, Place); a focused field or a section link lands a little under the sticky top bar (WebKit reveals a field's text, not its box). */
 :root:has(.top-bar:not([style*="display: none"], [style*="display: none"] *)) {
   --toast-top: calc(var(--top-bar) + 0.5rem);
-  scroll-padding-top: var(--top-bar);
+  scroll-padding-top: calc(var(--top-bar) + var(--spacing-app-lg));
 }
 /* Below 64rem a step's action bar is fixed at the bottom (ActionBar.tsx: its rule, padding and 56 px button): a focused field lands above it. */
 @media (width < 64rem) {

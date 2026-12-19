@@ -14,20 +14,24 @@ async function landsUnderBar(page: Page, path: string) {
   await expect(page.locator(`#${id}`)).toBeVisible();
   // Past the browser's own jump to the target.
   await page.waitForFunction(() => scrollY > 0);
-  const { bar, top, end } = await page.evaluate((target) => {
+  const { bar, padding, top, end } = await page.evaluate((target) => {
     const bar = document.querySelector(".top-bar")!.getBoundingClientRect();
+    const padding = parseFloat(
+      getComputedStyle(document.documentElement).scrollPaddingTop,
+    );
     const top = document.getElementById(target)!.getBoundingClientRect().top;
     const end =
       scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-    return { bar: bar.bottom, top, end };
+    return { bar: bar.bottom, padding, top, end };
   }, id);
   expect(
     top,
     `${path}: the section's top, against the bar's bottom`,
   ).toBeGreaterThanOrEqual(bar - 1);
-  // Lower only when the page has no more to scroll.
+  // A little under it, as a focused field (F2-I2); lower only when the page has no more to scroll.
+  expect(padding, `${path}: the page's scroll padding`).toBe(bar + 16);
   if (!end)
-    expect(top, `${path}: right under the bar`).toBeLessThanOrEqual(bar + 4);
+    expect(top, `${path}: just under the bar`).toBeLessThanOrEqual(padding + 4);
 }
 
 test("a section link in the shop app lands under the top bar", async ({

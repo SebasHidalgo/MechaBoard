@@ -16,6 +16,7 @@ import {
 } from "../support/damages";
 import { typePromise } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
+import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
 
 // Step 7, «Fotos» (F2-I; docs/f2.md, R9): the five, a damage's, the extra ones, the send and its retry, what is kept, who sees them, Storage's own refusals.
@@ -362,9 +363,7 @@ test("the five photos on a phone: each shrunk and without its location, its prog
   await expect(page.getByRole("dialog", { name: "Frente" })).toBeVisible();
   await expect.poll(() => full.length).toBe(1);
   expect(full[0]).toMatch(
-    new RegExp(
-      `/object/sign/reception-photos/${front.path.replaceAll(".", "\\.")}\\?token=`,
-    ),
+    new RegExp(`/object/sign/reception-photos/${literal(front.path)}\\?token=`),
   );
   expect(lifetime(full[0])).toBe(60);
 
@@ -722,7 +721,7 @@ test("two people send the same slot at once: the one recorded last stands on bot
   release();
 
   const [stands] = await fronts();
-  const its = new RegExp(stands.thumb_path.replace(/\./g, "\\."));
+  const its = new RegExp(literal(stands.thumb_path));
   for (const page of [lucia, admin]) {
     await expect(shownPhoto(page, "Frente")).toHaveAttribute("src", its);
     await expect(page.getByText(PHOTO_MESSAGES.guardada)).toHaveCount(0);
@@ -774,7 +773,7 @@ test("live: one person's photos show on another's step 7; a photo changed after 
   await expect(front).toBeFocused();
   await expect(agreed).not.toBeChecked();
   await expect(agreed).toHaveAccessibleDescription(
-    new RegExp(`^${REVIEW_AGAIN.fotos.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+    new RegExp(`^${literal(REVIEW_AGAIN.fotos)}`),
   );
 });
 
