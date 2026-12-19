@@ -152,8 +152,10 @@ export function PhotoViewer({
                 const link =
                   from?.link.isConnected && from.link.dataset.photo === id
                     ? from.link
-                    : (from?.list?.querySelector<HTMLElement>(shown) ??
-                      document.querySelector<HTMLElement>(shown));
+                    : from?.list?.isConnected
+                      ? (from.list.querySelector<HTMLElement>(shown) ??
+                        document.querySelector<HTMLElement>(shown))
+                      : document.querySelector<HTMLElement>(shown);
                 if (!link) return;
                 e.preventDefault();
                 link.focus();

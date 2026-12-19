@@ -54,6 +54,14 @@ export function addMonths(day: string, n: number) {
   return iso(new Date(Date.UTC(y, m - 1 + n, Math.min(d, last), 12)));
 }
 
+/** Postgres's `at + interval '12 months'` in UTC: the same moment a year on, or February's last day. */
+export function yearOn(at: Date) {
+  const until = new Date(at);
+  until.setUTCFullYear(until.getUTCFullYear() + 1);
+  if (until.getUTCDate() !== at.getUTCDate()) until.setUTCDate(0);
+  return until;
+}
+
 export const firstOfMonth = (day: string) => `${day.slice(0, 7)}-01`;
 
 /** A typed day as YYYY-MM-DD, the next one from `today` when the year is left out; null when empty. */

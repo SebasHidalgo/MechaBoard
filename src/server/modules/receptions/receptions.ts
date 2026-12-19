@@ -11,6 +11,7 @@ import {
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
+import { yearOn } from "@/lib/calendar";
 import { phoneShown, vehicleLine } from "@/lib/customer-display";
 import {
   type Correctable,
@@ -815,14 +816,6 @@ export async function receiveReception(
 
 type Answer = { ok: true } | { ok: false; codes: string[] };
 
-// Postgres's `received_at + interval '12 months'` (R16): the same day a year on, or February's last.
-function evidenceUntil(receivedAt: Date) {
-  const until = new Date(receivedAt);
-  until.setUTCFullYear(until.getUTCFullYear() + 1);
-  if (until.getUTCDate() !== receivedAt.getUTCDate()) until.setUTCDate(0);
-  return until;
-}
-
 // R12: the owner and the admin correct any day, reception on the day it was received, in Costa Rica.
 export const mayCorrect = (role: Role, receivedAt: Date, now: Date) =>
   can(role, {
@@ -1174,8 +1167,7 @@ export async function receptionById(
         restricted:
           r.customerSnapshot === null &&
           !can(me.role, { action: "readEvidence" }) &&
-          r.receivedAt !== null &&
-          evidenceUntil(r.receivedAt) > now,
+          yearOn(r.receivedAt) > now,
         receivedAt: r.receivedAt,
         promisedAt: r.promisedAt,
         accepted: {

@@ -467,13 +467,15 @@ describe("the files' deletion queue", () => {
     const [p] = (await photo(shop, d.id, "front")) as { path: string }[];
     const stray = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
     const fresh = `${shop.shopId}/${d.id}/${randomUUID()}.jpg`;
+    const sender = shop.ctx.reception.profileId;
     await owner.query(
-      `INSERT INTO storage.objects (bucket_id, name, created_at)
-       VALUES ($1, $2, now() - interval '2 days'), ($1, $3, now() - interval '2 days'), ($1, $4, now())`,
-      [BUCKET, stray, p.path, fresh],
+      `INSERT INTO storage.objects (bucket_id, name, created_at, owner_id)
+       VALUES ($1, $2, now() - interval '2 days', $5), ($1, $3, now() - interval '2 days', $5), ($1, $4, now(), $5)`,
+      [BUCKET, stray, p.path, fresh, sender],
     );
     const sweep = "SELECT app.queue_stray_photo_files() AS n";
     try {
+      expect(await read(sender, stray)).toBe(1);
       for (const role of ["owner", "admin", "reception"] as const)
         expect(await as("app_user", ctx(shop, role), sweep), role).toBe(
           "42501",
@@ -489,6 +491,8 @@ describe("the files' deletion queue", () => {
       )) as { n: number }[];
       expect(n).toBeGreaterThanOrEqual(1);
       expect(await queued(d.id)).toEqual([stray]);
+      // Once the job queued it, its sender reads it no more: it is the job's (F2-I2's review).
+      expect(await read(sender, stray)).toBe(0);
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
         [stray, p.path, fresh],

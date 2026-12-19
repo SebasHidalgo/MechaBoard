@@ -128,7 +128,7 @@ export function correctionSides(c: {
   phones: { before: string | null; after: string | null } | null;
   drawing: Drawing;
   erased: boolean;
-  restricted?: boolean;
+  restricted: boolean;
 }) {
   const before = sideShown(
     c.part,
