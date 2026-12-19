@@ -350,8 +350,12 @@ export function StepForm({
   };
   // A move with nothing changed here opens the step, writing nothing; any send waits for the one on its way.
   const sending = (e: React.FormEvent<HTMLFormElement>) => {
-    if (pending) return e.preventDefault();
     const by = (e.nativeEvent as SubmitEvent).submitter;
+    if (pending) {
+      // «Guardar y salir» dropped here never leaves after the send on its way.
+      if (by === leaveButton.current) leaveTo.current = null;
+      return e.preventDefault();
+    }
     last.current = by;
     if (by !== leaveButton.current) leaveTo.current = null;
     const to =

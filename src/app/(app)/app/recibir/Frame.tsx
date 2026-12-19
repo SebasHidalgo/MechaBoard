@@ -104,16 +104,31 @@ function StepList({
         return (
           <li key={s.n}>
             {open && form ? (
-              <button
-                type="submit"
-                form={form}
-                name={MOVE}
-                value={s.n}
-                formNoValidate
-                className={cn(opens, "cursor-pointer")}
-              >
-                {inner}
-              </button>
+              <>
+                {/* While a new customer is written, the steps are links: that form asks before one leaves it. */}
+                <button
+                  type="submit"
+                  form={form}
+                  name={MOVE}
+                  value={s.n}
+                  formNoValidate
+                  className={cn(
+                    opens,
+                    "cursor-pointer group-has-[#nuevo-dueno]/pasos:hidden",
+                  )}
+                >
+                  {inner}
+                </button>
+                <Link
+                  href={stepHref(draft.id, s.n)}
+                  className={cn(
+                    opens,
+                    "hidden group-has-[#nuevo-dueno]/pasos:flex",
+                  )}
+                >
+                  {inner}
+                </Link>
+              </>
             ) : open ? (
               <Link href={stepHref(draft.id, s.n)} className={opens}>
                 {inner}
@@ -169,7 +184,7 @@ export function Frame({
   );
   return (
     // The page's end clears the fixed «Atrás» and «Seguir»: under md the shell's own room does.
-    <div className="items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
       {/* Enter in a field is «Seguir»: the form's first button, ahead of the list's. */}
       {form && <DefaultSubmit form={form} />}
       {/* A step hears its vehicle too: its type (step 5's drawing), its plate, its owner, edited from another screen. */}

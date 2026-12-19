@@ -59,7 +59,7 @@ async function ready(t: Awaited<ReturnType<typeof team>>) {
   return d;
 }
 
-test("a step chosen in the list saves what was typed and goes, never asking; an incomplete step is saved and marked; Enter is still «Seguir»", async ({
+test("a step chosen in the list saves what was typed and goes, never asking, on a phone and on a computer; an incomplete step is saved and marked; Enter is still «Seguir»", async ({
   page,
 }) => {
   const t = await team("mover");
@@ -109,6 +109,13 @@ test("a step chosen in the list saves what was typed and goes, never asking; an 
   await name.press("Enter");
   await expect(page).toHaveURL(at(d.id, 3));
   expect((await row(d.id)).brought_by_name).toBe("Eva Ñ Trae");
+
+  // On a computer the list stands beside the step: the same move.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await words(page).fill("Desde la computadora.");
+  await chosen(page, "Entrega y aceptación").click();
+  await expect(page).toHaveURL(at(d.id, 8));
+  expect((await row(d.id)).reported).toBe("Desde la computadora.");
 });
 
 test("what cannot be saved keeps the person on the step, at its field, and the toast says why; step 8's typed name goes along with its moves", async ({
@@ -188,6 +195,36 @@ async function as(browser: Browser, who: Person) {
   return page;
 }
 
+test("while a new customer is written on step 2, the list's steps are links: that form asks before one leaves it, and «Seguir editando» keeps what was typed", async ({
+  page,
+}) => {
+  const t = await team("mover-nuevo");
+  const d = await ready(t);
+  const { revision } = await row(d.id);
+  await signIn(page, t.reception.email);
+  await page.goto(stepUrl(d.id, 2));
+  await page.getByRole("link", { name: "El vehículo cambió de dueño" }).click();
+  const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
+  const find = owner.getByRole("searchbox", { name: "Buscar al nuevo dueño" });
+  await find.fill("rosa");
+  await expect(owner.getByRole("status")).toHaveText("Nadie con «rosa».");
+  await owner.getByRole("button", { name: "Cliente nuevo" }).click();
+  const name = page.getByRole("textbox", {
+    name: "Nombre completo",
+    exact: true,
+  });
+  await name.fill("Rosa Ñ Nueva");
+  await go(page, "Qué reporta el cliente");
+  const asks = page.getByRole("dialog", {
+    name: "Tiene cambios sin guardar. ¿Salir sin guardar?",
+  });
+  await expect(asks).toBeVisible();
+  await asks.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(page).toHaveURL(/paso=2/);
+  await expect(name).toHaveValue("Rosa Ñ Nueva");
+  expect((await row(d.id)).revision).toBe(revision);
+});
+
 test("another person's save of the same step meanwhile opens the conflict; «Guardar lo mío» saves and goes on to the step chosen", async ({
   browser,
 }) => {
@@ -210,7 +247,7 @@ test("another person's save of the same step meanwhile opens the conflict; «Gua
   await page.context().close();
 });
 
-test("without scripts, a step of the list sends the step's form: saved, then the step chosen", async ({
+test("without scripts, a step of the list sends the step's form: saved, then the step chosen; what cannot be saved comes back at its field", async ({
   page,
 }) => {
   const t = await team("mover-sin");
@@ -228,5 +265,17 @@ test("without scripts, a step of the list sends the step's form: saved, then the
   await page.goto(stepUrl(d.id, 4));
   await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(page).toHaveURL(at(d.id, 3));
+  expect((await row(d.id)).revision).toBe(revision);
+
+  // What cannot be saved comes back to the step, at its field, with why.
+  await page.goto(stepUrl(d.id, 2));
+  await page.getByText("Lo trae otra persona").click();
+  await page.getByRole("textbox", { name: "Su teléfono" }).fill("88881234");
+  await go(page, "Qué reporta el cliente");
+  await expect(page).toHaveURL(/paso=2/);
+  await expect(toast(page, "alert", MOVED, "error")).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Nombre de quien lo trae" }),
+  ).toHaveAttribute("aria-invalid", "true");
   expect((await row(d.id)).revision).toBe(revision);
 });

@@ -643,8 +643,9 @@ test("the photo viewer: a photo opens large over the page, its full photo loaded
   await expect(still).toHaveURL(STEP_8);
 });
 
-test("the viewer: the full photo fades in over its thumbnail, a quiet sign while it comes; the photos on either side load as it opens, and show sharp at once; with reduced motion no fade (F2-I3)", async ({
+test("the viewer: the full photo fades in over its thumbnail, a quiet sign while it comes; the photos on either side load as it opens, and show sharp at once; with reduced motion no fade; five sent, no «Quitar» without scripts (F2-I3)", async ({
   browser,
+  baseURL,
 }) => {
   const t = await team("visor-suave");
   const d = await atPhotos(t);
@@ -743,6 +744,20 @@ test("the viewer: the full photo fades in over its thumbnail, a quiet sign while
   await release(dashboard);
   expect((await still).opacity).toBe(1);
   for (const go of waiting.values()) go();
+
+  // Five sent: without scripts they go on, and none is offered to take out.
+  const plain = await browser.newContext({
+    baseURL,
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  opened.push(plain);
+  const noScripts = await plain.newPage();
+  await noScripts.goto(stepUrl(d.id, 7));
+  await expect(noScripts.getByText("Las cinco fotos ya están")).toBeVisible();
+  await expect(
+    noScripts.getByRole("button", { name: /^Quitar la foto/ }),
+  ).toHaveCount(0);
 });
 
 test("the viewer with one photo on a wide screen: the photo takes the viewer's width, its loading sign under it (F2-I3)", async ({

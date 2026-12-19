@@ -431,20 +431,22 @@ export function PhotoFields({
               {saved.map((p) => (
                 <li key={p.id} className="grid min-w-0 content-start gap-2">
                   {picture(shownOf(undefined, p), photoName(p), null)}
-                  {/* Its own form, outside the step's (DraftView): the page comes back without it. */}
-                  <button
-                    type="submit"
-                    form={removalForm(p.id)}
-                    aria-label={`Quitar la foto: ${photoName(p)}`}
-                    className={cn(quiet, "justify-self-start")}
-                  >
-                    <Trash
-                      aria-hidden="true"
-                      weight="bold"
-                      className="size-4"
-                    />
-                    Quitar
-                  </button>
+                  {/* Short of five, its own form outside the step's (DraftView): the page comes back without it. */}
+                  {!five && (
+                    <button
+                      type="submit"
+                      form={removalForm(p.id)}
+                      aria-label={`Quitar la foto: ${photoName(p)}`}
+                      className={cn(quiet, "justify-self-start")}
+                    >
+                      <Trash
+                        aria-hidden="true"
+                        weight="bold"
+                        className="size-4"
+                      />
+                      Quitar
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
