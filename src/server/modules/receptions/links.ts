@@ -6,6 +6,7 @@ import {
   CustomerErasedError,
   inBatches,
   JOB_BATCH,
+  LinkNotAllowedError,
   linkTriesSince,
   receiptForGuest,
   receiptPhotoForGuest,
@@ -21,7 +22,7 @@ import {
   PHOTO_SECONDS,
   THUMB_SECONDS,
 } from "@/server/photos/storage";
-import { assertCan, can, ForbiddenError } from "@/shared/permissions";
+import { assertCan, can } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 
 // The customer's link (docs/f2.md, R10, F2-J): a token shown once, only its hash kept; opened signed out, tried at a limited pace.
@@ -70,10 +71,7 @@ export async function makeLink(
     // Voided or erased between the read and the write: the guard's answer, said as the read's.
     if (e instanceof CustomerErasedError)
       return { ok: false as const, code: "cliente.borrado" as const };
-    if (
-      e instanceof ForbiddenError &&
-      e.message === "reception_link_not_allowed"
-    )
+    if (e instanceof LinkNotAllowedError)
       return { ok: false as const, code: "recepcion.anulada" as const };
     throw e;
   });
@@ -97,7 +95,7 @@ export async function revokeLink(
   });
 }
 
-export type LinkLine = {
+type LinkLine = {
   id: string;
   // Null for someone who has left the shop.
   madeBy: string | null;

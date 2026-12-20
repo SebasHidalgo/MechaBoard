@@ -23,6 +23,7 @@ type Made = { link: string; expiresAt: string };
 
 // The customer's link (docs/f2.md, R10, F2-J): made, shown once with WhatsApp and «Copiar enlace», replaced or revoked; the page lists every one.
 export function CustomerLink({
+  shopId,
   receptionId,
   formToken,
   live,
@@ -31,6 +32,7 @@ export function CustomerLink({
   whatsapp,
   vehicle,
 }: {
+  shopId: string;
   receptionId: string;
   formToken: string;
   // The link the customer holds now, as the page words it; null when none is live.
@@ -52,7 +54,7 @@ export function CustomerLink({
   const linkField = useRef<HTMLInputElement>(null);
   // Shown once: the page left behind forgets it (docs/design-system.md, "Messages").
   useEffect(() => () => setMade(null), []);
-  const make = () => makeLinkAction(fields({ receptionId, formToken }));
+  const make = () => makeLinkAction(fields({ shopId, receptionId, formToken }));
   const first = useAction(make, { success: "Enlace creado." });
   const shown = (answer: Awaited<ReturnType<typeof make>>) => {
     if (answer.ok) {
@@ -90,7 +92,7 @@ export function CustomerLink({
       {made && message ? (
         <div
           role="status"
-          className="grid gap-3 rounded-control border-2 border-border-strong bg-accent p-4"
+          className="@container grid gap-3 rounded-control border-2 border-border-strong bg-accent p-4"
         >
           <p className="font-bold">
             Enlace listo. Se muestra una sola vez y vence el{" "}
@@ -107,7 +109,7 @@ export function CustomerLink({
             onFocus={(e) => e.currentTarget.select()}
             className={cn(fieldClass, "min-h-tap text-app-label")}
           />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 @md:grid-cols-2">
             {phone && whatsapp && (
               <Button asChild variant="ink">
                 <a
@@ -202,7 +204,7 @@ export function CustomerLink({
             destructive
             eyebrow="El enlace deja de servir"
             onConfirm={() =>
-              revokeLinkAction(fields({ receptionId, linkId: live.id }))
+              revokeLinkAction(fields({ shopId, receptionId, linkId: live.id }))
             }
             success="Enlace revocado."
             onSuccess={() => setMade(null)}

@@ -7,7 +7,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
@@ -19,7 +18,7 @@ import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
 import { belongingShown, storedBelongings } from "@/lib/belongings";
 import { brand } from "@/lib/brand";
 import { dayShown } from "@/lib/calendar";
-import { momentShown } from "@/lib/corrections";
+import { ended, momentShown } from "@/lib/corrections";
 import {
   phoneShown,
   plateShown,
@@ -40,7 +39,7 @@ import { FUEL_LEVELS, kmShown } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { clientIp } from "@/server/ip";
 import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
-import { Block, Limited } from "./parts";
+import { Block, Limited, Unavailable } from "./parts";
 
 // What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, read only, drawn whole on the server so it reads without scripts.
 export const instant = false;
@@ -48,28 +47,29 @@ export const instant = false;
 const opened = async (params: PageProps<"/r/[token]">["params"]) =>
   receiptOf((await params).token, clientIp(await headers()));
 
+const metadata: Metadata = {
+  title: "Comprobante",
+  description: null,
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 // The preview a chat draws says the shop alone (R10): no plate, no name.
-export async function generateMetadata({
-  params,
-}: PageProps<"/r/[token]">): Promise<Metadata> {
+export async function generateMetadata(
+  props: PageProps<"/r/[token]">,
+): Promise<Metadata> {
   await connection();
-  const r = await opened(params);
+  const r = await opened(props.params);
   const title =
     r && r !== "limit" ? `Recepción en ${r.shop_name}` : "Comprobante";
-  return {
-    title: { absolute: title },
-    description: null,
-    robots: { index: false, follow: false },
-    referrer: "no-referrer",
-    openGraph: { title, type: "website" },
-  };
+  return { ...metadata, openGraph: { title, type: "website" } };
 }
 
 export default async function Page({ params }: PageProps<"/r/[token]">) {
   await connection();
   const r = await opened(params);
   if (r === "limit") return <Limited />;
-  if (!r) notFound();
+  // In the page, not notFound(): after the prerendered shell that would leave the page blank without scripts.
+  if (!r) return <Unavailable />;
   return <ReceiptPage r={r} token={(await params).token} />;
 }
 
@@ -90,7 +90,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
   const corrected = (part: string) =>
     r.corrected[part] ? (
       <p className="numeric text-app-label text-ink-muted">
-        Corregido el {momentShown(new Date(r.corrected[part]))}.
+        {ended(`Corregido el ${momentShown(new Date(r.corrected[part]))}`)}
       </p>
     ) : null;
   const askShop = `Hola, le escribo por la recepción ${number}${r.no_plate ? "" : ` (placa ${plate})`}.`;
@@ -111,7 +111,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
           <Notice tone="danger" title="Esta recepción está anulada">
             <span className="numeric">
               {r.voided_at
-                ? `El taller la anuló el ${momentShown(r.voided_at)}. Lo anotado queda aquí para consulta.`
+                ? `${ended(`El taller la anuló el ${momentShown(r.voided_at)}`)} Lo anotado queda aquí para consulta.`
                 : "Lo anotado queda aquí para consulta."}
             </span>
           </Notice>
@@ -177,7 +177,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
 
         <Block id="lectura" title="Cómo lo recibimos">
           <dl className="grid gap-5 sm:grid-cols-2">
-            <div className="grid gap-1">
+            <div className="grid content-start gap-1">
               <dt className="text-app-label font-semibold text-ink-muted">
                 Kilometraje
               </dt>
@@ -189,7 +189,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
                     : "Nada anotado"}
               </dd>
             </div>
-            <div className="grid gap-2">
+            <div className="grid content-start gap-1">
               <dt className="text-app-label font-semibold text-ink-muted">
                 Combustible
               </dt>
@@ -347,9 +347,9 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
 
         <Block id="acepto" title="Lo que aceptó">
           <p className="numeric">
-            {r.accepted_by ?? "El cliente"} lo aceptó{" "}
-            {r.accepted_via === "link" ? "desde este enlace" : "en el taller"}
-            {r.accepted_at ? `, el ${momentShown(r.accepted_at)}` : ""}.
+            {ended(
+              `${r.accepted_by ?? "El cliente"} lo aceptó ${r.accepted_via === "link" ? "desde este enlace" : "en el taller"}${r.accepted_at ? `, el ${momentShown(r.accepted_at)}` : ""}`,
+            )}
           </p>
           <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
             <figcaption className="text-app-label text-ink-muted">

@@ -35,6 +35,7 @@ export {
   InviteEmailError,
   InviteLimitError,
   LastOwnerError,
+  LinkNotAllowedError,
   ReloadLimitError,
   ShopInvitationError,
   sqlState,

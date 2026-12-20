@@ -130,6 +130,10 @@ export class PhotoError extends Error {
 export class LinkLimitError extends Error {
   name = "LinkLimitError";
 }
+// A customer's link refused (reception_links_guard): its reception not received, or the link already revoked (F2-J).
+export class LinkNotAllowedError extends Error {
+  name = "LinkNotAllowedError";
+}
 // One person's live reloads are full (form_reloads_guard): the page comes back without the values.
 export class ReloadLimitError extends Error {
   name = "ReloadLimitError";
@@ -183,9 +187,9 @@ const REFUSALS: Record<string, () => Error> = {
   // The server checks first (correctReception, voidReception); only a voiding or midnight meanwhile meets MB036, a forged request MB037.
   MB036: () => new CorrectionClosedError("reception_correction_not_allowed"),
   MB037: () => new ForbiddenError("reception_void_not_allowed"),
-  // The server counts first (receiptByToken); only tries made meanwhile, or the server skipped, meet MB046. A link only for a received reception: the panel offers none else, so MB047 is a change meanwhile.
+  // The server counts first (receiptByToken); only tries made meanwhile, or the server skipped, meet MB046. A link only for a received reception: the panel offers none else, so a change meanwhile meets MB047.
   MB046: () => new LinkLimitError("link_try_limit"),
-  MB047: () => new ForbiddenError("reception_link_not_allowed"),
+  MB047: () => new LinkNotAllowedError("reception_link_not_allowed"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).

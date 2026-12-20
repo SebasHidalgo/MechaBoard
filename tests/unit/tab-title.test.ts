@@ -59,6 +59,7 @@ const TITLES: Record<string, string> = {
   "(app)/admin/seguridad/page.tsx": "Seguridad",
   "(app)/admin/verificar/page.tsx": "Código de seguridad",
   "design/page.tsx": "Sistema de diseño",
+  "r/[token]/page.tsx": "Comprobante",
   "not-found.tsx": "Página no encontrada",
 };
 // Pages that only throw, to show the error page and its own title.

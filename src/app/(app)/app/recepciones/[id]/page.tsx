@@ -17,6 +17,7 @@ import {
   CORRECT_TITLE,
   correctHref,
   correctionSides,
+  ended,
   momentShown,
   PART_TITLE,
   voidHref,
@@ -43,8 +44,6 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-// A sentence ends once, as the hour already ends with a period.
-const ended = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 const GONE = "Alguien que ya no está";
 
 const link =
@@ -211,13 +210,14 @@ export default async function Page({
                 Cada enlace dura 30 días.
               </p>
               <CustomerLink
+                shopId={ctx.shopId}
                 receptionId={r.id}
                 formToken={newFormToken()}
                 live={
                   liveLink
                     ? {
                         id: liveLink.id,
-                        line: `El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}. Vence el ${dayShown(crDay(liveLink.expiresAt))}.`,
+                        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayShown(crDay(liveLink.expiresAt))}.`,
                       }
                     : null
                 }

@@ -51,6 +51,8 @@ const dayOf = new Intl.DateTimeFormat("es-CR", {
 /** «17 de diciembre de 2026, 4:00 p. m.», its hour on one line; joined here, as ICUs join a long date and its hour differently. */
 export const momentShown = (d: Date) =>
   `${dayOf.format(d)}, ${hourKept(timeShown(crTime(d)))}`;
+// A sentence ends once, as the hour already ends with a period.
+export const ended = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 
 const NOTHING = "Nada anotado";
 /** What an erased customer's step says to a role that may not read the evidence kept (R16). */
