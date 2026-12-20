@@ -172,6 +172,7 @@ export async function customerById(ctx: ShopContext, id: string) {
         name: true,
         phoneLine: true,
         hasWhatsapp: true,
+        landlineWhatsapp: true,
         createdAt: true,
         updatedAt: true,
         erasedAt: true,

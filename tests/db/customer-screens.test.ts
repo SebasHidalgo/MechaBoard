@@ -30,7 +30,6 @@ beforeAll(async () => {
       kind: "person",
       name: "Zúñiga Mora",
       phone: mobile(),
-      hasWhatsapp: true,
     })
   ).id;
   acme = (

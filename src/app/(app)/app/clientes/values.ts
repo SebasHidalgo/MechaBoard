@@ -6,7 +6,7 @@ export const EMPTY: CustomerValues = {
   kind: "person",
   name: "",
   phone: "",
-  hasWhatsapp: "",
+  landlineWhatsapp: "",
   email: "",
   idType: "",
   idNumber: "",

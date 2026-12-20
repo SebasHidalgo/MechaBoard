@@ -14,23 +14,57 @@ import { fieldClass } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { crDay } from "@/lib/acceptance";
 import { dayShown } from "@/lib/calendar";
-import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
 import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { makeLinkAction, revokeLinkAction } from "../actions";
 
-type Made = { link: string; expiresAt: string };
+type Made = { link: string; expiresAt: string; whatsapp: string | null };
 
-// The customer's link (docs/f2.md, R10, F2-J): made, shown once with WhatsApp and «Copiar enlace», replaced or revoked; the page lists every one.
+// Plain-http pages (the local e2e) have no clipboard API: the copy event carries the text instead.
+function copyByEvent(text: string) {
+  const put = (e: ClipboardEvent) => {
+    e.clipboardData?.setData("text/plain", text);
+    e.preventDefault();
+  };
+  document.addEventListener("copy", put);
+  try {
+    return document.execCommand("copy");
+  } finally {
+    document.removeEventListener("copy", put);
+  }
+}
+async function copyText(text: string) {
+  const ok = await navigator.clipboard?.writeText(text).then(
+    () => true,
+    () => false,
+  );
+  return ok || copyByEvent(text);
+}
+// Started inside the click, as Safari asks, and filled once the server answers; null where the browser has no ClipboardItem.
+function copyWhenMade(link: Promise<string | null>) {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write)
+    return null;
+  const blob = link.then((l) =>
+    l === null
+      ? Promise.reject(new Error("No link was made."))
+      : new Blob([l], { type: "text/plain" }),
+  );
+  return navigator.clipboard
+    .write([new ClipboardItem({ "text/plain": blob })])
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+// The customer's link (docs/f2.md, R10, F2-J, F2-J2): made and shown once with WhatsApp and «Copiar enlace», resent in one step, or revoked; the page lists every one.
 export function CustomerLink({
   shopId,
   receptionId,
   formToken,
   live,
   closed,
-  phone,
   whatsapp,
-  vehicle,
 }: {
   shopId: string;
   receptionId: string;
@@ -39,23 +73,20 @@ export function CustomerLink({
   live: { id: string; line: string } | null;
   // Why no new link: voided, or its customer erased; the live one may still be revoked.
   closed: string | null;
-  phone: string | null;
+  // The customer's phone offers WhatsApp now (R1, F2-J2); the server's answer has the last word.
   whatsapp: boolean;
-  vehicle: {
-    shopName: string;
-    plate: string;
-    noPlate: boolean;
-    promisedAt: string;
-  };
 }) {
   const [made, setMade] = useState<Made | null>(null);
-  const [asking, setAsking] = useState<"replace" | "revoke" | null>(null);
+  const [asking, setAsking] = useState<"resend" | "revoke" | null>(null);
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
   // Shown once: the page left behind forgets it (docs/design-system.md, "Messages").
   useEffect(() => () => setMade(null), []);
-  const make = () => makeLinkAction(fields({ shopId, receptionId, formToken }));
-  const first = useAction(make, { success: "Enlace creado." });
+  const make = (via?: "whatsapp") =>
+    makeLinkAction(
+      fields({ shopId, receptionId, formToken, ...(via && { via }) }),
+    );
+  const first = useAction(() => make(), { success: "Enlace creado." });
   const shown = (answer: Awaited<ReturnType<typeof make>>) => {
     if (answer.ok) {
       setCopied(false);
@@ -63,33 +94,55 @@ export function CustomerLink({
     }
     return answer;
   };
-  const message =
-    made &&
-    receiptMessage({
-      ...vehicle,
-      promisedAt: new Date(vehicle.promisedAt),
-      link: made.link,
-    });
   const copy = async () => {
     if (!made) return;
-    // Plain-http pages (the local e2e) have no clipboard API: the selection fallback.
-    const ok = await navigator.clipboard?.writeText(made.link).then(
-      () => true,
-      () => false,
-    );
-    if (!ok) {
+    if (!(await copyText(made.link))) {
       linkField.current?.select();
-      if (!document.execCommand("copy")) {
-        toast.error("No pudimos copiar. Seleccione el enlace y cópielo.");
-        return;
-      }
+      toast.error("No pudimos copiar. Seleccione el enlace y cópielo.");
+      return;
     }
     setCopied(true);
     toast.success("Enlace copiado.");
   };
+  // «Reenviar enlace»: the new link goes straight to WhatsApp, or to the clipboard for a phone without it.
+  const resend = async () => {
+    // Opened inside the click: a tab opened once the server answers is a blocked popup.
+    const tab = whatsapp ? window.open("", "_blank") : null;
+    if (tab) tab.opener = null;
+    let settle: (link: string | null) => void = () => {};
+    const clip = whatsapp
+      ? null
+      : copyWhenMade(new Promise((r) => (settle = r)));
+    let answer: Awaited<ReturnType<typeof make>>;
+    try {
+      answer = shown(await make(whatsapp ? "whatsapp" : undefined));
+    } finally {
+      settle(null);
+    }
+    const sent = answer.ok ? answer.data : null;
+    if (sent?.whatsapp && tab) {
+      tab.location.href = sent.whatsapp;
+      toast.success("Enlace nuevo creado. Se abrió WhatsApp para enviarlo.");
+      return answer;
+    }
+    tab?.close();
+    if (!sent) return answer;
+    if (sent.whatsapp) {
+      toast.success("Enlace nuevo creado. Envíelo con «Enviar por WhatsApp».");
+      return answer;
+    }
+    if ((await clip) || (await copyText(sent.link))) {
+      setCopied(true);
+      toast.success("Enlace nuevo creado y copiado.");
+    } else
+      toast.warning(
+        "Enlace nuevo creado, pero no pudimos copiarlo. Cópielo con «Copiar enlace».",
+      );
+    return answer;
+  };
   return (
     <div className="grid gap-4">
-      {made && message ? (
+      {made ? (
         <div
           role="status"
           className="@container grid gap-3 rounded-control border-2 border-border-strong bg-accent p-4"
@@ -110,10 +163,10 @@ export function CustomerLink({
             className={cn(fieldClass, "min-h-tap text-app-label")}
           />
           <div className="grid gap-2 @md:grid-cols-2">
-            {phone && whatsapp && (
+            {made.whatsapp && (
               <Button asChild variant="ink">
                 <a
-                  href={receiptWhatsApp(phone, message)}
+                  href={made.whatsapp}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -131,7 +184,7 @@ export function CustomerLink({
               {copied ? "Enlace copiado" : "Copiar enlace"}
             </Button>
           </div>
-          {phone && !whatsapp && (
+          {!made.whatsapp && (
             <p className="text-app-label">
               El teléfono del cliente es fijo y no tiene WhatsApp: copie el
               enlace y envíelo como prefiera.
@@ -148,10 +201,10 @@ export function CustomerLink({
             <Button
               type="button"
               variant="outline"
-              onClick={(e) => (e.currentTarget.focus(), setAsking("replace"))}
+              onClick={(e) => (e.currentTarget.focus(), setAsking("resend"))}
             >
               <ArrowsClockwise aria-hidden="true" weight="bold" />
-              Crear enlace nuevo
+              Reenviar enlace
             </Button>
           )}
           <Button
@@ -186,14 +239,17 @@ export function CustomerLink({
       {live && (
         <>
           <ConfirmDialog
-            open={asking === "replace"}
-            onOpenChange={(open) => setAsking(open ? "replace" : null)}
-            title="¿Crear un enlace nuevo?"
-            description="El enlace que tiene el cliente deja de servir de inmediato. El nuevo se muestra una sola vez, para enviarlo."
-            confirmLabel="Sí, crear otro"
+            open={asking === "resend"}
+            onOpenChange={(open) => setAsking(open ? "resend" : null)}
+            title="¿Reenviar el enlace?"
+            description={
+              whatsapp
+                ? "El enlace que se le envió antes deja de servir de inmediato. El nuevo se abre en WhatsApp, listo para enviarlo."
+                : "El enlace que se le envió antes deja de servir de inmediato. El nuevo se copia, para que lo envíe como prefiera."
+            }
+            confirmLabel="Sí, reenviar"
             eyebrow="El enlace anterior deja de servir"
-            onConfirm={async () => shown(await make())}
-            success="Enlace nuevo creado."
+            onConfirm={resend}
           />
           <ConfirmDialog
             open={asking === "revoke"}

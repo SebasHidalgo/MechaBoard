@@ -48,7 +48,7 @@ const customerFields = z.object({
   kind: z.enum(CUSTOMER_KINDS),
   name: required(LIMITS.name),
   phone,
-  hasWhatsapp: z.boolean().default(false),
+  landlineWhatsapp: z.boolean().default(false),
   email: z
     .string()
     .trim()
@@ -96,13 +96,13 @@ function contact(c: CustomerFields, ctx: z.RefinementCtx) {
     ctx.addIssue({ code: "custom", path: ["contactName"] });
 }
 
-// Only a landline may lack WhatsApp (F2-D2): customers_guard says the same.
-const whatsapp = (c: CustomerFields) =>
-  phoneLine(c.phone) === "landline" ? c.hasWhatsapp : true;
+// «Este fijo tiene WhatsApp» is a landline's own mark (F2-D2, F2-J2): a mobile never carries it, as customers_guard says.
+const mark = (c: CustomerFields) =>
+  phoneLine(c.phone) === "landline" && c.landlineWhatsapp;
 
 export const customerSchema = customerFields.transform((c, ctx) => {
   contact(c, ctx);
-  return { ...c, hasWhatsapp: whatsapp(c), ...identification(c, ctx) };
+  return { ...c, landlineWhatsapp: mark(c), ...identification(c, ctx) };
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
@@ -115,7 +115,7 @@ export const customerEditSchema = customerFields.transform((c, ctx) => {
   const id = keepsId
     ? { idType: undefined, idNumber: undefined }
     : identification(c, ctx);
-  return { ...c, hasWhatsapp: whatsapp(c), ...id, keepsId };
+  return { ...c, landlineWhatsapp: mark(c), ...id, keepsId };
 });
 export type CustomerEditInput = z.input<typeof customerEditSchema>;
 

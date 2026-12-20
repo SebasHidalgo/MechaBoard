@@ -58,6 +58,7 @@ const {
   reviewedOf,
   shopTerms,
   draftById,
+  receptionById,
   startReception,
   saveStep,
 } = await import("@/server/modules/receptions/receptions");
@@ -297,7 +298,6 @@ describe("making a link", () => {
   it("offers WhatsApp for a mobile, never for a landline", async () => {
     const mobile = await received();
     expect(await linkPanel(shop.ctx.reception, mobile.id)).toMatchObject({
-      phone: expect.stringMatching(/^\+5068/),
       whatsapp: true,
       closed: null,
     });
@@ -305,9 +305,132 @@ describe("making a link", () => {
       `2${String(randomInt(10_000_000)).padStart(7, "0")}`,
     );
     expect(await linkPanel(shop.ctx.reception, landline.id)).toMatchObject({
-      phone: expect.stringMatching(/^\+5062/),
       whatsapp: false,
     });
+  });
+
+  it("the WhatsApp chat is the server's: written for a phone that offers it; a landline without its mark gets none, and a send by WhatsApp to it is refused with no link made (F2-J2)", async () => {
+    const shopName = (
+      await owner.query("SELECT name FROM shops WHERE id = $1", [shop.shopId])
+    ).rows[0].name as string;
+    const mobile = await received();
+    as("reception");
+    const sent = await makeLinkAction(
+      form({ receptionId: mobile.id, via: "whatsapp" }),
+    );
+    if (!sent.ok) throw new Error(sent.error);
+    const chat = new URL(sent.data.whatsapp!);
+    expect(chat.origin + chat.pathname).toMatch(
+      /^https:\/\/wa\.me\/5068\d{7}$/,
+    );
+    const text = chat.searchParams.get("text")!;
+    expect(text.startsWith(`Hola, le escribimos de ${shopName}.`)).toBe(true);
+    expect(text.endsWith(sent.data.link)).toBe(true);
+
+    const landline = await received(
+      `2${String(randomInt(10_000_000)).padStart(7, "0")}`,
+    );
+    const copied = await makeLinkAction(form({ receptionId: landline.id }));
+    expect(copied).toMatchObject({ ok: true, data: { whatsapp: null } });
+    const count = async () =>
+      (
+        await owner.query(
+          "SELECT count(*)::int AS n FROM reception_links WHERE reception_id = $1",
+          [landline.id],
+        )
+      ).rows[0].n;
+    expect(
+      await makeLinkAction(form({ receptionId: landline.id, via: "whatsapp" })),
+    ).toMatchObject({
+      ok: false,
+      rowChanged: true,
+      error:
+        "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo, y el anterior sigue sirviendo.",
+    });
+    expect(await count()).toBe(1);
+    if (!copied.ok) throw new Error(copied.error);
+    expect(
+      await receiptOf(copied.data.link.split("/r/")[1], ip()),
+    ).not.toBeNull();
+    // Marked «Este fijo tiene WhatsApp», the same landline is sent by WhatsApp.
+    await owner.query(
+      "UPDATE customers SET landline_whatsapp = true WHERE id = $1",
+      [landline.customer],
+    );
+    expect(
+      await makeLinkAction(form({ receptionId: landline.id, via: "whatsapp" })),
+    ).toMatchObject({
+      ok: true,
+      data: { whatsapp: expect.stringMatching(/^https:\/\/wa\.me\/5062/) },
+    });
+  });
+
+  it("«Reenviar enlace» ends the one sent before at once; the panel lists it as replaced, by whom and when, and a revoked one as revoked", async () => {
+    const r = await received();
+    as("reception");
+    const first = await makeLinkAction(form({ receptionId: r.id }));
+    as("admin");
+    const second = await makeLinkAction(
+      form({ receptionId: r.id, via: "whatsapp" }),
+    );
+    if (!first.ok || !second.ok) throw new Error("not made");
+    const tokenOf = (link: string) => link.split("/r/")[1];
+    expect(await receiptOf(tokenOf(first.data.link), ip())).toBeNull();
+    expect(await receiptOf(tokenOf(second.data.link), ip())).not.toBeNull();
+    const panel = await linkPanel(shop.ctx.owner, r.id);
+    expect(panel?.lines).toMatchObject([
+      { revokedAt: null, replaced: false },
+      { revokedAt: expect.any(Date), replaced: true },
+    ]);
+    const [now, before] = panel!.lines;
+    expect(before.revokedAt).toEqual(now.madeAt);
+    expect(before.revokedBy).toBe(now.madeBy);
+    expect(
+      (
+        await owner.query(
+          "SELECT revoked_by FROM reception_links WHERE id = $1",
+          [before.id],
+        )
+      ).rows[0].revoked_by,
+    ).toBe(shop.ctx.admin.profileId);
+    as("owner");
+    expect(
+      (await revokeLinkAction(form({ receptionId: r.id, linkId: now.id }))).ok,
+    ).toBe(true);
+    expect((await linkPanel(shop.ctx.owner, r.id))?.lines).toMatchObject([
+      { revokedAt: expect.any(Date), replaced: false },
+      { replaced: true },
+    ]);
+  });
+});
+
+describe("one query at a time", () => {
+  type Queued = pg.Client & { _activeQuery: unknown; _queryQueue: unknown[] };
+  it("the draft, the received reception and the link's panel ask their transaction's one client in turn, as pg 9 demands (F2-J2)", async () => {
+    const query = pg.Client.prototype.query;
+    const asked = { all: 0, overlapping: [] as string[] };
+    pg.Client.prototype.query = function (this: Queued, ...args: unknown[]) {
+      asked.all++;
+      if (this._activeQuery || this._queryQueue.length > 0)
+        // The query that waits, and the one it waits for: Prisma's relation loads show up here.
+        asked.overlapping.push(
+          [args[0], this._activeQuery]
+            .map((q) => String((q as { text?: string } | null)?.text ?? q))
+            .join(" ⟵ "),
+        );
+      return (query as (...a: unknown[]) => unknown).apply(this, args);
+    } as typeof query;
+    try {
+      const r = await received();
+      expect(await draftById(shop.ctx.reception, r.id)).toBeNull();
+      expect((await makeLink(shop.ctx.reception, r.id)).ok).toBe(true);
+      expect(await linkPanel(shop.ctx.reception, r.id)).not.toBeNull();
+      expect(await receptionById(shop.ctx.reception, r.id)).not.toBeNull();
+    } finally {
+      pg.Client.prototype.query = query;
+    }
+    expect(asked.all).toBeGreaterThan(20);
+    expect(asked.overlapping).toEqual([]);
   });
 });
 

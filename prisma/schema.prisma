@@ -416,8 +416,10 @@ model Customer {
   phone        String?
   // The database's, from the phone (SUTEL's plan): Prisma never sends it.
   phoneLine    PhoneLine?      @map("phone_line")
-  // WhatsApp offered: always but for a landline, which says it (customers_whatsapp_line).
+  // WhatsApp offered, the database's: always but for a landline, which follows its mark (customers_whatsapp_line).
   hasWhatsapp  Boolean         @default(false) @map("has_whatsapp")
+  // «Este fijo tiene WhatsApp», the person's mark: a landline's only (customers_landline_whatsapp, F2-J2).
+  landlineWhatsapp Boolean     @default(false) @map("landline_whatsapp")
   email        String?
   idType       IdType?         @map("id_type")
   idNumber     String?         @map("id_number")

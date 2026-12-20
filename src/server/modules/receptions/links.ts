@@ -36,15 +36,29 @@ const TOKEN = /^[\w-]{43}$/;
 const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-/** Makes the customer's link to a received reception; the one before ends at once (R10). The token goes to the screen once and is never kept. */
+/** What WhatsApp's message needs (src/lib/receipt-link.ts), for a customer whose phone offers it now. */
+type WhatsAppTo = {
+  phone: string;
+  shopName: string;
+  plate: string;
+  noPlate: boolean;
+  promisedAt: Date;
+};
+
+/** Makes the customer's link to a received reception; the one before ends at once (R10). The token goes to the screen once and is never kept; WhatsApp's message only for a phone that offers it now (R1, F2-J2), and a send by WhatsApp to any other makes no link. */
 export async function makeLink(
   ctx: ShopContext,
   receptionId: string,
+  { byWhatsApp = false } = {},
 ): Promise<
-  | { ok: true; token: string; expiresAt: Date }
+  | { ok: true; token: string; expiresAt: Date; whatsapp: WhatsAppTo | null }
   | {
       ok: false;
-      code: "recepcion.no-esta" | "recepcion.anulada" | "cliente.borrado";
+      code:
+        | "recepcion.no-esta"
+        | "recepcion.anulada"
+        | "cliente.borrado"
+        | "cliente.sin-whatsapp";
     }
 > {
   if (!uuid.safeParse(receptionId).success)
@@ -53,7 +67,14 @@ export async function makeLink(
     assertCan(me.role, { action: "sendReceptionLink" });
     const r = await db.reception.findFirst({
       where: { id: receptionId },
-      select: { status: true, customer: { select: { erasedAt: true } } },
+      select: {
+        status: true,
+        customerId: true,
+        promisedAt: true,
+        plateSnapshot: true,
+        vehicle: { select: { plate: true, noPlate: true } },
+        customer: { select: { erasedAt: true, hasWhatsapp: true } },
+      },
     });
     if (!r || r.status === "draft")
       return { ok: false as const, code: "recepcion.no-esta" as const };
@@ -61,12 +82,32 @@ export async function makeLink(
       return { ok: false as const, code: "recepcion.anulada" as const };
     if (r.customer.erasedAt)
       return { ok: false as const, code: "cliente.borrado" as const };
+    if (byWhatsApp && !r.customer.hasWhatsapp)
+      return { ok: false as const, code: "cliente.sin-whatsapp" as const };
     const token = randomBytes(32).toString("base64url");
     const [made] = await db.$queryRaw<{ expires_at: Date }[]>`
       INSERT INTO reception_links (shop_id, reception_id, token_hash)
       VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
       RETURNING expires_at`;
-    return { ok: true as const, token, expiresAt: made.expires_at };
+    let whatsapp: WhatsAppTo | null = null;
+    if (r.customer.hasWhatsapp && r.promisedAt) {
+      const phone = (await contactsOf(db, [r.customerId], false)).get(
+        r.customerId,
+      )?.phone;
+      const shop = await db.shop.findUniqueOrThrow({
+        where: { id: ctx.shopId },
+        select: { name: true },
+      });
+      if (phone)
+        whatsapp = {
+          phone,
+          shopName: shop.name,
+          plate: r.plateSnapshot ?? r.vehicle.plate,
+          noPlate: r.vehicle.noPlate,
+          promisedAt: r.promisedAt,
+        };
+    }
+    return { ok: true as const, token, expiresAt: made.expires_at, whatsapp };
   }).catch((e: unknown) => {
     // Voided or erased between the read and the write: the guard's answer, said as the read's.
     if (e instanceof CustomerErasedError)
@@ -103,9 +144,11 @@ type LinkLine = {
   expiresAt: Date;
   revokedBy: string | null;
   revokedAt: Date | null;
+  // Ended by the next link, made in the same moment («Reenviar enlace», F2-J2).
+  replaced: boolean;
 };
 
-/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked it and when, whether a new one may be made, and where it goes. */
+/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked or replaced it and when, whether a new one may be made, and whether WhatsApp is offered. */
 export async function linkPanel(ctx: ShopContext, receptionId: string) {
   if (!uuid.safeParse(receptionId).success) return null;
   return withShop(ctx, async (db, me) => {
@@ -114,7 +157,6 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
       where: { id: receptionId, status: { in: ["received", "voided"] } },
       select: {
         status: true,
-        customerId: true,
         customer: { select: { erasedAt: true, hasWhatsapp: true } },
         links: {
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -131,13 +173,11 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
     });
     if (!r) return null;
     const erased = r.customer.erasedAt !== null;
-    const [names, contacts] = await Promise.all([
-      namesOf(
-        db,
-        r.links.flatMap((l) => [l.createdBy, l.revokedBy]),
-      ),
-      erased ? null : contactsOf(db, [r.customerId], false),
-    ]);
+    const names = await namesOf(
+      db,
+      r.links.flatMap((l) => [l.createdBy, l.revokedBy]),
+    );
+    const madeAt = new Set(r.links.map((l) => l.createdAt.getTime()));
     const lines: LinkLine[] = r.links.map((l) => ({
       id: l.id,
       madeBy: (l.createdBy && names.get(l.createdBy)) ?? null,
@@ -148,8 +188,10 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
         ? {
             revokedBy: (l.revokedBy && names.get(l.revokedBy)) ?? null,
             revokedAt: l.revokedAt,
+            // The guard ends the live link in the new one's transaction: one now() for both.
+            replaced: madeAt.has(l.revokedAt.getTime()),
           }
-        : { revokedBy: null, revokedAt: null }),
+        : { revokedBy: null, revokedAt: null, replaced: false }),
     }));
     return {
       lines,
@@ -160,7 +202,6 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
           : erased
             ? ("borrado" as const)
             : null,
-      phone: contacts?.get(r.customerId)?.phone ?? null,
       whatsapp: r.customer.hasWhatsapp,
     };
   });

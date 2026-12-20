@@ -155,18 +155,17 @@ export function reviewedOf(
 // Its last received visit, and its last reading (a visit may have had none).
 async function historyOf(db: Prisma.TransactionClient, vehicleId: string) {
   const received = { vehicleId, status: "received" } as const;
-  const [visit, reading] = await Promise.all([
-    db.reception.findFirst({
-      where: received,
-      orderBy: { receivedAt: "desc" },
-      select: { receivedAt: true, reported: true },
-    }),
-    db.reception.findFirst({
-      where: { ...received, odometerKm: { not: null } },
-      orderBy: { receivedAt: "desc" },
-      select: { receivedAt: true, odometerKm: true },
-    }),
-  ]);
+  // One client per transaction: its queries go in turn (pg 9 refuses overlapping ones).
+  const visit = await db.reception.findFirst({
+    where: received,
+    orderBy: { receivedAt: "desc" },
+    select: { receivedAt: true, reported: true },
+  });
+  const reading = await db.reception.findFirst({
+    where: { ...received, odometerKm: { not: null } },
+    orderBy: { receivedAt: "desc" },
+    select: { receivedAt: true, odometerKm: true },
+  });
   return {
     lastVisit: visit?.receivedAt
       ? { at: visit.receivedAt, reported: visit.reported }
@@ -382,18 +381,17 @@ export async function draftById(ctx: ShopContext, id: string) {
       const damages = storedDamages(d.damages, drawing);
       const stored = Array.isArray(d.damages) ? d.damages.length : 0;
       const seesContacts = can(me.role, { action: "viewCustomerContacts" });
-      const [names, contacts, brought, history] = await Promise.all([
-        namesOf(db, [d.createdBy, d.updatedBy]),
+      const names = await namesOf(db, [d.createdBy, d.updatedBy]);
+      const contacts =
         owner.erased || !seesContacts
           ? null
-          : contactsOf(db, [owner.id], false),
-        // Who brought it's phone is a contact too (R12): its own function.
-        seesContacts
-          ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
-              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
-          : [],
-        historyOf(db, d.vehicle.id),
-      ]);
+          : await contactsOf(db, [owner.id], false);
+      // Who brought it's phone is a contact too (R12): its own function.
+      const brought = seesContacts
+        ? await db.$queryRaw<{ brought_by_phone: string | null }[]>`
+            SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+        : [];
+      const history = await historyOf(db, d.vehicle.id);
       return {
         id: d.id,
         step: d.step,
@@ -1127,26 +1125,25 @@ export async function receptionById(
               : [],
         ),
       );
-      const [names, brought, phones] = await Promise.all([
-        namesOf(db, [
-          r.acceptedStaffId,
-          r.voidedBy,
-          ...r.corrections.map((c) => c.actorId),
-        ]),
-        seesContacts
-          ? db.$queryRaw<{ brought_by_phone: string | null }[]>`
-              SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
-          : [],
+      const names = await namesOf(db, [
+        r.acceptedStaffId,
+        r.voidedBy,
+        ...r.corrections.map((c) => c.actorId),
+      ]);
+      const brought = seesContacts
+        ? await db.$queryRaw<{ brought_by_phone: string | null }[]>`
+            SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+        : [];
+      const phones =
         seesContacts && r.corrections.some((c) => c.part === "brought_by")
-          ? db.$queryRaw<
+          ? await db.$queryRaw<
               {
                 correction: string;
                 phone_before: string | null;
                 phone_after: string | null;
               }[]
             >`SELECT correction, phone_before, phone_after FROM app.correction_contacts(ARRAY[${id}]::uuid[])`
-          : [],
-      ]);
+          : [];
       const phonesOf = new Map(
         phones.map((p) => [
           p.correction,

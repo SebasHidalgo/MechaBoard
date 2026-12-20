@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270104100000', true);
+SELECT set_config('app.bootstrap_version', '20270105100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1849,11 +1849,11 @@ CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
            lower(extensions.unaccent('extensions.unaccent'::regdictionary, input)), '[^a-z0-9]+', ' ', 'g')), '') $$;
 
 -- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
-GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, created_at, updated_at, erased_at)
+GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, landline_whatsapp, created_at, updated_at, erased_at)
   ON public.customers TO app_user;
-GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
+GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
   ON public.customers TO app_user;
-GRANT UPDATE (kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
+GRANT UPDATE (kind, name, phone, has_whatsapp, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
   ON public.customers TO app_user;
 GRANT SELECT ON public.vehicles TO app_user;
 GRANT INSERT (shop_id, customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color,
@@ -2035,6 +2035,7 @@ BEGIN
       NEW.phone := NULL;
       NEW.phone_line := NULL;
       NEW.has_whatsapp := false;
+      NEW.landline_whatsapp := false;
       NEW.email := NULL;
       NEW.id_type := NULL;
       NEW.id_number := NULL;
@@ -2050,11 +2051,17 @@ BEGIN
     NEW.updated_at := now();
   END IF;
   NEW.phone := coalesce(app.phone_e164(NEW.phone), NEW.phone);
-  -- The line is the phone's; only a landline keeps the writer's WhatsApp choice (F2-D2).
+  -- The line is the phone's; only a landline's own mark offers its WhatsApp (F2-D2, F2-J2).
   NEW.phone_line := app.phone_line(NEW.phone);
-  IF NEW.phone_line IN ('mobile', 'unknown') THEN
-    NEW.has_whatsapp := true;
+  -- A write of has_whatsapp alone is the mark, as code from before its column writes it; a mobile's WhatsApp never is.
+  IF TG_OP = 'INSERT' THEN
+    NEW.landline_whatsapp := NEW.landline_whatsapp OR NEW.has_whatsapp;
+  ELSIF NEW.landline_whatsapp IS NOT DISTINCT FROM OLD.landline_whatsapp
+        AND NEW.has_whatsapp IS DISTINCT FROM OLD.has_whatsapp THEN
+    NEW.landline_whatsapp := NEW.has_whatsapp;
   END IF;
+  NEW.landline_whatsapp := coalesce(NEW.phone_line = 'landline', false) AND NEW.landline_whatsapp;
+  NEW.has_whatsapp := coalesce(NEW.phone_line <> 'landline', false) OR NEW.landline_whatsapp;
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
   NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
   -- A new identification is reception's check: past the limit it is refused before its uniqueness can answer (MB031).

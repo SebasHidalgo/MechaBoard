@@ -54,7 +54,6 @@ beforeAll(async () => {
     kind: "person",
     name: "Begoña Núñez",
     phone,
-    hasWhatsapp: true,
     email: "begona@example.com",
     idType: "cedula_fisica",
     idNumber: id_number,

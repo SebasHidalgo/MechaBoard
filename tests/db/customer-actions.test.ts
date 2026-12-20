@@ -85,14 +85,14 @@ beforeEach(() => {
 });
 
 describe("a new customer", () => {
-  it("a person, with the WhatsApp mark and a cédula as typed", async () => {
+  it("a person, a mobile's WhatsApp mark dropped, and a cédula as typed", async () => {
     as("reception");
     const phone = mobile();
     const id = await created({
       kind: "person",
       name: "  Begoña Núñez ",
       phone: shown(phone),
-      hasWhatsapp: "on",
+      landlineWhatsapp: "on",
       idType: "cedula_fisica",
       idNumber: "1-0234-0567".replace(
         "0234-0567",
@@ -108,6 +108,7 @@ describe("a new customer", () => {
       kind: "person",
       name: "Begoña Núñez",
       hasWhatsapp: true,
+      landlineWhatsapp: false,
       contacts: {
         phone: `+506${phone}`,
         email: "begona@example.com",
@@ -300,6 +301,37 @@ describe("editing a customer", () => {
     expect(await customerById(shop.ctx.owner, id)).toMatchObject({
       name: "Ñora Nueva",
       contacts: { phone: `+506${phone}`, notes: "Llamar en la tarde" },
+    });
+  });
+
+  it("a mobile changed to a landline offers WhatsApp only when «Este fijo tiene WhatsApp» is marked; a mobile never keeps the mark (F2-J2)", async () => {
+    as("reception");
+    const id = await created({
+      kind: "person",
+      name: "Ñico Fijo",
+      phone: mobile(),
+    });
+    const save = (fields: Record<string, string>) =>
+      updateCustomerAction(
+        form({ customerId: id, kind: "person", name: "Ñico Fijo", ...fields }),
+      ).catch((e: unknown) => e);
+    const line = () => customerById(shop.ctx.owner, id);
+    const fixed = () => `2${String(randomInt(10_000_000)).padStart(7, "0")}`;
+    await save({ phone: fixed() });
+    expect(await line()).toMatchObject({
+      phoneLine: "landline",
+      hasWhatsapp: false,
+      landlineWhatsapp: false,
+    });
+    await save({ phone: mobile(), landlineWhatsapp: "on" });
+    expect(await line()).toMatchObject({
+      hasWhatsapp: true,
+      landlineWhatsapp: false,
+    });
+    await save({ phone: fixed(), landlineWhatsapp: "on" });
+    expect(await line()).toMatchObject({
+      hasWhatsapp: true,
+      landlineWhatsapp: true,
     });
   });
 

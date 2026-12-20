@@ -14,9 +14,35 @@ const onVerified = (host: string, cert: PeerCertificate) => {
   told = true;
   logStep("db.tls", { host, issuer: String(cert.issuer?.CN ?? "") });
 };
+type Tx = Awaited<
+  ReturnType<Awaited<ReturnType<PrismaPg["connect"]>>["startTransaction"]>
+>;
+// A transaction holds one pg client, which pg 9 lets run one query at a time: each waits its turn.
+function inTurn(tx: Tx): Tx {
+  let last: Promise<unknown> = Promise.resolve();
+  const turn = <R>(run: () => Promise<R>) => {
+    const next = last.then(run);
+    last = next.catch(() => {});
+    return next;
+  };
+  const query = tx.queryRaw.bind(tx);
+  const execute = tx.executeRaw.bind(tx);
+  tx.queryRaw = (q) => turn(() => query(q));
+  tx.executeRaw = (q) => turn(() => execute(q));
+  return tx;
+}
+// Prisma 7 loads a query's relations at once, on the transaction's one client (F2-J2, docs/tenancy.md).
+class InTurnPg extends PrismaPg {
+  async connect() {
+    const adapter = await super.connect();
+    const start = adapter.startTransaction.bind(adapter);
+    adapter.startTransaction = async (level) => inTurn(await start(level));
+    return adapter;
+  }
+}
 const baseClient = () =>
   (g.prisma ??= new PrismaClient({
-    adapter: new PrismaPg(
+    adapter: new InTurnPg(
       pgSettings(process.env.DATABASE_URL ?? "", { onVerified }),
     ),
   }));

@@ -223,6 +223,68 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
     expect(rows[0]).toEqual({ phone_line: "mobile", has_whatsapp: true });
   });
 
+  // F2-J2: «Este fijo tiene WhatsApp» is a landline's own mark; a mobile's WhatsApp never becomes one.
+  const line = (id: unknown, set: string, params: unknown[] = []) =>
+    owner
+      .query(
+        `UPDATE customers SET ${set} WHERE id = $1 RETURNING phone_line, has_whatsapp, landline_whatsapp`,
+        [id, ...params],
+      )
+      .then((r) => r.rows[0]);
+
+  it("a mobile changed to a landline offers no WhatsApp, whatever its WhatsApp was, unless the write marks it", async () => {
+    const quiet = await insert({ phone: mobile() });
+    expect(quiet.landline_whatsapp).toBe(false);
+    expect(await line(quiet.id, "phone = $2", [landline()])).toEqual({
+      phone_line: "landline",
+      has_whatsapp: false,
+      landline_whatsapp: false,
+    });
+    // The form's old value sent again with the new number (Guillermo's case) is no mark.
+    const stale = await insert({ phone: mobile() });
+    expect(
+      await line(stale.id, "phone = $2, has_whatsapp = true", [landline()]),
+    ).toMatchObject({ has_whatsapp: false, landline_whatsapp: false });
+    const marked = await insert({ phone: mobile() });
+    expect(
+      await line(marked.id, "phone = $2, landline_whatsapp = true", [
+        landline(),
+      ]),
+    ).toEqual({
+      phone_line: "landline",
+      has_whatsapp: true,
+      landline_whatsapp: true,
+    });
+  });
+
+  it("the mark lives on a landline only: a mobile drops it, and back to a landline it is gone", async () => {
+    const r = await insert({ phone: landline(), landline_whatsapp: true });
+    expect(r).toMatchObject({ has_whatsapp: true, landline_whatsapp: true });
+    expect(
+      await line(r.id, "phone = $2, landline_whatsapp = true", [mobile()]),
+    ).toEqual({
+      phone_line: "mobile",
+      has_whatsapp: true,
+      landline_whatsapp: false,
+    });
+    expect(await line(r.id, "phone = $2", [landline()])).toMatchObject({
+      has_whatsapp: false,
+      landline_whatsapp: false,
+    });
+    // Marked and unmarked on its own, the landline kept.
+    expect(await line(r.id, "landline_whatsapp = true")).toMatchObject({
+      has_whatsapp: true,
+    });
+    expect(await line(r.id, "landline_whatsapp = false")).toMatchObject({
+      has_whatsapp: false,
+    });
+    // As code written before the mark had its column says it: WhatsApp changed on a landline.
+    expect(await line(r.id, "has_whatsapp = true")).toMatchObject({
+      has_whatsapp: true,
+      landline_whatsapp: true,
+    });
+  });
+
   it("the trail names WhatsApp only as a landline's own choice", async () => {
     const r = await insert({ phone: landline() });
     await owner.query(
@@ -251,13 +313,27 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
   it.each([
     [
       "a line that is not the phone's",
-      { phone_line: "landline" },
+      { phone_line: "landline", landline_whatsapp: true },
       "23514 customers_phone_line",
     ],
     [
       "a mobile without WhatsApp",
       { has_whatsapp: false },
       "23514 customers_whatsapp_line",
+    ],
+    [
+      "a mobile marked as a landline with WhatsApp",
+      { landline_whatsapp: true },
+      "23514 customers_landline_whatsapp",
+    ],
+    [
+      "a landline's WhatsApp without its mark",
+      {
+        phone: `+506${landline()}`,
+        phone_line: "landline",
+        has_whatsapp: true,
+      },
+      "23514 customers_landline_whatsapp",
     ],
   ] as [string, Row, string][])(
     "the checks refuse %s, even with the guard off",

@@ -16,6 +16,7 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const { team, draft, draftPast5 } = arranged(db);
 
+const SCRIPTS = "**/_next/static/chunks/**/*.js";
 const SIZES = [
   { width: 360, height: 780 },
   { width: 1440, height: 900 },
@@ -109,14 +110,26 @@ for (const viewport of SIZES)
 
     // Step 6: the belongings, a count inside its tile, its room kept before it shows.
     const e = await draftPast5(t);
-    await page.goto(stepUrl(e.id, 6));
+    // Held scripts first: a count's buttons come with them, in room the field kept for them (F2-J2).
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(SCRIPTS, async (r) => (await held, r.continue()));
+    await page.goto(stepUrl(e.id, 6), { waitUntil: "commit" });
     const tiles = page.locator(".group\\/tile");
+    const count = page
+      .locator('input[aria-label="Llanta de repuesto: cuántas"]')
+      .locator("xpath=..");
     await expect(tiles).toHaveCount(8);
-    // Measured once the scripts run: a count's buttons come with them, and narrow its words.
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    const early = await boxes(tiles.or(count));
+    release();
     await expect(
       page.locator('button[aria-label="Llanta de repuesto: una más"]'),
     ).toBeAttached();
-    const before = await boxes(tiles);
+    await page.unroute(SCRIPTS);
+    await still(page);
+    const before = await boxes(tiles.or(count));
+    expect(before, "the scripts arrived").toEqual(early);
     await chipOf(page, "Llanta de repuesto").click();
     await expect(
       page.getByRole("checkbox", { name: "Llanta de repuesto" }),
@@ -126,7 +139,7 @@ for (const viewport of SIZES)
     ).toBeVisible();
     await chipOf(page, "Herramientas").click();
     await still(page);
-    expect(await boxes(tiles)).toEqual(before);
+    expect(await boxes(tiles.or(count))).toEqual(before);
     // «Herramientas», the longest word, never breaks: one line, as tall as a word that fits.
     const herramientas = chipOf(page, "Herramientas");
     const gata = chipOf(page, "Gata");
