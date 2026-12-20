@@ -160,6 +160,8 @@ export const DEFINER_FUNCTIONS = {
     "app.next_reception_number(shop uuid)",
     // Answers only for the request's own shop and role.
     "app.photo_seen(shop uuid, reception uuid)",
+    // Only whether a photo must stay (MB044), for the guard of a delete the caller may already make.
+    "app.photo_kept(shop uuid, reception uuid)",
     "app.reception_contacts(ids uuid[])",
     // Only counts the caller's own checks, in the caller's own shop.
     "app.record_id_check(id_kind id_type, id_key text)",

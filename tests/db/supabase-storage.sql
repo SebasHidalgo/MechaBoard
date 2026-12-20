@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS storage.objects (
 );
 -- A test database made before F2-I2 gets the column Storage's policies read.
 ALTER TABLE storage.objects ADD COLUMN IF NOT EXISTS owner_id text;
+-- Storage's own index on a file's name, which the erasure's lookup uses (F2-J).
+CREATE INDEX IF NOT EXISTS idx_objects_bucket_id_name ON storage.objects (bucket_id, name COLLATE "C");
 ALTER TABLE storage.buckets OWNER TO supabase_storage_admin;
 ALTER TABLE storage.objects OWNER TO supabase_storage_admin;
 ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;

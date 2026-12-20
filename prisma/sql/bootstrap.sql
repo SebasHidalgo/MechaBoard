@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270102100000', true);
+SELECT set_config('app.bootstrap_version', '20270103100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2086,12 +2086,16 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
-    -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would: no member reaches them (F2-I3).
+    -- What the erasure takes out is queued with no one as queued_by: no member reads it, not even who erased (F2-J).
+    PERFORM set_config('app.erasing', 'on', true);
+    -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would (F2-I3); found by Storage's own index on the name.
     IF to_regclass('storage.objects') IS NOT NULL THEN
       INSERT INTO public.photo_deletions (path)
       SELECT o.name
       FROM public.receptions r
-      JOIN storage.objects o ON o.bucket_id = 'reception-photos' AND o.name LIKE r.shop_id::text || '/' || r.id::text || '/%'
+      JOIN storage.objects o ON o.bucket_id = 'reception-photos'
+        AND o.name COLLATE "C" >= r.shop_id::text || '/' || r.id::text || '/'
+        AND o.name COLLATE "C" < r.shop_id::text || '/' || r.id::text || '0'
       WHERE r.shop_id = NEW.shop_id
         AND (r.customer_id = NEW.id OR (r.status = 'draft' AND r.vehicle_id IN (
           SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id)))
@@ -2122,6 +2126,7 @@ BEGIN
       SELECT r.id FROM public.receptions r
       WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
         AND r.received_at + interval '12 months' <= now());
+    PERFORM set_config('app.erasing', '', true);
     -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
       reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL, photos_none_reason = NULL,
@@ -2594,6 +2599,18 @@ CREATE OR REPLACE FUNCTION app.hold_reception(reception uuid) RETURNS void
   LANGUAGE sql SET search_path = ''
   AS $$ SELECT pg_advisory_xact_lock(hashtext('reception:' || reception::text)) $$;
 
+-- A photo the customer saw (its reception received or voided) goes only with its reception or its shop, or 12 months after it was received once its customer is erased (R16).
+CREATE OR REPLACE FUNCTION app.photo_kept(shop uuid, reception uuid) RETURNS boolean
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.shops s
+    JOIN public.receptions r ON r.shop_id = s.id
+    LEFT JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+    WHERE s.id = shop AND r.id = reception AND r.status <> 'draft'
+      AND (c.erased_at IS NULL OR r.received_at + interval '12 months' > now()))
+  $$;
+
 -- As the caller: the database's time and who; a draft without its «none», or a correction of a received one (R12); a marked damage's; four extra ones.
 CREATE OR REPLACE FUNCTION app.reception_photos_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2607,9 +2624,8 @@ BEGIN
     IF pg_trigger_depth() = 1 THEN
       PERFORM app.hold_reception(OLD.reception_id);
     END IF;
-    -- A received one's photo goes only with its reception, its customer's erasure or the end of its evidence (R16).
-    IF pg_trigger_depth() = 1 AND acting IS NOT NULL
-       AND EXISTS (SELECT 1 FROM public.receptions x WHERE x.shop_id = OLD.shop_id AND x.id = OLD.reception_id AND x.status <> 'draft') THEN
+    -- At any depth, from any writer: a photo the customer saw stays until R16's end (F2-J).
+    IF app.photo_kept(OLD.shop_id, OLD.reception_id) THEN
       RAISE EXCEPTION 'reception_photo_kept' USING ERRCODE = 'MB044';
     END IF;
     RETURN OLD;
@@ -2657,12 +2673,14 @@ $$;
 CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
 
--- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2).
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's the daily job alone (F2-J).
 CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
+DECLARE
+  who uuid := CASE WHEN current_setting('app.erasing', true) = 'on' THEN NULL ELSE app.profile_id() END;
 BEGIN
-  INSERT INTO public.photo_deletions (path, queued_by) VALUES (OLD.path, app.profile_id()), (OLD.thumb_path, app.profile_id())
+  INSERT INTO public.photo_deletions (path, queued_by) VALUES (OLD.path, who), (OLD.thumb_path, who)
   ON CONFLICT DO NOTHING;
   RETURN NULL;
 END
@@ -3539,7 +3557,7 @@ GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(pu
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
-  app.photo_seen(uuid, uuid) TO app_user;
+  app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
 REVOKE USAGE ON SCHEMA app FROM anon;

@@ -792,8 +792,9 @@ model ReceptionPhoto {
   // A damage's zone, as step 5 marked it.
   zone        String?
   caption     String?
-  path        String
-  thumbPath   String    @map("thumb_path")
+  // One photo names a file: the erasure and the daily sweep find it by name (F2-J).
+  path        String    @unique
+  thumbPath   String    @unique @map("thumb_path")
   bytes       Int
   width       Int
   height      Int
