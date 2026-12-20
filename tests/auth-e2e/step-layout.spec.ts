@@ -126,7 +126,18 @@ for (const viewport of SIZES)
         (l) => (l as HTMLLinkElement).sheet,
       ),
     );
-    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    // The tiles' own font, loaded: WebKit's `fonts.ready` waits for the page's load, which waits for the held scripts.
+    await tiles.evaluateAll((els) =>
+      Promise.all(
+        els.map((e) => {
+          const f = getComputedStyle(e);
+          return document.fonts.load(
+            `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`,
+            e.textContent ?? "",
+          );
+        }),
+      ),
+    );
     const early = await boxes(tiles.or(count));
     release();
     await expect(
