@@ -57,6 +57,10 @@ column public.invitations.shop_id: app_user INSERT
 column public.invitations.superseded_at: app_onboarding SELECT
 column public.invitations.token_hash: app_onboarding SELECT
 column public.invitations.token_hash: app_user INSERT
+column public.link_file_keys.expires_at: app_job SELECT
+column public.link_file_keys.key_hash: app_job SELECT
+column public.link_tries.created_at: app_job SELECT
+column public.link_tries.id: app_job SELECT
 column public.memberships.profile_id: app_onboarding INSERT, SELECT
 column public.memberships.profile_id: app_self SELECT
 column public.memberships.role: app_onboarding INSERT, SELECT
@@ -129,6 +133,15 @@ column public.reception_evidence.reception_id: app_user SELECT
 column public.reception_evidence.reported: app_user SELECT
 column public.reception_evidence.shop_id: app_job SELECT
 column public.reception_evidence.shop_id: app_user SELECT
+column public.reception_links.created_at: app_user SELECT
+column public.reception_links.created_by: app_user SELECT
+column public.reception_links.expires_at: app_user SELECT
+column public.reception_links.id: app_user SELECT
+column public.reception_links.reception_id: app_user INSERT, SELECT
+column public.reception_links.revoked_at: app_user SELECT, UPDATE
+column public.reception_links.revoked_by: app_user SELECT
+column public.reception_links.shop_id: app_user INSERT, SELECT
+column public.reception_links.token_hash: app_user INSERT
 column public.reception_photos.bytes: app_user INSERT
 column public.reception_photos.caption: app_user INSERT
 column public.reception_photos.height: app_user INSERT
@@ -278,6 +291,8 @@ function app.invitations_per_hour(): app_user EXECUTE
 function app.is_admin(): app_operator EXECUTE
 function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE
+function app.link_file_allowed(text): anon EXECUTE
+function app.link_tries_since(text,timestamp with time zone): app_guest EXECUTE
 function app.live_allowed(text,text): authenticated EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
@@ -287,6 +302,7 @@ function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
 function app.photo_file_allowed(text,text): authenticated EXECUTE
 function app.photo_file_gone(text,text): authenticated EXECUTE
+function app.photo_kept(uuid,uuid): app_user EXECUTE
 function app.photo_seen(uuid,uuid): app_user EXECUTE
 function app.pilot_ip_hashes_due(): app_job EXECUTE
 function app.pilot_requests_per_hour(): app_pilot EXECUTE
@@ -300,6 +316,8 @@ function app.prune_auth_log(): app_job EXECUTE
 function app.queue_stray_photo_files(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
 function app.reception_contacts(uuid[]): app_user EXECUTE
+function app.reception_receipt(text,text,text): app_guest EXECUTE
+function app.reception_receipt_photo(text,text,uuid,text): app_guest EXECUTE
 function app.record_id_check(id_type,text): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE
 function app.record_shop_invitation_email(uuid,invitation_email_status): app_operator EXECUTE
@@ -315,6 +333,7 @@ function app.strip_separators(text): app_user EXECUTE
 function app.verified_email(): app_onboarding EXECUTE
 function app.was_removed(): app_self EXECUTE
 function app.without_key(jsonb,text): app_user EXECUTE
+schema app: anon USAGE
 schema app: app_form USAGE
 schema app: app_guest USAGE
 schema app: app_job USAGE
@@ -342,6 +361,8 @@ table public.form_reloads: app_job DELETE
 table public.form_submissions: app_form DELETE
 table public.invitation_emails: app_user SELECT
 table public.invitations: app_user SELECT
+table public.link_file_keys: app_job DELETE
+table public.link_tries: app_job DELETE
 table public.membership_events: app_user SELECT
 table public.memberships: app_user DELETE, SELECT
 table public.photo_deletions: app_job DELETE, SELECT

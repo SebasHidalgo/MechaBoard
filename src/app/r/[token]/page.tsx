@@ -1,0 +1,443 @@
+import {
+  CalendarBlank,
+  Phone,
+  Prohibit,
+  ShieldCheck,
+  WhatsappLogo,
+} from "@phosphor-icons/react/dist/ssr";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { connection } from "next/server";
+import { PlateBadge } from "@/components/domain/plate-badge";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
+import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
+import { belongingShown, storedBelongings } from "@/lib/belongings";
+import { brand } from "@/lib/brand";
+import { dayShown } from "@/lib/calendar";
+import { ended, momentShown } from "@/lib/corrections";
+import {
+  phoneShown,
+  plateShown,
+  vehicleLine,
+  whatsappLink,
+} from "@/lib/customer-display";
+import {
+  type Drawing,
+  DRAWINGS,
+  drawingOf,
+  kindLabel,
+  storedDamages,
+  zoneLabel,
+} from "@/lib/damage";
+import { phoneLine } from "@/lib/normalize";
+import { inStepOrder, photoName } from "@/lib/photos";
+import { FUEL_LEVELS, kmShown } from "@/lib/reception";
+import { cn } from "@/lib/utils";
+import { clientIp } from "@/server/ip";
+import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
+import { Block, Limited, Unavailable } from "./parts";
+
+// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, read only, drawn whole on the server so it reads without scripts.
+export const instant = false;
+
+const opened = async (params: PageProps<"/r/[token]">["params"]) =>
+  receiptOf((await params).token, clientIp(await headers()));
+
+const metadata: Metadata = {
+  title: "Comprobante",
+  description: null,
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
+// The preview a chat draws says the shop alone (R10): no plate, no name.
+export async function generateMetadata(
+  props: PageProps<"/r/[token]">,
+): Promise<Metadata> {
+  await connection();
+  const r = await opened(props.params);
+  const title =
+    r && r !== "limit" ? `Recepción en ${r.shop_name}` : "Comprobante";
+  return { ...metadata, openGraph: { title, type: "website" } };
+}
+
+export default async function Page({ params }: PageProps<"/r/[token]">) {
+  await connection();
+  const r = await opened(params);
+  if (r === "limit") return <Limited />;
+  // In the page, not notFound(): after the prerendered shell that would leave the page blank without scripts.
+  if (!r) return <Unavailable />;
+  return <ReceiptPage r={r} token={(await params).token} />;
+}
+
+function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
+  const now = new Date();
+  const voided = r.status === "voided";
+  const number = receptionNumber(r.number);
+  const plate = plateShown(r.plate, r.no_plate);
+  const drawing: Drawing =
+    r.damage_drawing && Object.hasOwn(DRAWINGS, r.damage_drawing)
+      ? (r.damage_drawing as Drawing)
+      : drawingOf(r.vehicle_type as Parameters<typeof drawingOf>[0]);
+  const damages = storedDamages(r.damages, drawing) ?? [];
+  const belongings = storedBelongings(r.belongings) ?? [];
+  const fuel = FUEL_LEVELS.find((f) => f.value === r.fuel);
+  const photos = inStepOrder(r.photos);
+  const href = (id: string) => `/r/${token}/fotos/${id}`;
+  const corrected = (part: string) =>
+    r.corrected[part] ? (
+      <p className="numeric text-app-label text-ink-muted">
+        {ended(`Corregido el ${momentShown(new Date(r.corrected[part]))}`)}
+      </p>
+    ) : null;
+  const askShop = `Hola, le escribo por la recepción ${number}${r.no_plate ? "" : ` (placa ${plate})`}.`;
+  return (
+    <div className="surface-app min-h-svh bg-surface">
+      <header className="surface-inverse">
+        <div className="mx-auto grid max-w-2xl gap-1 px-5 pt-6 pb-7 sm:px-8 sm:pt-9">
+          <p className="font-display text-app-figure leading-none font-black wrap-break-word">
+            {r.shop_name}
+          </p>
+          <p className="numeric text-ink-inverse-muted">
+            Tel. {phoneShown(r.shop_phone)}
+          </p>
+        </div>
+      </header>
+      <main className="mx-auto grid max-w-2xl gap-8 px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
+        {voided && (
+          <Notice tone="danger" title="Esta recepción está anulada">
+            <span className="numeric">
+              {r.voided_at
+                ? `${ended(`El taller la anuló el ${momentShown(r.voided_at)}`)} Lo anotado queda aquí para consulta.`
+                : "Lo anotado queda aquí para consulta."}
+            </span>
+          </Notice>
+        )}
+        <section
+          aria-labelledby="recepcion"
+          className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-7"
+        >
+          <div className="grid gap-1.5">
+            <h1
+              id="recepcion"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 font-display text-app-hero font-extrabold"
+            >
+              Recibimos su vehículo
+              {voided && (
+                <Badge tone="error" tail={false} icon={Prohibit}>
+                  Anulada
+                </Badge>
+              )}
+            </h1>
+            <p className="text-ink-muted">
+              Recepción{" "}
+              <span className="numeric font-bold text-ink">{number}</span> ·{" "}
+              <span className="numeric">{momentShown(r.received_at)}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 border-t-2 border-border-subtle pt-5">
+            <PlateBadge plate={plate} size="md" />
+            <p className="font-display text-app-heading font-extrabold wrap-break-word">
+              {vehicleLine({
+                make: r.make,
+                model: r.model,
+                year: r.year,
+                color: r.color,
+                type: r.vehicle_type,
+              })}
+            </p>
+          </div>
+          {r.promised_at && (
+            <div className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper p-4">
+              <p className="flex items-center gap-2 text-app-label font-bold">
+                <CalendarBlank
+                  aria-hidden="true"
+                  weight="bold"
+                  className="size-5"
+                />
+                Se lo tenemos para
+              </p>
+              <p className="font-display numeric text-app-title font-extrabold first-letter:uppercase">
+                {promisedShown(r.promised_at, now)}
+              </p>
+              {corrected("promise")}
+            </div>
+          )}
+        </section>
+
+        <Block id="reporte" title="Lo que usted nos dijo">
+          <p className="text-app-field break-words whitespace-pre-line">
+            {r.reported ?? "Nada anotado."}
+          </p>
+          {corrected("reported")}
+        </Block>
+
+        <Block id="lectura" title="Cómo lo recibimos">
+          <dl className="grid gap-5 sm:grid-cols-2">
+            <div className="grid content-start gap-1">
+              <dt className="text-app-label font-semibold text-ink-muted">
+                Kilometraje
+              </dt>
+              <dd className="numeric text-app-title font-bold">
+                {r.odometer_km !== null
+                  ? kmShown(r.odometer_km)
+                  : r.odometer_unreadable
+                    ? "No se pudo leer"
+                    : "Nada anotado"}
+              </dd>
+            </div>
+            <div className="grid content-start gap-1">
+              <dt className="text-app-label font-semibold text-ink-muted">
+                Combustible
+              </dt>
+              <dd className="grid gap-2">
+                <span className="text-app-title font-bold">
+                  {fuel
+                    ? fuel.name
+                    : r.fuel_unreadable
+                      ? "No se pudo ver"
+                      : "Nada anotado"}
+                </span>
+                {fuel && (
+                  <span
+                    aria-hidden="true"
+                    className="grid max-w-60 grid-cols-4 overflow-hidden rounded-plate border-2 border-border-strong"
+                  >
+                    {[1, 2, 3, 4].map((q) => (
+                      <span
+                        key={q}
+                        className={cn(
+                          "h-5 border-l-2 border-border-strong first:border-l-0",
+                          q <= fuel.value
+                            ? "bg-surface-inverse"
+                            : "bg-surface-raised",
+                        )}
+                      />
+                    ))}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          {corrected("reading")}
+        </Block>
+
+        <PhotoViewer
+          photos={photos.map((p) => ({
+            id: p.id,
+            name: photoName(p),
+            thumb: p.thumb,
+            href: href(p.id),
+          }))}
+        >
+          <div className="grid gap-8">
+            <Block id="danos" title="Daños que ya tenía">
+              {damages.length ? (
+                <div className="grid items-start gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                  <VehicleDrawing
+                    drawing={drawing}
+                    marks={damages}
+                    className="mx-auto w-full max-w-52"
+                  />
+                  <ol className="grid gap-2.5">
+                    {damages.map((m, i) => {
+                      const photo = photos.find(
+                        (p) => p.slot === "damage" && p.zone === m.zone,
+                      );
+                      return (
+                        <li key={m.zone} className="flex items-start gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
+                          >
+                            {i + 1}
+                          </span>
+                          <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
+                            <span className="font-semibold break-words">
+                              {zoneLabel(m.zone)}:{" "}
+                              {kindLabel(m.kind).toLowerCase()}
+                            </span>
+                            {m.note && (
+                              <span className="text-app-label break-words text-ink-muted">
+                                {m.note}
+                              </span>
+                            )}
+                          </span>
+                          {photo && (
+                            <PhotoLink
+                              id={photo.id}
+                              href={href(photo.id)}
+                              label={`Abrir la foto: ${photoName(photo)}`}
+                              className="block w-16 shrink-0 overflow-hidden rounded-plate border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            >
+                              <Thumb src={photo.thumb} />
+                            </PhotoLink>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              ) : (
+                <p>Sin daños visibles al recibirlo.</p>
+              )}
+              {corrected("damages")}
+            </Block>
+
+            <Block id="pertenencias" title="Lo que dejó adentro">
+              {belongings.length ? (
+                <ul className="flex flex-wrap gap-2">
+                  {belongings.map((b) => (
+                    <li
+                      key={b.item}
+                      className="rounded-pill border-2 border-border-strong bg-surface-paper px-3 py-1 font-semibold"
+                    >
+                      {belongingShown(b)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No dejó nada adentro.</p>
+              )}
+              {r.belongings_note && (
+                <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
+                  Nota: {r.belongings_note}
+                </p>
+              )}
+              {corrected("belongings")}
+            </Block>
+
+            <Block id="fotos" title="Fotos al recibirlo">
+              {photos.length ? (
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+                  {photos.map((p) => (
+                    <li key={p.id} className="grid min-w-0 content-start gap-1">
+                      <PhotoLink
+                        id={p.id}
+                        href={href(p.id)}
+                        label={`Abrir la foto: ${photoName(p)}`}
+                        className="block min-w-0 overflow-hidden rounded-control border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      >
+                        <Thumb src={p.thumb} />
+                      </PhotoLink>
+                      <span className="text-app-meta font-semibold break-words">
+                        {photoName(p)}
+                      </span>
+                      {!p.seen && (
+                        <span className="text-app-meta text-ink-muted">
+                          Agregada después de aceptar
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="break-words whitespace-pre-line">
+                  {r.photos_none_reason
+                    ? `No se pudieron tomar fotos: ${r.photos_none_reason}`
+                    : "Sin fotos."}
+                </p>
+              )}
+            </Block>
+          </div>
+        </PhotoViewer>
+
+        <Block id="acepto" title="Lo que aceptó">
+          <p className="numeric">
+            {ended(
+              `${r.accepted_by ?? "El cliente"} lo aceptó ${r.accepted_via === "link" ? "desde este enlace" : "en el taller"}${r.accepted_at ? `, el ${momentShown(r.accepted_at)}` : ""}`,
+            )}
+          </p>
+          <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
+            <figcaption className="text-app-label text-ink-muted">
+              Texto aceptado, versión{" "}
+              <span className="numeric">{r.terms_version}</span>
+            </figcaption>
+            <blockquote className="break-words whitespace-pre-line">
+              {r.terms_text}
+            </blockquote>
+          </figure>
+        </Block>
+
+        <section
+          aria-labelledby="dudas"
+          className="grid gap-3 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-7"
+        >
+          <h2 id="dudas" className="font-display text-app-title font-extrabold">
+            ¿Alguna duda?
+          </h2>
+          <p className="text-ink-muted">
+            Escríbale o llame a {r.shop_name} al{" "}
+            <span className="numeric font-bold whitespace-nowrap text-ink">
+              {phoneShown(r.shop_phone)}
+            </span>
+            .
+          </p>
+          <div className="grid gap-2 sm:flex">
+            {phoneLine(r.shop_phone) !== "landline" && (
+              <Button asChild size="lg">
+                <a
+                  href={`${whatsappLink(r.shop_phone)}?text=${encodeURIComponent(askShop)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <WhatsappLogo aria-hidden="true" weight="bold" />
+                  Escribir al taller
+                </a>
+              </Button>
+            )}
+            <Button asChild variant="outline" size="lg">
+              <a href={`tel:${r.shop_phone}`}>
+                <Phone aria-hidden="true" weight="bold" />
+                Llamar
+              </a>
+            </Button>
+          </div>
+        </section>
+
+        <footer className="grid gap-3 px-1 text-app-label text-ink-muted">
+          <p className="flex items-start gap-2">
+            <ShieldCheck
+              aria-hidden="true"
+              weight="bold"
+              className="mt-0.5 size-5 shrink-0"
+            />
+            <span>
+              Sus datos los guarda {r.shop_name} para atender su vehículo, con{" "}
+              {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
+              taller.
+            </span>
+          </p>
+          <p className="rounded-control border-2 border-warning bg-warning-soft px-3 py-2 numeric text-ink">
+            Este enlace vence el {dayShown(crDay(r.expires_at))}. Si lo necesita
+            después, pídale otro al taller.
+          </p>
+          <p className="text-app-meta">Enviado con {brand.name}.</p>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+// Every thumbnail at once, a few dozen KB each: a lazy one asked after its link's 10 minutes would not load.
+function Thumb({ src }: { src: string | null }) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+    <img
+      src={src}
+      alt=""
+      width={400}
+      height={300}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className="aspect-[4/3] h-auto w-full object-cover"
+    />
+  ) : (
+    <span className="grid aspect-[4/3] place-items-center text-app-meta text-ink-muted">
+      Ver la foto
+    </span>
+  );
+}

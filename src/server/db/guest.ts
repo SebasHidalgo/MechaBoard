@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { checkedClient } from "./client";
-import { CodeLimitError, mapDbError } from "./errors";
+import { CodeLimitError, LinkLimitError, mapDbError } from "./errors";
 import type { ShopOfferRow } from "./identity";
 import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
@@ -79,3 +79,92 @@ export const allowTeamSignUp = async (
         SELECT app.allow_signup(${linkHash}, ${address}) AS ok`,
     )
   )[0].ok;
+
+// A customer's link (F2-J), as app.reception_receipt returns it: the receipt's fields alone.
+export type ReceiptRow = {
+  shop_name: string;
+  shop_phone: string;
+  number: number;
+  status: "received" | "voided";
+  received_at: Date;
+  voided_at: Date | null;
+  plate: string;
+  no_plate: boolean;
+  vehicle_type: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  color: string | null;
+  reported: string | null;
+  odometer_km: number | null;
+  odometer_unreadable: boolean;
+  fuel: number | null;
+  fuel_unreadable: boolean;
+  damage_drawing: string | null;
+  damages: Prisma.JsonValue;
+  belongings: Prisma.JsonValue;
+  belongings_note: string | null;
+  photos_none_reason: string | null;
+  // None for a voided reception: its promise no longer holds.
+  promised_at: Date | null;
+  accepted_via: "counter" | "link" | null;
+  accepted_by: string | null;
+  accepted_at: Date | null;
+  terms_version: string | null;
+  terms_text: string | null;
+  expires_at: Date;
+  corrected: Record<string, string>;
+  photos: {
+    id: string;
+    slot: string;
+    zone: string | null;
+    caption: string | null;
+    thumb_path: string;
+    // False for one added after the customer accepted (R9).
+    seen: boolean;
+  }[];
+};
+
+// How many links an IP's hash tried and missed since then (app.link_tries_since).
+export const linkTriesSince = async (ipHash: string, since: Date) =>
+  (
+    await withGuest(
+      (tx) => tx.$queryRaw<{ n: number }[]>`
+        SELECT app.link_tries_since(${ipHash}, ${since}) AS n`,
+    )
+  )[0].n;
+
+// A live link's receipt, or none; counted and limited by the database, which keeps the key's hash for Storage (app.reception_receipt).
+export const receiptForGuest = async (
+  linkHash: string,
+  ipHash: string,
+  keyHash: string,
+): Promise<ReceiptRow | "limit" | null> =>
+  withGuest(
+    (tx) => tx.$queryRaw<ReceiptRow[]>`
+      SELECT * FROM app.reception_receipt(${linkHash}, ${ipHash}, ${keyHash})`,
+  ).then(
+    (rows) => rows[0] ?? null,
+    (e: unknown) => {
+      if (e instanceof LinkLimitError) return "limit";
+      throw e;
+    },
+  );
+
+// A full photo's file through a live link, or none (app.reception_receipt_photo).
+export const receiptPhotoForGuest = async (
+  linkHash: string,
+  ipHash: string,
+  photoId: string,
+  keyHash: string,
+): Promise<string | "limit" | null> =>
+  withGuest(
+    (tx) => tx.$queryRaw<{ file: string | null }[]>`
+      SELECT app.reception_receipt_photo(${linkHash}, ${ipHash}, ${photoId}::uuid, ${keyHash}) AS file`,
+  ).then(
+    (rows) => rows[0]?.file ?? null,
+    (e: unknown) => {
+      if (e instanceof LinkLimitError) return "limit";
+      throw e;
+    },
+  );

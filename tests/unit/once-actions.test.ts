@@ -199,6 +199,8 @@ describe("which actions carry a one-time token", () => {
       receiveReceptionAction: "receptionReceive",
       correctReceptionAction: "receptionCorrect",
       voidReceptionAction: "receptionVoid",
+      makeLinkAction: "receptionLink",
+      revokeLinkAction: null,
       liveRefreshAction: null,
     });
   }, 60_000);
@@ -227,6 +229,7 @@ const ONCE_ACTIONS = [
   "receiveReceptionAction",
   "correctReceptionAction",
   "voidReceptionAction",
+  "makeLinkAction",
 ];
 const callers = (dir: string): string[] =>
   (readdirSync(dir, { recursive: true }) as string[])

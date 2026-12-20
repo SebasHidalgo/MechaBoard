@@ -9,6 +9,8 @@ form_reloads: rls on, forced
 form_submissions: rls on, not forced
 invitation_emails: rls on, forced
 invitations: rls on, forced
+link_file_keys: rls on, not forced
+link_tries: rls on, not forced
 membership_events: rls on, forced
 memberships: rls on, forced
 photo_deletions: rls on, not forced
@@ -19,6 +21,7 @@ provinces: rls on, not forced
 reception_conflicts: rls on, forced
 reception_corrections: rls on, forced
 reception_evidence: rls on, forced
+reception_links: rls on, forced
 reception_photos: rls on, forced
 receptions: rls on, forced
 shop_counters: rls on, forced

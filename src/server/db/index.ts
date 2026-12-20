@@ -9,7 +9,14 @@ export {
 export { savePilotRequest } from "./pilot";
 export { inBatches, JOB_BATCH, withJob } from "./job";
 export { withOperator, type OperatorContext } from "./operator";
-export { saveCodeRequest, shopOfferForGuest } from "./guest";
+export {
+  linkTriesSince,
+  receiptForGuest,
+  receiptPhotoForGuest,
+  type ReceiptRow,
+  saveCodeRequest,
+  shopOfferForGuest,
+} from "./guest";
 export { withCatalog } from "./catalog";
 export {
   AdminInvitationError,
@@ -28,6 +35,7 @@ export {
   InviteEmailError,
   InviteLimitError,
   LastOwnerError,
+  LinkNotAllowedError,
   ReloadLimitError,
   ShopInvitationError,
   sqlState,

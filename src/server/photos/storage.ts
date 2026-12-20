@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/server/auth/supabase";
 import { logStep } from "@/server/log";
 
-// The photos' private bucket (docs/f2.md, R9): the person's own session writes, signs and deletes, so Storage's policies ask the database; the daily job's deletions take the server's key.
+// The photos' private bucket (docs/f2.md, R9): the person's own session writes, signs and deletes, so Storage's policies ask the database; a customer's link signs with a key of its own (F2-J); the daily job's deletions take the server's key.
 
 const PHOTO_BUCKET = "reception-photos";
 /** A thumbnail's link lasts as long as a page is read; the full photo's only to open it. */
@@ -69,6 +69,34 @@ export async function signedLinks(
         until: now + seconds * 1000,
       });
     }
+  return links;
+}
+
+/** Short-lived links for someone signed out through a customer's link (F2-J): Storage lets the key their counted try minted read that reception's photos for two minutes (app.link_file_allowed); the link's token never goes to Storage. */
+export async function guestSignedLinks(
+  paths: string[],
+  seconds: number,
+  key: string,
+) {
+  const links = new Map<string, string>();
+  if (!paths.length) return links;
+  const guest = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { "x-receipt-key": key } },
+    },
+  );
+  const { data, error } = await guest.storage
+    .from(PHOTO_BUCKET)
+    .createSignedUrls(paths, seconds);
+  if (error) {
+    logStep("photo.guest_sign_failed", { status: storageStatus(error) });
+    return links;
+  }
+  for (const d of data ?? [])
+    if (d.path && d.signedUrl && !d.error) links.set(d.path, d.signedUrl);
   return links;
 }
 

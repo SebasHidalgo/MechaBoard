@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270102100000', true);
+SELECT set_config('app.bootstrap_version', '20270104100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2086,12 +2086,20 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
-    -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would: no member reaches them (F2-I3).
+    -- Their links end at once (R10, F2-J).
+    UPDATE public.reception_links l SET revoked_at = now()
+    WHERE l.shop_id = NEW.shop_id AND l.revoked_at IS NULL
+      AND l.reception_id IN (SELECT r.id FROM public.receptions r WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id);
+    -- What the erasure takes out is queued with no one as queued_by: no member reads it, not even who erased (F2-J).
+    PERFORM set_config('app.erasing', 'on', true);
+    -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would (F2-I3); found by Storage's own index on the name.
     IF to_regclass('storage.objects') IS NOT NULL THEN
       INSERT INTO public.photo_deletions (path)
       SELECT o.name
       FROM public.receptions r
-      JOIN storage.objects o ON o.bucket_id = 'reception-photos' AND o.name LIKE r.shop_id::text || '/' || r.id::text || '/%'
+      JOIN storage.objects o ON o.bucket_id = 'reception-photos'
+        AND o.name COLLATE "C" >= r.shop_id::text || '/' || r.id::text || '/'
+        AND o.name COLLATE "C" < r.shop_id::text || '/' || r.id::text || '0'
       WHERE r.shop_id = NEW.shop_id
         AND (r.customer_id = NEW.id OR (r.status = 'draft' AND r.vehicle_id IN (
           SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id)))
@@ -2122,6 +2130,7 @@ BEGIN
       SELECT r.id FROM public.receptions r
       WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
         AND r.received_at + interval '12 months' <= now());
+    PERFORM set_config('app.erasing', '', true);
     -- Their words go too, and who accepted for them; the chips, the marks, the mileage and the acceptance's facts stay (R16).
     UPDATE public.receptions r SET brought_by_name = NULL, brought_by_phone = NULL, customer_snapshot = NULL,
       reported = NULL, belongings_note = NULL, accepted_by = NULL, void_reason = NULL, photos_none_reason = NULL,
@@ -2594,6 +2603,19 @@ CREATE OR REPLACE FUNCTION app.hold_reception(reception uuid) RETURNS void
   LANGUAGE sql SET search_path = ''
   AS $$ SELECT pg_advisory_xact_lock(hashtext('reception:' || reception::text)) $$;
 
+-- A photo the customer saw (its reception received or voided) goes only with its reception or its shop, or 12 months after it was received once its customer is erased (R16); another shop's says nothing.
+CREATE OR REPLACE FUNCTION app.photo_kept(shop uuid, reception uuid) RETURNS boolean
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.shops s
+    JOIN public.receptions r ON r.shop_id = s.id
+    LEFT JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+    WHERE s.id = shop AND r.id = reception AND r.status <> 'draft'
+      AND (app.shop_id() IS NULL OR s.id = app.shop_id())
+      AND (c.erased_at IS NULL OR r.received_at + interval '12 months' > now()))
+  $$;
+
 -- As the caller: the database's time and who; a draft without its «none», or a correction of a received one (R12); a marked damage's; four extra ones.
 CREATE OR REPLACE FUNCTION app.reception_photos_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2607,9 +2629,8 @@ BEGIN
     IF pg_trigger_depth() = 1 THEN
       PERFORM app.hold_reception(OLD.reception_id);
     END IF;
-    -- A received one's photo goes only with its reception, its customer's erasure or the end of its evidence (R16).
-    IF pg_trigger_depth() = 1 AND acting IS NOT NULL
-       AND EXISTS (SELECT 1 FROM public.receptions x WHERE x.shop_id = OLD.shop_id AND x.id = OLD.reception_id AND x.status <> 'draft') THEN
+    -- At any depth, from any writer: a photo the customer saw stays until R16's end (F2-J).
+    IF app.photo_kept(OLD.shop_id, OLD.reception_id) THEN
       RAISE EXCEPTION 'reception_photo_kept' USING ERRCODE = 'MB044';
     END IF;
     RETURN OLD;
@@ -2657,12 +2678,14 @@ $$;
 CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
 
--- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2).
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's the daily job alone (F2-J).
 CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
+DECLARE
+  who uuid := CASE WHEN current_setting('app.erasing', true) = 'on' THEN NULL ELSE app.profile_id() END;
 BEGIN
-  INSERT INTO public.photo_deletions (path, queued_by) VALUES (OLD.path, app.profile_id()), (OLD.thumb_path, app.profile_id())
+  INSERT INTO public.photo_deletions (path, queued_by) VALUES (OLD.path, who), (OLD.thumb_path, who)
   ON CONFLICT DO NOTHING;
   RETURN NULL;
 END
@@ -3340,6 +3363,209 @@ $$;
 CREATE OR REPLACE TRIGGER reception_conflicts_guard BEFORE INSERT OR UPDATE ON public.reception_conflicts
   FOR EACH ROW EXECUTE FUNCTION app.reception_conflicts_guard();
 
+-- The customer's link (F2-J, R10): who receives makes and revokes it; the database dates it, gives it 30 days and replaces the live one.
+GRANT SELECT (shop_id, id, reception_id, created_by, created_at, expires_at, revoked_at, revoked_by),
+  INSERT (shop_id, reception_id, token_hash), UPDATE (revoked_at) ON public.reception_links TO app_user;
+DROP POLICY IF EXISTS reception_links_senders ON public.reception_links;
+CREATE POLICY reception_links_senders ON public.reception_links
+  FOR ALL TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
+
+-- As the caller: a link only for a received reception whose customer is not erased (MB047, MB029); revoked once, by whom and when, nothing else.
+CREATE OR REPLACE FUNCTION app.reception_links_guard() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+DECLARE
+  r record;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
+      RAISE EXCEPTION 'reception_link_not_allowed' USING ERRCODE = 'MB047';
+    END IF;
+    NEW := OLD;
+    NEW.revoked_at := now();
+    NEW.revoked_by := app.profile_id();
+    RETURN NEW;
+  END IF;
+  NEW.id := gen_random_uuid();
+  NEW.created_by := app.profile_id();
+  NEW.created_at := now();
+  NEW.expires_at := now() + interval '30 days';
+  NEW.revoked_at := NULL;
+  NEW.revoked_by := NULL;
+  PERFORM app.hold_reception(NEW.reception_id);
+  SELECT x.status, c.erased_at IS NOT NULL AS erased INTO r
+  FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
+  WHERE x.shop_id = NEW.shop_id AND x.id = NEW.reception_id;
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+  IF r.erased THEN
+    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  IF r.status <> 'received' THEN
+    RAISE EXCEPTION 'reception_link_not_allowed' USING ERRCODE = 'MB047';
+  END IF;
+  -- One live link a reception: the one before ends now.
+  UPDATE public.reception_links l SET revoked_at = now()
+  WHERE l.shop_id = NEW.shop_id AND l.reception_id = NEW.reception_id AND l.revoked_at IS NULL;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER reception_links_guard BEFORE INSERT OR UPDATE ON public.reception_links
+  FOR EACH ROW EXECUTE FUNCTION app.reception_links_guard();
+
+-- RECEIPT_TRIES_PER_IP, the server's own (tests/db/reception-links.test.ts keeps them equal): links tried and not found, an hour.
+CREATE OR REPLACE FUNCTION app.link_tries_per_ip() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 30 $$;
+-- How many links one IP's hash tried and missed since then: app_guest reads no row itself.
+CREATE OR REPLACE FUNCTION app.link_tries_since(ip text, since timestamptz) RETURNS int
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$ SELECT count(*)::int FROM public.link_tries t WHERE t.ip_hash = ip AND t.created_at > since $$;
+-- Past the limit every link is refused (MB046), found or not; one not found counts a try.
+CREATE OR REPLACE FUNCTION app.link_try(ip text, hit boolean) RETURNS void
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('link_tries:' || ip));
+  IF (SELECT count(*) FROM public.link_tries t WHERE t.ip_hash = ip AND t.created_at > now() - interval '1 hour')
+     >= app.link_tries_per_ip() THEN
+    RAISE EXCEPTION 'link_try_limit' USING ERRCODE = 'MB046';
+  END IF;
+  IF NOT hit THEN
+    INSERT INTO public.link_tries (ip_hash) VALUES (ip);
+  END IF;
+END
+$$;
+-- The reception a live link opens: received or voided, its customer not erased, not revoked, within its 30 days.
+CREATE OR REPLACE FUNCTION app.link_reception(link_hash text) RETURNS TABLE (shop_id uuid, reception_id uuid)
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT l.shop_id, l.reception_id
+  FROM public.reception_links l
+  JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
+  JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+  WHERE l.token_hash = link_hash AND l.revoked_at IS NULL AND l.expires_at > now()
+    AND r.status IN ('received', 'voided') AND c.erased_at IS NULL
+  $$;
+-- The server's key for Storage, kept as its hash for two minutes once a counted try found its link (up to 100 expired ones leave with it); the token never reaches Storage.
+CREATE OR REPLACE FUNCTION app.link_file_key(link_hash text, key_hash text) RETURNS void
+  LANGUAGE sql SET search_path = ''
+  AS $$
+  WITH due AS MATERIALIZED (
+    SELECT k.key_hash FROM public.link_file_keys k WHERE k.expires_at < now()
+    ORDER BY k.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.link_file_keys k USING due WHERE k.key_hash = due.key_hash;
+  INSERT INTO public.link_file_keys (key_hash, link_hash, expires_at) VALUES (key_hash, link_hash, now() + interval '2 minutes');
+  $$;
+-- What the customer's link shows, signed out (as app_guest, R10): the receipt's fields alone, never the identification, an email, notes, a phone but the shop's, or another vehicle.
+CREATE OR REPLACE FUNCTION app.reception_receipt(link_hash text, ip text, file_key text)
+  RETURNS TABLE (shop_name text, shop_phone text, number int, status public.reception_status, received_at timestamptz,
+                 voided_at timestamptz, plate text, no_plate boolean, vehicle_type public.vehicle_type, make text, model text,
+                 year smallint, color public.vehicle_color, reported text, odometer_km int,
+                 odometer_unreadable boolean, fuel smallint, fuel_unreadable boolean, damage_drawing text, damages jsonb,
+                 belongings jsonb, belongings_note text, photos_none_reason text, promised_at timestamptz,
+                 accepted_via public.reception_acceptance, accepted_by text, accepted_at timestamptz, terms_version text,
+                 terms_text text, expires_at timestamptz, corrected jsonb, photos jsonb)
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  hit record;
+BEGIN
+  SELECT * INTO hit FROM app.link_reception(link_hash);
+  PERFORM app.link_try(ip, FOUND);
+  IF hit.reception_id IS NULL THEN
+    RETURN;
+  END IF;
+  PERFORM app.link_file_key(link_hash, file_key);
+  RETURN QUERY
+  SELECT s.name, s.phone, r.number, r.status, r.received_at, r.voided_at, coalesce(r.plate_snapshot, v.plate), v.no_plate,
+         v.type, coalesce(mk.name, v.make_other), coalesce(md.name, v.model_other), v.year, v.color,
+         r.reported, r.odometer_km, r.odometer_unreadable, r.fuel, r.fuel_unreadable, r.damage_drawing, r.damages,
+         r.belongings, r.belongings_note, r.photos_none_reason,
+         CASE WHEN r.status <> 'voided' THEN r.promised_at END, r.accepted_via, r.accepted_by, r.accepted_at,
+         r.terms_version, r.terms_text, l.expires_at,
+         coalesce((SELECT jsonb_object_agg(k.part, k.at) FROM (
+                     SELECT c.part, max(c.created_at) AS at FROM public.reception_corrections c
+                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND (r.status <> 'voided' OR c.part <> 'promise')
+                     GROUP BY c.part) AS k), '{}'),
+         coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'slot', p.slot, 'zone', p.zone, 'caption', p.caption,
+                                                       'thumb_path', p.thumb_path, 'seen', p.seen)
+                                    ORDER BY p.created_at, p.id)
+                   FROM public.reception_photos p WHERE p.shop_id = r.shop_id AND p.reception_id = r.id), '[]')
+  FROM public.receptions r
+  JOIN public.shops s ON s.id = r.shop_id
+  JOIN public.reception_links l ON l.shop_id = r.shop_id AND l.reception_id = r.id AND l.token_hash = link_hash
+  JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+  LEFT JOIN public.vehicle_makes mk ON mk.id = v.make_id
+  LEFT JOIN public.vehicle_models md ON md.make_id = v.make_id AND md.id = v.model_id
+  WHERE r.shop_id = hit.shop_id AND r.id = hit.reception_id;
+END
+$$;
+-- A full photo's file through a live link, only when opened; counted as the page is.
+CREATE OR REPLACE FUNCTION app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text) RETURNS text
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  hit record;
+  file text;
+BEGIN
+  SELECT * INTO hit FROM app.link_reception(link_hash);
+  IF hit.reception_id IS NOT NULL THEN
+    SELECT p.path INTO file FROM public.reception_photos p
+    WHERE p.shop_id = hit.shop_id AND p.reception_id = hit.reception_id AND p.id = photo;
+  END IF;
+  PERFORM app.link_try(ip, file IS NOT NULL);
+  IF file IS NOT NULL THEN
+    PERFORM app.link_file_key(link_hash, file_key);
+  END IF;
+  RETURN file;
+END
+$$;
+-- Storage's check for someone signed out (F2-J): a photo's file of the reception a live link opens, asked with a key of the last two minutes; Storage hands over the request's headers.
+CREATE OR REPLACE FUNCTION app.link_file_allowed(file text) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.link_file_keys k
+    CROSS JOIN LATERAL app.link_reception(k.link_hash) AS h
+    JOIN public.reception_photos p ON p.shop_id = h.shop_id AND p.reception_id = h.reception_id
+    WHERE k.key_hash = encode(sha256(convert_to(
+            nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-receipt-key', 'UTF8')), 'hex')
+      AND k.expires_at > now() AND file IN (p.path, p.thumb_path))
+  $$;
+DO $$
+BEGIN
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    DROP POLICY IF EXISTS reception_photos_link_read ON storage.objects;
+    CREATE POLICY reception_photos_link_read ON storage.objects
+      FOR SELECT TO anon
+      USING (bucket_id = 'reception-photos' AND app.link_file_allowed(name));
+  END IF;
+END
+$$;
+-- The daily job keeps no try past the hour the limit counts, nor a key for Storage past its two minutes (one would say when a link was opened).
+GRANT SELECT (id, created_at), DELETE ON public.link_tries TO app_job;
+GRANT SELECT (key_hash, expires_at), DELETE ON public.link_file_keys TO app_job;
+DROP POLICY IF EXISTS link_file_keys_expired_read ON public.link_file_keys;
+CREATE POLICY link_file_keys_expired_read ON public.link_file_keys
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+DROP POLICY IF EXISTS link_file_keys_expired_delete ON public.link_file_keys;
+CREATE POLICY link_file_keys_expired_delete ON public.link_file_keys
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+DROP POLICY IF EXISTS link_tries_expired_read ON public.link_tries;
+CREATE POLICY link_tries_expired_read ON public.link_tries
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND created_at < now() - interval '1 hour');
+DROP POLICY IF EXISTS link_tries_expired_delete ON public.link_tries;
+CREATE POLICY link_tries_expired_delete ON public.link_tries
+  FOR DELETE TO app_job
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND created_at < now() - interval '1 hour');
+
 -- 19. Live updates (docs/realtime.md): a change sends its kind and id on a private topic, never its data; Realtime asks app.live_allowed who hears it.
 
 -- Whether the JWT's person may hear a topic (and, for presence, be seen on it): theirs, or their shop's by their role now.
@@ -3515,7 +3741,8 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.acce
   app.accept_email_invitation(uuid), app.create_profile(text, text, public.role_form), app.was_removed(),
   app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
-  app.sign_in_allowed(text), app.allow_signup(text, text) TO app_guest;
+  app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz),
+  app.reception_receipt(text, text, text), app.reception_receipt_photo(text, text, uuid, text) TO app_guest;
 -- Auth's role runs the hook and nothing else of ours (its grants on auth's own tables are Supabase's).
 GRANT USAGE ON SCHEMA app TO supabase_auth_admin;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM supabase_auth_admin;
@@ -3539,14 +3766,14 @@ GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(pu
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
-  app.photo_seen(uuid, uuid) TO app_user;
+  app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
-REVOKE USAGE ON SCHEMA app FROM anon;
-GRANT USAGE ON SCHEMA app TO authenticated;
+GRANT USAGE ON SCHEMA app TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION app.live_allowed(text, text) TO authenticated;
--- And Storage's, for the photos' files (section 18).
+-- And Storage's, for the photos' files (section 18), a customer's link's included, signed out.
 GRANT EXECUTE ON FUNCTION app.photo_file_allowed(text, text), app.photo_file_gone(text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION app.link_file_allowed(text) TO anon;
 -- Its own functions too: replacing one (the next bootstrap) runs its validator, which needs EXECUTE.
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),

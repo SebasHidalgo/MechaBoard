@@ -1,0 +1,255 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
+import { z } from "zod";
+import {
+  CustomerErasedError,
+  inBatches,
+  JOB_BATCH,
+  LinkNotAllowedError,
+  linkTriesSince,
+  receiptForGuest,
+  receiptPhotoForGuest,
+  type ReceiptRow,
+  withJob,
+  withShop,
+  type ShopContext,
+} from "@/server/db";
+import { hashIp } from "@/server/ip";
+import { logStep } from "@/server/log";
+import {
+  guestSignedLinks,
+  PHOTO_SECONDS,
+  THUMB_SECONDS,
+} from "@/server/photos/storage";
+import { assertCan, can } from "@/shared/permissions";
+import { contactsOf, namesOf } from "../customers/customers";
+
+// The customer's link (docs/f2.md, R10, F2-J): a token shown once, only its hash kept; opened signed out, tried at a limited pace.
+
+/** Guillermo's default, changeable: links tried and not found in an hour from one IP (app.link_tries_per_ip). @internal */
+export const RECEIPT_TRIES_PER_IP = 30;
+const HOUR = 3_600_000;
+const uuid = z.uuid();
+const TOKEN = /^[\w-]{43}$/;
+
+const hashToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+/** Makes the customer's link to a received reception; the one before ends at once (R10). The token goes to the screen once and is never kept. */
+export async function makeLink(
+  ctx: ShopContext,
+  receptionId: string,
+): Promise<
+  | { ok: true; token: string; expiresAt: Date }
+  | {
+      ok: false;
+      code: "recepcion.no-esta" | "recepcion.anulada" | "cliente.borrado";
+    }
+> {
+  if (!uuid.safeParse(receptionId).success)
+    return { ok: false, code: "recepcion.no-esta" };
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "sendReceptionLink" });
+    const r = await db.reception.findFirst({
+      where: { id: receptionId },
+      select: { status: true, customer: { select: { erasedAt: true } } },
+    });
+    if (!r || r.status === "draft")
+      return { ok: false as const, code: "recepcion.no-esta" as const };
+    if (r.status === "voided")
+      return { ok: false as const, code: "recepcion.anulada" as const };
+    if (r.customer.erasedAt)
+      return { ok: false as const, code: "cliente.borrado" as const };
+    const token = randomBytes(32).toString("base64url");
+    const [made] = await db.$queryRaw<{ expires_at: Date }[]>`
+      INSERT INTO reception_links (shop_id, reception_id, token_hash)
+      VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
+      RETURNING expires_at`;
+    return { ok: true as const, token, expiresAt: made.expires_at };
+  }).catch((e: unknown) => {
+    // Voided or erased between the read and the write: the guard's answer, said as the read's.
+    if (e instanceof CustomerErasedError)
+      return { ok: false as const, code: "cliente.borrado" as const };
+    if (e instanceof LinkNotAllowedError)
+      return { ok: false as const, code: "recepcion.anulada" as const };
+    throw e;
+  });
+}
+
+/** Ends a reception's live link now, recording who and when; false when it had already ended. */
+export async function revokeLink(
+  ctx: ShopContext,
+  receptionId: string,
+  linkId: string,
+): Promise<boolean> {
+  if (!uuid.safeParse(receptionId).success || !uuid.safeParse(linkId).success)
+    return false;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "sendReceptionLink" });
+    const { count } = await db.receptionLink.updateMany({
+      where: { id: linkId, receptionId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return count === 1;
+  });
+}
+
+type LinkLine = {
+  id: string;
+  // Null for someone who has left the shop.
+  madeBy: string | null;
+  madeAt: Date;
+  expiresAt: Date;
+  revokedBy: string | null;
+  revokedAt: Date | null;
+};
+
+/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked it and when, whether a new one may be made, and where it goes. */
+export async function linkPanel(ctx: ShopContext, receptionId: string) {
+  if (!uuid.safeParse(receptionId).success) return null;
+  return withShop(ctx, async (db, me) => {
+    if (!can(me.role, { action: "sendReceptionLink" })) return null;
+    const r = await db.reception.findFirst({
+      where: { id: receptionId, status: { in: ["received", "voided"] } },
+      select: {
+        status: true,
+        customerId: true,
+        customer: { select: { erasedAt: true, hasWhatsapp: true } },
+        links: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: {
+            id: true,
+            createdBy: true,
+            createdAt: true,
+            expiresAt: true,
+            revokedAt: true,
+            revokedBy: true,
+          },
+        },
+      },
+    });
+    if (!r) return null;
+    const erased = r.customer.erasedAt !== null;
+    const [names, contacts] = await Promise.all([
+      namesOf(
+        db,
+        r.links.flatMap((l) => [l.createdBy, l.revokedBy]),
+      ),
+      erased ? null : contactsOf(db, [r.customerId], false),
+    ]);
+    const lines: LinkLine[] = r.links.map((l) => ({
+      id: l.id,
+      madeBy: (l.createdBy && names.get(l.createdBy)) ?? null,
+      madeAt: l.createdAt,
+      expiresAt: l.expiresAt,
+      // A link revoked after it expired (a new one, an erasure) says it expired.
+      ...(l.revokedAt && l.revokedAt < l.expiresAt
+        ? {
+            revokedBy: (l.revokedBy && names.get(l.revokedBy)) ?? null,
+            revokedAt: l.revokedAt,
+          }
+        : { revokedBy: null, revokedAt: null }),
+    }));
+    return {
+      lines,
+      // Why no new link: voided, or its customer erased (R16).
+      closed:
+        r.status === "voided"
+          ? ("anulada" as const)
+          : erased
+            ? ("borrado" as const)
+            : null,
+      phone: contacts?.get(r.customerId)?.phone ?? null,
+      whatsapp: r.customer.hasWhatsapp,
+    };
+  });
+}
+
+export type Receipt = Omit<ReceiptRow, "photos"> & {
+  photos: (Omit<ReceiptRow["photos"][number], "thumb_path"> & {
+    thumb: string | null;
+  })[];
+};
+
+// The server's count first, as the database's own: past the limit every link gets the same answer, found or not.
+async function overLimit(ipHash: string) {
+  return (
+    (await linkTriesSince(ipHash, new Date(Date.now() - HOUR))) >=
+    RECEIPT_TRIES_PER_IP
+  );
+}
+
+/** What a customer's link opens, or none for a wrong or ended one (the same answer); "limit" past the IP's tries. Once a request, its thumbnails signed for the page's life. */
+export const receiptOf = cache(
+  async (token: string, ip: string): Promise<Receipt | "limit" | null> => {
+    const ipHash = hashIp(ip);
+    if (await overLimit(ipHash)) return "limit";
+    // Any text is a try: one not shaped like a token is counted, never found.
+    const linkHash = hashToken(TOKEN.test(token) ? token : `!${token}`);
+    const key = randomBytes(32).toString("base64url");
+    const row = await receiptForGuest(linkHash, ipHash, hashToken(key));
+    if (row === "limit" || row === null) return row;
+    const links = await guestSignedLinks(
+      row.photos.map((p) => p.thumb_path),
+      THUMB_SECONDS,
+      key,
+    );
+    return {
+      ...row,
+      photos: row.photos.map(({ thumb_path, ...p }) => ({
+        ...p,
+        thumb: links.get(thumb_path) ?? null,
+      })),
+    };
+  },
+);
+
+/** A full photo through a customer's link, signed for a minute, only when opened; the same none for any miss. */
+export async function receiptPhoto(
+  token: string,
+  ip: string,
+  photoId: string,
+): Promise<string | "limit" | null> {
+  const ipHash = hashIp(ip);
+  if (await overLimit(ipHash)) return "limit";
+  const linkHash = hashToken(TOKEN.test(token) ? token : `!${token}`);
+  const photo = uuid.safeParse(photoId).success
+    ? photoId
+    : "00000000-0000-4000-8000-000000000000";
+  const key = randomBytes(32).toString("base64url");
+  const file = await receiptPhotoForGuest(
+    linkHash,
+    ipHash,
+    photo,
+    hashToken(key),
+  );
+  if (file === "limit" || file === null) return file;
+  return (await guestSignedLinks([file], PHOTO_SECONDS, key)).get(file) ?? null;
+}
+
+/** /privacidad: no try is kept past the hour the limit counts, nor a key for Storage past its two minutes, give or take the day the job waits. */
+export async function deleteOldLinkTries() {
+  const tries = await inBatches(() =>
+    withJob(
+      "link_try_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM link_tries WHERE id IN (
+          SELECT id FROM link_tries ORDER BY created_at LIMIT ${JOB_BATCH})`,
+    ),
+  );
+  const keys = await inBatches(() =>
+    withJob(
+      "link_try_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM link_file_keys WHERE key_hash IN (
+          SELECT key_hash FROM link_file_keys ORDER BY expires_at LIMIT ${JOB_BATCH})`,
+    ),
+  );
+  logStep("job.link_try_retention", {
+    deleted: tries.deleted,
+    keys: keys.deleted,
+    batches: tries.batches + keys.batches,
+  });
+  return tries.deleted + keys.deleted;
+}

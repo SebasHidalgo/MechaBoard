@@ -366,6 +366,12 @@ const photoRow = (shop: string, id: string, reception: string) => ({
   ],
 });
 
+// A customer's link row: the hash of a token of its own.
+const linkRow = (shop: string, reception: string) => ({
+  sql: "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3)",
+  params: [shop, reception, randomUUID().replace(/-/g, "").padEnd(64, "0")],
+});
+
 // Tables come from the database: a new table with a shop_id fails here until it has its entry.
 const shopB = {
   invitation: randomUUID(),
@@ -429,6 +435,33 @@ beforeAll(async () => {
     const { sql, params } = photoRow(B, shopB.photo, shopB.reception);
     await owner.query(sql, params);
   }
+  // A link of B's draft: its guard takes only a received reception's.
+  {
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
+      );
+      const { sql, params } = linkRow(B, shopB.reception);
+      await c.query(
+        sql.replace(
+          ") VALUES ($1, $2, $3)",
+          ", expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
+        ),
+        params,
+      );
+      await c.query(
+        "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
+      );
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
   await owner.query(
     "INSERT INTO shop_counters (shop_id) VALUES ($1) ON CONFLICT DO NOTHING",
     [B],
@@ -479,6 +512,7 @@ type ShopTable = {
     | "receptionCorrection"
     | "receptionEvidence"
     | "receptionPhoto"
+    | "receptionLink"
     | "shopCounter";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
@@ -587,6 +621,11 @@ const SHOP_TABLES: Record<string, ShopTable> = {
   reception_photos: {
     model: "receptionPhoto",
     insertForB: () => photoRow(B, randomUUID(), shopB.reception),
+  },
+  reception_links: {
+    writable: "revoked_at",
+    model: "receptionLink",
+    insertForB: () => linkRow(B, shopB.reception),
   },
   shop_counters: {
     model: "shopCounter",
@@ -762,6 +801,8 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   }),
   "reception_photos.reception_id → receptions": () =>
     photoRow(A, randomUUID(), shopB.reception),
+  "reception_links.reception_id → receptions": () =>
+    linkRow(A, shopB.reception),
 };
 
 describe("every pointer between shops' tables", () => {

@@ -12,7 +12,9 @@ import {
 } from "@/lib/corrections";
 import type { FlashCode } from "@/lib/flash";
 import { receptionFieldErrors, receptionHref } from "@/lib/reception";
+import { appUrl } from "@/lib/app-url";
 import { Refusal, shopAction } from "@/server/actions/build";
+import { makeLink, revokeLink } from "@/server/modules/receptions/links";
 import {
   correctReception,
   voidReception,
@@ -133,5 +135,46 @@ export const voidReceptionAction = shopAction(
     }
     revalidatePath(...PAGE);
     redirect(`${receptionHref(id)}?aviso=recepcion-anulada`);
+  },
+);
+
+// The customer's link (R10, F2-J): its words when the reception changed meanwhile.
+const LINK_REFUSED = {
+  "recepcion.no-esta": NOT_HERE,
+  "recepcion.anulada": "Esta recepción está anulada: no se le crea un enlace.",
+  "cliente.borrado": "El cliente se borró: su recepción no lleva enlace.",
+} as const;
+const receptionId = z.string().regex(UUID);
+
+// «Crear enlace»: the customer's link, shown once; the one before stops at once.
+export const makeLinkAction = shopAction(
+  {
+    schema: z.object({ receptionId }),
+    once: "receptionLink",
+    revalidate: [PAGE],
+  },
+  async (input, { ctx }) => {
+    const made = await makeLink(ctx, input.receptionId);
+    if (!made.ok)
+      throw new Refusal(LINK_REFUSED[made.code], { reason: made.code });
+    return {
+      link: `${appUrl()}/r/${made.token}`,
+      expiresAt: made.expiresAt.toISOString(),
+    };
+  },
+);
+
+// «Revocar»: the link stops at once; one already ended is said.
+export const revokeLinkAction = shopAction(
+  {
+    schema: z.object({ receptionId, linkId: z.string().regex(UUID) }),
+    revalidate: [PAGE],
+  },
+  async (input, { ctx }) => {
+    if (!(await revokeLink(ctx, input.receptionId, input.linkId)))
+      throw new Refusal("Ese enlace ya no servía: lo revocaron o venció.", {
+        reason: "enlace.terminado",
+      });
+    return null;
   },
 );

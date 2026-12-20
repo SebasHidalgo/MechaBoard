@@ -1,0 +1,407 @@
+import { randomInt, randomUUID } from "node:crypto";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import pg from "pg";
+import { signIn } from "../support/auth";
+import { arranged, type Person } from "../support/damages";
+import { receiveAsOwner } from "../support/received";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// The customer's link (docs/f2.md, R10, F2-J): made and sent from the reception's page, opened signed out, revoked, replaced; what it shows and never shows.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const STORAGE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1`;
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+const { team, written, draft } = arranged(db);
+const GUIDED = ["front", "back", "left", "right", "dashboard"];
+const SECRETS = {
+  idNumber: "109870654",
+  email: "dora.privada@correo.cr",
+  notes: "Nota interna: cliente difícil.",
+  broughtPhone: "+50687654321",
+};
+
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function as(browser: Browser, who: Person, width = 390) {
+  // Chromium needs the clipboard permissions; WebKit refuses them (team.spec.ts).
+  const context = await browser.newContext({
+    viewport: { width, height: width > 500 ? 900 : 844 },
+    ...(browser.browserType().name() === "chromium" && {
+      permissions: ["clipboard-read", "clipboard-write"],
+    }),
+  });
+  opened.push(context);
+  const page = await context.newPage();
+  await signIn(page, who.email);
+  return page;
+}
+// Someone signed out, from a connection of their own: the try limit counts by IP.
+async function guest(
+  browser: Browser,
+  { scripts = true, ip = randomIp() } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  opened.push(context);
+  const page = await context.newPage();
+  // The page's own header: the fixture's per-test IP would win over the context's.
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+  if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+  return page;
+}
+const randomIp = () => `198.51.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+
+/** The person's own Auth session, as the browser keeps it. */
+async function accessToken(page: Page) {
+  const parts = (await page.context().cookies())
+    .filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  let value = parts.map((c) => c.value).join("");
+  if (value.startsWith("base64-"))
+    value = Buffer.from(value.slice(7), "base64url").toString();
+  return (JSON.parse(value) as { access_token: string }).access_token;
+}
+/** A small JPEG, as the phone sends one. */
+async function jpeg(page: Page) {
+  const bytes = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(400, 300);
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#c2410c";
+    g.fillRect(0, 0, 400, 300);
+    const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.7 });
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  return new Uint8Array(bytes);
+}
+
+/** A received reception with its five photos, sent by reception's own session, and a customer holding every contact the link must never show. */
+async function received(
+  browser: Browser,
+  label: string,
+  { landline = false, photos = true } = {},
+) {
+  const t = await team(label);
+  const d = await draft(t);
+  const customer = (
+    await db.query("SELECT customer_id FROM vehicles WHERE id = $1", [
+      d.vehicle,
+    ])
+  ).rows[0].customer_id as string;
+  await written(
+    t.owner,
+    `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+5062${randomInt(100_000, 999_999)}1', has_whatsapp = false` : ""} WHERE id = $1 RETURNING id`,
+    [customer, SECRETS.email, SECRETS.idNumber, SECRETS.notes],
+  );
+  await written(
+    t.reception,
+    `UPDATE receptions SET brought_by_name = 'Beto Ñ', brought_by_phone = $2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]', step = 6 WHERE id = $1 RETURNING id`,
+    [d.id, SECRETS.broughtPhone],
+  );
+  if (photos) {
+    const page = await as(browser, t.reception);
+    const token = await accessToken(page);
+    const bytes = await jpeg(page);
+    for (const slot of GUIDED) {
+      const id = randomUUID();
+      const path = `${t.shopId}/${d.id}/${id}.jpg`;
+      for (const name of [path, path.replace(".jpg", "-t.jpg")]) {
+        const r = await fetch(`${STORAGE}/object/reception-photos/${name}`, {
+          method: "POST",
+          headers: {
+            apikey: KEY,
+            authorization: `Bearer ${token}`,
+            "content-type": "image/jpeg",
+          },
+          body: bytes,
+        });
+        expect(r.status, await r.text()).toBe(200);
+      }
+      await written(
+        t.reception,
+        `INSERT INTO reception_photos (shop_id, id, reception_id, slot, path, thumb_path, bytes, width, height)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 400, 300) RETURNING id`,
+        [
+          t.shopId,
+          id,
+          d.id,
+          slot,
+          path,
+          path.replace(".jpg", "-t.jpg"),
+          bytes.length,
+        ],
+      );
+    }
+    await page.context().close();
+  }
+  await receiveAsOwner(db, "id = $1", [d.id]);
+  const phone = (
+    await db.query("SELECT phone FROM customers WHERE id = $1", [customer])
+  ).rows[0].phone as string;
+  return { t, id: d.id, customer, phone };
+}
+// Voided by the owner through «Anular recepción», as a person does (F2-H2).
+async function voided(page: Page, id: string) {
+  await page.goto(`/app/recepciones/${id}`);
+  await page.getByRole("link", { name: "Anular recepción" }).click();
+  await page.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  await page.getByRole("button", { name: "Anular recepción" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, anular" })
+    .click();
+  await expect(toast(page, "status", "Recepción anulada.")).toBeVisible();
+}
+const receptionPage = (id: string) => `/app/recepciones/${id}`;
+const linkSection = (page: Page) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Enlace del cliente" }),
+  });
+/** «Crear enlace» on the reception's page: the link shown once. */
+async function makeLink(page: Page, id: string) {
+  await page.goto(receptionPage(id));
+  await linkSection(page).getByRole("button", { name: "Crear enlace" }).click();
+  await expect(toast(page, "status", "Enlace creado.")).toBeVisible();
+  const field = page.getByRole("textbox", { name: "Enlace del cliente" });
+  await expect(field).toHaveValue(/\/r\/[\w-]{43}$/);
+  return field.inputValue();
+}
+const path = (link: string) => new URL(link).pathname;
+
+test("reception makes the link and sends it by WhatsApp or copies it; the customer opens it signed out and sees the receipt, never anyone's contacts", async ({
+  browser,
+}) => {
+  const { t, id, phone } = await received(browser, "Enlace");
+  const page = await as(browser, t.reception);
+  const link = await makeLink(page, id);
+  const plate = (
+    await db.query(
+      "SELECT v.plate FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1",
+      [id],
+    )
+  ).rows[0].plate as string;
+  const wa = page.getByRole("link", { name: "Enviar por WhatsApp" });
+  const href = new URL((await wa.getAttribute("href"))!);
+  expect(href.origin + href.pathname).toMatch(/^https:\/\/wa\.me\/5068\d{7}$/);
+  const message = href.searchParams.get("text")!;
+  expect(message).toMatch(/^Hola, le escribimos de Taller Ñ Enlace/);
+  expect(message).toContain(`placa ${plate.replace(/^([A-ZÑ]+)/, "$1-")}`);
+  expect(message.endsWith(link)).toBe(true);
+  expect(message.length).toBeLessThan(500);
+  await page.getByRole("button", { name: "Copiar enlace" }).click();
+  await expect(toast(page, "status", "Enlace copiado.")).toBeVisible();
+  // The trail: who made it, and until when it lives.
+  await expect(
+    linkSection(page).getByRole("list", { name: "Enlaces creados" }),
+  ).toContainText(
+    /Lo creó Lucía Enlace el .+Activo: vence el \d{2}\/\d{2}\/\d{4}\./,
+  );
+
+  const customer = await guest(browser);
+  const answer = await customer.goto(path(link));
+  expect(answer?.status()).toBe(200);
+  expect(answer?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(answer?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(answer?.headers()["cache-control"]).toBe("private, no-store");
+  await expect(
+    customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
+  ).toBeVisible();
+  await expect(customer.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  await expect(customer.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "Recepción en Taller Ñ Enlace",
+  );
+  const body = customer.locator("body");
+  await expect(body).toContainText("Taller Ñ Enlace");
+  await expect(body).toContainText("Tel. 2222-3333");
+  await expect(body).toContainText("Ruido al frenar.");
+  await expect(body).toContainText("Capó: golpe");
+  await expect(body).toContainText("Gata");
+  await expect(body).toContainText("Ana Ñ Acepta lo aceptó en el taller");
+  await expect(body).toContainText("El cliente revisó y está de acuerdo.");
+  await expect(body).toContainText(/Este enlace vence el \d{2}\/\d{2}\/\d{4}/);
+  // What reaches the browser, the scripts' payload too: never shown, never sent.
+  const sent = (await customer.content()) + (await body.innerText());
+  for (const secret of [
+    SECRETS.idNumber,
+    "1-0987-0654",
+    SECRETS.email,
+    SECRETS.notes,
+    "8765-4321",
+    `${phone.slice(4, 8)}-${phone.slice(8)}`,
+    phone.slice(4),
+    "Beto",
+    "Lucía",
+  ])
+    expect(sent, secret).not.toContain(secret);
+  // The thumbnails arrive by short links signed for the guest; the full photo only when opened.
+  const thumbs = customer.locator("section:has(> #fotos) img");
+  await expect(thumbs).toHaveCount(5);
+  for (const img of await thumbs.all()) {
+    await expect(img).toHaveAttribute("src", /\/storage\/v1\/object\/sign\//);
+    await expect
+      .poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  const full = customer.waitForResponse((r) =>
+    /\/r\/[\w-]{43}\/fotos\/[0-9a-f-]{36}$/.test(r.url()),
+  );
+  await customer.getByRole("link", { name: "Abrir la foto: Frente" }).click();
+  expect((await full).status()).toBe(302);
+  await expect(customer.getByRole("dialog")).toBeVisible();
+});
+
+test("without scripts the receipt shows whole: the drawing, the thumbnails, and each photo opens by its own address", async ({
+  browser,
+}) => {
+  const { t, id } = await received(browser, "Guion");
+  const link = await makeLink(await as(browser, t.owner), id);
+  const customer = await guest(browser, { scripts: false });
+  await customer.goto(path(link));
+  await expect(
+    customer.getByRole("heading", { name: "Daños que ya tenía" }),
+  ).toBeVisible();
+  await expect(customer.locator("svg").first()).toBeVisible();
+  const thumbs = customer.locator("section:has(> #fotos) img");
+  await expect(thumbs).toHaveCount(5);
+  await expect
+    .poll(() =>
+      thumbs.first().evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  // Before the scripts a photo opens in a tab of its own: the route's short link, then Storage's photo.
+  const [tab] = await Promise.all([
+    customer.context().waitForEvent("page"),
+    customer.getByRole("link", { name: "Abrir la foto: Atrás" }).click(),
+  ]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toMatch(/\/storage\/v1\/object\/sign\/.+\.jpg\?token=/);
+  expect(
+    await tab.evaluate(() => document.querySelector("img")?.naturalWidth),
+  ).toBeGreaterThan(0);
+});
+
+test("revoked, replaced or wrong: the same page, nothing learned; a voided reception's link says «Anulada»; an erasure ends it at once", async ({
+  browser,
+}) => {
+  const { t, id, customer } = await received(browser, "Revocar", {
+    photos: false,
+  });
+  const owner = await as(browser, t.owner);
+  const first = await makeLink(owner, id);
+  // Replacing asks first; the old link stops at once.
+  await owner.reload();
+  await linkSection(owner)
+    .getByRole("button", { name: "Crear enlace nuevo" })
+    .click();
+  await owner.getByRole("button", { name: "Sí, crear otro" }).click();
+  await expect(toast(owner, "status", "Enlace nuevo creado.")).toBeVisible();
+  const second = await owner
+    .getByRole("textbox", { name: "Enlace del cliente" })
+    .inputValue();
+  expect(second).not.toBe(first);
+  const visitor = await guest(browser);
+  const unavailable = async (to: string) => {
+    const r = await visitor.goto(to);
+    // The same page and status for each, the 200 of a page streamed after its shell; never indexed.
+    expect(r?.status(), to).toBe(200);
+    expect(r?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+    await expect(
+      visitor.getByRole("heading", {
+        level: 1,
+        name: "Este enlace no está disponible",
+      }),
+    ).toBeVisible();
+    return visitor.locator("main").innerText();
+  };
+  const said = await unavailable(path(first));
+  expect(await unavailable(`/r/${"x".repeat(43)}`)).toBe(said);
+  expect(await unavailable(`/r/${id}`)).toBe(said);
+  // Revoking asks first, and the trail says who and when.
+  await linkSection(owner).getByRole("button", { name: "Revocar" }).click();
+  await owner.getByRole("button", { name: "Sí, revocar" }).click();
+  await expect(toast(owner, "status", "Enlace revocado.")).toBeVisible();
+  await expect(
+    linkSection(owner).getByRole("list", { name: "Enlaces creados" }),
+  ).toContainText(
+    /Revocado por Dueña Revocar el .+Revocado por Dueña Revocar el /s,
+  );
+  expect(await unavailable(path(second))).toBe(said);
+  // A voided reception's link opens, said voided, its promise gone.
+  const third = await makeLink(owner, id);
+  await visitor.goto(path(third));
+  await expect(visitor.getByText("Se lo tenemos para")).toBeVisible();
+  await voided(owner, id);
+  await visitor.goto(path(third));
+  await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
+  await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(visitor.getByText("Se lo tenemos para")).toHaveCount(0);
+  await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
+  // Erasing the customer ends it at once.
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [customer],
+  );
+  expect(await unavailable(path(third))).toBe(said);
+});
+
+test("a landline's customer gets «Copiar enlace» only; a mechanic never sees the link", async ({
+  browser,
+}) => {
+  const { t, id } = await received(browser, "Fijo", {
+    landline: true,
+    photos: false,
+  });
+  const page = await as(browser, t.admin);
+  await makeLink(page, id);
+  await expect(
+    page.getByRole("link", { name: "Enviar por WhatsApp" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Copiar enlace" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("El teléfono del cliente es fijo y no tiene WhatsApp"),
+  ).toBeVisible();
+  const mechanic = await as(browser, t.mechanic);
+  await mechanic.goto(receptionPage(id));
+  await expect(
+    mechanic.getByRole("heading", { name: "Lo anotado" }),
+  ).toBeVisible();
+  await expect(
+    mechanic.getByRole("heading", { name: "Enlace del cliente" }),
+  ).toHaveCount(0);
+});
+
+test("past 30 wrong links an hour from one connection, every link answers «Demasiados intentos», the right one too", async ({
+  browser,
+}) => {
+  const { t, id } = await received(browser, "Intentos", { photos: false });
+  const link = await makeLink(await as(browser, t.reception), id);
+  const ip = randomIp();
+  const visitor = await guest(browser, { ip });
+  for (let i = 0; i < 30; i++) {
+    const r = await visitor.request.get(`/r/${randomUUID()}${randomUUID()}`, {
+      headers: { "x-forwarded-for": ip },
+    });
+    expect(await r.text()).toContain("Este enlace no está disponible");
+  }
+  await visitor.goto(path(link));
+  await expect(
+    visitor.getByRole("heading", { level: 1, name: "Demasiados intentos" }),
+  ).toBeVisible();
+  // Another connection opens it.
+  const other = await guest(browser);
+  await other.goto(path(link));
+  await expect(
+    other.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
+  ).toBeVisible();
+});

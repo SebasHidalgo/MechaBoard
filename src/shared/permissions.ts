@@ -42,6 +42,8 @@ export type Attempt =
   // A received reception (R12, F2-H2): reception corrects it on the day it was received only, in Costa Rica.
   | { action: "correctReception"; sameDay: boolean }
   | { action: "voidReception" }
+  // The customer's link (R10, F2-J): made, sent and revoked by the roles that see contacts.
+  | { action: "sendReceptionLink" }
   // An erased customer's reception's words and photos, kept 12 months (R16, F2-I).
   | { action: "readEvidence" };
 
@@ -72,6 +74,7 @@ export function can(actor: Role, a: Attempt): boolean {
       return actor === "owner" && a.stayAs !== "owner";
     case "editCustomers":
     case "viewCustomerContacts":
+    case "sendReceptionLink":
     case "browseCustomers":
     case "receiveVehicles":
       return actor !== "mechanic";

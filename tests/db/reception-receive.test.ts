@@ -70,6 +70,8 @@ const {
 } = await import("@/server/modules/receptions/receptions");
 const { deleteExpiredEvidence } =
   await import("@/server/modules/receptions/retention");
+const { linkPanel, makeLink, receiptOf } =
+  await import("@/server/modules/receptions/links");
 const { carriedAnswer } = await import("@/server/actions/carry");
 const { newFormToken } = await import("@/server/actions/once");
 const { ACCEPTED_BY_MAX, crDay, REVIEW_AGAIN } =
@@ -592,7 +594,7 @@ describe("the received reception", () => {
     expect(await receptionById(shop.ctx.owner, open.id)).toBeNull();
   });
 
-  it("keeps the customer as received; an erasure takes their name, and leaves the words, who accepted and the corrections' words to the owner and the admin for 12 months (R16, R18, F2-I2)", async () => {
+  it("keeps the customer as received; an erasure takes their name, ends their link, and leaves the words, who accepted and the corrections' words to the owner and the admin for 12 months (R16, R18, F2-I2, F2-J)", async () => {
     const d = await ready();
     await receive(await step8(d.id));
     expect(
@@ -614,7 +616,23 @@ describe("the received reception", () => {
     expect((await receptionById(shop.ctx.owner, d.id))?.owner.name).toBe(
       "Ana Ñ Recibe",
     );
+    // The customer's link opens until the erasure, which ends it at once (F2-J).
+    const link = await makeLink(shop.ctx.reception, d.id);
+    if (!link.ok) throw new Error(link.code);
+    expect(await receiptOf(link.token, "203.0.113.7")).toMatchObject({
+      reported: "Frenos y ruido.",
+    });
     await eraseCustomer(shop.ctx.owner, d.customer);
+    expect(await receiptOf(link.token, "203.0.113.8")).toBeNull();
+    expect(await linkPanel(shop.ctx.owner, d.id)).toMatchObject({
+      lines: [{ revokedAt: expect.any(Date), revokedBy: expect.any(String) }],
+      closed: "borrado",
+      phone: null,
+    });
+    expect(await makeLink(shop.ctx.owner, d.id)).toEqual({
+      ok: false,
+      code: "cliente.borrado",
+    });
     const until = new Date((await row(d.id)).received_at);
     until.setUTCFullYear(until.getUTCFullYear() + 1);
     const text = expect.stringContaining("El cliente revisó con");

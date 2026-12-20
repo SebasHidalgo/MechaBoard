@@ -263,7 +263,7 @@ test("the customer search keeps what was typed before the scripts arrived, and s
   await expect(search).toHaveValue("nunez");
 });
 
-test("a filled text area keeps what was typed before the scripts arrived: a step's report, a customer's notes", async ({
+test("a filled text area keeps what was typed before the scripts arrived and while they took over: a step's report, a customer's notes of two lines (F2-J)", async ({
   page,
 }) => {
   const t = await team("notas");
@@ -289,7 +289,8 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
     }
   };
   await owned(
-    "UPDATE customers SET notes = 'Nota guardada.' WHERE id = $1 RETURNING id",
+    // Kept as a form posts it, its line break CRLF: the field shows LF (F2-J).
+    "UPDATE customers SET notes = E'Nota guardada.\\r\\nSegunda línea.' WHERE id = $1 RETURNING id",
     [id],
   );
   const car = await owned(
@@ -299,7 +300,7 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
   );
   const draft = await owned(
     `INSERT INTO receptions (shop_id, vehicle_id, step, reported)
-     VALUES ($1, $2, 2, 'Guardado antes.') RETURNING id`,
+     VALUES ($1, $2, 2, E'Guardado antes.\\nSegunda línea.') RETURNING id`,
     [t.shopId, car],
   );
   await signIn(page, t.owner.email);
@@ -317,6 +318,7 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
     const area = page.locator(box);
     await area.fill("Escrito antes de los scripts.");
     release();
+    await area.pressSequentially(" Y más.", { delay: 30 });
     await page.waitForFunction(
       (sel) =>
         Object.keys(document.querySelector(sel) ?? {}).some((k) =>
@@ -324,7 +326,7 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
         ),
       box,
     );
-    await expect(area).toHaveValue("Escrito antes de los scripts.");
+    await expect(area).toHaveValue("Escrito antes de los scripts. Y más.");
     // Kept as a change: leaving asks first (the reception offers to save it, F2-I3).
     await page
       .getByRole("link", { name: /^(Salir|Cancelar)$/ })
@@ -336,7 +338,7 @@ test("a filled text area keeps what was typed before the scripts arrived: a step
         : "Tiene cambios sin guardar",
     );
     await page.getByRole("button", { name: "Seguir editando" }).click();
-    await expect(area).toHaveValue("Escrito antes de los scripts.");
+    await expect(area).toHaveValue("Escrito antes de los scripts. Y más.");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });

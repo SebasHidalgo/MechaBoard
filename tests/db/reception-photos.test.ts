@@ -443,6 +443,11 @@ describe("a received reception's photos", () => {
     for (const role of ["reception", "mechanic"] as const)
       expect(await seenAs(shop, role, d.id), role).toBe(0);
     expect(await photo(shop, d.id, "extra", "owner")).toBe("MB029");
+    // Received 12 months ago, as the evidence's end says (R16).
+    await aged(
+      d.id,
+      "received_at = received_at - interval '12 months', accepted_at = accepted_at - interval '12 months', promised_at = promised_at - interval '12 months'",
+    );
     await owner.query(
       "UPDATE reception_evidence SET created_at = now() - interval '13 months', kept_until = now() - interval '1 minute' WHERE reception_id = $1",
       [d.id],
@@ -478,10 +483,174 @@ describe("a received reception's photos", () => {
     await erase(d.customer);
     expect(await photosOf(d.id)).toEqual([]);
     expect(await queued(d.id)).toHaveLength(10);
+    // Queued for the daily job alone: not even who erased reads them (F2-J).
+    expect(
+      (
+        await owner.query(
+          "SELECT DISTINCT queued_by FROM photo_deletions WHERE path LIKE '%' || $1 || '%'",
+          [d.id],
+        )
+      ).rows,
+    ).toEqual([{ queued_by: null }]);
+  });
+});
+
+// Every way the database could take a photo the customer saw (MB044, F2-J): each refused, or one of R16's ends.
+describe("a photo the customer saw", () => {
+  async function received(t: Team = shop) {
+    const d = await draft(t);
+    await fiveOf(t, d.id);
+    await step(d.id, ACCEPTED, t);
+    return d;
+  }
+  const drop = (c: pg.PoolClient | pg.Pool, receptionId: string) =>
+    c
+      .query("DELETE FROM reception_photos WHERE reception_id = $1", [
+        receptionId,
+      ])
+      .then(
+        (r) => r.rowCount,
+        (e: { code?: string }) => e.code,
+      );
+
+  it("is refused to the database's owner too, removed by hand", async () => {
+    const d = await received();
+    expect(await drop(owner, d.id)).toBe("MB044");
+    expect(await photosOf(d.id)).toHaveLength(5);
+  });
+
+  it("is told about to its own shop only: another shop's member learns nothing of a reception", async () => {
+    const d = await received();
+    const kept = (t: Team) =>
+      as("app_user", ctx(t, "owner"), "SELECT app.photo_kept($1, $2) AS k", [
+        shop.shopId,
+        d.id,
+      ]).then((r) => (typeof r === "string" ? r : r[0].k));
+    expect(await kept(shop)).toBe(true);
+    expect(await kept(other)).toBe(false);
+  });
+
+  it("is refused to a change the database makes on its own, at any depth", async () => {
+    const d = await received();
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("CREATE TEMP TABLE planted (reception uuid)");
+      await c.query(`CREATE FUNCTION pg_temp.planted() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN DELETE FROM public.reception_photos WHERE reception_id = NEW.reception; RETURN NULL; END $$`);
+      await c.query(
+        "CREATE TRIGGER planted AFTER INSERT ON pg_temp.planted FOR EACH ROW EXECUTE FUNCTION pg_temp.planted()",
+      );
+      const r = await c
+        .query("INSERT INTO pg_temp.planted VALUES ($1)", [d.id])
+        .then(
+          () => "deleted",
+          (e: { code?: string }) => e.code,
+        );
+      expect(r).toBe("MB044");
+    } finally {
+      await rollback(c);
+    }
+    expect(await photosOf(d.id)).toHaveLength(5);
+  });
+
+  it("never goes with its reception: no member and no daily job deletes a received one", async () => {
+    const d = await received();
+    await aged(d.id, "updated_at = now() - interval '8 days'");
+    for (const role of ["owner", "admin", "reception", "mechanic"] as const)
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, role),
+          "DELETE FROM receptions WHERE id = $1 RETURNING id",
+          [d.id],
+        ),
+        role,
+      ).toEqual([]);
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_drafts" },
+        "DELETE FROM receptions WHERE id = $1 RETURNING id",
+        [d.id],
+      ),
+    ).toEqual([]);
+    expect(await photosOf(d.id)).toHaveLength(5);
+  });
+
+  it("stays through an erasure until its evidence ends: the daily job takes nothing before", async () => {
+    const d = await received();
+    await erase(d.customer);
+    expect(
+      await as(
+        "app_job",
+        { job: "reception_evidence" },
+        "DELETE FROM reception_evidence WHERE reception_id = $1 RETURNING reception_id",
+        [d.id],
+      ),
+    ).toEqual([]);
+    expect(await photosOf(d.id)).toHaveLength(5);
+    // Not even the evidence's row deleted by hand, before its 12 months, takes them.
+    expect(
+      await owner
+        .query("DELETE FROM reception_evidence WHERE reception_id = $1", [d.id])
+        .then(
+          () => "deleted",
+          (e: { code?: string }) => e.code,
+        ),
+    ).toBe("MB044");
+    expect(await photosOf(d.id)).toHaveLength(5);
+  });
+
+  it("goes with its shop, the whole shop at once", async () => {
+    const t = await teamShop("fotos cierre");
+    const d = await received(t);
+    await t.cleanUp();
+    expect(await photosOf(d.id)).toEqual([]);
   });
 });
 
 describe("the files' deletion queue", () => {
+  it("is filled by an erasure that finds its receptions' files by index, never reading the whole bucket or every photo (F2-J)", async () => {
+    const d = await draft();
+    await fiveOf(shop, d.id);
+    await step(d.id, ACCEPTED);
+    const superuser = new URL(
+      process.env.TEST_ADMIN_URL ??
+        "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
+    );
+    superuser.pathname = new URL(process.env.DIRECT_URL!).pathname;
+    const c = new pg.Client({ connectionString: superuser.toString() });
+    const plans: string[] = [];
+    c.on("notice", (n) => plans.push(n.message ?? ""));
+    await c.connect();
+    try {
+      await c.query("BEGIN");
+      // Each statement's plan, nested ones included, as a notice; a table read whole only where no index serves.
+      await c.query("LOAD 'auto_explain'");
+      await c.query(`SET LOCAL auto_explain.log_min_duration = 0;
+        SET LOCAL auto_explain.log_nested_statements = on;
+        SET LOCAL auto_explain.log_level = notice;
+        SET LOCAL enable_seqscan = off`);
+      await c.query("SET LOCAL ROLE app_user");
+      await c.query(
+        "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
+        [shop.ctx.owner.profileId, shop.shopId],
+      );
+      await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+        d.customer,
+      ]);
+    } finally {
+      await c.query("ROLLBACK");
+      await c.end();
+    }
+    const lookup = plans.find((p) => /storage\.objects/.test(p));
+    expect(lookup).toBeDefined();
+    expect(lookup).not.toMatch(/Seq Scan on (objects|reception_photos)/);
+    expect(lookup).toMatch(/reception_photos_path_key/);
+    expect(lookup).toMatch(/reception_photos_thumb_path_key/);
+  });
+
   it("takes an expired draft's files", async () => {
     const d = await draft();
     await photo(shop, d.id, "front");
@@ -737,7 +906,7 @@ describe("Storage's own policies", () => {
     }
   });
 
-  it("an erased customer's draft photos: their files are read by no one who sent them, only deleted by who erased (R16, F2-I2's review)", async () => {
+  it("an erased customer's draft photos: queued with no one as queued_by, so no member reads or deletes their files, not even who erased; the daily job does (R16, F2-J)", async () => {
     const d = await draft();
     const [p] = (await photo(shop, d.id, "front")) as {
       path: string;
@@ -750,24 +919,35 @@ describe("Storage's own policies", () => {
     );
     try {
       await erase(d.customer);
-      expect(await read(sender, p.path)).toBe(0);
-      expect(await read(sender, p.thumb_path)).toBe(0);
-      expect(await read(shop.ctx.admin.profileId, p.path)).toBe(0);
-      expect(await read(shop.ctx.mechanic.profileId, p.path)).toBe(0);
+      for (const who of [
+        sender,
+        shop.ctx.owner.profileId,
+        shop.ctx.admin.profileId,
+        shop.ctx.mechanic.profileId,
+      ])
+        for (const name of [p.path, p.thumb_path]) {
+          expect(await read(who, name), name).toBe(0);
+          expect(
+            await storage(
+              who,
+              "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
+              [BUCKET, name],
+            ),
+            name,
+          ).toBe(0);
+        }
       expect(
-        await storage(
-          sender,
-          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
-          [BUCKET, p.path],
-        ),
-      ).toBe(0);
-      expect(
-        await storage(
-          shop.ctx.owner.profileId,
-          "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2 RETURNING name",
-          [BUCKET, p.path],
-        ),
-      ).toBe(1);
+        (
+          await owner.query(
+            "SELECT path, queued_by FROM photo_deletions WHERE path = ANY($1) ORDER BY path",
+            [[p.path, p.thumb_path]],
+          )
+        ).rows,
+      ).toEqual(
+        [p.path, p.thumb_path]
+          .sort()
+          .map((path) => ({ path, queued_by: null })),
+      );
     } finally {
       await owner.query("DELETE FROM storage.objects WHERE name = ANY($1)", [
         [p.path, p.thumb_path],

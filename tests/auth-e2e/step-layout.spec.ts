@@ -112,6 +112,10 @@ for (const viewport of SIZES)
     await page.goto(stepUrl(e.id, 6));
     const tiles = page.locator(".group\\/tile");
     await expect(tiles).toHaveCount(8);
+    // Measured once the scripts run: a count's buttons come with them, and narrow its words.
+    await expect(
+      page.locator('button[aria-label="Llanta de repuesto: una más"]'),
+    ).toBeAttached();
     const before = await boxes(tiles);
     await chipOf(page, "Llanta de repuesto").click();
     await expect(
@@ -129,6 +133,66 @@ for (const viewport of SIZES)
     expect((await herramientas.boundingBox())!.height).toBe(
       (await gata.boundingBox())!.height,
     );
+  });
+
+// How many words share the last line of each box, among those that wrap: one alone is the typography's fault (F2-J).
+const lastLines = (all: Locator) =>
+  all.evaluateAll((els) =>
+    els.flatMap((el) => {
+      const tops: number[] = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode())
+        for (const w of (n.textContent ?? "").matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, w.index);
+          r.setEnd(n, w.index + w[0].length);
+          const box = r.getClientRects()[0];
+          if (box) tops.push(Math.round(box.top));
+        }
+      const last = Math.max(...tops);
+      return new Set(tops).size > 1
+        ? [
+            `${tops.filter((t) => Math.abs(t - last) < 3).length} ${el.textContent}`,
+          ]
+        : [];
+    }),
+  );
+
+for (const viewport of SIZES)
+  test(`at ${viewport.width} px no step's line nor step 5's card leaves one word alone on its last line (F2-J)`, async ({
+    browser,
+  }) => {
+    const t = await team(`renglones${viewport.width}`);
+    const d = await draft(t);
+    const page = await as(browser, t.reception, viewport);
+    await page.goto(stepUrl(d.id, 5));
+    await expect(running(page)).toBeVisible();
+    if (viewport.width < 1024)
+      await page
+        .locator("summary")
+        .filter({ hasText: /Paso \d de/ })
+        .click();
+    const steps = page
+      .getByRole("list", { name: "Pasos" })
+      .filter({ visible: true });
+    await expect(steps.getByText(/Combustible: ½/).first()).toBeVisible();
+    const texts = [
+      steps.getByRole("listitem").locator("span > span"),
+      page.locator("#dibujo-nota"),
+      page.getByText("Al tocar una parte, aquí elige qué daño tiene."),
+    ];
+    for (const all of texts)
+      for (const line of await lastLines(all.filter({ visible: true })))
+        expect(line, line).not.toMatch(/^1 /);
+    await page
+      .locator("label")
+      .filter({ hasText: /^Sin daños visibles$/ })
+      .click();
+    await expect(page.locator("#dibujo-nota")).toHaveText(
+      "Desmarque «Sin daños visibles» para marcar daños.",
+    );
+    for (const line of await lastLines(page.locator("#dibujo-nota")))
+      expect(line, line).not.toMatch(/^1 /);
   });
 
 for (const viewport of SIZES)
