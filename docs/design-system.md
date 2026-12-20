@@ -72,6 +72,8 @@ App steps (fixed, never under 13 px):
 
 `numeric` = tabular figures.
 
+**No word alone on a last line** (F2-J): the base styles balance every heading (`h1`–`h6`, `legend`, `summary`) and wrap every short text prettily (`p`, `li`, `dt`, `dd`, `label`, `figcaption`, `blockquote`, cells); what sits inside inherits it, so a step's line in the list or a card's sentence never ends on «½» or «daños.» by itself. A text area keeps the browser's plain wrapping, so typing never moves a word back. `text-balance` on a title still says it where it matters most. Tested at 360 and 1440 px in `tests/auth-e2e/step-layout.spec.ts`.
+
 ### Space, radii, borders, elevation, layers
 
 - Spacing: Tailwind's 4 px scale plus `gut` (page gutter, fluid 20–40 px), `section` (80–144 px), `tap` 44 px and `tap-lg` 56 px, and the app rhythm `app-xs/sm/md/lg/xl/2xl` = 4/8/12/16/24/32 px. `max-w-page` = 1280 px.
