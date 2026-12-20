@@ -120,6 +120,12 @@ for (const viewport of SIZES)
       .locator('input[aria-label="Llanta de repuesto: cuántas"]')
       .locator("xpath=..");
     await expect(tiles).toHaveCount(8);
+    // Measured as drawn: every stylesheet applied, every font in.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("link[rel=stylesheet]")].every(
+        (l) => (l as HTMLLinkElement).sheet,
+      ),
+    );
     await page.evaluate(() => document.fonts.ready.then(() => {}));
     const early = await boxes(tiles.or(count));
     release();

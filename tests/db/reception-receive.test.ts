@@ -624,11 +624,14 @@ describe("the received reception", () => {
     });
     await eraseCustomer(shop.ctx.owner, d.customer);
     expect(await receiptOf(link.token, "203.0.113.8")).toBeNull();
-    expect(await linkPanel(shop.ctx.owner, d.id)).toMatchObject({
+    const panel = await linkPanel(shop.ctx.owner, d.id);
+    expect(panel).toMatchObject({
       lines: [{ revokedAt: expect.any(Date), revokedBy: expect.any(String) }],
       closed: "borrado",
-      phone: null,
+      whatsapp: false,
     });
+    // The panel never carries a phone: WhatsApp's message is the server's (F2-J2).
+    expect(panel).not.toHaveProperty("phone");
     expect(await makeLink(shop.ctx.owner, d.id)).toEqual({
       ok: false,
       code: "cliente.borrado",

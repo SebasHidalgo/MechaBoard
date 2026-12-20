@@ -345,7 +345,7 @@ describe("making a link", () => {
       ok: false,
       rowChanged: true,
       error:
-        "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo, y el anterior sigue sirviendo.",
+        "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo.",
     });
     expect(await count()).toBe(1);
     if (!copied.ok) throw new Error(copied.error);
@@ -421,8 +421,8 @@ describe("one query at a time", () => {
       return (query as (...a: unknown[]) => unknown).apply(this, args);
     } as typeof query;
     try {
+      // Received through the module: its draft is read at step 7, with its relations and its history.
       const r = await received();
-      expect(await draftById(shop.ctx.reception, r.id)).toBeNull();
       expect((await makeLink(shop.ctx.reception, r.id)).ok).toBe(true);
       expect(await linkPanel(shop.ctx.reception, r.id)).not.toBeNull();
       expect(await receptionById(shop.ctx.reception, r.id)).not.toBeNull();

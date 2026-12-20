@@ -23,7 +23,7 @@ import {
   THUMB_SECONDS,
 } from "@/server/photos/storage";
 import { assertCan, can } from "@/shared/permissions";
-import { contactsOf, namesOf } from "../customers/customers";
+import { namesOf } from "../customers/customers";
 
 // The customer's link (docs/f2.md, R10, F2-J): a token shown once, only its hash kept; opened signed out, tried at a limited pace.
 
@@ -73,7 +73,7 @@ export async function makeLink(
         promisedAt: true,
         plateSnapshot: true,
         vehicle: { select: { plate: true, noPlate: true } },
-        customer: { select: { erasedAt: true, hasWhatsapp: true } },
+        customer: { select: { erasedAt: true } },
       },
     });
     if (!r || r.status === "draft")
@@ -82,7 +82,14 @@ export async function makeLink(
       return { ok: false as const, code: "recepcion.anulada" as const };
     if (r.customer.erasedAt)
       return { ok: false as const, code: "cliente.borrado" as const };
-    if (byWhatsApp && !r.customer.hasWhatsapp)
+    // The phone and whether it offers WhatsApp, in one statement: one snapshot, so never one phone's WhatsApp on another.
+    const [to] = await db.$queryRaw<
+      { whatsapp: boolean; phone: string | null }[]
+    >`
+      SELECT c.has_whatsapp AS whatsapp, k.phone
+      FROM customers c LEFT JOIN LATERAL app.customer_contacts(ARRAY[c.id]) k ON true
+      WHERE c.id = ${r.customerId}::uuid`;
+    if (byWhatsApp && !to?.whatsapp)
       return { ok: false as const, code: "cliente.sin-whatsapp" as const };
     const token = randomBytes(32).toString("base64url");
     const [made] = await db.$queryRaw<{ expires_at: Date }[]>`
@@ -90,22 +97,18 @@ export async function makeLink(
       VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
       RETURNING expires_at`;
     let whatsapp: WhatsAppTo | null = null;
-    if (r.customer.hasWhatsapp && r.promisedAt) {
-      const phone = (await contactsOf(db, [r.customerId], false)).get(
-        r.customerId,
-      )?.phone;
+    if (to?.whatsapp && to.phone && r.promisedAt) {
       const shop = await db.shop.findUniqueOrThrow({
         where: { id: ctx.shopId },
         select: { name: true },
       });
-      if (phone)
-        whatsapp = {
-          phone,
-          shopName: shop.name,
-          plate: r.plateSnapshot ?? r.vehicle.plate,
-          noPlate: r.vehicle.noPlate,
-          promisedAt: r.promisedAt,
-        };
+      whatsapp = {
+        phone: to.phone,
+        shopName: shop.name,
+        plate: r.plateSnapshot ?? r.vehicle.plate,
+        noPlate: r.vehicle.noPlate,
+        promisedAt: r.promisedAt,
+      };
     }
     return { ok: true as const, token, expiresAt: made.expires_at, whatsapp };
   }).catch((e: unknown) => {

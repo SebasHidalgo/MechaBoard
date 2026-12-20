@@ -116,11 +116,16 @@ export function CustomerLink({
     let answer: Awaited<ReturnType<typeof make>>;
     try {
       answer = shown(await make(whatsapp ? "whatsapp" : undefined));
-    } finally {
+    } catch (e) {
+      // No answer (no connection, an older page): nothing was made, so nothing opens or copies.
+      tab?.close();
       settle(null);
+      throw e;
     }
     const sent = answer.ok ? answer.data : null;
-    if (sent?.whatsapp && tab) {
+    settle(sent && !sent.whatsapp ? sent.link : null);
+    // A tab the person closed while waiting goes nowhere: the panel's «Enviar por WhatsApp» stays.
+    if (sent?.whatsapp && tab && !tab.closed) {
       tab.location.href = sent.whatsapp;
       toast.success("Enlace nuevo creado. Se abrió WhatsApp para enviarlo.");
       return answer;

@@ -145,7 +145,7 @@ const LINK_REFUSED = {
   "recepcion.anulada": "Esta recepción está anulada: no se le crea un enlace.",
   "cliente.borrado": "El cliente se borró: su recepción no lleva enlace.",
   "cliente.sin-whatsapp":
-    "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo, y el anterior sigue sirviendo.",
+    "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo.",
 } as const;
 const receptionId = z.string().regex(UUID);
 
