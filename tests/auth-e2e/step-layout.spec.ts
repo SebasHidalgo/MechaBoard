@@ -112,6 +112,10 @@ for (const viewport of SIZES)
     await page.goto(stepUrl(e.id, 6));
     const tiles = page.locator(".group\\/tile");
     await expect(tiles).toHaveCount(8);
+    // Measured once the scripts run: a count's buttons come with them, and narrow its words.
+    await expect(
+      page.locator('button[aria-label="Llanta de repuesto: una más"]'),
+    ).toBeAttached();
     const before = await boxes(tiles);
     await chipOf(page, "Llanta de repuesto").click();
     await expect(
