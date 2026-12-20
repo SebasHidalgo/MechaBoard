@@ -94,15 +94,20 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const email = `nandu+${Date.now()}@mechaboard.test`;
   // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
-  // WebKit logs a same-site fetch that a navigation cancels (a prefetch, or live updates' token); only this exact origin is ignored.
+  // WebKit logs a same-site fetch that a navigation cancels (a prefetch, live updates' token, or a live update's own POST to the board); only this exact origin is ignored.
   const cancelledHere = (text: string) => {
     const url = text.match(/(\S+) due to access control/)?.[1];
-    if (!url?.includes("_rsc=") && !url?.endsWith("/auth/en-vivo"))
-      return false;
+    if (!url) return false;
     const here = new URL(page.url());
     const [, scheme, where] = url.match(/^(?:(https?:))?\/*(.*)$/) ?? [];
     if (scheme && scheme !== here.protocol) return false;
-    return where.startsWith(`${here.host}/`);
+    if (!where.startsWith(`${here.host}/`)) return false;
+    const path = where.slice(here.host.length);
+    return (
+      path.includes("_rsc=") ||
+      path.endsWith("/auth/en-vivo") ||
+      path === "/app"
+    );
   };
   // Another device cannot reach the stack's Realtime at 127.0.0.1 (playwright.auth.config.ts): only that socket's failure is ignored.
   const realtime = `WebSocket connection to '${process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/^http/, "ws")}/realtime/v1/websocket?`;
