@@ -315,7 +315,7 @@ describe("a customer's link", () => {
       expect(text).not.toContain(secret);
   });
 
-  it("answers nothing for a wrong, expired or erased customer's link; a voided one still opens, said voided", async () => {
+  it("answers nothing for a wrong, expired or erased customer's link; a voided one still opens, said voided, without its promise", async () => {
     expect(await opened(randomBytes(32).toString("base64url"))).toEqual([]);
     const late = await received();
     const { token: lateToken } = await made(shop, late.id);
@@ -335,10 +335,29 @@ describe("a customer's link", () => {
     expect(await opened(lateToken)).toEqual([]);
     const voided = await received();
     const { token: voidedToken } = await made(shop, voided.id);
-    await voidIt(voided.id);
+    const moved = await as(
+      "app_user",
+      { ...ctx(shop, "owner"), settings: { "app.correcting": "on" } },
+      "UPDATE receptions SET promised_at = now() + interval '2 days' WHERE id = $1 RETURNING id",
+      [voided.id],
+    );
+    if (typeof moved === "string") throw new Error(moved);
     expect(await opened(voidedToken)).toMatchObject([
-      { status: "voided", voided_at: expect.any(Date) },
+      {
+        promised_at: expect.any(Date),
+        corrected: { promise: expect.any(String) },
+      },
     ]);
+    await voidIt(voided.id);
+    const rows = await opened(voidedToken);
+    if (typeof rows === "string") throw new Error(rows);
+    const [shown] = rows;
+    expect(shown).toMatchObject({
+      status: "voided",
+      voided_at: expect.any(Date),
+      promised_at: null,
+    });
+    expect(shown.corrected).not.toHaveProperty("promise");
   });
 
   it("ends at once when its customer is erased: revoked by who erased (F2-J)", async () => {
@@ -395,8 +414,12 @@ describe("trying links", () => {
     expect(await opened(token)).toHaveLength(1);
   });
 
-  it("the server's limit is the database's", () => {
-    expect(RECEIPT_TRIES_PER_IP).toBe(30);
+  it("the server's limit is the database's", async () => {
+    const { rows } = await owner.query<{ n: number }>(
+      "SELECT app.link_tries_per_ip() AS n",
+    );
+    expect(RECEIPT_TRIES_PER_IP).toBe(rows[0].n);
+    expect(rows[0].n).toBe(30);
   });
 
   it("opens a full photo only through a live link, its file and nothing else; a miss is counted", async () => {
@@ -473,7 +496,7 @@ describe("Storage, for someone signed out", () => {
     expect(await guestReads(key, all)).toEqual([]);
   });
 
-  it("no key reads once the link ends: revoked, its reception voided, or its customer erased", async () => {
+  it("no key reads once the link ends: revoked, or its customer erased", async () => {
     const ends = {
       revoked: (id: string) =>
         as(

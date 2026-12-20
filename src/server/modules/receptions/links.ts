@@ -143,8 +143,13 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
       madeBy: (l.createdBy && names.get(l.createdBy)) ?? null,
       madeAt: l.createdAt,
       expiresAt: l.expiresAt,
-      revokedBy: (l.revokedBy && names.get(l.revokedBy)) ?? null,
-      revokedAt: l.revokedAt,
+      // A link revoked after it expired (a new one, an erasure) says it expired.
+      ...(l.revokedAt && l.revokedAt < l.expiresAt
+        ? {
+            revokedBy: (l.revokedBy && names.get(l.revokedBy)) ?? null,
+            revokedAt: l.revokedAt,
+          }
+        : { revokedBy: null, revokedAt: null }),
     }));
     return {
       lines,

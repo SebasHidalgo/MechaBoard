@@ -33,6 +33,18 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string) => fake.jar.set(name, value),
   }),
 }));
+// The database's receipt, counted: the server's own limit answers before it is asked.
+const guest = vi.hoisted(() => ({ asked: 0 }));
+vi.mock("@/server/db", async (original) => {
+  const real = await original<typeof import("@/server/db")>();
+  return {
+    ...real,
+    receiptForGuest: (...a: Parameters<typeof real.receiptForGuest>) => {
+      guest.asked++;
+      return real.receiptForGuest(...a);
+    },
+  };
+});
 vi.mock("next/cache", () => ({
   revalidatePath: () => {},
   cacheLife: () => {},
@@ -54,6 +66,7 @@ const { linkPanel, makeLink, receiptOf, receiptPhoto, revokeLink } =
 const { newFormToken } = await import("@/server/actions/once");
 const { crDay } = await import("@/lib/acceptance");
 const { appUrl } = await import("@/lib/app-url");
+const { hashIp } = await import("@/server/ip");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
@@ -197,6 +210,35 @@ describe("making a link", () => {
     expect(await revokeLink(other.ctx.owner, r.id, live.id)).toBe(false);
   });
 
+  it("a link that expired before a new one ended it says it expired, not who revoked it", async () => {
+    const r = await received();
+    const old = await makeLink(shop.ctx.reception, r.id);
+    if (!old.ok) throw new Error(old.code);
+    await owner.query(
+      "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
+    );
+    try {
+      await owner.query(
+        "UPDATE reception_links SET expires_at = now() - interval '1 day' WHERE reception_id = $1",
+        [r.id],
+      );
+    } finally {
+      await owner.query(
+        "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
+      );
+    }
+    expect((await makeLink(shop.ctx.admin, r.id)).ok).toBe(true);
+    const { rows } = await owner.query(
+      "SELECT count(*)::int AS n FROM reception_links WHERE reception_id = $1 AND revoked_at IS NOT NULL",
+      [r.id],
+    );
+    expect(rows[0].n).toBe(1);
+    expect((await linkPanel(shop.ctx.reception, r.id))?.lines).toMatchObject([
+      { revokedAt: null, expiresAt: expect.any(Date) },
+      { revokedAt: null, revokedBy: null },
+    ]);
+  });
+
   it("a new one ends the one before; revoking ends it once, by whom and when, in the panel's lines", async () => {
     const r = await received();
     const first = await makeLink(shop.ctx.reception, r.id);
@@ -306,6 +348,22 @@ describe("opening a link", () => {
     expect(await receiptOf(made.token, "198.51.100.78")).not.toBe("limit");
   });
 
+  it("the server's own count answers first: past the limit the database is not asked", async () => {
+    const r = await received();
+    const made = await makeLink(shop.ctx.reception, r.id);
+    if (!made.ok) throw new Error(made.code);
+    const from = "198.51.100.81";
+    await owner.query(
+      "INSERT INTO link_tries (ip_hash) SELECT $1 FROM generate_series(1, 30)",
+      [hashIp(from)],
+    );
+    guest.asked = 0;
+    expect(await receiptOf(made.token, from)).toBe("limit");
+    expect(guest.asked).toBe(0);
+    expect(await receiptOf(made.token, "198.51.100.82")).not.toBe("limit");
+    expect(guest.asked).toBe(1);
+  });
+
   it("a photo that is not the link's answers nothing, counted as a miss", async () => {
     const r = await received();
     const made = await makeLink(shop.ctx.reception, r.id);
@@ -314,8 +372,9 @@ describe("opening a link", () => {
     expect(await receiptPhoto(made.token, from, r.id)).toBeNull();
     expect(await receiptPhoto(made.token, from, "nope")).toBeNull();
     const { rows } = await owner.query(
-      "SELECT count(*)::int AS n FROM link_tries WHERE created_at > now() - interval '1 minute'",
+      "SELECT count(*)::int AS n FROM link_tries WHERE ip_hash = $1",
+      [hashIp(from)],
     );
-    expect(rows[0].n).toBeGreaterThanOrEqual(2);
+    expect(rows[0].n).toBe(2);
   });
 });

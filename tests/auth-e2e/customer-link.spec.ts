@@ -206,6 +206,7 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   expect(answer?.status()).toBe(200);
   expect(answer?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   expect(answer?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(answer?.headers()["cache-control"]).toBe("private, no-store");
   await expect(
     customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
   ).toBeVisible();
@@ -333,12 +334,15 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
     /Revocado por Dueña Revocar el .+Revocado por Dueña Revocar el /s,
   );
   expect(await unavailable(path(second))).toBe(said);
-  // A voided reception's link opens, said voided.
+  // A voided reception's link opens, said voided, its promise gone.
   const third = await makeLink(owner, id);
+  await visitor.goto(path(third));
+  await expect(visitor.getByText("Se lo tenemos para")).toBeVisible();
   await voided(owner, id);
   await visitor.goto(path(third));
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
   await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(visitor.getByText("Se lo tenemos para")).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
   // Erasing the customer ends it at once.
   await written(

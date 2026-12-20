@@ -519,6 +519,17 @@ describe("a photo the customer saw", () => {
     expect(await photosOf(d.id)).toHaveLength(5);
   });
 
+  it("is told about to its own shop only: another shop's member learns nothing of a reception", async () => {
+    const d = await received();
+    const kept = (t: Team) =>
+      as("app_user", ctx(t, "owner"), "SELECT app.photo_kept($1, $2) AS k", [
+        shop.shopId,
+        d.id,
+      ]).then((r) => (typeof r === "string" ? r : r[0].k));
+    expect(await kept(shop)).toBe(true);
+    expect(await kept(other)).toBe(false);
+  });
+
   it("is refused to a change the database makes on its own, at any depth", async () => {
     const d = await received();
     const c = await owner.connect();

@@ -105,7 +105,8 @@ export type ReceiptRow = {
   belongings: Prisma.JsonValue;
   belongings_note: string | null;
   photos_none_reason: string | null;
-  promised_at: Date;
+  // None for a voided reception: its promise no longer holds.
+  promised_at: Date | null;
   accepted_via: "counter" | "link" | null;
   accepted_by: string | null;
   accepted_at: Date | null;

@@ -150,7 +150,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
               })}
             </p>
           </div>
-          {!voided && (
+          {r.promised_at && (
             <div className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper p-4">
               <p className="flex items-center gap-2 text-app-label font-bold">
                 <CalendarBlank
@@ -313,7 +313,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
             <Block id="fotos" title="Fotos al recibirlo">
               {photos.length ? (
                 <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
-                  {photos.map((p, i) => (
+                  {photos.map((p) => (
                     <li key={p.id} className="grid min-w-0 content-start gap-1">
                       <PhotoLink
                         id={p.id}
@@ -321,7 +321,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
                         label={`Abrir la foto: ${photoName(p)}`}
                         className="block min-w-0 overflow-hidden rounded-control border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
                       >
-                        <Thumb src={p.thumb} eager={i < 4} />
+                        <Thumb src={p.thumb} />
                       </PhotoLink>
                       <span className="text-app-meta font-semibold break-words">
                         {photoName(p)}
@@ -422,14 +422,8 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
   );
 }
 
-// A thumbnail, small and late on a weak signal: the first ones at once, the rest as they come near.
-function Thumb({
-  src,
-  eager = false,
-}: {
-  src: string | null;
-  eager?: boolean;
-}) {
+// Every thumbnail at once, a few dozen KB each: a lazy one asked after its link's 10 minutes would not load.
+function Thumb({ src }: { src: string | null }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
     <img
@@ -437,7 +431,6 @@ function Thumb({
       alt=""
       width={400}
       height={300}
-      loading={eager ? "eager" : "lazy"}
       decoding="async"
       referrerPolicy="no-referrer"
       className="aspect-[4/3] h-auto w-full object-cover"

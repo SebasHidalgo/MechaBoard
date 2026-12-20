@@ -2603,7 +2603,7 @@ CREATE OR REPLACE FUNCTION app.hold_reception(reception uuid) RETURNS void
   LANGUAGE sql SET search_path = ''
   AS $$ SELECT pg_advisory_xact_lock(hashtext('reception:' || reception::text)) $$;
 
--- A photo the customer saw (its reception received or voided) goes only with its reception or its shop, or 12 months after it was received once its customer is erased (R16).
+-- A photo the customer saw (its reception received or voided) goes only with its reception or its shop, or 12 months after it was received once its customer is erased (R16); another shop's says nothing.
 CREATE OR REPLACE FUNCTION app.photo_kept(shop uuid, reception uuid) RETURNS boolean
   LANGUAGE sql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2612,6 +2612,7 @@ CREATE OR REPLACE FUNCTION app.photo_kept(shop uuid, reception uuid) RETURNS boo
     JOIN public.receptions r ON r.shop_id = s.id
     LEFT JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
     WHERE s.id = shop AND r.id = reception AND r.status <> 'draft'
+      AND (app.shop_id() IS NULL OR s.id = app.shop_id())
       AND (c.erased_at IS NULL OR r.received_at + interval '12 months' > now()))
   $$;
 
@@ -3448,11 +3449,14 @@ CREATE OR REPLACE FUNCTION app.link_reception(link_hash text) RETURNS TABLE (sho
   WHERE l.token_hash = link_hash AND l.revoked_at IS NULL AND l.expires_at > now()
     AND r.status IN ('received', 'voided') AND c.erased_at IS NULL
   $$;
--- The server's key for Storage, kept as its hash for two minutes once a counted try found its link; the link's token never reaches Storage.
+-- The server's key for Storage, kept as its hash for two minutes once a counted try found its link (up to 100 expired ones leave with it); the token never reaches Storage.
 CREATE OR REPLACE FUNCTION app.link_file_key(link_hash text, key_hash text) RETURNS void
   LANGUAGE sql SET search_path = ''
   AS $$
-  DELETE FROM public.link_file_keys k WHERE k.expires_at < now();
+  WITH due AS MATERIALIZED (
+    SELECT k.key_hash FROM public.link_file_keys k WHERE k.expires_at < now()
+    ORDER BY k.expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+  DELETE FROM public.link_file_keys k USING due WHERE k.key_hash = due.key_hash;
   INSERT INTO public.link_file_keys (key_hash, link_hash, expires_at) VALUES (key_hash, link_hash, now() + interval '2 minutes');
   $$;
 -- What the customer's link shows, signed out (as app_guest, R10): the receipt's fields alone, never the identification, an email, notes, a phone but the shop's, or another vehicle.
@@ -3479,11 +3483,13 @@ BEGIN
   SELECT s.name, s.phone, r.number, r.status, r.received_at, r.voided_at, coalesce(r.plate_snapshot, v.plate), v.no_plate,
          v.type, coalesce(mk.name, v.make_other), coalesce(md.name, v.model_other), v.year, v.color,
          r.reported, r.odometer_km, r.odometer_unreadable, r.fuel, r.fuel_unreadable, r.damage_drawing, r.damages,
-         r.belongings, r.belongings_note, r.photos_none_reason, r.promised_at, r.accepted_via, r.accepted_by, r.accepted_at,
+         r.belongings, r.belongings_note, r.photos_none_reason,
+         CASE WHEN r.status <> 'voided' THEN r.promised_at END, r.accepted_via, r.accepted_by, r.accepted_at,
          r.terms_version, r.terms_text, l.expires_at,
          coalesce((SELECT jsonb_object_agg(k.part, k.at) FROM (
                      SELECT c.part, max(c.created_at) AS at FROM public.reception_corrections c
-                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id GROUP BY c.part) AS k), '{}'),
+                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND (r.status <> 'voided' OR c.part <> 'promise')
+                     GROUP BY c.part) AS k), '{}'),
          coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'slot', p.slot, 'zone', p.zone, 'caption', p.caption,
                                                        'thumb_path', p.thumb_path, 'seen', p.seen)
                                     ORDER BY p.created_at, p.id)
