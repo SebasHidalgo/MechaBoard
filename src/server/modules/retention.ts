@@ -16,6 +16,7 @@ import {
   deleteExpiredEvidence,
   deleteStaleDrafts,
 } from "@/server/modules/receptions/retention";
+import { deleteOldLinkTries } from "@/server/modules/receptions/links";
 import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { deleteOldCodeRequests } from "@/server/modules/signin/limit";
 
@@ -28,6 +29,7 @@ export async function runRetention(now: Date) {
   const receptionDrafts = await deleteStaleDrafts();
   const receptionEvidence = await deleteExpiredEvidence();
   const formReloads = await deleteExpiredReloads();
+  const linkTries = await deleteOldLinkTries();
   const accounts = await deleteEmptyAccounts();
   const abandonedAccounts = await deleteAbandonedAccounts();
   const authLog = await pruneAuthLog();
@@ -41,6 +43,7 @@ export async function runRetention(now: Date) {
     receptionDrafts,
     receptionEvidence,
     formReloads,
+    linkTries,
     accounts,
     abandonedAccounts,
     authLog,

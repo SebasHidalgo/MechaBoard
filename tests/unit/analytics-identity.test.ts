@@ -53,8 +53,23 @@ describe("PostHog in the browser", () => {
     const { waitsForPerson } = await load();
     for (const path of ["/app", "/app/ajustes", "/app/ajustes/equipo"])
       expect(waitsForPerson(path), path).toBe(true);
-    for (const path of ["/", "/privacidad", "/entrar", "/apple", "/sin-taller"])
+    for (const path of [
+      "/",
+      "/privacidad",
+      "/entrar",
+      "/apple",
+      "/sin-taller",
+      "/rr",
+    ])
       expect(waitsForPerson(path), path).toBe(false);
+  });
+
+  it("a customer's receipt counts nothing: the customer is no user of the app (F2-J)", async () => {
+    const { countsVisits } = await load();
+    for (const path of ["/r/abc", "/r/abc/fotos/1"])
+      expect(countsVisits(path), path).toBe(false);
+    for (const path of ["/", "/app", "/privacidad", "/rr"])
+      expect(countsVisits(path), path).toBe(true);
   });
 
   it("signing out forgets the person and the device at once: a shared computer's next visitor is new", async () => {

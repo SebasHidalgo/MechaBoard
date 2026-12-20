@@ -224,7 +224,7 @@ Pide el project ref (2.1) y corre contra la base alojada los mismos seis pasos q
 **Cómo se ve un buen resultado.** Cada paso termina sin error y el último dice:
 
 ```text
-db:check-rls: app_user is safe (…), and so are app_self, app_pilot, app_form, app_job, app_guest, app_operator, app_catalog and app_onboarding; mechaboard_runtime holds nothing, bypasses nothing and switches only to its contexts' roles; RLS is on everywhere in public and forced on every shop's table, each with its policy; anon holds nothing and authenticated runs only app.live_allowed, which Realtime's live_hear and live_track ask; … guard triggers in place; …
+db:check-rls: app_user is safe (…), and so are app_self, app_pilot, app_form, app_job, app_guest, app_operator, app_catalog and app_onboarding; mechaboard_runtime holds nothing, bypasses nothing and switches only to its contexts' roles; RLS is on everywhere in public and forced on every shop's table, each with its policy; anon runs only app.link_file_allowed, which Storage's reception_photos_link_read asks, and authenticated only app.live_allowed and the photos' two, which Realtime's and Storage's policies ask; … guard triggers in place; …
 ```
 
 **Cómo verificar en Supabase** (**SQL Editor**, que corre como el dueño, `postgres`):

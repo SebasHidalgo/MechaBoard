@@ -171,6 +171,7 @@ model Shop {
   receptionCorrections ReceptionCorrection[]
   receptionEvidence    ReceptionEvidence[]
   receptionPhotos      ReceptionPhoto[]
+  receptionLinks       ReceptionLink[]
 
   @@index([canton])
   @@map("shops")
@@ -711,6 +712,7 @@ model Reception {
   corrections        ReceptionCorrection[]
   evidence           ReceptionEvidence?
   photos             ReceptionPhoto[]
+  links              ReceptionLink[]
   events             CustomerEvent[]
   staffEvents        MembershipEvent[]
 
@@ -781,6 +783,51 @@ enum PhotoSlot {
   extra
 
   @@map("photo_slot")
+}
+
+// A customer's link to their reception (docs/f2.md, R10, F2-J): only its token's hash; who made it, when, its 30 days and its revocation, set by the database.
+model ReceptionLink {
+  shopId       String        @map("shop_id") @db.Uuid
+  id           String        @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receptionId  String        @map("reception_id") @db.Uuid
+  tokenHash    String        @unique @map("token_hash")
+  // No foreign key, as created_by elsewhere.
+  createdBy    String?       @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime      @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime?     @map("revoked_at") @db.Timestamptz(6)
+  revokedBy    String?       @map("revoked_by") @db.Uuid
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception    Reception     @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  linkFileKeys LinkFileKey[]
+
+  @@id([shopId, id])
+  @@unique([shopId, receptionId], map: "reception_links_live_key", where: raw("revoked_at IS NULL"))
+  @@index([shopId, receptionId])
+  @@map("reception_links")
+}
+
+// A key for Storage a counted try minted (F2-J): its hash only, two minutes long.
+model LinkFileKey {
+  keyHash   String        @id @map("key_hash")
+  linkHash  String        @map("link_hash")
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
+  link      ReceptionLink @relation(fields: [linkHash], references: [tokenHash], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([linkHash])
+  @@index([expiresAt])
+  @@map("link_file_keys")
+}
+
+// A customer's link tried and not found: an IP's hash only, kept an hour (the daily job deletes older ones).
+model LinkTry {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  ipHash    String   @map("ip_hash")
+
+  @@index([ipHash, createdAt])
+  @@index([createdAt])
+  @@map("link_tries")
 }
 
 // A reception's photo (docs/f2.md, R9): its files in Storage's private bucket, the full one and its thumbnail; the database's time.

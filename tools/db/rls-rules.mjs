@@ -66,6 +66,7 @@ export const REQUIRED_TRIGGERS = [
   "receptions.receptions_log",
   "reception_conflicts.reception_conflicts_guard",
   "reception_photos.reception_photos_guard",
+  "reception_links.reception_links_guard",
   "reception_photos.reception_photos_gone",
   "reception_evidence.reception_evidence_gone",
   "customers.live_signal",
@@ -126,9 +127,9 @@ const ONBOARDING = [
 ];
 const OWNED_FUNCTIONS = { app_onboarding: ONBOARDING };
 
-// What the Data API's roles may run of ours: Realtime's policies ask the one, Storage's the other (docs/realtime.md; docs/f2.md, R9).
+// What the Data API's roles may run of ours: Realtime's policies ask the one, Storage's the others (docs/realtime.md; docs/f2.md, R9, R10).
 export const API_FUNCTIONS = {
-  anon: [],
+  anon: ["app.link_file_allowed(file text)"],
   authenticated: [
     "app.live_allowed(topic text, extension text)",
     "app.photo_file_allowed(name text, op text)",
@@ -137,11 +138,12 @@ export const API_FUNCTIONS = {
 };
 // Our policies on Realtime's messages, when Realtime is there; any other would widen who hears what.
 const LIVE_POLICIES = ["live_hear", "live_track"];
-// Our policies on Storage's objects, when Storage is there; any other would open a file to someone (F2-I).
+// Our policies on Storage's objects, when Storage is there; any other would open a file to someone (F2-I, F2-J).
 const STORAGE_POLICIES = [
   "reception_photos_read",
   "reception_photos_write",
   "reception_photos_delete",
+  "reception_photos_link_read",
 ];
 
 // The SECURITY DEFINER functions each role the app runs as may run, as their owner; nothing else.
@@ -191,6 +193,10 @@ export const DEFINER_FUNCTIONS = {
   app_guest: [
     "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
+    // A customer's link (F2-J): only the receipt's fields, a try counted and limited.
+    "app.link_tries_since(ip text, since timestamp with time zone)",
+    "app.reception_receipt(link_hash text, ip text, file_key text)",
+    "app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text)",
     "app.shop_invitation_offer(link_hash text)",
     "app.sign_in_allowed(address text)",
     "app.team_link_allows(link_hash text, address text)",
@@ -565,7 +571,7 @@ export async function findProblems(db) {
     ORDER BY 1`);
   for (const f of runners.rows) problems.push(`PUBLIC can run ${f.name}.`);
 
-  // The Data API's roles run only their few functions of ours, and anon cannot even reach schema app.
+  // The Data API's roles run only their few functions of ours.
   const apiRuns = await db.query(
     `SELECT r.rolname AS role,
        n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name
@@ -583,11 +589,6 @@ export async function findProblems(db) {
       problems.push(
         `${f.role} can run ${f.name}; only what API_FUNCTIONS in tools/db/rls-rules.mjs lists.`,
       );
-  const anonApp = await db.query(
-    `SELECT 1 FROM pg_namespace n, pg_roles r
-     WHERE n.nspname = 'app' AND r.rolname = 'anon' AND has_schema_privilege(r.oid, n.oid, 'USAGE')`,
-  );
-  if (anonApp.rows.length) problems.push("anon can reach schema app.");
 
   // Realtime's messages, when Realtime is there, are heard and tracked only through our policies.
   const live = await db.query(

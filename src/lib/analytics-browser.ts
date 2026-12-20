@@ -42,6 +42,9 @@ export function browserAnalytics(who?: Who) {
 /** The shop's pages start PostHog with the person (src/app/(app)/app/Identity.tsx); the rest at once. */
 export const waitsForPerson = (path: string) => /^\/app(\/|$)/.test(path);
 
+/** A customer's receipt (/r, F2-J) counts nothing: the customer is no user of the app. */
+export const countsVisits = (path: string) => !/^\/r\//.test(path);
+
 /** The started PostHog, at once (null before): a page view about to be captured can still be the person's. */
 export const startedAnalytics = () => started;
 

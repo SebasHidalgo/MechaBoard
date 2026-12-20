@@ -233,9 +233,9 @@ describe("db:check-rls", () => {
       false,
     ],
     [
-      "anon can reach schema app",
-      ["GRANT USAGE ON SCHEMA app TO anon"],
-      /anon can reach schema app/,
+      "anon can run the staff's check on the photos' files",
+      ["GRANT EXECUTE ON FUNCTION app.photo_file_allowed(text, text) TO anon"],
+      /anon can run app\.photo_file_allowed\(name text, op text\); only/,
       false,
     ],
     [

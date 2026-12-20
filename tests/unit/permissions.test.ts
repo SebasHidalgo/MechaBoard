@@ -159,6 +159,12 @@ describe("the actions", () => {
     expect(by({ action: "voidReception" })).toEqual(["owner", "admin"]);
   });
 
+  it("the customer's link is made, sent and revoked by the roles that see contacts (R10, F2-J)", () => {
+    expect(
+      ROLES.filter((r) => can(r, { action: "sendReceptionLink" })),
+    ).toEqual(["owner", "admin", "reception"]);
+  });
+
   it("assertCan refuses with ForbiddenError", () => {
     expect(() => assertCan("mechanic", { action: "editShop" })).toThrow(
       ForbiddenError,
