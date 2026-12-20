@@ -80,10 +80,13 @@ function read(form: Form, { id, counted }: Item): Belonging | string | null {
   return QTY.test(qty) ? { item: id, qty: Number(qty) } : qtyField(id);
 }
 
-/** The step's form as the database stores it, or each field's code of what does not pass. */
+/** The step's form as the database stores it, or each field's code of what does not pass; `partial` (a move, F2-I3) keeps nothing chosen as none. */
 export function belongingsOf(
   form: Form,
-): { belongings: Belonging[]; note: string | null } | { codes: string[] } {
+  partial = false,
+):
+  | { belongings: Belonging[] | null; note: string | null }
+  | { codes: string[] } {
   const items: Belonging[] = [];
   const codes: string[] = [];
   for (const item of BELONGING_ITEMS) {
@@ -98,7 +101,10 @@ export function belongingsOf(
   if (length(note) > BELONGINGS_NOTE_MAX) codes.push(BELONGINGS_NOTE);
   if (codes.length) return { codes };
   // Required (R8, F2-H3): something left, or «No deja nada»; a note alone is neither.
-  if (!items.length && !none) return { codes: [`${NOTHING_LEFT}.falta`] };
+  if (!items.length && !none)
+    return partial
+      ? { belongings: null, note: note || null }
+      : { codes: [`${NOTHING_LEFT}.falta`] };
   return { belongings: items, note: note || null };
 }
 

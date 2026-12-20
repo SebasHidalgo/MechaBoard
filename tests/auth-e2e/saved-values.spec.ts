@@ -288,9 +288,9 @@ test("a reception's step shows what was saved when it is opened again", async ({
     .getByRole("link", { name: /BÑR-492/ })
     .click();
   await expect(page).toHaveURL(/paso=5$/);
-  await page.getByRole("link", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(page).toHaveURL(/paso=4$/);
   await expect(km).toHaveValue("45 300");
-  await page.getByRole("link", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(reported).toHaveValue("Frenos, guardado.");
 });

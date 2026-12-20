@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -148,6 +148,119 @@ describe("the steps a draft passes (R8, F2-H3)", () => {
     ok(await save(d.id, "photos_none_reason = 'Sin cámara.'"));
     ok(await save(d.id, RECEIVE));
     expect(await row(d.id)).toMatchObject({ status: "received", step: 8 });
+  });
+});
+
+describe("a move between the steps (F2-I3)", () => {
+  // As the server saves a step the person leaves for another (app.moving).
+  const move = (id: string, set: string, role: Role = "reception") =>
+    as(
+      "app_user",
+      ctx(role, { "app.moving": "on" }),
+      `UPDATE receptions SET ${set} WHERE id = $1 RETURNING step`,
+      [id],
+    );
+
+  it("saves a step without its answer, never passes a step, and never receives one that lacks it", async () => {
+    const d = await draft();
+    for (const set of [
+      `${REPORT}, step = 3`,
+      `${READING}, step = 4`,
+      "damages = '[]', step = 5",
+      "belongings = '[]', step = 6",
+      "photos_none_reason = 'Sin cámara.', step = 7",
+    ])
+      ok(await save(d.id, set));
+    // Without the move, the furthest step keeps every answer before it (MB038 to MB040).
+    expect(await save(d.id, "reported = NULL, step = 3")).toBe("MB038");
+    expect(await move(d.id, "reported = NULL, step = 3")).toEqual([
+      { step: 7 },
+    ]);
+    expect(
+      await move(d.id, "odometer_km = NULL, fuel = NULL, step = 4"),
+    ).toEqual([{ step: 7 }]);
+    expect(await move(d.id, "damages = NULL, belongings = NULL")).toEqual([
+      { step: 7 },
+    ]);
+    expect(await move(d.id, "photos_none_reason = NULL")).toEqual([
+      { step: 7 },
+    ]);
+    // «Seguir» still asks each one before it; receiving, moved or not, every one.
+    expect(await save(d.id, "photos_none_reason = 'Sin cámara.'")).toBe(
+      "MB038",
+    );
+    expect(await move(d.id, RECEIVE)).toBe("MB038");
+    expect(await row(d.id)).toMatchObject({ status: "draft", step: 7 });
+  });
+
+  it("a step a move left without its answer: a plain save asks the steps up to its own, so an earlier step's «Seguir» goes and a later one's is refused", async () => {
+    const d = await draft();
+    for (const set of [
+      `${REPORT}, step = 3`,
+      `${READING}, step = 4`,
+      "damages = '[]', step = 5",
+    ])
+      ok(await save(d.id, set));
+    expect(await move(d.id, "reported = NULL")).toEqual([{ step: 5 }]);
+    ok(await save(d.id, "brought_by_name = 'Eva Ñ', step = 2"));
+    expect(await save(d.id, `${READING}, step = 4`)).toBe("MB038");
+    expect(await save(d.id, "belongings = '[]', step = 6")).toBe("MB038");
+    ok(await save(d.id, `${REPORT}, step = 3`));
+    expect(await row(d.id)).toMatchObject({
+      brought_by_name: "Eva Ñ",
+      reported: "Frenos.",
+      step: 5,
+    });
+  });
+
+  it("never takes the draft further than it was: a step not reached yet saved by a move stays to do; one past it is refused (MB033)", async () => {
+    const d = await draft();
+    expect(await move(d.id, `${REPORT}, step = 3`)).toEqual([{ step: 2 }]);
+    expect(await move(d.id, "damages = '[]', step = 4")).toBe("MB033");
+    expect(await row(d.id)).toMatchObject({
+      reported: "Frenos.",
+      damages: null,
+      step: 2,
+    });
+  });
+
+  it("an erased owner: a move writes no step past the vehicle's (MB029), as a plain save", async () => {
+    const { rows: c } = await owner.query(
+      "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Borrada Ñ Pasos', $2) RETURNING id",
+      [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    );
+    const { rows: v } = await owner.query(
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+      [shop.shopId, c[0].id, `RB${randomInt(10_000_000)}`],
+    );
+    await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+      c[0].id,
+    ]);
+    const started = await as(
+      "app_user",
+      ctx("reception"),
+      "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+      [shop.shopId, v[0].id],
+    );
+    const id = (started as { id: string }[])[0].id;
+    expect(await move(id, "brought_by_name = 'Eva Ñ', step = 2")).toBe("MB029");
+    expect(await save(id, "brought_by_name = 'Eva Ñ', step = 2")).toBe("MB029");
+  });
+
+  it("still refuses what cannot be stored: a reading with its «none», a reason beside a photo", async () => {
+    const d = await draft();
+    expect(
+      await move(d.id, "odometer_km = 1000, odometer_unreadable = true"),
+    ).toBe("23514");
+    ok(await save(d.id, `${REPORT}, step = 3`));
+    const photo = `${shop.shopId}/${d.id}/${randomUUID()}`;
+    await owner.query(
+      "INSERT INTO reception_photos (shop_id, reception_id, slot, path, thumb_path, bytes, width, height) VALUES ($1, $2, 'front', $3, $4, 1000, 1600, 1200)",
+      [shop.shopId, d.id, `${photo}.jpg`, `${photo}-t.jpg`],
+    );
+    expect(await move(d.id, "photos_none_reason = 'Sin cámara.'")).toBe(
+      "MB042",
+    );
   });
 });
 

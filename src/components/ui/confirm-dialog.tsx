@@ -26,6 +26,7 @@ export function ConfirmDialog({
   onConfirm,
   success,
   onSuccess,
+  other,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,6 +43,8 @@ export function ConfirmDialog({
   // The toast once the answer is a success, and what follows it.
   success?: string;
   onSuccess?: () => void;
+  // A third way out, between cancelling and confirming («Salir sin guardar»): it closes the dialog first.
+  other?: { label: string; onSelect: () => void };
 }) {
   const confirm = useAction(
     onConfirm ?? (async () => ({ ok: true, data: null })),
@@ -142,7 +145,13 @@ export function ConfirmDialog({
             )}
             {!blocked && children}
           </div>
-          <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4 sm:flex-row sm:justify-end">
+          {/* A third choice never fits one row beside the others: the three stack at every width, the main one first. */}
+          <div
+            className={cn(
+              "flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4",
+              !(other && !blocked) && "sm:flex-row sm:justify-end",
+            )}
+          >
             <Dialog.Close asChild>
               <Button
                 type="button"
@@ -153,6 +162,20 @@ export function ConfirmDialog({
                 {blocked ? "Entendido" : cancelLabel}
               </Button>
             </Dialog.Close>
+            {!blocked && other && (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={pending}
+                onClick={() => {
+                  onOpenChange(false);
+                  other.onSelect();
+                }}
+              >
+                {other.label}
+              </Button>
+            )}
             {!blocked && (
               <Button
                 type="button"

@@ -90,7 +90,7 @@ test("steps 3 and 4 are required: «Seguir» with nothing is step 3's own messag
   });
 
   // Back on step 4, both shown as saved.
-  await page.getByRole("link", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
   await expect(page).toHaveURL(at(d.id, 4));
   await expect(kmBox(page)).toBeChecked();
   await expect(fuelBox(page)).toBeChecked();

@@ -27,6 +27,7 @@ import {
   kmOf,
   LAST_STEP,
   missingOf,
+  nextStep,
   ODOMETER_MAX,
   ODOMETER_UNREADABLE,
   PHOTOS_NONE,
@@ -53,8 +54,10 @@ import {
 import {
   type FormStep,
   isFormStep,
+  sameStep,
   STEP_FIELDS,
   type StepField,
+  type StepValues,
 } from "@/lib/step-values";
 import {
   CorrectionClosedError,
@@ -487,22 +490,28 @@ type Fields = Pick<
 const trimmed = (v: string | undefined) => (v ?? "").trim();
 const length = (v: string) => [...v].length;
 
-// Each step's fields as the database stores them, or the codes of what does not pass; the marks' step needs the drawing.
+// Each step's fields as the database stores them, or the codes of what does not pass; the marks' step needs the drawing. A move keeps a step's missing answer as none (F2-I3).
 function fieldsOf(
   step: number,
   form: Form,
   drawing?: Drawing,
+  moving = false,
 ): Fields | string[] | null {
   if (step === 5) {
     if (!drawing) return null;
-    const read = damagesOf(form, drawing);
-    return "codes" in read ? read.codes : { damages: read.damages };
-  }
-  if (step === 6) {
-    const read = belongingsOf(form);
+    const read = damagesOf(form, drawing, moving);
     return "codes" in read
       ? read.codes
-      : { belongings: read.belongings, belongingsNote: read.note };
+      : { damages: read.damages ?? Prisma.DbNull };
+  }
+  if (step === 6) {
+    const read = belongingsOf(form, moving);
+    return "codes" in read
+      ? read.codes
+      : {
+          belongings: read.belongings ?? Prisma.DbNull,
+          belongingsNote: read.note,
+        };
   }
   // The photos travel on their own (the photo's route); the step saves only «none» and why (R9, F2-I).
   if (step === 7) {
@@ -530,7 +539,7 @@ function fieldsOf(
   // Required (R8, F2-H3): the customer's words, a shortcut's sentence among them.
   if (step === 3) {
     const reported = trimmed(form.reported).replace(/\r\n/g, "\n");
-    if (!reported) return ["reported.falta"];
+    if (!reported) return moving ? { reported: null } : ["reported.falta"];
     return length(reported) > REPORTED_MAX ? ["reported"] : { reported };
   }
   // Each reading, or its «none» checkbox; never both (R8, F2-H3).
@@ -542,10 +551,10 @@ function fieldsOf(
   if (km !== null && !(Number.isSafeInteger(km) && km <= ODOMETER_MAX))
     codes.push("odometer");
   else if (km !== null && noKm) codes.push(`${ODOMETER_UNREADABLE}.ambos`);
-  else if (km === null && !noKm) codes.push("odometer.falta");
+  else if (km === null && !noKm && !moving) codes.push("odometer.falta");
   if (fuel && !/^[0-4]$/.test(fuel)) codes.push("fuel");
   else if (fuel && noFuel) codes.push(`${FUEL_UNREADABLE}.ambos`);
-  else if (!fuel && !noFuel) codes.push("fuel.falta");
+  else if (!fuel && !noFuel && !moving) codes.push("fuel.falta");
   return codes.length
     ? codes
     : {
@@ -603,13 +612,28 @@ async function whyNot(db: Prisma.TransactionClient, id: string) {
   return r.status === "draft" ? "recepcion.cambio" : "recepcion.recibida";
 }
 
-/** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten unless `replacing` («Guardar lo mío»). */
+// The step as the page drew it (`base_<field>`) and as it is sent, the same once written as saved: a move with nothing to write.
+function asDrawn(step: FormStep, form: Form) {
+  const base: Partial<StepValues> = {};
+  const typed: Partial<StepValues> = {};
+  for (const f of STEP_FIELDS[step]) {
+    const drawn = form[`base_${f}`];
+    if (drawn === undefined) return false;
+    base[f] = drawn;
+    typed[f] = LISTS[f]?.(form) ?? form[f] ?? "";
+  }
+  // Unticked, «No se pudieron tomar fotos» has no reason, whatever its field holds.
+  if (step === 7 && form[PHOTOS_NONE] !== "1") typed.photosNoneReason = "";
+  return sameStep(step, typed, base);
+}
+
+/** Saves a step of a draft as the page showed it (`revision`); another save meanwhile is refused, never overwritten unless `replacing` («Guardar lo mío»). `moving`: saved as typed, its answer missing too, the furthest step unchanged (F2-I3). */
 export async function saveStep(
   ctx: ShopContext,
   id: string,
   step: number,
   form: Form,
-  replacing = false,
+  { replacing = false, moving = false } = {},
 ): Promise<StepAnswer> {
   // A revision that is none matches no row: the draft is either gone or changed.
   const revision = Number.isSafeInteger(Number(form.revision))
@@ -618,7 +642,7 @@ export async function saveStep(
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
   if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
-  const typed = fieldsOf(step, form);
+  const typed = fieldsOf(step, form, undefined, moving);
   const save = withShop(ctx, async (db, me): Promise<StepAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     await holdReception(db, id);
@@ -647,20 +671,23 @@ export async function saveStep(
     // The vehicle and the customer before any later step (R8, the database's MB033).
     if (step > 2 && d.step < 2)
       return { ok: false, codes: ["recepcion.orden"] };
+    // A move writes a step the list offers: one seen, or the next (F2-I3; the database's MB033).
+    if (moving && step > nextStep(d.step))
+      return { ok: false, codes: ["recepcion.adelante"] };
     // Past the vehicle, an erased owner stops the reception until it is changed (the database's MB029, too).
     if (d.vehicle.customer.erasedAt)
       return { ok: false, codes: ["cliente.borrado"] };
     // The marks are read on the drawing of the vehicle's type, as the database holds them (app.damages_ok).
     const drawing = drawingOf(d.vehicle.type);
-    // Each required step before this one, answered (R8, F2-H3; the database's MB038, MB039, MB034, MB040).
-    const earlier = earlierMissing(d, drawing, step);
+    // Each required step before this one, answered (R8, F2-H3; the database's MB038, MB039, MB034, MB040); a move leaves them to «Seguir» and «Recibir».
+    const earlier = !moving && earlierMissing(d, drawing, step);
     if (earlier) return { ok: false, codes: [earlier] };
     // Gone, received or a step before it to answer first: then the fields have nothing to say (F2-H2, F2-H3).
     if (Array.isArray(typed)) return { ok: false, codes: typed };
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
-    const fields = typed ?? fieldsOf(step, form, drawing);
+    const fields = typed ?? fieldsOf(step, form, drawing, moving);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
     // The five photos or «none» with its reason, never both (R9; the database's MB041, MB042).
@@ -668,13 +695,18 @@ export async function saveStep(
       return { ok: false, codes: [`${PHOTOS_NONE}.ambos`] };
     if (
       step === 7 &&
+      !moving &&
       !fields.photosNoneReason &&
       guidedOf(d.photos) < GUIDED_PHOTOS
     )
       return { ok: false, codes: ["photos"] };
+    if (moving && asDrawn(step, form)) return { ok: true, step };
     // The trail's «guardó lo suyo sobre lo de otra persona» (bootstrap.sql, receptions_log).
     if (replacing)
       await db.$executeRaw`SELECT set_config('app.replacing', 'on', true)`;
+    // The database's own rule for a move (bootstrap.sql, receptions_guard).
+    if (moving)
+      await db.$executeRaw`SELECT set_config('app.moving', 'on', true)`;
     const { count } = await db.reception.updateMany({
       where: { id, revision, status: "draft" },
       data: { ...fields, step },

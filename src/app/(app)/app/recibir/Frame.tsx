@@ -1,8 +1,17 @@
-import { Check, Warning, X } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, Check, Warning, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/live/live";
+import { DefaultSubmit } from "@/components/ui/default-submit";
 import { plateShown } from "@/lib/customer-display";
-import { missingOf, nextStep, placeOf, STEPS, stepHref } from "@/lib/reception";
+import {
+  type Missing,
+  missingOf,
+  MOVE,
+  nextStep,
+  placeOf,
+  STEPS,
+  stepHref,
+} from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { topics } from "@/shared/live";
 import type { Draft } from "@/server/modules/receptions/receptions";
@@ -14,7 +23,132 @@ import { StepTitle } from "./StepTitle";
 const outLink =
   "inline-flex min-h-tap items-center gap-1 rounded-pill px-2 font-bold text-ink-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-focus";
 
-// Recibir's one page (F2-F4, as the prototype): the steps beside the card on a computer, the count and the bar on a phone.
+// Each step of the flow, the ones seen open: with a step's form on the page, choosing one sends it (a move, F2-I3); otherwise a link.
+function StepList({
+  draft,
+  current,
+  missing,
+  form,
+  className,
+}: {
+  draft: Draft | null;
+  current: number;
+  missing: Missing[];
+  form?: string;
+  className: string;
+}) {
+  return (
+    <ol aria-label="Pasos" className={className}>
+      {STEPS.map((s) => {
+        const at = s.n === current;
+        // A step seen can be opened again (R8); the next one only by «Seguir».
+        const open = !!draft && s.n <= nextStep(draft.step) && !at;
+        const done = !!draft && s.n <= draft.step;
+        const lacks = missing.find((m) => m.n === s.n);
+        const line = lacks
+          ? missingLine(lacks)
+          : draft
+            ? summaryOf(draft, s.n)
+            : "";
+        const inner = (
+          <>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "grid size-8 shrink-0 place-items-center rounded-pill border-2 numeric text-app-label font-bold",
+                at
+                  ? "border-border-strong bg-accent text-accent-ink"
+                  : lacks
+                    ? "border-warning bg-warning-soft text-ink"
+                    : done
+                      ? "border-border-strong bg-surface-inverse text-ink-inverse"
+                      : "border-border-field bg-surface-paper text-ink-muted",
+              )}
+            >
+              {lacks && !at ? (
+                <Warning weight="bold" className="size-4" />
+              ) : done && !at ? (
+                <Check weight="bold" className="size-4" />
+              ) : (
+                placeOf(s.n)
+              )}
+            </span>
+            <span className="grid min-w-0 gap-0.5 pt-1">
+              <span
+                className={cn(
+                  "leading-tight font-bold",
+                  !open && !at && "text-ink-muted",
+                )}
+              >
+                {s.title}
+              </span>
+              {line && !at && (
+                <span
+                  className={cn(
+                    "line-clamp-2 text-app-meta break-words",
+                    lacks ? "font-semibold text-ink" : "text-ink-muted",
+                  )}
+                >
+                  {line}
+                </span>
+              )}
+            </span>
+          </>
+        );
+        const row =
+          "flex min-h-tap w-full items-start gap-3 rounded-control px-2.5 py-2 text-left";
+        const opens = cn(
+          row,
+          "transition-colors duration-(--duration-fast) hover:bg-surface-paper focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-focus",
+        );
+        return (
+          <li key={s.n}>
+            {open && form ? (
+              <>
+                {/* While a new customer is written, the steps are links: that form asks before one leaves it. */}
+                <button
+                  type="submit"
+                  form={form}
+                  name={MOVE}
+                  value={s.n}
+                  formNoValidate
+                  className={cn(
+                    opens,
+                    "cursor-pointer group-has-[#nuevo-dueno]/pasos:hidden",
+                  )}
+                >
+                  {inner}
+                </button>
+                <Link
+                  href={stepHref(draft.id, s.n)}
+                  className={cn(
+                    opens,
+                    "hidden group-has-[#nuevo-dueno]/pasos:flex",
+                  )}
+                >
+                  {inner}
+                </Link>
+              </>
+            ) : open ? (
+              <Link href={stepHref(draft.id, s.n)} className={opens}>
+                {inner}
+              </Link>
+            ) : (
+              <div
+                aria-current={at ? "step" : undefined}
+                className={cn(row, at && "bg-surface-raised")}
+              >
+                {inner}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// Recibir's one page (F2-F4, as the prototype): the steps beside the card on a computer; on a phone the count and the bar, the steps under the count.
 export function Frame({
   draft,
   current,
@@ -22,6 +156,7 @@ export function Frame({
   lead,
   shopId,
   since,
+  form,
   children,
 }: {
   // None yet in step 1: the plate's search, or an unknown plate's vehicle.
@@ -33,6 +168,8 @@ export function Frame({
   shopId: string;
   // When a draft's page read: its vehicle and owner are heard from then.
   since?: number;
+  // The step's form (steps 2 to 7): the list of steps sends it.
+  form?: string;
   children: React.ReactNode;
 }) {
   const last = STEPS.length;
@@ -47,7 +184,9 @@ export function Frame({
   );
   return (
     // The page's end clears the fixed «Atrás» and «Seguir»: under md the shell's own room does.
-    <div className="items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+      {/* Enter in a field is «Seguir»: the form's first button, ahead of the list's. */}
+      {form && <DefaultSubmit form={form} />}
       {/* A step hears its vehicle too: its type (step 5's drawing), its plate, its owner, edited from another screen. */}
       {draft && since !== undefined && (
         <LiveRefresh
@@ -65,104 +204,44 @@ export function Frame({
             {out}
           </Link>
         </div>
-        <ol aria-label="Pasos" className="hidden gap-1 lg:grid">
-          {STEPS.map((s) => {
-            const at = s.n === current;
-            // A step seen can be opened again (R8); the next one only by «Seguir».
-            const open = !!draft && s.n <= nextStep(draft.step) && !at;
-            const done = !!draft && s.n <= draft.step;
-            const lacks = missing.find((m) => m.n === s.n);
-            const line = lacks
-              ? missingLine(lacks)
-              : draft
-                ? summaryOf(draft, s.n)
-                : "";
-            const inner = (
-              <>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-pill border-2 numeric text-app-label font-bold",
-                    at
-                      ? "border-border-strong bg-accent text-accent-ink"
-                      : lacks
-                        ? "border-warning bg-warning-soft text-ink"
-                        : done
-                          ? "border-border-strong bg-surface-inverse text-ink-inverse"
-                          : "border-border-field bg-surface-paper text-ink-muted",
-                  )}
-                >
-                  {lacks && !at ? (
-                    <Warning weight="bold" className="size-4" />
-                  ) : done && !at ? (
-                    <Check weight="bold" className="size-4" />
-                  ) : (
-                    placeOf(s.n)
-                  )}
-                </span>
-                <span className="grid min-w-0 gap-0.5 pt-1">
-                  <span
-                    className={cn(
-                      "leading-tight font-bold",
-                      !open && !at && "text-ink-muted",
-                    )}
-                  >
-                    {s.title}
-                  </span>
-                  {line && !at && (
-                    <span
-                      className={cn(
-                        "line-clamp-2 text-app-meta break-words",
-                        lacks ? "font-semibold text-ink" : "text-ink-muted",
-                      )}
-                    >
-                      {line}
-                    </span>
-                  )}
-                </span>
-              </>
-            );
-            const row =
-              "flex min-h-tap w-full items-start gap-3 rounded-control px-2.5 py-2";
-            return (
-              <li key={s.n}>
-                {open ? (
-                  <Link
-                    href={stepHref(draft.id, s.n)}
-                    className={cn(
-                      row,
-                      "transition-colors duration-(--duration-fast) hover:bg-surface-paper focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-focus",
-                    )}
-                  >
-                    {inner}
-                  </Link>
-                ) : (
-                  <div
-                    aria-current={at ? "step" : undefined}
-                    className={cn(row, at && "bg-surface-raised")}
-                  >
-                    {inner}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <StepList
+          draft={draft}
+          current={current}
+          missing={missing}
+          form={form}
+          className="hidden gap-1 lg:grid"
+        />
       </aside>
 
       <section
         aria-labelledby="step-title"
         className="grid min-w-0 content-start gap-4"
       >
-        <div className="grid gap-3 lg:hidden">
-          <div className="flex items-center justify-between gap-3">
-            <p className="numeric font-bold">
-              Paso {placeOf(current)} de {last}
-            </p>
-            <Link href="/app" className={cn(outLink, "-mr-2")}>
-              {out}
-            </Link>
-          </div>
+        <div className="relative grid gap-3 lg:hidden">
+          {/* Its own row's end holds «Salir»; the steps open under the count, a new step closed again. */}
+          <details key={current} className="group">
+            <summary className="-ml-2 flex min-h-tap w-fit cursor-pointer list-none items-center gap-1.5 rounded-pill px-2 font-bold hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+              <span className="numeric">
+                Paso {placeOf(current)} de {last}
+              </span>
+              <span className="sr-only">: ver los pasos</span>
+              <CaretDown
+                aria-hidden="true"
+                weight="bold"
+                className="size-4 transition-transform duration-(--duration-fast) group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <StepList
+              draft={draft}
+              current={current}
+              missing={missing}
+              form={form}
+              className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface p-2"
+            />
+          </details>
+          <Link href="/app" className={cn(outLink, "absolute top-0 -right-2")}>
+            {out}
+          </Link>
           <div
             aria-hidden="true"
             className="grid auto-cols-fr grid-flow-col gap-1"

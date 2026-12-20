@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useActionState,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -12,14 +13,21 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useKept } from "@/components/kept-form";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { belongingsText, typedBelongings } from "@/lib/belongings";
 import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
-import { STEP_PROBLEM } from "@/lib/reception";
+import {
+  LEAVE,
+  MOVE,
+  MOVE_PROBLEM,
+  STEP_FORM,
+  STEP_PROBLEM,
+  stepHref,
+} from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
 import {
   differing,
@@ -134,7 +142,7 @@ export function StepForm({
   initial,
   updatedBy,
   me,
-  backHref,
+  back,
   lastKm,
   lastReported,
   drawing,
@@ -152,7 +160,8 @@ export function StepForm({
   // Who saved the draft last, and who this is.
   updatedBy: { id: string; name: string | null } | null;
   me: string;
-  backHref: string;
+  // «Atrás»'s step: a move, as the list's.
+  back: number;
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
   lastReported: { text: string; at: string } | null;
@@ -171,12 +180,35 @@ export function StepForm({
     LINKED,
     STEP_PROBLEM,
   );
-  // Acting on the step settles its own rule: the toast goes with the mark (docs/forms.md, "A step's own rule").
+  // Acting on the step settles its own rule, or a move it kept: the toast goes with the mark (docs/forms.md, "A step's own rule").
   const settle = (e: React.FormEvent<HTMLFormElement>) => {
-    if (errors[STEP_PROBLEM]) toast.dismiss("recepcion");
+    if (errors[STEP_PROBLEM] || errors[MOVE_PROBLEM])
+      toast.dismiss("recepcion");
     onChange(e);
   };
   const form = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+  // The button that sent the step last (a step of the list, «Atrás», «Seguir»): «Guardar lo mío» sends it again.
+  const last = useRef<HTMLElement | null>(null);
+  // «Guardar y salir» (KeptForm's prompt, F2-I3): the step saves as a move, then the page goes there.
+  const leaveTo = useRef<string | null>(null);
+  const leaveButton = useRef<HTMLButtonElement>(null);
+  const saveAndLeave = useCallback((to: string) => {
+    leaveTo.current = to;
+    form.current?.requestSubmit(leaveButton.current);
+  }, []);
+  useEffect(() => {
+    kept.saveFirst(saveAndLeave);
+    return () => kept.saveFirst(null);
+  }, [kept, saveAndLeave]);
+  useEffect(() => {
+    const to = leaveTo.current;
+    if (!to || !state) return;
+    if (state.ok) {
+      kept.saved();
+      router.push(to);
+    } else if (!state.rowChanged) leaveTo.current = null;
+  }, [state, kept, router]);
   const fields = useRef<HTMLFieldSetElement>(null);
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
   const [base, setBase] = useState({ revision, initial });
@@ -294,6 +326,7 @@ export function StepForm({
     if (drawn) kept.saved();
   }, [drawn, kept]);
   const theirs = () => {
+    leaveTo.current = null;
     if (waiting) draw(waiting);
   };
   const typed = () => {
@@ -311,12 +344,39 @@ export function StepForm({
     if (!waiting) return;
     flushSync(() => setReplacing(waiting.revision));
     mineSent.current = true;
-    form.current?.requestSubmit();
+    form.current?.requestSubmit(
+      last.current?.isConnected ? last.current : undefined,
+    );
+  };
+  // A move with nothing changed here opens the step, writing nothing; any send waits for the one on its way.
+  const sending = (e: React.FormEvent<HTMLFormElement>) => {
+    const by = (e.nativeEvent as SubmitEvent).submitter;
+    if (pending) {
+      // «Guardar y salir» dropped here never leaves after another send on its way; a leave on its way takes the newer address.
+      if (by === leaveButton.current && last.current !== leaveButton.current)
+        leaveTo.current = null;
+      return e.preventDefault();
+    }
+    last.current = by;
+    if (by !== leaveButton.current) leaveTo.current = null;
+    const to =
+      by?.getAttribute("name") === MOVE ? by.getAttribute("value") : null;
+    if (
+      to &&
+      replacing === null &&
+      sameStep(step, valuesIn(form.current), base.initial)
+    ) {
+      e.preventDefault();
+      router.push(stepHref(receptionId, Number(to)));
+      return;
+    }
+    sentTyped(receptionId);
   };
 
   return (
     <form
       ref={form}
+      id={STEP_FORM}
       action={submit}
       onInput={(e) => {
         settle(e);
@@ -325,7 +385,7 @@ export function StepForm({
       }}
       onChange={settle}
       onPaste={onPaste}
-      onSubmit={() => sentTyped(receptionId)}
+      onSubmit={sending}
       className="grid gap-6"
     >
       {refused ? (
@@ -353,6 +413,15 @@ export function StepForm({
         </>
       )}
       <input type="hidden" name="formToken" value={formToken} />
+      <button
+        ref={leaveButton}
+        type="submit"
+        name={LEAVE}
+        value="1"
+        formNoValidate
+        hidden
+        tabIndex={-1}
+      />
       <div role="status" className="empty:hidden">
         {waiting && !waiting.quiet ? (
           <Notice
@@ -413,17 +482,19 @@ export function StepForm({
       </fieldset>
 
       <ActionBar>
-        <Link
-          href={backHref}
-          className={buttonVariants({
-            variant: "outline",
-            size: "lg",
-            className: "px-5",
-          })}
+        <Button
+          type="submit"
+          name={MOVE}
+          value={back}
+          formNoValidate
+          variant="outline"
+          size="lg"
+          disabled={pending}
+          className="px-5"
         >
           <ArrowLeft aria-hidden="true" weight="bold" />
           Atrás
-        </Link>
+        </Button>
         <Button
           type="submit"
           size="lg"

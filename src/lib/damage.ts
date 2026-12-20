@@ -209,11 +209,12 @@ const trimmed = (v: string | undefined) => (v ?? "").trim();
 const mark = (zone: string, kind: DamageKind, note: string): Mark =>
   note ? { zone, kind, note } : { zone, kind };
 
-/** The step's form as the database stores it, or each field's code of what does not pass; the step is required (R8). */
+/** The step's form as the database stores it, or each field's code of what does not pass; the step is required (R8), but `partial` (a move, F2-I3) keeps nothing marked as none. */
 export function damagesOf(
   form: Record<string, string | undefined>,
   drawing: Drawing,
-): { damages: Mark[] } | { codes: string[] } {
+  partial = false,
+): { damages: Mark[] | null } | { codes: string[] } {
   const marks: Mark[] = [];
   const codes: string[] = [];
   for (const zone of DRAWINGS[drawing]) {
@@ -229,7 +230,8 @@ export function damagesOf(
   if (none && (marks.length || codes.length))
     return { codes: [`${NO_DAMAGE}.ambos`] };
   if (codes.length) return { codes };
-  if (!marks.length && !none) return { codes: [`${NO_DAMAGE}.falta`] };
+  if (!marks.length && !none)
+    return partial ? { damages: null } : { codes: [`${NO_DAMAGE}.falta`] };
   return { damages: marks };
 }
 

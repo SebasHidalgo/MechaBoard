@@ -26,6 +26,8 @@ export const isGuided = (slot: string): slot is GuidedSlot =>
 
 /** Extra photos beside the guided ones and the damages', each with its caption (F2-I2). */
 export const EXTRA_PHOTOS_MAX = 4;
+/** A sent photo's own form for «Quitar» without scripts (F2-I3): outside the step's form, which its button names. */
+export const removalForm = (id: string) => `quitar-foto-${id}`;
 export const CAPTION_MAX = 120;
 
 /** What the phone sends: the photo at 1600 px on its long side, its thumbnail at 400, both JPEG without location. */
