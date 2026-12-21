@@ -131,10 +131,13 @@ for (const viewport of SIZES)
       Promise.all(
         els.map((e) => {
           const f = getComputedStyle(e);
-          return document.fonts.load(
-            `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`,
-            e.textContent ?? "",
-          );
+          // Settled either way: next/font's fallback face is `local(Arial)`, which Linux lacks.
+          return document.fonts
+            .load(
+              `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`,
+              e.textContent ?? "",
+            )
+            .catch(() => []);
         }),
       ),
     );
