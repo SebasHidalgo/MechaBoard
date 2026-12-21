@@ -94,7 +94,7 @@ async function received(
   ).rows[0].customer_id as string;
   await written(
     t.owner,
-    `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+5062${randomInt(100_000, 999_999)}1', has_whatsapp = false` : ""} WHERE id = $1 RETURNING id`,
+    `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+5062${randomInt(100_000, 999_999)}1'` : ""} WHERE id = $1 RETURNING id`,
     [customer, SECRETS.email, SECRETS.idNumber, SECRETS.notes],
   );
   await written(
@@ -143,6 +143,25 @@ async function received(
     await db.query("SELECT phone FROM customers WHERE id = $1", [customer])
   ).rows[0].phone as string;
   return { t, id: d.id, customer, phone };
+}
+// A date received before F2-J3, which only the database's owner can write now: its line written by the database.
+async function datedBefore(id: string) {
+  const c = await db.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+    await c.query(
+      "UPDATE receptions SET promised_at = now() + interval '1 day' WHERE id = $1",
+      [id],
+    );
+    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 // Voided by the owner through «Anular recepción», as a person does (F2-H2).
 async function voided(page: Page, id: string) {
@@ -243,6 +262,7 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   browser,
 }) => {
   const { t, id, phone } = await received(browser, "Enlace");
+  await datedBefore(id);
   const page = await as(browser, t.reception);
   const link = await makeLink(page, id);
   const plate = (

@@ -24,7 +24,7 @@ const ctx = (t: Team, role: Role) => ({
 const ANSWERED =
   "reported = 'Ruido al frenar.', odometer_km = 45200, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Llovía mucho.'";
 const ACCEPTED =
-  "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Enlace', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Enlace', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 
 // A received reception (a draft when not accepted) of a customer with every contact the page must never show.
 async function received(t: Team = shop, accept = true) {
@@ -304,7 +304,7 @@ describe("a customer's link", () => {
       odometer_km: 45200,
       fuel: 2,
       accepted_by: "Ana Ñ Enlace",
-      terms_version: "1.0",
+      terms_version: "1.1",
       photos: [],
     });
     const text = JSON.stringify(row);
@@ -341,7 +341,7 @@ describe("a customer's link", () => {
     const { token: voidedToken } = await made(shop, voided.id);
     const moved = await as(
       "app_user",
-      { ...ctx(shop, "owner"), settings: { "app.correcting": "on" } },
+      { ...ctx(shop, "owner"), settings: { "app.estimating": "on" } },
       "UPDATE receptions SET promised_at = now() + interval '2 days' WHERE id = $1 RETURNING id",
       [voided.id],
     );

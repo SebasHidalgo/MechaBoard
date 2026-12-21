@@ -35,7 +35,7 @@ const correct = (id: string, set: string, role: Role = "owner") =>
     [id],
   );
 const RECEIVE =
-  "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 const REPORT = "reported = 'Frenos.'";
 const READING = "odometer_km = 48000, fuel = 2";
 const ok = (answer: unknown) => {
@@ -293,7 +293,7 @@ describe("a received reception (R8, R12, F2-H3)", () => {
       c.release();
     }
     expect(
-      await correct(old.id, "promised_at = now() + interval '1 day'"),
+      await correct(old.id, "brought_by_name = 'Toño Ibáñez'"),
     ).toHaveLength(1);
     // The reading corrected is a whole reading.
     expect(await correct(old.id, "fuel = 3")).toBe("MB039");

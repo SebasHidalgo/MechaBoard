@@ -212,9 +212,9 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
     expect(r.has_whatsapp).toBe(true);
   });
 
-  it("a landline keeps the writer's choice, and changing its number to a mobile offers WhatsApp", async () => {
-    const without = await insert({ phone: landline(), has_whatsapp: false });
-    const withIt = await insert({ phone: landline(), has_whatsapp: true });
+  it("a landline offers WhatsApp by its mark, and changing its number to a mobile offers it", async () => {
+    const without = await insert({ phone: landline() });
+    const withIt = await insert({ phone: landline(), landline_whatsapp: true });
     expect([without.has_whatsapp, withIt.has_whatsapp]).toEqual([false, true]);
     const { rows } = await owner.query(
       "UPDATE customers SET phone = $2 WHERE id = $1 RETURNING phone_line, has_whatsapp",
@@ -278,17 +278,38 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
     expect(await line(r.id, "landline_whatsapp = false")).toMatchObject({
       has_whatsapp: false,
     });
-    // As code written before the mark had its column says it: WhatsApp changed on a landline.
+    // WhatsApp itself is the database's, from the line and the mark: a write of it is no mark (F2-J3's contract).
     expect(await line(r.id, "has_whatsapp = true")).toMatchObject({
-      has_whatsapp: true,
-      landline_whatsapp: true,
+      has_whatsapp: false,
+      landline_whatsapp: false,
     });
+  });
+
+  it("the app writes a landline's mark, never WhatsApp itself", async () => {
+    const ctx = { person: shop.ctx.owner.profileId, shop: shop.shopId };
+    expect(
+      await as(
+        "app_user",
+        ctx,
+        "INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp) VALUES ($1, 'person', 'Ana Ñ Fijo', $2, true) RETURNING id",
+        [shop.shopId, landline()],
+      ),
+    ).toBe("42501");
+    const r = await insert({ phone: landline() });
+    expect(
+      await as(
+        "app_user",
+        ctx,
+        "UPDATE customers SET has_whatsapp = true WHERE id = $1 RETURNING id",
+        [r.id],
+      ),
+    ).toBe("42501");
   });
 
   it("the trail names WhatsApp only as a landline's own choice", async () => {
     const r = await insert({ phone: landline() });
     await owner.query(
-      "UPDATE customers SET has_whatsapp = true WHERE id = $1",
+      "UPDATE customers SET landline_whatsapp = true WHERE id = $1",
       [r.id],
     );
     await owner.query("UPDATE customers SET phone = $2 WHERE id = $1", [
@@ -296,7 +317,7 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
       mobile(),
     ]);
     await owner.query(
-      "UPDATE customers SET phone = $2, has_whatsapp = false WHERE id = $1",
+      "UPDATE customers SET phone = $2, landline_whatsapp = false WHERE id = $1",
       [r.id, landline()],
     );
     const { rows } = await owner.query(
@@ -519,8 +540,8 @@ describe("erasing a customer clears every copy of their personal data (amendment
     const made = (await as(
       "app_user",
       ctx,
-      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
-       VALUES ($1, 'company', $2, $3, true, $4, 'cedula_juridica', $5, $6, $7, $8) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone, email, id_type, id_number, contact_name, contact_phone, notes)
+       VALUES ($1, 'company', $2, $3, $4, 'cedula_juridica', $5, $6, $7, $8) RETURNING id`,
       [
         shop.shopId,
         `Ñandú ${token} S.A.`,

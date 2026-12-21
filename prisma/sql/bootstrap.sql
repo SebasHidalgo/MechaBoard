@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270106100000', true);
+SELECT set_config('app.bootstrap_version', '20270107100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1863,9 +1863,9 @@ CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
 -- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
 GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, landline_whatsapp, created_at, updated_at, erased_at)
   ON public.customers TO app_user;
-GRANT INSERT (shop_id, kind, name, phone, has_whatsapp, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
+GRANT INSERT (shop_id, kind, name, phone, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
   ON public.customers TO app_user;
-GRANT UPDATE (kind, name, phone, has_whatsapp, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
+GRANT UPDATE (kind, name, phone, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
   ON public.customers TO app_user;
 GRANT SELECT ON public.vehicles TO app_user;
 GRANT INSERT (shop_id, customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color,
@@ -2065,13 +2065,6 @@ BEGIN
   NEW.phone := coalesce(app.phone_e164(NEW.phone), NEW.phone);
   -- The line is the phone's; only a landline's own mark offers its WhatsApp (F2-D2, F2-J2).
   NEW.phone_line := app.phone_line(NEW.phone);
-  -- A write of has_whatsapp alone is the mark, as code from before its column writes it; a mobile's WhatsApp never is.
-  IF TG_OP = 'INSERT' THEN
-    NEW.landline_whatsapp := NEW.landline_whatsapp OR NEW.has_whatsapp;
-  ELSIF NEW.landline_whatsapp IS NOT DISTINCT FROM OLD.landline_whatsapp
-        AND NEW.has_whatsapp IS DISTINCT FROM OLD.has_whatsapp THEN
-    NEW.landline_whatsapp := NEW.has_whatsapp;
-  END IF;
   NEW.landline_whatsapp := coalesce(NEW.phone_line = 'landline', false) AND NEW.landline_whatsapp;
   NEW.has_whatsapp := coalesce(NEW.phone_line <> 'landline', false) OR NEW.landline_whatsapp;
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
@@ -3141,7 +3134,7 @@ BEGIN
       RETURN NEW;
     END IF;
     IF own THEN
-      -- A correction (F2-H2): a required part never emptied, one received without it kept so (F2-H3); marks on the drawing received; a promise still ahead.
+      -- A correction (F2-H2): a required part never emptied, one received without it kept so (F2-H3); marks on the drawing received; never the estimated date (F2-J3).
       IF NEW.reported IS NULL AND OLD.reported IS NOT NULL THEN
         RAISE EXCEPTION 'reception_report_missing' USING ERRCODE = 'MB038';
       END IF;
@@ -3156,8 +3149,8 @@ BEGIN
       IF NEW.damages IS DISTINCT FROM OLD.damages AND NOT coalesce(app.damages_ok(OLD.damage_drawing, NEW.damages), false) THEN
         RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
       END IF;
-      IF NEW.promised_at IS DISTINCT FROM OLD.promised_at AND NOT coalesce(NEW.promised_at > now(), false) THEN
-        RAISE EXCEPTION 'reception_promise_passed' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_promised_at';
+      IF NEW.promised_at IS DISTINCT FROM OLD.promised_at THEN
+        RAISE EXCEPTION 'reception_estimate_own' USING ERRCODE = 'MB049';
       END IF;
       NEW.accepted_by := OLD.accepted_by;
       NEW.void_reason := OLD.void_reason;
@@ -3271,7 +3264,7 @@ BEGIN
     NEW.received_at := NULL;
     NEW.plate_snapshot := NULL;
     NEW.customer_snapshot := NULL;
-    -- Only receiving writes the promise and the acceptance.
+    -- Only receiving writes the acceptance; the estimated date comes after it (F2-J3).
     NEW.promised_at := NULL;
     NEW.accepted_via := NULL;
     NEW.accepted_by := NULL;
@@ -3280,6 +3273,13 @@ BEGIN
     NEW.terms_version := NULL;
     NEW.terms_text := NULL;
   ELSE
+    -- Receiving sets no date, and accepts the text that names none (F2-J3): 1.0 promised one.
+    IF NEW.promised_at IS NOT NULL THEN
+      RAISE EXCEPTION 'reception_estimate_own' USING ERRCODE = 'MB049';
+    END IF;
+    IF NEW.terms_version = '1.0' THEN
+      RAISE EXCEPTION 'reception_terms_version' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_terms_version';
+    END IF;
     -- At the counter, by the member receiving it on the customer's behalf (amendment 1; the database's owner, no member, names one); or, the customer not there, pending their acceptance through the link (F2-J3), whose name and time are the customer's to write.
     IF NEW.accepted_via IS DISTINCT FROM 'link' THEN
       NEW.accepted_via := 'counter';

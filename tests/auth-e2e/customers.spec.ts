@@ -68,7 +68,7 @@ async function customer(
       t.owner.id,
     ]);
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp, id_type, id_number, notes)
+      `INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp, id_type, id_number, notes)
        VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6) RETURNING id`,
       [
         t.shopId,
