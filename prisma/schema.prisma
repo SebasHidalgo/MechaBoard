@@ -152,6 +152,8 @@ model Shop {
   // An official canton's code (cantons).
   canton               String
   phone                String
+  // «¿Este fijo tiene WhatsApp?» (F2-J3): a landline's mark, cleared by the database on any other line.
+  landlineWhatsapp     Boolean               @default(false) @map("landline_whatsapp")
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships          Membership[]
@@ -172,6 +174,7 @@ model Shop {
   receptionEvidence    ReceptionEvidence[]
   receptionPhotos      ReceptionPhoto[]
   receptionLinks       ReceptionLink[]
+  receptionEstimates   ReceptionEstimate[]
 
   @@index([canton])
   @@map("shops")
@@ -417,7 +420,7 @@ model Customer {
   // The database's, from the phone (SUTEL's plan): Prisma never sends it.
   phoneLine    PhoneLine?      @map("phone_line")
   // WhatsApp offered, the database's: always but for a landline, which follows its mark (customers_whatsapp_line).
-  hasWhatsapp  Boolean         @default(false) @map("has_whatsapp")
+  hasWhatsapp  Boolean         @default(dbgenerated("false")) @map("has_whatsapp")
   // «Este fijo tiene WhatsApp», the person's mark: a landline's only (customers_landline_whatsapp, F2-J2).
   landlineWhatsapp Boolean     @default(false) @map("landline_whatsapp")
   email        String?
@@ -683,7 +686,7 @@ model Reception {
   belongings         Json?
   belongingsNote     String?               @map("belongings_note")
   receivedAt         DateTime?             @map("received_at") @db.Timestamptz(6)
-  // Step 8 (F2-H): when it was promised, and the acceptance; set only by receiving, the rest by the database.
+  // The estimated date (F2-J3), set after the diagnosis; the acceptance at the counter or, pending until the customer accepts, through the link.
   promisedAt         DateTime?             @map("promised_at") @db.Timestamptz(6)
   acceptedVia        ReceptionAcceptance?  @map("accepted_via")
   acceptedBy         String?               @map("accepted_by")
@@ -712,6 +715,7 @@ model Reception {
   customer           Customer              @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
   conflicts          ReceptionConflict[]
   corrections        ReceptionCorrection[]
+  estimates          ReceptionEstimate[]
   evidence           ReceptionEvidence?
   photos             ReceptionPhoto[]
   links              ReceptionLink[]
@@ -736,7 +740,7 @@ model ReceptionCorrection {
   // Who corrected it; no foreign key, as the trail's actor_id.
   actorId     String?   @map("actor_id") @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  // brought_by, reported, reading, damages, belongings or promise.
+  // brought_by, reported, reading, damages or belongings; the date is no correction since F2-J3.
   part        String
   before      Json
   after       Json
@@ -748,6 +752,22 @@ model ReceptionCorrection {
 
   @@index([shopId, receptionId, createdAt])
   @@map("reception_corrections")
+}
+
+// Each estimated date set on a received reception, by whom and when (F2-J3): its history; only the database writes them.
+model ReceptionEstimate {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId      String    @map("shop_id") @db.Uuid
+  receptionId String    @map("reception_id") @db.Uuid
+  // Who set it; no foreign key, as the trail's actor_id.
+  actorId     String?   @map("actor_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  estimatedAt DateTime  @map("estimated_at") @db.Timestamptz(6)
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception   Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, receptionId, createdAt])
+  @@map("reception_estimates")
 }
 
 // An erased customer's received reception's words, kept for the owner and the admin until it is 12 months old (F2-I, R16); only the database writes them.

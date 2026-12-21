@@ -131,8 +131,7 @@ describe("correcting a received reception (F2-H2)", () => {
       r.id,
       `brought_by_name = ' Beto Ñ Trae ', brought_by_phone = $2, reported = 'Frenos y ruido.',
        odometer_km = 50000, fuel = 3, damages = '[{"zone":"hood","kind":"dent","note":"Golpe Ñ"}]',
-       belongings = '[{"item":"spare_tire","qty":2},{"item":"other","text":"Caja Ñ"}]', belongings_note = 'Nota Ñ',
-       promised_at = now() + interval '3 days'`,
+       belongings = '[{"item":"spare_tire","qty":2},{"item":"other","text":"Caja Ñ"}]', belongings_note = 'Nota Ñ'`,
       ["8888-1234"],
     );
     expect(done).not.toBeTypeOf("string");
@@ -151,7 +150,6 @@ describe("correcting a received reception (F2-H2)", () => {
       "belongings",
       "brought_by",
       "damages",
-      "promise",
       "reading",
       "reported",
     ]);
@@ -185,13 +183,12 @@ describe("correcting a received reception (F2-H2)", () => {
         note: "Nota Ñ",
       },
     });
-    expect(new Date(by.promise.before.promised_at)).toEqual(before.promised_at);
-    expect(new Date(by.promise.after.promised_at)).toEqual(after.promised_at);
+    expect(after.promised_at).toEqual(before.promised_at);
     expect(await trail(r.id)).toEqual(["reception.received"]);
     expect(await record(r.id)).toEqual([
       {
         action: "reception.corrected",
-        detail: "brought_by,reported,odometer,fuel,damages,belongings,promise",
+        detail: "brought_by,reported,odometer,fuel,damages,belongings",
         actor_id: shop.ctx.owner.profileId,
         subject_id: null,
         vehicle_id: r.vehicle,
@@ -255,7 +252,7 @@ describe("correcting a received reception (F2-H2)", () => {
     expect(await record(r.id)).toEqual([]);
   });
 
-  it("refuses a promise already past and marks off the drawing received", async () => {
+  it("refuses an estimated date already past and marks off the drawing received", async () => {
     const r = await received();
     expect(
       await update("owner", r.id, "promised_at = now() - interval '1 minute'"),

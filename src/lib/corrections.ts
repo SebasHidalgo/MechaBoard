@@ -10,8 +10,8 @@ import { crTime, timeShown } from "./time-of-day";
 /** Why it was voided, as the database takes it (receptions_void_reason). */
 export const VOID_REASON_MAX = 300;
 
-/** The steps a correction reaches: never the plate (1) or the acceptance; 8 is the promise. */
-export const CORRECTABLE = [2, 3, 4, 5, 6, 8] as const;
+/** The steps a correction reaches: never the plate (1), the acceptance or the estimated date (F2-J3, its own history). */
+export const CORRECTABLE = [2, 3, 4, 5, 6] as const;
 export type Correctable = (typeof CORRECTABLE)[number];
 export const isCorrectable = (n: number): n is Correctable =>
   (CORRECTABLE as readonly number[]).includes(n);
@@ -23,7 +23,7 @@ export const voidHref = (id: string) => `/app/recepciones/${id}/anular`;
 
 /** A corrected part, as reception_corrections names it. */
 export type Part =
-  "brought_by" | "reported" | "reading" | "damages" | "belongings" | "promise";
+  "brought_by" | "reported" | "reading" | "damages" | "belongings";
 
 export const PART_TITLE: Record<Part, string> = {
   brought_by: "Quién lo trae",
@@ -31,7 +31,6 @@ export const PART_TITLE: Record<Part, string> = {
   reading: "Kilometraje y combustible",
   damages: "Daños visibles",
   belongings: "Pertenencias",
-  promise: "Se lo prometió para",
 };
 
 /** Each correction page's title. */
@@ -41,7 +40,6 @@ export const CORRECT_TITLE: Record<Correctable, string> = {
   4: "Corregir kilometraje y combustible",
   5: "Corregir los daños visibles",
   6: "Corregir las pertenencias",
-  8: "Corregir para cuándo se lo prometió",
 };
 
 const dayOf = new Intl.DateTimeFormat("es-CR", {
@@ -111,11 +109,6 @@ function sideShown(
           .filter(Boolean)
           .join(" · ") || NOTHING
       );
-    }
-    case "promise": {
-      const at = text(field(side, "promised_at"));
-      const d = at ? new Date(at) : null;
-      return d && !Number.isNaN(d.getTime()) ? momentShown(d) : NOTHING;
     }
     default:
       return "";

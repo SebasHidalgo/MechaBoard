@@ -19,7 +19,6 @@ import {
   recordPhoto,
   removePhoto,
 } from "@/server/modules/receptions/photos";
-import { crDay } from "@/lib/acceptance";
 import {
   correctReception,
   draftById,
@@ -490,8 +489,7 @@ describe("one at a time per reception (F2-I, R9)", () => {
       [shop.shopId],
     );
     const step8 = {
-      date: crDay(new Date(Date.now() + 86_400_000)),
-      time: "10:00",
+      via: "counter",
       agreed: draft ? reviewedOf(draft, shopTerms(rows[0])) : "",
       acceptedBy: "Ana Ñ Acepta",
     };

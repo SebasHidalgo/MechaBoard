@@ -42,6 +42,7 @@ export default async function Page({
     province,
     canton: shop.canton,
     phone: shop.phone,
+    landlineWhatsapp: shop.landlineWhatsapp ? "on" : "",
   };
   const others =
     team?.members.filter((m) => m.profileId !== ctx.profileId) ?? [];
@@ -87,7 +88,12 @@ export default async function Page({
                   {[
                     ["Nombre", shop.name],
                     ["Ubicación", cantonLabel(shop.canton)],
-                    ["Teléfono", shop.phone],
+                    [
+                      "Teléfono",
+                      shop.landlineWhatsapp
+                        ? `${shop.phone} · fijo con WhatsApp`
+                        : shop.phone,
+                    ],
                   ].map(([term, value]) => (
                     <div key={term} className="grid content-start gap-0.5">
                       <dt className="text-app-label font-semibold text-ink-muted">

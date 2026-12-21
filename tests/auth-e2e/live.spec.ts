@@ -7,13 +7,11 @@ import type {
 } from "@playwright/test";
 import pg from "pg";
 import { brand } from "../../src/lib/brand";
-import { dayShown } from "../../src/lib/calendar";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
-import { crDayIn, dateField, typePromise } from "../support/pickers";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 
@@ -819,7 +817,7 @@ const tick = (page: Page) =>
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
 
-test("two people on step 8: who else is there; one receives, the other is told with what they chose kept; «En curso» and its count follow (F2-H)", async ({
+test("two people on step 8: who else is there; one receives, the other lands on what was received; «En curso» and its count follow (F2-H, F2-J3)", async ({
   browser,
 }) => {
   const t = await team("entrega");
@@ -837,37 +835,24 @@ test("two people on step 8: who else is there; one receives, the other is told w
   await lucia.goto(stepUrl(id, 8));
   await admin.goto(stepUrl(id, 8));
   await expect(presence(admin)).toHaveText(
-    "Lucía entrega también está en esta recepción, en el paso 8, Entrega y aceptación.",
+    "Lucía entrega también está en esta recepción, en el paso 8, Revisión y aceptación.",
   );
 
-  // The admin chooses, and types a name; Lucía receives first.
-  await typePromise(admin);
+  // The admin types a name; Lucía receives first. No date to keep (F2-J3): the admin lands on what was received.
   await admin
     .getByRole("textbox", { name: "Nombre de quien acepta" })
     .fill("Ana Ñ Admin");
-  await typePromise(lucia, 1, "4:00 p. m.");
   await tick(lucia);
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
 
-  await expect(
-    admin.getByRole("heading", {
-      level: 1,
-      name: "Esta recepción ya se recibió",
-    }),
-  ).toBeVisible();
-  await expect(admin.locator("[data-notice]")).toContainText(
-    "La terminaron de recibir mientras usted la tenía abierta",
-  );
-  await expect(
-    admin.getByRole("textbox", { name: "Se lo promete para" }),
-  ).toHaveValue("Mañana, 10:00 a. m.");
-  await expect(
-    admin.getByRole("textbox", { name: "Nombre de quien acepta" }),
-  ).toHaveValue("Ana Ñ Admin");
-  await admin.getByRole("link", { name: "Ver la recepción" }).click();
   await expect(admin).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
-  await expect(admin.getByText("Mañana, 4:00 p. m.")).toBeVisible();
+  await expect(
+    toast(admin, "status", "Esa recepción ya se recibió: así quedó.", "info"),
+  ).toBeVisible();
+  await expect(
+    admin.getByText("Se la informamos después del diagnóstico."),
+  ).toBeVisible();
 
   // Inicio, open all along: «En curso» empties, and «Recibir» counts none.
   await expect(inProgress(owner)).toContainText("Ninguna.");
@@ -884,7 +869,6 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   );
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(stepUrl(id, 8));
-  await typePromise(lucia);
   await tick(lucia);
   await expect(agreedBox(lucia)).toBeChecked();
 
@@ -901,7 +885,6 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await expect(agreedBox(lucia)).toHaveAccessibleDescription(
     /^Cambiaron lo anotado mientras usted lo tenía abierto: revíselo con el cliente y marque de nuevo\./,
   );
-  await expect(dateField(lucia)).toHaveValue(dayShown(crDayIn(1)));
 
   // The vehicle edited elsewhere is heard too: what step 8 shows of it changed, so the box goes again.
   await tick(lucia);
@@ -923,7 +906,6 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   // Not heard (the connection down): «Recibir» is refused at the box, and the page shows what changed.
   const wire = await cable(lucia);
   await lucia.reload();
-  await typePromise(lucia);
   await tick(lucia);
   await wire.cut();
   await written(

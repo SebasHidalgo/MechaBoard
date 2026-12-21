@@ -44,8 +44,8 @@ export const STEPS = [
   },
   {
     n: 8,
-    title: "Entrega y aceptación",
-    lead: "Revise lo anotado con el cliente, diga para cuándo se lo promete y anote que está de acuerdo.",
+    title: "Revisión y aceptación",
+    lead: "Revise lo anotado con el cliente y anote que está de acuerdo; si no está, aceptará por enlace.",
   },
 ] as const;
 
@@ -98,6 +98,8 @@ export const GONE_PAGE = `${RECIBIR}?aviso=recepcion-no-esta`;
 
 /** A received reception's page (F2-H). */
 export const receptionHref = (id: string) => `/app/recepciones/${id}`;
+/** Where its estimated date is set or changed (F2-J3). */
+export const estimateHref = (id: string) => `/app/recepciones/${id}/fecha`;
 
 /** Where a draft resumes: the step after the last one saved. */
 export const resumeHref = (id: string, saved: number) =>

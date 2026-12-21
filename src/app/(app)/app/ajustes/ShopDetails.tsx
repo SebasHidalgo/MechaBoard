@@ -17,13 +17,15 @@ import {
 } from "../../ShopFields";
 import { updateShopAction } from "./actions";
 
+type DetailsField = ShopField | "landlineWhatsapp";
+
 // Edited in place by owners and admins; the form posts the action itself (docs/tenancy.md).
 export function ShopDetails({
   shopId,
   initial,
 }: {
   shopId: string;
-  initial: ShopValues;
+  initial: ShopValues & { landlineWhatsapp: string };
 }) {
   const kept = useKept();
   const [state, action, pending] = useActionState(
@@ -40,7 +42,10 @@ export function ShopDetails({
   const defaults = asSent(initial, sent);
   // What the fields hold now, to tell a change; and the fields edited since the last answer.
   const [draft, setDraft] = useState({ for: state, ...defaults });
-  const [fixed, setFixed] = useState<{ for: typeof state; k: ShopField[] }>({
+  const [fixed, setFixed] = useState<{
+    for: typeof state;
+    k: DetailsField[];
+  }>({
     for: state,
     k: [],
   });
@@ -52,14 +57,14 @@ export function ShopDetails({
     if (!form || read.current) return;
     read.current = true;
     const now = new FormData(form);
-    for (const k of Object.keys(initial) as ShopField[]) {
+    for (const k of Object.keys(initial) as DetailsField[]) {
       const v = String(now.get(k) ?? "");
       if (v !== draft[k]) edit(k, v);
     }
   };
   // One toast per answer; a field that did not pass says so next to it instead.
   const refused = refusalToast(state, SHOP_FIELDS);
-  const edit = (k: ShopField, v: string) => {
+  const edit = (k: DetailsField, v: string) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setFixed((f) => ({ ...f, k: [...f.k, k] }));
   };
@@ -67,7 +72,7 @@ export function ShopDetails({
     fixed.k.includes(k) || state?.ok !== false
       ? undefined
       : state.fieldErrors?.[k];
-  const unchanged = (Object.keys(initial) as ShopField[]).every(
+  const unchanged = (Object.keys(initial) as DetailsField[]).every(
     (k) => draft[k] === initial[k],
   );
 
@@ -94,6 +99,10 @@ export function ShopDetails({
           defaults={defaults}
           error={error}
           onEdit={edit}
+          mark={{
+            defaultChecked: defaults.landlineWhatsapp === "on",
+            onChange: (on) => edit("landlineWhatsapp", on ? "on" : ""),
+          }}
         />
       </fieldset>
       <Button

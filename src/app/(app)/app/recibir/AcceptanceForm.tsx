@@ -2,63 +2,41 @@
 
 import { ArrowLeft, Check } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import {
-  useActionState,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useActionState, useLayoutEffect, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { OptionCheckbox, OptionTiles } from "@/components/ui/option-tiles";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import {
   ACCEPTED_BY_MAX,
-  promiseWords,
   REVIEW_AGAIN,
   type ReviewCause,
   reviewChange,
 } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
-import { addDays, addMonths } from "@/lib/calendar";
-import { HOUR } from "@/lib/time-of-day";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
-import { holdAccepting, sentTyped } from "./carried";
-import { PROMISE_LINKED, PromiseFields } from "./PromiseFields";
+import { sentTyped } from "./carried";
 
-const SHOWN = ["date", "time", "agreed", "acceptedBy"];
+const SHOWN = ["via", "agreed", "acceptedBy"];
+// Each way's own part, shown by the choice, the same before the scripts.
+const AT_COUNTER = "group-has-[[name=via][value=link]:checked]/form:hidden";
+const BY_LINK = "hidden group-has-[[name=via][value=link]:checked]/form:grid";
+const RADIO_RING =
+  "has-[input[type=radio]:focus-visible]:outline-3 has-[input[type=radio]:focus-visible]:outline-offset-2 has-[input[type=radio]:focus-visible]:outline-focus";
 
-// The promise in words, for the page drawn again once someone else received the vehicle; what could not be read, as typed.
-function promiseIn(form: HTMLFormElement | null) {
-  // By name alone: a picker's typed field carries the id its hidden one is named by.
-  const get = (name: string) =>
-    form
-      ?.querySelector<HTMLInputElement>(`input[name="${name}"]`)
-      ?.value.trim() ?? "";
-  const now = new Date();
-  const time = get("time");
-  return [
-    get("date") ? promiseWords(get("date"), "", now) : get("dateText"),
-    HOUR.test(time) ? promiseWords("", time, now) : get("timeText"),
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-// Step 8 (docs/f2.md, R8, R14; F2-H): the promise, the text the customer accepts at the counter, and «Recibir».
+// Step 8 «Revisión y aceptación» (docs/f2.md, R8, R14; F2-H, F2-J3): what was recorded, the acceptance at the counter or the customer's through the link, and «Recibir»; no date, set after the diagnosis.
 export function AcceptanceForm({
   shopId,
   receptionId,
   reviewed,
   formToken,
-  today,
   terms,
   names,
   backHref,
@@ -70,8 +48,6 @@ export function AcceptanceForm({
   // What the customer reviews, as the box's value: a change to it asks to review it again (reviewedOf).
   reviewed: string;
   formToken: string;
-  // Costa Rica's day, YYYY-MM-DD: no date before it.
-  today: string;
   // The text the customer accepts, and its version.
   terms: { version: string; text: string };
   // Who may accept: the owner first, then whoever brought it.
@@ -87,10 +63,7 @@ export function AcceptanceForm({
     staleSafe(receiveReceptionAction),
     kept.answer,
   );
-  const { errors, onChange, onPaste, setProblem } = useFieldErrors(
-    state,
-    PROMISE_LINKED,
-  );
+  const { errors, onChange, onPaste } = useFieldErrors(state, {});
   const live = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -109,12 +82,6 @@ export function AcceptanceForm({
     }
   }, [reviewed]);
   const refused = refusalToast(state, SHOWN);
-  const hold = () =>
-    holdAccepting(receptionId, {
-      promise: promiseIn(form.current),
-      acceptedBy: accepted,
-    });
-  useEffect(hold);
 
   const said = (name: string) =>
     errors[name] && (
@@ -142,14 +109,11 @@ export function AcceptanceForm({
     <form
       ref={form}
       action={submit}
-      onInput={(e) => {
-        onChange(e);
-        hold();
-      }}
+      onInput={onChange}
       onChange={onChange}
       onPaste={onPaste}
       onSubmit={() => sentTyped(receptionId)}
-      className="grid gap-7"
+      className="group/form grid gap-7"
     >
       {refused ? (
         <AnswerToast {...refused} id="recibir" stamp={state} />
@@ -159,17 +123,6 @@ export function AcceptanceForm({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="formToken" value={formToken} />
-
-      <PromiseFields
-        legend="Se lo promete para"
-        today={today}
-        // Within the next year, as the server and the database hold it.
-        max={addDays(addMonths(today, 12), -1)}
-        sent={sent}
-        errors={errors}
-        setProblem={setProblem}
-        disabled={pending}
-      />
 
       <section aria-labelledby="lo-anotado" className="grid gap-3">
         <h3
@@ -189,6 +142,42 @@ export function AcceptanceForm({
           Aceptación
         </legend>
         <div className="grid gap-1.5">
+          <OptionTiles
+            role="radiogroup"
+            aria-label="Cómo acepta el cliente"
+            aria-describedby={errors.via ? "via-error" : undefined}
+            className="grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-2"
+          >
+            {(
+              [
+                ["counter", "El cliente está aquí: acepta ahora"],
+                ["link", "El cliente no está: aceptará por enlace"],
+              ] as const
+            ).map(([value, label]) => (
+              <OptionCheckbox
+                key={value}
+                className={RADIO_RING}
+                input={
+                  <input
+                    type="radio"
+                    name="via"
+                    value={value}
+                    defaultChecked={(sent?.via || "counter") === value}
+                    className="sr-only"
+                  />
+                }
+                label={label}
+              />
+            ))}
+          </OptionTiles>
+          {said("via")}
+        </div>
+        <p className={`${BY_LINK} gap-1 break-words`}>
+          Al tocar «Recibir», la recepción queda con su número y «Pendiente de
+          aceptación». Envíele el enlace: ahí el cliente revisa lo anotado,
+          escribe su nombre y toca «Acepto».
+        </p>
+        <div className={`${AT_COUNTER} grid gap-1.5`}>
           <p id="terms" className="break-words">
             {terms.text}
           </p>
@@ -196,7 +185,7 @@ export function AcceptanceForm({
             Texto de aceptación, versión {terms.version}
           </p>
         </div>
-        <div className="grid gap-1.5">
+        <div className={`${AT_COUNTER} grid gap-1.5`}>
           <label className="group/agreed flex min-h-tap-lg cursor-pointer items-center gap-3 rounded-control border-2 border-border-strong bg-surface-raised px-4 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-aria-invalid:border-danger has-aria-invalid:bg-danger-soft">
             <input
               ref={box}
@@ -229,7 +218,7 @@ export function AcceptanceForm({
             <FieldError id="agreed-error">{agreedProblem}</FieldError>
           )}
         </div>
-        <div className="grid gap-1.5">
+        <div className={`${AT_COUNTER} grid gap-1.5`}>
           <label htmlFor="acceptedBy" className="text-app-label font-bold">
             Nombre de quien acepta
           </label>

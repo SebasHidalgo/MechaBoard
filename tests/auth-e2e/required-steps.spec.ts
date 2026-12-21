@@ -10,7 +10,6 @@ import {
   stepUrl,
   toReceiving,
 } from "../support/damages";
-import { crDayIn, typePromise } from "../support/pickers";
 import { expect, test } from "../support/test";
 
 // Steps 3, 4 and 6 required, each with its «none» (R8, F2-H3): steps 3 and 4 and receiving here; 5 in damages.spec.ts, 6 in belongings.spec.ts.
@@ -304,8 +303,7 @@ test("a step its answer no longer settles (the vehicle's type changed under step
     page.getByRole("definition").filter({ hasText: "Falta anotar los daños." }),
   ).toHaveCount(1);
 
-  // Everything else ready: «Recibir» is held, says why, and a tap receives nothing.
-  await typePromise(page);
+  // Everything else ready: «Recibir» is held, says why, and a tap receives nothing; by link too (F2-J3).
   await page
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
@@ -316,13 +314,15 @@ test("a step its answer no longer settles (the vehicle's type changed under step
   );
   await receive.click({ force: true });
   await expect(page).toHaveURL(at(d.id, 8));
+  await chipOf(page, "El cliente no está: aceptará por enlace").click();
+  await expect(receive).toHaveAttribute("aria-disabled", "true");
+  await receive.click({ force: true });
+  await expect(page).toHaveURL(at(d.id, 8));
   expect((await saved(d.id)).step).toBe(7);
 
   // Without scripts the button is a plain submit: the server refuses, at the step lacking.
   await page.route(NO_SCRIPTS, (r) => r.abort());
   await page.reload();
-  await page.getByLabel("Fecha", { exact: true }).fill(crDayIn(7));
-  await page.getByLabel("Hora", { exact: true }).fill("07:45");
   await page
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();

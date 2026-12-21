@@ -1,0 +1,429 @@
+import { randomInt } from "node:crypto";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import pg from "pg";
+import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
+import { plateShown } from "../../src/lib/customer-display";
+import { signIn } from "../support/auth";
+import { arranged, chipOf, type Person, stepUrl } from "../support/damages";
+import { typeEstimate } from "../support/pickers";
+import { ANSWERED, TO_CUSTOMER } from "../support/received";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+
+// Accepting through the link (docs/f2.md, R14, F2-J3): received «por enlace», pending; the customer's «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
+const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
+const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+test.afterAll(() => db.end());
+const { team, written, draft } = arranged(db);
+type Team = Awaited<ReturnType<typeof team>>;
+
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+async function as(browser: Browser, who: Person, width = 390) {
+  const context = await browser.newContext({
+    viewport: { width, height: width > 500 ? 900 : 844 },
+  });
+  opened.push(context);
+  const page = await context.newPage();
+  await signIn(page, who.email);
+  return page;
+}
+// Someone signed out, from a connection of their own: the try limit counts by IP.
+async function guest(browser: Browser, { scripts = true } = {}) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  opened.push(context);
+  const ip = `198.51.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+  const tab = async () => {
+    const page = await context.newPage();
+    await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+    if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
+    return page;
+  };
+  return { first: await tab(), another: tab };
+}
+
+/** A draft with every required step answered: step 8, receiving, is next. */
+async function atReceiving(t: Team) {
+  const d = await draft(t);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${ANSWERED}, damages = '[]', step = 7 WHERE id = $1 RETURNING id`,
+    [d.id],
+  );
+  const plate = (
+    await db.query("SELECT plate FROM vehicles WHERE id = $1", [d.vehicle])
+  ).rows[0].plate as string;
+  return { ...d, plate: plateShown(plate, false) };
+}
+/** Received by reception, the customer not there: pending their «Acepto». */
+async function receivedPending(t: Team) {
+  const d = await atReceiving(t);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${TO_CUSTOMER}, status = 'received', accepted_via = 'link', terms_version = $2, terms_text = $3 WHERE id = $1 RETURNING id`,
+    [
+      d.id,
+      TERMS_VERSION,
+      termsText(TERMS_VERSION, { name: `Taller Ñ`, phone: "2222-3333" }),
+    ],
+  );
+  return d;
+}
+const row = (id: string) =>
+  db
+    .query(
+      "SELECT status, accepted_via, accepted_by, accepted_at, terms_version FROM receptions WHERE id = $1",
+      [id],
+    )
+    .then((r) => r.rows[0]);
+
+const receptionPage = (id: string) => `/app/recepciones/${id}`;
+const linkSection = (page: Page) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Enlace del cliente" }),
+  });
+const pendingBadge = (page: Page) =>
+  page.getByText("Pendiente de aceptación", { exact: true });
+const awaiting = (page: Page) =>
+  page.getByRole("region", { name: "Esperan aceptación" });
+/** «Crear enlace» on the reception's page, or «Reenviar enlace» once one has ended, its WhatsApp tab on a stand-in: the link shown once. */
+async function makeLink(page: Page, id: string, again = false) {
+  await page.goto(receptionPage(id));
+  if (again) {
+    await page.context().route("https://wa.me/**", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: "<title>WhatsApp</title>",
+      }),
+    );
+    const tab = page.context().waitForEvent("page");
+    await linkSection(page)
+      .getByRole("button", { name: "Reenviar enlace" })
+      .click();
+    await expect(
+      toast(
+        page,
+        "status",
+        "Enlace nuevo creado. Se abrió WhatsApp para enviarlo.",
+      ),
+    ).toBeVisible();
+    await (await tab).close();
+  } else {
+    await linkSection(page)
+      .getByRole("button", { name: "Crear enlace" })
+      .click();
+    await expect(toast(page, "status", "Enlace creado.")).toBeVisible();
+  }
+  const field = page.getByRole("textbox", { name: "Enlace del cliente" });
+  await expect(field).toHaveValue(/\/r\/[\w-]{43}$/);
+  return new URL(await field.inputValue()).pathname;
+}
+const nameField = (page: Page) =>
+  page.getByRole("textbox", { name: "Su nombre completo" });
+async function accept(page: Page, name: string) {
+  await nameField(page).fill(name);
+  await page.getByRole("button", { name: "Acepto" }).click();
+}
+
+test("the customer not there: step 8 receives it «por enlace», pending, the link offered first; they accept once through it; the shop hears it live and Inicio lets it go", async ({
+  browser,
+}) => {
+  const t = await team("porenlace");
+  const { id, plate } = await atReceiving(t);
+  const owner = await as(browser, t.owner);
+  await owner.goto("/app");
+  await expect(awaiting(owner)).toContainText("Ninguna.");
+
+  // Step 8: «aceptará por enlace» asks no name and no box; «Recibir» gives it its number.
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(id, 8));
+  await chipOf(lucia, "El cliente no está: aceptará por enlace").click();
+  await expect(
+    lucia.getByRole("textbox", { name: "Nombre de quien acepta" }),
+  ).toBeHidden();
+  await expect(
+    lucia.getByText(/^Al tocar «Recibir», la recepción queda con su número/),
+  ).toBeVisible();
+  await lucia.getByRole("button", { name: "Recibir" }).click();
+  await expect(lucia).toHaveURL(new RegExp(`${receptionPage(id)}$`));
+  await expect(
+    toast(
+      lucia,
+      "status",
+      "Vehículo recibido. Falta que el cliente acepte: envíele el enlace.",
+      "success",
+    ),
+  ).toBeVisible();
+  await expect(pendingBadge(lucia)).toBeVisible();
+  await expect(lucia.getByText("El cliente aún no acepta")).toBeVisible();
+  await expect(
+    lucia.getByText("Pendiente: el cliente acepta en su enlace."),
+  ).toBeVisible();
+  expect(await row(id)).toMatchObject({
+    status: "received",
+    accepted_via: "link",
+    accepted_by: null,
+    accepted_at: null,
+    terms_version: TERMS_VERSION,
+  });
+  // The link first, above «Entrega», to send at once.
+  const create = linkSection(lucia).getByRole("button", {
+    name: "Crear enlace",
+  });
+  await expect(create).toBeVisible();
+  const [linkAt, deliveryAt] = await Promise.all([
+    create.boundingBox(),
+    lucia.getByRole("heading", { name: "Entrega" }).boundingBox(),
+  ]);
+  expect(linkAt!.y).toBeLessThan(deliveryAt!.y);
+  // Inicio, open all along, lists it; a mechanic's never does.
+  await expect(awaiting(owner)).toContainText(plate);
+  await expect(awaiting(owner)).toContainText("Dora Ñ Daños");
+  const mario = await as(browser, t.mechanic);
+  await mario.goto("/app");
+  await expect(
+    mario.getByRole("heading", { name: "Esperan aceptación" }),
+  ).toHaveCount(0);
+
+  const path = await makeLink(lucia, id);
+  const customer = await guest(browser);
+  await customer.first.goto(path);
+  await expect(pendingBadge(customer.first)).toBeVisible();
+  await expect(
+    customer.first.getByText("Se la informamos después del diagnóstico."),
+  ).toBeVisible();
+  await expect(
+    customer.first.getByText(`Texto que acepta, versión ${TERMS_VERSION}`),
+  ).toBeVisible();
+  // A second tab, open before the first accepts.
+  const later = await customer.another();
+  await later.goto(path);
+  await accept(customer.first, "  Dora Ñ Daños Mora  ");
+  await expect(
+    customer.first.getByText("Listo: usted aceptó esta recepción"),
+  ).toBeVisible();
+  await expect(customer.first.locator("main")).toContainText(
+    "Dora Ñ Daños Mora lo aceptó desde este enlace, el ",
+  );
+  await expect(pendingBadge(customer.first)).toHaveCount(0);
+  expect(await row(id)).toMatchObject({
+    accepted_via: "link",
+    accepted_by: "Dora Ñ Daños Mora",
+    terms_version: TERMS_VERSION,
+  });
+  expect((await row(id)).accepted_at).not.toBeNull();
+
+  // Once: the other tab's «Acepto» says it was accepted already.
+  await accept(later, "Otra Persona");
+  await expect(
+    later.getByText("Esta recepción ya estaba aceptada"),
+  ).toBeVisible();
+  expect((await row(id)).accepted_by).toBe("Dora Ñ Daños Mora");
+
+  // The shop, without a reload: its page and its history, and Inicio's list.
+  await expect(pendingBadge(lucia)).toHaveCount(0);
+  await expect(
+    lucia.getByText(/^Dora Ñ Daños Mora aceptó por enlace, el /),
+  ).toBeVisible();
+  const history = lucia.getByRole("region", { name: "Historial" });
+  await expect(history).toContainText("Aceptó por enlace");
+  await expect(history).toContainText("Dora Ñ Daños Mora, el ");
+  await expect(awaiting(owner)).toContainText("Ninguna.");
+});
+
+test("without scripts the customer accepts with the form: a blank name is said at its field, then accepted", async ({
+  browser,
+}) => {
+  const t = await team("singuion");
+  const { id } = await receivedPending(t);
+  const path = await makeLink(await as(browser, t.admin), id);
+  const { first: page } = await guest(browser, { scripts: false });
+  await page.goto(path);
+  // Spaces pass the browser's check; the server and the database refuse them.
+  await accept(page, "   ");
+  await expect(nameField(page)).toHaveAccessibleDescription(
+    /^Escriba su nombre completo, hasta 120 caracteres\./,
+  );
+  expect((await row(id)).accepted_at).toBeNull();
+  await accept(page, "Dora Ñ Sin Guion");
+  await expect(page).toHaveURL(/\?acepto=aceptada$/);
+  await expect(
+    page.getByText("Listo: usted aceptó esta recepción"),
+  ).toBeVisible();
+  expect((await row(id)).accepted_by).toBe("Dora Ñ Sin Guion");
+});
+
+test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, it can no longer be accepted", async ({
+  browser,
+}) => {
+  const t = await team("cambio");
+  const { id } = await receivedPending(t);
+  const owner = await as(browser, t.owner);
+  const path = await makeLink(owner, id);
+  const { first: page } = await guest(browser);
+  await page.goto(path);
+
+  // A correction while their page is open: the «Acepto» on what it showed asks again, and what changed is there.
+  await owner.goto(`${receptionPage(id)}/corregir?paso=3`);
+  await owner
+    .getByLabel("Lo que dice el cliente")
+    .fill("Ruido al frenar y vibra el volante.");
+  await owner.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(
+    toast(owner, "status", "Corrección guardada.", "success"),
+  ).toBeVisible();
+  await accept(page, "Dora Ñ Cambio");
+  await expect(page.getByText("Cambió lo anotado")).toBeVisible();
+  await expect(page.locator("main")).toContainText(
+    "Ruido al frenar y vibra el volante.",
+  );
+  await expect(page.locator("main")).toContainText(/Corregido el /);
+  expect((await row(id)).accepted_at).toBeNull();
+
+  // Voided before their «Acepto»: the page says so, and nothing is accepted.
+  await owner.goto(receptionPage(id));
+  await owner.getByRole("link", { name: "Anular recepción" }).click();
+  await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
+  await owner.getByRole("button", { name: "Anular recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sí, anular" })
+    .click();
+  await expect(toast(owner, "status", "Recepción anulada.")).toBeVisible();
+  await accept(page, "Dora Ñ Cambio");
+  await expect(page.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Acepto" })).toHaveCount(0);
+  expect(await row(id)).toMatchObject({ status: "voided", accepted_at: null });
+});
+
+test("an expired link is replaced through «Reenviar enlace», and the new one accepts; an erasure ends it, and Inicio lets it go", async ({
+  browser,
+}) => {
+  const t = await team("vencido");
+  const { id, plate } = await receivedPending(t);
+  const lucia = await as(browser, t.reception);
+  const old = await makeLink(lucia, id);
+  // Expired, as only the database's owner can set it.
+  const c = await db.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(
+      "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
+    );
+    await c.query(
+      "UPDATE reception_links SET expires_at = now() - interval '1 minute' WHERE reception_id = $1",
+      [id],
+    );
+    await c.query(
+      "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
+    );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+  const { first: page } = await guest(browser);
+  await page.goto(old);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Este enlace no está disponible",
+    }),
+  ).toBeVisible();
+
+  // «Reenviar enlace», in one tap: the new link, and the customer accepts with it.
+  const fresh = await makeLink(lucia, id, true);
+  expect(fresh).not.toBe(old);
+  await page.goto(fresh);
+  await accept(page, "Dora Ñ Vencido");
+  await expect(
+    page.getByText("Listo: usted aceptó esta recepción"),
+  ).toBeVisible();
+
+  // Another, pending: the customer erased, its link ends and Inicio's list lets it go.
+  const next = await receivedPending(t);
+  const link = await makeLink(lucia, next.id);
+  await lucia.goto("/app");
+  await expect(awaiting(lucia)).toContainText(next.plate);
+  await expect(awaiting(lucia)).not.toContainText(plate);
+  const customer = (
+    await db.query(
+      "SELECT v.customer_id FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1",
+      [next.id],
+    )
+  ).rows[0].customer_id as string;
+  await written(
+    t.owner,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [customer],
+  );
+  await expect(awaiting(lucia)).toContainText("Ninguna.");
+  await page.goto(link);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Este enlace no está disponible",
+    }),
+  ).toBeVisible();
+});
+
+test("the estimated date on the link: after the diagnosis until it is set, then the latest with when it was updated; the shop's landline offers WhatsApp once marked", async ({
+  browser,
+}) => {
+  const t = await team("estimada");
+  const { id } = await receivedPending(t);
+  const owner = await as(browser, t.owner);
+  const path = await makeLink(owner, id);
+  const { first: page } = await guest(browser);
+  await page.goto(path);
+  const block = page.getByRole("region", { name: /^Recibimos su vehículo/ });
+  await expect(block).toContainText("Fecha estimada");
+  await expect(block).toContainText(
+    "Se la informamos después del diagnóstico.",
+  );
+  await expect(
+    page.getByRole("link", { name: "Escribir al taller" }),
+  ).toHaveCount(0);
+
+  // Set on the reception's page, then changed: the link shows the latest, and when.
+  await owner.goto(receptionPage(id));
+  await owner.getByRole("link", { name: "Poner fecha estimada" }).click();
+  await typeEstimate(owner, 2, "3:00 p. m.");
+  await owner.getByRole("button", { name: "Guardar fecha estimada" }).click();
+  await expect(
+    toast(owner, "status", "Fecha estimada guardada.", "success"),
+  ).toBeVisible();
+  await owner.getByRole("link", { name: "Cambiar fecha estimada" }).click();
+  await typeEstimate(owner, 3, "11:00 a. m.");
+  await owner.getByRole("button", { name: "Guardar fecha estimada" }).click();
+  await expect(
+    toast(owner, "status", "Fecha estimada guardada.", "success"),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("region", { name: "Historial" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  await page.reload();
+  await expect(block).toContainText("11:00");
+  await expect(block).toContainText(
+    /Actualizada el \d{1,2} de \p{L}+ de \d{4}, /u,
+  );
+  await expect(block).not.toContainText("Se la informamos");
+
+  // The shop's landline marked «¿Este fijo tiene WhatsApp?» in Ajustes: «Escribir al taller».
+  await owner.goto("/app/ajustes");
+  await owner
+    .getByRole("checkbox", { name: "¿Este fijo tiene WhatsApp?" })
+    .check();
+  await owner.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(owner.getByText("Datos del taller guardados.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: "Escribir al taller" }),
+  ).toHaveAttribute("href", /^https:\/\/wa\.me\/50622223333\?text=/);
+});

@@ -74,7 +74,6 @@ const landing = (e: unknown) =>
   String((e as { digest?: string }).digest ?? "").split(";")[2];
 const row = async (id: string) =>
   (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
-const tomorrow = () => crDay(new Date(Date.now() + 86_400_000));
 
 // A reception received today by reception, through the module as the counter does.
 async function received(s = shop) {
@@ -131,8 +130,7 @@ async function received(s = shop) {
     await import("@/server/modules/receptions/receptions");
   const d = await draftById(ctx, id);
   const answer = await receiveReception(ctx, id, {
-    date: tomorrow(),
-    time: "10:00",
+    via: "counter",
     agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "Ana Ñ Acepta",
   });
@@ -248,25 +246,17 @@ describe("correcting (F2-H2, R12)", () => {
     });
   });
 
-  it("the promise: a past hour or one past the receipt's year is said at its field; a later one is kept", async () => {
+  it("the estimated date is no longer a part (F2-J3): a correction of step 8 is refused, and nothing is written", async () => {
     const r = await received();
     as("owner");
-    expect(
-      await correct(r, 8, { date: crDay(new Date()), time: "00:00" }),
-    ).toMatchObject({ ok: false, fieldErrors: { time: expect.any(String) } });
-    const far = new Date((await row(r.id)).received_at);
-    far.setUTCFullYear(far.getUTCFullYear() + 1);
-    far.setUTCDate(far.getUTCDate() + 2);
-    expect(
-      await correct(r, 8, { date: crDay(far), time: "10:00" }),
-    ).toMatchObject({ ok: false, fieldErrors: { date: expect.any(String) } });
     const day = crDay(new Date(Date.now() + 3 * 86_400_000));
-    expect(landing(await correct(r, 8, { date: day, time: "16:30" }))).toBe(
-      `/app/recepciones/${r.id}?aviso=recepcion-corregida`,
-    );
-    expect((await row(r.id)).promised_at).toEqual(
-      new Date(`${day}T16:30:00-06:00`),
-    );
+    expect(await correct(r, 8, { date: day, time: "16:30" })).toMatchObject({
+      ok: false,
+    });
+    expect(await row(r.id)).toMatchObject({
+      promised_at: null,
+      revision: r.revision,
+    });
   });
 
   it("reception's day over: refused, said on the reception's page; the owner and the admin still correct", async () => {
@@ -319,9 +309,6 @@ describe("correcting (F2-H2, R12)", () => {
       error: "No hay nada que corregir: es lo mismo que ya está anotado.",
     };
     expect(await correct(r, 3, { reported: "Frenos." })).toMatchObject(same);
-    expect(
-      await correct(r, 8, { date: tomorrow(), time: "10:00" }),
-    ).toMatchObject(same);
     expect((await row(r.id)).revision).toBe(r.revision);
     expect((await receptionById(shop.ctx.owner, r.id))!.corrections).toEqual(
       [],
@@ -416,9 +403,10 @@ describe("a reception received before steps 3, 4 and 6 were required (F2-H3)", (
     });
     expect(
       landing(
-        await correct(old, 8, {
-          date: crDay(new Date(Date.now() + 3 * 86_400_000)),
-          time: "16:30",
+        await correct(old, 2, {
+          broughtBy: "1",
+          broughtByName: "Beto Ñ Trae",
+          broughtByPhone: "8888-1234",
         }),
       ),
     ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);

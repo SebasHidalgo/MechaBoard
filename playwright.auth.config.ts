@@ -55,7 +55,7 @@ export default defineConfig({
       name: "other-device",
       // Live updates and photos need the stack's Realtime and Storage, at 127.0.0.1, which this device cannot reach: the desktops and the phones run them.
       testIgnore:
-        /(team-dialog|live|live-actions|live-fetches|photos|customer-link)\.spec/,
+        /(team-dialog|live|live-actions|live-fetches|photos|customer-link|link-acceptance)\.spec/,
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
@@ -73,10 +73,11 @@ export default defineConfig({
       grepInvert: COPY,
       use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
     },
-    // A person's own actions, what a live signal fetches, the photos and the customer's link, at phone size, on Chromium too (F2-F5, F2-I, F2-J).
+    // A person's own actions, what a live signal fetches, the photos, the customer's link and its «Acepto», at phone size, on Chromium too (F2-F5, F2-I, F2-J, F2-J3).
     {
       name: "phone-chromium",
-      testMatch: /(live-(actions|fetches)|photos|customer-link)\.spec/,
+      testMatch:
+        /(live-(actions|fetches)|photos|customer-link|link-acceptance)\.spec/,
       use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
     },
     // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.

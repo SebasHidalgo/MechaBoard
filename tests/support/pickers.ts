@@ -6,7 +6,7 @@ import {
   monthTitle,
 } from "../../src/lib/calendar";
 
-// The promise's date and time on step 8 (F2-H2): tapped on the calendar and the clock, or typed.
+// The estimated date and time on its page (F2-H2, F2-J3): tapped on the calendar and the clock, or typed.
 
 /** That many days from today in Costa Rica, YYYY-MM-DD. */
 export const crDayIn = (days: number) =>
@@ -61,8 +61,8 @@ export async function pickTime(
   await expect(box).toBeHidden();
 }
 
-/** The promise typed, tomorrow at 10:00 a. m. unless told: for a test about something else. */
-export async function typePromise(page: Page, days = 1, time = "10:00 a. m.") {
+/** The estimated date typed, tomorrow at 10:00 a. m. unless told. */
+export async function typeEstimate(page: Page, days = 1, time = "10:00 a. m.") {
   await hydrated(page);
   await dateField(page).fill(dayShown(crDayIn(days)));
   await timeField(page).fill(time);

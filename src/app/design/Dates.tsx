@@ -5,10 +5,10 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { TimePicker } from "@/components/ui/time-picker";
-import { promiseProblem } from "@/lib/acceptance";
+import { estimateProblem } from "@/lib/acceptance";
 import { addDays, addMonths } from "@/lib/calendar";
 
-// The guide's date and time: the promise's pickers (docs/forms.md, "Dates and times").
+// The guide's date and time: the estimated date's pickers (docs/forms.md, "Dates and times").
 export function Dates({ today }: { today: string }) {
   const [day, setDay] = useState("");
   const [problems, setProblems] = useState<{
@@ -31,7 +31,7 @@ export function Dates({ today }: { today: string }) {
           max={addDays(addMonths(today, 12), -1)}
           onValue={setDay}
           onProblem={(p) =>
-            setProblems((was) => ({ ...was, date: promiseProblem.date(p) }))
+            setProblems((was) => ({ ...was, date: estimateProblem.date(p) }))
           }
           {...field("date")}
         />
@@ -46,7 +46,7 @@ export function Dates({ today }: { today: string }) {
           name="time"
           today={day === today}
           onProblem={(p) =>
-            setProblems((was) => ({ ...was, time: promiseProblem.time(p) }))
+            setProblems((was) => ({ ...was, time: estimateProblem.time(p) }))
           }
           {...field("time")}
         />

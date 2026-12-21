@@ -1,11 +1,11 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
-import { crDay, promisedShown } from "../../src/lib/acceptance";
+import { crDay, estimateShown } from "../../src/lib/acceptance";
 import { dayShown } from "../../src/lib/calendar";
 import { signIn } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
-import { crDayIn, typePromise } from "../support/pickers";
+import { crDayIn, typeEstimate } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -84,7 +84,7 @@ const correctLinks = (page: Page) =>
 const accepted = (page: Page) =>
   page.getByRole("figure", { name: /^Lo que aceptó, versión 1\.0$/ });
 
-test("reception corrects the same day, on a phone: a part and the promise, each listed from what to what, the acceptance untouched; the histories say it, linked", async ({
+test("reception corrects the same day, on a phone: a part listed from what to what, the acceptance untouched; the estimated date on its own page and in its history; the histories say it, linked", async ({
   browser,
 }) => {
   const { t, id, vehicle } = await received("corrige");
@@ -131,26 +131,28 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
     "Chilla al frenar y vibra el volante.",
   );
 
-  // The promise: the pickers, from today; the old and the new moments.
-  await lucia
-    .getByRole("link", { name: "Corregir para cuándo se lo prometió" })
-    .click();
+  // The estimated date is no part of a correction (F2-J3): its own page, its own history, the corrections untouched.
+  await expect(
+    lucia.getByRole("link", { name: /^Corregir para cuándo/ }),
+  ).toHaveCount(0);
+  await lucia.getByRole("link", { name: "Cambiar fecha estimada" }).click();
   await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
-    "Corregir para cuándo se lo prometió",
+    "Cambiar fecha estimada",
   );
-  await typePromise(lucia, 3, "4:30 p. m.");
-  await lucia.getByRole("button", { name: "Guardar corrección" }).click();
+  await typeEstimate(lucia, 3, "4:30 p. m.");
+  await lucia.getByRole("button", { name: "Guardar fecha estimada" }).click();
   await expect(lucia).toHaveURL(RECEPTION(id));
-  const promised = new Date(`${crDayIn(3)}T16:30:00-06:00`);
+  const estimated = new Date(`${crDayIn(3)}T16:30:00-06:00`);
   await expect(
     lucia
       .getByRole("region", { name: "Entrega" })
-      .getByText(promisedShown(promised, new Date())),
+      .getByText(estimateShown(estimated, new Date())),
   ).toBeVisible();
-  const both = corrections(lucia).getByRole("listitem");
-  await expect(both).toHaveCount(2);
-  await expect(both.first()).toContainText("Se lo prometió para");
-  expect((await row(id)).promised_at).toEqual(promised);
+  await expect(lucia.getByRole("region", { name: "Historial" })).toContainText(
+    `Fecha estimada: ${estimateShown(estimated, new Date())}`,
+  );
+  await expect(corrections(lucia).getByRole("listitem")).toHaveCount(1);
+  expect((await row(id)).promised_at).toEqual(estimated);
 
   // The text the customer accepted, and its version, as accepted.
   await expect(accepted(lucia)).toContainText(ACCEPTED);
@@ -182,7 +184,7 @@ test("reception corrects the same day, on a phone: a part and the promise, each 
     /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: lo que dice el cliente\./,
   );
   await expect(record).toContainText(
-    /Lucía corrige corrigió la recepción R-0001 del vehículo DÑ-\d{6}: la hora prometida\./,
+    /Lucía corrige anotó la fecha estimada de la recepción R-0001 del vehículo DÑ-\d{6}\./,
   );
   await expect(record).not.toContainText("Chilla");
   await record.getByRole("link", { name: "R-0001" }).first().click();

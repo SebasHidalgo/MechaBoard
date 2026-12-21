@@ -11,13 +11,18 @@ import {
   voidHref,
 } from "@/lib/corrections";
 import type { FlashCode } from "@/lib/flash";
-import { receptionFieldErrors, receptionHref } from "@/lib/reception";
+import {
+  estimateHref,
+  receptionFieldErrors,
+  receptionHref,
+} from "@/lib/reception";
 import { appUrl } from "@/lib/app-url";
 import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { makeLink, revokeLink } from "@/server/modules/receptions/links";
 import {
   correctReception,
+  setEstimate,
   voidReception,
 } from "@/server/modules/receptions/receptions";
 import { COULD_NOT_SAVE } from "@/server/modules/shops/messages";
@@ -95,6 +100,33 @@ export const correctReceptionAction = shopAction(
     }
     revalidatePath(...PAGE);
     redirect(`${receptionHref(id)}?aviso=recepcion-corregida`);
+  },
+);
+
+// «Guardar fecha estimada» (F2-J3): the reception's page, the line in its history; a voided one lands there, said.
+export const setEstimateAction = shopAction(
+  {
+    schema: sent,
+    once: "receptionEstimate",
+    page: (form) => {
+      const id = String(form.get("receptionId") ?? "");
+      return UUID.test(id) ? estimateHref(id) : null;
+    },
+  },
+  async (form, { ctx }) => {
+    const id = form.receptionId ?? "";
+    const answer = await setEstimate(ctx, id, form);
+    if (!answer.ok) {
+      if (answer.codes.includes("recepcion.anulada") && UUID.test(id)) {
+        revalidatePath(...PAGE);
+        redirect(`${receptionHref(id)}?aviso=fecha-anulada`);
+      }
+      if (answer.codes.includes("recepcion.no-esta"))
+        throw new Refusal(NOT_HERE, { reason: "recepcion.no-esta" });
+      refuseFields(answer.codes, acceptanceErrors(answer.codes));
+    }
+    revalidatePath(...PAGE);
+    redirect(`${receptionHref(id)}?aviso=fecha-estimada`);
   },
 );
 

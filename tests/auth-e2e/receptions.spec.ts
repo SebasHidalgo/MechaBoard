@@ -3,14 +3,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { dayShown } from "../../src/lib/calendar";
 import { createAccount, named, signIn } from "../support/auth";
-import {
-  crDayIn,
-  dateField,
-  pickDay,
-  pickTime,
-  timeField,
-  typePromise,
-} from "../support/pickers";
+import { crDayIn, dateField, timeField } from "../support/pickers";
 import { shots } from "../support/shots";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
@@ -266,9 +259,10 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     .fill("Llegó de noche.");
   await next(page);
 
-  // Step 8, the last: what was recorded, each with «Cambiar», then the promise and the acceptance.
+  // Step 8, the last: what was recorded, each with «Cambiar», then the acceptance; no date (F2-J3).
   await expect(page).toHaveURL(STEP(8));
-  await expect(heading(page, "Entrega y aceptación")).toBeFocused();
+  await expect(heading(page, "Revisión y aceptación")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Fecha" })).toHaveCount(0);
   await expect(counted(page, "Paso 8 de 8")).toHaveCount(1);
   await expect(
     page.getByText("El kilometraje es menor que la última vez"),
@@ -301,7 +295,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   await expect(page).toHaveURL(/\/app$/);
   await expect(inProgress(page)).toContainText("BÑT-482");
   await expect(inProgress(page)).toContainText(
-    "Sigue en: Entrega y aceptación",
+    "Sigue en: Revisión y aceptación",
   );
   await shots(page, "recibir-en-curso");
   await inProgress(page)
@@ -309,24 +303,21 @@ test("a known plate, from the search to receiving it, on a phone", async ({
     .click();
   await expect(page).toHaveURL(STEP(8));
 
-  // Nothing chosen: each problem at its place, nothing received.
+  // The customer is here unless told; the box unticked: said at its place, nothing received.
+  await expect(
+    page.getByRole("radio", { name: "El cliente está aquí: acepta ahora" }),
+  ).toBeChecked();
   const receive = page.getByRole("button", { name: "Recibir" });
   await receive.click();
-  await expect(dateField(page)).toHaveAccessibleDescription("Elija la fecha.");
-  await expect(timeField(page)).toHaveAccessibleDescription("Elija la hora.");
   const agreed = page.getByRole("checkbox", {
     name: "El cliente revisó y está de acuerdo",
   });
   await expect(agreed).toHaveAccessibleDescription(
-    /^Marque que el cliente revisó y está de acuerdo\. El cliente revisó con Taller Ñ conocida /,
+    /^Marque que el cliente revisó y está de acuerdo\. El cliente revisó lo que Taller Ñ conocida anotó /,
   );
   expect((await draftOf(car)).step).toBe(7);
 
-  // Tomorrow at 4, tapped on the calendar and the clock (F2-H2); the box, and who accepts: the owner unless another is chosen.
-  await pickDay(page, crDayIn(1));
-  await pickTime(page, 4, "00", "p. m.");
-  await expect(timeField(page)).toHaveValue("4:00 p. m.");
-  await expect(dateField(page)).not.toHaveAttribute("aria-invalid");
+  // The box, and who accepts: the owner unless another is chosen.
   await page
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
@@ -351,7 +342,14 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: `Recepción ${number}` }),
   ).toBeVisible();
-  await expect(page.getByText("Mañana, 4:00 p. m.")).toBeVisible();
+  // No date yet: set after the diagnosis, from here (F2-J3).
+  await expect(
+    page.getByText("Se la informamos después del diagnóstico."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Poner fecha estimada" }),
+  ).toBeVisible();
+  expect(rows[0].promised_at).toBeNull();
   // The hour kept on one line, and a single period after «a. m.».
   await expect(
     page.getByText(
@@ -992,19 +990,15 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     damages: [{ zone: "hood", kind: "dent" }],
   });
 
-  // Step 8 without scripts: the browser's own date and time fields (F2-H2), no day before today; the chips for the name need the scripts.
-  const date = page.getByLabel("Fecha", { exact: true });
-  const time = page.getByLabel("Hora", { exact: true });
-  await expect(date).toHaveAttribute("type", "date");
-  await expect(date).toHaveAttribute("min", crDayIn(0));
-  await expect(time).toHaveAttribute("type", "time");
+  // Step 8 without scripts: the two ways to accept are the browser's own radios, no date (F2-J3); the chips for the name need the scripts.
+  await expect(
+    page.getByRole("radio", { name: "El cliente está aquí: acepta ahora" }),
+  ).toBeChecked();
+  await expect(page.getByLabel("Fecha", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Beto Ñ Sin" })).toHaveCount(0);
-  // Today at midnight: a time already past, which only the server can say without scripts.
-  await date.fill(crDayIn(0));
-  await time.fill("00:00");
   const who = page.getByRole("textbox", { name: "Nombre de quien acepta" });
   await who.fill("Beto Ñ Sin");
-  // The box left empty too: back at their places as sent (docs/forms.md, "Before the scripts"), nothing received.
+  // The box left empty: back at its place as sent (docs/forms.md, "Before the scripts"), nothing received.
   await page.getByRole("button", { name: "Recibir" }).click();
   await expect(page).toHaveURL(
     /\/app\/recibir\?recepcion=[0-9a-f-]{36}&paso=8&respuesta=[\w-]+$/,
@@ -1015,24 +1009,21 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await expect(agreed).toHaveAccessibleDescription(
     /^Marque que el cliente revisó y está de acuerdo\./,
   );
-  await expect(time).toHaveAccessibleDescription(
-    "Esa hora ya pasó: elija una más tarde.",
-  );
   await expect(who).toHaveValue("Beto Ñ Sin");
   await expect(agreed).not.toBeChecked();
   await expect(page.getByText(/^No se guardó: corrija lo marcado/)).toHaveCount(
     0,
   );
   expect((await draftOf(car)).step).toBe(7);
-  await date.fill(crDayIn(7));
-  await time.fill("07:45");
   await who.fill("Beto Ñ Sin");
   await page
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
   await page.getByRole("button", { name: "Recibir" }).click();
   await expect(page).toHaveURL(RECEIVED);
-  await expect(page.getByText(/, 7:45 a\. m\.$/)).toBeVisible();
+  await expect(
+    page.getByText("Se la informamos después del diagnóstico."),
+  ).toBeVisible();
   await expect(
     page.getByText(
       /^Beto Ñ Sin aceptó en el mostrador, con Recepción sin, el /,
@@ -1045,7 +1036,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   expect(rows[0]).toMatchObject({
     status: "received",
     accepted_by: "Beto Ñ Sin",
-    promised_at: new Date(`${crDayIn(7)}T07:45:00-06:00`),
+    promised_at: null,
   });
 });
 
@@ -1432,9 +1423,9 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   });
   await why.fill("Sin luz.");
   await next(page);
-  await at(8, "Entrega y aceptación");
+  await at(8, "Revisión y aceptación");
   await page.reload();
-  await at(8, "Entrega y aceptación");
+  await at(8, "Revisión y aceptación");
 
   // Back, step by step, each as saved; then the search the reception started from.
   await page.goBack();
@@ -1474,11 +1465,11 @@ test("one page, each step its own address: a reload keeps the step, Back walks t
   await page.goto(`/app/recibir/${id}/reporte/conflicto`);
   await at(3, "Qué reporta el cliente");
   await page.goto(`/app/recibir/${id}`);
-  await at(8, "Entrega y aceptación");
+  await at(8, "Revisión y aceptación");
   await page.goto(`/app/recibir?recepcion=${id}&paso=9`);
-  await at(8, "Entrega y aceptación");
+  await at(8, "Revisión y aceptación");
   await page.goto(`/app/recibir?recepcion=${id}&paso=resumen`);
-  await at(8, "Entrega y aceptación");
+  await at(8, "Revisión y aceptación");
   await page.goto("/app/recibir/nuevo/vehiculo?placa=BÑT999");
   await expect(page).toHaveURL(/\/app\/recibir\?placa=B%C3%91T999&agregar=1$/);
   await expect(heading(page, "BÑT-999 es nuevo aquí")).toBeVisible();
@@ -1503,9 +1494,8 @@ async function readyToReceive(t: Team, vehicleId: string) {
   );
   return id;
 }
-// Tomorrow at 10, the box ticked: what step 8 needs.
-async function promised(page: Page) {
-  await typePromise(page);
+// The box ticked: what step 8 needs at the counter.
+async function agreed(page: Page) {
   await page
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
@@ -1520,7 +1510,7 @@ test("the received reception: its page for every member, the histories' lines th
   const id = await readyToReceive(t, car);
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recibir?recepcion=${id}&paso=8`);
-  await promised(owner);
+  await agreed(owner);
   await owner.getByRole("button", { name: "Recibir" }).click();
   await expect(owner).toHaveURL(RECEIVED);
   const title = owner.getByRole("heading", { level: 1 });
@@ -1576,7 +1566,7 @@ test("the received reception: its page for every member, the histories' lines th
   await expect(theirs.getByText("Ana Ñ Recibida")).toHaveCount(0);
 });
 
-test("step 8 by keyboard on a computer: the calendar and the clock by their keys, Space ticks the box, Enter receives (F2-H, F2-H2)", async ({
+test("step 8 and the estimated date by keyboard on a computer: the arrows choose how the customer accepts, Space ticks the box, Enter receives; the calendar and the clock by their keys (F2-H2, F2-J3)", async ({
   browser,
 }) => {
   const t = await team("teclado8");
@@ -1585,6 +1575,44 @@ test("step 8 by keyboard on a computer: the calendar and the clock by their keys
   const page = await as(browser, t.reception);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/app/recibir?recepcion=${id}&paso=8`);
+  const here = page.getByRole("radio", {
+    name: "El cliente está aquí: acepta ahora",
+  });
+  const away = page.getByRole("radio", {
+    name: "El cliente no está: aceptará por enlace",
+  });
+  const agreed = page.getByRole("checkbox", {
+    name: "El cliente revisó y está de acuerdo",
+  });
+  const name = page.getByRole("textbox", { name: "Nombre de quien acepta" });
+  await expect(here).toBeChecked();
+  // «Aceptará por enlace»: the box and the name go, and what happens next is said.
+  await here.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(away).toBeChecked();
+  await expect(agreed).toBeHidden();
+  await expect(name).toBeHidden();
+  await expect(
+    page.getByText(/^Al tocar «Recibir», la recepción queda/),
+  ).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await expect(here).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(agreed).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(agreed).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(name).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(RECEIVED);
+  expect(
+    (await db.query("SELECT status FROM receptions WHERE id = $1", [id]))
+      .rows[0].status,
+  ).toBe("received");
+
+  // «Poner fecha estimada»: the calendar and the clock by their keys (F2-H2).
+  await page.getByRole("link", { name: "Poner fecha estimada" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}/fecha$`));
   const date = dateField(page);
   await expect(date).toHaveAttribute("type", "text");
   await date.focus();
@@ -1598,10 +1626,10 @@ test("step 8 by keyboard on a computer: the calendar and the clock by their keys
   await expect(timeField(page)).toBeFocused();
   await page.keyboard.press("Alt+ArrowDown");
   const clock = page.getByRole("dialog", { name: "Elegir la hora" });
-  const hour = (name: string) =>
+  const hour = (n: string) =>
     clock
       .getByRole("group", { name: "Hora", exact: true })
-      .getByRole("button", { name, exact: true });
+      .getByRole("button", { name: n, exact: true });
   await expect(hour("1")).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await expect(hour("4")).toBeFocused();
@@ -1616,20 +1644,17 @@ test("step 8 by keyboard on a computer: the calendar and the clock by their keys
   await expect(clock.getByRole("button", { name: "Listo" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(clock).toBeHidden();
-  const agreed = page.getByRole("checkbox", {
-    name: "El cliente revisó y está de acuerdo",
-  });
-  await agreed.focus();
-  await page.keyboard.press("Space");
-  await expect(agreed).toBeChecked();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("textbox", { name: "Nombre de quien acepta" }),
-  ).toBeFocused();
+  await page.getByRole("button", { name: "Guardar fecha estimada" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(RECEIVED);
-  expect(
-    (await db.query("SELECT status FROM receptions WHERE id = $1", [id]))
-      .rows[0].status,
-  ).toBe("received");
+  await expect(toast(page, "status", "Fecha estimada guardada.")).toBeVisible();
+  await expect(
+    page.getByText("Mañana, 4:00 p. m.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Historial" })).toContainText(
+    "Fecha estimada: Mañana, 4:00 p. m.",
+  );
+  await expect(
+    page.getByRole("link", { name: "Cambiar fecha estimada" }),
+  ).toBeVisible();
 });

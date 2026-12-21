@@ -229,7 +229,6 @@ describe("a draft", () => {
       "created_at = now() - interval '1 day'",
       "revision = 1",
       "number = 7",
-      "accepted_via = 'link'",
       "accepted_staff_id = gen_random_uuid()",
       "accepted_at = now()",
     ])
@@ -528,10 +527,9 @@ describe("receiving at the counter (F2-H)", () => {
     expect((await row(d.id)).status).toBe("draft");
   });
 
-  it("needs the promise, a name, the text and its version; the promise not before the receipt nor a year after it", async () => {
+  it("needs a name, the text and its version; a date given not before the receipt nor a year after it", async () => {
     const d = await ready();
     const sets = [
-      "status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
       "status = 'received', promised_at = now() + interval '1 day', accepted_by = '   ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
       "status = 'received', promised_at = now() + interval '1 day', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
       "status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_text = 'El cliente revisó y está de acuerdo.'",
@@ -564,11 +562,11 @@ describe("receiving at the counter (F2-H)", () => {
     expect(await counter(bare.id)).toBe("MB034");
   });
 
-  it("keeps a draft's promise and acceptance empty: only receiving writes them", async () => {
+  it("keeps a draft's date and acceptance empty: only receiving writes them", async () => {
     const d = await ready();
     await save(
       d.id,
-      "promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+      "promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', accepted_via = 'link', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
     );
     expect(await row(d.id)).toMatchObject({
       status: "draft",

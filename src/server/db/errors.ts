@@ -113,8 +113,8 @@ export class DamageDrawingError extends Error {
   name = "DamageDrawingError";
 }
 // A promised hour the receipt's own moment passed (receptions_promised_at).
-export class PromisePassedError extends Error {
-  name = "PromisePassedError";
+export class EstimatePassedError extends Error {
+  name = "EstimatePassedError";
 }
 // A received reception no longer corrected by this person: voided meanwhile, or reception's day over (R12, F2-H2).
 export class CorrectionClosedError extends Error {
@@ -292,7 +292,7 @@ export function mapDbError(e: unknown): unknown {
     (cause.originalMessage === "reception_promise_passed" ||
       cause.originalMessage?.includes('"receptions_promised_at"'))
   )
-    return Object.assign(new PromisePassedError("reception_promise_passed"), {
+    return Object.assign(new EstimatePassedError("reception_promise_passed"), {
       cause: e,
     });
   const known =

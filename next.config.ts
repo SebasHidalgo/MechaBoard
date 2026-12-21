@@ -18,14 +18,14 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Builds start cold: a restored Turbopack cache served stale Tailwind CSS (docs/deploy.md §5.10).
   experimental: { turbopackFileSystemCacheForBuild: false },
-  // A customer's link (F2-J): never indexed, its address never sent to another site, nothing kept by a cache.
+  // A customer's link (F2-J): never indexed, its address never sent to another site (same-origin: its «Acepto» keeps its Origin, F2-J3), nothing kept by a cache.
   async headers() {
     return [
       {
         source: "/r/:path*",
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
-          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Referrer-Policy", value: "same-origin" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
       },

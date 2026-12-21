@@ -6,7 +6,6 @@ import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast } from "@/components/ui/toast";
-import { crDay } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
@@ -480,7 +479,7 @@ async function Conflict({
   );
 }
 
-// Step 8 (F2-H): the promise, what was recorded with each step's «Cambiar», the text the customer accepts, and «Recibir».
+// Step 8 (F2-H, F2-J3): what was recorded with each step's «Cambiar», the text the customer accepts, at the counter or by link, and «Recibir».
 async function Receive({
   ctx,
   params,
@@ -577,7 +576,6 @@ async function Receive({
           receptionId={d.id}
           reviewed={reviewedOf(d, terms)}
           formToken={newFormToken()}
-          today={crDay(new Date())}
           terms={terms}
           names={names}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}

@@ -14,7 +14,6 @@ import {
   type Person,
   type Team,
 } from "../support/damages";
-import { typePromise } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
@@ -922,7 +921,6 @@ test("live: one person's photos show on another's step 7; a photo changed after 
 
   await next(lucia);
   await expect(lucia).toHaveURL(STEP_8);
-  await typePromise(lucia);
   await lucia
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();

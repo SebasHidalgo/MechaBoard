@@ -161,11 +161,26 @@ const linkSection = (page: Page) =>
   page.locator("section").filter({
     has: page.getByRole("heading", { name: "Enlace del cliente" }),
   });
-/** «Crear enlace» on the reception's page: the link shown once. */
+/** «Crear enlace» on the reception's page, or «Reenviar enlace» in one tap once the last one ended (F2-J3), its WhatsApp tab left on a stand-in: the link shown once. */
 async function makeLink(page: Page, id: string) {
   await page.goto(receptionPage(id));
-  await linkSection(page).getByRole("button", { name: "Crear enlace" }).click();
-  await expect(toast(page, "status", "Enlace creado.")).toBeVisible();
+  const create = linkSection(page).getByRole("button", {
+    name: "Crear enlace",
+  });
+  if (await create.count()) {
+    await create.click();
+    await expect(toast(page, "status", "Enlace creado.")).toBeVisible();
+  } else {
+    await page.context().route("https://wa.me/**", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: "<title>WhatsApp</title>",
+      }),
+    );
+    await linkSection(page)
+      .getByRole("button", { name: "Reenviar enlace" })
+      .click();
+  }
   const field = page.getByRole("textbox", { name: "Enlace del cliente" });
   await expect(field).toHaveValue(/\/r\/[\w-]{43}$/);
   return field.inputValue();
@@ -257,7 +272,7 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   const answer = await customer.goto(path(link));
   expect(answer?.status()).toBe(200);
   expect(answer?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
-  expect(answer?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
   expect(answer?.headers()["cache-control"]).toBe("private, no-store");
   await expect(
     customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
@@ -278,6 +293,20 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   await expect(body).toContainText("Gata");
   await expect(body).toContainText("Ana Ñ Acepta lo aceptó en el taller");
   await expect(body).toContainText("El cliente revisó y está de acuerdo.");
+  // Received with its date, as before F2-J3: kept as its estimated date, set when it was received.
+  await expect(body).toContainText("Fecha estimada");
+  await expect(body).toContainText("Mañana");
+  await expect(body).toContainText(
+    /Actualizada el \d{1,2} de \p{L}+ de \d{4}, /u,
+  );
+  // The shop's landline, unmarked: «Llamar» alone (F2-J3).
+  await expect(
+    customer.getByRole("link", { name: "Escribir al taller" }),
+  ).toHaveCount(0);
+  await expect(customer.getByRole("link", { name: "Llamar" })).toHaveAttribute(
+    "href",
+    "tel:+50622223333",
+  );
   await expect(body).toContainText(/Este enlace vence el \d{2}\/\d{2}\/\d{4}/);
   // What reaches the browser, the scripts' payload too: never shown, never sent.
   const sent = (await customer.content()) + (await body.innerText());
@@ -377,15 +406,16 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
     /Revocado por Dueña Revocar el .+Reemplazado por Dueña Revocar el /s,
   );
   expect(await unavailable(path(second))).toBe(said);
-  // A voided reception's link opens, said voided, its promise gone.
+  // A voided reception's link opens, said voided, its estimated date gone.
   const third = await makeLink(owner, id);
   await visitor.goto(path(third));
-  await expect(visitor.getByText("Se lo tenemos para")).toBeVisible();
+  const estimate = visitor.getByText("Fecha estimada", { exact: true });
+  await expect(estimate).toBeVisible();
   await voided(owner, id);
   await visitor.goto(path(third));
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
   await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
-  await expect(visitor.getByText("Se lo tenemos para")).toHaveCount(0);
+  await expect(estimate).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
   // Erasing the customer ends it at once.
   await written(

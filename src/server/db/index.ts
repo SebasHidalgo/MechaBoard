@@ -10,6 +10,8 @@ export { savePilotRequest } from "./pilot";
 export { inBatches, JOB_BATCH, withJob } from "./job";
 export { withOperator, type OperatorContext } from "./operator";
 export {
+  acceptForGuest,
+  type AcceptAnswer,
   linkTriesSince,
   receiptForGuest,
   receiptPhotoForGuest,
@@ -26,7 +28,7 @@ export {
   CustomerErasedError,
   DamageDrawingError,
   PhotoError,
-  PromisePassedError,
+  EstimatePassedError,
   DuplicateCustomerError,
   DuplicatePlateError,
   IdCheckLimitError,

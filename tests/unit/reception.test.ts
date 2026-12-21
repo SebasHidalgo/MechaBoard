@@ -35,7 +35,7 @@ describe("the steps", () => {
       [5, "Daños visibles"],
       [6, "Pertenencias"],
       [7, "Fotos"],
-      [8, "Entrega y aceptación"],
+      [8, "Revisión y aceptación"],
     ]);
     expect(LAST_STEP).toBe(8);
     expect(STEPS.map((s) => placeOf(s.n))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
