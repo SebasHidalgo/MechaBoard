@@ -50,8 +50,8 @@ async function written(by: Owner, sql: string, params: unknown[]) {
 const customer = (o: Owner, name: string) =>
   written(
     o,
-    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    `INSERT INTO customers (shop_id, kind, name, phone)
+     VALUES ($1, 'person', $2, $3) RETURNING id`,
     [o.shopId, name, `+5068${randomInt(1_000_000, 9_999_999)}`],
   );
 

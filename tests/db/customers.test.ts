@@ -283,6 +283,9 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
       has_whatsapp: false,
       landline_whatsapp: false,
     });
+    expect(
+      await insert({ phone: landline(), has_whatsapp: true }),
+    ).toMatchObject({ has_whatsapp: false, landline_whatsapp: false });
   });
 
   it("the app writes a landline's mark, never WhatsApp itself", async () => {
@@ -295,6 +298,14 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
         [shop.shopId, landline()],
       ),
     ).toBe("42501");
+    expect(
+      await as(
+        "app_user",
+        ctx,
+        "INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp) VALUES ($1, 'person', 'Ana Ñ Fijo', $2, true) RETURNING has_whatsapp",
+        [shop.shopId, landline()],
+      ),
+    ).toEqual([{ has_whatsapp: true }]);
     const r = await insert({ phone: landline() });
     expect(
       await as(

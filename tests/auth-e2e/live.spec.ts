@@ -78,8 +78,8 @@ async function written(by: Person, sql: string, params: unknown[]) {
 const customer = (t: Team, name: string) =>
   written(
     t.owner,
-    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    `INSERT INTO customers (shop_id, kind, name, phone)
+     VALUES ($1, 'person', $2, $3) RETURNING id`,
     [t.shopId, name, `+506${mobile()}`],
   );
 const vehicle = (t: Team, customerId: string, p = plate()) =>

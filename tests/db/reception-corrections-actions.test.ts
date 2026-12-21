@@ -149,7 +149,7 @@ async function receivedYesterday(id: string) {
     await c.query("BEGIN");
     await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
     await c.query(
-      "UPDATE receptions SET received_at = received_at - interval '1 day', promised_at = promised_at WHERE id = $1",
+      "UPDATE receptions SET received_at = received_at - interval '1 day' WHERE id = $1",
       [id],
     );
     await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");

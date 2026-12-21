@@ -112,6 +112,10 @@ describe("receiving without a date", () => {
       const d = await draft();
       expect(await receive(d.id, set)).toBe("23514");
       expect((await row(d.id)).status).toBe("draft");
+      // The same receipt under 1.1 goes through: the version alone was refused.
+      expect(await receive(d.id, set.replace("'1.0'", "'1.1'"))).toHaveLength(
+        1,
+      );
     }
   });
 });
@@ -161,6 +165,20 @@ describe("setting the estimated date", () => {
     const d = await received();
     expect(await estimate(d.id, "now() - interval '1 hour'")).toBe("23514");
     expect((await row(d.id)).promised_at).toBeNull();
+  });
+
+  it("is never a year or more after the receipt", async () => {
+    const d = await received();
+    expect(await estimate(d.id, "received_at + interval '1 year'")).toBe(
+      "23514",
+    );
+    expect(await lines(d.id)).toEqual([]);
+    expect(
+      await estimate(
+        d.id,
+        "received_at + interval '1 year' - interval '1 hour'",
+      ),
+    ).toHaveLength(1);
   });
 
   it("is never cleared once set", async () => {

@@ -704,7 +704,7 @@ describe("the received reception", () => {
       await c.query("BEGIN");
       await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
       await c.query(
-        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months', promised_at = promised_at - interval '13 months' WHERE id = $1",
+        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months' WHERE id = $1",
         [d.id],
       );
       await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");

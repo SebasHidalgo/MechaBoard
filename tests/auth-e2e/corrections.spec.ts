@@ -135,9 +135,9 @@ test("reception corrects the same day, on a phone: a part listed from what to wh
   await expect(
     lucia.getByRole("link", { name: /^Corregir para cuándo/ }),
   ).toHaveCount(0);
-  await lucia.getByRole("link", { name: "Cambiar fecha estimada" }).click();
+  await lucia.getByRole("link", { name: "Poner fecha estimada" }).click();
   await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
-    "Cambiar fecha estimada",
+    "Poner fecha estimada",
   );
   await typeEstimate(lucia, 3, "4:30 p. m.");
   await lucia.getByRole("button", { name: "Guardar fecha estimada" }).click();

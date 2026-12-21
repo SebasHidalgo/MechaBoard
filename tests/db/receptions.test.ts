@@ -784,7 +784,16 @@ describe("erasing the customer", () => {
     await save(d.id, "step = 2");
     await save(d.id, "photos_none_reason = 'Sin cámara.', step = 7");
     await counter(d.id, `Ana ${token}`);
+    // Its estimated date, set after the diagnosis (F2-J3).
+    const estimated = await as(
+      "app_user",
+      { ...ctx(shop, "reception"), settings: { "app.estimating": "on" } },
+      "UPDATE receptions SET promised_at = now() + interval '2 days' WHERE id = $1 RETURNING id",
+      [d.id],
+    );
+    if (typeof estimated === "string") throw new Error(estimated);
     const received = await row(d.id);
+    expect(received.promised_at).not.toBeNull();
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -822,7 +831,7 @@ describe("erasing the customer", () => {
       { item: "spare_tire", qty: 1 },
       { item: "other" },
     ]);
-    // Who accepted goes; how, which member, when, the promise, the text with its version and the number stay.
+    // Who accepted goes; how, which member, when, the estimated date, the text with its version and the number stay.
     expect(after.accepted_by).toBeNull();
     for (const k of [
       "number",
@@ -895,7 +904,7 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
       await c.query("BEGIN");
       await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
       await c.query(
-        `UPDATE receptions SET received_at = received_at - interval '${interval}', accepted_at = accepted_at - interval '${interval}', promised_at = promised_at - interval '${interval}' WHERE id = $1`,
+        `UPDATE receptions SET received_at = received_at - interval '${interval}', accepted_at = accepted_at - interval '${interval}' WHERE id = $1`,
         [id],
       );
       await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");

@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
+import { momentShown } from "../../src/lib/corrections";
 import { arranged, type Person } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
@@ -144,7 +145,7 @@ async function received(
   ).rows[0].phone as string;
   return { t, id: d.id, customer, phone };
 }
-// A date received before F2-J3, which only the database's owner can write now: its line written by the database.
+// A date received before F2-J3, which only the database's owner can write now: its line at the reception's time, as the migration wrote it.
 async function datedBefore(id: string) {
   const c = await db.connect();
   try {
@@ -155,7 +156,12 @@ async function datedBefore(id: string) {
       [id],
     );
     await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
+    const { rows } = await c.query<{ at: Date }>(
+      "UPDATE reception_estimates e SET created_at = r.received_at FROM receptions r WHERE r.id = e.reception_id AND r.id = $1 RETURNING e.created_at AS at",
+      [id],
+    );
     await c.query("COMMIT");
+    return rows[0].at;
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     throw e;
@@ -262,7 +268,7 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   browser,
 }) => {
   const { t, id, phone } = await received(browser, "Enlace");
-  await datedBefore(id);
+  const dated = await datedBefore(id);
   const page = await as(browser, t.reception);
   const link = await makeLink(page, id);
   const plate = (
@@ -316,9 +322,7 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   // Received with its date, as before F2-J3: kept as its estimated date, set when it was received.
   await expect(body).toContainText("Fecha estimada");
   await expect(body).toContainText("Mañana");
-  await expect(body).toContainText(
-    /Actualizada el \d{1,2} de \p{L}+ de \d{4}, /u,
-  );
+  await expect(body).toContainText(`Actualizada el ${momentShown(dated)}`);
   // The shop's landline, unmarked: «Llamar» alone (F2-J3).
   await expect(
     customer.getByRole("link", { name: "Escribir al taller" }),
@@ -427,15 +431,19 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   );
   expect(await unavailable(path(second))).toBe(said);
   // A voided reception's link opens, said voided, its estimated date gone.
+  await datedBefore(id);
   const third = await makeLink(owner, id);
   await visitor.goto(path(third));
   const estimate = visitor.getByText("Fecha estimada", { exact: true });
   await expect(estimate).toBeVisible();
+  const when = visitor.getByText(/^mañana, /i);
+  await expect(when).toBeVisible();
   await voided(owner, id);
   await visitor.goto(path(third));
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
   await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
   await expect(estimate).toHaveCount(0);
+  await expect(when).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
   // Erasing the customer ends it at once.
   await written(

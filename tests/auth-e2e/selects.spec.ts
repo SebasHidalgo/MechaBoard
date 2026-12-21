@@ -39,8 +39,8 @@ async function shop(label: string) {
       owner.id,
     ]);
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-       VALUES ($1, 'person', 'Begoña Selecta', $2, true) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone)
+       VALUES ($1, 'person', 'Begoña Selecta', $2) RETURNING id`,
       [shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
     );
     await client.query("COMMIT");
