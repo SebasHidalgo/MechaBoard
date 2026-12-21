@@ -52,7 +52,7 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 export type CustomerValues = Record<
-  Exclude<Field, "idChange"> | "hasWhatsapp",
+  Exclude<Field, "idChange"> | "landlineWhatsapp",
   string
 >;
 const PERSON_TYPES = ["cedula_fisica", "dimex", "nite", "passport"] as const;
@@ -157,7 +157,7 @@ export function CustomerForm({
   );
   const sent = state?.ok === false ? state.values : undefined;
   const v: CustomerValues = sent
-    ? { ...initial, ...sent, hasWhatsapp: sent.hasWhatsapp ?? "" }
+    ? { ...initial, ...sent, landlineWhatsapp: sent.landlineWhatsapp ?? "" }
     : initial;
   const changeId = sent ? sent.idChange === "on" : false;
   const [idType, setIdType] = useState<IdType | null>(
@@ -405,8 +405,8 @@ export function CustomerForm({
             <label className="flex min-h-13 cursor-pointer items-center gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-2 has-checked:border-border-strong sm:mt-[calc(var(--text-app-label)*var(--text-app-label--line-height)+0.375rem)]">
               <input
                 type="checkbox"
-                name="hasWhatsapp"
-                defaultChecked={v.hasWhatsapp === "on"}
+                name="landlineWhatsapp"
+                defaultChecked={v.landlineWhatsapp === "on"}
                 className="size-6 min-h-0 shrink-0 cursor-pointer accent-ink"
               />
               <span className="font-bold">Este fijo tiene WhatsApp</span>

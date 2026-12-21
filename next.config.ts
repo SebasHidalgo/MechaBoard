@@ -31,6 +31,18 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // A pilot send's answer, drawn with the landing on request so it shows with JavaScript off (F2-J2); `/` itself stays prerendered.
+  async rewrites() {
+    return {
+      beforeFiles: ["enviado", "piloto", "campos"].map((key) => ({
+        source: "/",
+        has: [{ type: "query" as const, key }],
+        destination: "/respuesta",
+      })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // The team page moved into Ajustes (F1-E4); old links and bookmarks follow it (308).
   async redirects() {
     return [

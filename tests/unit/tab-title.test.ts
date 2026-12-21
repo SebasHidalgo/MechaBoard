@@ -64,7 +64,9 @@ const TITLES: Record<string, string> = {
 };
 // Pages that only throw, to show the error page and its own title.
 const THROWS = ["dev/error/page.tsx", "dev/error-global/page.tsx"];
-const LANDING = "(marketing)/page.tsx";
+// The landing's two pages, `/` and its twin drawn with a send's answer (F2-J2), share its metadata.
+const LANDINGS = ["(marketing)/page.tsx", "(marketing)/respuesta/page.tsx"];
+const LANDING_METADATA = "(marketing)/Landing.tsx";
 // The not-found answers share one title (src/components/page-answers.tsx).
 const NOT_FOUND_TITLE = readFileSync(
   join(__dirname, "../../src/components/page-answers.tsx"),
@@ -92,9 +94,13 @@ describe("the tab's title", () => {
   });
 
   it("is the name alone on the landing", () => {
-    expect(metadataOf(readFileSync(join(APP, LANDING), "utf8"))).not.toMatch(
-      /^\s{2}title:/m,
-    );
+    expect(
+      metadataOf(readFileSync(join(APP, LANDING_METADATA), "utf8")),
+    ).not.toMatch(/^\s{2}title:/m);
+    for (const page of LANDINGS)
+      expect(readFileSync(join(APP, page), "utf8"), page).toMatch(
+        /^export \{ metadata \} from "\.\.?\/Landing";$/m,
+      );
   });
 
   it("is each page's section, short", () => {
@@ -107,7 +113,7 @@ describe("the tab's title", () => {
   it("is set for every page there is, and never by a layout below the root", () => {
     const pages = files.filter((f) => /(^|\/)(page|not-found)\.tsx$/.test(f));
     expect(
-      pages.filter((f) => f !== LANDING && !THROWS.includes(f)).sort(),
+      pages.filter((f) => !LANDINGS.includes(f) && !THROWS.includes(f)).sort(),
     ).toEqual(Object.keys(TITLES).sort());
     const layouts = files
       .filter((f) => /(^|\/)layout\.tsx$/.test(f) && f !== "layout.tsx")
@@ -139,7 +145,7 @@ describe("the tab's title", () => {
   });
 
   it("leaves the landing its description and its question as the h1", () => {
-    const landing = readFileSync(join(APP, LANDING), "utf8");
+    const landing = readFileSync(join(APP, LANDING_METADATA), "utf8");
     expect(metadataOf(landing)).toMatch(/^\s{2}description,/m);
     const hero = readFileSync(
       join(__dirname, "../../src/features/landing/Hero.tsx"),

@@ -42,7 +42,7 @@ function inputOf(f: Form) {
       kind: f.kind as CustomerEditInput["kind"],
       name: f.name ?? "",
       phone: f.phone ?? "",
-      hasWhatsapp: f.hasWhatsapp === "on",
+      landlineWhatsapp: f.landlineWhatsapp === "on",
       email: text(f.email),
       contactName: company ? text(f.contactName) : null,
       contactPhone: company ? text(f.contactPhone) : null,
@@ -77,7 +77,7 @@ function codesOf(
       if (field === "idType") return "idType.persona";
       return idType ? `idNumber.${String(idType)}` : "idType.falta";
     }
-    return field === "hasWhatsapp" ? "kind" : field;
+    return field === "landlineWhatsapp" ? "kind" : field;
   });
   return [...new Set(codes)];
 }

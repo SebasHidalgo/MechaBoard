@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, type Person } from "../support/damages";
@@ -171,6 +171,58 @@ async function makeLink(page: Page, id: string) {
   return field.inputValue();
 }
 const path = (link: string) => new URL(link).pathname;
+/** «Reenviar enlace» on the reception's page, as the phone's kind sends it: asked first, then the new link shown once. */
+async function resend(page: Page, id: string, { whatsapp = true } = {}) {
+  const chromium =
+    page.context().browser()?.browserType().name() === "chromium";
+  // Safari copies only inside the tap: the copies after the server's answer fail here, so only the one started in it can pass.
+  if (!whatsapp && chromium)
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("late"));
+      Document.prototype.execCommand = () => false;
+    });
+  await page.goto(receptionPage(id));
+  // WhatsApp's own page stays out of the test: the tab opens on a stand-in.
+  await page
+    .context()
+    .route("https://wa.me/**", (r) =>
+      r.fulfill({ contentType: "text/html", body: "<title>WhatsApp</title>" }),
+    );
+  await linkSection(page)
+    .getByRole("button", { name: "Reenviar enlace" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "¿Reenviar el enlace?" });
+  await expect(dialog).toContainText(
+    "El enlace que se le envió antes deja de servir de inmediato.",
+  );
+  const tab = whatsapp ? page.context().waitForEvent("page") : null;
+  await dialog.getByRole("button", { name: "Sí, reenviar" }).click();
+  await expect(
+    toast(
+      page,
+      "status",
+      whatsapp
+        ? "Enlace nuevo creado. Se abrió WhatsApp para enviarlo."
+        : "Enlace nuevo creado y copiado.",
+    ),
+  ).toBeVisible();
+  const link = await page
+    .getByRole("textbox", { name: "Enlace del cliente" })
+    .inputValue();
+  expect(link).toMatch(/\/r\/[\w-]{43}$/);
+  if (tab) {
+    const chat = await tab;
+    await chat.waitForURL(/^https:\/\/wa\.me\//);
+    const to = new URL(chat.url());
+    expect(to.searchParams.get("text")?.endsWith(link)).toBe(true);
+    expect(await chat.evaluate(() => window.opener)).toBeNull();
+    await chat.close();
+  } else if (chromium)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      link,
+    );
+  return link;
+}
 
 test("reception makes the link and sends it by WhatsApp or copies it; the customer opens it signed out and sees the receipt, never anyone's contacts", async ({
   browser,
@@ -296,16 +348,7 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   });
   const owner = await as(browser, t.owner);
   const first = await makeLink(owner, id);
-  // Replacing asks first; the old link stops at once.
-  await owner.reload();
-  await linkSection(owner)
-    .getByRole("button", { name: "Crear enlace nuevo" })
-    .click();
-  await owner.getByRole("button", { name: "Sí, crear otro" }).click();
-  await expect(toast(owner, "status", "Enlace nuevo creado.")).toBeVisible();
-  const second = await owner
-    .getByRole("textbox", { name: "Enlace del cliente" })
-    .inputValue();
+  const second = await resend(owner, id);
   expect(second).not.toBe(first);
   const visitor = await guest(browser);
   const unavailable = async (to: string) => {
@@ -331,7 +374,7 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   await expect(
     linkSection(owner).getByRole("list", { name: "Enlaces creados" }),
   ).toContainText(
-    /Revocado por Dueña Revocar el .+Revocado por Dueña Revocar el /s,
+    /Revocado por Dueña Revocar el .+Reemplazado por Dueña Revocar el /s,
   );
   expect(await unavailable(path(second))).toBe(said);
   // A voided reception's link opens, said voided, its promise gone.
@@ -379,6 +422,154 @@ test("a landline's customer gets «Copiar enlace» only; a mechanic never sees t
   await expect(
     mechanic.getByRole("heading", { name: "Enlace del cliente" }),
   ).toHaveCount(0);
+});
+
+test("a page that still offers WhatsApp after the phone became a landline: the server refuses the send and makes no link; drawn again, «Reenviar enlace» copies the new one and the old one stops", async ({
+  browser,
+}) => {
+  const { t, id, customer } = await received(browser, "Reenvio", {
+    photos: false,
+  });
+  const page = await as(browser, t.reception);
+  const first = await makeLink(page, id);
+  // The dialog holds the page as read, WhatsApp offered, while a second tab edits the phone.
+  await page.goto(receptionPage(id));
+  await linkSection(page)
+    .getByRole("button", { name: "Reenviar enlace" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "¿Reenviar el enlace?" });
+  await expect(dialog).toContainText("El nuevo se abre en WhatsApp");
+  // A send that never reaches the server closes the tab the tap opened; the dialog stays for another try.
+  const offline = (r: Route) =>
+    r.request().method() === "POST" && r.request().headers()["next-action"]
+      ? r.abort("internetdisconnected")
+      : r.continue();
+  await page.route("**/app/recepciones/**", offline);
+  const lost = page.context().waitForEvent("page");
+  await dialog.getByRole("button", { name: "Sí, reenviar" }).click();
+  await expect(
+    toast(
+      page,
+      "alert",
+      "No hay conexión. Revise su internet e intente de nuevo.",
+    ),
+  ).toBeVisible();
+  const left = await lost;
+  await expect.poll(() => left.isClosed()).toBe(true);
+  await expect(dialog).toBeVisible();
+  await page.unroute("**/app/recepciones/**", offline);
+  const other = await page.context().newPage();
+  await editToLandline(other, customer);
+  await other.close();
+  const blank = page.context().waitForEvent("page");
+  await dialog.getByRole("button", { name: "Sí, reenviar" }).click();
+  await expect(
+    toast(
+      page,
+      "alert",
+      "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
+  const tab = await blank;
+  await expect.poll(() => tab.isClosed()).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  const visitor = await guest(browser);
+  await visitor.goto(path(first));
+  await expect(
+    visitor.getByRole("heading", { name: "Recibimos su vehículo" }),
+  ).toBeVisible();
+  const second = await resend(page, id, { whatsapp: false });
+  await expect(
+    page.getByRole("link", { name: "Enviar por WhatsApp" }),
+  ).toHaveCount(0);
+  await visitor.goto(path(first));
+  await expect(
+    visitor.getByRole("heading", { name: "Este enlace no está disponible" }),
+  ).toBeVisible();
+  await visitor.goto(path(second));
+  await expect(
+    visitor.getByRole("heading", { name: "Recibimos su vehículo" }),
+  ).toBeVisible();
+  await expect(
+    linkSection(page).getByRole("list", { name: "Enlaces creados" }),
+  ).toContainText(
+    /Lo creó Lucía Reenvio el .+Activo: vence el .+Lo creó Lucía Reenvio el .+Reemplazado por Lucía Reenvio el /s,
+  );
+});
+
+const landlineNumber = () => `2${randomInt(1_000_000, 9_999_999)}`;
+/** «Editar cliente» with a landline typed, as Guillermo did (F2-J2): the WhatsApp mark as it shows, then saved. */
+async function editToLandline(page: Page, customer: string, mark = false) {
+  await page.goto(`/app/clientes/${customer}/editar`);
+  await page.locator("#phone").fill(landlineNumber());
+  const box = page.getByRole("checkbox", { name: "Este fijo tiene WhatsApp" });
+  await expect(box).toBeVisible();
+  const shown = await box.isChecked();
+  if (mark) await box.check();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  return shown;
+}
+/** WhatsApp offered, or not, on every screen that offers it by the phone: the customer's page, Clientes, the vehicle's owner, the link's panel. */
+async function offered(
+  page: Page,
+  at: { customer: string; vehicle: string; reception: string },
+  whatsapp: boolean,
+) {
+  const count = whatsapp ? 1 : 0;
+  await page.goto(`/app/clientes/${at.customer}`);
+  const data = page.getByRole("region", { name: "Datos" });
+  await expect(data.getByText("Teléfono fijo", { exact: true })).toBeVisible();
+  await expect(data.getByRole("link", { name: "WhatsApp" })).toHaveCount(count);
+  await page.goto("/app/clientes");
+  await expect(
+    page.getByRole("link", { name: /Dora Ñ Daños/ }).getByText("WhatsApp"),
+  ).toHaveCount(count);
+  await page.goto(`/app/vehiculos/${at.vehicle}`);
+  const owner = page.getByRole("region", { name: "Dueño" });
+  await expect(owner.getByText("Teléfono fijo", { exact: true })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "WhatsApp" })).toHaveCount(
+    count,
+  );
+  await makeLink(page, at.reception);
+  await expect(
+    page.getByRole("link", { name: "Enviar por WhatsApp" }),
+  ).toHaveCount(count);
+  await expect(
+    page.getByText("El teléfono del cliente es fijo y no tiene WhatsApp"),
+  ).toHaveCount(1 - count);
+}
+
+test("a mobile edited to a landline offers no WhatsApp anywhere, the mark starting unticked; marked, it offers WhatsApp", async ({
+  browser,
+}) => {
+  const t = await team("Movil");
+  const d = await draft(t);
+  const customer = (
+    await db.query("SELECT customer_id FROM vehicles WHERE id = $1", [
+      d.vehicle,
+    ])
+  ).rows[0].customer_id as string;
+  const page = await as(browser, t.reception);
+  const shown = await editToLandline(page, customer);
+  // Received after the edit, as Guillermo did: the reception keeps no phone of its own.
+  await written(
+    t.reception,
+    "UPDATE receptions SET damages = '[]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id",
+    [d.id],
+  );
+  await receiveAsOwner(db, "id = $1", [d.id]);
+  const at = { customer, vehicle: d.vehicle, reception: d.id };
+  await offered(page, at, false);
+  expect(shown, "the mark as the landline showed it").toBe(false);
+  await written(
+    t.reception,
+    "UPDATE reception_links SET revoked_at = now() WHERE reception_id = $1 AND revoked_at IS NULL RETURNING id",
+    [d.id],
+  );
+  await editToLandline(page, customer, true);
+  await offered(page, at, true);
 });
 
 test("past 30 wrong links an hour from one connection, every link answers «Demasiados intentos», the right one too", async ({

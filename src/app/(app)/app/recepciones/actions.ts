@@ -13,6 +13,7 @@ import {
 import type { FlashCode } from "@/lib/flash";
 import { receptionFieldErrors, receptionHref } from "@/lib/reception";
 import { appUrl } from "@/lib/app-url";
+import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { makeLink, revokeLink } from "@/server/modules/receptions/links";
 import {
@@ -143,23 +144,41 @@ const LINK_REFUSED = {
   "recepcion.no-esta": NOT_HERE,
   "recepcion.anulada": "Esta recepción está anulada: no se le crea un enlace.",
   "cliente.borrado": "El cliente se borró: su recepción no lleva enlace.",
+  "cliente.sin-whatsapp":
+    "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo.",
 } as const;
 const receptionId = z.string().regex(UUID);
 
-// «Crear enlace»: the customer's link, shown once; the one before stops at once.
+// «Crear enlace» and «Reenviar enlace» (F2-J2): the customer's link, shown once, and WhatsApp's chat when the phone offers it; the one before stops at once.
 export const makeLinkAction = shopAction(
   {
-    schema: z.object({ receptionId }),
+    schema: z.object({ receptionId, via: z.literal("whatsapp").optional() }),
     once: "receptionLink",
     revalidate: [PAGE],
   },
   async (input, { ctx }) => {
-    const made = await makeLink(ctx, input.receptionId);
+    const made = await makeLink(ctx, input.receptionId, {
+      byWhatsApp: input.via === "whatsapp",
+    });
     if (!made.ok)
-      throw new Refusal(LINK_REFUSED[made.code], { reason: made.code });
+      throw new Refusal(LINK_REFUSED[made.code], {
+        reason: made.code,
+        // The page showed WhatsApp: drawn again, it copies instead.
+        ...(made.code === "cliente.sin-whatsapp" && {
+          rowChanged: true,
+          tone: "warning",
+        }),
+      });
+    const link = `${appUrl()}/r/${made.token}`;
     return {
-      link: `${appUrl()}/r/${made.token}`,
+      link,
       expiresAt: made.expiresAt.toISOString(),
+      whatsapp:
+        made.whatsapp &&
+        receiptWhatsApp(
+          made.whatsapp.phone,
+          receiptMessage({ ...made.whatsapp, link }),
+        ),
     };
   },
 );

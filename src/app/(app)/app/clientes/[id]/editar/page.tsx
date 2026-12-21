@@ -64,7 +64,7 @@ export default async function Page({
     kind: c.kind,
     name: c.name ?? "",
     phone: phoneShown(k.phone),
-    hasWhatsapp: c.hasWhatsapp ? "on" : "",
+    landlineWhatsapp: c.landlineWhatsapp ? "on" : "",
     email: k.email ?? "",
     idType: !company && full ? (k.idType ?? "") : "",
     idNumber: !company ? full : "",

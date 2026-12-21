@@ -18,6 +18,7 @@ column public.customers.id: app_user SELECT
 column public.customers.id_number: app_user INSERT, UPDATE
 column public.customers.id_type: app_user INSERT, UPDATE
 column public.customers.kind: app_user INSERT, SELECT, UPDATE
+column public.customers.landline_whatsapp: app_user INSERT, SELECT, UPDATE
 column public.customers.name: app_user INSERT, SELECT, UPDATE
 column public.customers.notes: app_user INSERT, UPDATE
 column public.customers.phone: app_user INSERT, UPDATE

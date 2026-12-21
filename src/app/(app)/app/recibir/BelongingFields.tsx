@@ -190,10 +190,10 @@ export function BelongingFields({
                   }
                   extra={
                     counted && (
-                      // How many, once chosen: its room kept while hidden, so choosing moves nothing; a field before the scripts, with its two buttons after.
+                      // How many, once chosen: its room kept while hidden, so choosing moves nothing; a field before the scripts, with its two buttons after, in the same room.
                       <div
                         className={cn(
-                          "relative flex items-stretch border-x-2 border-border-strong bg-surface-raised text-ink",
+                          "relative box-content flex w-[calc(var(--spacing-tap)*3)] items-stretch border-x-2 border-border-strong bg-surface-raised text-ink",
                           problem
                             ? "visible"
                             : "invisible group-has-checked/tile:visible",
@@ -221,7 +221,7 @@ export function BelongingFields({
                           aria-invalid={problem ? true : undefined}
                           aria-describedby={problem && `${qty}-error`}
                           onFocus={(e) => e.currentTarget.select()}
-                          className="w-11 bg-transparent text-center numeric font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus aria-invalid:bg-danger-soft aria-invalid:text-danger"
+                          className="min-w-0 flex-1 bg-transparent text-center numeric font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus aria-invalid:bg-danger-soft aria-invalid:text-danger"
                         />
                         {live && (
                           <button

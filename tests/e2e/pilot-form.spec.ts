@@ -118,6 +118,44 @@ test("the answer's toast shows once: never again by link, Back, Forward or a rel
   });
 });
 
+// No part that streams in ever shows with JavaScript off: a send's answer is drawn with its page (F2-J2, docs/forms.md).
+test.describe("with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false });
+  test("a send's answers show: each field's problem at its field with its toast, the thank-you, a refusal's toast", async ({
+    page,
+  }) => {
+    const form = await openForm(page, randomIp());
+    await fill(form, false);
+    await form.getByLabel(/WhatsApp/).fill("2222-3333");
+    const posted = page.waitForResponse((r) => r.request().method() === "POST");
+    await send(form);
+    expect((await posted).status()).toBe(303);
+    await expect(page).toHaveURL(
+      /\/\?campos=whatsapp\.fijo,consentimiento\.vacio#demo$/,
+    );
+    await expect(form.locator("#err-whatsapp")).toContainText(
+      "Ese número es fijo",
+    );
+    await expect(form.locator("#err-consentimiento")).toHaveText(
+      "Para enviarla necesitamos su consentimiento.",
+    );
+    await expect(
+      toast(page, "alert", /^Sus datos no se guardaron/, "warning"),
+    ).toBeVisible();
+    // Typed again, as the toast asks: sent, its thank-you in the form's place.
+    await fill(form);
+    await send(form);
+    await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
+    await expectSent(page);
+    await expect(page.locator("#demo form")).toBeHidden();
+    await page.goto("/?piloto=limitado#demo");
+    await expect(
+      toast(page, "alert", "Intente de nuevo dentro de una hora", "warning"),
+    ).toBeVisible();
+    await expect(page.locator("#demo form")).toBeVisible();
+  });
+});
+
 test("a refusal before the scripts shows once: the address forgets it", async ({
   page,
 }) => {

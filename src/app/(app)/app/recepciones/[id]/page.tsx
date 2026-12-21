@@ -57,7 +57,7 @@ export default async function Page({
 }: PageProps<"/app/recepciones/[id]">) {
   await connection();
   const read = liveSince();
-  const { ctx, active } = await requireShopSession();
+  const { ctx } = await requireShopSession();
   const { id } = await params;
   const [r, links] = await Promise.all([
     receptionById(ctx, id),
@@ -228,14 +228,7 @@ export default async function Page({
                       ? "El cliente se borró: su recepción ya no lleva enlace."
                       : null
                 }
-                phone={links.phone}
                 whatsapp={links.whatsapp}
-                vehicle={{
-                  shopName: active.shopName,
-                  plate: r.vehicle.plate,
-                  noPlate: r.vehicle.noPlate,
-                  promisedAt: r.promisedAt.toISOString(),
-                }}
               />
               {links.lines.length > 0 && (
                 <ol
@@ -252,7 +245,7 @@ export default async function Page({
                       <span className="numeric text-app-label text-ink-muted">
                         {l.revokedAt
                           ? ended(
-                              `Revocado por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
+                              `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
                             )
                           : l.expiresAt > now
                             ? `Activo: vence el ${dayShown(crDay(l.expiresAt))}.`
