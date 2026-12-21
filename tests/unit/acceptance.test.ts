@@ -70,7 +70,7 @@ describe("the box (F2-H2)", () => {
   });
 });
 
-describe("the promise (F2-H2: the pickers' date and time)", () => {
+describe("the estimated date (F2-H2's pickers, F2-J3)", () => {
   it("is Costa Rica's day at the hour chosen", () => {
     expect(ok({ date: "2026-12-15", time: "16:00" })).toBe(
       at("2026-12-15T22:00:00Z"),
@@ -159,15 +159,15 @@ describe("the promise (F2-H2: the pickers' date and time)", () => {
     expect(estimateProblem.date(null)).toBeNull();
   });
 
-  it("shows as Costa Rica reads it: today, tomorrow, or the date, and the hour", () => {
+  it("shows as Costa Rica reads it: today, tomorrow, or the date, and the hour kept whole on a narrow screen", () => {
     expect(estimateShown(new Date("2026-12-15T22:00:00Z"), NOW)).toBe(
-      "Hoy, 4:00 p. m.",
+      "Hoy, 4:00\u00a0p.\u00a0m.",
     );
     expect(estimateShown(new Date("2026-12-16T18:00:00Z"), NOW)).toBe(
       "Mañana, 12:00 m. d.",
     );
     expect(estimateShown(new Date("2026-12-18T13:45:00Z"), NOW)).toBe(
-      "viernes 18 de diciembre, 7:45 a. m.",
+      "viernes 18 de diciembre, 7:45\u00a0a.\u00a0m.",
     );
   });
 });

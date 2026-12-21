@@ -94,7 +94,7 @@ export function estimateShown(at: Date, now: Date) {
       : day === addDays(today, 1)
         ? "Mañana"
         : dayWords(day);
-  return `${words}, ${timeShown(crTime(at))}`;
+  return `${words}, ${hourKept(timeShown(crTime(at)))}`;
 }
 
 /** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now; each cause its own words (F2-H2). */

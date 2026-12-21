@@ -45,7 +45,7 @@ export const STEPS = [
   {
     n: 8,
     title: "Revisión y aceptación",
-    lead: "Revise lo anotado con el cliente y anote que está de acuerdo; si no está, aceptará por enlace.",
+    lead: "Revise lo anotado con el cliente y anote que está de acuerdo. Si el cliente no está, aceptará por enlace.",
   },
 ] as const;
 

@@ -67,7 +67,8 @@ export default async function Page({
   const liveLink = links?.lines.find((l) => !l.revokedAt && l.expiresAt > now);
   const plate = plateShown(r.vehicle.plate, r.vehicle.noPlate);
   const accepted = r.accepted;
-  const pending = accepted.pending && !r.voided;
+  // Still waiting for the customer: voided or erased, nothing accepts it any more.
+  const pending = accepted.pending && !r.voided && !r.erased;
   const open = r.correctionClosed === null;
   // What reception may do, and until when, said under «Lo anotado».
   const hint =
@@ -259,38 +260,44 @@ export default async function Page({
                 </Row>
                 <Row term="Aceptación">
                   <span className="numeric break-words">
-                    {accepted.pending
+                    {pending
                       ? "Pendiente: el cliente acepta en su enlace."
-                      : accepted.via === "link"
-                        ? ended(
-                            [
-                              accepted.by
-                                ? `${accepted.by} aceptó por enlace`
-                                : "El cliente aceptó por enlace",
-                              accepted.at && `, el ${momentShown(accepted.at)}`,
-                            ]
-                              .filter(Boolean)
-                              .join(""),
-                          )
-                        : ended(
-                            [
-                              accepted.by
-                                ? `${accepted.by} aceptó en el mostrador`
-                                : "El cliente aceptó en el mostrador",
-                              accepted.staff && `, con ${accepted.staff}`,
-                              accepted.at && `, el ${momentShown(accepted.at)}`,
-                            ]
-                              .filter(Boolean)
-                              .join(""),
-                          )}
+                      : accepted.pending
+                        ? "El cliente no la aceptó."
+                        : accepted.via === "link"
+                          ? ended(
+                              [
+                                accepted.by
+                                  ? `${accepted.by} aceptó por enlace`
+                                  : "El cliente aceptó por enlace",
+                                accepted.at &&
+                                  `, el ${momentShown(accepted.at)}`,
+                              ]
+                                .filter(Boolean)
+                                .join(""),
+                            )
+                          : ended(
+                              [
+                                accepted.by
+                                  ? `${accepted.by} aceptó en el mostrador`
+                                  : "El cliente aceptó en el mostrador",
+                                accepted.staff && `, con ${accepted.staff}`,
+                                accepted.at &&
+                                  `, el ${momentShown(accepted.at)}`,
+                              ]
+                                .filter(Boolean)
+                                .join(""),
+                            )}
                   </span>
                 </Row>
               </dl>
               <figure className="grid gap-1.5 border-t-2 border-border-subtle bg-surface-paper px-5 py-4">
                 <figcaption className="text-app-label text-ink-muted">
-                  {accepted.pending
+                  {pending
                     ? "El texto que el cliente acepta, versión "
-                    : "Lo que aceptó, versión "}
+                    : accepted.pending
+                      ? "El texto que se le iba a pedir, versión "
+                      : "Lo que aceptó, versión "}
                   <span className="numeric">{accepted.version}</span>
                 </figcaption>
                 <blockquote className="break-words">{accepted.text}</blockquote>

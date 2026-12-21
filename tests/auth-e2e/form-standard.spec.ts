@@ -562,6 +562,7 @@ test("«Número fijo» and its WhatsApp question come and go as the number is ty
   await landlineMark(page, shopPhone, "landline");
   await shopPhone.pressSequentially("22223333");
   await mark(page).check();
+  await shots(page, "ajustes-fijo");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
   await page.reload();

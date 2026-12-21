@@ -53,7 +53,11 @@ async function receivedAs(set: string, t: Team = shop) {
     );
     if (typeof r === "string") throw new Error(`${step}: ${r}`);
   }
-  return { id, customer: c.rows[0].id as string };
+  return {
+    id,
+    customer: c.rows[0].id as string,
+    vehicle: v.rows[0].id as string,
+  };
 }
 async function linkTo(receptionId: string, t: Team = shop) {
   const token = randomBytes(32).toString("base64url");
@@ -137,11 +141,25 @@ describe("received pending the customer's acceptance", () => {
     });
   });
 
+  it("is never accepted by a member who sets the customer's flag: app.accepting is the link's alone", async () => {
+    const { id } = await receivedAs(PENDING);
+    await as(
+      "app_user",
+      ctx(shop, "owner", { "app.accepting": "on", "app.correcting": "on" }),
+      "UPDATE receptions SET accepted_by = 'Dueño Ñ' WHERE id = $1",
+      [id],
+    );
+    expect(await row(id)).toMatchObject({
+      accepted_by: null,
+      accepted_at: null,
+    });
+  });
+
   it("is told apart on the customer's page, with what it showed and the shop's WhatsApp", async () => {
     const { id } = await receivedAs(PENDING);
     const r = await receipt(await linkTo(id));
     expect(r).toMatchObject({ pending: true, shop_whatsapp: false });
-    expect(r.seen).toMatch(/^\d+\.0$/);
+    expect(r.seen).toMatch(/^\d+\.0\.[0-9a-f]{32}$/);
   });
 });
 
@@ -195,6 +213,21 @@ describe("app.reception_accept", () => {
     expect((await row(id)).accepted_at).toBeNull();
     const now = await receipt(token);
     expect(await accept(token, "Ana Ñ", now.seen as string)).toBe("aceptada");
+  });
+
+  it("refuses a vehicle edited meanwhile: the page shows it as it is now", async () => {
+    const { id, vehicle } = await receivedAs(PENDING);
+    const token = await linkTo(id);
+    const { seen } = await receipt(token);
+    const edited = await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE vehicles SET year = 2016 WHERE id = $1 RETURNING id",
+      [vehicle],
+    );
+    expect(edited).toHaveLength(1);
+    expect(await accept(token, "Ana Ñ", seen as string)).toBe("cambio");
+    expect((await row(id)).accepted_at).toBeNull();
   });
 
   it("never accepts a voided reception", async () => {

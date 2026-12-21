@@ -3530,12 +3530,15 @@ CREATE OR REPLACE FUNCTION app.link_file_key(link_hash text, key_hash text) RETU
   DELETE FROM public.link_file_keys k USING due WHERE k.key_hash = due.key_hash;
   INSERT INTO public.link_file_keys (key_hash, link_hash, expires_at) VALUES (key_hash, link_hash, now() + interval '2 minutes');
   $$;
--- What the page showed, for the customer's «Acepto» (F2-J3): every save counts a revision, and a received reception's photos are only ever added.
+-- What the page showed, for the customer's «Acepto» (F2-J3): every save counts a revision, a received reception's photos are only ever added, and its vehicle is read as it is now.
 CREATE OR REPLACE FUNCTION app.receipt_seen(shop uuid, reception uuid) RETURNS text
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
   SELECT r.revision || '.' || (SELECT count(*) FROM public.reception_photos p WHERE p.shop_id = shop AND p.reception_id = reception)
-  FROM public.receptions r WHERE r.shop_id = shop AND r.id = reception
+         || '.' || md5(row(v.plate, v.no_plate, v.type, v.make_id, v.make_other, v.model_id, v.model_other, v.year, v.color)::text)
+  FROM public.receptions r
+  JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+  WHERE r.shop_id = shop AND r.id = reception
   $$;
 -- What the customer's link shows, signed out (as app_guest, R10): the receipt's fields alone, never the identification, an email, notes, a phone but the shop's, or another vehicle; whether it waits for their «Acepto» (F2-J3).
 DROP FUNCTION IF EXISTS app.reception_receipt(text, text, text);

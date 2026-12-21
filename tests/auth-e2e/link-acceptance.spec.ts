@@ -7,6 +7,7 @@ import { signIn } from "../support/auth";
 import { arranged, chipOf, type Person, stepUrl } from "../support/damages";
 import { typeEstimate } from "../support/pickers";
 import { ANSWERED, TO_CUSTOMER } from "../support/received";
+import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -148,6 +149,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   await expect(
     lucia.getByText(/^Al tocar «Recibir», la recepción queda con su número/),
   ).toBeVisible();
+  await shots(lucia, "recibir-por-enlace");
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`${receptionPage(id)}$`));
   await expect(
@@ -170,6 +172,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
     accepted_at: null,
     terms_version: TERMS_VERSION,
   });
+  await shots(lucia, "recepcion-pendiente");
   // The link first, above «Entrega», to send at once.
   const create = linkSection(lucia).getByRole("button", {
     name: "Crear enlace",
@@ -183,6 +186,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   // Inicio, open all along, lists it; a mechanic's never does.
   await expect(awaiting(owner)).toContainText(plate);
   await expect(awaiting(owner)).toContainText("Dora Ñ Daños");
+  await shots(owner, "inicio-esperan");
   const mario = await as(browser, t.mechanic);
   await mario.goto("/app");
   await expect(
@@ -199,6 +203,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   await expect(
     customer.first.getByText(`Texto que acepta, versión ${TERMS_VERSION}`),
   ).toBeVisible();
+  await shots(customer.first, "enlace-aceptar");
   // A second tab, open before the first accepts.
   const later = await customer.another();
   await later.goto(path);
@@ -210,6 +215,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
     "Dora Ñ Daños Mora lo aceptó desde este enlace, el ",
   );
   await expect(pendingBadge(customer.first)).toHaveCount(0);
+  await shots(customer.first, "enlace-aceptado");
   expect(await row(id)).toMatchObject({
     accepted_via: "link",
     accepted_by: "Dora Ñ Daños Mora",
@@ -233,6 +239,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   await expect(history).toContainText("Aceptó por enlace");
   await expect(history).toContainText("Dora Ñ Daños Mora, el ");
   await expect(awaiting(owner)).toContainText("Ninguna.");
+  await shots(lucia, "recepcion-aceptada-enlace");
 });
 
 test("without scripts the customer accepts with the form: a blank name is said at its field, then accepted", async ({
@@ -255,6 +262,34 @@ test("without scripts the customer accepts with the form: a blank name is said a
     page.getByText("Listo: usted aceptó esta recepción"),
   ).toBeVisible();
   expect((await row(id)).accepted_by).toBe("Dora Ñ Sin Guion");
+});
+
+test("an «Acepto» that fails says so, with and without scripts, and the next one goes through", async ({
+  browser,
+}) => {
+  const t = await team("fallo");
+  const { id } = await receivedPending(t);
+  const path = await makeLink(await as(browser, t.admin), id);
+  const failed = (page: Page) =>
+    page.getByText("No se pudo enviar su aceptación");
+  for (const scripts of [false, true]) {
+    const { first: page } = await guest(browser, { scripts });
+    await page.goto(path);
+    // What the page showed, sent too long: the server refuses the form itself.
+    await page
+      .locator('input[name="seen"]')
+      .evaluate((e: HTMLInputElement) => (e.value = "9".repeat(200)));
+    await accept(page, "Dora Ñ Falla");
+    await expect(failed(page)).toBeVisible();
+    expect((await row(id)).accepted_at).toBeNull();
+  }
+  const { first: page } = await guest(browser);
+  await page.goto(path);
+  await accept(page, "Dora Ñ Falla");
+  await expect(
+    page.getByText("Listo: usted aceptó esta recepción"),
+  ).toBeVisible();
+  await expect(failed(page)).toHaveCount(0);
 });
 
 test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, it can no longer be accepted", async ({
@@ -294,6 +329,10 @@ test("corrected while it waits: the customer's page shows it, and an «Acepto» 
     .getByRole("button", { name: "Sí, anular" })
     .click();
   await expect(toast(owner, "status", "Recepción anulada.")).toBeVisible();
+  // The shop's page no longer says it waits: nothing can accept it now.
+  await expect(pendingBadge(owner)).toHaveCount(0);
+  await expect(owner.getByText("El cliente aún no acepta")).toHaveCount(0);
+  await expect(owner.getByText("El cliente no la aceptó.")).toBeVisible();
   await accept(page, "Dora Ñ Cambio");
   await expect(page.getByText("Esta recepción está anulada")).toBeVisible();
   await expect(page.getByRole("button", { name: "Acepto" })).toHaveCount(0);
@@ -395,6 +434,7 @@ test("the estimated date on the link: after the diagnosis until it is set, then 
   await owner.goto(receptionPage(id));
   await owner.getByRole("link", { name: "Poner fecha estimada" }).click();
   await typeEstimate(owner, 2, "3:00 p. m.");
+  await shots(owner, "fecha-estimada");
   await owner.getByRole("button", { name: "Guardar fecha estimada" }).click();
   await expect(
     toast(owner, "status", "Fecha estimada guardada.", "success"),
@@ -408,12 +448,14 @@ test("the estimated date on the link: after the diagnosis until it is set, then 
   await expect(
     owner.getByRole("region", { name: "Historial" }).getByRole("listitem"),
   ).toHaveCount(2);
+  await shots(owner, "recepcion-fecha-historial");
   await page.reload();
   await expect(block).toContainText("11:00");
   await expect(block).toContainText(
     /Actualizada el \d{1,2} de \p{L}+ de \d{4}, /u,
   );
   await expect(block).not.toContainText("Se la informamos");
+  await shots(page, "enlace-fecha");
 
   // The shop's landline marked «¿Este fijo tiene WhatsApp?» in Ajustes: «Escribir al taller».
   await owner.goto("/app/ajustes");

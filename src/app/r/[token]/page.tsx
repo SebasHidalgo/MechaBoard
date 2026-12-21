@@ -48,7 +48,7 @@ import { newFormToken } from "@/server/actions/once";
 import { clientIp } from "@/server/ip";
 import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
 import { AcceptButton } from "./AcceptButton";
-import { acceptReceiptAction } from "./actions";
+import { AcceptForm } from "./AcceptForm";
 import { Block, Limited, Unavailable } from "./parts";
 
 // What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too.
@@ -76,7 +76,7 @@ export async function generateMetadata(
 }
 
 // «Acepto»'s answer, by its code in the address; each shown only when the page's own state agrees.
-const ANSWERS = ["aceptada", "ya", "nombre", "cambio"] as const;
+const ANSWERS = ["aceptada", "ya", "nombre", "cambio", "error"] as const;
 type Said = (typeof ANSWERS)[number];
 
 export default async function Page({
@@ -127,6 +127,11 @@ function ReceiptPage({
       </p>
     ) : null;
   const askShop = `Hola, le escribo por la recepción ${number}${r.no_plate ? "" : ` (placa ${plate})`}.`;
+  const failed = (
+    <Notice tone="danger" title="No se pudo enviar su aceptación">
+      Intente de nuevo. Si sigue sin poder, llame o escriba al taller.
+    </Notice>
+  );
   return (
     <div className="surface-app min-h-svh bg-surface">
       <header className="surface-inverse">
@@ -446,8 +451,9 @@ function ReceiptPage({
                 {r.terms_text}
               </blockquote>
             </figure>
-            <form action={acceptReceiptAction} className="grid gap-4">
-              <input type="hidden" name="formToken" value={newFormToken()} />
+            {/* A failure: here before the scripts, in the form with them. */}
+            {said === "error" && failed}
+            <AcceptForm formToken={newFormToken()} failed={failed}>
               <input type="hidden" name="token" value={token} />
               {/* What this page showed: changed meanwhile, the database asks to review it again. */}
               <input type="hidden" name="seen" value={r.seen} />
@@ -473,7 +479,7 @@ function ReceiptPage({
                 )}
               </div>
               <AcceptButton />
-            </form>
+            </AcceptForm>
             <p className="text-app-label text-ink-muted">
               ¿Algo no está bien? No acepte:{" "}
               <a
