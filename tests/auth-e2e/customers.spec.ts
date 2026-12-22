@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -6,20 +5,26 @@ import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
+import {
+  fisica,
+  landline,
+  mobile,
+  plateOf,
+  serial,
+  stamp,
+} from "../support/unique";
 
 // The customer screens (F2-D, docs/f2.md): search, new and edit, the duplicate, each role's view, isolation, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
-const fixed = () => `2${String(randomInt(1_000_000, 9_999_999))}`;
-const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
+const fixed = () => landline();
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `cli-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `cli-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -148,9 +153,7 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await expect(page.getByRole("combobox", { name: "Tipo" })).toBeHidden();
   await field(page, "Razón social").fill("Acarreos Ñandú del Valle S.A.");
   await field(page, "Teléfono").fill(shown(mobile()));
-  await field(page, "Cédula jurídica").fill(
-    `3-101-${randomInt(100_000, 999_999)}`,
-  );
+  await field(page, "Cédula jurídica").fill(`3-101-${serial()}`);
   await field(page, "Nombre").fill("Íñigo Muñoz");
   await page.getByRole("button", { name: "Guardar cliente" }).click();
   await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
@@ -208,9 +211,9 @@ test("an identification is found only on «Buscar»: a short física completed, 
   browser,
 }) => {
   const t = await team("cedula");
-  const [a, b] = [randomInt(100, 999), randomInt(100, 999)];
+  const [a, b] = [serial().slice(-3), serial().slice(-3)];
   const cedula = `10${a}0${b}`;
-  const passport = `XK${randomInt(100_000, 999_999)}`;
+  const passport = plateOf("XK");
   await customer(t, {
     name: "Irene Ñ Cédula",
     phone: mobile(),

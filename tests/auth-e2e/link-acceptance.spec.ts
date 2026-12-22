@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
@@ -11,6 +10,7 @@ import { ANSWERED, TO_CUSTOMER } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { stamp, testIp } from "../support/unique";
 
 // Accepting through the link (docs/f2.md, R14, F2-J3, F2-J4): received «por enlace», pending; the customer's code, then «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -38,7 +38,7 @@ async function guest(browser: Browser, { scripts = true } = {}) {
     viewport: { width: 390, height: 844 },
   });
   opened.push(context);
-  const ip = `198.51.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+  const ip = testIp();
   const tab = async () => {
     const page = await context.newPage();
     await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
@@ -62,8 +62,7 @@ async function atReceiving(t: Team) {
   return { ...d, plate: plateShown(plate, false) };
 }
 /** A customer's address of its own in the stack's Mailpit: the link's codes go there (F2-J4). */
-const mailbox = (tag: string) =>
-  `dora.${tag}.${Date.now()}${randomInt(1000)}@example.com`;
+const mailbox = (tag: string) => `dora.${tag}.${stamp()}@example.com`;
 /** Received by reception, the customer not there: pending their «Acepto»; their email set, which the link's code needs. */
 async function receivedPending(t: Team) {
   const d = await atReceiving(t);

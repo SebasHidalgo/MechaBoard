@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,6 +11,7 @@ import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
+import { mobile, plateOf } from "../support/unique";
 
 // Step 6's belongings in the database (docs/f2.md, F2-G2): their shape, the items, how many, the note, the roles and the shop.
 
@@ -27,11 +27,11 @@ const ctx = (t: Team, role: Role) => ({
 async function draft(t: Team = shop) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Cosas', $2) RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [t.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c.rows[0].id, `ZP${randomInt(10_000_000)}`],
+    [t.shopId, c.rows[0].id, plateOf("ZP")],
   );
   const vehicle = v.rows[0].id as string;
   const rows = await as(

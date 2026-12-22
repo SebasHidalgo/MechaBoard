@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -18,6 +17,7 @@ import {
 } from "../support/normalize-cases";
 import seed from "../../prisma/seed.json";
 import { rollback } from "./support/rollback";
+import { mobile, plateOf } from "../support/unique";
 
 // The server and the database normalize alike (docs/f2.md, "Normalization"): one answer per input.
 
@@ -37,12 +37,12 @@ async function storedVin(typed: string) {
       rows: [customer],
     } = await c.query(
       "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ñ VIN', $2) RETURNING id",
-      [SHOP, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+      [SHOP, `+506${mobile()}`],
     );
     const written = await c
       .query(
         "INSERT INTO vehicles (shop_id, customer_id, plate, vin, type) VALUES ($1, $2, $3, $4, 'automobile') RETURNING vin",
-        [SHOP, customer.id, `ÑV${randomInt(10_000_000)}`, typed],
+        [SHOP, customer.id, plateOf("ÑV"), typed],
       )
       .then(
         (r) => r.rows[0].vin as string,

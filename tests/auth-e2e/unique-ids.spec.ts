@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { receptionNumber } from "../../src/lib/acceptance";
@@ -9,14 +8,15 @@ import { arranged, type Team } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
+import { mobile, plateOf } from "../support/unique";
 
 // The router keeps the routes left hidden in the document (cacheComponents): a form there and the one shown never share an id (F2-J4).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const { team, written, draft } = arranged(db);
 
-const phone = () => `+5068${randomInt(1_000_000, 9_999_999)}`;
-const plate = () => `DÑ${randomInt(100_000, 999_999)}`;
+const phone = () => `+506${mobile()}`;
+const plate = () => plateOf("DÑ");
 const NAME = "Iris Ñ Ids";
 
 // A customer with two cars, written by the shop's owner.

@@ -16,6 +16,7 @@ import { choose } from "../support/select";
 import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
+import { stamp } from "../support/unique";
 
 // Opening a shop from Administración's invitation (R4–R10, amendments 4 and 8), on a phone.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -31,8 +32,6 @@ async function newContext(browser: Browser) {
   opened.push(context);
   return context;
 }
-
-const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 test("the link: the code to its address shown masked, Sus datos, Su taller, and the shop opens", async ({
   page,

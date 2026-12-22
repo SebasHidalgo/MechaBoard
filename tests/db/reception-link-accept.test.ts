@@ -1,9 +1,10 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // Accepting through the link (docs/f2.md, R8, R10, F2-J3): received pending when the customer is not there, accepted once from their page.
 
@@ -31,11 +32,11 @@ const COUNTER = `status = 'received', accepted_by = 'Ana Ñ Mostrador', ${TERMS}
 async function receivedAs(set: string, t: Team = shop) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Ana Ñ Enlace', $2, 'ana.enlace@example.com') RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [t.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c.rows[0].id, `AE${randomInt(100_000, 999_999)}`],
+    [t.shopId, c.rows[0].id, plateOf("AE")],
   );
   const rows = await as(
     "app_user",

@@ -1,9 +1,10 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { mobile, plateOf, stamp } from "../support/unique";
 
 // F2-F5: without scripts a page that redirects, is not found or is for another role still answers, never a blank page.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -12,7 +13,7 @@ test.afterAll(() => db.end());
 const NOT_FOUND = "No encontramos esa página";
 
 async function account(tag: string) {
-  const email = `blanco-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `blanco-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, `Persona Ñ ${tag}`);
   const { rows } = await db.query<{ id: string }>(
@@ -51,13 +52,13 @@ async function shop() {
     o.id,
     `INSERT INTO customers (shop_id, kind, name, phone)
      VALUES ($1, 'person', 'Ana Ñ Blanco', $2) RETURNING id`,
-    [shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
+    [shopId, `+506${mobile()}`],
   );
   const vehicle = await written(
     o.id,
     `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
      VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
-    [shopId, customer, `BL${randomInt(100_000, 999_999)}`],
+    [shopId, customer, plateOf("BL")],
   );
   const draft = await written(
     o.id,

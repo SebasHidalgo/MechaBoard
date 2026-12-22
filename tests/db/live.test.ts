@@ -1,10 +1,11 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
 import { receiveAsOwner } from "../support/received";
+import { mobile as digits, plateOf } from "../support/unique";
 
 // Live updates (docs/realtime.md): who may hear which topic, as Realtime asks the database, and the signals the triggers send.
 
@@ -13,8 +14,8 @@ let shop: Team;
 let other: Team;
 const ROLES: Role[] = ["owner", "admin", "reception", "mechanic"];
 
-const mobile = () => `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const plate = () => `LV${randomInt(10_000_000)}`;
+const mobile = () => `+506${digits()}`;
+const plate = () => plateOf("LV");
 const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,

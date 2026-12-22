@@ -1,17 +1,17 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import { lastYear } from "../../src/lib/vehicle-form";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose, expectReachable, sent, type How } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
+import { mobile, serial, stamp } from "../support/unique";
 
 // Every select of the app opens and picks as a person uses it: tapped on a phone, clicked on a computer, and by its keys (F2-F3).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 async function person(tag: string, name: string) {
-  const email = `sel-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `sel-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -42,7 +42,7 @@ async function shop(label: string) {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO customers (shop_id, kind, name, phone)
        VALUES ($1, 'person', 'Begoña Selecta', $2) RETURNING id`,
-      [shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
+      [shopId, `+506${mobile()}`],
     );
     await client.query("COMMIT");
     return { owner, lucia, shopId, customerId: rows[0].id };
@@ -57,7 +57,7 @@ async function shop(label: string) {
 const ways: How[] = ["pointer", "keyboard"];
 
 test("the shop's, the team's and the history's selects", async ({ page }) => {
-  const s = await shop(`eq${randomInt(1000)}`);
+  const s = await shop(`eq${serial()}`);
   await signIn(page, s.owner.email);
 
   for (const how of ways) {
@@ -108,7 +108,7 @@ test("the shop's, the team's and the history's selects", async ({ page }) => {
 });
 
 test("a customer's and a vehicle's selects", async ({ page }) => {
-  const s = await shop(`cv${randomInt(1000)}`);
+  const s = await shop(`cv${serial()}`);
   await signIn(page, s.owner.email);
   for (const how of ways) {
     await page.goto("/app/clientes/nuevo");
@@ -133,13 +133,13 @@ test("a customer's and a vehicle's selects", async ({ page }) => {
 test("the year picker opens where every year can be tapped, in each vehicle form", async ({
   page,
 }) => {
-  const s = await shop(`an${randomInt(1000)}`);
+  const s = await shop(`an${serial()}`);
   await signIn(page, s.owner.email);
   // The picker's first page: the last year allowed (next year) and the eleven before it.
   const last = lastYear();
   for (const path of [
     `/app/clientes/${s.customerId}/vehiculos/nuevo`,
-    `/app/recibir?placa=BÑT${randomInt(100, 999)}&agregar=1`,
+    `/app/recibir?placa=BÑT${serial().slice(-3)}&agregar=1`,
   ]) {
     await page.goto(path);
     const year = page.getByRole("textbox", { name: /^Año/ });

@@ -16,6 +16,7 @@ import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import { totp } from "../support/totp";
 import { expect, test } from "../support/test";
+import { stamp } from "../support/unique";
 
 // Administración (R11, amendments 2 and 6): two factors, then invitations to open a shop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -40,7 +41,6 @@ async function newContext(browser: Browser) {
   return context;
 }
 
-const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const scripts = "**/_next/static/chunks/**/*.js";
 const listAdmin = (email: string) =>
   db.query(

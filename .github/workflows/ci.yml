@@ -47,6 +47,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm env:check
+      # The base commit is here since changed.mjs fetched it.
+      - run: node tools/ci/migration-names.mjs "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm knip

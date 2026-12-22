@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -11,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { teamShop } from "./support/team";
+import { mobile, plateOf, stamp, testIp } from "../support/unique";
 
 // The link's code through its actions (F2-J4): sent, confirmed, left; refused by the provider; never the code, the tokens or the address in the logs, Sentry or PostHog.
 
@@ -82,14 +82,14 @@ async function linked(email: string) {
     await createCustomer(shop.ctx.owner, {
       kind: "person",
       name: "Ana Ñ Código",
-      phone: `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone: mobile(),
       email,
     })
   ).id;
   const vehicle = (
     await createVehicle(shop.ctx.owner, {
       customerId: customer,
-      plate: `CÑ${randomInt(10_000, 99_999)}`,
+      plate: plateOf("CÑ"),
       noPlate: false,
       type: "automobile",
       makeId: null,
@@ -151,7 +151,7 @@ afterAll(async () => {
   await owner.end();
 });
 beforeEach(() => {
-  fake.ip = `203.0.113.${randomInt(1, 254)}`;
+  fake.ip = testIp();
   fake.jar.clear();
   fake.sentry.length = 0;
   fake.tracked.length = 0;
@@ -175,7 +175,7 @@ afterEach(() => {
 
 describe("the link's code through its actions (F2-J4)", () => {
   it("sends one, says a wrong one at its field, confirms a pasted one into this browser's cookie, and «Salir» ends it; nothing secret in the logs, Sentry or PostHog", async () => {
-    const email = `ana.codigo.${randomInt(1e6)}@example.com`;
+    const email = `ana.codigo.${stamp()}@example.com`;
     const token = await linked(email);
     expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
       `/r/${token}?codigo=enviado`,
@@ -214,7 +214,7 @@ describe("the link's code through its actions (F2-J4)", () => {
   });
 
   it("a provider that refuses: the page says it was not sent, Sentry hears only the error's kind, and the code does not count as live", async () => {
-    const email = `no-llega.${randomInt(1e6)}@example.com`;
+    const email = `no-llega.${stamp()}@example.com`;
     const token = await linked(email);
     expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
       `/r/${token}?codigo=no-salio`,

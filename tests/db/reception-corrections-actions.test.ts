@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -12,6 +11,7 @@ import {
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // Correcting and voiding a received reception (F2-H2, R12): the actions and the module, called directly; each rule the pages show, the server holds.
 
@@ -58,7 +58,6 @@ const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 
 const as = (role: Role, s = shop) => {
   fake.session = { ctx: s.ctx[role] };
@@ -88,7 +87,7 @@ async function received(s = shop) {
   const vehicle = (
     await createVehicle(s.ctx.owner, {
       customerId: customer,
-      plate: `CÑ${randomInt(10_000, 99_999)}`,
+      plate: plateOf("CÑ"),
       noPlate: false,
       type: "automobile",
       makeId: null,

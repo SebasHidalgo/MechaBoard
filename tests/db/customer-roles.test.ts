@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { DuplicateCustomerError, DuplicatePlateError } from "@/server/db";
@@ -18,6 +17,7 @@ import {
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { fisica, juridica, mobile, plateOf } from "../support/unique";
 
 // R12 for customers and vehicles (docs/f2.md): each role through the server, then the same through SQL as app_user.
 
@@ -28,10 +28,7 @@ let other: Awaited<ReturnType<typeof teamShop>>;
 let known: { id: string; phone: string; id_number: string };
 let vehicle: string;
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
-const juridica = () => `3101${String(randomInt(1_000_000)).padStart(6, "0")}`;
-const plate = () => `RR${randomInt(10_000_000)}`;
+const plate = () => plateOf("RR");
 const sqlAs = (role: Role, sql: string, params: unknown[] = []) =>
   as(
     "app_user",

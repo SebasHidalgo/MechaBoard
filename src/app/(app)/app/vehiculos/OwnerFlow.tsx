@@ -43,7 +43,8 @@ type Flow = {
   search: (q: string, asked?: boolean) => void;
   searching: boolean;
   failed: boolean;
-  add: () => void;
+  // With what the search box says, searched or not yet.
+  add: (typed: string) => void;
   // Where focus goes once the flow moves, counted so the same place twice still moves it.
   focus: { to: "search" | "card"; n: number } | null;
 };
@@ -158,9 +159,12 @@ export function OwnerFlow({
     if (answer?.ok) setResults(answer.data);
     else setFailed(true);
   };
-  const add = () => {
+  const add = (typed: string) => {
+    const q = typed.trim();
+    // Typed and not searched yet: the form starts with it, and the list is ready for «Cancelar».
+    if (q !== query) void search(q);
     setAdding(true);
-    mirror({ nuevo: "1", q: query, buscar: sent(asked) });
+    mirror({ nuevo: "1", q, buscar: sent(q === query && asked) });
   };
   const back = (owner: Owner | null) => {
     setAdding(false);

@@ -1,12 +1,14 @@
 import { test as base, type BrowserContextOptions } from "@playwright/test";
+import { testIp } from "./unique";
 
 export { expect } from "@playwright/test";
 
-const octet = () => Math.floor(Math.random() * 250) + 1;
-const ip = () => `10.${octet()}.${octet()}.${octet()}`;
 const ownIp = (o?: BrowserContextOptions): BrowserContextOptions => ({
   ...o,
-  extraHTTPHeaders: { ...o?.extraHTTPHeaders, "x-forwarded-for": ip() },
+  extraHTTPHeaders: {
+    ...o?.extraHTTPHeaders,
+    "x-forwarded-for": testIp(base.info().parallelIndex),
+  },
 });
 
 // Each test, and each context it opens, its own client IP, as each person has: the sign-in limit counts codes per IP (src/server/modules/signin/limit.ts).

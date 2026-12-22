@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { dayShown } from "../../src/lib/calendar";
@@ -10,13 +9,13 @@ import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { receiveAsOwner } from "../support/received";
 import { chipOf } from "../support/damages";
+import { mobile, stamp } from "../support/unique";
 
 // Receiving a vehicle (F2-F, F2-F4; docs/f2.md, R8): one page, the plate as step 1, steps saved on the server, each role, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
 const STEP = (n: number) =>
   new RegExp(
@@ -27,7 +26,7 @@ const RECEIVED = /\/app\/recepciones\/([0-9a-f-]{36})(\?aviso=[\w-]+)?$/;
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `rec-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `rec-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -566,6 +565,51 @@ test("from «Recibir», an unknown plate comes filled in as searched, and no typ
     [t.shopId],
   );
   expect(rows).toEqual([{ plate: "MOT123456", type: "motorcycle" }]);
+});
+
+// F2-J5, `main`'s red run after #69: the search waits 200 ms after the last key, held here by the clock.
+test("«Cliente nuevo» or a choice right after typing, before the search goes: the name as typed, and no late search moves the address", async ({
+  page,
+}) => {
+  const t = await team("pausa");
+  const luis = await customer(t, "Luis Ñ Pausa");
+  await signIn(page, t.reception.email);
+  await page.clock.install();
+  await page.goto("/app/recibir?placa=BÑT654&agregar=1");
+  const owner = page.getByRole("region", { name: "Dueño" });
+  const find = owner.getByRole("searchbox", { name: "Buscar al dueño" });
+  await find.fill("luis");
+  const row = owner.getByRole("button", { name: /Luis Ñ Pausa/ });
+  await expect(row).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+
+  await find.fill("Marta Ñ Pausa");
+  await owner.getByRole("button", { name: "Cliente nuevo" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Nombre completo", exact: true }),
+  ).toHaveValue("Marta Ñ Pausa");
+  const address = () => Object.fromEntries(new URL(page.url()).searchParams);
+  const adding = {
+    placa: "BÑT654",
+    agregar: "1",
+    nuevo: "1",
+    q: "Marta Ñ Pausa",
+  };
+  await expect.poll(address).toEqual(adding);
+  await page.clock.runFor(1_000);
+  expect(address()).toEqual(adding);
+
+  // Back at the list, a row chosen within the pause: the address keeps the choice.
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await find.fill("luis");
+  await page.clock.runFor(1_000);
+  await expect(row).toBeVisible();
+  await find.fill("luis ñ");
+  await row.click();
+  const chosen = { placa: "BÑT654", agregar: "1", cliente: luis };
+  await expect.poll(address).toEqual(chosen);
+  await page.clock.runFor(1_000);
+  expect(address()).toEqual(chosen);
 });
 
 test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer's form stays as typed, and says why", async ({

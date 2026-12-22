@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page, Request } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -6,6 +5,7 @@ import { liveDoor, liveFetches, nudge } from "../support/live";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
+import { mobile, plateOf, serial, stamp } from "../support/unique";
 
 // F2-F5: what a live signal fetches: «En curso»'s count on «Recibir» (live, by role, none at zero), and the plate step only for what it shows.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -13,7 +13,7 @@ test.afterAll(() => db.end());
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `cuenta-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `cuenta-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -62,13 +62,13 @@ async function written(t: Team, sql: string, params: unknown[]) {
     client.release();
   }
 }
-const plate = () => `LF${randomInt(100_000, 999_999)}`;
+const plate = () => plateOf("LF");
 const customer = (t: Team) =>
   written(
     t,
     `INSERT INTO customers (shop_id, kind, name, phone)
      VALUES ($1, 'person', 'Ana Ñ Cuenta', $2) RETURNING id`,
-    [t.shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
+    [t.shopId, `+506${mobile()}`],
   );
 const vehicle = (t: Team, customerId: string, p = plate()) =>
   written(
@@ -88,7 +88,7 @@ const saved = (t: Team, draft: string) =>
   written(
     t,
     "UPDATE receptions SET brought_by_name = $2 WHERE id = $1 RETURNING id",
-    [draft, `Beto ${randomInt(1000)}`],
+    [draft, `Beto ${serial()}`],
   );
 
 // Signals sent before a page loads are replayed to it from its read minus 2 s (liveSince): its counts start past them.

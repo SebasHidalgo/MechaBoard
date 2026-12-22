@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -15,6 +15,7 @@ import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
+import { mobile, plateOf } from "../support/unique";
 
 // Receiving a vehicle's actions and module (F2-F), called directly: each rule a step shows, the server holds (docs/tenancy.md).
 
@@ -80,12 +81,11 @@ const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 // A plate of its own for each test, RÑ and five digits, never the same twice: of 38 random ones, two sometimes were.
 const plates = new Set<string>();
 function plate() {
   for (;;) {
-    const p = `RÑ${randomInt(10_000, 99_999)}`;
+    const p = plateOf("RÑ");
     if (!plates.has(p)) return plates.add(p) && p;
   }
 }

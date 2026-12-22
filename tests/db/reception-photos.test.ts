@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runRetention } from "@/server/modules/retention";
@@ -6,6 +6,7 @@ import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // Step 7's photos (docs/f2.md, R9, F2-I): the rows, the step's rule, who sees them, retention, and Storage's own policies.
 
@@ -26,11 +27,11 @@ const ctx = (t: Team, role: Role) => ({
 async function draft(t: Team = shop, role: Role = "reception") {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Foto', $2) RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [t.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c.rows[0].id, `FT${randomInt(10_000_000)}`],
+    [t.shopId, c.rows[0].id, plateOf("FT")],
   );
   const rows = await as(
     "app_user",

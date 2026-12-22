@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -6,16 +5,16 @@ import { choose, sent, skin } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { mobile, stamp } from "../support/unique";
 
 // Every form shows what was saved when it is opened again in the app, without a reload (F2-G3; docs/forms.md, "What a form shows").
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${randomInt(1_000_000, 9_999_999)}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
 
 async function person(tag: string, name: string) {
-  const email = `saved-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `saved-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(

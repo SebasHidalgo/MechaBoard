@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { lastYear } from "@/lib/vehicle-form";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
+import { mobile, plateOf, serial } from "../support/unique";
 
 // The vehicles table's own rules, its owners' history and the catalog's misses (docs/f2.md, "The data model").
 
@@ -26,8 +27,7 @@ const typedMakes: string[] = [];
 const carTyped = `Autos ${make}`;
 typedMakes.push(carTyped.toLowerCase());
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const plate = () => `ZZ${randomInt(10_000_000)}`;
+const plate = () => plateOf("ZZ");
 async function customer(shopId: string, name: string) {
   const { rows } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
@@ -216,7 +216,7 @@ describe("what a vehicle row may hold", () => {
   });
 
   it("stores the plate normalized, and a free identifier marked as such", async () => {
-    const digits = String(randomInt(100, 999));
+    const digits = serial().slice(-3);
     expect((await insert({ plate: `bñr-${digits}` })).plate).toBe(
       `BÑR${digits}`,
     );
@@ -384,7 +384,7 @@ describe("a catalog make or model of the vehicle's type (MB032)", () => {
 
 describe("one vehicle per plate in a shop (R5)", () => {
   it("the same plate twice is refused, however it is written", async () => {
-    const digits = String(randomInt(100, 999));
+    const digits = serial().slice(-3);
     await insert({ plate: `BÑR ${digits}` });
     expect(await refusal(insert({ plate: `bñr-${digits}` }))).toBe(
       "23505 vehicles_shop_id_no_plate_plate_key",

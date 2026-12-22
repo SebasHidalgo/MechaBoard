@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,6 +6,7 @@ import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // Steps 3, 4 and 6 required in the database (R8, F2-H3's second PR): MB038, MB039, MB040.
 
@@ -46,11 +47,11 @@ const ok = (answer: unknown) => {
 async function draft() {
   const { rows: c } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Pasos', $2) RETURNING id",
-    [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [shop.shopId, `+506${mobile()}`],
   );
   const { rows: v } = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [shop.shopId, c[0].id, `RQ${randomInt(10_000_000)}`],
+    [shop.shopId, c[0].id, plateOf("RQ")],
   );
   const started = await as(
     "app_user",
@@ -227,11 +228,11 @@ describe("a move between the steps (F2-I3)", () => {
   it("an erased owner: a move writes no step past the vehicle's (MB029), as a plain save", async () => {
     const { rows: c } = await owner.query(
       "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Borrada Ñ Pasos', $2) RETURNING id",
-      [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+      [shop.shopId, `+506${mobile()}`],
     );
     const { rows: v } = await owner.query(
       "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-      [shop.shopId, c[0].id, `RB${randomInt(10_000_000)}`],
+      [shop.shopId, c[0].id, plateOf("RB")],
     );
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       c[0].id,

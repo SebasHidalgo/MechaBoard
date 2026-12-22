@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -12,6 +11,7 @@ import {
 import type { Role } from "@/shared/permissions";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
+import { mobile, plateOf, testIp } from "../support/unique";
 
 // The customer's «Acepto» through their link (F2-J3): the action, the module and Inicio's list, called directly; each rule the pages show, the server and the database hold.
 
@@ -80,7 +80,7 @@ const landing = (e: unknown) =>
 const row = async (id: string) =>
   (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
 const freshIp = () => {
-  fake.ip = `198.51.100.${randomInt(1, 254)}`;
+  fake.ip = testIp();
 };
 
 // A reception received today by reception, for the customer to accept through the link unless told; with its link made.
@@ -90,14 +90,14 @@ async function received(via: "counter" | "link" = "link", s: Team = shop) {
     await createCustomer(s.ctx.owner, {
       kind: "person",
       name: "Ana Ñ Enlace",
-      phone: `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone: mobile(),
       email: "ana.enlace@example.com",
     })
   ).id;
   const vehicle = (
     await createVehicle(s.ctx.owner, {
       customerId: customer,
-      plate: `GÑ${randomInt(10_000, 99_999)}`,
+      plate: plateOf("GÑ"),
       noPlate: false,
       type: "automobile",
       makeId: null,

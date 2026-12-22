@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -7,6 +6,7 @@ import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { mobile, plateOf, stamp } from "../support/unique";
 
 // F2-F5: a person's action always goes out while a live update is fetched; it waits behind it, working, and is never dropped (docs/realtime.md).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -14,7 +14,7 @@ test.afterAll(() => db.end());
 
 type Owner = { email: string; id: string; shopId: string };
 async function owner(tag: string): Promise<Owner> {
-  const email = `acciones-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `acciones-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, `Dueña ${tag}`);
   const { rows } = await db.query<{ id: string }>(
@@ -52,7 +52,7 @@ const customer = (o: Owner, name: string) =>
     o,
     `INSERT INTO customers (shop_id, kind, name, phone)
      VALUES ($1, 'person', $2, $3) RETURNING id`,
-    [o.shopId, name, `+5068${randomInt(1_000_000, 9_999_999)}`],
+    [o.shopId, name, `+506${mobile()}`],
   );
 
 // The fetch is at the door when the person presses; slow, it stays there a while, and their action waits, working.
@@ -107,7 +107,7 @@ for (const pace of ["fast", "slow"] as const) {
       o,
       `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
        VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
-      [o.shopId, c, `AC${randomInt(100_000, 999_999)}`],
+      [o.shopId, c, plateOf("AC")],
     );
     const r = await written(
       o,
@@ -204,7 +204,7 @@ for (const pace of ["fast", "slow"] as const) {
     page,
   }) => {
     const o = await owner(`fuera-${pace}`);
-    const email = `fuera-${pace}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+    const email = `fuera-${pace}+${stamp()}@mechaboard.test`;
     await createAccount(email);
     await named(email, `Admin Ñ Fuera ${pace}`);
     const { rows } = await db.query<{ id: string }>(

@@ -1,9 +1,10 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // The deploy's catalog step (tools/db/catalog-loader.mjs), on makes of this run's own, each test in a transaction it rolls back.
 
@@ -60,12 +61,12 @@ async function vehicle(
 ) {
   const { rows } = await c.query(
     `INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ñ carga', $2) RETURNING id`,
-    [shop.shopId, `8${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [shop.shopId, mobile()],
   );
   const made = await c.query(
     `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id)
      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, updated_at`,
-    [shop.shopId, rows[0].id, `ZZ${randomInt(10_000_000)}`, type, make, model],
+    [shop.shopId, rows[0].id, plateOf("ZZ"), type, make, model],
   );
   return made.rows[0] as { id: string; updated_at: Date };
 }

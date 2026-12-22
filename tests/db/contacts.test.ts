@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { InviteEmailError, withShop, type ShopContext } from "@/server/db";
@@ -14,6 +14,7 @@ import {
   revokeInvitation,
 } from "@/server/modules/shops/members";
 import { ForbiddenError, type Role } from "@/shared/permissions";
+import { serial } from "../support/unique";
 
 // #19: who reads a colleague's phone and email: docs/tenancy.md, "Contact data".
 
@@ -35,7 +36,7 @@ async function person(name: string, n: number) {
   const id = randomUUID();
   profiles.push(id);
   const email = `contacto-${n}-${randomUUID()}@example.com`;
-  const phone = `8${String(n).padStart(3, "0")}-${String(randomInt(10_000)).padStart(4, "0")}`;
+  const phone = `8${String(n).padStart(3, "0")}-${serial().slice(-4)}`;
   await newProfile(id, name, null, email);
   await owner.query("UPDATE profiles SET phone = $2 WHERE id = $1", [
     id,

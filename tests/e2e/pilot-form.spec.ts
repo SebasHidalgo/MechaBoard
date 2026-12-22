@@ -9,6 +9,7 @@ import {
   onceFromAddress,
   toast,
 } from "../support/toasts";
+import { testIp } from "../support/unique";
 
 // PILOT_FAKE=1 (playwright.config.ts) writes saves, emails and drops to PILOT_FAKE_LOG instead.
 
@@ -27,8 +28,7 @@ async function expectSent(page: Page) {
 }
 
 // Each test gets its own client IP, so the rate limit and the log count it alone.
-const randomIp = () =>
-  `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join(".")}`;
+const ownIp = () => testIp(test.info().parallelIndex);
 
 type Event = { event: string; ipHash: string; detail: string };
 function events(ip: string): Event[] {
@@ -78,7 +78,7 @@ async function sendToServer(form: Locator, submit = () => send(form)) {
 test("consent error, then the box, then send again: saved and emailed", async ({
   page,
 }) => {
-  const ip = randomIp();
+  const ip = ownIp();
   const form = await openForm(page, ip);
   await fill(form, false);
   await send(form);
@@ -104,7 +104,7 @@ test("the answer's toast shows once: never again by link, Back, Forward or a rel
 }) => {
   test.setTimeout(90_000);
   await countToasts(page);
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await sendToServer(form);
   await neverAgain(page, /^Recibimos su solicitud\.$/, {
@@ -124,7 +124,7 @@ test.describe("with JavaScript off", () => {
   test("a send's answers show: each field's problem at its field with its toast, the thank-you, a refusal's toast", async ({
     page,
   }) => {
-    const form = await openForm(page, randomIp());
+    const form = await openForm(page, ownIp());
     await fill(form, false);
     await form.getByLabel(/WhatsApp/).fill("2222-3333");
     const posted = page.waitForResponse((r) => r.request().method() === "POST");
@@ -191,7 +191,7 @@ test("a sent answer before the scripts shows once: the address forgets it", asyn
 });
 
 test("an autofill-speed send is saved", async ({ page }) => {
-  const ip = randomIp();
+  const ip = ownIp();
   const form = await openForm(page, ip);
   // Filled and sent in one browser task, as autofill does.
   await sendToServer(form, () =>
@@ -220,7 +220,7 @@ test("an autofill-speed send is saved", async ({ page }) => {
 test("a filled honeypot is dropped and logged, never saved", async ({
   page,
 }) => {
-  const ip = randomIp();
+  const ip = ownIp();
   const form = await openForm(page, ip);
   await fill(form);
   await form
@@ -240,7 +240,7 @@ test("a sixth request in an hour from one IP is refused and logged", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  const ip = randomIp();
+  const ip = ownIp();
   for (let i = 0; i < 6; i++) {
     const form = await openForm(page, ip);
     await fill(form);
@@ -267,7 +267,7 @@ const scripts = "**/_next/static/chunks/**/*.js";
 test("before the scripts, a sent request lands on a plain page: a reload sends nothing again", async ({
   page,
 }) => {
-  const ip = randomIp();
+  const ip = ownIp();
   await page.route(scripts, (r) => r.abort());
   const form = await openForm(page, ip);
   await fill(form);
@@ -293,7 +293,7 @@ test("before the scripts, the sent page's link opened by someone else shows the 
   browser,
 }) => {
   await page.route(scripts, (r) => r.abort());
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await send(form);
   await expect(page).toHaveURL(/\/\?enviado=1#demo$/);
@@ -312,7 +312,7 @@ test("before the scripts, each field's problem is at its field after a 303, neve
   page,
 }) => {
   await page.route(scripts, (r) => r.abort());
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form, false);
   await form.getByLabel(/WhatsApp/).fill("2222-3333");
   const posted = page.waitForResponse((r) => r.request().method() === "POST");
@@ -372,7 +372,7 @@ test("before the scripts, the sixth request is refused with the same toast, afte
   page,
 }) => {
   test.setTimeout(90_000);
-  const ip = randomIp();
+  const ip = ownIp();
   await page.route(scripts, (r) => r.abort());
   for (let i = 0; i < 6; i++) {
     const form = await openForm(page, ip);
@@ -391,7 +391,7 @@ test("before the scripts, the sixth request is refused with the same toast, afte
 test("a send that never reaches the server is an error toast, and what was typed stays", async ({
   page,
 }) => {
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await page.route("**/*", (r) =>
     r.request().method() === "POST" && r.request().headers()["next-action"]
@@ -421,7 +421,7 @@ test("the form's fields are in the page's first HTML, once: only its token strea
 test("a double tap sends one request: the second answers as the first did", async ({
   page,
 }) => {
-  const ip = randomIp();
+  const ip = ownIp();
   const form = await openForm(page, ip);
   await fill(form);
   let answers = 0;
@@ -443,7 +443,7 @@ test("a double tap sends one request: the second answers as the first did", asyn
 test("the WhatsApp field: 8123-4567 as typed, +506 pasted, no 9th digit, its error gone on change", async ({
   page,
 }) => {
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   const phone = form.getByRole("textbox", { name: /WhatsApp/ });
   await expect(phone).toHaveAttribute("inputmode", "tel");
   await phone.pressSequentially("812345678");
@@ -467,7 +467,7 @@ test("the WhatsApp field: 8123-4567 as typed, +506 pasted, no 9th digit, its err
 test("rejects a name made of spaces, then clears the error", async ({
   page,
 }) => {
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await form.getByLabel("Su nombre").fill("   ");
   await send(form);
@@ -487,7 +487,7 @@ test("a field's problem never moves its neighbour in the row", async ({
     (page.viewportSize()?.width ?? 0) < 640,
     "one column below 640 px: no neighbour",
   );
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await form.getByLabel("Su nombre").fill("");
   const top = (label: string) =>
@@ -502,7 +502,7 @@ test("a field's problem never moves its neighbour in the row", async ({
 });
 
 test("rejects a landline for WhatsApp", async ({ page }) => {
-  const form = await openForm(page, randomIp());
+  const form = await openForm(page, ownIp());
   await fill(form);
   await form.getByLabel(/WhatsApp/).fill("2222-2222");
   await send(form);

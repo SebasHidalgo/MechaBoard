@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -7,17 +6,15 @@ import { expect, test } from "../support/test";
 import { shots } from "../support/shots";
 import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
+import { mobile, serial, stamp } from "../support/unique";
 
 // The catalog by type (F2-G3; docs/f2.md, "The catalog"): Tipo → Marca → Modelo, the shop's makes first, a type change, a vehicle off its type, the cache, small answers, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${randomInt(1_000_000, 9_999_999)}`;
-const unique = () => String(randomInt(100_000, 999_999));
-
 async function shop(tag: string) {
-  const email = `cat-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `cat-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, `Dueña ${tag}`);
   const { rows } = await db.query<{ id: string }>(
@@ -69,7 +66,7 @@ const vehicle = (
     s,
     `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year)
      VALUES ($1, $2, $3, $4, $5, $6, 2018) RETURNING id`,
-    [s.shopId, owner, `ÑC${unique()}`, type, make, model],
+    [s.shopId, owner, `ÑC${serial()}`, type, make, model],
   );
 // A vehicle saved before its make or model left its type: written past the guard, as a catalog load keeps one (tools/db/catalog-loader.mjs).
 async function offType(id: string, type: string) {
@@ -240,7 +237,7 @@ test("a type change keeps the make and model that fit it, and clears the rest sa
   await option(page, "Otro modelo: «Corolla»").click();
   await page
     .getByRole("textbox", { name: "Placa", exact: true })
-    .fill(`ÑC${unique()}`);
+    .fill(`ÑC${serial()}`);
   await save(page);
   await expect(page).toHaveURL(/\/app\/vehiculos\/[0-9a-f-]{36}/);
   const id = /vehiculos\/([0-9a-f-]{36})/.exec(page.url())![1];
@@ -390,7 +387,7 @@ test("the lists come from the server's cache, renewed when the catalog's version
 }) => {
   const s = await shop("cache");
   const ana = await customer(s, "Ana Ñ Caché");
-  const n = unique();
+  const n = serial();
   const id = `toyota-zz-e2e-${n}`;
   const name = `Ñ Caché ${n}`;
   const { rows } = await db.query<{ version: string }>(
@@ -504,7 +501,7 @@ test("without scripts: type, make and model are native selects, «Ver marcas» a
     "Otra marca",
   ]);
   await expect(page.getByLabel("Nombre de la marca")).toBeHidden();
-  const typed = `ÑC${unique()}`;
+  const typed = `ÑC${serial()}`;
   await plate.fill(typed);
   await year.fill("2016");
   await type.selectOption("pickup");

@@ -1,10 +1,10 @@
-import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as, owner } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // The estimated date (docs/f2.md, R8, F2-J3): received without one, set after the diagnosis by the roles that receive, each change a line.
 
@@ -28,11 +28,11 @@ const TERMS =
 async function draft() {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Ana Ñ Fecha', $2, 'ana.fecha@example.com') RETURNING id",
-    [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [shop.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [shop.shopId, c.rows[0].id, `FE${randomInt(100_000, 999_999)}`],
+    [shop.shopId, c.rows[0].id, plateOf("FE")],
   );
   const rows = await as(
     "app_user",

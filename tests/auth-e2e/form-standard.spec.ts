@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -7,19 +7,16 @@ import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
+import { fisica, landline, mobile, plateOf, stamp } from "../support/unique";
 
 // The form standard (docs/forms.md, F2-D2): shaped as typed, limits, hints, a phone's line, errors that go, live checks, what is kept.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
-const landline = () => `2${String(randomInt(1_000_000, 9_999_999))}`;
-const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
-
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `std-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `std-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -296,7 +293,7 @@ test("a filled text area keeps what was typed before the scripts arrived and whi
   const car = await owned(
     `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
      VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
-    [t.shopId, id, `NT${randomInt(100_000, 999_999)}`],
+    [t.shopId, id, plateOf("NT")],
   );
   const draft = await owned(
     `INSERT INTO receptions (shop_id, vehicle_id, step, reported)

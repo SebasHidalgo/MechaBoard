@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CODE_TRIES,
@@ -18,6 +18,7 @@ import {
   sessionOn,
 } from "./support/link-session";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // The link's own layer (docs/f2.md, R10, F2-J4): a code by email before the customer's page, then a 30-minute session; the database holds every rule.
 
@@ -40,15 +41,11 @@ async function pending(
 ) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Ana Código', $2, $3) RETURNING id",
-    [
-      t.shopId,
-      `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`,
-      email ?? "ana.antes@example.com",
-    ],
+    [t.shopId, `+506${mobile()}`, email ?? "ana.antes@example.com"],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c.rows[0].id, `CO${randomInt(100_000, 999_999)}`],
+    [t.shopId, c.rows[0].id, plateOf("CO")],
   );
   const r = await as(
     "app_user",
