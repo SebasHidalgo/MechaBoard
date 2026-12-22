@@ -19,19 +19,21 @@ export function Gate({
   // «Acepto» after the session ended (F2-J4): said here, a new code asked.
   ended: boolean;
 }) {
+  // A locked link, or one with no address, sends no code: nothing here asks for one.
+  const asks = !g.locked && g.email !== null;
   return (
     <div className="surface-app min-h-svh bg-surface">
       <ShopHeader name={g.shopName} phone={g.shopPhone} narrow />
       <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-14 sm:px-8 sm:pt-10">
         {said === "salio" && (
           <Notice title="Salió de la recepción">
-            Para verla de nuevo, pida otro código.
+            {asks && "Para verla de nuevo, pida otro código."}
           </Notice>
         )}
         {ended && (
           <Notice tone="warning" title="Su sesión terminó">
-            Por seguridad se cierra sola. Pida un código nuevo y vuelva a
-            aceptar.
+            Por seguridad se cierra sola.
+            {asks && " Pida un código nuevo y vuelva a aceptar."}
           </Notice>
         )}
         {!g.locked && <CodeNotices g={g} said={said} />}

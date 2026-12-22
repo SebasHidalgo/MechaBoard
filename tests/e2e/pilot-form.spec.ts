@@ -142,6 +142,8 @@ test.describe("with JavaScript off", () => {
     await expect(
       toast(page, "alert", /^Sus datos no se guardaron/, "warning"),
     ).toBeVisible();
+    // WebKit goes back to #demo as the load ends: a click before it lands elsewhere.
+    await page.waitForLoadState("load");
     // Typed again, as the toast asks: sent, its thank-you in the form's place.
     await fill(form);
     await send(form);

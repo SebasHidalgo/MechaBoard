@@ -5,7 +5,7 @@ import { waitShown } from "@/lib/acceptance";
 import { phoneShown } from "@/lib/customer-display";
 import type { Gate } from "@/server/modules/receptions/link-access";
 import { confirmLinkCodeAction, sendLinkCodeAction } from "./actions";
-import { CodeBoxes } from "./CodeBoxes";
+import { CodeBoxes, RememberBox } from "./CodeBoxes";
 import { PageForm } from "./PageForm";
 import { SubmitButton } from "./SubmitButton";
 
@@ -159,10 +159,9 @@ export function CodeAsk({
         {/* Above the boxes: the sixth digit sends the form. */}
         {remember !== null && (
           <label className="flex cursor-pointer items-start gap-3 rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3 has-checked:border-border-strong">
-            <input
-              type="checkbox"
+            <RememberBox
               name="remember"
-              defaultChecked={remember}
+              checked={remember}
               aria-labelledby={`${id}-remember`}
               aria-describedby={`${id}-remember-hint`}
               className="size-6 shrink-0 cursor-pointer accent-ink"

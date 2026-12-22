@@ -1,7 +1,5 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { createHash } from "node:crypto";
+import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import pg from "pg";
-import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
 import { signIn } from "../support/auth";
 import { arranged, type Person } from "../support/damages";
 import {
@@ -9,19 +7,20 @@ import {
   codeMails,
   codeMinuteOver,
   linkCode,
+  linked,
+  linkHash,
   unlock,
 } from "../support/link-code";
-import { ANSWERED, TO_CUSTOMER } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
-import { stamp, testIp } from "../support/unique";
+import { testIp } from "../support/unique";
 
 // The link's code screen (docs/f2.md, R10, F2-J5): the sign-in's boxes, the wait until another code, the lock after ten wrong ones, and a device remembered for 7 days.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
-const { team, written, draft } = arranged(db);
-type Team = Awaited<ReturnType<typeof team>>;
+const arrange = arranged(db);
+const { team } = arrange;
 
 const opened: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -48,40 +47,6 @@ async function guest(browser: Browser, { scripts = true } = {}) {
   return page;
 }
 
-const hashOf = (path: string) =>
-  createHash("sha256").update(path.split("/r/")[1]).digest("hex");
-/** Received by reception, the customer not there: pending their «Acepto», with a link already sent. */
-async function linked(t: Team) {
-  const d = await draft(t);
-  const email = `dora.pantalla.${stamp()}@example.com`;
-  await written(
-    t.owner,
-    "UPDATE customers SET email = $2 WHERE id = (SELECT customer_id FROM vehicles WHERE id = $1) RETURNING id",
-    [d.vehicle, email],
-  );
-  await written(
-    t.reception,
-    `UPDATE receptions SET ${ANSWERED}, damages = '[]', step = 7 WHERE id = $1 RETURNING id`,
-    [d.id],
-  );
-  await written(
-    t.reception,
-    `UPDATE receptions SET ${TO_CUSTOMER}, status = 'received', accepted_via = 'link', terms_version = $2, terms_text = $3 WHERE id = $1 RETURNING id`,
-    [
-      d.id,
-      TERMS_VERSION,
-      termsText(TERMS_VERSION, { name: "Taller Ñ", phone: "2222-3333" }),
-    ],
-  );
-  const token = `${stamp()}${"x".repeat(43)}`.slice(0, 43);
-  const path = `/r/${token}`;
-  await written(
-    t.reception,
-    "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3) RETURNING id",
-    [t.shopId, d.id, hashOf(path)],
-  );
-  return { id: d.id, email, path };
-}
 /** The link's codes so far, sent so many times over the last minutes: past the minute, never past the hour. */
 const alreadySent = (path: string, times: number, minutesAgo: number) =>
   db.query(
@@ -90,19 +55,19 @@ const alreadySent = (path: string, times: number, minutesAgo: number) =>
      FROM reception_links l, generate_series(1, $2::int),
           LATERAL (SELECT now() - make_interval(mins => $3::int) AS at) k
      WHERE l.token_hash = $1`,
-    [hashOf(path), times, minutesAgo],
+    [linkHash(path), times, minutesAgo],
   );
 const wrongBefore = (path: string, times: number) =>
   db.query(
     "UPDATE reception_links SET wrong_codes = $2 WHERE token_hash = $1",
-    [hashOf(path), times],
+    [linkHash(path), times],
   );
 /** The browser's sessions on the link, as if begun that long ago. */
 const sessionsAged = (path: string, by: string) =>
   db.query(
     `UPDATE link_sessions s SET created_at = s.created_at - $2::interval, expires_at = s.expires_at - $2::interval
      FROM reception_links l WHERE l.token_hash = $1 AND s.shop_id = l.shop_id AND s.link_id = l.id`,
-    [hashOf(path), by],
+    [linkHash(path), by],
   );
 const wrongFor = (code: string) => (code === "000000" ? "111111" : "000000");
 const boxes = (page: Page) => page.locator("form .grid-cols-6 > span");
@@ -125,7 +90,7 @@ async function askCode(page: Page, path: string, email: string) {
 test("six boxes, as the sign-in's: the sixth digit sends the code, a wrong one empties them and says so, a pasted one opens the reception", async ({
   browser,
 }) => {
-  const { path, email } = await linked(await team("cajas"));
+  const { path, email } = await linked(arrange, await team("cajas"));
   const page = await guest(browser);
   const code = await askCode(page, path, email);
   await expect(boxes(page)).toHaveCount(6);
@@ -164,7 +129,7 @@ test("six boxes, as the sign-in's: the sixth digit sends the code, a wrong one e
 test("«Enviar otro código» counts its minute down and turns on by itself, without a reload", async ({
   browser,
 }) => {
-  const { path, email } = await linked(await team("espera"));
+  const { path, email } = await linked(arrange, await team("espera"));
   const page = await guest(browser);
   await page.clock.install();
   await askCode(page, path, email);
@@ -186,7 +151,7 @@ test("«Enviar otro código» counts its minute down and turns on by itself, wit
 test("a longer wait, the hour's or the day's, says when instead of counting down, and turns on by itself too", async ({
   browser,
 }) => {
-  const { path } = await linked(await team("limite"));
+  const { path } = await linked(arrange, await team("limite"));
   await alreadySent(path, 5, 20);
   const page = await guest(browser);
   await page.clock.install();
@@ -216,11 +181,70 @@ test("a longer wait, the hour's or the day's, says when instead of counting down
   await expect(when).toHaveCount(0);
 });
 
+test("a code that never arrived for lack of connection: said, the boxes empty again and «Recordar este dispositivo» as it was; the same code then opens, for 7 days", async ({
+  browser,
+}) => {
+  const { path, email } = await linked(arrange, await team("senal"));
+  const page = await guest(browser);
+  // Alone in the address, it ticks nothing.
+  await page.goto(`${path}?recordar=1`);
+  await expect(send(page)).toBeEnabled();
+  const code = await askCode(page, `${path}?recordar=1`, email);
+  await expect(remember(page)).not.toBeChecked();
+  await remember(page).check();
+  const lost = (r: Route) =>
+    r.request().method() === "POST" ? r.abort() : r.continue();
+  await page.route(`**${path}*`, lost);
+  await codeField(page).pressSequentially(code);
+  await expect(page.getByText("No se pudo completar")).toBeVisible();
+  await expect(codeField(page)).toHaveValue("");
+  await expect(boxes(page)).toHaveText(["", "", "", "", "", ""]);
+  await expect(remember(page)).toBeChecked();
+  await page.unroute(`**${path}*`, lost);
+  await codeField(page).pressSequentially(code);
+  await expect(receiptTitle(page)).toBeVisible();
+  const [cookie] = (await page.context().cookies()).filter(
+    (c) => c.name === "mb_enlace",
+  );
+  expect((cookie.expires - Date.now() / 1000) / 86_400).toBeGreaterThan(6.9);
+});
+
+test("a locked link never says to ask for a code: not at an old session's acceptance, nor after «Salir»", async ({
+  browser,
+}) => {
+  const { path, email } = await linked(arrange, await team("salebloqueado"));
+  const page = await guest(browser);
+  const code = await askCode(page, path, email);
+  await remember(page).check();
+  await codeField(page).pressSequentially(code);
+  await expect(receiptTitle(page)).toBeVisible();
+  await sessionsAged(path, "2 days");
+  await wrongBefore(path, 10);
+  const accept = page.getByRole("region", { name: "Revise y acepte" });
+  await accept
+    .getByRole("textbox", { name: "Su nombre completo" })
+    .fill("Dora Ñ Bloqueada");
+  await accept.getByRole("button", { name: "Acepto" }).click();
+  await expect(accept).toContainText("Todavía no quedó aceptada");
+  await expect(accept).toContainText("pídale al taller un enlace nuevo");
+  await expect(accept).not.toContainText(/código nuevo|uno nuevo y/);
+  await page.getByRole("button", { name: "Salir" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Este enlace está bloqueado" }),
+  ).toBeVisible();
+  await expect(page.getByText("Salió de la recepción")).toBeVisible();
+  await expect(page.getByText(/pida otro código/)).toHaveCount(0);
+  // «Acepto»'s own answer after a session ended, on a locked link.
+  await page.goto(`${path}?acepto=sesion`);
+  await expect(page.getByText("Su sesión terminó")).toBeVisible();
+  await expect(page.getByText(/código nuevo/)).toHaveCount(0);
+});
+
 test("ten wrong codes in a row lock the link: the customer is told and may call; the shop sees it live, a mechanic does not, and «Reenviar enlace» opens again", async ({
   browser,
 }) => {
   const t = await team("bloqueo");
-  const { id, path, email } = await linked(t);
+  const { id, path, email } = await linked(arrange, t);
   const lucia = await as(browser, t.reception);
   await lucia.goto(`/app/recepciones/${id}`);
   await expect(
@@ -284,7 +308,7 @@ test("ten wrong codes in a row lock the link: the customer is told and may call;
 test("«Recordar este dispositivo por 7 días»: off at first, kept through a wrong code; days later the reception opens, and «Acepto» asks a new code where it is, then goes on", async ({
   browser,
 }) => {
-  const { id, path, email } = await linked(await team("recordar"));
+  const { id, path, email } = await linked(arrange, await team("recordar"));
   const page = await guest(browser);
   const code = await askCode(page, path, email);
   await expect(remember(page)).not.toBeChecked();
@@ -349,7 +373,7 @@ test("«Recordar este dispositivo por 7 días»: off at first, kept through a wr
 test("without scripts: one field, «Confirmar» and the wait's time; the box remembers, a wrong code keeps it, and the acceptance asks its new code too", async ({
   browser,
 }) => {
-  const { path, email } = await linked(await team("singuion"));
+  const { path, email } = await linked(arrange, await team("singuion"));
   const page = await guest(browser, { scripts: false });
   const code = await askCode(page, path, email);
   await expect(boxes(page)).toHaveCount(0);
@@ -387,7 +411,7 @@ test("without scripts: one field, «Confirmar» and the wait's time; the box rem
 test("the scripts arriving move nothing on the code's screen: the boxes and the countdown take the room of the field and the text", async ({
   browser,
 }) => {
-  const { path, email } = await linked(await team("quieto"));
+  const { path, email } = await linked(arrange, await team("quieto"));
   const page = await guest(browser);
   await askCode(page, path, email);
   let release = () => {};

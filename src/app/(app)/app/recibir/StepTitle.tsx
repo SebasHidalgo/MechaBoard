@@ -23,6 +23,7 @@ export function StepTitle({
     <RegionTitle
       ref={ref}
       tabIndex={-1}
+      data-step-title
       className="font-display text-app-title font-extrabold text-balance outline-none sm:text-app-hero"
     >
       {children}

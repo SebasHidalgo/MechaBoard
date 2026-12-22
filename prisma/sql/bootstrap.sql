@@ -2194,6 +2194,12 @@ BEGIN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, detail)
       VALUES (NEW.shop_id, app.profile_id(), 'customer.updated', NEW.id, changed);
     END IF;
+    -- Their links' sessions end with the address (F2-J5): the one before, written again, brings none back.
+    IF NEW.email IS DISTINCT FROM OLD.email THEN
+      UPDATE public.link_sessions s SET ended_at = now()
+      FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
+      WHERE s.shop_id = NEW.shop_id AND s.ended_at IS NULL AND l.shop_id = s.shop_id AND l.id = s.link_id AND r.customer_id = NEW.id;
+    END IF;
   END IF;
   RETURN NULL;
 END

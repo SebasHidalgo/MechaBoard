@@ -121,7 +121,8 @@ export default async function Page({
         g={g}
         token={v.token}
         said={code}
-        remember={q.recordar === "1"}
+        // Only a wrong code's answer brings it back ticked: off by default.
+        remember={(code === "mal" || code === "formato") && q.recordar === "1"}
         ended={q.acepto === "sesion"}
       />
     );
@@ -478,11 +479,13 @@ function ReceiptPage({
                 nuevo y, si está de acuerdo, acepte.
               </Notice>
             )}
-            <p>
-              {g.fresh
-                ? "Si lo anotado está bien, escriba su nombre completo y toque «Acepto». Su nombre queda como su firma, con la fecha y la hora."
-                : "Si lo anotado está bien, confirme con un código nuevo que es usted. Después escriba su nombre completo y toque «Acepto»."}
-            </p>
+            {(g.fresh || !g.locked) && (
+              <p>
+                {g.fresh
+                  ? "Si lo anotado está bien, escriba su nombre completo y toque «Acepto». Su nombre queda como su firma, con la fecha y la hora."
+                  : "Si lo anotado está bien, confirme con un código nuevo que es usted. Después escriba su nombre completo y toque «Acepto»."}
+              </p>
+            )}
             <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
               <figcaption className="text-app-label text-ink-muted">
                 Texto que acepta, versión{" "}
@@ -634,8 +637,8 @@ function Renew({
     <>
       {tried && (
         <Notice tone="warning" title="Todavía no quedó aceptada">
-          Su último código ya tenía más de 30 minutos. Confirme con uno nuevo y
-          acepte de nuevo.
+          Su último código ya tenía más de 30 minutos.
+          {!g.locked && " Confirme con uno nuevo y acepte de nuevo."}
         </Notice>
       )}
       <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-7">

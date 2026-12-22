@@ -1,16 +1,28 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
-import { signIn } from "../support/auth";
+import {
+  codes,
+  createAccount,
+  latestCode,
+  named,
+  shopInvitationLink,
+  signIn,
+  signUp,
+} from "../support/auth";
 import { arranged, stepUrl, type Team } from "../support/damages";
+import { codeField, codeMails, linkCode, linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
-import { mobile, plateOf } from "../support/unique";
+import { toast } from "../support/toasts";
+import { totp } from "../support/totp";
+import { mobile, plateOf, stamp } from "../support/unique";
 
 // The scripts arriving move nothing (docs/forms.md, "Before the scripts"; F2-J5): each screen drawn with them held, then let in, every element still where it was.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
-const { team, written, draft } = arranged(db);
+const arrange = arranged(db);
+const { team, written, draft } = arrange;
 
 declare global {
   interface Window {
@@ -125,6 +137,86 @@ for (const width of [390, 1440]) {
       ]);
     });
 
+    test("the sign-in's code, and opening a shop: the invitation, the name, the shop's details", async ({
+      page,
+    }) => {
+      const known = `quieto-n${width}.${stamp()}@mechaboard.test`;
+      await createAccount(known);
+      await named(known, "Iris Ñ Quieta");
+      await page.goto("/entrar");
+      await page.getByLabel("Correo").fill(known);
+      await page.getByRole("button", { name: "Enviarme un código" }).click();
+      await expect(page).toHaveURL(/\/entrar\/codigo/);
+      await still(page, ["/entrar/codigo", "/registro"]);
+
+      const email = `quieto-s${width}.${stamp()}@mechaboard.test`;
+      const path = await shopInvitationLink(email);
+      await still(page, [path]);
+      const seen = (await codes(email)).length;
+      await page.getByRole("button", { name: "Enviarme un código" }).click();
+      await page
+        .getByLabel("Código")
+        .filter({ visible: true })
+        .fill(await latestCode(email, seen));
+      await expect(page).toHaveURL(/\/registro\//, { timeout: 15_000 });
+      const name = page.locator('input[name="name"]');
+      await expect(name).toBeVisible();
+      await still(page, [path]);
+      await name.fill("Iris Ñ Nueva");
+      await page.getByRole("button", { name: "Seguir" }).click();
+      await expect(page.getByLabel("Nombre del taller")).toBeVisible();
+      await still(page, [path]);
+    });
+
+    test("the customer's link: before the code, with it asked, and open", async ({
+      page,
+    }) => {
+      const { path, email } = await linked(
+        arrange,
+        await team(`quieto-l${width}`),
+      );
+      await still(page, [path]);
+      const seen = await codeMails(email);
+      await page.getByRole("button", { name: "Enviarme el código" }).click();
+      await expect(codeField(page)).toBeVisible();
+      const code = await linkCode(email, seen);
+      await still(page, [path]);
+      await codeField(page).fill(code);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
+      ).toBeVisible();
+      await still(page, [path]);
+    });
+
+    test("Administración", async ({ page }) => {
+      const email = `quieto-p${width}.${stamp()}@mechaboard.test`;
+      await signUp(page, email, "Guillermo Ñ");
+      await still(page, ["/sin-taller"]);
+      await db.query(
+        "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
+        [email],
+      );
+      await page.goto("/admin");
+      await page.getByRole("button", { name: "Configurar mi app" }).click();
+      const secret = (await page.locator("code").innerText()).replace(
+        /\s/g,
+        "",
+      );
+      await page
+        .getByLabel("Código")
+        .filter({ visible: true })
+        .fill(totp(secret));
+      await expect(toast(page, "status", /quedó configurada/)).toBeVisible();
+      await still(page, [
+        "/admin",
+        "/admin/invitar",
+        "/admin/invitaciones",
+        "/admin/talleres",
+        "/admin/registro",
+        "/admin/seguridad",
+      ]);
+    });
+
     test("customers and vehicles", async ({ page }) => {
       const t = await team(`quieto-c${width}`);
       const { customer, vehicle } = await shop(t);
@@ -168,6 +260,7 @@ for (const width of [390, 1440]) {
         "/app/recibir",
         "/app/recibir?placa=ZZZ-901",
         ...[2, 3, 4, 5, 6, 7, 8].map((n) => stepUrl(d.id, n)),
+        `${stepUrl(d.id, 2)}&cambiar=1`,
         stepUrl(blank.id, 3),
         "/app/recibir?placa=ZZZ-901&nuevo=1",
         "/app/recibir?placa=ZZZ-901&nuevo=1&q=Iris",

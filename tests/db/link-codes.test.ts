@@ -420,6 +420,10 @@ describe("a session", () => {
           [p.customer],
         ),
       address: (p) => emailSet(p.customer, "nueva@example.com"),
+      "address, then the one before again": async (p) => {
+        await emailSet(p.customer, "nueva@example.com");
+        await emailSet(p.customer, "ana.codigo@example.com");
+      },
       // Its 30 days past: its guard dates every link, so the owner moves it with the guard off.
       expired: async (p) => {
         const c = await owner.connect();

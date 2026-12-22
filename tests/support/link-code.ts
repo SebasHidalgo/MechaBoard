@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type pg from "pg";
+import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
+import type { arranged, Team } from "./damages";
+import { ANSWERED, TO_CUSTOMER } from "./received";
+import { stamp } from "./unique";
 
 // The customer's link asks for a code first (F2-J4): it arrives in the stack's Mailpit, its six digits in the body only.
 
@@ -32,13 +36,51 @@ export async function linkCode(to: string, seen: number): Promise<string> {
   throw new Error("No code email arrived in Mailpit");
 }
 
+/** The hash the database keeps of a link's token. */
+export const linkHash = (path: string) =>
+  createHash("sha256").update(path.split("/r/")[1]).digest("hex");
+
+/** Received by reception, the customer not there: pending their «Acepto», with a link already sent. */
+export async function linked(
+  { written, draft }: ReturnType<typeof arranged>,
+  t: Team,
+) {
+  const d = await draft(t);
+  const email = `dora.pantalla.${stamp()}@example.com`;
+  await written(
+    t.owner,
+    "UPDATE customers SET email = $2 WHERE id = (SELECT customer_id FROM vehicles WHERE id = $1) RETURNING id",
+    [d.vehicle, email],
+  );
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${ANSWERED}, damages = '[]', step = 7 WHERE id = $1 RETURNING id`,
+    [d.id],
+  );
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${TO_CUSTOMER}, status = 'received', accepted_via = 'link', terms_version = $2, terms_text = $3 WHERE id = $1 RETURNING id`,
+    [
+      d.id,
+      TERMS_VERSION,
+      termsText(TERMS_VERSION, { name: "Taller Ñ", phone: "2222-3333" }),
+    ],
+  );
+  const path = `/r/${`${stamp()}${"x".repeat(43)}`.slice(0, 43)}`;
+  await written(
+    t.reception,
+    "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3) RETURNING id",
+    [t.shopId, d.id, linkHash(path)],
+  );
+  return { id: d.id, email, path };
+}
+
 /** The link's minute between codes, over in the database: the next one may be asked at once. */
 export async function codeMinuteOver(db: pg.Pool, path: string) {
-  const hash = createHash("sha256").update(path.split("/r/")[1]).digest("hex");
   await db.query(
     `UPDATE link_codes SET created_at = created_at - interval '61 seconds', expires_at = expires_at - interval '61 seconds'
      WHERE link_id = (SELECT id FROM reception_links WHERE token_hash = $1)`,
-    [hash],
+    [linkHash(path)],
   );
 }
 

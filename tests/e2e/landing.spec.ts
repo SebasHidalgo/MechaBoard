@@ -11,6 +11,8 @@ test("a title keeps its width as its face arrives: the fallback is sized for the
   const { real, sized } = await page.evaluate(
     async ([letters, arial]) => {
       const title = getComputedStyle(document.querySelector("h1")!);
+      // Quoted or not, as each build writes it.
+      const bare = (family: string) => family.replaceAll('"', "");
       const [face, fallback] = title.fontFamily.split(", ");
       await document.fonts.load(`${title.fontWeight} 40px ${face}`, letters);
       const span = document.createElement("span");
@@ -20,7 +22,10 @@ test("a title keeps its width as its face arrives: the fallback is sized for the
       const rule = [...document.styleSheets]
         .flatMap((s) => [...s.cssRules])
         .filter((r) => r instanceof CSSFontFaceRule)
-        .find((r) => r.style.getPropertyValue("font-family") === fallback);
+        .find(
+          (r) =>
+            bare(r.style.getPropertyValue("font-family")) === bare(fallback),
+        );
       return {
         real: span.getBoundingClientRect().width / letters.length / 40 / arial,
         sized: parseFloat(rule!.style.getPropertyValue("size-adjust")) / 100,
