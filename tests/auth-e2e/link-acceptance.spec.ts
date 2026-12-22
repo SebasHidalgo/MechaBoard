@@ -292,6 +292,35 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
   await expect(failed(page)).toHaveCount(0);
 });
 
+test("the scripts arriving move nothing on a received reception's page: «Agregar una foto» keeps its room before them", async ({
+  browser,
+}) => {
+  const t = await team("quieta");
+  const { id } = await receivedPending(t);
+  const owner = await as(browser, t.owner);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await owner.route(NO_SCRIPTS, async (r) => (await held, r.continue()));
+  await owner.goto(receptionPage(id), { waitUntil: "commit" });
+  const voiding = owner.getByRole("link", { name: "Anular recepción" });
+  await expect(voiding).toBeAttached();
+  await expect(owner.getByText(/necesita JavaScript/)).toBeVisible();
+  // Every face in first, each loaded by itself: WebKit's `fonts.ready` waits for the held scripts.
+  await owner.evaluate(() =>
+    Promise.all([...document.fonts].map((f) => f.load().catch(() => null))),
+  );
+  // Where it sits in the page, wherever the page is scrolled: a tap aimed there before the scripts lands there after.
+  const top = () =>
+    voiding.evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
+  const before = await top();
+  release();
+  await expect(
+    owner.getByRole("button", { name: "Agregar una foto" }),
+  ).toBeVisible();
+  await owner.unroute(NO_SCRIPTS);
+  expect(await top()).toBe(before);
+});
+
 test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, it can no longer be accepted", async ({
   browser,
 }) => {

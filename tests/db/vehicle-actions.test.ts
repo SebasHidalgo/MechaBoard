@@ -9,7 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { fold } from "@/lib/vehicle-form";
+import { fold, lastYear } from "@/lib/vehicle-form";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
 
@@ -60,7 +60,7 @@ const { newFormToken } = await import("@/server/actions/once");
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
-const NEXT_YEAR = new Date().getFullYear() + 1;
+const NEXT_YEAR = lastYear();
 const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 // A plate of its own for each test: BÑ and four digits.
 const plate = () => `BÑ${randomInt(1000, 9999)}${randomInt(10)}`;

@@ -9,6 +9,7 @@ import {
   createAccount,
   fillShop,
   freshMinute,
+  latestCode,
   named,
   registerShop,
   shopInvitationLink,
@@ -17,23 +18,7 @@ import { expect, test } from "../support/test";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
 
-const mailpit = process.env.MAILPIT_URL!;
 const shots = process.env.AUTH_SHOTS;
-
-async function latestCode(to: string): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const r = await fetch(
-      `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
-    );
-    const { messages = [] } = (await r.json()) as {
-      messages?: { Subject: string; Created: string }[];
-    };
-    const code = messages[0]?.Subject.match(/\b(\d{6})\b/)?.[1];
-    if (code) return code;
-    await new Promise((s) => setTimeout(s, 500));
-  }
-  throw new Error("No code email arrived in Mailpit");
-}
 
 // Each screen at 390 and 1440 px.
 async function shot(page: Page, name: string) {
@@ -66,6 +51,7 @@ async function signInWithCode(
   email: string,
   tryWrongFirst = false,
 ) {
+  const seen = (await codes(email)).length;
   await page.goto("/entrar");
   await shot(page, "1-entrar");
   await page.getByLabel("Correo").fill(email);
@@ -85,7 +71,7 @@ async function signInWithCode(
       "Ese código no es correcto. Revíselo o pida otro.",
     );
   }
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, seen));
 }
 
 test("a new person signs in with a code, names the shop and lands in /app", async ({
@@ -246,7 +232,7 @@ test("an outside redirect after sign-in is ignored", async ({ page }) => {
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   // The sixth digit sends the code on its own.
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, 0));
   await expect(page).toHaveURL(/^http:\/\/[^/]+\/sin-taller$/);
 });
 
@@ -276,7 +262,7 @@ async function toNameStep(page: Page, browser: Browser, email: string) {
   await page.goto(link);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, 0));
   await expect(page).toHaveURL(/\/entrar\/nombre/);
   return link;
 }
@@ -492,7 +478,7 @@ test("a known address gets its code on that same page", async ({ page }) => {
   await askCode(page, to);
   await expect(page).toHaveURL(/\/entrar\/codigo$/);
   await expect(page.getByText(neutral)).toBeVisible();
-  await page.getByLabel("Código").fill(await latestCode(to));
+  await page.getByLabel("Código").fill(await latestCode(to, 0));
   await expect(page).toHaveURL(/\/sin-taller$/, { timeout: 15_000 });
 });
 

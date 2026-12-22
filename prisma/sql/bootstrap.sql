@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270107100000', true);
+SELECT set_config('app.bootstrap_version', '20270108100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2211,7 +2211,7 @@ BEGIN
   NEW.search_car := app.search_key(concat_ws(' ',
     coalesce((SELECT m.name FROM public.vehicle_makes m WHERE m.id = NEW.make_id), NEW.make_other),
     coalesce((SELECT d.name FROM public.vehicle_models d WHERE d.id = NEW.model_id), NEW.model_other)));
-  IF NEW.year > extract(year FROM now())::int + 1 THEN
+  IF NEW.year > extract(year FROM app.cr_day(now()))::int + 1 THEN
     RAISE EXCEPTION 'vehicles_year' USING ERRCODE = 'check_violation', CONSTRAINT = 'vehicles_year';
   END IF;
   IF (TG_OP = 'INSERT' OR NEW.customer_id IS DISTINCT FROM OLD.customer_id)

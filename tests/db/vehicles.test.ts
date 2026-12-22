@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
+import { lastYear } from "@/lib/vehicle-form";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
@@ -124,7 +125,8 @@ const refusal = (p: Promise<unknown>) =>
     (e: { code?: string; constraint?: string }) =>
       [e.code, e.constraint].filter(Boolean).join(" "),
   );
-const nextYear = new Date().getFullYear() + 1;
+// Next year in Costa Rica, as the guard counts it (app.cr_day).
+const nextYear = lastYear();
 
 describe("what a vehicle row may hold", () => {
   it.each([
@@ -187,6 +189,15 @@ describe("what a vehicle row may hold", () => {
     ["no type", { type: null }, "23502"],
   ] as [string, Row, string][])("refuses %s", async (_, fields, expected) => {
     expect(await refusal(insert(fields))).toBe(expected);
+  });
+
+  it("counts the year in Costa Rica: UTC's New Year is still the old year there, Costa Rica's is not", async () => {
+    const { rows } = await owner.query(
+      `SELECT extract(year FROM app.cr_day('2027-01-01T00:01:00Z'))::int AS utc_new_year,
+              extract(year FROM app.cr_day('2027-01-01T05:59:00Z'))::int AS before,
+              extract(year FROM app.cr_day('2027-01-01T06:01:00Z'))::int AS after`,
+    );
+    expect(rows[0]).toEqual({ utc_new_year: 2026, before: 2026, after: 2027 });
   });
 
   it("takes next year, a model from its make, and a type its model has", async () => {

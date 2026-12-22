@@ -51,7 +51,7 @@ test("an account that kept only its address goes whole after 30 days: its sign-i
   const link = await shopInvitationLink(email);
   await page.goto(link);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, 0));
   await expect(page).toHaveURL(/\/registro\//, { timeout: 15_000 });
   await revokeShopInvitation(link);
 

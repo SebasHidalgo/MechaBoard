@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { yearOn } from "@/lib/calendar";
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { as as inContext } from "./support/contexts";
@@ -659,8 +660,7 @@ describe("the received reception", () => {
       ok: false,
       code: "cliente.borrado",
     });
-    const until = new Date((await row(d.id)).received_at);
-    until.setUTCFullYear(until.getUTCFullYear() + 1);
+    const until = yearOn((await row(d.id)).received_at);
     const text = expect.stringContaining("El cliente revisó lo que");
     for (const role of ["owner", "admin"] as const)
       expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({

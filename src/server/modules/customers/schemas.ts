@@ -16,6 +16,7 @@ import {
   plateKey,
   vinKey,
 } from "@/lib/normalize";
+import { lastYear } from "@/lib/vehicle-form";
 
 // What the server takes for a customer or a vehicle: each table's own limits, never stricter (docs/tenancy.md).
 
@@ -155,7 +156,7 @@ export const vehicleSchema = z
       .number()
       .int()
       .min(LIMITS.firstYear)
-      .refine((y) => y <= new Date().getFullYear() + 1)
+      .refine((y) => y <= lastYear())
       .nullish()
       .transform((v) => v ?? null),
     color: z

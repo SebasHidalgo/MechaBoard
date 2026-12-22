@@ -16,8 +16,8 @@ export async function codes(to: string): Promise<string[]> {
   return messages.map((m) => m.Subject.match(/\b(\d{6})\b/)?.[1] ?? "");
 }
 
-// The newest code once more than `seen` emails reached the address.
-export async function latestCode(to: string, seen = 0): Promise<string> {
+// The newest code once more than `seen` emails reached the address: counted before the request, or an earlier code is read.
+export async function latestCode(to: string, seen: number): Promise<string> {
   for (let i = 0; i < 40; i++) {
     const all = await codes(to);
     if (all.length > seen && all[0]) return all[0];
@@ -103,10 +103,11 @@ export async function signUp(
     await named(email, name);
   }
   await freshMinute(email);
+  const seen = (await codes(email)).length;
   await page.goto(from);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, seen));
   if (invited) {
     await sendCode(page, /\/entrar\/nombre/);
     await page.locator('input[name="name"]').fill(name);

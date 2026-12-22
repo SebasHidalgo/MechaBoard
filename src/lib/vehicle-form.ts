@@ -1,4 +1,5 @@
 import type { FieldErrors } from "@/shared/result";
+import { crDay } from "./acceptance";
 import { LIMITS, type VehicleType } from "./customers";
 
 // The vehicle forms' answers (F2-E): one code per problem, `field` or `field.variant`, said at its field.
@@ -75,8 +76,9 @@ export const plateExample = (type: VehicleType | null) =>
 export const PLATE_HINT =
   "Escríbala completa, como está en la placa, con sus letras.";
 
-// The year's last, by the reader's clock; the database holds the same by its own.
-export const lastYear = () => new Date().getFullYear() + 1;
+// The latest year a vehicle may have: next year in Costa Rica, as the server and the database count it.
+export const lastYear = (now = new Date()) =>
+  Number(crDay(now).slice(0, 4)) + 1;
 
 const MESSAGES = {
   plate: `Escriba la placa: de 1 a ${LIMITS.plate} letras y números, con al menos un número.`,
