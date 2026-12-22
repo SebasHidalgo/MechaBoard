@@ -59,8 +59,7 @@ export function MemberRow({
       className={cn(
         "grid grid-rows-[1fr] px-4 py-3.5",
         TARGET_ROW,
-        leaving,
-        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
+        gone && leaving,
       )}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 overflow-hidden md:grid-cols-[minmax(0,1fr)_13rem_5.5rem] md:gap-x-4">

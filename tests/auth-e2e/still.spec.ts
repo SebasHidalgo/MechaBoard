@@ -13,6 +13,7 @@ import { arranged, stepUrl, type Team } from "../support/damages";
 import { codeField, codeMails, linkCode, linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
+import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { totp } from "../support/totp";
 import { mobile, plateOf, stamp } from "../support/unique";
@@ -40,16 +41,21 @@ async function moved(page: Page, path: string) {
   );
   await page.route(NO_SCRIPTS, hold);
   await page.goto(path, { waitUntil: "commit" });
+  // The whole document in, streamed parts and stylesheets too, before anything asks for its layout: earlier, a size is not the page's yet, and WebKit animates from it.
+  await page.waitForFunction(
+    () =>
+      document.readyState !== "loading" &&
+      document.querySelector("main h1") &&
+      !document.querySelector("main template[id^='B:']") &&
+      [
+        ...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]"),
+      ].every((l) => l.sheet),
+  );
   await expect(
     page.locator("main h1").filter({ visible: true }).first(),
     path,
   ).toBeVisible();
-  // The whole document in, streamed parts too, and every face, so only the scripts are left.
-  await page.waitForFunction(
-    () =>
-      document.body.innerHTML.length > 0 &&
-      !document.querySelector("main template[id^='B:']"),
-  );
+  // Every face too, so only the scripts are left.
   await page.evaluate(async () => {
     await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
     scrollTo(0, 0);
@@ -284,3 +290,41 @@ for (const width of [390, 1440]) {
     });
   });
 }
+
+// On every row, WebKit could run it as the page arrived (docs/design-system.md, "Lists change without a jump").
+test("a row of Equipo animates its size only as it leaves", async ({
+  page,
+}) => {
+  const t = await team("quieto-fila");
+  await signIn(page, t.owner.email);
+  await page.goto("/app/ajustes/equipo");
+  await page.getByLabel("Correo de la persona").fill(`fila.${stamp()}@x.test`);
+  await choose(page, "Rol de la persona invitada", "Mecánico");
+  await page.getByRole("button", { name: "Enviar invitación" }).click();
+  const rows = page.locator("main li[data-live-key]");
+  await expect(rows).toHaveCount(5);
+  expect(
+    await rows.evaluateAll((all) =>
+      all.map((li) => getComputedStyle(li).transitionDuration),
+    ),
+  ).toEqual(Array(5).fill("0s"));
+
+  await page.evaluate(() => {
+    new MutationObserver(([m]) => {
+      const row = m.target as HTMLElement;
+      document.documentElement.dataset.ran = row
+        .getAnimations()
+        .map((a) => (a as CSSTransition).transitionProperty)
+        .join(" ");
+    }).observe(document.querySelector("main")!, {
+      subtree: true,
+      attributeFilter: ["data-leaving"],
+    });
+  });
+  await page
+    .getByRole("button", { name: `Quitar a ${t.mechanic.name} del taller` })
+    .click();
+  await page.getByRole("button", { name: "Sí, quitar" }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.locator("html")).toHaveAttribute("data-ran", /padding-top/);
+});
