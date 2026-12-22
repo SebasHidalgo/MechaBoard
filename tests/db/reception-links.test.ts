@@ -219,14 +219,20 @@ describe("a customer's link", () => {
     expect((await made(shop, erased.id)).rows).toBe("MB029");
   });
 
-  it("is refused for a customer without an email, where its code goes (MB050, F2-J4's contract); a mechanic and another shop still meet the policy; one already made is still revoked", async () => {
+  it("is refused for a customer without an email, where its code goes, the database's owner's too (MB050, F2-J4's contract); a mechanic still meets the policy, another shop the foreign key; one already made is still revoked", async () => {
     const r = await received();
-    const live = await made(shop, r.id);
+    expect((await made(shop, r.id)).rows).toHaveLength(1);
     await owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
       r.customer,
     ]);
     for (const role of ["owner", "admin", "reception"] as const)
       expect((await made(shop, r.id, role)).rows, role).toBe("MB050");
+    await expect(
+      owner.query(
+        "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3)",
+        [shop.shopId, r.id, hash(randomBytes(32).toString("base64url"))],
+      ),
+    ).rejects.toMatchObject({ code: "MB050" });
     expect((await made(shop, r.id, "mechanic")).rows).toBe("42501");
     expect((await made(other, r.id, "owner")).rows).toBe("23503");
     const [first] = (await linksOf(r.id)) as { id: string }[];
@@ -238,7 +244,6 @@ describe("a customer's link", () => {
         [first.id],
       ),
     ).toHaveLength(1);
-    expect(live.rows).toHaveLength(1);
     await owner.query("UPDATE customers SET email = $2 WHERE id = $1", [
       r.customer,
       EMAIL,

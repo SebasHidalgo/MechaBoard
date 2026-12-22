@@ -3461,7 +3461,7 @@ CREATE POLICY reception_links_senders ON public.reception_links
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 
--- Whether a customer has an email, the link's code's address (MB050, F2-J4's contract): to who makes links, in their own shop; else nothing.
+-- Whether a customer has an email, the link's code's address (MB050, F2-J4's contract): to who makes links in their own shop, or with no shop set; else null.
 CREATE OR REPLACE FUNCTION app.customer_has_email(shop uuid, customer uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
@@ -3814,7 +3814,7 @@ BEGIN
   RETURN file;
 END
 $$;
--- The customer's «Acepto» (F2-J3): once, of a received reception pending it and as its page showed it, with the name typed and, after a code, the address it went to (F2-J4).
+-- The customer's «Acepto» (F2-J3): once, of a received reception pending it and as its page showed it, with the name typed and the address its session's code went to (F2-J4).
 CREATE OR REPLACE FUNCTION app.link_accept(shop uuid, reception uuid, name text, seen text, email text) RETURNS text
   LANGUAGE plpgsql SET search_path = ''
   AS $$

@@ -291,6 +291,26 @@ describe("a code", () => {
 });
 
 describe("a session", () => {
+  it("the link alone opens nothing: F2-J3's receipt, photo and «Acepto» without a session are gone (F2-J4's contract)", async () => {
+    const p = await pending();
+    const key = hash(randomBytes(8).toString("hex"));
+    for (const [sql, params] of [
+      [
+        "SELECT * FROM app.reception_receipt($1, $2, $3)",
+        [hash(p.token), ipHash(), key],
+      ],
+      [
+        "SELECT app.reception_receipt_photo($1, $2, $3::uuid, $4)",
+        [hash(p.token), ipHash(), randomUUID(), key],
+      ],
+      [
+        "SELECT app.reception_accept($1, $2, 'Ana Código', $3)",
+        [hash(p.token), ipHash(), await seenOf(p.id)],
+      ],
+    ] as const)
+      expect(await as("app_guest", {}, sql, [...params]), sql).toBe("42883");
+  });
+
   it("opens the receipt on its link alone, never another's", async () => {
     const p = await pending();
     const q = await pending();
@@ -429,26 +449,6 @@ describe("two at once, as a double tap or two tabs send them", () => {
 });
 
 describe("«Acepto» within a session", () => {
-  it("the link alone opens nothing: F2-J3's receipt, photo and «Acepto» without a session are gone (F2-J4's contract)", async () => {
-    const p = await pending();
-    const key = hash(randomBytes(8).toString("hex"));
-    for (const [sql, params] of [
-      [
-        "SELECT * FROM app.reception_receipt($1, $2, $3)",
-        [hash(p.token), ipHash(), key],
-      ],
-      [
-        "SELECT app.reception_receipt_photo($1, $2, $3::uuid, $4)",
-        [hash(p.token), ipHash(), randomUUID(), key],
-      ],
-      [
-        "SELECT app.reception_accept($1, $2, 'Ana Código', $3)",
-        [hash(p.token), ipHash(), await seenOf(p.id)],
-      ],
-    ] as const)
-      expect(await as("app_guest", {}, sql, [...params]), sql).toBe("42883");
-  });
-
   it("without one, or after it ended, answers 'sesion' and changes nothing", async () => {
     const p = await pending();
     expect(
