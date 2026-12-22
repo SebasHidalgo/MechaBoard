@@ -2,7 +2,7 @@
 
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/toast";
 import { EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -36,6 +36,7 @@ export function AddPhoto({
   const [caption, setCaption] = useState("");
   const [captionMissing, setCaptionMissing] = useState(false);
   const captionField = useRef<HTMLInputElement>(null);
+  const captionId = useId();
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const mine = all.filter(
     (i) => i.receptionId === receptionId && i.slot === "extra" && !i.done,
@@ -56,101 +57,103 @@ export function AddPhoto({
     }
     input.current?.click();
   };
-  if (!live)
-    return (
-      <p className="text-app-label text-ink-muted">
-        Para agregar una foto, esta página necesita JavaScript: la achica y le
-        quita la ubicación en el teléfono antes de enviarla.
-      </p>
-    );
   if (extras >= EXTRA_PHOTOS_MAX)
     return (
       <p className="text-app-label text-ink-muted">
         Ya tiene {EXTRA_PHOTOS_MAX} fotos más: no caben otras.
       </p>
     );
+  // Before the scripts, the form's room is kept under the note: their arrival moves nothing below (F2-J4).
   return (
-    <div className="grid gap-3">
-      <input
-        ref={input}
-        type="file"
-        accept="image/*,.heic,.heif"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (!file) return;
-          if (failed) forget([failed.key]);
-          void take(
-            file,
-            {
-              receptionId,
-              slot: "extra",
-              zone: null,
-              caption: caption.trim(),
-            },
-            shopId,
-            () => {
-              setCaption("");
-              sent();
-            },
-          );
-        }}
-      />
-      <div className="grid gap-2 sm:flex sm:items-start">
-        <PhotoCaption
-          ref={captionField}
-          id="foto-agregada"
-          value={caption}
-          onValue={(v) => {
-            setCaption(v);
-            if (v.trim()) setCaptionMissing(false);
+    <div className="grid">
+      {!live && (
+        <p className="text-app-label text-ink-muted [grid-area:1/1]">
+          Para agregar una foto, esta página necesita JavaScript: la achica y le
+          quita la ubicación en el teléfono antes de enviarla.
+        </p>
+      )}
+      <div className={cn("grid gap-3 [grid-area:1/1]", !live && "invisible")}>
+        <input
+          ref={input}
+          type="file"
+          accept="image/*,.heic,.heif"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (!file) return;
+            if (failed) forget([failed.key]);
+            void take(
+              file,
+              {
+                receptionId,
+                slot: "extra",
+                zone: null,
+                caption: caption.trim(),
+              },
+              shopId,
+              () => {
+                setCaption("");
+                sent();
+              },
+            );
           }}
-          missing={captionMissing}
-          onEnter={add}
-          placeholder="Ej.: Rayón que no se vio al recibir"
         />
-        <button
-          type="button"
-          disabled={!!sending}
-          className={cn(button, "sm:mt-beside-field")}
-          onClick={add}
-        >
-          <Plus aria-hidden="true" weight="bold" className="size-4.5" />
-          Agregar una foto
-        </button>
-      </div>
-      {sending && (
-        <progress
-          max={100}
-          value={Math.round(sending.progress * 100)}
-          aria-label="Enviando la foto"
-          className="h-2 w-full overflow-hidden rounded-pill [&::-moz-progress-bar]:bg-surface-inverse [&::-webkit-progress-bar]:bg-surface-sunken [&::-webkit-progress-value]:bg-surface-inverse"
-        />
-      )}
-      {failed && (
-        <div className="grid justify-items-start gap-2">
-          <p role="alert" className="text-app-label font-semibold">
-            {PHOTO_MESSAGES[failed.failed!]}
-          </p>
-          {failed.blobs && (
-            <button
-              type="button"
-              className={button}
-              onClick={() => void retry(failed.key, shopId, sent)}
-            >
-              <ArrowClockwise
-                aria-hidden="true"
-                weight="bold"
-                className="size-4.5"
-              />
-              Reintentar
-            </button>
-          )}
+        <div className="grid gap-2 sm:flex sm:items-start">
+          <PhotoCaption
+            ref={captionField}
+            id={captionId}
+            value={caption}
+            onValue={(v) => {
+              setCaption(v);
+              if (v.trim()) setCaptionMissing(false);
+            }}
+            missing={captionMissing}
+            onEnter={add}
+            placeholder="Ej.: Rayón que no se vio al recibir"
+          />
+          <button
+            type="button"
+            disabled={!!sending}
+            className={cn(button, "sm:mt-beside-field")}
+            onClick={add}
+          >
+            <Plus aria-hidden="true" weight="bold" className="size-4.5" />
+            Agregar una foto
+          </button>
         </div>
-      )}
+        {sending && (
+          <progress
+            max={100}
+            value={Math.round(sending.progress * 100)}
+            aria-label="Enviando la foto"
+            className="h-2 w-full overflow-hidden rounded-pill [&::-moz-progress-bar]:bg-surface-inverse [&::-webkit-progress-bar]:bg-surface-sunken [&::-webkit-progress-value]:bg-surface-inverse"
+          />
+        )}
+        {failed && (
+          <div className="grid justify-items-start gap-2">
+            <p role="alert" className="text-app-label font-semibold">
+              {PHOTO_MESSAGES[failed.failed!]}
+            </p>
+            {failed.blobs && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => void retry(failed.key, shopId, sent)}
+              >
+                <ArrowClockwise
+                  aria-hidden="true"
+                  weight="bold"
+                  className="size-4.5"
+                />
+                Reintentar
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

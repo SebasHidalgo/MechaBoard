@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useCallback, useRef, useState } from "react";
+import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -38,6 +38,7 @@ export function CodeForm(
     [],
   );
   const send = useRef<HTMLButtonElement>(null);
+  const lead = useId();
   const enrol = props.mode === "enrol";
   const title = enrol ? "Escanee el código" : "Su código de seguridad";
   const leadText = enrol
@@ -78,7 +79,7 @@ export function CodeForm(
       >
         {!enrol && <input type="hidden" name="next" value={props.next} />}
         <CodeField
-          lead="factor-lead"
+          lead={lead}
           hint="Al completar el sexto dígito, se revisa de una vez."
           digits={code.digits}
           error={errors.code}
@@ -121,7 +122,7 @@ export function CodeForm(
         <PageHeader
           back={{ href: "/admin/seguridad", label: "Seguridad" }}
           title={title}
-          lead={<span id="factor-lead">{leadText}</span>}
+          lead={<span id={lead}>{leadText}</span>}
         />
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-6">
@@ -141,7 +142,7 @@ export function CodeForm(
     <AuthFrame
       scene={{ step: "codigo" }}
       title={title}
-      lead={<p id="factor-lead">{leadText}</p>}
+      lead={<p id={lead}>{leadText}</p>}
     >
       {body}
     </AuthFrame>

@@ -356,7 +356,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
       /^Beto Ñ Trae aceptó en el mostrador, con Recepción conocida, el .+\d [ap]\. m\.$/,
     ),
   ).toBeVisible();
-  await expect(page.getByText(/^Recibido el .+\d [ap]\. m\.$/)).toBeVisible();
+  await expect(page.getByText(/^Recibida el .+\d [ap]\. m\.$/)).toBeVisible();
   for (const text of [
     "Frenos. Chilla al frenar.",
     "48 000 km · Combustible: ½",

@@ -578,6 +578,7 @@ async function Receive({
           formToken={newFormToken()}
           terms={terms}
           names={names}
+          email={d.owner.email}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
           waits={missing.length > 0 ? MISSING : undefined}
           summary={

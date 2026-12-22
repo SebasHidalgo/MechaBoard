@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { Role } from "@/shared/permissions";
+import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 
 // The customer's link through the server (docs/f2.md, R10, F2-J): the actions and the module, called directly; each rule the panel shows, the server holds.
@@ -49,9 +50,10 @@ vi.mock("next/cache", () => ({
   revalidatePath: () => {},
   cacheLife: () => {},
 }));
-const { makeLinkAction, revokeLinkAction } =
+const { addLinkEmailAction, makeLinkAction, revokeLinkAction } =
   await import("@/app/(app)/app/recepciones/actions");
-const { createCustomer } = await import("@/server/modules/customers/customers");
+const { createCustomer, eraseCustomer } =
+  await import("@/server/modules/customers/customers");
 const { createVehicle } = await import("@/server/modules/customers/vehicles");
 const {
   receiveReception,
@@ -62,8 +64,14 @@ const {
   startReception,
   saveStep,
 } = await import("@/server/modules/receptions/receptions");
-const { linkPanel, makeLink, receiptOf, receiptPhoto, revokeLink } =
-  await import("@/server/modules/receptions/links");
+const {
+  addLinkEmail,
+  linkPanel,
+  makeLink,
+  receiptOf,
+  receiptPhoto,
+  revokeLink,
+} = await import("@/server/modules/receptions/links");
 const { newFormToken } = await import("@/server/actions/once");
 const { appUrl } = await import("@/lib/app-url");
 const { hashIp } = await import("@/server/ip");
@@ -88,9 +96,10 @@ const row = async (id: string) =>
 const ip = () => `203.0.113.${randomInt(1, 254)}`;
 const token = () => randomBytes(32).toString("base64url");
 
-// A reception received today, through the module as the counter does; a landline's customer when asked.
+// A reception received today, through the module as the counter does; a landline's customer, or one without an email, when asked.
 async function received(
   phone = `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+  email: string | null = "ana.enlace@example.com",
 ) {
   const ctx = shop.ctx.reception;
   const customer = (
@@ -98,6 +107,7 @@ async function received(
       kind: "person",
       name: "Ana Ñ Enlace",
       phone,
+      ...(email && { email }),
     })
   ).id;
   const vehicle = (
@@ -170,12 +180,13 @@ describe("the shop's phone on the receipt (F2-J3)", () => {
     const r = await received();
     const made = await makeLink(shop.ctx.owner, r.id);
     if (!made.ok) throw new Error(made.code);
+    const session = await sessionOn(made.token);
     const shopPhone = async (phone: string, mark: boolean) => {
       await owner.query(
         "UPDATE shops SET phone = $2, landline_whatsapp = $3 WHERE id = $1",
         [shop.shopId, phone, mark],
       );
-      return receiptOf(made.token, ip());
+      return receiptOf(made.token, ip(), session);
     };
     try {
       expect(await shopPhone("2222-7777", false)).toMatchObject({
@@ -212,7 +223,9 @@ describe("making a link", () => {
       { token_hash: sha(t), created_by: shop.ctx.reception.profileId },
     ]);
     expect(JSON.stringify(stored.rows)).not.toContain(t);
-    expect(await receiptOf(t, ip())).toMatchObject({ reported: "Frenos." });
+    expect(await receiptOf(t, ip(), await sessionOn(t))).toMatchObject({
+      reported: "Frenos.",
+    });
   });
 
   it("is the owner's, the admin's and reception's; a mechanic neither makes, revokes nor sees one, and another shop's member reaches none", async () => {
@@ -270,10 +283,13 @@ describe("making a link", () => {
   it("a new one ends the one before; revoking ends it once, by whom and when, in the panel's lines", async () => {
     const r = await received();
     const first = await makeLink(shop.ctx.reception, r.id);
+    if (!first.ok) throw new Error(first.code);
+    const firstSession = await sessionOn(first.token);
     const second = await makeLink(shop.ctx.admin, r.id);
-    if (!first.ok || !second.ok) throw new Error("not made");
-    expect(await receiptOf(first.token, ip())).toBeNull();
-    expect(await receiptOf(second.token, ip())).not.toBeNull();
+    if (!second.ok) throw new Error(second.code);
+    const session = await sessionOn(second.token);
+    expect(await receiptOf(first.token, ip(), firstSession)).toBeNull();
+    expect(await receiptOf(second.token, ip(), session)).not.toBeNull();
     const panel = await linkPanel(shop.ctx.reception, r.id);
     expect(panel?.lines).toMatchObject([
       { revokedAt: null, madeBy: expect.stringContaining("") },
@@ -284,7 +300,7 @@ describe("making a link", () => {
       form({ receptionId: r.id, linkId: panel!.lines[0].id }),
     );
     expect(revoked.ok).toBe(true);
-    expect(await receiptOf(second.token, ip())).toBeNull();
+    expect(await receiptOf(second.token, ip(), session)).toBeNull();
     const again = await revokeLinkAction(
       form({ receptionId: r.id, linkId: panel!.lines[0].id }),
     );
@@ -315,7 +331,10 @@ describe("making a link", () => {
       ok: false,
       error: "Esta recepción está anulada: no se le crea un enlace.",
     });
-    expect(await receiptOf(live.token, ip())).toMatchObject({
+    // A session begun after the voiding, as a new code starts one.
+    expect(
+      await receiptOf(live.token, ip(), await sessionOn(live.token)),
+    ).toMatchObject({
       status: "voided",
       voided_at: expect.any(Date),
     });
@@ -376,8 +395,9 @@ describe("making a link", () => {
     });
     expect(await count()).toBe(1);
     if (!copied.ok) throw new Error(copied.error);
+    const copiedToken = copied.data.link.split("/r/")[1];
     expect(
-      await receiptOf(copied.data.link.split("/r/")[1], ip()),
+      await receiptOf(copiedToken, ip(), await sessionOn(copiedToken)),
     ).not.toBeNull();
     // Marked «Este fijo tiene WhatsApp», the same landline is sent by WhatsApp.
     await owner.query(
@@ -394,16 +414,23 @@ describe("making a link", () => {
 
   it("«Reenviar enlace» ends the one sent before at once; the panel lists it as replaced, by whom and when, and a revoked one as revoked", async () => {
     const r = await received();
+    const tokenOf = (link: string) => link.split("/r/")[1];
     as("reception");
     const first = await makeLinkAction(form({ receptionId: r.id }));
+    if (!first.ok) throw new Error(first.error);
+    const firstSession = await sessionOn(tokenOf(first.data.link));
     as("admin");
     const second = await makeLinkAction(
       form({ receptionId: r.id, via: "whatsapp" }),
     );
-    if (!first.ok || !second.ok) throw new Error("not made");
-    const tokenOf = (link: string) => link.split("/r/")[1];
-    expect(await receiptOf(tokenOf(first.data.link), ip())).toBeNull();
-    expect(await receiptOf(tokenOf(second.data.link), ip())).not.toBeNull();
+    if (!second.ok) throw new Error(second.error);
+    const secondToken = tokenOf(second.data.link);
+    expect(
+      await receiptOf(tokenOf(first.data.link), ip(), firstSession),
+    ).toBeNull();
+    expect(
+      await receiptOf(secondToken, ip(), await sessionOn(secondToken)),
+    ).not.toBeNull();
     const panel = await linkPanel(shop.ctx.owner, r.id);
     expect(panel?.lines).toMatchObject([
       { revokedAt: null, replaced: false },
@@ -428,6 +455,103 @@ describe("making a link", () => {
       { revokedAt: expect.any(Date), replaced: false },
       { replaced: true },
     ]);
+  });
+});
+
+describe("the email a link needs (F2-J4)", () => {
+  const emailOf = async (id: string) =>
+    (await owner.query("SELECT email FROM customers WHERE id = $1", [id]))
+      .rows[0].email as string | null;
+  const edits = async (id: string) =>
+    (
+      await owner.query(
+        "SELECT detail FROM customer_events WHERE customer_id = $1 AND action = 'customer.updated'",
+        [id],
+      )
+    ).rows.map((e) => e.detail);
+
+  it("without the customer's email no link is made, said; «Guardar correo» saves it with an edit's line, said at its field when missing or bad, and then the link is made", async () => {
+    const r = await received(undefined, null);
+    expect(await makeLink(shop.ctx.reception, r.id)).toEqual({
+      ok: false,
+      code: "cliente.sin-correo",
+    });
+    as("reception");
+    expect(await makeLinkAction(form({ receptionId: r.id }))).toMatchObject({
+      ok: false,
+      error:
+        "El cliente no tiene correo: agrégueselo para crear el enlace, porque ahí le llega el código para abrirlo.",
+    });
+    expect(await linkPanel(shop.ctx.reception, r.id)).toMatchObject({
+      email: false,
+      lines: [],
+    });
+    expect(
+      await addLinkEmailAction(form({ receptionId: r.id, email: " " })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        email:
+          "Escriba el correo del cliente: ahí le llega el código para abrir el enlace.",
+      },
+    });
+    expect(
+      await addLinkEmailAction(form({ receptionId: r.id, email: "ana@" })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        email: "Escriba un correo válido, como nombre@correo.com.",
+      },
+    });
+    expect(await emailOf(r.customer)).toBeNull();
+    expect(
+      await addLinkEmailAction(
+        form({ receptionId: r.id, email: " Ana.Nueva@Example.com " }),
+      ),
+    ).toMatchObject({ ok: true });
+    expect(await emailOf(r.customer)).toBe("ana.nueva@example.com");
+    expect(await edits(r.customer)).toEqual(["email"]);
+    expect(await linkPanel(shop.ctx.reception, r.id)).toMatchObject({
+      email: true,
+    });
+    expect((await makeLink(shop.ctx.reception, r.id)).ok).toBe(true);
+  });
+
+  it("keeps one added meanwhile: a second page's «Guardar correo» is told the customer has one, and nothing changes", async () => {
+    const r = await received(undefined, null);
+    expect(
+      await addLinkEmail(shop.ctx.admin, r.id, "ana.primera@example.com"),
+    ).toEqual({ ok: true });
+    as("owner");
+    expect(
+      await addLinkEmailAction(
+        form({ receptionId: r.id, email: "ana.segunda@example.com" }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: "El cliente ya tiene correo: ya puede crear el enlace.",
+    });
+    expect(await emailOf(r.customer)).toBe("ana.primera@example.com");
+    expect(await edits(r.customer)).toEqual(["email"]);
+  });
+
+  it("is the owner's, the admin's and reception's; a mechanic is refused, another shop's member reaches nothing, and an erased customer's is refused", async () => {
+    const r = await received(undefined, null);
+    await expect(
+      addLinkEmail(shop.ctx.mechanic, r.id, "ana.mecanico@example.com"),
+    ).rejects.toThrow("editCustomers");
+    expect(
+      await addLinkEmail(other.ctx.owner, r.id, "ana.vecino@example.com"),
+    ).toEqual({ ok: false, code: "recepcion.no-esta" });
+    expect(await emailOf(r.customer)).toBeNull();
+    await eraseCustomer(shop.ctx.owner, r.customer);
+    expect(
+      await addLinkEmail(shop.ctx.reception, r.id, "ana.borrada@example.com"),
+    ).toEqual({ ok: false, code: "cliente.borrado" });
+    expect(await linkPanel(shop.ctx.reception, r.id)).toMatchObject({
+      email: false,
+      closed: "borrado",
+    });
   });
 });
 
@@ -466,9 +590,11 @@ describe("opening a link", () => {
     const r = await received();
     const made = await makeLink(shop.ctx.reception, r.id);
     if (!made.ok) throw new Error(made.code);
-    expect(await receiptOf(token(), ip())).toBeNull();
-    expect(await receiptOf("R-0001", ip())).toBeNull();
-    expect(await receiptOf(r.id, ip())).toBeNull();
+    const session = await sessionOn(made.token);
+    expect(await receiptOf(token(), ip(), session)).toBeNull();
+    expect(await receiptOf("R-0001", ip(), session)).toBeNull();
+    expect(await receiptOf(r.id, ip(), session)).toBeNull();
+    expect(await receiptOf(made.token, ip(), session)).not.toBeNull();
     await owner.query(
       "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
     );
@@ -482,35 +608,41 @@ describe("opening a link", () => {
         "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
       );
     }
-    expect(await receiptOf(made.token, ip())).toBeNull();
+    expect(await receiptOf(made.token, ip(), session)).toBeNull();
   });
 
   it("past 30 misses an hour from one connection every link answers «limit», the right one too; the server counts first, as the database does", async () => {
     const r = await received();
     const made = await makeLink(shop.ctx.reception, r.id);
     if (!made.ok) throw new Error(made.code);
+    const session = await sessionOn(made.token);
     const from = "198.51.100.77";
     for (let i = 0; i < 30; i++)
-      expect(await receiptOf(token(), from)).toBeNull();
-    expect(await receiptOf(made.token, from)).toBe("limit");
-    expect(await receiptOf(token(), from)).toBe("limit");
-    expect(await receiptPhoto(made.token, from, r.id)).toBe("limit");
-    expect(await receiptOf(made.token, "198.51.100.78")).not.toBe("limit");
+      expect(await receiptOf(token(), from, session)).toBeNull();
+    expect(await receiptOf(made.token, from, session)).toBe("limit");
+    expect(await receiptOf(token(), from, session)).toBe("limit");
+    expect(await receiptPhoto(made.token, from, r.id, session)).toBe("limit");
+    expect(await receiptOf(made.token, "198.51.100.78", session)).not.toBe(
+      "limit",
+    );
   });
 
   it("the server's own count answers first: past the limit the database is not asked", async () => {
     const r = await received();
     const made = await makeLink(shop.ctx.reception, r.id);
     if (!made.ok) throw new Error(made.code);
+    const session = await sessionOn(made.token);
     const from = "198.51.100.81";
     await owner.query(
       "INSERT INTO link_tries (ip_hash) SELECT $1 FROM generate_series(1, 30)",
       [hashIp(from)],
     );
     guest.asked = 0;
-    expect(await receiptOf(made.token, from)).toBe("limit");
+    expect(await receiptOf(made.token, from, session)).toBe("limit");
     expect(guest.asked).toBe(0);
-    expect(await receiptOf(made.token, "198.51.100.82")).not.toBe("limit");
+    expect(await receiptOf(made.token, "198.51.100.82", session)).not.toBe(
+      "limit",
+    );
     expect(guest.asked).toBe(1);
   });
 
@@ -518,9 +650,10 @@ describe("opening a link", () => {
     const r = await received();
     const made = await makeLink(shop.ctx.reception, r.id);
     if (!made.ok) throw new Error(made.code);
+    const session = await sessionOn(made.token);
     const from = "198.51.100.90";
-    expect(await receiptPhoto(made.token, from, r.id)).toBeNull();
-    expect(await receiptPhoto(made.token, from, "nope")).toBeNull();
+    expect(await receiptPhoto(made.token, from, r.id, session)).toBeNull();
+    expect(await receiptPhoto(made.token, from, "nope", session)).toBeNull();
     const { rows } = await owner.query(
       "SELECT count(*)::int AS n FROM link_tries WHERE ip_hash = $1",
       [hashIp(from)],

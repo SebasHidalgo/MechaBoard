@@ -4,6 +4,7 @@ import {
   addDays,
   addMonths,
   dayLabel,
+  dayLong,
   dayShown,
   monthGrid,
   monthTitle,
@@ -55,6 +56,12 @@ describe("a day shown", () => {
   it("as typed, and in words for a screen reader", () => {
     expect(dayShown("2027-01-05")).toBe("05/01/2027");
     expect(dayLabel("2026-12-17")).toBe("jueves 17 de diciembre de 2026");
+  });
+
+  it("as the app writes a day, as the hour's day reads: never 20/01/2027 (F2-J4)", () => {
+    expect(dayLong("2027-01-20")).toBe("20 de enero de 2027");
+    expect(dayLong("2027-01-05")).toBe("5 de enero de 2027");
+    expect(dayLong("2028-02-29")).toBe("29 de febrero de 2028");
   });
 
   it("names the month and the week's days in Spanish, from Monday", () => {

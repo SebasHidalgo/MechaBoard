@@ -10,6 +10,8 @@ import { addDays, addMonths } from "@/lib/calendar";
 
 // The guide's date and time: the estimated date's pickers (docs/forms.md, "Dates and times").
 export function Dates({ today }: { today: string }) {
+  // The guide's last day, as a reception received today would allow.
+  const last = addDays(addMonths(today, 12), -1);
   const [day, setDay] = useState("");
   const [problems, setProblems] = useState<{
     date?: string | null;
@@ -28,10 +30,13 @@ export function Dates({ today }: { today: string }) {
           name="date"
           today={today}
           min={today}
-          max={addDays(addMonths(today, 12), -1)}
+          max={last}
           onValue={setDay}
           onProblem={(p) =>
-            setProblems((was) => ({ ...was, date: estimateProblem.date(p) }))
+            setProblems((was) => ({
+              ...was,
+              date: estimateProblem.date(p, last),
+            }))
           }
           {...field("date")}
         />

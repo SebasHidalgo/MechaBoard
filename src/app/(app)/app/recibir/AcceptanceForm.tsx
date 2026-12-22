@@ -2,7 +2,13 @@
 
 import { ArrowLeft, Check } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { useActionState, useLayoutEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { legendClass } from "@/components/ui/field";
@@ -17,6 +23,7 @@ import {
   reviewChange,
 } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
+import { LIMITS } from "@/lib/customers";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -24,7 +31,7 @@ import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { sentTyped } from "./carried";
 
-const SHOWN = ["via", "agreed", "acceptedBy"];
+const SHOWN = ["via", "agreed", "acceptedBy", "email"];
 // Each way's own part, shown by the choice, the same before the scripts.
 const AT_COUNTER = "group-has-[[name=via][value=link]:checked]/form:hidden";
 const BY_LINK = "hidden group-has-[[name=via][value=link]:checked]/form:grid";
@@ -39,6 +46,7 @@ export function AcceptanceForm({
   formToken,
   terms,
   names,
+  email,
   backHref,
   waits,
   summary,
@@ -52,6 +60,8 @@ export function AcceptanceForm({
   terms: { version: string; text: string };
   // Who may accept: the owner first, then whoever brought it.
   names: string[];
+  // The customer's email, where the link's code goes; none, and «por enlace» asks for it here (F2-J4).
+  email: string | null;
   backHref: string;
   // The notice's id while a required step lacks its answer: «Recibir» waits, and says why (R8, F2-H3).
   waits?: string;
@@ -65,6 +75,8 @@ export function AcceptanceForm({
   );
   const { errors, onChange, onPaste } = useFieldErrors(state, {});
   const live = useHydrated();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const form = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const sent = state?.ok === false ? state.values : undefined;
@@ -85,13 +97,14 @@ export function AcceptanceForm({
 
   const said = (name: string) =>
     errors[name] && (
-      <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+      <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
     );
   const invalid = (name: string, hint?: string) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint].filter(Boolean).join(" ") ||
-      undefined,
+      [errors[name] && id(`${name}-error`), hint && id(hint)]
+        .filter(Boolean)
+        .join(" ") || undefined,
   });
   const agreedProblem =
     errors.agreed ?? (stale ? REVIEW_AGAIN[stale] : undefined);
@@ -124,9 +137,9 @@ export function AcceptanceForm({
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="formToken" value={formToken} />
 
-      <section aria-labelledby="lo-anotado" className="grid gap-3">
+      <section aria-labelledby={id("lo-anotado")} className="grid gap-3">
         <h3
-          id="lo-anotado"
+          id={id("lo-anotado")}
           className="font-display text-app-heading font-extrabold"
         >
           Lo anotado
@@ -145,7 +158,7 @@ export function AcceptanceForm({
           <OptionTiles
             role="radiogroup"
             aria-label="Cómo acepta el cliente"
-            aria-describedby={errors.via ? "via-error" : undefined}
+            aria-describedby={errors.via ? id("via-error") : undefined}
             className="grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-2"
           >
             {(
@@ -177,8 +190,42 @@ export function AcceptanceForm({
           aceptación». Envíele el enlace: ahí el cliente revisa lo anotado,
           escribe su nombre y toca «Acepto».
         </p>
+        {email ? (
+          <p className={BY_LINK}>
+            {/* One grid item: the text and the address read as one line. */}
+            <span>
+              Para abrirlo, le llega un código a{" "}
+              <strong className="font-bold wrap-anywhere">{email}</strong>.
+            </span>
+          </p>
+        ) : (
+          <div className={`${BY_LINK} gap-1.5`}>
+            <label htmlFor={id("email")} className="text-app-label font-bold">
+              Correo del cliente
+            </label>
+            <p id={id("email-hint")} className="text-app-label text-ink-muted">
+              Ahí le llega el código para abrir el enlace. Queda guardado en el
+              cliente.
+            </p>
+            <Input
+              id={id("email")}
+              name="email"
+              // Text, not email: hidden at the counter, a half-typed address must not hold «Recibir».
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              defaultValue={sent?.email ?? ""}
+              maxLength={LIMITS.email}
+              placeholder="Ej.: nombre@correo.com"
+              className="sm:max-w-md"
+              {...invalid("email", "email-hint")}
+            />
+            {said("email")}
+          </div>
+        )}
         <div className={`${AT_COUNTER} grid gap-1.5`}>
-          <p id="terms" className="break-words">
+          <p id={id("terms")} className="break-words">
             {terms.text}
           </p>
           <p className="numeric text-app-meta text-ink-muted">
@@ -196,7 +243,10 @@ export function AcceptanceForm({
               defaultChecked={sent?.agreed === reviewed}
               onChange={() => setStale(null)}
               aria-invalid={agreedProblem ? true : undefined}
-              aria-describedby={[agreedProblem && "agreed-error", "terms"]
+              aria-describedby={[
+                agreedProblem && id("agreed-error"),
+                id("terms"),
+              ]
                 .filter(Boolean)
                 .join(" ")}
               className="sr-only"
@@ -215,15 +265,18 @@ export function AcceptanceForm({
             </span>
           </label>
           {agreedProblem && (
-            <FieldError id="agreed-error">{agreedProblem}</FieldError>
+            <FieldError id={id("agreed-error")}>{agreedProblem}</FieldError>
           )}
         </div>
         <div className={`${AT_COUNTER} grid gap-1.5`}>
-          <label htmlFor="acceptedBy" className="text-app-label font-bold">
+          <label
+            htmlFor={id("acceptedBy")}
+            className="text-app-label font-bold"
+          >
             Nombre de quien acepta
           </label>
           <Input
-            id="acceptedBy"
+            id={id("acceptedBy")}
             name="acceptedBy"
             autoComplete="off"
             autoCapitalize="words"

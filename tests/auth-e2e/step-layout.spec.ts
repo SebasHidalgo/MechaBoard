@@ -209,9 +209,12 @@ for (const viewport of SIZES)
       .getByRole("list", { name: "Pasos" })
       .filter({ visible: true });
     await expect(steps.getByText(/Combustible: ½/).first()).toBeVisible();
+    const note = page.getByText(
+      /^(Toque la parte del vehículo|Desmarque «Sin daños visibles»)/,
+    );
     const texts = [
       steps.getByRole("listitem").locator("span > span"),
-      page.locator("#dibujo-nota"),
+      note,
       page.getByText("Al tocar una parte, aquí elige qué daño tiene."),
     ];
     for (const all of texts)
@@ -221,10 +224,10 @@ for (const viewport of SIZES)
       .locator("label")
       .filter({ hasText: /^Sin daños visibles$/ })
       .click();
-    await expect(page.locator("#dibujo-nota")).toHaveText(
+    await expect(note).toHaveText(
       "Desmarque «Sin daños visibles» para marcar daños.",
     );
-    for (const line of await lastLines(page.locator("#dibujo-nota")))
+    for (const line of await lastLines(note))
       expect(line, line).not.toMatch(/^1 /);
   });
 

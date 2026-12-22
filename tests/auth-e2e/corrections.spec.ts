@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { crDay, estimateShown } from "../../src/lib/acceptance";
-import { dayShown } from "../../src/lib/calendar";
+import { dayLong, yearOn } from "../../src/lib/calendar";
 import { signIn } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
@@ -418,14 +418,13 @@ test("an erased customer's reception keeps what was reported and who accepted fo
     "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
     [id],
   );
-  const until = new Date((await row(id)).received_at);
-  until.setUTCFullYear(until.getUTCFullYear() + 1);
+  const until = yearOn((await row(id)).received_at);
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${id}`);
   await expect(owner.getByText("Respaldo de esta recepción")).toBeVisible();
   await expect(
     owner.getByText(
-      `Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(until))}, y solo los ven el Dueño y Administración.`,
+      `Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayLong(crDay(until))}, y solo los ven el Dueño y Administración.`,
     ),
   ).toBeVisible();
   await expect(owner.getByText("Chilla al frenar.")).toBeVisible();

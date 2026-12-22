@@ -314,7 +314,7 @@ async function codeStepWithoutScripts(page: Page, email: string) {
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
   await expect(page).toHaveURL(/\/entrar\/codigo$/);
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, 0));
 }
 const signedIn = async (page: Page) =>
   // The session itself, maybe in chunks; not the sign-in's own code-verifier cookie.

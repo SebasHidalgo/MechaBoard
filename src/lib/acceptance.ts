@@ -1,6 +1,8 @@
 import {
   addDays,
+  addMonths,
   type DateProblem,
+  dayLong,
   dayWords,
   parseDay,
   realDay,
@@ -60,7 +62,11 @@ function timeIn(form: Form): { time: string } | { code: string } {
   return parseTime(form.timeText ?? "") ?? { code: "time" };
 }
 
-/** The estimated moment as the form chose it, or the codes of what is missing or wrong; within a year of `from`, the receipt (receptions_promised_at). */
+/** The last day an estimate may name: the day before the receipt's, a year on, in Costa Rica; inside the database's year (receptions_promised_at). */
+export const lastEstimateDay = (receivedAt: Date) =>
+  addDays(addMonths(crDay(receivedAt), 12), -1);
+
+/** The estimated moment as the form chose it, or the codes of what is missing or wrong; up to lastEstimateDay of `from`, the receipt. */
 export function estimateOf(
   form: Form,
   now: Date,
@@ -71,11 +77,10 @@ export function estimateOf(
   const time = timeIn(form);
   const codes = [day, time].flatMap((p) => ("code" in p ? [p.code] : []));
   if ("day" in day && day.day < today) codes.unshift("date.pasada");
+  if ("day" in day && day.day > lastEstimateDay(from))
+    codes.unshift("date.lejos");
   if (codes.length || !("day" in day) || !("time" in time)) return { codes };
   const at = new Date(`${day.day}T${time.time}:00${OFFSET}`);
-  const year = new Date(from);
-  year.setUTCFullYear(year.getUTCFullYear() + 1);
-  if (at >= year) return { codes: ["date.lejos"] };
   if (at <= now) return { codes: ["time.pasada"] };
   return { at };
 }
@@ -134,7 +139,10 @@ const MESSAGES: Record<string, [field: string, text: string]> = {
     "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
   ],
   "date.pasada": ["date", "Esa fecha ya pasó."],
-  "date.lejos": ["date", "Elija una fecha dentro del próximo año."],
+  "date.lejos": [
+    "date",
+    "Elija una fecha dentro del año desde que se recibió.",
+  ],
   time: ["time", "Elija la hora."],
   "time.formato": [
     "time",
@@ -155,6 +163,14 @@ const MESSAGES: Record<string, [field: string, text: string]> = {
     "acceptedBy",
     `Escriba el nombre de quien acepta, hasta ${ACCEPTED_BY_MAX} letras.`,
   ],
+  email: [
+    "email",
+    "Escriba el correo del cliente: ahí le llega el código para abrir el enlace.",
+  ],
+  "email.formato": [
+    "email",
+    "Escriba un correo válido, como nombre@correo.com.",
+  ],
 };
 
 const DATE_CODES: Record<DateProblem, string> = {
@@ -167,18 +183,23 @@ const TIME_CODES: Record<TimeProblem, string> = {
   ampm: "time.ampm",
   early: "time.pasada",
 };
-/** A date or time picker's own check, in the words the server would answer. */
+/** A date or time picker's own check, in the words the server would answer; past `last`, it is named. */
 export const estimateProblem = {
-  date: (p: DateProblem | null) => (p ? MESSAGES[DATE_CODES[p]][1] : null),
+  date: (p: DateProblem | null, last?: string) =>
+    p ? (acceptanceErrors([DATE_CODES[p]], last).date ?? null) : null,
   time: (p: TimeProblem | null) => (p ? MESSAGES[TIME_CODES[p]][1] : null),
 };
 
 /** Each code's words at its field. */
-export function acceptanceErrors(codes: string[]): FieldErrors {
+export function acceptanceErrors(codes: string[], last?: string): FieldErrors {
   const out: FieldErrors = {};
   for (const code of codes) {
     const m = MESSAGES[code];
-    if (m) out[m[0]] ??= m[1];
+    if (m)
+      out[m[0]] ??=
+        code === "date.lejos" && last
+          ? `Elija una fecha hasta el ${dayLong(last)}.`
+          : m[1];
   }
   return out;
 }

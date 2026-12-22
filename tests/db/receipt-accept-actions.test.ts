@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { Role } from "@/shared/permissions";
+import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 
 // The customer's «Acepto» through their link (F2-J3): the action, the module and Inicio's list, called directly; each rule the pages show, the server and the database hold.
@@ -62,6 +63,8 @@ const {
 } = await import("@/server/modules/receptions/receptions");
 const { makeLink, receiptOf, revokeLink } =
   await import("@/server/modules/receptions/links");
+const { SESSION_COOKIE } =
+  await import("@/server/modules/receptions/link-access");
 const { newFormToken } = await import("@/server/actions/once");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -88,6 +91,7 @@ async function received(via: "counter" | "link" = "link", s: Team = shop) {
       kind: "person",
       name: "Ana Ñ Enlace",
       phone: `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      email: "ana.enlace@example.com",
     })
   ).id;
   const vehicle = (
@@ -149,9 +153,15 @@ async function received(via: "counter" | "link" = "link", s: Team = shop) {
   return { id, customer, token: made.token };
 }
 
-// What the customer's page showed: the `seen` it sends back with «Acepto».
+// The customer's session on the link, in this browser's cookie as «Confirmar» sets it (F2-J4).
+const signIn = async (token: string) => {
+  const session = await sessionOn(token);
+  fake.jar.set(SESSION_COOKIE, session);
+  return session;
+};
+// What the customer's page showed after their code: the `seen` it sends back with «Acepto».
 const seenOf = async (token: string) => {
-  const r = await receiptOf(token, fake.ip);
+  const r = await receiptOf(token, fake.ip, await signIn(token));
   if (!r || r === "limit") throw new Error("No receipt.");
   return r.seen;
 };
@@ -305,6 +315,7 @@ describe("accepting through the link (F2-J3)", () => {
         [r.id],
       )
     ).rows[0].id;
+    await signIn(again.token);
     await revokeLink(shop.ctx.owner, r.id, linkId);
     expect(landing(await accept(again.token, "Ana", seen))).toBe(
       `/r/${again.token}`,

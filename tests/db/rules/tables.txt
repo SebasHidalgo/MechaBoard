@@ -9,7 +9,9 @@ form_reloads: rls on, forced
 form_submissions: rls on, not forced
 invitation_emails: rls on, forced
 invitations: rls on, forced
+link_codes: rls on, forced
 link_file_keys: rls on, not forced
+link_sessions: rls on, forced
 link_tries: rls on, not forced
 membership_events: rls on, forced
 memberships: rls on, forced

@@ -57,7 +57,8 @@ const {
 } = await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
 const { newFormToken } = await import("@/server/actions/once");
-const { crDay } = await import("@/lib/acceptance");
+const { crDay, lastEstimateDay } = await import("@/lib/acceptance");
+const { addDays, dayLong } = await import("@/lib/calendar");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
@@ -131,7 +132,7 @@ async function received(via: "counter" | "link" = "counter") {
     ctx,
     id,
     via === "link"
-      ? { via }
+      ? { via, email: "ana.fecha@example.com" }
       : {
           via,
           agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
@@ -228,7 +229,7 @@ describe("the estimated date (F2-J3)", () => {
     });
   });
 
-  it("a past hour, one a year past the receipt, or the date it already has is said at its field; nothing is written", async () => {
+  it("a past hour, a day past the receipt's year (named, F2-J4), or the date it already has is said at its field; nothing is written", async () => {
     const r = await received();
     as("owner");
     expect(
@@ -237,10 +238,18 @@ describe("the estimated date (F2-J3)", () => {
     expect(
       await estimate(r.id, { date: inDays(-1), time: "10:00" }),
     ).toMatchObject({ ok: false, fieldErrors: { date: expect.any(String) } });
+    const last = lastEstimateDay((await row(r.id)).received_at);
     expect(
-      await estimate(r.id, { date: inDays(368), time: "10:00" }),
-    ).toMatchObject({ ok: false, fieldErrors: { date: expect.any(String) } });
+      await estimate(r.id, { date: addDays(last, 1), time: "10:00" }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { date: `Elija una fecha hasta el ${dayLong(last)}.` },
+    });
     expect(await row(r.id)).toMatchObject({ promised_at: null });
+    expect(await estimate(r.id, { date: last, time: "10:00" })).not.toEqual(
+      expect.objectContaining({ ok: false }),
+    );
+    expect(crDay((await row(r.id)).promised_at)).toBe(last);
     const day = inDays(2);
     await estimate(r.id, { date: day, time: "10:00" });
     const revision = (await row(r.id)).revision;
@@ -250,7 +259,7 @@ describe("the estimated date (F2-J3)", () => {
     });
     expect((await row(r.id)).revision).toBe(revision);
     expect((await receptionById(shop.ctx.owner, r.id))!.estimates).toHaveLength(
-      1,
+      2,
     );
   });
 

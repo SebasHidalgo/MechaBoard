@@ -6,7 +6,7 @@ const AUTH = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
 ];
-const GROUPS = [AUTH, ["DATABASE_URL"], ["DIRECT_URL"]];
+const GROUPS = [AUTH, ["DATABASE_URL"], ["DIRECT_URL"], ["MAILPIT_URL"]];
 // Read only by pnpm db:deploy:hosted and pnpm auth:sync, from .env.hosted.
 const HOSTED_ONLY = [
   "SUPABASE_ACCESS_TOKEN",

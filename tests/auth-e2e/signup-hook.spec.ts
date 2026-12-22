@@ -81,7 +81,7 @@ test("a team link makes a new address's account by code: the server records the 
   await page.goto(link);
   await page.getByLabel("Correo").fill(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await page.getByLabel("Código").fill(await latestCode(email));
+  await page.getByLabel("Código").fill(await latestCode(email, 0));
   await expect(page).toHaveURL(/\/entrar\/nombre/, { timeout: 15_000 });
   expect(await accounts(email)).toBe(1);
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");

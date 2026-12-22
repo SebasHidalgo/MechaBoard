@@ -1,7 +1,13 @@
 "use client";
 
 import { GasPump, Warning } from "@phosphor-icons/react/dist/ssr";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { hearFields } from "./heard";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -64,6 +70,8 @@ export function ReadingFields({
   lastKm: { km: number; at: string } | null;
 }) {
   const live = useHydrated();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const root = useRef<HTMLDivElement>(null);
   const [km, setKm] = useState(v.odometer);
   const heard = useCallback(
@@ -93,8 +101,11 @@ export function ReadingFields({
   const read = typed !== null && !Number.isNaN(typed) ? typed : null;
   const lower = lastKm && read !== null && read < lastKm.km;
   const jump = lastKm && read !== null && read - lastKm.km > KM_JUMP;
-  const describe = (...ids: (string | false | undefined)[]) =>
-    ids.filter(Boolean).join(" ") || undefined;
+  const describe = (...names: (string | false | undefined)[]) =>
+    names
+      .filter((n): n is string => !!n)
+      .map(id)
+      .join(" ") || undefined;
   // «Quitar el nivel»: no level chosen, as before one was; the focus stays in the gauge.
   const clearLevel = () => {
     const levels = [
@@ -113,12 +124,12 @@ export function ReadingFields({
     >
       <div data-pair="odometer" className={pair}>
         <div className="grid gap-1.5">
-          <label htmlFor="odometer" className="text-app-label font-bold">
+          <label htmlFor={id("odometer")} className="text-app-label font-bold">
             Kilometraje
           </label>
           <div className="relative">
             <MaskedInput
-              id="odometer"
+              id={id("odometer")}
               name="odometer"
               format={KM}
               autoComplete="off"
@@ -147,14 +158,17 @@ export function ReadingFields({
             </span>
           </div>
           {errors.odometer && (
-            <FieldError id="odometer-error">{errors.odometer}</FieldError>
+            <FieldError id={id("odometer-error")}>{errors.odometer}</FieldError>
           )}
           {kmHeld && (
-            <p id="odometer-nota" className="text-app-label text-ink-muted">
+            <p
+              id={id("odometer-nota")}
+              className="text-app-label text-ink-muted"
+            >
               Desmarque «No se puede leer el kilometraje» para escribirlo.
             </p>
           )}
-          <p id="odometer-hint" className="text-app-label text-ink-muted">
+          <p id={id("odometer-hint")} className="text-app-label text-ink-muted">
             {lastKm ? (
               <>
                 Última vez:{" "}
@@ -240,7 +254,7 @@ export function ReadingFields({
                   defaultChecked={v.fuel === String(f.value)}
                   aria-label={f.name}
                   aria-disabled={levelHeld || undefined}
-                  aria-describedby={levelHeld ? "fuel-nota" : undefined}
+                  aria-describedby={levelHeld ? id("fuel-nota") : undefined}
                   // Held while «No se puede ver el combustible» is marked, read at the click: arrows included.
                   onClick={(e) =>
                     has(`[name="${FUEL_UNREADABLE}"]:checked`) &&
@@ -271,10 +285,10 @@ export function ReadingFields({
             </label>
           )}
           {errors.fuel && (
-            <FieldError id="fuel-error">{errors.fuel}</FieldError>
+            <FieldError id={id("fuel-error")}>{errors.fuel}</FieldError>
           )}
           {levelHeld && (
-            <p id="fuel-nota" className="text-app-label text-ink-muted">
+            <p id={id("fuel-nota")} className="text-app-label text-ink-muted">
               Desmarque «No se puede ver el combustible» para elegir el nivel.
             </p>
           )}

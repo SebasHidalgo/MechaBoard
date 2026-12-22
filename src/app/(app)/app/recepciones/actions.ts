@@ -19,7 +19,11 @@ import {
 import { appUrl } from "@/lib/app-url";
 import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
 import { Refusal, shopAction } from "@/server/actions/build";
-import { makeLink, revokeLink } from "@/server/modules/receptions/links";
+import {
+  addLinkEmail,
+  makeLink,
+  revokeLink,
+} from "@/server/modules/receptions/links";
 import {
   correctReception,
   setEstimate,
@@ -123,7 +127,7 @@ export const setEstimateAction = shopAction(
       }
       if (answer.codes.includes("recepcion.no-esta"))
         throw new Refusal(NOT_HERE, { reason: "recepcion.no-esta" });
-      refuseFields(answer.codes, acceptanceErrors(answer.codes));
+      refuseFields(answer.codes, acceptanceErrors(answer.codes, answer.last));
     }
     revalidatePath(...PAGE);
     redirect(`${receptionHref(id)}?aviso=fecha-estimada`);
@@ -176,6 +180,8 @@ const LINK_REFUSED = {
   "recepcion.no-esta": NOT_HERE,
   "recepcion.anulada": "Esta recepción está anulada: no se le crea un enlace.",
   "cliente.borrado": "El cliente se borró: su recepción no lleva enlace.",
+  "cliente.sin-correo":
+    "El cliente no tiene correo: agrégueselo para crear el enlace, porque ahí le llega el código para abrirlo.",
   "cliente.sin-whatsapp":
     "El teléfono del cliente no tiene WhatsApp: no se creó un enlace nuevo.",
 } as const;
@@ -195,8 +201,9 @@ export const makeLinkAction = shopAction(
     if (!made.ok)
       throw new Refusal(LINK_REFUSED[made.code], {
         reason: made.code,
-        // The page showed WhatsApp: drawn again, it copies instead.
-        ...(made.code === "cliente.sin-whatsapp" && {
+        // The page showed WhatsApp, or a link without the email: drawn again, it says what changed.
+        ...((made.code === "cliente.sin-whatsapp" ||
+          made.code === "cliente.sin-correo") && {
           rowChanged: true,
           tone: "warning",
         }),
@@ -212,6 +219,30 @@ export const makeLinkAction = shopAction(
           receiptMessage({ ...made.whatsapp, link }),
         ),
     };
+  },
+);
+
+// «Guardar correo» (F2-J4): the customer's email, where the link's code goes, saved to them as an edit; one added meanwhile is kept and said.
+export const addLinkEmailAction = shopAction(
+  {
+    schema: z.object({ receptionId, email: z.string().max(1000) }),
+    revalidate: [PAGE],
+  },
+  async (input, { ctx }) => {
+    const done = await addLinkEmail(ctx, input.receptionId, input.email);
+    if (done.ok) return null;
+    if (done.code === "email" || done.code === "email.formato")
+      refuseFields([done.code], acceptanceErrors([done.code]));
+    throw new Refusal(
+      done.code === "cliente.con-correo"
+        ? "El cliente ya tiene correo: ya puede crear el enlace."
+        : LINK_REFUSED[done.code],
+      {
+        reason: done.code,
+        rowChanged: true,
+        ...(done.code === "cliente.con-correo" && { tone: "warning" }),
+      },
+    );
   },
 );
 

@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import pg from "pg";
+import { lastYear } from "../../src/lib/vehicle-form";
 import { createAccount, named, signIn } from "../support/auth";
 import { choose, expectReachable, sent, type How } from "../support/select";
 import { shopWithOwner } from "../support/shops";
@@ -135,7 +136,7 @@ test("the year picker opens where every year can be tapped, in each vehicle form
   const s = await shop(`an${randomInt(1000)}`);
   await signIn(page, s.owner.email);
   // The picker's first page: the last year allowed (next year) and the eleven before it.
-  const last = new Date().getFullYear() + 1;
+  const last = lastYear();
   for (const path of [
     `/app/clientes/${s.customerId}/vehiculos/nuevo`,
     `/app/recibir?placa=BÑT${randomInt(100, 999)}&agregar=1`,

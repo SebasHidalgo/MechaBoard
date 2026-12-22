@@ -5,6 +5,7 @@ import {
   estimateOf,
   estimateShown,
   estimateProblem,
+  lastEstimateDay,
   receptionNumber,
   REVIEW_AGAIN,
   reviewChange,
@@ -80,14 +81,34 @@ describe("the estimated date (F2-H2's pickers, F2-J3)", () => {
     );
   });
 
-  it("a correction's year counts from the receipt, as the database's check does (F2-H2)", () => {
-    const received = new Date("2026-03-01T15:00:00Z");
-    const r = (date: string) => {
-      const p = estimateOf({ date, time: "08:00" }, NOW, received);
+  it("its year counts from the receipt's day in Costa Rica: the last day is the one before it, as the date page's calendar ends, on February 29 and after 6 p. m. too (F2-J4)", () => {
+    const r = (received: string, date: string) => {
+      const p = estimateOf({ date, time: "08:00" }, NOW, new Date(received));
       return "codes" in p ? p.codes : p.at.toISOString();
     };
-    expect(r("2027-02-28")).toBe(at("2027-02-28T14:00:00Z"));
-    expect(r("2027-03-02")).toEqual(["date.lejos"]);
+    expect(lastEstimateDay(new Date("2026-03-01T15:00:00Z"))).toBe(
+      "2027-02-28",
+    );
+    expect(r("2026-03-01T15:00:00Z", "2027-02-28")).toBe(
+      at("2027-02-28T14:00:00Z"),
+    );
+    expect(r("2026-03-01T15:00:00Z", "2027-03-01")).toEqual(["date.lejos"]);
+    // February 29: a year on is February 28, so the last day is the 27th; inside the database's own year.
+    expect(lastEstimateDay(new Date("2028-02-29T16:00:00Z"))).toBe(
+      "2029-02-27",
+    );
+    expect(r("2028-02-29T16:00:00Z", "2029-02-27")).toBe(
+      at("2029-02-27T14:00:00Z"),
+    );
+    expect(r("2028-02-29T16:00:00Z", "2029-02-28")).toEqual(["date.lejos"]);
+    // 9:00 p. m. on December 21 in Costa Rica, already the 22nd in UTC: the receipt's day is the 21st.
+    expect(lastEstimateDay(new Date("2026-12-22T03:00:00Z"))).toBe(
+      "2027-12-20",
+    );
+    expect(r("2026-12-22T03:00:00Z", "2027-12-20")).toBe(
+      at("2027-12-20T14:00:00Z"),
+    );
+    expect(r("2026-12-22T03:00:00Z", "2027-12-21")).toEqual(["date.lejos"]);
   });
 
   it("late in the evening, today is still Costa Rica's day, not UTC's", () => {
@@ -146,13 +167,19 @@ describe("the estimated date (F2-H2's pickers, F2-J3)", () => {
       date: "Esa fecha ya pasó.",
       time: "Esa hora ya pasó: elija una más tarde.",
     });
+    // The year's end is named, as the app writes a day (F2-J4).
+    expect(acceptanceErrors(["date.lejos"], "2027-12-20")).toEqual({
+      date: "Elija una fecha hasta el 20 de diciembre de 2027.",
+    });
   });
 
   it("a picker's own check says the server's words", () => {
     const words = (code: string) => Object.values(acceptanceErrors([code]))[0];
     expect(estimateProblem.date("format")).toBe(words("date.formato"));
     expect(estimateProblem.date("early")).toBe(words("date.pasada"));
-    expect(estimateProblem.date("late")).toBe(words("date.lejos"));
+    expect(estimateProblem.date("late", "2027-12-20")).toBe(
+      acceptanceErrors(["date.lejos"], "2027-12-20").date,
+    );
     expect(estimateProblem.time("format")).toBe(words("time.formato"));
     expect(estimateProblem.time("ampm")).toBe(words("time.ampm"));
     expect(estimateProblem.time("early")).toBe(words("time.pasada"));

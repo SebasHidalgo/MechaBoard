@@ -9,9 +9,11 @@ import {
   it,
   vi,
 } from "vitest";
+import { yearOn } from "@/lib/calendar";
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { as as inContext } from "./support/contexts";
+import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 
 // Receiving at the counter (F2-H, R8's step 8, R14, R18): the action and the module, called directly; each rule step 8 shows, the server holds.
@@ -331,9 +333,11 @@ describe("receiving (F2-H)", () => {
       error: "Primero confirme el cliente, en el paso 2.",
     });
     const d = await ready();
-    expect(
-      landing(await receive(await step8(d.id, { ...away, acceptedBy: "X" }))),
-    ).toBe(`/app/recepciones/${d.id}?aviso=recepcion-pendiente`);
+    // The link's code goes to an email, typed here when the customer has none (F2-J4).
+    const sent = { ...away, acceptedBy: "X", email: "ana.recibe@example.com" };
+    expect(landing(await receive(await step8(d.id, sent)))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-pendiente`,
+    );
     const r = await row(d.id);
     expect(r).toMatchObject({
       status: "received",
@@ -349,6 +353,97 @@ describe("receiving (F2-H)", () => {
     expect(await receptionById(shop.ctx.mechanic, d.id)).toMatchObject({
       accepted: { via: "link", by: null, at: null, pending: true },
     });
+  });
+
+  it("«aceptará por enlace» needs the customer's email: none, or a bad one, is said at its field; a typed one is saved to them with an edit's line; one they have needs none (F2-J4)", async () => {
+    const away = { via: "link", agreed: "", acceptedBy: "" };
+    const d = await ready();
+    const emailOf = async (id: string) =>
+      (await owner.query("SELECT email FROM customers WHERE id = $1", [id]))
+        .rows[0].email as string | null;
+    const edits = async (id: string) =>
+      (
+        await owner.query(
+          "SELECT detail FROM customer_events WHERE customer_id = $1 AND action = 'customer.updated'",
+          [id],
+        )
+      ).rows.map((e) => e.detail);
+    expect(await receive(await step8(d.id, away))).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        email:
+          "Escriba el correo del cliente: ahí le llega el código para abrir el enlace.",
+      },
+    });
+    expect(
+      await receive(await step8(d.id, { ...away, email: "ana arroba" })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        email: "Escriba un correo válido, como nombre@correo.com.",
+      },
+    });
+    expect((await row(d.id)).status).toBe("draft");
+    expect(await emailOf(d.customer)).toBeNull();
+    const sent = await step8(d.id, { ...away, email: " Ana.Sin@Example.com " });
+    expect(landing(await receive(sent))).toBe(
+      `/app/recepciones/${d.id}?aviso=recepcion-pendiente`,
+    );
+    expect(await emailOf(d.customer)).toBe("ana.sin@example.com");
+    expect(await edits(d.customer)).toEqual(["email"]);
+    const e = await ready();
+    await owner.query("UPDATE customers SET email = $2 WHERE id = $1", [
+      e.customer,
+      "ana.con@example.com",
+    ]);
+    expect(landing(await receive(await step8(e.id, away)))).toBe(
+      `/app/recepciones/${e.id}?aviso=recepcion-pendiente`,
+    );
+    expect(await emailOf(e.customer)).toBe("ana.con@example.com");
+    expect(await edits(e.customer)).toEqual(["email"]);
+  });
+
+  it("«por enlace» waits for an edit of the customer under way: the email that edit saves stays, the one typed is not written over it (F2-J4)", async () => {
+    const d = await ready();
+    const sent = await step8(d.id, {
+      via: "link",
+      agreed: "",
+      acceptedBy: "",
+      email: "ana.tecleado@example.com",
+    });
+    const editing = await owner.connect();
+    try {
+      await editing.query("BEGIN");
+      await editing.query("UPDATE customers SET email = $2 WHERE id = $1", [
+        d.customer,
+        "ana.editado@example.com",
+      ]);
+      const receiving = receive(sent);
+      // Receiving waits on the customer's row (FOR SHARE) until the edit commits.
+      await expect
+        .poll(
+          async () =>
+            (
+              await owner.query(
+                "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'",
+              )
+            ).rows[0].n,
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
+      await editing.query("COMMIT");
+      expect(landing(await receiving)).toBe(
+        `/app/recepciones/${d.id}?aviso=recepcion-pendiente`,
+      );
+    } finally {
+      await editing.query("ROLLBACK");
+      editing.release();
+    }
+    const { rows } = await owner.query(
+      "SELECT email FROM customers WHERE id = $1",
+      [d.customer],
+    );
+    expect(rows[0].email).toBe("ana.editado@example.com");
   });
 
   it("refuses a page left behind: someone saved a step since, so the box goes and step 8 is drawn again", async () => {
@@ -639,14 +734,19 @@ describe("the received reception", () => {
     expect((await receptionById(shop.ctx.owner, d.id))?.owner.name).toBe(
       "Ana Ñ Recibe",
     );
-    // The customer's link opens until the erasure, which ends it at once (F2-J).
+    // The customer's link opens until the erasure, which ends it at once (F2-J); its code goes to their email (F2-J4).
+    await owner.query("UPDATE customers SET email = $2 WHERE id = $1", [
+      d.customer,
+      "ana.recibe@example.com",
+    ]);
     const link = await makeLink(shop.ctx.reception, d.id);
     if (!link.ok) throw new Error(link.code);
-    expect(await receiptOf(link.token, "203.0.113.7")).toMatchObject({
+    const session = await sessionOn(link.token);
+    expect(await receiptOf(link.token, "203.0.113.7", session)).toMatchObject({
       reported: "Frenos y ruido.",
     });
     await eraseCustomer(shop.ctx.owner, d.customer);
-    expect(await receiptOf(link.token, "203.0.113.8")).toBeNull();
+    expect(await receiptOf(link.token, "203.0.113.8", session)).toBeNull();
     const panel = await linkPanel(shop.ctx.owner, d.id);
     expect(panel).toMatchObject({
       lines: [{ revokedAt: expect.any(Date), revokedBy: expect.any(String) }],
@@ -659,8 +759,7 @@ describe("the received reception", () => {
       ok: false,
       code: "cliente.borrado",
     });
-    const until = new Date((await row(d.id)).received_at);
-    until.setUTCFullYear(until.getUTCFullYear() + 1);
+    const until = yearOn((await row(d.id)).received_at);
     const text = expect.stringContaining("El cliente revisó lo que");
     for (const role of ["owner", "admin"] as const)
       expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({

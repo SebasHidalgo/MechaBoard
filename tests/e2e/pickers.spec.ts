@@ -13,9 +13,13 @@ import {
 
 test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
-const today = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Costa_Rica",
-}).format(new Date());
+// Costa Rica's day as each test starts, not as the worker did: the page's own is read as it is drawn, a moment later.
+let today = "";
+test.beforeEach(() => {
+  today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Costa_Rica",
+  }).format(new Date());
+});
 
 const open = async (page: Page) => {
   await page.goto("/design#fecha-y-hora");

@@ -8,6 +8,7 @@ const stack = {
   DATABASE_URL:
     "postgresql://mechaboard_runtime:mechaboard-runtime-local@127.0.0.1:25322/postgres",
   DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:25322/postgres",
+  MAILPIT_URL: "http://127.0.0.1:25324",
 };
 
 describe("fillLocal", () => {
@@ -45,6 +46,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
     const r = fillLocal(
       `${auth}DATABASE_URL=${stack.DIRECT_URL}
 DIRECT_URL=${stack.DIRECT_URL}
+MAILPIT_URL=${stack.MAILPIT_URL}
 `,
       stack,
     );
@@ -52,6 +54,7 @@ DIRECT_URL=${stack.DIRECT_URL}
     expect(r.text).toBe(
       `${auth}DATABASE_URL=${stack.DATABASE_URL}
 DIRECT_URL=${stack.DIRECT_URL}
+MAILPIT_URL=${stack.MAILPIT_URL}
 `,
     );
   });
@@ -79,6 +82,7 @@ DIRECT_URL=${stack.DIRECT_URL}
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 DATABASE_URL=postgresql://mechaboard_runtime:mechaboard-runtime-local@localhost:41322/postgres
 DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:41322/postgres
+MAILPIT_URL=${stack.MAILPIT_URL}
 RESEND_API_KEY=re_x
 `;
     const r = fillLocal(text, stack);
@@ -92,6 +96,7 @@ RESEND_API_KEY=re_x
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 DATABASE_URL=${stack.DATABASE_URL}
 DIRECT_URL=${stack.DIRECT_URL}
+MAILPIT_URL=${stack.MAILPIT_URL}
 RESEND_API_KEY=re_x
 `);
   });

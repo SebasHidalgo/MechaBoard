@@ -270,11 +270,14 @@ test("a reception's step shows what was saved when it is opened again", async ({
   );
   await signIn(page, s.owner.email);
   await page.goto(`/app/recibir?recepcion=${draft}&paso=3`);
-  const reported = page.locator("#reported");
+  const reported = page.getByRole("textbox", {
+    name: "Lo que dice el cliente",
+    exact: true,
+  });
   await reported.fill("Frenos, guardado.");
   await page.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(page).toHaveURL(/paso=4$/);
-  const km = page.locator("#odometer");
+  const km = page.getByRole("textbox", { name: "Kilometraje", exact: true });
   await km.fill("45300");
   // The fuel is required too (R8, F2-H3).
   await page.getByText("½", { exact: true }).click();

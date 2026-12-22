@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
 
-// The customer's link sent by WhatsApp (docs/f2.md, R10, F2-J, F2-J3): greeting, shop, plate, the estimated date or when it comes, link; under 500 characters.
+// The customer's link sent by WhatsApp (docs/f2.md, R10, F2-J, F2-J3, F2-J4): greeting, shop, plate, the estimated date or when it comes, the code, link; under 500 characters.
 
 const link = `https://www.mechaboard.com/r/${"a".repeat(43)}`;
 const estimatedAt = new Date("2027-01-15T22:00:00Z");
@@ -39,6 +39,16 @@ describe("the WhatsApp message", () => {
     const m = receiptMessage({ ...base, pending: true });
     expect(m).toContain("Revise lo anotado y las fotos, y acéptelo aquí:");
     expect(m.endsWith(link)).toBe(true);
+  });
+
+  it("says a code will reach their email before the page opens, before the link (F2-J4)", () => {
+    for (const pending of [false, true]) {
+      const m = receiptMessage({ ...base, pending });
+      expect(m).toContain(
+        "El enlace le pide un código que le enviamos a su correo.",
+      );
+      expect(m.indexOf("código")).toBeLessThan(m.indexOf(link));
+    }
   });
 
   it("names a vehicle without a plate by its identifier", () => {

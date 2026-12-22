@@ -1,33 +1,88 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicAction } from "@/server/actions/build";
+import { requestOrigin } from "@/server/auth/rules";
 import { clientIp } from "@/server/ip";
+import {
+  checkCode,
+  endSession,
+  SESSION_COOKIE,
+  sendCode,
+  sessionCookie,
+} from "@/server/modules/receptions/link-access";
 import { acceptReceipt } from "@/server/modules/receptions/links";
 
 const TOKEN = /^[\w-]{43}$/;
+const token = z.string().regex(TOKEN);
+// Before the scripts, any failure lands on the page with its notice; never what was typed.
+const back = (said: string) => (_: unknown, form: FormData) => {
+  const t = String(form.get("token") ?? "");
+  return TOKEN.test(t) ? `/r/${t}?${said}` : "/";
+};
+const session = async () => (await cookies()).get(SESSION_COOKIE)?.value;
 
-// The customer's «Acepto» on their link's page (F2-J3), a plain form too: each answer is a code in the address, drawn with the page; never the name.
+// «Enviarme el código» and «Enviar otro código» (F2-J4), a plain form too: each answer a code in the address, drawn with the page.
+export const sendLinkCodeAction = publicAction(
+  { schema: z.object({ token }), refused: back("codigo=error") },
+  async ({ token }): Promise<never> => {
+    const answer = await sendCode(token, clientIp(await headers()));
+    redirect(
+      answer === null || answer === "limit"
+        ? `/r/${token}`
+        : `/r/${token}?codigo=${answer}`,
+    );
+  },
+);
+
+// «Confirmar»: a right code sets this browser's session for this link alone; the code is never kept, logged nor sent back.
+export const confirmLinkCodeAction = publicAction(
+  {
+    schema: z.object({ token, code: z.string().max(40) }),
+    refused: back("codigo=error"),
+  },
+  async ({ token, code }): Promise<never> => {
+    const h = await headers();
+    const checked = await checkCode(token, clientIp(h), code);
+    if (checked === null || checked === "limit") redirect(`/r/${token}`);
+    if (checked.answer !== "ok")
+      redirect(`/r/${token}?codigo=${checked.answer}`);
+    (await cookies()).set({
+      ...sessionCookie(token, requestOrigin(h)?.protocol === "https:"),
+      value: checked.session,
+    });
+    redirect(`/r/${token}`);
+  },
+);
+
+// «Salir»: the session ends in the database and the cookie goes.
+export const leaveLinkAction = publicAction(
+  { schema: z.object({ token }), refused: back("codigo=error") },
+  async ({ token }): Promise<never> => {
+    await endSession(token, await session());
+    (await cookies()).delete({ name: SESSION_COOKIE, path: `/r/${token}` });
+    redirect(`/r/${token}?codigo=salio`);
+  },
+);
+
+// The customer's «Acepto» on their link's page (F2-J3), within their session (F2-J4), a plain form too: each answer is a code in the address, drawn with the page; never the name.
 export const acceptReceiptAction = publicAction(
   {
     schema: z.object({
-      token: z.string().regex(TOKEN),
+      token,
       name: z.string().max(2000),
       seen: z.string().max(80),
     }),
     once: "receiptAccept",
-    // Before the scripts, any failure lands on the page with its notice; never the name.
-    refused: (_, form) => {
-      const token = String(form.get("token") ?? "");
-      return TOKEN.test(token) ? `/r/${token}?acepto=error` : "/";
-    },
+    refused: back("acepto=error"),
   },
   async ({ token, name, seen }): Promise<never> => {
     const answer = await acceptReceipt(
       token,
       clientIp(await headers()),
+      await session(),
       name,
       seen,
     );

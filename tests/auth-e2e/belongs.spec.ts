@@ -223,7 +223,7 @@ test.describe("where a person belongs, before the scripts", () => {
     await page.goto(shopLink);
     await page.getByRole("button", { name: "Enviarme un código" }).click();
     await expect(page).toHaveURL(/\/entrar\/codigo\?next=/);
-    await page.getByLabel("Código").fill(await latestCode(email));
+    await page.getByLabel("Código").fill(await latestCode(email, 0));
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page).toHaveURL(/\/registro\//);
     // Annulled before the name: an account with only its address, signed in.

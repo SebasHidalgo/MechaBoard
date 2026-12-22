@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { crDay } from "@/lib/acceptance";
-import { dayShown } from "@/lib/calendar";
+import { dayLong } from "@/lib/calendar";
 import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { makeLinkAction, revokeLinkAction } from "../actions";
@@ -66,6 +66,7 @@ export function CustomerLink({
   before,
   closed,
   whatsapp,
+  revokeOnly = false,
 }: {
   shopId: string;
   receptionId: string;
@@ -78,6 +79,8 @@ export function CustomerLink({
   closed: string | null;
   // The customer's phone offers WhatsApp now (R1, F2-J2); the server's answer has the last word.
   whatsapp: boolean;
+  // The customer has no email yet (F2-J4): nothing to send, but the live link may still be revoked.
+  revokeOnly?: boolean;
 }) {
   const [made, setMade] = useState<Made | null>(null);
   const [asking, setAsking] = useState<"resend" | "revoke" | null>(null);
@@ -159,7 +162,7 @@ export function CustomerLink({
           <p className="font-bold">
             Enlace listo. Se muestra una sola vez y vence el{" "}
             <span className="numeric whitespace-nowrap">
-              {dayShown(crDay(new Date(made.expiresAt)))}
+              {dayLong(crDay(new Date(made.expiresAt)))}
             </span>
             .
           </p>
@@ -206,7 +209,7 @@ export function CustomerLink({
       {closed && <p className="text-app-label text-ink-muted">{closed}</p>}
       {live ? (
         <div className="flex flex-wrap gap-2">
-          {!closed && (
+          {!closed && !revokeOnly && (
             <Button
               type="button"
               variant="outline"
@@ -227,6 +230,7 @@ export function CustomerLink({
         </div>
       ) : (
         !closed &&
+        !revokeOnly &&
         (before ? (
           // The one before ended: nothing to confirm, the new one goes out as «Reenviar enlace» does.
           <Button

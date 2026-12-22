@@ -19,6 +19,7 @@ const { sendInvitationEmail } = await import("@/server/email/invitation");
 const { pilotDeps } = await import("@/server/modules/pilot/deps");
 const { sendShopInvitationEmail, sendShopInvitationNotice } =
   await import("@/server/email/shop-invitation");
+const { sendLinkCodeEmail } = await import("@/server/email/link-code");
 
 const env = { ...process.env };
 afterEach(() => {
@@ -136,6 +137,76 @@ describe("every email the app sends", () => {
     expect(all).toContain("m•••@example.com");
     expect(all).not.toContain("marta.nunez");
     expect(all).not.toContain("/registro/");
+  });
+
+  it("a link's code, on Vercel: from «<taller> vía MechaBoard», the code in the body only, how long it lasts, and no link (F2-J4)", async () => {
+    real();
+    process.env.VERCEL_ENV = "preview";
+    await sendLinkCodeEmail({
+      to: "dora@example.com",
+      shopName: 'Taller "Ñandú" <Sur>',
+      code: "048213",
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      from: "Taller Ñandú Sur vía MechaBoard <hola@mechaboard.com>",
+      to: "dora@example.com",
+      subject: 'Su código para ver la recepción en Taller "Ñandú" <Sur>',
+    });
+    expect(String(sent[0].subject)).not.toMatch(/\d/);
+    for (const body of [String(sent[0].html), String(sent[0].text)]) {
+      expect(body).toContain("048213");
+      expect(body).toContain("Vence en 10 minutos y sirve una sola vez.");
+      expect(body).toContain("Nadie puede ver la recepción sin este código.");
+      expect(body).not.toMatch(/https?:|<a\b|www\./);
+    }
+  });
+
+  it("a shop's name with a comma, a period or a colon goes quoted, or the sender would read as two addresses (F2-J4)", async () => {
+    real();
+    process.env.VERCEL_ENV = "preview";
+    await sendLinkCodeEmail({
+      to: "dora@example.com",
+      shopName: "Taller Mora, S.A.: frenos; (Sur) @ \\ casa\r\nBcc: x",
+      code: "048213",
+    });
+    expect(sent[0].from).toBe(
+      '"Taller Mora, S.A.: frenos; (Sur) @  casa Bcc: x vía MechaBoard" <hola@mechaboard.com>',
+    );
+  });
+
+  it("a link's code off Vercel goes to the test mailbox, never to Resend; without one it is not sent", async () => {
+    real();
+    delete process.env.VERCEL_ENV;
+    process.env.MAILPIT_URL = "http://127.0.0.1:25324";
+    const posted: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      posted.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      return new Response("{}");
+    });
+    try {
+      const mail = {
+        to: "dora@example.com",
+        shopName: "Taller Ñ",
+        code: "550011",
+      };
+      await sendLinkCodeEmail(mail);
+      expect(sent).toEqual([]);
+      expect(posted).toHaveLength(1);
+      expect(posted[0].url).toBe("http://127.0.0.1:25324/api/v1/send");
+      expect(posted[0].body).toMatchObject({
+        From: { Name: "Taller Ñ vía MechaBoard" },
+        To: [{ Email: "dora@example.com" }],
+      });
+      delete process.env.MAILPIT_URL;
+      await expect(sendLinkCodeEmail(mail)).rejects.toThrow("MAILPIT_URL");
+      await expect(
+        sendLinkCodeEmail({ ...mail, to: "no-llega@example.com" }),
+      ).rejects.toThrow();
+      expect(posted).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

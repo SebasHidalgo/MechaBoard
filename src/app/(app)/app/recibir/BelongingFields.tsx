@@ -1,7 +1,13 @@
 "use client";
 
 import { Check, Minus, Plus } from "@phosphor-icons/react/dist/ssr";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { legendClass } from "@/components/ui/field";
 import { hearFields } from "./heard";
 import { FieldError } from "@/components/ui/field-error";
@@ -82,6 +88,8 @@ export function BelongingFields({
   errors: FieldErrors;
 }) {
   const live = useHydrated();
+  const uid = useId();
+  const idOf = (name: string) => `${uid}-${name}`;
   const root = useRef<HTMLDivElement>(null);
   const drawn = belongingsText(typedBelongings(fields));
   // The fields are the truth: a kept draft, a carried one and the browser's own memory write there.
@@ -137,7 +145,7 @@ export function BelongingFields({
       <fieldset className="grid gap-3">
         <legend className={legendClass}>Toque lo que deja</legend>
         <p
-          id="lo-que-deja-nota"
+          id={idOf("lo-que-deja-nota")}
           className="hidden text-app-label text-ink-muted group-has-[[data-none]:checked]/belongings:block"
         >
           Desmarque «No deja nada» para marcar lo que deja.
@@ -160,14 +168,14 @@ export function BelongingFields({
                   label={label}
                   input={
                     <input
-                      id={itemField(id)}
+                      id={idOf(itemField(id))}
                       type="checkbox"
                       name={itemField(id)}
                       value="1"
                       defaultChecked={fields[itemField(id)] === "1"}
                       aria-disabled={stopped || undefined}
                       aria-describedby={
-                        stopped ? "lo-que-deja-nota" : undefined
+                        stopped ? idOf("lo-que-deja-nota") : undefined
                       }
                       // Held from being chosen only, by «No deja nada» at the click: taking one off always goes through.
                       onClick={(e) =>
@@ -211,7 +219,7 @@ export function BelongingFields({
                           </button>
                         )}
                         <input
-                          id={qty}
+                          id={idOf(qty)}
                           name={qty}
                           inputMode="numeric"
                           autoComplete="off"
@@ -219,7 +227,7 @@ export function BelongingFields({
                           defaultValue={fields[qty] || "1"}
                           aria-label={`${label}: cuántas`}
                           aria-invalid={problem ? true : undefined}
-                          aria-describedby={problem && `${qty}-error`}
+                          aria-describedby={problem && idOf(`${qty}-error`)}
                           onFocus={(e) => e.currentTarget.select()}
                           className="min-w-0 flex-1 bg-transparent text-center numeric font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus aria-invalid:bg-danger-soft aria-invalid:text-danger"
                         />
@@ -241,7 +249,7 @@ export function BelongingFields({
                   }
                 />
                 {problem && (
-                  <FieldError id={`${qty}-error`}>{problem}</FieldError>
+                  <FieldError id={idOf(`${qty}-error`)}>{problem}</FieldError>
                 )}
               </div>
             );
@@ -259,21 +267,24 @@ export function BelongingFields({
               : "hidden group-has-[[data-other]:checked]/belongings:grid",
           )}
         >
-          <label htmlFor={OTHER_TEXT} className="text-app-label font-bold">
+          <label
+            htmlFor={idOf(OTHER_TEXT)}
+            className="text-app-label font-bold"
+          >
             ¿Qué más deja?
           </label>
           <Input
-            id={OTHER_TEXT}
+            id={idOf(OTHER_TEXT)}
             name={OTHER_TEXT}
             autoComplete="off"
             maxLength={BELONGINGS_OTHER_MAX}
             defaultValue={fields[OTHER_TEXT] ?? ""}
             placeholder="Ej.: lentes de sol, un paraguas"
             aria-invalid={errors[OTHER_TEXT] ? true : undefined}
-            aria-describedby={errors[OTHER_TEXT] && `${OTHER_TEXT}-error`}
+            aria-describedby={errors[OTHER_TEXT] && idOf(`${OTHER_TEXT}-error`)}
           />
           {errors[OTHER_TEXT] && (
-            <FieldError id={`${OTHER_TEXT}-error`}>
+            <FieldError id={idOf(`${OTHER_TEXT}-error`)}>
               {errors[OTHER_TEXT]}
             </FieldError>
           )}
@@ -299,7 +310,9 @@ export function BelongingFields({
               defaultChecked={fields[NOTHING_LEFT] === "1"}
               data-none=""
               aria-disabled={(live && chosen) || undefined}
-              aria-describedby={(live && chosen && "no-deja-nota") || undefined}
+              aria-describedby={
+                (live && chosen && idOf("no-deja-nota")) || undefined
+              }
               // Held from being chosen only, by what the fields hold at the click: taking it off always goes through.
               onClick={(e) =>
                 root.current?.querySelector(CHOSEN) &&
@@ -315,7 +328,7 @@ export function BelongingFields({
           </label>
         </div>
         <p
-          id="no-deja-nota"
+          id={idOf("no-deja-nota")}
           className="hidden text-app-label text-ink-muted group-has-[[data-item]:checked]/belongings:block"
         >
           Para elegirlo, quite primero lo marcado.
@@ -323,11 +336,14 @@ export function BelongingFields({
       </div>
 
       <div className="grid gap-1.5">
-        <label htmlFor={BELONGINGS_NOTE} className="text-app-label font-bold">
+        <label
+          htmlFor={idOf(BELONGINGS_NOTE)}
+          className="text-app-label font-bold"
+        >
           Nota <span className="font-normal text-ink-muted">(opcional)</span>
         </label>
         <Textarea
-          id={BELONGINGS_NOTE}
+          id={idOf(BELONGINGS_NOTE)}
           name={BELONGINGS_NOTE}
           rows={2}
           maxLength={BELONGINGS_NOTE_MAX}
@@ -335,11 +351,11 @@ export function BelongingFields({
           placeholder="Ej.: la gata va bajo el asiento de atrás"
           aria-invalid={errors[BELONGINGS_NOTE] ? true : undefined}
           aria-describedby={
-            errors[BELONGINGS_NOTE] && `${BELONGINGS_NOTE}-error`
+            errors[BELONGINGS_NOTE] && idOf(`${BELONGINGS_NOTE}-error`)
           }
         />
         {errors[BELONGINGS_NOTE] && (
-          <FieldError id={`${BELONGINGS_NOTE}-error`}>
+          <FieldError id={idOf(`${BELONGINGS_NOTE}-error`)}>
             {errors[BELONGINGS_NOTE]}
           </FieldError>
         )}

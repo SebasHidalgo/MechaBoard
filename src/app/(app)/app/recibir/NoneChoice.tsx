@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "@phosphor-icons/react/dist/ssr";
+import { useId } from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ export function NoneChoice({
   // Read at the click, from the fields: whether the part holds something now.
   holds: () => boolean;
 }) {
+  const id = useId();
   return (
     <div className="grid gap-1.5">
       <div
@@ -60,7 +62,7 @@ export function NoneChoice({
             aria-disabled={held || undefined}
             aria-invalid={problem ? true : undefined}
             aria-describedby={
-              [held && `${name}-nota`, problem && `${name}-error`]
+              [held && `${id}-nota`, problem && `${id}-error`]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
@@ -77,11 +79,11 @@ export function NoneChoice({
         </label>
       </div>
       {held && (
-        <p id={`${name}-nota`} className="text-app-label text-ink-muted">
+        <p id={`${id}-nota`} className="text-app-label text-ink-muted">
           {heldNote}
         </p>
       )}
-      {problem && <FieldError id={`${name}-error`}>{problem}</FieldError>}
+      {problem && <FieldError id={`${id}-error`}>{problem}</FieldError>}
     </div>
   );
 }

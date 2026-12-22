@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { KeptForm } from "@/components/kept-form";
 import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
@@ -12,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { crDay, estimateShown, receptionNumber } from "@/lib/acceptance";
 import { brand } from "@/lib/brand";
-import { dayShown } from "@/lib/calendar";
+import { dayLong } from "@/lib/calendar";
 import {
   CORRECT_TITLE,
   correctHref,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import { estimateHref, LAST_STEP } from "@/lib/reception";
+import { cn } from "@/lib/utils";
 import { newFormToken } from "@/server/actions/once";
 import { requireShopSession } from "@/server/auth/session";
 import { linkPanel } from "@/server/modules/receptions/links";
@@ -36,6 +38,7 @@ import { AddPhoto } from "../../recibir/AddPhoto";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
 import { CustomerLink } from "./CustomerLink";
+import { LinkEmailForm } from "./LinkEmailForm";
 
 export const metadata: Metadata = {
   title: "Recepción",
@@ -49,6 +52,25 @@ const link =
   "inline-flex min-h-tap items-center justify-self-start font-bold break-words underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus";
 const listClass =
   "divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised";
+
+// Who accepted, how and when: at the counter, or through the link with the code sent to that email (F2-J4); the email only for the roles that see contacts.
+function acceptedLine(a: {
+  via: string | null;
+  by: string | null;
+  staff?: string | null;
+  at: Date | null;
+  email: string | null;
+}) {
+  const who = a.by ?? "El cliente";
+  return [
+    a.via === "link"
+      ? `${who} aceptó por enlace${a.email ? `, con un código enviado a ${a.email}` : ""}`
+      : `${who} aceptó en el mostrador${a.staff ? `, con ${a.staff}` : ""}`,
+    a.at && `, el ${momentShown(a.at)}`,
+  ]
+    .filter(Boolean)
+    .join("");
+}
 
 // A received reception (F2-H): what was recorded, the estimated date and the acceptance, read only, for every member (R12); contacts for the roles that see them. F2-H2: its corrections, «Corregir» for whoever may, and voiding. F2-J3: the date set after the diagnosis, and the acceptance pending through the link.
 export default async function Page({
@@ -98,6 +120,82 @@ export default async function Page({
         ]
       : []),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  // The link the customer holds now, as the page words it.
+  const liveLine = liveLink
+    ? {
+        id: liveLink.id,
+        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayLong(crDay(liveLink.expiresAt))}.`,
+      }
+    : null;
+  // Send, resend, copy and revoke, or the email the link needs first (F2-J4), and each link made: in the acceptance while it waits, apart after.
+  const linkActions = links && (
+    <>
+      {!links.email && !links.closed ? (
+        <>
+          <p className="max-w-[62ch] font-semibold">
+            Hace falta el correo del cliente: ahí le llega el código para abrir
+            el enlace.
+          </p>
+          <KeptForm
+            owner={`${ctx.profileId}:${ctx.shopId}`}
+            name="correo-enlace"
+          >
+            <LinkEmailForm shopId={ctx.shopId} receptionId={r.id} />
+          </KeptForm>
+          {liveLine && (
+            <CustomerLink
+              shopId={ctx.shopId}
+              receptionId={r.id}
+              formToken={newFormToken()}
+              live={liveLine}
+              before
+              closed={null}
+              whatsapp={links.whatsapp}
+              revokeOnly
+            />
+          )}
+        </>
+      ) : (
+        <CustomerLink
+          shopId={ctx.shopId}
+          receptionId={r.id}
+          formToken={newFormToken()}
+          live={liveLine}
+          before={links.lines.length > 0}
+          closed={
+            links.closed === "anulada"
+              ? "La recepción está anulada: no se le crea un enlace, y el que tenga el cliente lo dice."
+              : links.closed === "borrado"
+                ? "El cliente se borró: su recepción ya no lleva enlace."
+                : null
+          }
+          whatsapp={links.whatsapp}
+        />
+      )}
+      {links.lines.length > 0 && (
+        <ol aria-label="Enlaces creados" className={cn(listClass, "w-full")}>
+          {links.lines.map((l) => (
+            <li key={l.id} className="grid gap-0.5 px-4 py-3">
+              <span className="numeric font-semibold">
+                {ended(
+                  `Lo creó ${l.madeBy ?? GONE.toLowerCase()} el ${momentShown(l.madeAt)}`,
+                )}
+              </span>
+              <span className="numeric text-app-label text-ink-muted">
+                {l.revokedAt
+                  ? ended(
+                      `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
+                    )
+                  : l.expiresAt > now
+                    ? `Activo: vence el ${dayLong(crDay(l.expiresAt))}.`
+                    : `Venció el ${dayLong(crDay(l.expiresAt))}.`}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
@@ -127,7 +225,7 @@ export default async function Page({
             )}
           </span>
         }
-        lead={ended(`Recibido el ${momentShown(r.receivedAt)}`)}
+        lead={ended(`Recibida el ${momentShown(r.receivedAt)}`)}
       />
       {r.voided && (
         <Notice tone="danger" title="Esta recepción está anulada">
@@ -148,74 +246,19 @@ export default async function Page({
       {pending && (
         <Notice tone="warning" title="El cliente aún no acepta">
           {links
-            ? "Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado, escribe su nombre y toca «Acepto». Envíeselo en «Enlace del cliente»."
+            ? "Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado, escribe su nombre y toca «Acepto». Envíeselo desde «Aceptación», en «Entrega»."
             : `Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado y escribe su nombre. Se lo envía ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}.`}
         </Notice>
       )}
       {r.keptUntil && (
         <Notice title="Respaldo de esta recepción">
           <span className="numeric">
-            {`Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(r.keptUntil))}, y solo los ven el ${roleName("owner")} y ${roleName("admin")}.`}
+            {`Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayLong(crDay(r.keptUntil))}, y solo los ven el ${roleName("owner")} y ${roleName("admin")}.`}
           </span>
         </Notice>
       )}
       <div className="grid items-start gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-10">
         <div className="grid gap-8 md:gap-10">
-          {links && (
-            // The customer's copy and their acceptance (R10, F2-J, F2-J3): first, so it goes out right after receiving; only the roles that see contacts.
-            <section aria-labelledby="enlace" className="grid gap-4">
-              <Heading id="enlace">Enlace del cliente</Heading>
-              <p className="max-w-[62ch] text-ink-muted">
-                {pending
-                  ? `El cliente abre su enlace en el teléfono, sin entrar a ${brand.name}: revisa lo anotado, los daños y las fotos, y acepta. Cada enlace dura 30 días.`
-                  : `El cliente abre su comprobante en el teléfono, sin entrar a ${brand.name}: lo anotado, los daños, las fotos y lo que aceptó. Cada enlace dura 30 días.`}
-              </p>
-              <CustomerLink
-                shopId={ctx.shopId}
-                receptionId={r.id}
-                formToken={newFormToken()}
-                live={
-                  liveLink
-                    ? {
-                        id: liveLink.id,
-                        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayShown(crDay(liveLink.expiresAt))}.`,
-                      }
-                    : null
-                }
-                before={links.lines.length > 0}
-                closed={
-                  links.closed === "anulada"
-                    ? "La recepción está anulada: no se le crea un enlace, y el que tenga el cliente lo dice."
-                    : links.closed === "borrado"
-                      ? "El cliente se borró: su recepción ya no lleva enlace."
-                      : null
-                }
-                whatsapp={links.whatsapp}
-              />
-              {links.lines.length > 0 && (
-                <ol aria-label="Enlaces creados" className={listClass}>
-                  {links.lines.map((l) => (
-                    <li key={l.id} className="grid gap-0.5 px-4 py-3">
-                      <span className="numeric font-semibold">
-                        {ended(
-                          `Lo creó ${l.madeBy ?? GONE.toLowerCase()} el ${momentShown(l.madeAt)}`,
-                        )}
-                      </span>
-                      <span className="numeric text-app-label text-ink-muted">
-                        {l.revokedAt
-                          ? ended(
-                              `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
-                            )
-                          : l.expiresAt > now
-                            ? `Activo: vence el ${dayShown(crDay(l.expiresAt))}.`
-                            : `Venció el ${dayShown(crDay(l.expiresAt))}.`}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          )}
           <section aria-labelledby="entrega" className="grid gap-4">
             <Heading id="entrega">Entrega</Heading>
             <div className="overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
@@ -258,38 +301,32 @@ export default async function Page({
                     <span className="font-semibold">{ownerName(r.owner)}</span>
                   )}
                 </Row>
-                <Row term="Aceptación">
-                  <span className="numeric break-words">
-                    {pending
-                      ? "Pendiente: el cliente acepta en su enlace."
-                      : accepted.pending
+                {pending ? (
+                  // While it waits, the link it waits on lives here (F2-J4).
+                  <Row term="Aceptación">
+                    <div className="grid w-full gap-3">
+                      <p className="grid gap-0.5">
+                        <span className="font-bold">
+                          Pendiente de aceptación
+                        </span>
+                        <span className="max-w-[62ch] text-ink-muted">
+                          El cliente abre su enlace en el teléfono, confirma con
+                          un código que le llega a su correo, revisa lo anotado
+                          y acepta.
+                        </span>
+                      </p>
+                      {linkActions}
+                    </div>
+                  </Row>
+                ) : (
+                  <Row term="Aceptación">
+                    <span className="numeric wrap-anywhere">
+                      {accepted.pending
                         ? "El cliente no la aceptó."
-                        : accepted.via === "link"
-                          ? ended(
-                              [
-                                accepted.by
-                                  ? `${accepted.by} aceptó por enlace`
-                                  : "El cliente aceptó por enlace",
-                                accepted.at &&
-                                  `, el ${momentShown(accepted.at)}`,
-                              ]
-                                .filter(Boolean)
-                                .join(""),
-                            )
-                          : ended(
-                              [
-                                accepted.by
-                                  ? `${accepted.by} aceptó en el mostrador`
-                                  : "El cliente aceptó en el mostrador",
-                                accepted.staff && `, con ${accepted.staff}`,
-                                accepted.at &&
-                                  `, el ${momentShown(accepted.at)}`,
-                              ]
-                                .filter(Boolean)
-                                .join(""),
-                            )}
-                  </span>
-                </Row>
+                        : ended(acceptedLine(accepted))}
+                    </span>
+                  </Row>
+                )}
               </dl>
               <figure className="grid gap-1.5 border-t-2 border-border-subtle bg-surface-paper px-5 py-4">
                 <figcaption className="text-app-label text-ink-muted">
@@ -304,6 +341,16 @@ export default async function Page({
               </figure>
             </div>
           </section>
+          {links && !pending && (
+            // The customer's copy (R10, F2-J), where it sat before F2-J3; only the roles that see contacts.
+            <section aria-labelledby="enlace" className="grid gap-4">
+              <Heading id="enlace">Enlace del cliente</Heading>
+              <p className="max-w-[62ch] text-ink-muted">
+                {`El cliente abre su comprobante en el teléfono, sin entrar a ${brand.name}, con un código que le llega a su correo: lo anotado, los daños, las fotos y lo que aceptó.`}
+              </p>
+              {linkActions}
+            </section>
+          )}
           {history.length > 0 && (
             <section aria-labelledby="historial" className="grid gap-4">
               <Heading id="historial" count={history.length}>

@@ -4,6 +4,7 @@ const keys = [
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "DATABASE_URL",
   "DIRECT_URL",
+  "MAILPIT_URL",
 ];
 const bad = keys.filter((k) => {
   const v = process.env[k];

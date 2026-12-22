@@ -11,6 +11,8 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 - **No page refuses to be framed.** Nothing sends `Content-Security-Policy: frame-ancestors 'none'` (or `X-Frame-Options: DENY`), so another site could frame Equipo or Administración's security page for a clickjacking attempt. Proposal: both headers on every route from `next.config.ts`, with a test. Why it waits: as for the sign-in limits above.
 - **A database of its own for the previews.** Today Vercel's Preview environment uses production's database: its variables point at the same Supabase project. With the repository public, a fork's pull request is one wrong click (an authorised deployment, or a variable exposed to forks) away from running code nobody here wrote with those variables. Proposal: a second Supabase project for Preview, with its own keys, Auth settings and storage, deployed by the same `pnpm db:deploy:hosted` with its own project ref, and production's keys only in Production. Why it waits: no shop's data is in production yet; it is done before the first pilot's data is.
 
+- **Resend's free plan before the pilot grows** (F2-J4). It sends at most 100 emails a day, shared by every email the app sends: the customer link's codes, invitations, the pilot form's notices (sign-in codes go through Supabase Auth's own SMTP, with the same account's key). A shop's busy day of links, with a resent code or two each, reaches it; past it Resend refuses, and the link page says the code could not be sent and to call the shop. Move to a paid plan before more than a couple of shops use links daily.
+
 ## F3 (work orders)
 
 - **A member's page.** Today a member is a row in Equipo (`#persona-<id>`), which every history links to (F2-E2). Once a member holds more than that row, such as the work orders assigned to them in F3 or the receptions they took (F2-F), they get a page of their own: their role and contacts as Equipo shows them, what they hold, and their lines from Historial, with the histories' names linking there instead of to the row. Why it waits: until F3 the page would hold nothing Equipo's row doesn't show.
@@ -25,6 +27,10 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
   - **Erasing a customer** removes their identity at once and takes every free text of their receptions from the reception (what they reported, the belongings' note and «Otro»'s words, the damage marks' notes), keeping the structured facts (the chips, the marks, the mileage), so the shop's history holds (R16, F2-G3). To confirm: that what stays is no longer personal data under Ley 8968.
   - **The evidence kept after an erasure** (R16, F2-I): those words, the name of who accepted at the counter and the reception's photos stay, for Dueño and Administración only, until the reception is 12 months old, then go; a reception already older keeps none. To confirm: that 12 months is the right time, and that keeping this evidence for a possible claim is allowed after the customer asked to be erased.
 - **Support access.** Administración never reads a shop's own data (`docs/tenancy.md`, "The platform operator"); helping a shop needs the owner's grant, limited in time and logged (`app_support`). Why it waits: no shop to support before production.
+
+## F8
+
+- **The link's code by WhatsApp** (F2-J4). Today a customer without an email gets no link: the shop asks for their address first. With WhatsApp's own messages (F8), the code could go to their phone instead, for customers without an email; the link's layer (`link_codes`, `link_sessions`) already belongs to the link, not to the email.
 
 ## Accepted limits
 

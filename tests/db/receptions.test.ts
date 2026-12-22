@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { yearOn } from "@/lib/calendar";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { ANSWERED, receiveAsOwner } from "../support/received";
@@ -936,10 +937,9 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
     for (const role of ["owner", "admin"] as const) {
       const seen = await as("app_user", ctx(shop, role), EVIDENCE, [d.id]);
       expect(seen, role).toMatchObject([kept]);
-      const until = new Date(received.received_at);
-      until.setUTCFullYear(until.getUTCFullYear() + 1);
+      // Postgres's 12 months, February's last day for a 29th: as the database keeps it.
       expect((seen as { kept_until: Date }[])[0].kept_until, role).toEqual(
-        until,
+        yearOn(received.received_at),
       );
     }
     for (const role of ["reception", "mechanic"] as const)

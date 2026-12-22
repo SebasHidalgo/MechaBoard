@@ -202,6 +202,11 @@ describe("which actions carry a one-time token", () => {
       voidReceptionAction: "receptionVoid",
       makeLinkAction: "receptionLink",
       revokeLinkAction: null,
+      addLinkEmailAction: null,
+      // A double tap sends one code: the database's one-a-minute limit answers the second (F2-J4).
+      sendLinkCodeAction: null,
+      confirmLinkCodeAction: null,
+      leaveLinkAction: null,
       acceptReceiptAction: "receiptAccept",
       liveRefreshAction: null,
     });
