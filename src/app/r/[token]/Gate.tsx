@@ -66,7 +66,11 @@ export function Gate({
           </div>
           {g.locked ? (
             <>
-              <Notice tone="warning" title="Pídale al taller un enlace nuevo">
+              <Notice
+                tone="warning"
+                title="Pídale al taller un enlace nuevo"
+                className="wrap-anywhere"
+              >
                 {g.shopWhatsapp ? "Llame o escriba" : "Llame"} a {g.shopName}:
                 le envía otro enlace y con ese puede entrar.
               </Notice>
@@ -74,7 +78,11 @@ export function Gate({
             </>
           ) : g.email === null ? (
             <>
-              <Notice tone="warning" title="El taller necesita su correo">
+              <Notice
+                tone="warning"
+                title="El taller necesita su correo"
+                className="wrap-anywhere"
+              >
                 Para enviarle el código, {g.shopName} necesita su correo. Llame
                 al taller para dárselo.
               </Notice>

@@ -166,12 +166,13 @@ describe("/privacidad", () => {
   });
 
   // F2-K: the shops' customers, each claim with its rule in docs/f2.md; the times are the code's own.
-  const customers = html
-    .slice(
-      html.indexOf('id="clientes-de-los-talleres"'),
-      html.indexOf("Para qué los usamos"),
-    )
-    .replace(/<[^>]+>/g, "")
+  const section = html.slice(
+    html.indexOf('id="clientes-de-los-talleres"'),
+    html.indexOf("Para qué los usamos"),
+  );
+  const customers = [...section.matchAll(/>([^<]+)/g)]
+    .map(([, text]) => text)
+    .join("")
     .replace(/\s+/g, " ");
   it.each([
     ["who answers for them (R13)", "El responsable de esos datos es el taller"],

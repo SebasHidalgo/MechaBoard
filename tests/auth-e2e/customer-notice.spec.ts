@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, stepUrl } from "../support/damages";
-import { linked } from "../support/link-code";
+import { fits } from "../support/fits";
+import { linked, linkHash, unlock } from "../support/link-code";
 import { ANSWERED } from "../support/received";
 import { expect, test } from "../support/test";
 import { testIp } from "../support/unique";
@@ -14,10 +14,6 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const arrange = arranged(db);
 const scripts = "**/_next/static/chunks/**/*.js";
-const fits = (page: Page) =>
-  page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
 const shopOf = async (id: string) =>
   (
     await db.query<{ name: string; phone: string }>(
@@ -134,11 +130,45 @@ test("fits at every width, a long shop's name too, its targets 44 px or more", a
   page,
 }) => {
   const t = await arrange.team("avisoancho");
-  const { path } = await linked(arrange, t);
+  const { path, email } = await linked(arrange, t);
   await db.query("UPDATE shops SET name = $2 WHERE id = $1", [
     t.shopId,
     `Transmisiones${"y".repeat(40)}`,
   ]);
+  // The link's own pages, whose foot opens the notice: with no email, before the code, the reception, locked.
+  const link = async (what: string) => {
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(
+        page.getByRole("link", { name: "Aviso de privacidad", exact: true }),
+      ).toBeVisible();
+      expect(await fits(page), `${what} at ${width}`).toBe(true);
+    }
+  };
+  const address = (to: string | null) =>
+    db.query(
+      "UPDATE customers SET email = $2 WHERE shop_id = $1 AND email IS NOT DISTINCT FROM $3",
+      [t.shopId, to, to === null ? email : null],
+    );
+  await address(null);
+  await page.goto(path);
+  await expect(page.getByText("El taller necesita su correo")).toBeVisible();
+  await link("no email");
+  await address(email);
+  await page.goto(path);
+  await link("before the code");
+  await unlock(page, path, email);
+  await link("the reception");
+  await db.query(
+    "UPDATE reception_links SET wrong_codes = 10 WHERE token_hash = $1",
+    [linkHash(path)],
+  );
+  await page.context().clearCookies();
+  await page.goto(path);
+  await expect(
+    page.getByText("Pídale al taller un enlace nuevo"),
+  ).toBeVisible();
+  await link("locked");
   await signIn(page, t.mechanic.email);
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });

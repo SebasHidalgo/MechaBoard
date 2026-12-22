@@ -32,7 +32,7 @@ export function ShopHeader({
         )}
       >
         <div className="grid min-w-0 gap-1">
-          <p className="font-display text-app-figure leading-none font-black wrap-break-word">
+          <p className="font-display text-app-figure leading-none font-black wrap-anywhere">
             {name}
           </p>
           <p className="numeric text-ink-inverse-muted">
@@ -98,7 +98,7 @@ export function ShopFooter({
           weight="bold"
           className="mt-0.5 size-5 shrink-0"
         />
-        <span>
+        <span className="wrap-anywhere">
           Sus datos los guarda {shopName} para atender su vehículo, con{" "}
           {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
           taller.

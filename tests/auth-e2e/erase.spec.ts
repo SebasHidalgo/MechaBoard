@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from "fflate";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, type Team } from "../support/damages";
+import { fits } from "../support/fits";
 import { linked } from "../support/link-code";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -37,10 +38,6 @@ const field = (page: Page) =>
   page.getByRole("textbox", {
     name: "Para confirmar, escriba el nombre del cliente",
   });
-const fits = (page: Page) =>
-  page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
 
 test("the owner erases a customer: what goes and stays is said first, the name confirms, and everyone with them open sees it", async ({
   page,
@@ -312,6 +309,12 @@ test("fits at every width, a long name too, with a target of 44 px or more", asy
   await signIn(page, t.owner.email);
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
+    // Its name under the title of the other pages too.
+    for (const at of ["editar", "vehiculos/nuevo"]) {
+      await page.goto(`${url(c.id)}/${at}`);
+      await expect(page.locator("main h1").first()).toBeVisible();
+      expect(await fits(page), `${at} at ${width}`).toBe(true);
+    }
     for (const path of [url(c.id), `${url(c.id)}/borrar`]) {
       await page.goto(path);
       const action = path.endsWith("borrar")

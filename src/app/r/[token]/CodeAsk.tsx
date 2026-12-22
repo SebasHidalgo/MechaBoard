@@ -121,7 +121,7 @@ export function CodeAsk({
     </PageForm>
   );
   const notYours = (
-    <p className="text-app-label text-ink-muted">
+    <p className="text-app-label wrap-anywhere text-ink-muted">
       ¿Ese no es su correo? Llame a {g.shopName} al{" "}
       <a
         href={`tel:${g.shopPhone}`}

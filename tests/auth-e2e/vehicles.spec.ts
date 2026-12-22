@@ -461,6 +461,41 @@ test("the plate and the type are independent: the whole plate as written, an exa
   await expect(page.getByText("Taxi", { exact: true })).toHaveCount(0);
 });
 
+test("«Nuevo vehículo» opened again is another send: the plate a vehicle had, with the same details, is a vehicle of its own (F2-K)", async ({
+  page,
+}) => {
+  const t = await team("otravez");
+  const ana = await customer(t, "Ana Ñ Otra Vez");
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${ana}`);
+  const add = async () => {
+    await page.getByRole("link", { name: "Agregar vehículo" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Nuevo vehículo" }),
+    ).toBeVisible();
+    await plate(page).fill("BÑZ-101");
+    await pickType(page, "Pickup");
+    await save(page);
+    await expect(page).toHaveURL(VEHICLE);
+    return idOf(page);
+  };
+  const first = await add();
+  await written(
+    t,
+    "UPDATE vehicles SET plate = 'BÑZ202' WHERE id = $1 RETURNING id",
+    [first],
+  );
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /Ana Ñ Otra Vez/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/app/clientes/${ana}$`));
+  const second = await add();
+  expect(second).not.toBe(first);
+  expect((await saved(t, second)).plate).toBe("BÑZ101");
+});
+
 test("a repeated plate is found while typing, «Ver ese vehículo» opens it, and «Sin placa» takes the problem away", async ({
   page,
 }) => {

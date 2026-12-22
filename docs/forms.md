@@ -286,7 +286,7 @@ The pilot form claims no token for a bot (its honeypot filled): it saves and sen
 #### Adding a form that creates or sends something
 
 1. `once: "<form>"` in its action (or `{ name, when }` for one intent); set its cookies with `keepCookie`.
-2. Its page renders `newFormToken()` into a hidden `formToken` input. A page that stays after a success gets a new one: a revalidation, or a cookie the action sets, renders the page again.
+2. Its page renders `newFormToken()` into a hidden `formToken` input. A page that stays after a success gets a new one: a revalidation, or a cookie the action sets, renders the page again. Where a live fetch can bring another before the answer arrives, the form keeps the token of its first send until the page is left (`VehicleForm`, F2-K): never from the moment it opens, or the page opened again would send the old one and get the first send's answer.
 3. Add the action to the list in `tests/unit/once-actions.test.ts`.
 
 ### Every form, before and after

@@ -308,23 +308,43 @@ test("a customer edited by someone else while their form is open: nothing change
     ]);
 });
 
-test("«Nuevo vehículo» keeps its one-time token through a live update: a second tap on a save whose answer was lost is the same send (F2-K)", async ({
+test("«Nuevo vehículo»: a second tap on a save whose answer was lost is the same send, a live update in between (F2-K)", async ({
   browser,
 }) => {
   const t = await team("ficha");
   const marta = await customer(t, "Marta Ñ Ficha");
   const page = await as(browser, t.reception);
-  await page.goto(`/app/clientes/${marta}/vehiculos/nuevo`);
-  const token = page.locator("main form [name=formToken]");
-  const first = await token.inputValue();
-  expect(first).not.toBe("");
+  const here = `/app/clientes/${marta}/vehiculos/nuevo`;
+  await page.goto(here);
+  // The save reaches the server; its answer never comes back.
+  let lost = 0;
+  await page.route(`**${here}`, async (route) => {
+    const r = route.request();
+    if (lost || r.method() !== "POST" || !r.postData()?.includes("formToken"))
+      return route.fallback();
+    lost++;
+    await route.fetch({ maxRedirects: 0 });
+    await route.abort();
+  });
+  await page.getByRole("textbox", { name: "Placa", exact: true }).fill(plate());
+  await choose(page, "Tipo de vehículo", "Pickup");
+  const send = page.getByRole("button", { name: "Guardar vehículo" });
+  await send.click();
+  await expect(toast(page, "alert", /conexión/)).toBeVisible();
+  expect(lost).toBe(1);
   await written(
     t.owner,
     "UPDATE customers SET name = 'Marta Ñ Cambiada' WHERE id = $1 RETURNING id",
     [marta],
   );
   await expect(page.locator("main")).toContainText("De Marta Ñ Cambiada");
-  await expect(token).toHaveValue(first);
+  await send.click();
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM vehicles WHERE customer_id = $1",
+    [marta],
+  );
+  expect(rows).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/app/vehiculos/${rows[0].id}`));
 });
 
 test("two people on one reception, on phones: who else is there, a step updated live, and typing never replaced", async ({

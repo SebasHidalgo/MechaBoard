@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { registerShop } from "../support/auth";
+import { fits } from "../support/fits";
 import { choose, sent, skin } from "../support/select";
 import { expect, test } from "../support/test";
 
@@ -61,11 +62,7 @@ async function oneLineOfTargets(page: Page) {
   expect(edge, `row ends at ${edge} on ${width} px`).toBeLessThanOrEqual(
     width >= 360 ? width - 16 : width,
   );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  expect(await fits(page)).toBe(true);
 }
 
 // E2 moved the size and the range under the list, out of the first view, and no test looked: on arrival both are in view (E3).
