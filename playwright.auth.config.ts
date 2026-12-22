@@ -55,7 +55,7 @@ export default defineConfig({
       name: "other-device",
       // Live updates and photos need the stack's Realtime and Storage, at 127.0.0.1, which this device cannot reach: the desktops and the phones run them.
       testIgnore:
-        /(team-dialog|live|live-actions|live-fetches|photos|customer-link|link-acceptance)\.spec/,
+        /(team-dialog|live|live-actions|live-fetches|photos|customer-link|link-acceptance|link-code)\.spec/,
       use: {
         ...devices["Pixel 7"],
         viewport: phone,
@@ -77,7 +77,7 @@ export default defineConfig({
     {
       name: "phone-chromium",
       testMatch:
-        /(live-(actions|fetches)|photos|customer-link|link-acceptance)\.spec/,
+        /(live-(actions|fetches)|photos|customer-link|link-acceptance|link-code)\.spec/,
       use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
     },
     // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.
