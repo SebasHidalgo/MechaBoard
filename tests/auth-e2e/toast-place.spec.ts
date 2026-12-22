@@ -74,7 +74,8 @@ test("Back from Administración to its code page: toasts leave the hidden panel'
     await other.waitForTimeout(2_000);
     code = totp(secret);
   }
-  await other.getByLabel("Código").fill(code);
+  // The sign-in code page stays hidden behind it (<Activity>), its own field labelled too.
+  await other.getByLabel("Código").filter({ visible: true }).fill(code);
   await other
     .getByRole("heading", { level: 1, name: "Solicitudes piloto" })
     .waitFor();

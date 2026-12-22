@@ -76,7 +76,8 @@ async function typeCode(
   button: string,
   sent: Locator,
 ) {
-  await page.getByLabel("Código").fill(code);
+  // The sign-in code page stays hidden behind it (<Activity>), its own field labelled too.
+  await page.getByLabel("Código").filter({ visible: true }).fill(code);
   const done = await sent.waitFor({ timeout: 3_000 }).then(
     () => true,
     () => false,
