@@ -122,8 +122,8 @@ for (const size of [
     // A step's action bar: an answer to «Seguir» stands on the bar, never on the button.
     const { rows } = await db.query<{ id: string }>(
       `WITH c AS (
-         INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-         VALUES ($1, 'person', 'Cliente Dock', '+50688887777', true) RETURNING id
+         INSERT INTO customers (shop_id, kind, name, phone)
+         VALUES ($1, 'person', 'Cliente Dock', '+50688887777') RETURNING id
        ), v AS (
          INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
          SELECT $1, c.id, $2, 'suv', 'toyota', 'toyota-rush', 2020, 'red' FROM c RETURNING id, customer_id

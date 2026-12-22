@@ -101,6 +101,23 @@ describe("receiving without a date", () => {
     expect(r).toMatchObject([{ promised_at: null, accepted_via: "counter" }]);
     expect(await lines(d.id)).toEqual([]);
   });
+
+  it("never under the text 1.0, which named a date: at the counter or through the link", async () => {
+    const OLD =
+      "terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+    for (const set of [
+      `accepted_by = 'Ana Ñ Fecha', ${OLD}`,
+      `accepted_via = 'link', ${OLD}`,
+    ]) {
+      const d = await draft();
+      expect(await receive(d.id, set)).toBe("23514");
+      expect((await row(d.id)).status).toBe("draft");
+      // The same receipt under 1.1 goes through: the version alone was refused.
+      expect(await receive(d.id, set.replace("'1.0'", "'1.1'"))).toHaveLength(
+        1,
+      );
+    }
+  });
 });
 
 describe("setting the estimated date", () => {
@@ -148,6 +165,20 @@ describe("setting the estimated date", () => {
     const d = await received();
     expect(await estimate(d.id, "now() - interval '1 hour'")).toBe("23514");
     expect((await row(d.id)).promised_at).toBeNull();
+  });
+
+  it("is never a year or more after the receipt", async () => {
+    const d = await received();
+    expect(await estimate(d.id, "received_at + interval '1 year'")).toBe(
+      "23514",
+    );
+    expect(await lines(d.id)).toEqual([]);
+    expect(
+      await estimate(
+        d.id,
+        "received_at + interval '1 year' - interval '1 hour'",
+      ),
+    ).toHaveLength(1);
   });
 
   it("is never cleared once set", async () => {
@@ -205,32 +236,45 @@ describe("setting the estimated date", () => {
     expect(await lines(d.id)).toHaveLength(1);
   });
 
-  it("a date set when receiving (main's code, until the follow-up) is the first estimate's line", async () => {
+  it("is never written when receiving, by a member or the database's owner", async () => {
     const d = await draft();
-    await receive(
-      d.id,
-      `promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ Fecha', ${TERMS}`,
-    );
-    expect(await lines(d.id)).toMatchObject([
-      { actor_id: shop.ctx.reception.profileId },
-    ]);
+    expect(
+      await receive(
+        d.id,
+        `promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ Fecha', ${TERMS}`,
+      ),
+    ).toBe("MB049");
+    await expect(
+      owner.query(
+        `UPDATE receptions SET status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ Fecha', accepted_staff_id = gen_random_uuid(), ${TERMS} WHERE id = $1`,
+        [d.id],
+      ),
+    ).rejects.toMatchObject({ code: "MB049" });
+    expect(await row(d.id)).toMatchObject({
+      status: "draft",
+      promised_at: null,
+    });
+    expect(await lines(d.id)).toEqual([]);
   });
 
-  it("a correction that moves it (main's code, until the follow-up) is an estimate's line, never a correction", async () => {
+  it("is never moved by a correction, even with what it corrects", async () => {
     const d = await received();
-    const r = await as(
-      "app_user",
-      ctx("admin", { "app.correcting": "on" }),
-      "UPDATE receptions SET promised_at = now() + interval '3 days' WHERE id = $1 RETURNING id",
-      [d.id],
-    );
-    expect(r).toHaveLength(1);
+    await estimate(d.id, "now() + interval '2 days'");
+    const before = await row(d.id);
+    for (const set of [
+      "promised_at = now() + interval '3 days'",
+      "promised_at = now() + interval '3 days', reported = 'Otro ruido.'",
+    ])
+      expect(
+        await as(
+          "app_user",
+          ctx("admin", { "app.correcting": "on" }),
+          `UPDATE receptions SET ${set} WHERE id = $1 RETURNING id`,
+          [d.id],
+        ),
+      ).toBe("MB049");
+    expect(await row(d.id)).toEqual(before);
     expect(await lines(d.id)).toHaveLength(1);
-    const corrections = await owner.query(
-      "SELECT part FROM reception_corrections WHERE reception_id = $1",
-      [d.id],
-    );
-    expect(corrections.rows).toEqual([]);
   });
 
   it("is a line in Equipo's Historial, without the date", async () => {

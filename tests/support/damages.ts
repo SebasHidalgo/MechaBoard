@@ -68,8 +68,8 @@ export function arranged(db: pg.Pool) {
   async function draft(t: Team, type = "automobile", through: 2 | 4 = 4) {
     const customer = await written(
       t.owner,
-      `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-       VALUES ($1, 'person', 'Dora Ñ Daños', $2, true) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone)
+       VALUES ($1, 'person', 'Dora Ñ Daños', $2) RETURNING id`,
       [t.shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
     );
     const vehicle = await written(

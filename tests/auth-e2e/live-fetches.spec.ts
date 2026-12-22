@@ -66,8 +66,8 @@ const plate = () => `LF${randomInt(100_000, 999_999)}`;
 const customer = (t: Team) =>
   written(
     t,
-    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-     VALUES ($1, 'person', 'Ana Ñ Cuenta', $2, true) RETURNING id`,
+    `INSERT INTO customers (shop_id, kind, name, phone)
+     VALUES ($1, 'person', 'Ana Ñ Cuenta', $2) RETURNING id`,
     [t.shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
   );
 const vehicle = (t: Team, customerId: string, p = plate()) =>

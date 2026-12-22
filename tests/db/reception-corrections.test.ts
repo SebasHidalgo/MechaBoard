@@ -82,7 +82,7 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
     "step = 2",
     "reported = 'Frenos.', odometer_km = 48000, fuel = 2, step = 4",
     "damages = '[]', belongings = '[]', photos_none_reason = 'Sin cámara.', step = 7",
-    "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'",
+    "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'",
   ]) {
     const done = await update("reception", id, set, [], t);
     if (typeof done === "string") throw new Error(`${set}: ${done}`);
@@ -252,11 +252,13 @@ describe("correcting a received reception (F2-H2)", () => {
     expect(await record(r.id)).toEqual([]);
   });
 
-  it("refuses an estimated date already past and marks off the drawing received", async () => {
+  it("refuses the estimated date, which is no correction (F2-J3), and marks off the drawing received", async () => {
     const r = await received();
-    expect(
-      await update("owner", r.id, "promised_at = now() - interval '1 minute'"),
-    ).toBe("23514");
+    for (const at of [
+      "now() - interval '1 minute'",
+      "now() + interval '1 day'",
+    ])
+      expect(await update("owner", r.id, `promised_at = ${at}`)).toBe("MB049");
     expect(
       await update(
         "owner",

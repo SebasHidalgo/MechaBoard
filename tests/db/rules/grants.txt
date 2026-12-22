@@ -13,7 +13,7 @@ column public.customers.contact_phone: app_user INSERT, UPDATE
 column public.customers.created_at: app_user SELECT
 column public.customers.email: app_user INSERT, UPDATE
 column public.customers.erased_at: app_user SELECT, UPDATE
-column public.customers.has_whatsapp: app_user INSERT, SELECT, UPDATE
+column public.customers.has_whatsapp: app_user SELECT
 column public.customers.id: app_user SELECT
 column public.customers.id_number: app_user INSERT, UPDATE
 column public.customers.id_type: app_user INSERT, UPDATE

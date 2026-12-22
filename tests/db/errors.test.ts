@@ -21,6 +21,7 @@ import { TenantError } from "@/server/db/tenant";
 import { InvitationError } from "@/server/modules/invitations/accept";
 import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
+import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import {
   account,
@@ -519,6 +520,30 @@ const CASES: Case[] = [
       params: [[await customer(s)]],
       as: "mechanic",
     }),
+    becomes: ForbiddenError,
+  },
+  {
+    code: "MB049",
+    raised: "reception_estimate_own",
+    // The server writes the estimated date only through setEstimate (F2-J3); a receipt with one, the database's owner's too, is refused.
+    statement: async (s) => {
+      const v = await owner.query(
+        "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+        [s.shopId, await customer(s), `CO${randomInt(100_000, 999_999)}`],
+      );
+      const r = await owner.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [s.shopId, v.rows[0].id],
+      );
+      await owner.query(
+        `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED}, damages = '[]' WHERE id = $1`,
+        [r.rows[0].id],
+      );
+      return {
+        sql: `UPDATE receptions SET ${RECEIVED}, promised_at = now() + interval '1 day' WHERE id = $1`,
+        params: [r.rows[0].id],
+      };
+    },
     becomes: ForbiddenError,
   },
 ];

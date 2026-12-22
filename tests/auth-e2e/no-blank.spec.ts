@@ -49,8 +49,8 @@ async function shop() {
   });
   const customer = await written(
     o.id,
-    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-     VALUES ($1, 'person', 'Ana Ñ Blanco', $2, true) RETURNING id`,
+    `INSERT INTO customers (shop_id, kind, name, phone)
+     VALUES ($1, 'person', 'Ana Ñ Blanco', $2) RETURNING id`,
     [shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
   );
   const vehicle = await written(

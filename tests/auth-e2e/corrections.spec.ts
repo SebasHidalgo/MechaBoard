@@ -82,7 +82,7 @@ const corrections = (page: Page) =>
 const correctLinks = (page: Page) =>
   page.getByRole("link", { name: /^Corregir/ });
 const accepted = (page: Page) =>
-  page.getByRole("figure", { name: /^Lo que aceptó, versión 1\.0$/ });
+  page.getByRole("figure", { name: /^Lo que aceptó, versión 1\.1$/ });
 
 test("reception corrects the same day, on a phone: a part listed from what to what, the acceptance untouched; the estimated date on its own page and in its history; the histories say it, linked", async ({
   browser,
@@ -135,9 +135,9 @@ test("reception corrects the same day, on a phone: a part listed from what to wh
   await expect(
     lucia.getByRole("link", { name: /^Corregir para cuándo/ }),
   ).toHaveCount(0);
-  await lucia.getByRole("link", { name: "Cambiar fecha estimada" }).click();
+  await lucia.getByRole("link", { name: "Poner fecha estimada" }).click();
   await expect(lucia.getByRole("heading", { level: 1 })).toHaveText(
-    "Cambiar fecha estimada",
+    "Poner fecha estimada",
   );
   await typeEstimate(lucia, 3, "4:30 p. m.");
   await lucia.getByRole("button", { name: "Guardar fecha estimada" }).click();
@@ -157,7 +157,7 @@ test("reception corrects the same day, on a phone: a part listed from what to wh
   // The text the customer accepted, and its version, as accepted.
   await expect(accepted(lucia)).toContainText(ACCEPTED);
   expect(await row(id)).toMatchObject({
-    terms_version: "1.0",
+    terms_version: "1.1",
     terms_text: ACCEPTED,
     accepted_by: "Ana Ñ Acepta",
     number: 1,

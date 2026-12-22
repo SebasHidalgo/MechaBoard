@@ -113,7 +113,7 @@ const queued = (receptionId: string) =>
     )
     .then((r) => r.rows.map((x) => x.path as string));
 const ACCEPTED =
-  "status = 'received', promised_at = now() + interval '2 hours', accepted_by = 'Ana Ñ Acepta', terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 const seenAs = (t: Team, role: Role, receptionId: string) =>
   as(
     "app_user",
@@ -365,7 +365,7 @@ describe("a received reception's photos", () => {
     const d = await received();
     await aged(
       d.id,
-      "received_at = received_at - interval '400 days', promised_at = promised_at - interval '400 days', created_at = created_at - interval '400 days'",
+      "received_at = received_at - interval '400 days', created_at = created_at - interval '400 days'",
     );
     await runRetention(new Date());
     expect(await photosOf(d.id)).toHaveLength(5);
@@ -446,7 +446,7 @@ describe("a received reception's photos", () => {
     // Received 12 months ago, as the evidence's end says (R16).
     await aged(
       d.id,
-      "received_at = received_at - interval '12 months', accepted_at = accepted_at - interval '12 months', promised_at = promised_at - interval '12 months'",
+      "received_at = received_at - interval '12 months', accepted_at = accepted_at - interval '12 months'",
     );
     await owner.query(
       "UPDATE reception_evidence SET created_at = now() - interval '13 months', kept_until = now() - interval '1 minute' WHERE reception_id = $1",
@@ -472,7 +472,7 @@ describe("a received reception's photos", () => {
       await c.query("BEGIN");
       await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
       await c.query(
-        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months', promised_at = promised_at - interval '13 months' WHERE id = $1",
+        "UPDATE receptions SET received_at = received_at - interval '13 months', accepted_at = accepted_at - interval '13 months' WHERE id = $1",
         [d.id],
       );
       await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");

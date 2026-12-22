@@ -54,8 +54,8 @@ async function written(s: Shop, sql: string, params: unknown[]) {
 const customer = (s: Shop, name: string) =>
   written(
     s,
-    `INSERT INTO customers (shop_id, kind, name, phone, has_whatsapp)
-     VALUES ($1, 'person', $2, $3, true) RETURNING id`,
+    `INSERT INTO customers (shop_id, kind, name, phone)
+     VALUES ($1, 'person', $2, $3) RETURNING id`,
     [s.shopId, name, `+506${mobile()}`],
   );
 const vehicle = (

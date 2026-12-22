@@ -112,7 +112,7 @@ export class IdCheckLimitError extends Error {
 export class DamageDrawingError extends Error {
   name = "DamageDrawingError";
 }
-// A promised hour the receipt's own moment passed (receptions_promised_at).
+// An estimated hour the database's clock passed (receptions_promised_at).
 export class EstimatePassedError extends Error {
   name = "EstimatePassedError";
 }
@@ -177,6 +177,8 @@ const REFUSALS: Record<string, () => Error> = {
   MB039: () => new ForbiddenError("reception_reading_missing"),
   MB040: () => new ForbiddenError("reception_belongings_missing"),
   MB041: () => new ForbiddenError("reception_photos_missing"),
+  // The server writes the estimated date only through setEstimate, never receiving nor correcting (F2-J3).
+  MB049: () => new ForbiddenError("reception_estimate_own"),
   // The server checks first (photoPlace, recordPhoto, removePhoto); only a change meanwhile meets these.
   MB042: () => new PhotoError("ninguna"),
   MB043: () => new PhotoError("llena"),
@@ -286,7 +288,7 @@ export function mapDbError(e: unknown): unknown {
     return Object.assign(new DamageDrawingError("reception_damages"), {
       cause: e,
     });
-  // The server checks the hour first (receiveReception, correctReception); only the database's clock, a moment later, meets this.
+  // The server checks the hour first (setEstimate); only the database's clock, a moment later, meets this.
   if (
     cause.originalCode === "23514" &&
     (cause.originalMessage === "reception_promise_passed" ||
