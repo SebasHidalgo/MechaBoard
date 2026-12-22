@@ -113,7 +113,9 @@ test("numbered pages, the rows per page, and a page past the end", async ({
   ).toHaveCount(0);
 
   // Rows per page: each size applied at once, from page 1; no button with scripts.
-  await expect(page.getByRole("button", { name: "Mostrar" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Ver", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("combobox", { name: "Registros por página" }).click();
   await expect(
     page
@@ -189,13 +191,13 @@ test("numbered pages, the rows per page, and a page past the end", async ({
     "Todos",
   ]);
   await page.getByLabel("Registros por página").selectOption("20");
-  await page.getByRole("button", { name: "Mostrar" }).click();
+  await page.getByRole("button", { name: "Ver", exact: true }).click();
   await expect(page).toHaveURL(/\?mostrar=20$/);
   await showing(page, "Mostrando 1–20 de 134");
   await page
     .getByLabel("Registros por página")
     .selectOption({ label: "Todos" });
-  await page.getByRole("button", { name: "Mostrar" }).click();
+  await page.getByRole("button", { name: "Ver", exact: true }).click();
   await expect(page).toHaveURL(/\?mostrar=todos$/);
   await showing(page, "Mostrando 1–134 de 134");
 });

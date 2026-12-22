@@ -50,7 +50,7 @@ export async function makeLink(
   receptionId: string,
   { byWhatsApp = false } = {},
 ): Promise<
-  | { ok: true; token: string; expiresAt: Date; whatsapp: WhatsAppTo | null }
+  | { ok: true; token: string; whatsapp: WhatsAppTo | null }
   | {
       ok: false;
       code:
@@ -96,10 +96,9 @@ export async function makeLink(
     if (byWhatsApp && !to.whatsapp)
       return { ok: false as const, code: "cliente.sin-whatsapp" as const };
     const token = randomBytes(32).toString("base64url");
-    const [made] = await db.$queryRaw<{ expires_at: Date }[]>`
+    await db.$executeRaw`
       INSERT INTO reception_links (shop_id, reception_id, token_hash)
-      VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
-      RETURNING expires_at`;
+      VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})`;
     let whatsapp: WhatsAppTo | null = null;
     if (to.whatsapp && to.phone) {
       const shop = await db.shop.findUniqueOrThrow({
@@ -115,7 +114,7 @@ export async function makeLink(
         pending: r.acceptedVia === "link" && r.acceptedAt === null,
       };
     }
-    return { ok: true as const, token, expiresAt: made.expires_at, whatsapp };
+    return { ok: true as const, token, whatsapp };
   }).catch((e: unknown) => {
     // Voided, erased or the email removed between the read and the write: the guard's answer, said as the read's.
     if (e instanceof CustomerErasedError)
@@ -156,9 +155,11 @@ type LinkLine = {
   revokedAt: Date | null;
   // Ended by the next link, made in the same moment («Reenviar enlace», F2-J2).
   replaced: boolean;
+  // Ten wrong codes in a row (F2-J5): it opens nothing more, and only a new link does.
+  lockedAt: Date | null;
 };
 
-/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked or replaced it and when, whether a new one may be made, whether the customer has the email its code needs (F2-J4), and whether WhatsApp is offered. */
+/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked or replaced it and when, and when wrong codes locked it (F2-J5), whether a new one may be made, whether the customer has the email its code needs (F2-J4), and whether WhatsApp is offered. */
 export async function linkPanel(ctx: ShopContext, receptionId: string) {
   if (!uuid.safeParse(receptionId).success) return null;
   return withShop(ctx, async (db, me) => {
@@ -177,6 +178,7 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
             expiresAt: true,
             revokedAt: true,
             revokedBy: true,
+            lockedAt: true,
           },
         },
       },
@@ -196,6 +198,7 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
       madeBy: (l.createdBy && names.get(l.createdBy)) ?? null,
       madeAt: l.createdAt,
       expiresAt: l.expiresAt,
+      lockedAt: l.lockedAt,
       // A link revoked after it expired (a new one, an erasure) says it expired.
       ...(l.revokedAt && l.revokedAt < l.expiresAt
         ? {
@@ -352,7 +355,7 @@ export async function receiptPhoto(
   return (await guestSignedLinks([file], PHOTO_SECONDS, key)).get(file) ?? null;
 }
 
-/** /privacidad: no try is kept past the hour the limit counts, nor a key for Storage past its two minutes, nor a code past its hour or a session past its 30 minutes (F2-J4), give or take the day the job waits. */
+/** /privacidad: no try is kept past the hour the limit counts, nor a key for Storage past its two minutes, nor a code past its hour and its day in Costa Rica or a session past its end (F2-J4, F2-J5), give or take the day the job waits. */
 export async function deleteOldLinkTries() {
   const tries = await inBatches(() =>
     withJob(

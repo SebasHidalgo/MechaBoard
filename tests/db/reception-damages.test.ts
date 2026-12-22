@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
@@ -7,6 +6,7 @@ import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { ANSWERED, receiveAsOwner } from "../support/received";
+import { mobile, plateOf } from "../support/unique";
 
 // Step 5's marks in the database (docs/f2.md, F2-G): their shape, the drawing's zones, the kinds, the roles and the shop.
 
@@ -22,11 +22,11 @@ const ctx = (t: Team, role: Role) => ({
 async function draft(type = "automobile", t: Team = shop) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Daños', $2) RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [t.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4) RETURNING id",
-    [t.shopId, c.rows[0].id, `ZD${randomInt(10_000_000)}`, type],
+    [t.shopId, c.rows[0].id, plateOf("ZD"), type],
   );
   const vehicle = v.rows[0].id as string;
   const rows = await as(

@@ -10,7 +10,7 @@ const CONTROLS =
   "button, a[href], summary, [role=button], [role=radio], [role=checkbox], [role=combobox], input[type=checkbox], input[type=radio]";
 const FIELDS = "input:not([type=hidden]), textarea, select";
 // The page's title: a computer's toast never covers it (F2-H3).
-const TITLES = "main h1, #step-title";
+const TITLES = "main h1, [data-step-title]";
 const HIDDEN = '[style*="display: none"]';
 const SETTLE = 250;
 

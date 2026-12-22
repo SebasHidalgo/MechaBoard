@@ -161,6 +161,10 @@ type GateRow = {
   // When another code may go: none yet, or a moment already past, sends now.
   next_code_at: Date | null;
   session: boolean;
+  // Its code is recent enough for «Acepto» (app.link_code_fresh).
+  fresh: boolean;
+  // Ten wrong codes in a row (app.link_wrong_codes): only a new link opens again.
+  locked: boolean;
 };
 export const gateForGuest = (
   linkHash: string,
@@ -178,7 +182,7 @@ export const gateForGuest = (
 type NewCodeRow =
   | { answer: "enviado"; code: string; email: string; shop_name: string }
   | {
-      answer: "espera" | "sin-correo";
+      answer: "espera" | "sin-correo" | "bloqueado";
       code: null;
       email: null;
       shop_name: string;
@@ -202,18 +206,21 @@ export const codeFailedForGuest = (linkHash: string, code: string) =>
       SELECT app.link_code_failed(${linkHash}, ${code}::uuid)`,
   );
 
-// «Confirmar» (app.link_code_check): "ok" starts the session whose hash is given.
-type CodeAnswer = "ok" | "mal" | "agotado" | "vencido";
+// «Confirmar» (app.link_code_check): "ok" starts the session whose hash is given in the place of this browser's current one, "recordado" for 7 days.
+type CodeAnswer =
+  "ok" | "recordado" | "mal" | "agotado" | "vencido" | "bloqueado";
 export const checkCodeForGuest = (
   linkHash: string,
   ipHash: string,
   codeHash: string,
   sessionHash: string,
+  remember: boolean,
+  currentHash: string,
 ) =>
   limited(
     withGuest(
       (tx) => tx.$queryRaw<{ answer: CodeAnswer | null }[]>`
-        SELECT app.link_code_check(${linkHash}, ${ipHash}, ${codeHash}, ${sessionHash}) AS answer`,
+        SELECT app.link_code_check(${linkHash}, ${ipHash}, ${codeHash}, ${sessionHash}, ${remember}, ${currentHash}) AS answer`,
     ).then((rows) => rows[0]?.answer ?? null),
   );
 
@@ -238,9 +245,9 @@ export const receiptForGuest = (
     ).then((rows) => rows[0] ?? null),
   );
 
-// The customer's «Acepto» within their session (app.reception_accept): its answer, "sesion" once the session ended, none for a link that is not live.
+// The customer's «Acepto» within their session (app.reception_accept): its answer, "sesion" once the session ended, "renovar" when its code is older than 30 minutes, none for a link that is not live.
 export type AcceptAnswer =
-  "aceptada" | "ya" | "anulada" | "nombre" | "cambio" | "sesion";
+  "aceptada" | "ya" | "anulada" | "nombre" | "cambio" | "sesion" | "renovar";
 export const acceptForGuest = (
   linkHash: string,
   ipHash: string,

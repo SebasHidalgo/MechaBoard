@@ -1,10 +1,11 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
 import { receiveAsOwner } from "../support/received";
+import { mobile as digits, plateOf } from "../support/unique";
 
 // Live updates (docs/realtime.md): who may hear which topic, as Realtime asks the database, and the signals the triggers send.
 
@@ -13,8 +14,8 @@ let shop: Team;
 let other: Team;
 const ROLES: Role[] = ["owner", "admin", "reception", "mechanic"];
 
-const mobile = () => `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const plate = () => `LV${randomInt(10_000_000)}`;
+const mobile = () => `+506${digits()}`;
+const plate = () => plateOf("LV");
 const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,
@@ -430,6 +431,36 @@ describe("signals", () => {
     expect(said(await sent())).toEqual(
       [...heard, `shop:${shop.shopId}:receptions draft ${d.id}`].sort(),
     );
+  });
+
+  // F2-J5: wrong codes counted, or a link made, are no change its page shows.
+  it("a customer's link locked by wrong codes: its reception's page hears it, once", async () => {
+    const d = await draft();
+    await receiveAsOwner(owner, "id = $1", [d.id], { set: "damages = '[]'" });
+    await owner.query(
+      "UPDATE customers SET email = 'ana.envivo@example.com' WHERE id = $1",
+      [d.customer],
+    );
+    await clear();
+    const token = hash(randomUUID());
+    const made = await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3) RETURNING id",
+      [shop.shopId, d.id, token],
+    );
+    expect(made).toHaveLength(1);
+    const wrong = (n: number) =>
+      owner.query(
+        "UPDATE reception_links SET wrong_codes = $2 WHERE token_hash = $1",
+        [token, n],
+      );
+    await wrong(9);
+    expect(await sent()).toEqual([]);
+    await wrong(10);
+    expect(said(await sent())).toEqual([
+      `shop:${shop.shopId}:customers reception ${d.id}`,
+    ]);
   });
 
   it("the team, and the person whose access changed", async () => {

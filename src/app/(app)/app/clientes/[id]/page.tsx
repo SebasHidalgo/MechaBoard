@@ -38,6 +38,7 @@ import { TrailText } from "@/components/ui/trail-text";
 import { roleName } from "@/shared/roles";
 import { Heading, None, PhoneActions, Row, VoidedTag } from "../parts";
 import { NotFoundHere } from "@/components/page-answers";
+import { Region, RegionTitle } from "@/components/ui/region";
 
 export const metadata: Metadata = {
   title: "Cliente",
@@ -115,11 +116,9 @@ export default async function Page({
       <div className="grid items-start gap-8 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
         <Data customer={c} />
         <div className="grid gap-8 md:gap-10">
-          <section aria-labelledby="vehiculos" className="grid gap-4">
+          <Region className="grid gap-4">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-              <Heading id="vehiculos" count={vehicles.length}>
-                Vehículos
-              </Heading>
+              <Heading count={vehicles.length}>Vehículos</Heading>
               {add && vehicles.length > 0 && (
                 <Link
                   href={add}
@@ -196,10 +195,10 @@ export default async function Page({
                 </div>
               )}
             </LiveRows>
-          </section>
+          </Region>
           {trail && (
-            <section aria-labelledby="historial" className="grid gap-4">
-              <Heading id="historial">Historial</Heading>
+            <Region id={`historial-${c.id}`} className="grid gap-4">
+              <Heading>Historial</Heading>
               <ol className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
                 {trail.events.map((e) => (
                   <li
@@ -225,11 +224,11 @@ export default async function Page({
                 pages={trail.pages}
                 href={(p) =>
                   p === 1
-                    ? `/app/clientes/${c.id}#historial`
-                    : `/app/clientes/${c.id}?historial=${p}#historial`
+                    ? `/app/clientes/${c.id}#historial-${c.id}`
+                    : `/app/clientes/${c.id}?historial=${p}#historial-${c.id}`
                 }
               />
-            </section>
+            </Region>
           )}
         </div>
       </div>
@@ -242,10 +241,7 @@ function Data({ customer: c }: { customer: Customer }) {
   const k = c.contacts;
   const Kind = c.kind === "company" ? Buildings : User;
   return (
-    <section
-      aria-labelledby="datos"
-      className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
-    >
+    <Region className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
       <div className="flex items-center gap-3 border-b-2 border-border-strong bg-surface-paper px-5 py-3">
         <span
           aria-hidden="true"
@@ -253,9 +249,9 @@ function Data({ customer: c }: { customer: Customer }) {
         >
           <Kind weight="bold" className="size-5" />
         </span>
-        <h2 id="datos" className="font-display text-app-title font-extrabold">
+        <RegionTitle className="font-display text-app-title font-extrabold">
           Datos
-        </h2>
+        </RegionTitle>
       </div>
       {c.erasedAt ? (
         <div className="p-5">
@@ -343,7 +339,7 @@ function Data({ customer: c }: { customer: Customer }) {
           </div>
         </>
       )}
-    </section>
+    </Region>
   );
 }
 

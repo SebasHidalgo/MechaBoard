@@ -1,15 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { HistorySize } from "@/shared/history";
 import { Select } from "@/components/ui/select";
+import { useHydrated } from "@/lib/use-hydrated";
 
-// Never changes: true once the page's scripts run, false in the server's HTML.
-const unchanging = () => () => {};
-
-// A GET form; its button stays until the scripts run (not <noscript>: a slow phone never shows it).
+// A GET form; its button stays until the scripts run (not <noscript>: a slow phone never shows it), beside the row and out of its flow, so its going moves nothing.
 export function PageSize({
   size,
   sizes,
@@ -21,16 +19,16 @@ export function PageSize({
 }) {
   const router = useRouter();
   const id = useId();
-  const scripted = useSyncExternalStore(
-    unchanging,
-    () => true,
-    () => false,
-  );
+  const scripted = useHydrated();
   // What the select shows: the choice just made, until the page's own size (back, forward) differs.
   const [shown, setShown] = useState({ for: size, value: String(size) });
   if (shown.for !== size) setShown({ for: size, value: String(size) });
   return (
-    <form method="get" action={action} className="flex items-center gap-3">
+    <form
+      method="get"
+      action={action}
+      className="relative flex items-center gap-3"
+    >
       <label
         id={`${id}-label`}
         htmlFor={id}
@@ -57,8 +55,13 @@ export function PageSize({
         />
       </div>
       {!scripted && (
-        <Button type="submit" variant="outline" size="sm">
-          Mostrar
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className="absolute top-0 right-full mr-2 px-3"
+        >
+          Ver
         </Button>
       )}
     </form>

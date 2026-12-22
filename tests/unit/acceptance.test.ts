@@ -4,6 +4,7 @@ import {
   hourKept,
   estimateOf,
   estimateShown,
+  waitShown,
   estimateProblem,
   lastEstimateDay,
   receptionNumber,
@@ -188,14 +189,29 @@ describe("the estimated date (F2-H2's pickers, F2-J3)", () => {
 
   it("shows as Costa Rica reads it: today, tomorrow, or the date, and the hour kept whole on a narrow screen", () => {
     expect(estimateShown(new Date("2026-12-15T22:00:00Z"), NOW)).toBe(
-      "Hoy, 4:00\u00a0p.\u00a0m.",
+      "hoy, 4:00\u00a0p.\u00a0m.",
     );
     expect(estimateShown(new Date("2026-12-16T18:00:00Z"), NOW)).toBe(
-      "Mañana, 12:00 m. d.",
+      "mañana, 12:00 m. d.",
     );
     expect(estimateShown(new Date("2026-12-18T13:45:00Z"), NOW)).toBe(
       "viernes 18 de diciembre, 7:45\u00a0a.\u00a0m.",
     );
+  });
+});
+
+// F2-J5: until when a customer waits for another code.
+describe("when a wait ends", () => {
+  it("says the hour today, the day after today, and never a minute before it is over", () => {
+    const now = new Date("2026-12-22T20:00:10Z");
+    const at = (iso: string) => waitShown(new Date(iso), now);
+    expect(at("2026-12-22T21:44:01Z")).toBe("a las 3:45\u00a0p.\u00a0m.");
+    expect(at("2026-12-22T21:45:00Z")).toBe("a las 3:45\u00a0p.\u00a0m.");
+    expect(waitShown(new Date("2026-12-22T19:05:00Z"), now)).toBe(
+      "a la 1:05\u00a0p.\u00a0m.",
+    );
+    // Costa Rica's midnight is tomorrow's.
+    expect(at("2026-12-23T06:00:00Z")).toBe("mañana, 12:00\u00a0a.\u00a0m.");
   });
 });
 

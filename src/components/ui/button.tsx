@@ -34,6 +34,9 @@ const buttonVariants = cva(
   },
 );
 
+/** A button only the page without its scripts needs, over its field's label row: out of the flow, so its going moves nothing (F2-J5). */
+export const overLabel = "absolute right-0 bottom-full mb-1";
+
 function Button({
   className,
   variant,

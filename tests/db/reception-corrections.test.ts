@@ -1,9 +1,9 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // A received reception's corrections and its voiding (docs/f2.md, R12, F2-H2): who may, until when, what is recorded, and what never changes.
 
@@ -12,7 +12,6 @@ type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,
@@ -68,7 +67,7 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
   );
   const { rows: v } = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c[0].id, `CO${randomInt(10_000_000)}`],
+    [t.shopId, c[0].id, plateOf("CO")],
   );
   const started = await run(
     "reception",
@@ -412,7 +411,7 @@ describe("voiding (R12)", () => {
     );
     const { rows: v } = await owner.query(
       "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-      [shop.shopId, c[0].id, `CB${randomInt(10_000_000)}`],
+      [shop.shopId, c[0].id, plateOf("CB")],
     );
     const d = await run(
       "owner",

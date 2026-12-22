@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type pg from "pg";
 import { zoneLabel } from "../../src/lib/damage";
@@ -6,6 +5,7 @@ import { createAccount, named } from "./auth";
 import { literal } from "./regex";
 import { shopWithOwner } from "./shops";
 import { toast } from "./toasts";
+import { mobile, plateOf, stamp } from "./unique";
 
 // Step 5's and step 6's specs (F2-G, F2-G2): a shop's people, a vehicle of a type, its draft ready for the step, and the drawing's zones.
 
@@ -15,7 +15,7 @@ export type Team = Awaited<ReturnType<ReturnType<typeof arranged>["team"]>>;
 /** The helpers of a spec, over its own pool. */
 export function arranged(db: pg.Pool) {
   async function person(tag: string, name: string): Promise<Person> {
-    const email = `dan-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+    const email = `dan-${tag}+${stamp()}@mechaboard.test`;
     await createAccount(email);
     await named(email, name);
     const { rows } = await db.query<{ id: string }>(
@@ -70,12 +70,12 @@ export function arranged(db: pg.Pool) {
       t.owner,
       `INSERT INTO customers (shop_id, kind, name, phone)
        VALUES ($1, 'person', 'Dora Ñ Daños', $2) RETURNING id`,
-      [t.shopId, `+5068${randomInt(1_000_000, 9_999_999)}`],
+      [t.shopId, `+506${mobile()}`],
     );
     const vehicle = await written(
       t.owner,
       "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4) RETURNING id",
-      [t.shopId, customer, `DÑ${randomInt(100_000, 999_999)}`, type],
+      [t.shopId, customer, plateOf("DÑ"), type],
     );
     const id = await written(
       t.reception,

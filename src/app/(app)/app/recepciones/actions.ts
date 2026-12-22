@@ -211,7 +211,6 @@ export const makeLinkAction = shopAction(
     const link = `${appUrl()}/r/${made.token}`;
     return {
       link,
-      expiresAt: made.expiresAt.toISOString(),
       whatsapp:
         made.whatsapp &&
         receiptWhatsApp(

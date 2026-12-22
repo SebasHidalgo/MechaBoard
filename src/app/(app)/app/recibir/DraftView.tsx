@@ -53,6 +53,7 @@ import {
 } from "@/server/modules/receptions/receptions";
 import { withThumbs } from "@/server/modules/receptions/photos";
 import { shopDetails } from "@/server/modules/shops/admin";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { OwnerChange } from "../vehiculos/[id]/dueno/OwnerChange";
 import { foundOf, ownerFrom } from "../vehiculos/owner";
 import { OwnerFlow } from "../vehiculos/OwnerFlow";
@@ -78,7 +79,7 @@ import { StepForm } from "./StepForm";
 
 type Params = Record<string, string | string[] | undefined>;
 // The notice that says which steps «Recibir» waits for.
-const MISSING = "faltan-pasos";
+const missingId = (draft: string) => `faltan-${draft}`;
 
 // A draft in Recibir (F2-F, R8; F2-F4): its step's own address, so a reload, another tab or another phone opens it as saved.
 export async function DraftView({
@@ -286,22 +287,22 @@ async function Owner({
   const back = stepHref(d.id, 2);
   const changing = params.cambiar === "1" || d.owner.erased;
   const heading = (
-    <h3 className="text-app-label font-bold" id="dueno">
+    <RegionTitle as="h3" className="text-app-label font-bold">
       Dueño
-    </h3>
+    </RegionTitle>
   );
   // The step's form stays where it is as the change opens and closes, so what was typed stays; hidden while a new customer is written.
   const withForm = (area: React.ReactNode) => (
     <div className="group/dueno contents">
       {area}
-      <div className="contents group-has-[#nuevo-dueno]/dueno:hidden">
+      <div className="contents group-has-[[data-new-owner]]/dueno:hidden">
         {children}
       </div>
     </div>
   );
   if (!changing)
     return withForm(
-      <section aria-labelledby="dueno" className="grid gap-3">
+      <Region className="grid gap-3">
         {heading}
         <OwnerCard draft={d} />
         <Link
@@ -311,7 +312,7 @@ async function Owner({
         >
           El vehículo cambió de dueño
         </Link>
-      </section>,
+      </Region>,
     );
   const text = (k: string) => (typeof params[k] === "string" ? params[k] : "");
   const named = text("dueno");
@@ -337,10 +338,10 @@ async function Owner({
           Antes de seguir, elija o agregue al dueño de ahora.
         </Notice>
       ) : (
-        <section aria-labelledby="dueno" className="grid gap-3">
+        <Region className="grid gap-3">
           {heading}
           <OwnerCard draft={d} />
-        </section>
+        </Region>
       )}
       <OwnerFlow
         shopId={ctx.shopId}
@@ -524,7 +525,7 @@ async function Receive({
     >
       {missing.length > 0 && (
         <Notice
-          id={MISSING}
+          id={missingId(d.id)}
           tone="warning"
           title="Antes de recibir, complete estos pasos"
         >
@@ -580,7 +581,7 @@ async function Receive({
           names={names}
           email={d.owner.email}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
-          waits={missing.length > 0 ? MISSING : undefined}
+          waits={missing.length > 0 ? missingId(d.id) : undefined}
           summary={
             <Recorded
               shown={{ ...d, photos: await withThumbs(d.photos, ctx) }}

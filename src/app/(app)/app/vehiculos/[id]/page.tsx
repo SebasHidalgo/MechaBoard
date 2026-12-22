@@ -37,6 +37,7 @@ import {
   VoidedTag,
 } from "../../clientes/parts";
 import { NotFoundHere } from "@/components/page-answers";
+import { Region, RegionTitle } from "@/components/ui/region";
 
 export const metadata: Metadata = {
   title: "Vehículo",
@@ -123,8 +124,8 @@ export default async function Page({
       <div className="grid items-start gap-8 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
         <Data vehicle={v} />
         <div className="grid gap-8 md:gap-10">
-          <section aria-labelledby="dueno" className="grid gap-4">
-            <Heading id="dueno">Dueño</Heading>
+          <Region className="grid gap-4">
+            <Heading>Dueño</Heading>
             <div className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
                 <div className="grid min-w-0 gap-0.5">
@@ -185,12 +186,10 @@ export default async function Page({
                 )}
               </div>
             </div>
-          </section>
+          </Region>
 
-          <section aria-labelledby="anteriores" className="grid gap-4">
-            <Heading id="anteriores" count={former.length}>
-              Dueños anteriores
-            </Heading>
+          <Region className="grid gap-4">
+            <Heading count={former.length}>Dueños anteriores</Heading>
             {former.length ? (
               <ol className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
                 {former.map((o) => (
@@ -216,11 +215,11 @@ export default async function Page({
                 No ha cambiado de dueño desde que está en el taller.
               </p>
             )}
-          </section>
+          </Region>
 
           {trail && (
-            <section aria-labelledby="historial" className="grid gap-4">
-              <Heading id="historial">Historial</Heading>
+            <Region id={`historial-${v.id}`} className="grid gap-4">
+              <Heading>Historial</Heading>
               <ol className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
                 {trail.events.map((e) => (
                   <li
@@ -250,11 +249,11 @@ export default async function Page({
                 pages={trail.pages}
                 href={(p) =>
                   p === 1
-                    ? `/app/vehiculos/${v.id}#historial`
-                    : `/app/vehiculos/${v.id}?historial=${p}#historial`
+                    ? `/app/vehiculos/${v.id}#historial-${v.id}`
+                    : `/app/vehiculos/${v.id}?historial=${p}#historial-${v.id}`
                 }
               />
-            </section>
+            </Region>
           )}
         </div>
       </div>
@@ -271,10 +270,7 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
   const make = v.make?.name ?? v.makeOther;
   const model = v.model?.name ?? v.modelOther;
   return (
-    <section
-      aria-labelledby="datos"
-      className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
-    >
+    <Region className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
       <div className="flex items-center gap-3 border-b-2 border-border-strong bg-surface-paper px-5 py-3">
         <span
           aria-hidden="true"
@@ -282,9 +278,9 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
         >
           <Car weight="bold" className="size-5" />
         </span>
-        <h2 id="datos" className="font-display text-app-title font-extrabold">
+        <RegionTitle className="font-display text-app-title font-extrabold">
           Datos
-        </h2>
+        </RegionTitle>
       </div>
       <dl className="grid grid-cols-2 border-b-2 border-border-subtle">
         <Row
@@ -364,6 +360,6 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
           En el taller desde el {dateOf.format(v.createdAt)}
         </p>
       </div>
-    </section>
+    </Region>
   );
 }

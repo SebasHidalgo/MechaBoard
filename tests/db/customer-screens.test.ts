@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createCustomer,
@@ -10,13 +9,13 @@ import { customerList } from "@/server/modules/customers/list";
 import { createVehicle, vehiclesOf } from "@/server/modules/customers/vehicles";
 import { ForbiddenError } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { juridica, mobile, serial } from "../support/unique";
 
 // What the customer screens read (F2-D, docs/f2.md): the list, the search's rows, the vehicles and the trail's pages.
 
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const tag = randomInt(1000, 9999);
+const tag = serial().slice(-4);
 const plate = (n: number) => `LÑ${tag}${n}`;
 let zuniga: string;
 let acme: string;
@@ -38,7 +37,7 @@ beforeAll(async () => {
       name: "Acarreos Ñandú S.A.",
       phone: mobile(),
       idType: "cedula_juridica",
-      idNumber: `3101${String(randomInt(1_000_000)).padStart(6, "0")}`,
+      idNumber: juridica(),
       contactName: "Íñigo Muñoz",
     })
   ).id;

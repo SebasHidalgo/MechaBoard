@@ -7,7 +7,7 @@ import {
   Envelope,
   LinkSimple,
 } from "@phosphor-icons/react/dist/ssr";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -36,6 +36,8 @@ export function InvitePanel({
   shopId: string;
 }) {
   const { answer: carried, saved } = useKept();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const [state, submit, pending] = useActionState(
     staleSafe(inviteAction),
     carried,
@@ -128,12 +130,12 @@ export function InvitePanel({
               disabled={pending}
               placeholder="Ej.: nombre@correo.com"
               aria-invalid={emailError ? true : undefined}
-              aria-describedby={emailError ? "invite-email-error" : undefined}
+              aria-describedby={emailError ? id("email-error") : undefined}
               className={cn(fieldClass, "min-h-13 font-normal")}
             />
             {emailError && (
               <span
-                id="invite-email-error"
+                id={id("email-error")}
                 className="font-semibold text-danger"
               >
                 {emailError}
@@ -143,17 +145,17 @@ export function InvitePanel({
         )}
         <div className="grid gap-1.5">
           <label
-            id="invite-role-label"
-            htmlFor="invite-role"
+            id={id("role-label")}
+            htmlFor={id("role")}
             className="text-app-label font-semibold"
           >
             Rol de la persona invitada
           </label>
           <Select
             key={kept}
-            id="invite-role"
+            id={id("role")}
             name="role"
-            labelId="invite-role-label"
+            labelId={id("role-label")}
             placeholder="Elija el rol"
             options={options}
             defaultValue={kept}
@@ -162,22 +164,19 @@ export function InvitePanel({
             required
             invalid={!!errors.role}
             describedBy={
-              [
-                errors.role && "invite-role-error",
-                owner && "invite-owner-warning",
-              ]
+              [errors.role && id("role-error"), owner && id("owner-warning")]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
           />
           {errors.role && (
-            <FieldError id="invite-role-error">{errors.role}</FieldError>
+            <FieldError id={id("role-error")}>{errors.role}</FieldError>
           )}
         </div>
         {/* Under the role, before the button. */}
         {owner && (
           <Notice
-            id="invite-owner-warning"
+            id={id("owner-warning")}
             tone="warning"
             className="text-app-label"
           >

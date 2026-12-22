@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { receptionNumber } from "../../src/lib/acceptance";
@@ -9,14 +8,15 @@ import { arranged, type Team } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
+import { mobile, plateOf } from "../support/unique";
 
-// The router keeps the routes left hidden in the document (cacheComponents): a form there and the one shown never share an id (F2-J4).
+// The router keeps the routes left hidden in the document (cacheComponents): nothing there and nothing shown share an id, forms (F2-J4) nor headings (F2-J5).
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const { team, written, draft } = arranged(db);
 
-const phone = () => `+5068${randomInt(1_000_000, 9_999_999)}`;
-const plate = () => `DÑ${randomInt(100_000, 999_999)}`;
+const phone = () => `+506${mobile()}`;
+const plate = () => plateOf("DÑ");
 const NAME = "Iris Ñ Ids";
 
 // A customer with two cars, written by the shop's owner.
@@ -68,28 +68,16 @@ const hydrated = (page: Page) =>
     ),
   );
 
-// The ids the forms use (their own and their fields', those their labels and ARIA attributes name, a field's outside form) that more than one element carries.
+// Every id that more than one element of the document carries, hidden pages included.
 const repeated = (page: Page) =>
   page.evaluate(() => {
-    const used = new Set<string>();
-    const refs = ["aria-describedby", "aria-labelledby", "aria-controls"];
-    for (const form of document.querySelectorAll("form"))
-      for (const el of [form, ...form.querySelectorAll("*")]) {
-        if (el.id) used.add(el.id);
-        if (el instanceof HTMLLabelElement && el.htmlFor) used.add(el.htmlFor);
-        for (const ref of refs)
-          for (const id of el.getAttribute(ref)?.split(/\s+/) ?? [])
-            if (id) used.add(id);
-      }
-    for (const el of document.querySelectorAll("[form]"))
-      used.add(el.getAttribute("form")!);
     const count = new Map<string, number>();
     for (const el of document.querySelectorAll("[id]"))
       count.set(el.id, (count.get(el.id) ?? 0) + 1);
-    return [...used].filter((id) => (count.get(id) ?? 0) > 1).sort();
+    return [...count].flatMap(([id, n]) => (n > 1 ? [id] : [])).sort();
   });
 
-// Both pages' forms are in the document, the one left hidden, and no id of theirs is there twice.
+// Both pages' forms are in the document, the one left hidden, and no id is there twice.
 async function noIdTwice(page: Page, forms: string) {
   const both = page.locator(forms);
   await expect(both).toHaveCount(2);
@@ -207,4 +195,59 @@ test("one reception's «Poner fecha estimada» left for another's: one id each",
   await expect(page).toHaveURL(new RegExp(`/app/recepciones/${two.id}/fecha$`));
   await expect(page.getByRole("textbox", { name: "Fecha" })).toBeVisible();
   await noIdTwice(page, 'form:has([name="date"])');
+});
+
+test("from page to page, two customers and two receptions among them: no id twice, with the page left still in the document", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("ids-paginas");
+  const {
+    customer,
+    cars: [first, second],
+  } = await household(t);
+  const other = await household(t);
+  const one = await visit(t, first.id);
+  const two = await visit(t, second.id);
+  await signIn(page, t.owner.email);
+  await page.goto(`/app/clientes/${customer}`);
+  // The page left stays, hidden, and the one shown repeats none of its ids.
+  const arrived = async (path: string, kept = 2) => {
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(
+      page.locator("main h1").filter({ visible: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => page.locator("main h1").count())
+      .toBeGreaterThanOrEqual(kept);
+    expect(await repeated(page), path).toEqual([]);
+  };
+  await arrived(`/app/clientes/${customer}`, 1);
+  await nav(page, "Clientes").click();
+  await arrived("/app/clientes");
+  await page.locator(`a[href="/app/clientes/${other.customer}"]`).click();
+  await arrived(`/app/clientes/${other.customer}`);
+  await page.goto(`/app/recepciones/${one.id}`);
+  await arrived(`/app/recepciones/${one.id}`, 1);
+  await page.getByRole("link", { name: NAME }).first().click();
+  await arrived(`/app/clientes/${customer}`);
+  await page
+    .getByRole("region", { name: "Historial" })
+    .getByRole("link", { name: two.number, exact: true })
+    .click();
+  await arrived(`/app/recepciones/${two.id}`);
+  await page.locator(`a[href="/app/vehiculos/${second.id}"]`).first().click();
+  await arrived(`/app/vehiculos/${second.id}`);
+  await nav(page, "Ajustes").click();
+  await arrived("/app/ajustes");
+  await page.getByRole("link", { name: "Ver el equipo" }).click();
+  await arrived("/app/ajustes/equipo");
+  await page
+    .getByLabel(/^Su cuenta/)
+    .filter({ visible: true })
+    .click();
+  await page.getByRole("link", { name: "Mi perfil" }).click();
+  await arrived("/app/perfil");
+  await nav(page, "Inicio").click();
+  await arrived("/app");
 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -12,6 +12,12 @@ import {
 import type { Role } from "@/shared/permissions";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
+import {
+  landline as landlineNumber,
+  mobile,
+  plateOf,
+  testIp,
+} from "../support/unique";
 
 // The customer's link through the server (docs/f2.md, R10, F2-J): the actions and the module, called directly; each rule the panel shows, the server holds.
 
@@ -120,12 +126,12 @@ const form = (fields: Record<string, string>, s = shop) => {
 };
 const row = async (id: string) =>
   (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
-const ip = () => `203.0.113.${randomInt(1, 254)}`;
+const ip = () => testIp();
 const token = () => randomBytes(32).toString("base64url");
 
 // A reception received today, through the module as the counter does; a landline's customer, or one without an email, when asked.
 async function received(
-  phone = `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+  phone = mobile(),
   email: string | null = "ana.enlace@example.com",
 ) {
   const ctx = shop.ctx.reception;
@@ -140,7 +146,7 @@ async function received(
   const vehicle = (
     await createVehicle(shop.ctx.owner, {
       customerId: customer,
-      plate: `EÑ${randomInt(10_000, 99_999)}`,
+      plate: plateOf("EÑ"),
       noPlate: false,
       type: "automobile",
       makeId: null,
@@ -374,9 +380,7 @@ describe("making a link", () => {
       whatsapp: true,
       closed: null,
     });
-    const landline = await received(
-      `2${String(randomInt(10_000_000)).padStart(7, "0")}`,
-    );
+    const landline = await received(landlineNumber());
     expect(await linkPanel(shop.ctx.reception, landline.id)).toMatchObject({
       whatsapp: false,
     });
@@ -400,9 +404,7 @@ describe("making a link", () => {
     expect(text.startsWith(`Hola, le escribimos de ${shopName}.`)).toBe(true);
     expect(text.endsWith(sent.data.link)).toBe(true);
 
-    const landline = await received(
-      `2${String(randomInt(10_000_000)).padStart(7, "0")}`,
-    );
+    const landline = await received(landlineNumber());
     const copied = await makeLinkAction(form({ receptionId: landline.id }));
     expect(copied).toMatchObject({ ok: true, data: { whatsapp: null } });
     const count = async () =>

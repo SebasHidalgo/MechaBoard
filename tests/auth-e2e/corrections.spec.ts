@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { crDay, estimateShown } from "../../src/lib/acceptance";
-import { dayLong, yearOn } from "../../src/lib/calendar";
+import { atStart, dayLong, yearOn } from "../../src/lib/calendar";
 import { signIn } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
@@ -146,7 +146,7 @@ test("reception corrects the same day, on a phone: a part listed from what to wh
   await expect(
     lucia
       .getByRole("region", { name: "Entrega" })
-      .getByText(estimateShown(estimated, new Date())),
+      .getByText(atStart(estimateShown(estimated, new Date()))),
   ).toBeVisible();
   await expect(lucia.getByRole("region", { name: "Historial" })).toContainText(
     `Fecha estimada: ${estimateShown(estimated, new Date())}`,
@@ -474,7 +474,7 @@ test("without scripts: a correction refused at its field then saved, and a voidi
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
   await owner.getByRole("button", { name: "Anular recepción" }).click();
   await expect(owner).toHaveURL(RECEPTION(id, "recepcion-anulada"));
-  await expect(owner.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(owner.getByText("Queda solo para consulta")).toBeVisible();
   expect((await row(id)).status).toBe("voided");
 });
 

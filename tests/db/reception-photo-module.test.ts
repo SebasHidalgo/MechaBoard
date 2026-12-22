@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -32,6 +32,7 @@ import {
 import type { ShopContext } from "@/server/db";
 import { receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 type PhotoInput = NonNullable<ReturnType<typeof photoInput>>;
 
@@ -62,11 +63,11 @@ let other: Team;
 async function draft(t: Team = shop) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Foto', $2) RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
+    [t.shopId, `+506${mobile()}`],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-    [t.shopId, c.rows[0].id, `FM${randomInt(10_000_000)}`],
+    [t.shopId, c.rows[0].id, plateOf("FM")],
   );
   const ctx = t.ctx.reception;
   const { id } = await startReception(ctx, v.rows[0].id);

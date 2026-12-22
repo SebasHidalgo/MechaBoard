@@ -90,11 +90,11 @@ export function ReadingFields({
     () => drawn,
   );
   const [typedKm, noKm, level, noFuel] = held.split("|");
+  const kmNone = noKm === "1";
+  const fuelNone = noFuel === "1";
   // With scripts: before them, the server refuses both of a pair together, at its checkbox.
-  const kmHeld = live && noKm === "1";
-  const noKmHeld = live && typedKm === "1";
-  const levelHeld = live && noFuel === "1";
-  const noFuelHeld = live && level !== "";
+  const kmHeld = live && kmNone;
+  const levelHeld = live && fuelNone;
   const has = (s: string) => !!root.current?.querySelector(s);
 
   const typed = kmOf(km);
@@ -147,7 +147,7 @@ export function ReadingFields({
               aria-describedby={describe(
                 errors.odometer && "odometer-error",
                 "odometer-hint",
-                kmHeld && "odometer-nota",
+                kmNone && "odometer-nota",
               )}
             />
             <span
@@ -160,7 +160,7 @@ export function ReadingFields({
           {errors.odometer && (
             <FieldError id={id("odometer-error")}>{errors.odometer}</FieldError>
           )}
-          {kmHeld && (
+          {kmNone && (
             <p
               id={id("odometer-nota")}
               className="text-app-label text-ink-muted"
@@ -203,7 +203,7 @@ export function ReadingFields({
           name={ODOMETER_UNREADABLE}
           label="No se puede leer el kilometraje"
           defaultChecked={v.odometerUnreadable === "1"}
-          held={noKmHeld}
+          held={typedKm === "1"}
           heldNote="Para elegirlo, borre primero el kilometraje."
           problem={errors[ODOMETER_UNREADABLE]}
           holds={() =>
@@ -220,7 +220,7 @@ export function ReadingFields({
           aria-invalid={errors.fuel ? true : undefined}
           aria-describedby={describe(
             errors.fuel && "fuel-error",
-            levelHeld && "fuel-nota",
+            fuelNone && "fuel-nota",
           )}
         >
           <legend className="mb-3 flex items-center gap-2 text-app-label font-bold">
@@ -254,7 +254,7 @@ export function ReadingFields({
                   defaultChecked={v.fuel === String(f.value)}
                   aria-label={f.name}
                   aria-disabled={levelHeld || undefined}
-                  aria-describedby={levelHeld ? id("fuel-nota") : undefined}
+                  aria-describedby={fuelNone ? id("fuel-nota") : undefined}
                   // Held while «No se puede ver el combustible» is marked, read at the click: arrows included.
                   onClick={(e) =>
                     has(`[name="${FUEL_UNREADABLE}"]:checked`) &&
@@ -271,9 +271,17 @@ export function ReadingFields({
               </label>
             ))}
           </div>
-          {/* Before the scripts, a level is taken back by this choice; with them, by «Quitar el nivel». */}
-          {!live && (
-            <label className="flex min-h-tap cursor-pointer items-center gap-2 justify-self-start font-bold">
+          {errors.fuel && (
+            <FieldError id={id("fuel-error")}>{errors.fuel}</FieldError>
+          )}
+          {fuelNone && (
+            <p id={id("fuel-nota")} className="text-app-label text-ink-muted">
+              Desmarque «No se puede ver el combustible» para elegir el nivel.
+            </p>
+          )}
+          {/* Before the scripts, a level is taken back by this choice; with them, by «Quitar el nivel», its room kept while there is none. */}
+          {!live ? (
+            <label className="-my-2 flex min-h-tap cursor-pointer items-center gap-2 justify-self-start font-bold">
               <input
                 type="radio"
                 name="fuel"
@@ -283,20 +291,14 @@ export function ReadingFields({
               />
               Sin nivel
             </label>
-          )}
-          {errors.fuel && (
-            <FieldError id={id("fuel-error")}>{errors.fuel}</FieldError>
-          )}
-          {levelHeld && (
-            <p id={id("fuel-nota")} className="text-app-label text-ink-muted">
-              Desmarque «No se puede ver el combustible» para elegir el nivel.
-            </p>
-          )}
-          {live && level !== "" && (
+          ) : (
             <button
               type="button"
               onClick={clearLevel}
-              className="-ml-3 inline-flex min-h-tap cursor-pointer items-center justify-self-start rounded-pill px-3 font-bold underline underline-offset-4 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus"
+              className={cn(
+                "-my-2 -ml-3 inline-flex min-h-tap cursor-pointer items-center justify-self-start rounded-pill px-3 font-bold underline underline-offset-4 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus",
+                level === "" && "invisible",
+              )}
             >
               Quitar el nivel
             </button>
@@ -307,7 +309,7 @@ export function ReadingFields({
           name={FUEL_UNREADABLE}
           label="No se puede ver el combustible"
           defaultChecked={v.fuelUnreadable === "1"}
-          held={noFuelHeld}
+          held={level !== ""}
           heldNote="Para elegirlo, quite primero el nivel de combustible."
           problem={errors[FUEL_UNREADABLE]}
           holds={() => has(`${LEVEL}:checked`)}

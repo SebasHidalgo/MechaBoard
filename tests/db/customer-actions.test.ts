@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import {
   afterAll,
   beforeAll,
@@ -10,6 +9,7 @@ import {
 } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { fisica, juridica, landline, mobile, serial } from "../support/unique";
 
 // The customer form's actions (F2-D), called directly: each rule the screen shows, the server holds (docs/tenancy.md).
 
@@ -43,10 +43,7 @@ const { carriedAnswer } = await import("@/server/actions/carry");
 
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
-const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
-const juridica = () => `3101${String(randomInt(1_000_000)).padStart(6, "0")}`;
 
 const as = (role: Role, s = shop) => {
   fake.session = { ctx: s.ctx[role] };
@@ -96,7 +93,7 @@ describe("a new customer", () => {
       idType: "cedula_fisica",
       idNumber: "1-0234-0567".replace(
         "0234-0567",
-        `${randomInt(1000, 9999)}-0567`,
+        `${serial().slice(-4)}-0567`,
       ),
       email: "Begona@Example.com",
       contactName: "No va",
@@ -316,7 +313,7 @@ describe("editing a customer", () => {
         form({ customerId: id, kind: "person", name: "Ñico Fijo", ...fields }),
       ).catch((e: unknown) => e);
     const line = () => customerById(shop.ctx.owner, id);
-    const fixed = () => `2${String(randomInt(10_000_000)).padStart(7, "0")}`;
+    const fixed = () => landline();
     await save({ phone: fixed() });
     expect(await line()).toMatchObject({
       phoneLine: "landline",

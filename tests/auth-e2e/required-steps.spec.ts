@@ -350,3 +350,25 @@ test("a step its answer no longer settles (the vehicle's type changed under step
   await expect(missing).toHaveCount(0);
   await expect(receive).not.toHaveAttribute("aria-disabled", "true");
 });
+
+test("before the scripts, a reading's «Desmarque…» is said at its field too (F2-J5)", async ({
+  page,
+}) => {
+  const t = await team("notalectura");
+  const d = await draft(t);
+  await written(
+    t.reception,
+    "UPDATE receptions SET fuel = NULL, fuel_unreadable = true WHERE id = $1 RETURNING id",
+    [d.id],
+  );
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto(stepUrl(d.id, 4));
+  await expect(km(page)).toHaveAccessibleDescription(
+    /Desmarque «No se puede leer el kilometraje» para escribirlo\./,
+  );
+  const why =
+    "Desmarque «No se puede ver el combustible» para elegir el nivel.";
+  await expect(fuel(page)).toHaveAccessibleDescription(why);
+  await expect(level(page, "Lleno")).toHaveAccessibleDescription(why);
+});

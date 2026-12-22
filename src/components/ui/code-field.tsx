@@ -1,24 +1,18 @@
 "use client";
 
-import { useCallback, useId, useState, useSyncExternalStore } from "react";
+import { useCallback, useId, useState } from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { pastedCode } from "@/lib/input-format";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
-
-// True once the page's scripts run; false on the server and while hydrating.
-const noop = () => () => {};
-const useScripts = () =>
-  useSyncExternalStore(
-    noop,
-    () => true,
-    () => false,
-  );
 
 const clean = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 
-// One real uncontrolled input; once the scripts run it sits invisible over six plate-style boxes.
+// A six-digit code (sign-in, Administración, a customer's link): one real uncontrolled input; once the scripts run it sits invisible over six plate-style boxes of its size.
 export function CodeField({
+  label = "Código",
+  focus = true,
   lead,
   hint,
   digits,
@@ -26,6 +20,9 @@ export function CodeField({
   onAdopt,
   onDigits,
 }: {
+  label?: string;
+  // Most pages open on this field; one further down waits for the person.
+  focus?: boolean;
   // The id of the words that say where the code came from.
   lead: string;
   hint: string;
@@ -34,7 +31,7 @@ export function CodeField({
   onAdopt: (digits: string) => void;
   onDigits: (digits: string, input: HTMLInputElement) => void;
 }) {
-  const scripts = useScripts();
+  const scripts = useHydrated();
   const id = useId();
   const [focused, setFocused] = useState(false);
   // A paste with more than 6 digits: said at the field, never cut.
@@ -49,7 +46,7 @@ export function CodeField({
   );
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id}>Código</Label>
+      <Label htmlFor={id}>{label}</Label>
       <div className="relative">
         <input
           ref={adopt}
@@ -87,11 +84,11 @@ export function CodeField({
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          // The code step opens on this field.
-          autoFocus
+          autoFocus={focus}
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
+          // Room for a code pasted with its spaces, which the server drops, before the scripts.
+          maxLength={20}
           required
           aria-invalid={shown ? true : undefined}
           aria-describedby={`${lead} ${id}-${shown ? "error" : "hint"}`}

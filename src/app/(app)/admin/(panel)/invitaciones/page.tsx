@@ -18,6 +18,7 @@ import {
   type AdminInvitation,
   listShopInvitations,
 } from "@/server/modules/admin/invitations";
+import { Region } from "@/components/ui/region";
 import {
   Empty,
   ListHead,
@@ -50,10 +51,10 @@ function Section({
   children: React.ReactNode[];
 }) {
   return (
-    <section aria-labelledby={id} className="grid gap-3">
-      <ListHead id={id} title={title} count={children.length} />
+    <Region id={id} className="grid gap-3">
+      <ListHead title={title} count={children.length} />
       {children.length ? (
-        <Table labelledBy={id} heads={HEADS} grid={GRID}>
+        <Table heads={HEADS} grid={GRID}>
           {children}
         </Table>
       ) : (
@@ -61,7 +62,7 @@ function Section({
           {empty}
         </p>
       )}
-    </section>
+    </Region>
   );
 }
 

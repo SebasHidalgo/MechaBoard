@@ -13,6 +13,7 @@ import { AnswerToast, toast } from "@/components/ui/toast";
 import { flashOf } from "@/lib/flash";
 import { useHydrated } from "@/lib/use-hydrated";
 import type { ActionResult } from "@/shared/result";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { ownerAction, searchOwnersAction } from "../clientes/actions";
 import { CustomerForm } from "../clientes/CustomerForm";
 import { fromSearch } from "../clientes/values";
@@ -43,7 +44,8 @@ type Flow = {
   search: (q: string, asked?: boolean) => void;
   searching: boolean;
   failed: boolean;
-  add: () => void;
+  // With what the search box says, searched or not yet.
+  add: (typed: string) => void;
   // Where focus goes once the flow moves, counted so the same place twice still moves it.
   focus: { to: "search" | "card"; n: number } | null;
 };
@@ -158,9 +160,12 @@ export function OwnerFlow({
     if (answer?.ok) setResults(answer.data);
     else setFailed(true);
   };
-  const add = () => {
+  const add = (typed: string) => {
+    const q = typed.trim();
+    // Typed and not searched yet: the form starts with it, and the list is ready for «Cancelar».
+    if (q !== query) void search(q);
     setAdding(true);
-    mirror({ nuevo: "1", q: query, buscar: sent(asked) });
+    mirror({ nuevo: "1", q, buscar: sent(q === query && asked) });
   };
   const back = (owner: Owner | null) => {
     setAdding(false);
@@ -204,16 +209,16 @@ export function OwnerFlow({
       )}
       <div hidden={adding}>{children}</div>
       {adding && (
-        <section aria-labelledby="nuevo-dueno" className="grid gap-6">
+        <Region data-new-owner className="grid gap-6">
           <div className="grid gap-1">
-            <Heading
-              id="nuevo-dueno"
+            <RegionTitle
+              as={Heading}
               ref={heading}
               tabIndex={-1}
               className="font-display text-app-heading font-extrabold outline-none"
             >
               Cliente nuevo
-            </Heading>
+            </RegionTitle>
             <p className="text-app-label text-ink-muted">
               Al guardarlo queda como dueño de este vehículo.
               {kept && ` ${kept}`}
@@ -259,7 +264,7 @@ export function OwnerFlow({
               }}
             />
           </KeptForm>
-        </section>
+        </Region>
       )}
     </FlowContext>
   );

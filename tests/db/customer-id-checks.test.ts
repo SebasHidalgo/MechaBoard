@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { IdCheckLimitError } from "@/server/db";
 import {
@@ -14,6 +13,7 @@ import {
 import type { Role } from "@/shared/permissions";
 import { as, cleanUp, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { fisica, mobile } from "../support/unique";
 
 // Reception's identification checks, limited per person (docs/f2.md, F2-D2): by the server, then by the database alone.
 
@@ -26,8 +26,6 @@ afterAll(async () => {
   await cleanUp();
 });
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
 const person = (role: Role) => shop.ctx[role].profileId;
 const sqlAs = (role: Role, sql: string, params: unknown[] = []) =>
   as("app_user", { person: person(role), shop: shop.shopId }, sql, params);

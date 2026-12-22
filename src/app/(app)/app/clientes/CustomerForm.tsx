@@ -37,6 +37,7 @@ import {
   updateCustomerAction,
 } from "./actions";
 import type { NewOwnerOf } from "../vehiculos/owner";
+import { useEmailTwin } from "./email-twin";
 import {
   LandlineTag,
   LandlineWhatsapp,
@@ -194,6 +195,7 @@ export function CustomerForm({
       ? state.existing
       : undefined);
   const refused = refusalToast(state, FIELDS);
+  const emailTwin = useEmailTwin(shopId, customerId);
 
   const check = (
     field: "phone" | "idNumber" | "companyId",
@@ -266,10 +268,10 @@ export function CustomerForm({
     });
   };
 
-  const field = (name: Field, hint = false) => ({
+  const field = (name: Field, hint?: string | false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && id(`${name}-error`), hint && id(`${name}-hint`)]
+      [errors[name] && id(`${name}-error`), hint && id(hint)]
         .filter(Boolean)
         .join(" ") || undefined,
   });
@@ -402,7 +404,7 @@ export function CustomerForm({
               }}
               onBlur={(e) => check("phone", e.currentTarget.value, true)}
               onProblem={(p) => setProblem("phone", p)}
-              {...field("phone", true)}
+              {...field("phone", "phone-hint")}
             />
             <p id={id("phone-hint")} className="text-app-label text-ink-muted">
               {phoneHint(phone)}
@@ -429,9 +431,11 @@ export function CustomerForm({
             defaultValue={v.email}
             placeholder="Ej.: nombre@correo.com"
             maxLength={LIMITS.email}
-            {...field("email")}
+            onChange={(e) => emailTwin.typed(e.currentTarget.value)}
+            {...field("email", emailTwin.shown && "email-twin")}
           />
           {err("email")}
+          {emailTwin.said(id("email-twin"))}
         </div>
 
         <fieldset className="grid gap-3">
@@ -526,7 +530,7 @@ export function CustomerForm({
                   }
                   onBlur={(e) => check("idNumber", e.currentTarget.value, true)}
                   onProblem={(p) => setProblem("idNumber", p)}
-                  {...field("idNumber", true)}
+                  {...field("idNumber", "idNumber-hint")}
                 />
                 <p
                   id={id("idNumber-hint")}
@@ -558,7 +562,7 @@ export function CustomerForm({
                 }
                 onBlur={(e) => check("companyId", e.currentTarget.value, true)}
                 onProblem={(p) => setProblem("companyId", p)}
-                {...field("companyId", true)}
+                {...field("companyId", "companyId-hint")}
               />
               <p
                 id={id("companyId-hint")}
@@ -632,7 +636,7 @@ export function CustomerForm({
             defaultValue={v.notes}
             maxLength={LIMITS.notes}
             rows={3}
-            {...field("notes", true)}
+            {...field("notes", "notes-hint")}
           />
           <p id={id("notes-hint")} className="text-app-label text-ink-muted">
             Solo las ve el personal del taller, nunca el cliente. Hasta 500

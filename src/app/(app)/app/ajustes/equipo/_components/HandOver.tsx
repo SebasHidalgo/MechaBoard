@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fields } from "@/lib/use-action";
@@ -25,6 +25,8 @@ export function HandOver({
   stayOptions: Option[];
 }) {
   // Both start empty (docs/forms.md, "One select"); someone who left meanwhile is no choice.
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const [picked, setPicked] = useState("");
   const target = members.some((m) => m.membershipId === picked) ? picked : "";
   const [stayAs, setStayAs] = useState<Role | "">("");
@@ -47,15 +49,15 @@ export function HandOver({
       <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <label
-            id="handover-to-label"
-            htmlFor="handover-to"
+            id={id("to-label")}
+            htmlFor={id("to")}
             className="text-app-label font-semibold"
           >
             Quién recibe el taller
           </label>
           <Select
-            id="handover-to"
-            labelId="handover-to-label"
+            id={id("to")}
+            labelId={id("to-label")}
             placeholder="Elija a quién"
             options={members.map((m) => ({
               value: m.membershipId,
@@ -64,34 +66,34 @@ export function HandOver({
             value={target}
             onValue={setPicked}
             invalid={missing && !target}
-            describedBy={missing && !target ? "handover-to-error" : undefined}
+            describedBy={missing && !target ? id("to-error") : undefined}
           />
           {missing && !target && (
-            <FieldError id="handover-to-error">
+            <FieldError id={id("to-error")}>
               Elija a quién le traspasa el taller.
             </FieldError>
           )}
         </div>
         <div className="grid content-start gap-1.5">
           <label
-            id="handover-stay-label"
-            htmlFor="handover-stay"
+            id={id("stay-label")}
+            htmlFor={id("stay")}
             className="text-app-label font-semibold"
           >
             Usted queda como
           </label>
           <Select
-            id="handover-stay"
-            labelId="handover-stay-label"
+            id={id("stay")}
+            labelId={id("stay-label")}
             placeholder="Elija su rol"
             options={stayOptions}
             value={stayAs}
             onValue={(v) => setStayAs(v as Role | "")}
             invalid={missing && !stayAs}
-            describedBy={missing && !stayAs ? "handover-stay-error" : undefined}
+            describedBy={missing && !stayAs ? id("stay-error") : undefined}
           />
           {missing && !stayAs && (
-            <FieldError id="handover-stay-error">
+            <FieldError id={id("stay-error")}>
               Elija el rol con que usted se queda.
             </FieldError>
           )}

@@ -18,6 +18,7 @@ import { Notice } from "@/components/ui/notice";
 import { ShopShown } from "@/components/session-guard";
 import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { liveSince, topics } from "@/shared/live";
+import { Region, RegionList, RegionTitle } from "@/components/ui/region";
 
 export const metadata: Metadata = {
   title: "Equipo",
@@ -73,12 +74,8 @@ export default async function Page({
 
       {/* Wide screens: the lists on the left, inviting beside them; phones read them in this order. */}
       <div className="grid items-start gap-8 md:gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_auto_1fr]">
-        <section aria-labelledby="members-title" className="grid min-w-0 gap-3">
-          <Head
-            id="members-title"
-            title="Personas"
-            count={team.members.length}
-          />
+        <Region className="grid min-w-0 gap-3">
+          <Head title="Personas" count={team.members.length} />
           <div className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
             <div
               aria-hidden="true"
@@ -89,10 +86,7 @@ export default async function Page({
               <span />
             </div>
             <LiveRows>
-              <ul
-                aria-labelledby="members-title"
-                className="divide-y-2 divide-border-subtle"
-              >
+              <RegionList className="divide-y-2 divide-border-subtle">
                 {team.members.map((m) => {
                   const self = m.profileId === me.profileId;
                   // A sole owner cannot step down (the shop would lose its owner): no select at all.
@@ -135,23 +129,20 @@ export default async function Page({
                     />
                   );
                 })}
-              </ul>
+              </RegionList>
             </LiveRows>
           </div>
-        </section>
+        </Region>
 
         {inviteOptions.length > 0 && (
-          <section
-            aria-labelledby="invite-title"
+          <Region
+            id="invitar"
             className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:col-start-2 lg:row-span-3 lg:row-start-1"
           >
             <div className="surface-inverse bg-surface-inverse px-5 py-4">
-              <h2
-                id="invite-title"
-                className="font-display text-app-title font-extrabold text-ink-inverse"
-              >
+              <RegionTitle className="font-display text-app-title font-extrabold text-ink-inverse">
                 Invitar a alguien
-              </h2>
+              </RegionTitle>
             </div>
             <div className="grid gap-4 p-5">
               <p className="text-app-label text-ink-muted">
@@ -171,12 +162,11 @@ export default async function Page({
                 />
               </KeptForm>
             </div>
-          </section>
+          </Region>
         )}
 
-        <section aria-labelledby="pending-title" className="grid min-w-0 gap-3">
+        <Region className="grid min-w-0 gap-3">
           <Head
-            id="pending-title"
             title="Invitaciones pendientes"
             count={team.invitations.length}
           />
@@ -204,14 +194,11 @@ export default async function Page({
               </ul>
             )}
           </LiveRows>
-        </section>
+        </Region>
 
         {events && (
-          <section
-            aria-labelledby="history-title"
-            className="grid min-w-0 gap-3"
-          >
-            <Head id="history-title" title="Historial" />
+          <Region className="grid min-w-0 gap-3">
+            <Head title="Historial" />
             <HistoryList events={events.events} Day="h3" team />
             {events.total > events.events.length && (
               <Button
@@ -224,7 +211,7 @@ export default async function Page({
                 </Link>
               </Button>
             )}
-          </section>
+          </Region>
         )}
       </div>
     </div>
@@ -232,20 +219,12 @@ export default async function Page({
 }
 
 // A list's heading, with how many it holds.
-function Head({
-  id,
-  title,
-  count,
-}: {
-  id: string;
-  title: string;
-  count?: number;
-}) {
+function Head({ title, count }: { title: string; count?: number }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 id={id} className="font-display text-app-title font-extrabold">
+      <RegionTitle className="font-display text-app-title font-extrabold">
         {title}
-      </h2>
+      </RegionTitle>
       {count !== undefined && (
         <span
           aria-hidden="true"

@@ -1,10 +1,13 @@
 import {
   HourglassHigh,
   LinkBreak,
+  Phone,
   ShieldCheck,
+  WhatsappLogo,
 } from "@phosphor-icons/react/dist/ssr";
+import { Button } from "@/components/ui/button";
 import { brand } from "@/lib/brand";
-import { phoneShown } from "@/lib/customer-display";
+import { phoneShown, whatsappLink } from "@/lib/customer-display";
 import { cn } from "@/lib/utils";
 
 /** The shop, atop every page of the link, before the code too (F2-J4). */
@@ -39,6 +42,41 @@ export function ShopHeader({
         {children}
       </div>
     </header>
+  );
+}
+
+/** The one way on when no code can go, or the link is locked: calling the shop, or writing to it. */
+export function ShopContact({
+  phone,
+  whatsapp,
+}: {
+  phone: string;
+  whatsapp: boolean;
+}) {
+  return (
+    <div className="grid gap-2 sm:flex">
+      <Button asChild size="lg">
+        <a href={`tel:${phone}`}>
+          <Phone aria-hidden="true" weight="bold" />
+          {/* One flex item: the button's gap would double the space. */}
+          <span>
+            Llamar al <span className="numeric">{phoneShown(phone)}</span>
+          </span>
+        </a>
+      </Button>
+      {whatsapp && (
+        <Button asChild variant="outline" size="lg">
+          <a
+            href={whatsappLink(phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <WhatsappLogo aria-hidden="true" weight="bold" />
+            Escribir al taller
+          </a>
+        </Button>
+      )}
+    </div>
   );
 }
 

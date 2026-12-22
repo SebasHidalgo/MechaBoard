@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -12,6 +12,7 @@ import {
 import { fold, lastYear } from "@/lib/vehicle-form";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { mobile, plateOf, serial } from "../support/unique";
 
 // The vehicle screens' actions (F2-E), called directly: each rule the screen shows, the server holds (docs/tenancy.md).
 
@@ -60,10 +61,8 @@ const { newFormToken } = await import("@/server/actions/once");
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
-const NEXT_YEAR = lastYear();
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 // A plate of its own for each test: BÑ and four digits.
-const plate = () => `BÑ${randomInt(1000, 9999)}${randomInt(10)}`;
+const plate = () => plateOf("BÑ");
 
 const as = (role: Role, s = shop) => {
   fake.session = { ctx: s.ctx[role] };
@@ -90,7 +89,7 @@ const added = async (fields: Record<string, string>, s = shop) => {
     form({ type: "automobile", ...fields }, s),
   ).catch((e: unknown) => e);
   const to = landing(thrown);
-  expect(to).toMatch(
+  expect(to, `refused: ${JSON.stringify(thrown)}`).toMatch(
     /^\/app\/vehiculos\/[0-9a-f-]{36}\?aviso=vehiculo-agregado$/,
   );
   return to.split("/")[3].split("?")[0];
@@ -182,8 +181,8 @@ describe("a new vehicle", () => {
 
   it("a make not in the catalog is «Otra» and its model «Otro», each kept as a miss", async () => {
     as("reception");
-    const make = `Marca Ñandú ${randomInt(1_000_000)}`;
-    const model = `Modelo Ñ ${randomInt(1_000_000)}`;
+    const make = `Marca Ñandú ${serial()}`;
+    const model = `Modelo Ñ ${serial()}`;
     const id = await added({ customerId: ana, plate: plate(), make, model });
     expect(await vehicleById(shop.ctx.owner, id)).toMatchObject({
       type: "automobile",
@@ -195,7 +194,7 @@ describe("a new vehicle", () => {
     expect(await misses(make)).toEqual([
       { make_id: null, make_other: make, model_other: model },
     ]);
-    const known = `Hilux Ñ ${randomInt(1_000_000)}`;
+    const known = `Hilux Ñ ${serial()}`;
     const second = await added({
       customerId: ana,
       plate: plate(),
@@ -285,7 +284,7 @@ describe("a new vehicle", () => {
         type: "Elija el tipo de vehículo.",
         make: "La marca lleva hasta 60 letras.",
         model: "El modelo lleva hasta 60 letras.",
-        year: `El año va de 1950 a ${NEXT_YEAR}.`,
+        year: `El año va de 1950 a ${lastYear()}.`,
         color: "Elija un color de la lista.",
         vin: "El VIN tiene 17 letras y números, sin I, O ni Q.",
         fuel: "Elija un combustible de la lista.",
@@ -325,7 +324,7 @@ describe("a new vehicle", () => {
 
   it("takes every Costa Rican plate under any type: the plate and the type are independent (F2-F4)", async () => {
     as("reception");
-    const n = () => randomInt(1000, 9999);
+    const n = () => serial().slice(-4);
     const plates = [
       `CL-${n()}`,
       `C-${n()}${n()}`.slice(0, 8),

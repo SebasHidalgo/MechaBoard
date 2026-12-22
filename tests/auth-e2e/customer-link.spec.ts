@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
@@ -15,6 +15,7 @@ import { receiveAsOwner } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { landline as landlineNumber, stamp, testIp } from "../support/unique";
 
 // The customer's link (docs/f2.md, R10, F2-J, F2-J4): made and sent from the reception's page, opened signed out after a code by email, revoked, replaced; what it shows and never shows.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -48,10 +49,7 @@ async function as(browser: Browser, who: Person, width = 390) {
   return page;
 }
 // Someone signed out, from a connection of their own: the try limit counts by IP.
-async function guest(
-  browser: Browser,
-  { scripts = true, ip = randomIp() } = {},
-) {
+async function guest(browser: Browser, { scripts = true, ip = testIp() } = {}) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });
@@ -62,7 +60,6 @@ async function guest(
   if (!scripts) await page.route(NO_SCRIPTS, (r) => r.abort());
   return page;
 }
-const randomIp = () => `198.51.${randomInt(0, 255)}.${randomInt(1, 254)}`;
 
 /** The person's own Auth session, as the browser keeps it. */
 async function accessToken(page: Page) {
@@ -95,7 +92,7 @@ async function received(
 ) {
   const t = await team(label);
   // Their own address in the stack's Mailpit, where the link's codes go (F2-J4).
-  const email = `dora.${label.toLowerCase().replace(/[^a-z]/g, "")}.${Date.now()}${randomInt(1000)}@example.com`;
+  const email = `dora.${label.toLowerCase().replace(/[^a-z]/g, "")}.${stamp()}@example.com`;
   const d = await draft(t);
   const customer = (
     await db.query("SELECT customer_id FROM vehicles WHERE id = $1", [
@@ -104,7 +101,7 @@ async function received(
   ).rows[0].customer_id as string;
   await written(
     t.owner,
-    `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+5062${randomInt(100_000, 999_999)}1'` : ""} WHERE id = $1 RETURNING id`,
+    `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+506${landlineNumber()}'` : ""} WHERE id = $1 RETURNING id`,
     [customer, email, SECRETS.idNumber, SECRETS.notes],
   );
   await written(
@@ -357,8 +354,11 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   // Back from the mail app, a live code opens the page at its field; pasted with its spaces, it is read.
   await customer.goto(path(link));
   await expect(codeField(customer)).toBeVisible();
+  // The countdown: the scripts run, so the sixth digit sends it.
+  await expect(
+    customer.getByRole("button", { name: /^Enviar otro código/ }),
+  ).toBeVisible();
   await codeField(customer).fill(` ${code.slice(0, 3)} ${code.slice(3)} `);
-  await customer.getByRole("button", { name: "Confirmar" }).click();
   await expect(
     customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
   ).toBeVisible();
@@ -426,7 +426,7 @@ test("without scripts the receipt shows whole: the drawing, the thumbnails, and 
   const { t, id, email } = await received(browser, "Guion");
   const link = await makeLink(await as(browser, t.owner), id);
   const customer = await guest(browser, { scripts: false });
-  await unlock(customer, path(link), email);
+  await unlock(customer, path(link), email, { scripts: false });
   await expect(
     customer.getByRole("heading", { name: "Daños que ya tenía" }),
   ).toBeVisible();
@@ -504,7 +504,7 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   await codeMinuteOver(db, path(third));
   await unlock(visitor, path(third), email);
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
-  await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(visitor.getByText("Queda solo para consulta")).toBeVisible();
   await expect(estimate).toHaveCount(0);
   await expect(when).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
@@ -613,7 +613,6 @@ test("a page that still offers WhatsApp after the phone became a landline: the s
   );
 });
 
-const landlineNumber = () => `2${randomInt(1_000_000, 9_999_999)}`;
 /** «Editar cliente» with a landline typed, as Guillermo did (F2-J2): the WhatsApp mark as it shows, then saved. */
 async function editToLandline(page: Page, customer: string, mark = false) {
   await page.goto(`/app/clientes/${customer}/editar`);
@@ -672,7 +671,7 @@ test("a mobile edited to a landline offers no WhatsApp anywhere, the mark starti
   await written(
     t.reception,
     "UPDATE customers SET email = $2 WHERE id = $1 RETURNING id",
-    [customer, `movil.${Date.now()}${randomInt(1000)}@example.com`],
+    [customer, `movil.${stamp()}@example.com`],
   );
   const page = await as(browser, t.reception);
   const shown = await editToLandline(page, customer);
@@ -700,7 +699,7 @@ test("past 30 wrong links an hour from one connection, every link answers «Dema
 }) => {
   const { t, id } = await received(browser, "Intentos", { photos: false });
   const link = await makeLink(await as(browser, t.reception), id);
-  const ip = randomIp();
+  const ip = testIp();
   const visitor = await guest(browser, { ip });
   for (let i = 0; i < 30; i++) {
     const r = await visitor.request.get(`/r/${randomUUID()}${randomUUID()}`, {

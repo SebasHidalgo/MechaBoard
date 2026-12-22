@@ -117,6 +117,9 @@ export function OwnerSlot({
   }, [flow.focus]);
 
   const choose = (owner: Owner) => {
+    // A search still waiting goes: the box says again what the list answers.
+    clearTimeout(timer.current);
+    setValue(flow.query);
     onChosen?.();
     flow.choose(owner);
   };
@@ -323,7 +326,10 @@ export function OwnerSlot({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={flow.add}
+                  onClick={() => {
+                    clearTimeout(timer.current);
+                    flow.add(value);
+                  }}
                 >
                   <UserPlus aria-hidden="true" weight="bold" />
                   Cliente nuevo

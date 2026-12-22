@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ export function JoinShop({
   // The invited role's two forms; Recepción has one, nothing to choose.
   options: [string, string] | null;
 }) {
+  const id = useId();
   const [state, action, pending] = useActionState(
     staleSafe(acceptPendingAction),
     useKept().answer,
@@ -56,9 +57,9 @@ export function JoinShop({
         {askName && (
           <>
             <div className="grid gap-1.5">
-              <Label htmlFor="name">Nombre y apellido</Label>
+              <Label htmlFor={id}>Nombre y apellido</Label>
               <Input
-                id="name"
+                id={id}
                 name="name"
                 autoComplete="name"
                 defaultValue={failed?.values?.name}
@@ -68,10 +69,10 @@ export function JoinShop({
                 maxLength={120}
                 className="h-14"
                 aria-invalid={nameError ? true : undefined}
-                aria-describedby={nameError ? "name-error" : undefined}
+                aria-describedby={nameError ? `${id}-error` : undefined}
               />
               {nameError && (
-                <FieldError id="name-error">{nameError}</FieldError>
+                <FieldError id={`${id}-error`}>{nameError}</FieldError>
               )}
             </div>
             {options && (

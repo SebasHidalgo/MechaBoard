@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import {
   codes,
@@ -9,6 +9,7 @@ import {
   signIn,
   signUp,
 } from "../support/auth";
+import { arranged, stepUrl } from "../support/damages";
 import { shopWithOwner } from "../support/shops";
 import { totp } from "../support/totp";
 import { expect, test } from "../support/test";
@@ -131,6 +132,39 @@ const added = (page: Page) =>
 const regionTop = (page: Page) =>
   page.locator("[data-toaster]").evaluate((r) => r.getBoundingClientRect().top);
 
+// Where the card rests, once its entrance is over.
+const rest = async (on: Page) => {
+  const card = added(on);
+  await expect(card).toBeVisible();
+  let last = NaN;
+  await expect
+    .poll(
+      async () => {
+        const y = (await card.boundingBox())?.y ?? NaN;
+        const still = y === last;
+        last = y;
+        return still;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
+  return (await card.boundingBox())!;
+};
+type Box = { x: number; y: number; width: number; height: number };
+const apart = (a: Box, b: Box) =>
+  a.x >= b.x + b.width ||
+  b.x >= a.x + a.width ||
+  a.y >= b.y + b.height ||
+  b.y >= a.y + a.height;
+// Where a title's words are, not its whole line.
+const words = (title: Locator) =>
+  title.evaluate((h) => {
+    const range = document.createRange();
+    range.selectNodeContents(h);
+    const r = range.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+
 // A phone docks toasts at the bottom (toast-dock.spec.ts); a tablet keeps them at the top.
 test("on a tablet, a toast starts under the page's way back, never over it", async ({
   page,
@@ -165,25 +199,6 @@ test("a toast keeps the page's gutter on a phone, and on a tablet never covers t
   page,
 }) => {
   await owner(page, "titulo");
-  // Where the card rests, once its entrance is over.
-  const rest = async (on: Page) => {
-    const card = added(on);
-    await expect(card).toBeVisible();
-    let last = NaN;
-    await expect
-      .poll(
-        async () => {
-          const y = (await card.boundingBox())?.y ?? NaN;
-          const still = y === last;
-          last = y;
-          return still;
-        },
-        { intervals: [250] },
-      )
-      .toBe(true);
-    return (await card.boundingBox())!;
-  };
-
   // A phone: the page's own gutter, 16 px, on both sides.
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/app/clientes?aviso=cliente-agregado");
@@ -198,21 +213,29 @@ test("a toast keeps the page's gutter on a phone, and on a tablet never covers t
   ]) {
     const on = await opened(page, path, { width: 768, height: 1024 });
     const toast = await rest(on);
-    const title = await on
-      .getByRole("main")
-      .getByRole("heading", { level: 1 })
-      .evaluate((h) => {
-        const range = document.createRange();
-        range.selectNodeContents(h);
-        const r = range.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      });
-    const apart =
-      toast.x >= title.x + title.width ||
-      title.x >= toast.x + toast.width ||
-      toast.y >= title.y + title.height ||
-      title.y >= toast.y + toast.height;
-    expect(apart, path).toBe(true);
+    const title = await words(
+      on.getByRole("main").getByRole("heading", { level: 1 }),
+    );
+    expect(apart(toast, title), path).toBe(true);
     expect(768 - toast.x - toast.width, path).toBeGreaterThanOrEqual(24 - 1);
   }
+});
+
+// F2-J5: a step's title is its section's; the page's own is hidden there below 1024 px.
+test("on a tablet a toast never covers a step's title in «Recibir»", async ({
+  page,
+}) => {
+  const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+  const { team, draft } = arranged(db);
+  const t = await team("titulopaso");
+  const { id } = await draft(t);
+  await db.end();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await signIn(page, t.reception.email);
+  await page.goto(`${stepUrl(id, 3)}&aviso=cliente-agregado`);
+  const toast = await rest(page);
+  const title = await words(
+    page.getByRole("heading", { level: 2, name: "Qué reporta el cliente" }),
+  );
+  expect(apart(toast, title)).toBe(true);
 });

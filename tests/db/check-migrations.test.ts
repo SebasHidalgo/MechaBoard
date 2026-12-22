@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +57,25 @@ describe("the applied migrations' check", () => {
         new RegExp(`^${last} is applied to this database but is not in`),
       ),
     ]);
+  });
+
+  // F2-J5: applied late, it would run after migrations written without it.
+  it("stops on a new migration that sorts before the newest applied, and takes one after it", async () => {
+    const last = applied[applied.length - 1];
+    const add = (dir: string, name: string) => {
+      mkdirSync(join(dir, name));
+      writeFileSync(join(dir, name, "migration.sql"), "SELECT 1;\n");
+    };
+    const early = copy("early");
+    add(early, "20261222110000_early");
+    expect(await migrationProblems(pool, early)).toEqual([
+      expect.stringMatching(
+        new RegExp(`^20261222110000_early sorts before ${last}`),
+      ),
+    ]);
+    const late = copy("late");
+    add(late, "29991231110000_late");
+    expect(await migrationProblems(pool, late)).toEqual([]);
   });
 
   it("has nothing to compare on a database that applied none", async () => {

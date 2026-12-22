@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteOldLinkTries } from "@/server/modules/receptions/links";
 import { RECEIPT_TRIES_PER_IP } from "@/server/modules/receptions/link-token";
@@ -6,6 +6,7 @@ import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
+import { fisica, mobile, plateOf } from "../support/unique";
 
 // The customer's link (docs/f2.md, R10, F2-J): made and revoked by who receives, opened signed out with the receipt's fields only, tried at a limited pace.
 
@@ -27,8 +28,8 @@ const ACCEPTED =
 
 // A received reception (a draft when not accepted) of a customer with every contact the page must never show.
 async function received(t: Team = shop, accept = true) {
-  const phone = `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`;
-  const idNumber = `1${randomInt(10_000_000, 100_000_000)}`;
+  const phone = `+506${mobile()}`;
+  const idNumber = fisica();
   const c = await owner.query(
     `INSERT INTO customers (shop_id, kind, name, phone, email, id_type, id_number, notes)
      VALUES ($1, 'person', 'Ana Ñ Enlace', $2, $3, 'cedula_fisica', $4, $5) RETURNING id`,
@@ -36,7 +37,7 @@ async function received(t: Team = shop, accept = true) {
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type, year, color) VALUES ($1, $2, $3, 'automobile', 2018, 'red') RETURNING id",
-    [t.shopId, c.rows[0].id, `EN${randomInt(100_000, 999_999)}`],
+    [t.shopId, c.rows[0].id, plateOf("EN")],
   );
   const rows = await as(
     "app_user",

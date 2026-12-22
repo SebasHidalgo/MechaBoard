@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -34,6 +34,7 @@ export function SignIn({
   noInvitation: boolean;
   codeExpired: boolean;
 }) {
+  const id = useId();
   const [state, action, pending] = useActionState(
     staleSafe(requestCode),
     useKept().answer,
@@ -109,10 +110,10 @@ export function SignIn({
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
-          <Label htmlFor="email">Correo</Label>
+          <Label htmlFor={id}>Correo</Label>
           <Input
             ref={emailField}
-            id="email"
+            id={id}
             name="email"
             type="email"
             inputMode="email"
@@ -124,9 +125,9 @@ export function SignIn({
             required
             maxLength={254}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "email-error" : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
           />
-          {error && <FieldError id="email-error">{error}</FieldError>}
+          {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
         </div>
         <Button type="submit" size="lg" className="w-full" disabled={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}

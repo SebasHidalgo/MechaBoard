@@ -163,6 +163,7 @@ column public.reception_links.created_at: app_user SELECT
 column public.reception_links.created_by: app_user SELECT
 column public.reception_links.expires_at: app_user SELECT
 column public.reception_links.id: app_user SELECT
+column public.reception_links.locked_at: app_user SELECT
 column public.reception_links.reception_id: app_user INSERT, SELECT
 column public.reception_links.revoked_at: app_user SELECT, UPDATE
 column public.reception_links.revoked_by: app_user SELECT
@@ -297,6 +298,7 @@ function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
 function app.customer_contacts(uuid[]): app_user EXECUTE
+function app.customer_email_twins(text,uuid): app_user EXECUTE
 function app.customer_has_email(uuid,uuid): app_user EXECUTE
 function app.damage_drawing(vehicle_type): app_user EXECUTE
 function app.damage_zones(text): app_user EXECUTE
@@ -319,7 +321,7 @@ function app.invitations_per_hour(): app_user EXECUTE
 function app.is_admin(): app_operator EXECUTE
 function app.is_member(): app_user EXECUTE
 function app.job_kind(): app_job EXECUTE
-function app.link_code_check(text,text,text,text): app_guest EXECUTE
+function app.link_code_check(text,text,text,text,boolean,text): app_guest EXECUTE
 function app.link_code_failed(text,uuid): app_guest EXECUTE
 function app.link_code_new(text,text,text): app_guest EXECUTE
 function app.link_file_allowed(text): anon EXECUTE

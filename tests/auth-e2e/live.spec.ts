@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type {
   Browser,
   BrowserContext,
@@ -14,18 +13,18 @@ import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
+import { mobile, plateOf, stamp } from "../support/unique";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
-const plate = () => `LV${randomInt(100_000, 999_999)}`;
+const plate = () => plateOf("LV");
 const shown = (p: string) => `${p.slice(0, 2)}-${p.slice(2)}`;
 
 type Person = { email: string; id: string; name: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `live-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `live-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -152,7 +151,7 @@ const words = (page: Page) =>
   page.getByRole("textbox", { name: "Lo que dice el cliente" });
 // A step's page once it runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
 const running = (page: Page) =>
-  expect(page.getByText("Toque lo que reporta")).toBeVisible();
+  expect(page.getByRole("button", { name: "Revisión general" })).toBeEnabled();
 const presence = (page: Page) => page.locator("[data-presence]");
 const stepUrl = (id: string, n: number) =>
   `/app/recibir?recepcion=${id}&paso=${n}`;
@@ -1032,7 +1031,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
   await owner.getByRole("button", { name: "Anular recepción" }).click();
   await owner.getByRole("button", { name: "Sí, anular" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
-  await expect(lucia.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(lucia.getByText("Queda solo para consulta")).toBeVisible();
   await expect(lucia.getByText("Motivo: Se recibió por error.")).toBeVisible();
   await expect(lucia.getByRole("link", { name: /^Corregir/ })).toHaveCount(0);
   for (const page of [admin, lucia])

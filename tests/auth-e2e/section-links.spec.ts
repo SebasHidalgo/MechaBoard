@@ -43,7 +43,7 @@ test("a section link in the shop app lands under the top bar", async ({
     "Begoña Núñez",
     "Taller Ñ Secciones",
   );
-  await landsUnderBar(page, "/app/ajustes/equipo#invite-title");
+  await landsUnderBar(page, "/app/ajustes/equipo#invitar");
 });
 
 test("Administración's #cerradas lands under the top bar", async ({ page }) => {

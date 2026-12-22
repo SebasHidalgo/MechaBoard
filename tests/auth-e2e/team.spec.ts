@@ -188,9 +188,9 @@ test.describe.serial("the team page", () => {
       "aria-invalid",
       "true",
     );
-    await expect(owner.locator("#invite-email-error")).toContainText(
-      "ya tiene una invitación pendiente",
-    );
+    await expect(
+      owner.getByLabel("Correo de la persona"),
+    ).toHaveAccessibleDescription(/ya tiene una invitación pendiente/);
     await expect(toast(owner, "alert", "invitación pendiente")).toHaveCount(0);
     // "Reenviar" sends a fresh link; the first one now says it was replaced.
     await pending.getByRole("button", { name: "Reenviar" }).click();
@@ -278,9 +278,9 @@ test.describe.serial("the team page", () => {
         .fill(otherEmail.toUpperCase());
       await choose(owner, "Rol de la persona invitada", "Mecánico");
       await owner.getByRole("button", { name: "Enviar invitación" }).click();
-      await expect(owner.locator("#invite-email-error")).toHaveText(
-        "Toño Ibáñez ya es parte del taller.",
-      );
+      await expect(
+        owner.getByLabel("Correo de la persona"),
+      ).toHaveAccessibleDescription("Toño Ibáñez ya es parte del taller.");
       await expect(owner.getByLabel("Correo de la persona")).toHaveAttribute(
         "aria-invalid",
         "true",

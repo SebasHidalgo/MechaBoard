@@ -14,6 +14,7 @@ import { assertCan, can, type Role } from "@/shared/permissions";
 import { fieldError, NotFoundError } from "./errors";
 import {
   customerEditSchema,
+  customerEmail,
   customerSchema,
   fitsKind,
   repeatSchema,
@@ -135,6 +136,27 @@ export async function liveRepeat(ctx: ShopContext, input: RepeatInput) {
     if (e instanceof IdCheckLimitError) return { limited: true as const };
     throw e;
   }
+}
+
+/** Who else in the shop has the email typed (F2-J5): the first saved and how many more; null for none, or for no whole address. Sharing one is allowed, so nothing here refuses. */
+export async function emailTwin(
+  ctx: ShopContext,
+  typed: string,
+  except?: string,
+) {
+  const email = customerEmail.safeParse(typed).data;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "editCustomers" });
+    if (!email) return null;
+    const twins = await db.$queryRaw<{ customer: string; name: string }[]>`
+      SELECT customer, name FROM app.customer_email_twins(${email}, ${except ?? null}::uuid)`;
+    return twins.length
+      ? {
+          existing: { id: twins[0].customer, name: twins[0].name },
+          more: twins.length - 1,
+        }
+      : null;
+  });
 }
 
 // This shop's customer, still with their data: an erased one changes no more (the database's MB029).

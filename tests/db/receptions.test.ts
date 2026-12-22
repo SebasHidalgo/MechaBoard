@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { yearOn } from "@/lib/calendar";
@@ -6,6 +5,7 @@ import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { ANSWERED, receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
+import { mobile, plateOf, serial } from "../support/unique";
 
 // The receptions table (docs/f2.md, F2-F): drafts step by step, the owner rule, roles, the number on receiving, the trail, erasure and expiry.
 
@@ -14,8 +14,7 @@ type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const plate = () => `ZR${randomInt(10_000_000)}`;
+const plate = () => plateOf("ZR");
 async function customer(t: Team, name = "Ana Ñ Recibe") {
   const { rows } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
@@ -759,7 +758,7 @@ describe("erasing the customer", () => {
 
   it("clears every free text of the received ones and keeps the chips, the marks and the mileage (R16)", async () => {
     const d = await draft();
-    const token = `BORRAR${randomInt(1_000_000)}`;
+    const token = `BORRAR${serial()}`;
     await owner.query("UPDATE customers SET notes = $2 WHERE id = $1", [
       d.customer,
       `Notas ${token}`,
@@ -916,7 +915,7 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
   }
 
   it("keeps a received reception's words and who accepted, until it is 12 months old, for the owner and the admin alone", async () => {
-    const token = `GUARDAR${randomInt(1_000_000)}`;
+    const token = `GUARDAR${serial()}`;
     const d = await worded(token);
     const received = await row(d.id);
     expect(await erase(d.customer)).toEqual([]);

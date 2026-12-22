@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { lastYear } from "@/lib/vehicle-form";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
+import { mobile, plateOf, serial } from "../support/unique";
 
 // The vehicles table's own rules, its owners' history and the catalog's misses (docs/f2.md, "The data model").
 
@@ -26,8 +27,7 @@ const typedMakes: string[] = [];
 const carTyped = `Autos ${make}`;
 typedMakes.push(carTyped.toLowerCase());
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const plate = () => `ZZ${randomInt(10_000_000)}`;
+const plate = () => plateOf("ZZ");
 async function customer(shopId: string, name: string) {
   const { rows } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
@@ -125,8 +125,6 @@ const refusal = (p: Promise<unknown>) =>
     (e: { code?: string; constraint?: string }) =>
       [e.code, e.constraint].filter(Boolean).join(" "),
   );
-// Next year in Costa Rica, as the guard counts it (app.cr_day).
-const nextYear = lastYear();
 
 describe("what a vehicle row may hold", () => {
   it.each([
@@ -144,7 +142,6 @@ describe("what a vehicle row may hold", () => {
       "23514 vehicles_plate",
     ],
     ["a year before 1950", { year: 1949 }, "23514 vehicles_year"],
-    ["a year after next year", { year: nextYear + 1 }, "23514 vehicles_year"],
     ["a VIN with an O", { vin: "JTDBR32E720O12345" }, "23514 vehicles_vin"],
     ["a VIN of sixteen", { vin: "JTDBR32E72012345" }, "23514 vehicles_vin"],
     ["an engine past 40", { engine: "2".repeat(41) }, "23514 vehicles_engine"],
@@ -191,6 +188,12 @@ describe("what a vehicle row may hold", () => {
     expect(await refusal(insert(fields))).toBe(expected);
   });
 
+  it("refuses a year after next year, Costa Rica's (app.cr_day)", async () => {
+    expect(await refusal(insert({ year: lastYear() + 1 }))).toBe(
+      "23514 vehicles_year",
+    );
+  });
+
   it("counts the year in Costa Rica: UTC's New Year is still the old year there, Costa Rica's is not", async () => {
     const { rows } = await owner.query(
       `SELECT extract(year FROM app.cr_day('2027-01-01T00:01:00Z'))::int AS utc_new_year,
@@ -201,6 +204,7 @@ describe("what a vehicle row may hold", () => {
   });
 
   it("takes next year, a model from its make, and a type its model has", async () => {
+    const nextYear = lastYear();
     const r = await insert({
       type: "pickup",
       year: nextYear,
@@ -216,7 +220,7 @@ describe("what a vehicle row may hold", () => {
   });
 
   it("stores the plate normalized, and a free identifier marked as such", async () => {
-    const digits = String(randomInt(100, 999));
+    const digits = serial().slice(-3);
     expect((await insert({ plate: `bñr-${digits}` })).plate).toBe(
       `BÑR${digits}`,
     );
@@ -384,7 +388,7 @@ describe("a catalog make or model of the vehicle's type (MB032)", () => {
 
 describe("one vehicle per plate in a shop (R5)", () => {
   it("the same plate twice is refused, however it is written", async () => {
-    const digits = String(randomInt(100, 999));
+    const digits = serial().slice(-3);
     await insert({ plate: `BÑR ${digits}` });
     expect(await refusal(insert({ plate: `bñr-${digits}` }))).toBe(
       "23505 vehicles_shop_id_no_plate_plate_key",

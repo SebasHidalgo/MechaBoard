@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -25,6 +25,7 @@ export function NameForm({
   next: string;
 }) {
   // Only the scene's answer; the field keeps its own value.
+  const id = useId();
   const [name, setName] = useState("");
   // Only a refusal comes back: a saved name moves on.
   const [state, action, pending] = useActionState(
@@ -57,9 +58,9 @@ export function NameForm({
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <div className="grid gap-1.5">
-          <Label htmlFor="name">Nombre y apellido</Label>
+          <Label htmlFor={id}>Nombre y apellido</Label>
           <Input
-            id="name"
+            id={id}
             name="name"
             autoComplete="name"
             defaultValue={failed?.values?.name}
@@ -71,9 +72,9 @@ export function NameForm({
             maxLength={120}
             className="h-14"
             aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? "name-error" : undefined}
+            aria-describedby={nameError ? `${id}-error` : undefined}
           />
-          {nameError && <FieldError id="name-error">{nameError}</FieldError>}
+          {nameError && <FieldError id={`${id}-error`}>{nameError}</FieldError>}
         </div>
         <RoleFormChoice
           options={["Dueño · Mecánico", "Dueña · Mecánica"]}

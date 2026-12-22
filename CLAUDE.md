@@ -13,6 +13,7 @@
 - Checks before pushing: see "Testing and pushing".
 - Rules: every rule a screen enforces is enforced by the server and the database too (Auth, for sign-in codes); a UI-only rule is a defect, and its test skips the UI. See `docs/tenancy.md`, "Where each rule is enforced".
 - Tenancy: shop data only through `withShop` (`src/server/db`); every new shop-owned table gets `shop_id`, an entry in `SHOP_COLUMN`, `app_user` grants and a policy in `prisma/sql/bootstrap.sql`, and isolation tests in `tests/db`. See `docs/tenancy.md`.
+- Migrations: a new migration's name and a new bootstrap version start with today's date and time (`20261222093000_…`); while the newest name in the repo is still dated ahead of today, with that same date at a later time, never a later day. An applied migration is never renamed, edited or deleted. CI (`tools/ci/migration-names.mjs`) and the deploy (`pnpm db:check-migrations`) refuse a new one that sorts before an applied one.
 
 ## Documentation
 

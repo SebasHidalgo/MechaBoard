@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import pg from "pg";
 import {
   afterAll,
@@ -11,6 +10,7 @@ import {
 } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { teamShop } from "./support/team";
+import { mobile, plateOf } from "../support/unique";
 
 // «Poner fecha estimada» on a received reception's page (F2-J3): the action and the module, called directly; each rule the page shows, the server holds.
 
@@ -83,13 +83,13 @@ async function received(via: "counter" | "link" = "counter") {
     await createCustomer(shop.ctx.owner, {
       kind: "person",
       name: "Ana Ñ Estima",
-      phone: `8${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone: mobile(),
     })
   ).id;
   const vehicle = (
     await createVehicle(shop.ctx.owner, {
       customerId: customer,
-      plate: `FÑ${randomInt(10_000, 99_999)}`,
+      plate: plateOf("FÑ"),
       noPlate: false,
       type: "automobile",
       makeId: null,

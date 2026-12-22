@@ -824,6 +824,9 @@ model ReceptionLink {
   expiresAt    DateTime      @map("expires_at") @db.Timestamptz(6)
   revokedAt    DateTime?     @map("revoked_at") @db.Timestamptz(6)
   revokedBy    String?       @map("revoked_by") @db.Uuid
+  // Wrong codes in a row; the tenth locks the link for good (F2-J5), written only by the guest's «Confirmar».
+  wrongCodes   Int           @default(0) @map("wrong_codes") @db.SmallInt
+  lockedAt     DateTime?     @map("locked_at") @db.Timestamptz(6)
   shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
   reception    Reception     @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
   linkFileKeys LinkFileKey[]
@@ -870,18 +873,19 @@ model LinkCode {
   @@map("link_codes")
 }
 
-// One browser's session on a customer's link after its code (F2-J4): its cookie's hash, 30 minutes fixed.
+// One browser's session on a customer's link after its code (F2-J4): its cookie's hash, 30 minutes, or 7 days on a remembered device (F2-J5).
 model LinkSession {
-  shopId    String        @map("shop_id") @db.Uuid
-  id        String        @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  linkId    String        @map("link_id") @db.Uuid
-  tokenHash String        @unique @map("token_hash")
-  emailHash String        @map("email_hash")
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
-  endedAt   DateTime?     @map("ended_at") @db.Timestamptz(6)
-  shop      Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  link      ReceptionLink @relation(fields: [shopId, linkId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  shopId     String        @map("shop_id") @db.Uuid
+  id         String        @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  linkId     String        @map("link_id") @db.Uuid
+  tokenHash  String        @unique @map("token_hash")
+  emailHash  String        @map("email_hash")
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime      @map("expires_at") @db.Timestamptz(6)
+  endedAt    DateTime?     @map("ended_at") @db.Timestamptz(6)
+  remembered Boolean       @default(false)
+  shop       Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  link       ReceptionLink @relation(fields: [shopId, linkId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([shopId, id])
   @@index([shopId, linkId])

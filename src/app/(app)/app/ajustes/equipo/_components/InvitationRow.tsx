@@ -37,11 +37,7 @@ export function InvitationRow({
     <li
       data-live-key={invitationId}
       data-leaving={gone || undefined}
-      className={cn(
-        "grid grid-rows-[1fr] px-4 py-3.5",
-        leaving,
-        gone && "grid-rows-[0fr] border-transparent p-0 opacity-0",
-      )}
+      className={cn("grid grid-rows-[1fr] px-4 py-3.5", gone && leaving)}
     >
       <div className="grid gap-3 overflow-hidden md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
         <div className="flex min-w-0 items-start gap-3">

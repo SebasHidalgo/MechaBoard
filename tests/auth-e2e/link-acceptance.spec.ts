@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
@@ -11,6 +10,7 @@ import { ANSWERED, TO_CUSTOMER } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { mobile, stamp, testIp } from "../support/unique";
 
 // Accepting through the link (docs/f2.md, R14, F2-J3, F2-J4): received «por enlace», pending; the customer's code, then «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -38,7 +38,7 @@ async function guest(browser: Browser, { scripts = true } = {}) {
     viewport: { width: 390, height: 844 },
   });
   opened.push(context);
-  const ip = `198.51.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+  const ip = testIp();
   const tab = async () => {
     const page = await context.newPage();
     await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
@@ -62,8 +62,7 @@ async function atReceiving(t: Team) {
   return { ...d, plate: plateShown(plate, false) };
 }
 /** A customer's address of its own in the stack's Mailpit: the link's codes go there (F2-J4). */
-const mailbox = (tag: string) =>
-  `dora.${tag}.${Date.now()}${randomInt(1000)}@example.com`;
+const mailbox = (tag: string) => `dora.${tag}.${stamp()}@example.com`;
 /** Received by reception, the customer not there: pending their «Acepto»; their email set, which the link's code needs. */
 async function receivedPending(t: Team) {
   const d = await atReceiving(t);
@@ -163,7 +162,16 @@ test("the customer not there: step 8 receives it «por enlace» with their email
     /^Escriba el correo del cliente: ahí le llega el código para abrir el enlace\./,
   );
   expect((await row(id)).status).toBe("draft");
-  await asked.fill(email);
+  // Another customer has it: said as it is typed, and received all the same (F2-J5).
+  await written(
+    t.owner,
+    "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Luis Ñ Pareja', $2, $3) RETURNING id",
+    [t.shopId, `+506${mobile()}`, email],
+  );
+  await asked.fill(email.toUpperCase());
+  await expect(asked).toHaveAccessibleDescription(
+    /^Este correo también lo tiene Luis Ñ Pareja\./,
+  );
   await shots(lucia, "recibir-por-enlace");
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`${receptionPage(id)}$`));
@@ -351,7 +359,7 @@ test("without scripts the customer accepts with the form: a blank name is said a
   const { id, email } = await receivedPending(t);
   const path = await makeLink(await as(browser, t.admin), id);
   const { first: page } = await guest(browser, { scripts: false });
-  await unlock(page, path, email);
+  await unlock(page, path, email, { scripts: false });
   // Spaces pass the browser's check; the server and the database refuse them.
   await accept(page, "   ");
   await expect(nameField(page)).toHaveAccessibleDescription(
@@ -377,7 +385,7 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
   for (const scripts of [false, true]) {
     const { first: page } = await guest(browser, { scripts });
     await codeMinuteOver(db, path);
-    await unlock(page, path, email);
+    await unlock(page, path, email, { scripts });
     // What the page showed, sent too long: the server refuses the form itself.
     await page
       .locator('input[name="seen"]')
@@ -423,6 +431,67 @@ test("the scripts arriving move nothing on a received reception's page: «Agrega
   ).toBeVisible();
   await owner.unroute(NO_SCRIPTS);
   expect(await top()).toBe(before);
+});
+
+test("«Entrega»: the same room between each label and its value, and «Revocar» beside «Reenviar enlace» at 360 px, and on the edge once it wraps", async ({
+  browser,
+}) => {
+  const t = await team("entrega");
+  const { id } = await receivedPending(t);
+  const owner = await as(browser, t.owner);
+  await makeLink(owner, id);
+  for (const width of [360, 1440]) {
+    await owner.setViewportSize({ width, height: 800 });
+    // From the label's words to the value's first line, whatever box a tap needs around them.
+    const gaps = await delivery(owner)
+      .locator("dl > div")
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const words = (e: Element) => {
+            const r = document.createRange();
+            const text = document
+              .createTreeWalker(e, NodeFilter.SHOW_TEXT)
+              .nextNode()!;
+            r.selectNode(text);
+            return r.getClientRects()[0];
+          };
+          const label = words(row.querySelector("dt")!);
+          const value = words(row.querySelector("dd")!);
+          return Math.round(
+            (value.top + value.bottom) / 2 - (label.top + label.bottom) / 2,
+          );
+        }),
+      );
+    expect(gaps).toHaveLength(4);
+    for (const g of gaps)
+      expect(Math.abs(g - gaps[0]), `${width} px: ${gaps}`).toBeLessThanOrEqual(
+        2,
+      );
+  }
+  const at = () =>
+    delivery(owner).evaluate((box) => {
+      const [resend, revoke] = ["Reenviar enlace", "Revocar"].map((name) =>
+        [...box.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === name,
+        )!,
+      );
+      const word = document.createRange();
+      word.selectNodeContents(revoke);
+      return {
+        resend: resend.getBoundingClientRect(),
+        revoke: word.getBoundingClientRect(),
+      };
+    });
+  await owner.setViewportSize({ width: 360, height: 800 });
+  const beside = await at();
+  expect(beside.revoke.top).toBeLessThan(beside.resend.bottom);
+  expect(beside.revoke.left).toBeGreaterThan(beside.resend.right);
+  await owner.setViewportSize({ width: 320, height: 800 });
+  const under = await at();
+  expect(under.revoke.top).toBeGreaterThan(under.resend.bottom);
+  expect(Math.abs(under.revoke.left - under.resend.left)).toBeLessThanOrEqual(
+    1,
+  );
 });
 
 test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, the session ends, and with a new code it can no longer be accepted", async ({
@@ -472,7 +541,7 @@ test("corrected while it waits: the customer's page shows it, and an «Acepto» 
   expect((await row(id)).accepted_at).toBeNull();
   await codeMinuteOver(db, path);
   await unlock(page, path, email);
-  await expect(page.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(page.getByText("Queda solo para consulta")).toBeVisible();
   await expect(page.getByRole("button", { name: "Acepto" })).toHaveCount(0);
   expect(await row(id)).toMatchObject({ status: "voided", accepted_at: null });
 });

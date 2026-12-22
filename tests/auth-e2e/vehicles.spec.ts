@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
@@ -6,19 +5,19 @@ import { shots } from "../support/shots";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { fisica, mobile, serial, stamp } from "../support/unique";
 
 // The vehicle screens (F2-E, F2-E2; docs/f2.md R4 to R7): new and edit, the plate and the type, the type's catalog, the owner, each role's view, isolation, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
 const VEHICLE = /\/app\/vehiculos\/([0-9a-f-]{36})(\?aviso=[\w-]+)?$/;
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `veh-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `veh-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -149,7 +148,6 @@ const misses = (names: string[]) =>
       [names],
     )
     .then((r) => r.rows);
-const unique = () => String(randomInt(100_000, 999_999));
 const idOf = (page: Page) => VEHICLE.exec(new URL(page.url()).pathname)![1];
 
 test("reception adds a car from the catalog and one with «Otra» and «Otro», the plate shaped as typed", async ({
@@ -157,7 +155,7 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
 }) => {
   const t = await team("carro");
   const ana = await customer(t, "Ana Ñ Solano");
-  const n = unique();
+  const n = serial();
   const [otra, otro, special] = [`Ñandú ${n}`, `Ñ${n}`, `Rush Ñ ${n}`];
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${ana}`);
@@ -292,7 +290,7 @@ test("reception adds a motorcycle: the makes and models are the motorcycles', «
 }) => {
   const t = await team("moto");
   const luis = await customer(t, "Luis Ñ Brenes");
-  const trail = `Ñ Trail ${unique()}`;
+  const trail = `Ñ Trail ${serial()}`;
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${luis}/vehiculos/nuevo`);
   await choose(page, "Tipo de vehículo", "Motocicleta");
@@ -413,7 +411,6 @@ test("the plate and the type are independent: the whole plate as written, an exa
     0,
   );
   await expect(page.getByText("Otra placa")).toHaveCount(0);
-  await expect(page.locator("#plate-class")).toHaveCount(0);
 
   // Written whole, letters included; no type moves or refuses it, only its example follows the type.
   await plate(page).pressSequentially("mot123456");
@@ -569,7 +566,7 @@ test("changing the owner moves the vehicle, and both owners' trails and the vehi
   const search = page.getByLabel("Buscar al nuevo dueño");
   const found = page.getByRole("list", { name: "Clientes encontrados" });
   // An identification only on «Buscar» (F2-F3): typed, the box says so and finds no one by it.
-  const cedula = `1${randomInt(10_000_000, 99_999_999)}`;
+  const cedula = fisica();
   await written(
     t,
     "UPDATE customers SET id_type = 'cedula_fisica', id_number = $2 WHERE id = $1 RETURNING id",

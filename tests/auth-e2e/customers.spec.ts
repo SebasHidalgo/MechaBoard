@@ -1,25 +1,31 @@
-import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
+import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
+import {
+  fisica,
+  landline,
+  mobile,
+  plateOf,
+  serial,
+  stamp,
+} from "../support/unique";
 
 // The customer screens (F2-D, docs/f2.md): search, new and edit, the duplicate, each role's view, isolation, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
-const mobile = () => `8${String(randomInt(1_000_000, 9_999_999))}`;
 const shown = (d: string) => `${d.slice(0, 4)}-${d.slice(4)}`;
-const fixed = () => `2${String(randomInt(1_000_000, 9_999_999))}`;
-const fisica = () => `1${String(randomInt(10_000_000, 99_999_999))}`;
+const fixed = () => landline();
 
 type Person = { email: string; id: string };
 async function person(tag: string, name: string): Promise<Person> {
-  const email = `cli-${tag}+${Date.now()}${randomInt(1000)}@mechaboard.test`;
+  const email = `cli-${tag}+${stamp()}@mechaboard.test`;
   await createAccount(email);
   await named(email, name);
   const { rows } = await db.query<{ id: string }>(
@@ -56,6 +62,7 @@ async function customer(
   c: {
     name: string;
     phone: string;
+    email?: string;
     idNumber?: string;
     idType?: "cedula_fisica" | "passport";
     notes?: string;
@@ -68,8 +75,8 @@ async function customer(
       t.owner.id,
     ]);
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp, id_type, id_number, notes)
-       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp, id_type, id_number, notes, email)
+       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6, $7) RETURNING id`,
       [
         t.shopId,
         c.name,
@@ -77,6 +84,7 @@ async function customer(
         c.idNumber ? (c.idType ?? "cedula_fisica") : null,
         c.idNumber ?? null,
         c.notes ?? null,
+        c.email ?? null,
       ],
     );
     await client.query("COMMIT");
@@ -148,9 +156,7 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await expect(page.getByRole("combobox", { name: "Tipo" })).toBeHidden();
   await field(page, "Razón social").fill("Acarreos Ñandú del Valle S.A.");
   await field(page, "Teléfono").fill(shown(mobile()));
-  await field(page, "Cédula jurídica").fill(
-    `3-101-${randomInt(100_000, 999_999)}`,
-  );
+  await field(page, "Cédula jurídica").fill(`3-101-${serial()}`);
   await field(page, "Nombre").fill("Íñigo Muñoz");
   await page.getByRole("button", { name: "Guardar cliente" }).click();
   await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
@@ -208,9 +214,9 @@ test("an identification is found only on «Buscar»: a short física completed, 
   browser,
 }) => {
   const t = await team("cedula");
-  const [a, b] = [randomInt(100, 999), randomInt(100, 999)];
+  const [a, b] = [serial().slice(-3), serial().slice(-3)];
   const cedula = `10${a}0${b}`;
-  const passport = `XK${randomInt(100_000, 999_999)}`;
+  const passport = plateOf("XK");
   await customer(t, {
     name: "Irene Ñ Cédula",
     phone: mobile(),
@@ -310,6 +316,61 @@ test("a repeated phone is refused at its field, and «Usar ese cliente» opens t
     [t.shopId],
   );
   expect(rows[0].n).toBe(1);
+});
+
+test("an email another customer has is said as it is typed, with a link to them, in the new form and in the edit, and saved all the same", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("correo");
+  const shared = `pareja.${stamp()}@example.com`;
+  const id = await customer(t, {
+    name: "Begoña Núñez Quirós",
+    phone: mobile(),
+    email: shared,
+  });
+  const email = field(page, /^Correo/);
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Otra Persona Ñ");
+  await field(page, "Teléfono").fill(shown(mobile()));
+  await email.pressSequentially(` ${shared.toUpperCase()}`);
+  await expect(email).toHaveAccessibleDescription(
+    "Este correo también lo tiene Begoña Núñez Quirós.",
+  );
+  const who = page.getByRole("link", { name: "Begoña Núñez Quirós" });
+  await expect(who).toHaveAttribute("href", `/app/clientes/${id}`);
+  await shots(page, "correo-repetido");
+  // It only says so: the link leaves a form with changes, and asks as any other.
+  await who.click();
+  await page
+    .getByRole("dialog", { name: /^Tiene cambios sin guardar/ })
+    .getByRole("button", { name: "Seguir editando" })
+    .click();
+  // Another address takes the notice away; the shared one is saved.
+  await email.fill(`sola.${stamp()}@example.com`);
+  await expect(who).toBeHidden();
+  await email.fill(shared.toUpperCase());
+  await expect(who).toBeVisible();
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Otra Persona Ñ" }),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM customers WHERE shop_id = $1 AND email = $2",
+    [t.shopId, shared],
+  );
+  expect(rows[0].n).toBe(2);
+
+  // The edit: never the customer themselves, the rest counted.
+  await customer(t, { name: "Tercera Ñ", phone: mobile(), email: shared });
+  await page.goto(`/app/clientes/${id}/editar`);
+  await expect(email).toHaveValue(shared);
+  await email.fill("");
+  await email.fill(shared);
+  await expect(email).toHaveAccessibleDescription(
+    "Este correo también lo tienen Otra Persona Ñ y 1 cliente más.",
+  );
 });
 
 test("a saved note edited once the scripts run, then a save the server refuses: the note keeps the edit, never the saved one", async ({

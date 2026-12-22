@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { migrationsIn } from "./migration-rules.mjs";
 
 // Each migration in one transaction with its record (docs/deploy.md §2.4, step 3); Prisma 7 applies a file statement by statement.
 
@@ -28,11 +29,7 @@ export async function applyPending(
   dir,
   { prismaDeploy, log = (line) => console.log(line) },
 ) {
-  const names = readdirSync(dir)
-    .filter(
-      (m) => /^\d{14}_/.test(m) && existsSync(join(dir, m, "migration.sql")),
-    )
-    .sort();
+  const names = migrationsIn(dir).sort();
   await db.query(`SELECT pg_advisory_lock(${PRISMA_LOCK})`);
   let locked = true;
   try {

@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110100000', true);
+SELECT set_config('app.bootstrap_version', '20270110110000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2026,6 +2026,24 @@ BEGIN
 END
 $$;
 
+-- Who else in the shop has an email (F2-J5), for the roles that see contacts, the first saved first: two customers may share one, so the forms only say so.
+CREATE OR REPLACE FUNCTION app.customer_email_twins(email_input text, except_customer uuid)
+  RETURNS TABLE (customer uuid, name text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  acting public.role := app.actor_role();
+BEGIN
+  IF acting IS NULL OR acting = 'mechanic' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.name FROM public.customers c
+    WHERE c.shop_id = app.shop_id() AND c.email = lower(btrim(email_input, E' \t\r\n')) AND c.id IS DISTINCT FROM except_customer
+    ORDER BY c.created_at, c.id;
+END
+$$;
+
 -- As the caller: normalizes, dates, and lets only an owner erase; an erased customer never changes (amendment 3).
 CREATE OR REPLACE FUNCTION app.customers_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
@@ -2175,6 +2193,12 @@ BEGIN
     IF changed <> '' THEN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, detail)
       VALUES (NEW.shop_id, app.profile_id(), 'customer.updated', NEW.id, changed);
+    END IF;
+    -- Their links' sessions end with the address (F2-J5): the one before, written again, brings none back.
+    IF NEW.email IS DISTINCT FROM OLD.email THEN
+      UPDATE public.link_sessions s SET ended_at = now()
+      FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
+      WHERE s.shop_id = NEW.shop_id AND s.ended_at IS NULL AND l.shop_id = s.shop_id AND l.id = s.link_id AND r.customer_id = NEW.id;
     END IF;
   END IF;
   RETURN NULL;
@@ -3453,7 +3477,7 @@ CREATE OR REPLACE TRIGGER reception_conflicts_guard BEFORE INSERT OR UPDATE ON p
   FOR EACH ROW EXECUTE FUNCTION app.reception_conflicts_guard();
 
 -- The customer's link (F2-J, R10): who receives makes and revokes it; the database dates it, gives it 30 days and replaces the live one.
-GRANT SELECT (shop_id, id, reception_id, created_by, created_at, expires_at, revoked_at, revoked_by),
+GRANT SELECT (shop_id, id, reception_id, created_by, created_at, expires_at, revoked_at, revoked_by, locked_at),
   INSERT (shop_id, reception_id, token_hash), UPDATE (revoked_at) ON public.reception_links TO app_user;
 DROP POLICY IF EXISTS reception_links_senders ON public.reception_links;
 CREATE POLICY reception_links_senders ON public.reception_links
@@ -3469,14 +3493,29 @@ CREATE OR REPLACE FUNCTION app.customer_has_email(shop uuid, customer uuid) RETU
     THEN EXISTS (SELECT 1 FROM public.customers c WHERE c.shop_id = shop AND c.id = customer AND c.email IS NOT NULL) END
   $$;
 
+-- Wrong codes in a row that lock a link, over all its codes (F2-J5): only a new link opens again.
+CREATE OR REPLACE FUNCTION app.link_wrong_codes() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 10 $$;
 -- As the caller: a link only for a received reception whose customer is not erased and has an email (MB047, MB029, MB050); revoked once, by whom and when, nothing else.
 CREATE OR REPLACE FUNCTION app.reception_links_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
 DECLARE
   r record;
+  wrong smallint;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
+    -- A code's count (app.link_code_check; no other role may write it): the tenth locks the link, and a lock never lifts.
+    IF NEW.revoked_at IS NOT DISTINCT FROM OLD.revoked_at
+       AND (NEW.wrong_codes, NEW.locked_at) IS DISTINCT FROM (OLD.wrong_codes, OLD.locked_at) THEN
+      wrong := NEW.wrong_codes;
+      NEW := OLD;
+      IF OLD.locked_at IS NULL THEN
+        NEW.wrong_codes := wrong;
+        NEW.locked_at := CASE WHEN wrong >= app.link_wrong_codes() THEN now() END;
+      END IF;
+      RETURN NEW;
+    END IF;
     IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
       RAISE EXCEPTION 'reception_link_not_allowed' USING ERRCODE = 'MB047';
     END IF;
@@ -3491,6 +3530,8 @@ BEGIN
   NEW.expires_at := now() + interval '30 days';
   NEW.revoked_at := NULL;
   NEW.revoked_by := NULL;
+  NEW.wrong_codes := 0;
+  NEW.locked_at := NULL;
   PERFORM app.hold_reception(NEW.reception_id);
   SELECT x.status, x.customer_id, c.erased_at IS NOT NULL AS erased INTO r
   FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
@@ -3570,11 +3611,17 @@ CREATE OR REPLACE FUNCTION app.receipt_seen(shop uuid, reception uuid) RETURNS t
   JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
   WHERE r.shop_id = shop AND r.id = reception
   $$;
--- The link's own layer (F2-J4, R10): a code by email before the page, then a 30-minute session in one browser; F4's quotes reuse it.
+-- The link's own layer (F2-J4, R10): a code by email before the page, then a session in one browser, 30 minutes or 7 days; F4's quotes reuse it.
 
 -- LINK_CODES_PER_HOUR, the server's own (tests/db/link-codes.test.ts keeps them equal): codes sent for one link in an hour, one a minute.
 CREATE OR REPLACE FUNCTION app.link_codes_per_hour() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 5 $$;
+-- And in a day of Costa Rica's (F2-J5): the customer's inbox and the emails' shared quota.
+CREATE OR REPLACE FUNCTION app.link_codes_per_day() RETURNS int
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 20 $$;
+-- How old a session's code may be for what binds (F2-J5): «Acepto», and F4's approvals.
+CREATE OR REPLACE FUNCTION app.link_code_fresh() RETURNS interval
+  LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT interval '30 minutes' $$;
 -- CODE_TRIES, the server's own: wrong tries that end a code.
 CREATE OR REPLACE FUNCTION app.link_code_tries() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 5 $$;
@@ -3582,24 +3629,26 @@ CREATE OR REPLACE FUNCTION app.link_code_tries() RETURNS int
 CREATE OR REPLACE FUNCTION app.email_hash(address text) RETURNS text
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT encode(sha256(convert_to(lower(btrim(address)), 'UTF8')), 'hex') $$;
--- A live link's own facts, as app.link_reception finds it: its customer's address now, and when its reception was voided.
-CREATE OR REPLACE FUNCTION app.link_open(link_hash text)
-  RETURNS TABLE (shop_id uuid, link_id uuid, reception_id uuid, email text, voided_at timestamptz)
+-- A live link's own facts, as app.link_reception finds it: its customer's address now, when its reception was voided, and when wrong codes locked it.
+DROP FUNCTION IF EXISTS app.link_open(text);
+CREATE FUNCTION app.link_open(link_hash text)
+  RETURNS TABLE (shop_id uuid, link_id uuid, reception_id uuid, email text, voided_at timestamptz, locked_at timestamptz)
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
-  SELECT l.shop_id, l.id, l.reception_id, c.email, r.voided_at
+  SELECT l.shop_id, l.id, l.reception_id, c.email, r.voided_at, l.locked_at
   FROM public.reception_links l
   JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
   JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
   WHERE l.token_hash = link_hash AND l.revoked_at IS NULL AND l.expires_at > now()
     AND r.status IN ('received', 'voided') AND c.erased_at IS NULL
   $$;
--- A session lives within its 30 minutes, until «Salir», for the address its code went to while it is still the customer's, and only if begun after any voiding.
-CREATE OR REPLACE FUNCTION app.link_session_live(link_hash text, session_hash text)
-  RETURNS TABLE (shop_id uuid, link_id uuid, reception_id uuid, email text)
+-- A session lives within its length, until «Salir», for the address its code went to while it is still the customer's, and only if begun after any voiding; a lock ends none.
+DROP FUNCTION IF EXISTS app.link_session_live(text, text);
+CREATE FUNCTION app.link_session_live(link_hash text, session_hash text)
+  RETURNS TABLE (shop_id uuid, link_id uuid, reception_id uuid, email text, fresh boolean)
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
-  SELECT o.shop_id, o.link_id, o.reception_id, o.email
+  SELECT o.shop_id, o.link_id, o.reception_id, o.email, s.created_at > now() - app.link_code_fresh()
   FROM app.link_open(link_hash) o
   JOIN public.link_sessions s ON s.shop_id = o.shop_id AND s.link_id = o.link_id
   WHERE s.token_hash = session_hash AND s.ended_at IS NULL AND s.expires_at > now()
@@ -3617,39 +3666,57 @@ CREATE OR REPLACE FUNCTION app.link_code_live(shop uuid, link uuid, email text)
   WHERE k.used_at IS NULL AND k.expires_at > now() AND k.tries < app.link_code_tries()
     AND email IS NOT NULL AND k.email_hash = app.email_hash(email)
   $$;
--- When the link may send another code: a minute after the last one, and an hour after the fifth last within the hour.
-CREATE OR REPLACE FUNCTION app.link_code_next(shop uuid, link uuid) RETURNS timestamptz
+-- When the link may send another code, asked at a moment: a minute after the last one, an hour after the fifth last within the hour, and at Costa Rica's midnight after the day's twentieth.
+DROP FUNCTION IF EXISTS app.link_code_next(uuid, uuid);
+CREATE OR REPLACE FUNCTION app.link_code_next(shop uuid, link uuid, at timestamptz) RETURNS timestamptz
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
   SELECT greatest(
     (SELECT max(c.created_at) + interval '1 minute' FROM public.link_codes c WHERE c.shop_id = shop AND c.link_id = link),
     (SELECT c.created_at + interval '1 hour' FROM public.link_codes c
-     WHERE c.shop_id = shop AND c.link_id = link AND c.created_at > now() - interval '1 hour'
-     ORDER BY c.created_at DESC OFFSET app.link_codes_per_hour() - 1 LIMIT 1))
+     WHERE c.shop_id = shop AND c.link_id = link AND c.created_at > at - interval '1 hour'
+     ORDER BY c.created_at DESC OFFSET app.link_codes_per_hour() - 1 LIMIT 1),
+    (SELECT date_trunc('day', at, 'America/Costa_Rica') + interval '24 hours' FROM public.link_codes c
+     WHERE c.shop_id = shop AND c.link_id = link AND c.created_at >= date_trunc('day', at, 'America/Costa_Rica')
+     OFFSET app.link_codes_per_day() - 1 LIMIT 1))
   $$;
--- The page before the code (as app_guest): the shop's name and phone, the address masked, whether a code works and when another may go, whether this browser's session lives; nothing of the reception. A miss counts a try.
-CREATE OR REPLACE FUNCTION app.link_gate(link_hash text, ip text, session_hash text)
+-- The page before the code (as app_guest): the shop's name and phone, the address masked, whether a code works and when another may go, whether this browser's session lives and its code is recent enough for «Acepto», whether the link is locked; nothing of the reception. A miss counts a try.
+DROP FUNCTION IF EXISTS app.link_gate(text, text, text);
+CREATE FUNCTION app.link_gate(link_hash text, ip text, session_hash text)
   RETURNS TABLE (shop_name text, shop_phone text, shop_whatsapp boolean, email_masked text, code_until timestamptz,
-                 next_code_at timestamptz, session boolean)
+                 next_code_at timestamptz, session boolean, fresh boolean, locked boolean)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   hit record;
+  live record;
 BEGIN
   SELECT * INTO hit FROM app.link_open(link_hash);
   PERFORM app.link_try(ip, FOUND);
   IF hit.link_id IS NULL THEN
     RETURN;
   END IF;
+  SELECT * INTO live FROM app.link_session_live(link_hash, session_hash);
   RETURN QUERY
   SELECT s.name, s.phone, s.phone !~ '^[24]' OR s.landline_whatsapp, app.mask_email(hit.email),
-         (SELECT k.expires_at FROM app.link_code_live(hit.shop_id, hit.link_id, hit.email) k),
-         app.link_code_next(hit.shop_id, hit.link_id),
-         EXISTS (SELECT 1 FROM app.link_session_live(link_hash, session_hash))
+         (SELECT k.expires_at FROM app.link_code_live(hit.shop_id, hit.link_id, hit.email) k WHERE hit.locked_at IS NULL),
+         app.link_code_next(hit.shop_id, hit.link_id, now()),
+         live.link_id IS NOT NULL, coalesce(live.fresh, false), hit.locked_at IS NOT NULL
   FROM public.shops s WHERE s.id = hit.shop_id;
 END
 $$;
--- «Enviarme el código» (as app_guest): a new code's hash for the customer's address now, within the link's limits; the server sends it, and says so if it could not. A miss counts a try.
+-- The link held for its codes: one send or check at a time, then its row, locked before any code's as an erasure does; its facts as they are by then.
+CREATE OR REPLACE FUNCTION app.link_held(link_hash text, link uuid)
+  RETURNS TABLE (shop_id uuid, link_id uuid, reception_id uuid, email text, voided_at timestamptz, locked_at timestamptz)
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('link_codes:' || link::text));
+  PERFORM 1 FROM public.reception_links l WHERE l.token_hash = link_hash FOR NO KEY UPDATE;
+  RETURN QUERY SELECT * FROM app.link_open(link_hash);
+END
+$$;
+-- «Enviarme el código» (as app_guest): a new code's hash for the customer's address now, within the link's limits and never on a locked one; the server sends it, and says so if it could not. A miss counts a try.
 CREATE OR REPLACE FUNCTION app.link_code_new(link_hash text, ip text, code_hash text)
   RETURNS TABLE (answer text, code uuid, email text, shop_name text)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -3663,13 +3730,20 @@ BEGIN
   IF hit.link_id IS NULL THEN
     RETURN;
   END IF;
+  -- Two sends at once: the second waits for the first, and finds it within the minute.
+  SELECT * INTO hit FROM app.link_held(link_hash, hit.link_id);
+  IF hit.link_id IS NULL THEN
+    RETURN;
+  END IF;
+  IF hit.locked_at IS NOT NULL THEN
+    RETURN QUERY SELECT 'bloqueado', NULL::uuid, NULL::text, s.name FROM public.shops s WHERE s.id = hit.shop_id;
+    RETURN;
+  END IF;
   IF hit.email IS NULL THEN
     RETURN QUERY SELECT 'sin-correo', NULL::uuid, NULL::text, s.name FROM public.shops s WHERE s.id = hit.shop_id;
     RETURN;
   END IF;
-  -- Two sends at once: the second waits for the first, and finds it within the minute.
-  PERFORM pg_advisory_xact_lock(hashtext('link_codes:' || hit.link_id::text));
-  IF app.link_code_next(hit.shop_id, hit.link_id) > now() THEN
+  IF app.link_code_next(hit.shop_id, hit.link_id, now()) > now() THEN
     RETURN QUERY SELECT 'espera', NULL::uuid, NULL::text, s.name FROM public.shops s WHERE s.id = hit.shop_id;
     RETURN;
   END IF;
@@ -3687,13 +3761,16 @@ CREATE OR REPLACE FUNCTION app.link_code_failed(link_hash text, code uuid) RETUR
   FROM app.link_open(link_hash) o
   WHERE c.shop_id = o.shop_id AND c.link_id = o.link_id AND c.id = code
   $$;
--- «Confirmar» (as app_guest): the latest code alone, once; a wrong one counts against it and as a try on the link (MB046); a right one starts this browser's session.
-CREATE OR REPLACE FUNCTION app.link_code_check(link_hash text, ip text, code_hash text, session_hash text) RETURNS text
+-- «Confirmar» (as app_guest): the latest code alone, once; a wrong one counts against it, as a try on the link (MB046) and towards its lock; a right one ends that count and starts this browser's session in the place of its last, for 7 days if asked or if that one was. Its last two arguments default for the code deployed before F2-J5.
+DROP FUNCTION IF EXISTS app.link_code_check(text, text, text, text);
+CREATE OR REPLACE FUNCTION app.link_code_check(link_hash text, ip text, code_hash text, session_hash text,
+                                               remember boolean DEFAULT false, current_hash text DEFAULT NULL) RETURNS text
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   hit record;
   k record;
+  kept boolean;
 BEGIN
   SELECT * INTO hit FROM app.link_open(link_hash);
   PERFORM app.link_try(ip, FOUND);
@@ -3701,7 +3778,13 @@ BEGIN
     RETURN NULL;
   END IF;
   -- Two «Confirmar» at once: the second waits for the first, and finds the code used.
-  PERFORM pg_advisory_xact_lock(hashtext('link_codes:' || hit.link_id::text));
+  SELECT * INTO hit FROM app.link_held(link_hash, hit.link_id);
+  IF hit.link_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF hit.locked_at IS NOT NULL THEN
+    RETURN 'bloqueado';
+  END IF;
   SELECT * INTO k FROM app.link_code_live(hit.shop_id, hit.link_id, hit.email);
   IF k.id IS NULL THEN
     RETURN 'vencido';
@@ -3709,12 +3792,24 @@ BEGIN
   IF k.code_hash IS DISTINCT FROM code_hash THEN
     UPDATE public.link_codes c SET tries = c.tries + 1 WHERE c.shop_id = hit.shop_id AND c.id = k.id;
     INSERT INTO public.link_tries (ip_hash) VALUES (ip);
-    RETURN CASE WHEN k.tries + 1 >= app.link_code_tries() THEN 'agotado' ELSE 'mal' END;
+    UPDATE public.reception_links l SET wrong_codes = l.wrong_codes + 1
+    WHERE l.shop_id = hit.shop_id AND l.id = hit.link_id RETURNING l.locked_at INTO hit.locked_at;
+    RETURN CASE WHEN hit.locked_at IS NOT NULL THEN 'bloqueado'
+                WHEN k.tries + 1 >= app.link_code_tries() THEN 'agotado' ELSE 'mal' END;
   END IF;
   UPDATE public.link_codes c SET used_at = now() WHERE c.shop_id = hit.shop_id AND c.id = k.id;
-  INSERT INTO public.link_sessions (shop_id, link_id, token_hash, email_hash, created_at, expires_at)
-  VALUES (hit.shop_id, hit.link_id, session_hash, app.email_hash(hit.email), now(), now() + interval '30 minutes');
-  RETURN 'ok';
+  UPDATE public.reception_links l SET wrong_codes = 0
+  WHERE l.shop_id = hit.shop_id AND l.id = hit.link_id AND l.wrong_codes > 0;
+  kept := coalesce(remember, false)
+    OR EXISTS (SELECT 1 FROM app.link_session_live(link_hash, current_hash) o
+               JOIN public.link_sessions s ON s.shop_id = o.shop_id AND s.token_hash = current_hash
+               WHERE s.remembered);
+  UPDATE public.link_sessions s SET ended_at = now()
+  WHERE s.shop_id = hit.shop_id AND s.link_id = hit.link_id AND s.token_hash = current_hash AND s.ended_at IS NULL;
+  INSERT INTO public.link_sessions (shop_id, link_id, token_hash, email_hash, created_at, expires_at, remembered)
+  VALUES (hit.shop_id, hit.link_id, session_hash, app.email_hash(hit.email), now(),
+          now() + CASE WHEN kept THEN interval '168 hours' ELSE interval '30 minutes' END, kept);
+  RETURN CASE WHEN kept THEN 'recordado' ELSE 'ok' END;
 END
 $$;
 -- «Salir» (as app_guest): this browser's session on this link ends now.
@@ -3844,7 +3939,7 @@ BEGIN
   RETURN 'aceptada';
 END
 $$;
--- «Acepto» within this browser's session (F2-J4, as app_guest): an ended one answers so, and the page asks for a new code; a miss counts a try.
+-- «Acepto» within this browser's session (F2-J4, as app_guest): an ended one, or one whose code is not of the last 30 minutes (F2-J5), answers so, and the page asks for a new code; a miss counts a try.
 CREATE OR REPLACE FUNCTION app.reception_accept(link_hash text, ip text, session_hash text, name text, seen text) RETURNS text
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -3860,6 +3955,9 @@ BEGIN
   SELECT * INTO live FROM app.link_session_live(link_hash, session_hash);
   IF live.reception_id IS NULL THEN
     RETURN 'sesion';
+  END IF;
+  IF NOT live.fresh THEN
+    RETURN 'renovar';
   END IF;
   RETURN app.link_accept(live.shop_id, live.reception_id, name, seen, live.email);
 END
@@ -3917,17 +4015,19 @@ DROP POLICY IF EXISTS link_sessions_senders ON public.link_sessions;
 CREATE POLICY link_sessions_senders ON public.link_sessions
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
--- The daily job keeps no code past the hour its limit counts, nor a session past its 30 minutes.
+-- The daily job keeps no code past the hour and Costa Rica's day its limits count, nor a session past its end.
 GRANT SELECT (shop_id, id, created_at), DELETE ON public.link_codes TO app_job;
 GRANT SELECT (shop_id, id, expires_at), DELETE ON public.link_sessions TO app_job;
 DROP POLICY IF EXISTS link_codes_expired_read ON public.link_codes;
 CREATE POLICY link_codes_expired_read ON public.link_codes
   FOR SELECT TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND created_at < now() - interval '1 hour');
+  USING ((SELECT app.job_kind()) = 'link_try_retention'
+         AND created_at < least(now() - interval '1 hour', date_trunc('day', now(), 'America/Costa_Rica')));
 DROP POLICY IF EXISTS link_codes_expired_delete ON public.link_codes;
 CREATE POLICY link_codes_expired_delete ON public.link_codes
   FOR DELETE TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND created_at < now() - interval '1 hour');
+  USING ((SELECT app.job_kind()) = 'link_try_retention'
+         AND created_at < least(now() - interval '1 hour', date_trunc('day', now(), 'America/Costa_Rica')));
 DROP POLICY IF EXISTS link_sessions_expired_read ON public.link_sessions;
 CREATE POLICY link_sessions_expired_read ON public.link_sessions
   FOR SELECT TO app_job
@@ -4038,6 +4138,9 @@ BEGIN
       PERFORM app.live_send('shop:' || shop || ':reception:' || p.reception_id, 'reception', p.reception_id);
       PERFORM app.live_send(people, 'reception', p.reception_id);
     END;
+  ELSIF TG_TABLE_NAME = 'reception_links' THEN
+    -- Locked by wrong codes (F2-J5): its reception's page shows it.
+    PERFORM app.live_send(people, 'reception', NEW.reception_id);
   ELSIF TG_TABLE_NAME = 'memberships' THEN
     DECLARE
       m record;
@@ -4063,6 +4166,8 @@ CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.reception_links
+  FOR EACH ROW WHEN (OLD.locked_at IS DISTINCT FROM NEW.locked_at) EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitations
@@ -4115,7 +4220,7 @@ GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_sin
   app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz) TO app_guest;
 -- The link's own layer (F2-J4): the page before the code, the code, the session, and what it opens.
 GRANT EXECUTE ON FUNCTION app.link_gate(text, text, text), app.link_code_new(text, text, text),
-  app.link_code_failed(text, uuid), app.link_code_check(text, text, text, text), app.link_session_end(text, text),
+  app.link_code_failed(text, uuid), app.link_code_check(text, text, text, text, boolean, text), app.link_session_end(text, text),
   app.reception_receipt(text, text, text, text), app.reception_receipt_photo(text, text, uuid, text, text),
   app.reception_accept(text, text, text, text, text) TO app_guest;
 -- Auth's role runs the hook and nothing else of ours (its grants on auth's own tables are Supabase's).
@@ -4135,7 +4240,8 @@ GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_h
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),
   app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
   app.record_id_check(public.id_type, text), app.customer_contacts(uuid[]),
-  app.customer_conflicts(text, public.id_type, text, uuid), app.search_customers(text, boolean, boolean) TO app_user;
+  app.customer_conflicts(text, public.id_type, text, uuid), app.customer_email_twins(text, uuid),
+  app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),

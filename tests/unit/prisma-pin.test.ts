@@ -49,4 +49,18 @@ describe("Prisma", () => {
         asked,
       ).toBe(false);
   });
+
+  // F2-J5: docs/deploy.md §5.11 says when it goes.
+  it("needs the mysql2 override while it asks for one before the fixed 3.25.0, and no longer", () => {
+    const { pnpm } = JSON.parse(json);
+    const asked: string = JSON.parse(
+      readFileSync("node_modules/prisma/package.json", "utf8"),
+    ).dependencies.mysql2;
+    const [major, minor] = asked.split(".").map(Number);
+    const old = major < 3 || (major === 3 && minor < 25);
+    expect(pnpm.overrides, `prisma asks for mysql2 ${asked}`).toEqual(
+      old ? { "mysql2@<3.25.0": "3.25.0" } : undefined,
+    );
+    expect(lock).toMatch(/\n {2}mysql2@3\.25\.0:/);
+  });
 });

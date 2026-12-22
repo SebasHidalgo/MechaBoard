@@ -13,7 +13,11 @@ import {
   receptionVehicleHref,
 } from "@/lib/reception";
 import { Refusal, shopAction } from "@/server/actions/build";
-import { customerById, liveRepeat } from "@/server/modules/customers/customers";
+import {
+  customerById,
+  emailTwin,
+  liveRepeat,
+} from "@/server/modules/customers/customers";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
 import { customerList } from "@/server/modules/customers/list";
@@ -163,4 +167,15 @@ export const checkRepeatAction = shopAction(
       idNumber: input.idNumber,
       except: input.customerId,
     }),
+);
+
+// The email's live check (F2-J5): who else has it; two customers may share one, so it only says so.
+export const checkEmailAction = shopAction(
+  {
+    schema: z.object({
+      email: z.string().max(1000),
+      customerId: z.preprocess(blank, z.uuid().optional()),
+    }),
+  },
+  async (input, { ctx }) => emailTwin(ctx, input.email, input.customerId),
 );

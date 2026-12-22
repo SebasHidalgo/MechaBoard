@@ -1,10 +1,18 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { rollback } from "./support/rollback";
 import { receiveAsOwner } from "../support/received";
+import {
+  fisica,
+  juridica,
+  landline,
+  mobile,
+  plateOf,
+  serial,
+} from "../support/unique";
 
 // The customers table's own rules, whoever writes (docs/f2.md, "The data model").
 
@@ -23,10 +31,6 @@ afterAll(async () => {
   );
   await owner.end();
 });
-
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
-const fisica = () => `1${String(randomInt(100_000_000)).padStart(8, "0")}`;
-const juridica = () => `3101${String(randomInt(1_000_000)).padStart(6, "0")}`;
 
 type Row = Record<string, unknown>;
 // One customer written as the database's owner: the rules hold for that connection too.
@@ -171,7 +175,7 @@ describe("what a customer row may hold", () => {
     const r = await insert({
       phone: `${local.slice(0, 4)}-${local.slice(4)}`,
       id_type: "cedula_fisica",
-      id_number: "1-234-567".replace("234", String(randomInt(1000, 9999))),
+      id_number: "1-234-567".replace("234", serial().slice(-4)),
       email: "  Ana.Nunez@Example.COM ",
     });
     expect(r.phone).toBe(`+506${local}`);
@@ -182,8 +186,6 @@ describe("what a customer row may hold", () => {
 });
 
 describe("a phone's line and WhatsApp (F2-D2)", () => {
-  const landline = () => `2${String(randomInt(10_000_000)).padStart(7, "0")}`;
-
   it.each([
     ["a fixed line", "2", "landline"],
     ["an IP fixed line", "4", "landline"],
@@ -193,7 +195,7 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
     ["a mobile from 8", "8", "mobile"],
   ])("%s is told by its first digit", async (_, first, line) => {
     const r = await insert({
-      phone: `${first}${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone: `${first}${mobile().slice(1)}`,
       phone_line: line === "mobile" ? "landline" : "mobile",
     });
     expect(r.phone_line).toBe(line);
@@ -201,7 +203,7 @@ describe("a phone's line and WhatsApp (F2-D2)", () => {
 
   it("another country's number cannot be told", async () => {
     const r = await insert({
-      phone: `+1 305 ${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      phone: `+1 305 ${mobile().slice(1)}`,
     });
     expect(r.phone_line).toBe("unknown");
     expect(r.has_whatsapp).toBe(true);
@@ -575,13 +577,13 @@ describe("erasing a customer clears every copy of their personal data (amendment
       "app_user",
       ctx,
       `INSERT INTO vehicles (shop_id, customer_id, plate, make_other, model_other, type) VALUES ($1, $2, $3, 'Marca Rara', 'Modelo Raro', 'automobile') RETURNING id`,
-      [shop.shopId, customer, `ZZ${randomInt(100_000)}`],
+      [shop.shopId, customer, plateOf("ZZ")],
     )) as Row[];
     const second = (await as(
       "app_user",
       ctx,
       "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-      [shop.shopId, customer, `ZY${randomInt(100_000)}`],
+      [shop.shopId, customer, plateOf("ZY")],
     )) as Row[];
     // A received reception, with who brought it and its copy of the name, and a draft still open.
     for (const car of [vehicle[0].id, second[0].id]) {

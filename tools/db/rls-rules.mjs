@@ -153,6 +153,7 @@ export const DEFINER_FUNCTIONS = {
   app_user: [
     "app.correction_contacts(ids uuid[])",
     "app.customer_conflicts(phone_input text, id_kind id_type, id_input text, except_customer uuid)",
+    "app.customer_email_twins(email_input text, except_customer uuid)",
     "app.customer_contacts(ids uuid[])",
     // Only whether a customer has an email (MB050), to who makes links, in their own shop.
     "app.customer_has_email(shop uuid, customer uuid)",
@@ -196,7 +197,7 @@ export const DEFINER_FUNCTIONS = {
     "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
     // A customer's link (F2-J): only the receipt's fields, a try counted and limited; after a code, within a session (F2-J4).
-    "app.link_code_check(link_hash text, ip text, code_hash text, session_hash text)",
+    "app.link_code_check(link_hash text, ip text, code_hash text, session_hash text, remember boolean, current_hash text)",
     "app.link_code_failed(link_hash text, code uuid)",
     "app.link_code_new(link_hash text, ip text, code_hash text)",
     "app.link_gate(link_hash text, ip text, session_hash text)",

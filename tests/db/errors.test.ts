@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -32,6 +32,7 @@ import {
   shopInvitation,
 } from "./support/contexts";
 import { rollback } from "./support/rollback";
+import { mobile, plateOf } from "../support/unique";
 
 // Each trigger refusal has its own SQLSTATE (class MB, docs/tenancy.md).
 
@@ -103,7 +104,6 @@ async function invitation(s: Shop, by: Role = "owner") {
   return id as string;
 }
 
-const mobile = () => `8${String(randomInt(10_000_000)).padStart(7, "0")}`;
 async function customer(s: Shop, phone = mobile()) {
   const { rows } = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Cliente Ñ', $2) RETURNING id",
@@ -530,7 +530,7 @@ const CASES: Case[] = [
     statement: async (s) => {
       const v = await owner.query(
         "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-        [s.shopId, await customer(s), `CO${randomInt(100_000, 999_999)}`],
+        [s.shopId, await customer(s), plateOf("CO")],
       );
       const r = await owner.query(
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
@@ -554,7 +554,7 @@ const CASES: Case[] = [
     statement: async (s) => {
       const v = await owner.query(
         "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
-        [s.shopId, await customer(s), `CO${randomInt(100_000, 999_999)}`],
+        [s.shopId, await customer(s), plateOf("CO")],
       );
       const r = await owner.query(
         "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
