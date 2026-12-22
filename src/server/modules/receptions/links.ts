@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   acceptForGuest,
   type AcceptAnswer,
+  CustomerEmailMissingError,
   CustomerErasedError,
   inBatches,
   JOB_BATCH,
@@ -116,9 +117,11 @@ export async function makeLink(
     }
     return { ok: true as const, token, expiresAt: made.expires_at, whatsapp };
   }).catch((e: unknown) => {
-    // Voided or erased between the read and the write: the guard's answer, said as the read's.
+    // Voided, erased or the email removed between the read and the write: the guard's answer, said as the read's.
     if (e instanceof CustomerErasedError)
       return { ok: false as const, code: "cliente.borrado" as const };
+    if (e instanceof CustomerEmailMissingError)
+      return { ok: false as const, code: "cliente.sin-correo" as const };
     if (e instanceof LinkNotAllowedError)
       return { ok: false as const, code: "recepcion.anulada" as const };
     throw e;

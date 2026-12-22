@@ -27,7 +27,7 @@ const TERMS =
 
 async function draft() {
   const c = await owner.query(
-    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ana Ñ Fecha', $2) RETURNING id",
+    "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Ana Ñ Fecha', $2, 'ana.fecha@example.com') RETURNING id",
     [shop.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`],
   );
   const v = await owner.query(

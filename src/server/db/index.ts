@@ -30,6 +30,7 @@ export {
   AdminOnlyError,
   BusyError,
   CorrectionClosedError,
+  CustomerEmailMissingError,
   CustomerErasedError,
   DamageDrawingError,
   PhotoError,

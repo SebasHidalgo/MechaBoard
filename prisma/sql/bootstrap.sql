@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270109100000', true);
+SELECT set_config('app.bootstrap_version', '20270110100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3300,6 +3300,10 @@ BEGIN
       NEW.accepted_staff_id := coalesce(app.profile_id(), NEW.accepted_staff_id);
       NEW.accepted_at := now();
     ELSE
+      -- Its code goes to the customer's email (MB050, F2-J4's contract).
+      IF app.customer_has_email(NEW.shop_id, owner_id) IS FALSE THEN
+        RAISE EXCEPTION 'customer_email_missing' USING ERRCODE = 'MB050';
+      END IF;
       NEW.accepted_by := NULL;
       NEW.accepted_staff_id := NULL;
       NEW.accepted_at := NULL;
@@ -3457,7 +3461,15 @@ CREATE POLICY reception_links_senders ON public.reception_links
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'))
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 
--- As the caller: a link only for a received reception whose customer is not erased (MB047, MB029); revoked once, by whom and when, nothing else.
+-- Whether a customer has an email, the link's code's address (MB050, F2-J4's contract): to who makes links, in their own shop; else nothing.
+CREATE OR REPLACE FUNCTION app.customer_has_email(shop uuid, customer uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+  SELECT CASE WHEN app.shop_id() IS NULL OR (shop = app.shop_id() AND app.actor_role() IN ('owner', 'admin', 'reception'))
+    THEN EXISTS (SELECT 1 FROM public.customers c WHERE c.shop_id = shop AND c.id = customer AND c.email IS NOT NULL) END
+  $$;
+
+-- As the caller: a link only for a received reception whose customer is not erased and has an email (MB047, MB029, MB050); revoked once, by whom and when, nothing else.
 CREATE OR REPLACE FUNCTION app.reception_links_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
@@ -3480,7 +3492,7 @@ BEGIN
   NEW.revoked_at := NULL;
   NEW.revoked_by := NULL;
   PERFORM app.hold_reception(NEW.reception_id);
-  SELECT x.status, c.erased_at IS NOT NULL AS erased INTO r
+  SELECT x.status, x.customer_id, c.erased_at IS NOT NULL AS erased INTO r
   FROM public.receptions x JOIN public.customers c ON c.shop_id = x.shop_id AND c.id = x.customer_id
   WHERE x.shop_id = NEW.shop_id AND x.id = NEW.reception_id;
   IF NOT FOUND THEN
@@ -3491,6 +3503,10 @@ BEGIN
   END IF;
   IF r.status <> 'received' THEN
     RAISE EXCEPTION 'reception_link_not_allowed' USING ERRCODE = 'MB047';
+  END IF;
+  -- Null to a mechanic or another shop: their policy refuses them.
+  IF app.customer_has_email(NEW.shop_id, r.customer_id) IS FALSE THEN
+    RAISE EXCEPTION 'customer_email_missing' USING ERRCODE = 'MB050';
   END IF;
   -- One live link a reception: the one before ends now.
   UPDATE public.reception_links l SET revoked_at = now()
@@ -3749,31 +3765,10 @@ CREATE OR REPLACE FUNCTION app.link_receipt(shop uuid, reception uuid, link_hash
   LEFT JOIN public.vehicle_models md ON md.make_id = v.make_id AND md.id = v.model_id
   WHERE r.shop_id = shop AND r.id = reception
   $$;
--- The receipt by the link alone (F2-J, as app_guest): main's code until F2-J4's follow-up takes it out (docs/deploy.md §5.1).
+-- The receipt, a photo and «Acepto» by the link alone (F2-J3) went with F2-J4's contract: each needs a session now.
 DROP FUNCTION IF EXISTS app.reception_receipt(text, text, text);
-CREATE FUNCTION app.reception_receipt(link_hash text, ip text, file_key text)
-  RETURNS TABLE (shop_name text, shop_phone text, number int, status public.reception_status, received_at timestamptz,
-                 voided_at timestamptz, plate text, no_plate boolean, vehicle_type public.vehicle_type, make text, model text,
-                 year smallint, color public.vehicle_color, reported text, odometer_km int,
-                 odometer_unreadable boolean, fuel smallint, fuel_unreadable boolean, damage_drawing text, damages jsonb,
-                 belongings jsonb, belongings_note text, photos_none_reason text, promised_at timestamptz,
-                 accepted_via public.reception_acceptance, accepted_by text, accepted_at timestamptz, terms_version text,
-                 terms_text text, expires_at timestamptz, corrected jsonb, photos jsonb, shop_whatsapp boolean,
-                 estimate_set_at timestamptz, pending boolean, seen text)
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-  AS $$
-DECLARE
-  hit record;
-BEGIN
-  SELECT * INTO hit FROM app.link_reception(link_hash);
-  PERFORM app.link_try(ip, FOUND);
-  IF hit.reception_id IS NULL THEN
-    RETURN;
-  END IF;
-  PERFORM app.link_file_key(link_hash, file_key);
-  RETURN QUERY SELECT * FROM app.link_receipt(hit.shop_id, hit.reception_id, link_hash);
-END
-$$;
+DROP FUNCTION IF EXISTS app.reception_receipt_photo(text, text, uuid, text);
+DROP FUNCTION IF EXISTS app.reception_accept(text, text, text, text);
 -- The receipt within this browser's session after its code (F2-J4, as app_guest): nothing without one; a miss counts a try.
 CREATE OR REPLACE FUNCTION app.reception_receipt(link_hash text, ip text, file_key text, session_hash text)
   RETURNS TABLE (shop_name text, shop_phone text, number int, status public.reception_status, received_at timestamptz,
@@ -3796,26 +3791,6 @@ BEGIN
   END IF;
   PERFORM app.link_file_key(link_hash, file_key);
   RETURN QUERY SELECT * FROM app.link_receipt(hit.shop_id, hit.reception_id, link_hash);
-END
-$$;
--- A full photo's file through a live link, only when opened; counted as the page is.
-CREATE OR REPLACE FUNCTION app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text) RETURNS text
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-  AS $$
-DECLARE
-  hit record;
-  file text;
-BEGIN
-  SELECT * INTO hit FROM app.link_reception(link_hash);
-  IF hit.reception_id IS NOT NULL THEN
-    SELECT p.path INTO file FROM public.reception_photos p
-    WHERE p.shop_id = hit.shop_id AND p.reception_id = hit.reception_id AND p.id = photo;
-  END IF;
-  PERFORM app.link_try(ip, file IS NOT NULL);
-  IF file IS NOT NULL THEN
-    PERFORM app.link_file_key(link_hash, file_key);
-  END IF;
-  RETURN file;
 END
 $$;
 -- A full photo's file within this browser's session (F2-J4, as app_guest); counted as the page is.
@@ -3867,21 +3842,6 @@ BEGIN
   UPDATE public.receptions x SET accepted_by = typed, accepted_email = email WHERE x.shop_id = shop AND x.id = reception;
   PERFORM set_config('app.accepting', '', true);
   RETURN 'aceptada';
-END
-$$;
--- «Acepto» by the link alone (as app_guest): main's code until F2-J4's follow-up takes it out (docs/deploy.md §5.1); a miss counts a try.
-CREATE OR REPLACE FUNCTION app.reception_accept(link_hash text, ip text, name text, seen text) RETURNS text
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-  AS $$
-DECLARE
-  hit record;
-BEGIN
-  SELECT * INTO hit FROM app.link_reception(link_hash);
-  PERFORM app.link_try(ip, FOUND);
-  IF hit.reception_id IS NULL THEN
-    RETURN NULL;
-  END IF;
-  RETURN app.link_accept(hit.shop_id, hit.reception_id, name, seen, NULL);
 END
 $$;
 -- «Acepto» within this browser's session (F2-J4, as app_guest): an ended one answers so, and the page asks for a new code; a miss counts a try.
@@ -4152,9 +4112,7 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.acce
   app.accept_email_invitation(uuid), app.create_profile(text, text, public.role_form), app.was_removed(),
   app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
-  app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz),
-  app.reception_receipt(text, text, text), app.reception_receipt_photo(text, text, uuid, text),
-  app.reception_accept(text, text, text, text) TO app_guest;
+  app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz) TO app_guest;
 -- The link's own layer (F2-J4): the page before the code, the code, the session, and what it opens.
 GRANT EXECUTE ON FUNCTION app.link_gate(text, text, text), app.link_code_new(text, text, text),
   app.link_code_failed(text, uuid), app.link_code_check(text, text, text, text), app.link_session_end(text, text),
@@ -4183,7 +4141,7 @@ GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(pu
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
-  app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid) TO app_user;
+  app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid), app.customer_has_email(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;
 GRANT USAGE ON SCHEMA app TO anon, authenticated;

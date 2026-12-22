@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CODE_TRIES,
@@ -33,14 +33,18 @@ const RECEIVED =
 const BY_LINK =
   "status = 'received', accepted_via = 'link', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 
-// A reception received «por enlace» whose customer has this email, with its live link.
+// A reception received «por enlace» whose customer has this email, with its live link; with none, as an F2-J3 link's may have, it is cleared after.
 async function pending(
   t: Team = shop,
   email: string | null = "ana.codigo@example.com",
 ) {
   const c = await owner.query(
     "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Ana Código', $2, $3) RETURNING id",
-    [t.shopId, `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`, email],
+    [
+      t.shopId,
+      `+5068${String(randomInt(10_000_000)).padStart(7, "0")}`,
+      email ?? "ana.antes@example.com",
+    ],
   );
   const v = await owner.query(
     "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
@@ -64,6 +68,7 @@ async function pending(
     if (typeof u === "string") throw new Error(`${set}: ${u}`);
   }
   const token = await linkOf(t, id);
+  if (email === null) await emailSet(c.rows[0].id, null);
   return { id, customer: c.rows[0].id as string, token };
 }
 async function linkOf(t: Team, receptionId: string) {
@@ -424,6 +429,26 @@ describe("two at once, as a double tap or two tabs send them", () => {
 });
 
 describe("«Acepto» within a session", () => {
+  it("the link alone opens nothing: F2-J3's receipt, photo and «Acepto» without a session are gone (F2-J4's contract)", async () => {
+    const p = await pending();
+    const key = hash(randomBytes(8).toString("hex"));
+    for (const [sql, params] of [
+      [
+        "SELECT * FROM app.reception_receipt($1, $2, $3)",
+        [hash(p.token), ipHash(), key],
+      ],
+      [
+        "SELECT app.reception_receipt_photo($1, $2, $3::uuid, $4)",
+        [hash(p.token), ipHash(), randomUUID(), key],
+      ],
+      [
+        "SELECT app.reception_accept($1, $2, 'Ana Código', $3)",
+        [hash(p.token), ipHash(), await seenOf(p.id)],
+      ],
+    ] as const)
+      expect(await as("app_guest", {}, sql, [...params]), sql).toBe("42883");
+  });
+
   it("without one, or after it ended, answers 'sesion' and changes nothing", async () => {
     const p = await pending();
     expect(
