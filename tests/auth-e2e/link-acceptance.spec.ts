@@ -321,7 +321,19 @@ test("a customer without an email: their link's page says the shop needs it and 
   const field = delivery(lucia).getByRole("textbox", {
     name: "Correo del cliente",
   });
+  // F2-K: an address another customer has is said here too, as every email field says it; it stops nothing.
+  const shared = mailbox("pareja");
+  await written(
+    t.owner,
+    "INSERT INTO customers (shop_id, kind, name, phone, email) VALUES ($1, 'person', 'Luis Ñ Pareja', $2, $3) RETURNING id",
+    [t.shopId, `+506${mobile()}`, shared],
+  );
+  await field.fill(shared);
+  await expect(field).toHaveAccessibleDescription(
+    /Este correo también lo tiene Luis Ñ Pareja\./,
+  );
   await field.fill("dora.sin.correo");
+  await expect(field).not.toHaveAccessibleDescription(/Luis Ñ Pareja/);
   await lucia.getByRole("button", { name: "Guardar correo" }).click();
   await expect(field).toHaveAccessibleDescription(
     /^Escriba un correo válido, como nombre@correo\.com\./,
@@ -365,12 +377,15 @@ test("without scripts the customer accepts with the form: a blank name is said a
   await expect(nameField(page)).toHaveAccessibleDescription(
     /^Escriba su nombre completo, hasta 120 caracteres\./,
   );
+  // The page opens at the field, not at its top (F2-K).
+  await expect(page).toHaveURL(/\?acepto=nombre#firma$/);
+  await expect(nameField(page)).toBeInViewport({ ratio: 1 });
   expect((await row(id)).accepted_at).toBeNull();
   await accept(page, "Dora Ñ Sin Guion");
-  await expect(page).toHaveURL(/\?acepto=aceptada$/);
+  await expect(page).toHaveURL(/\?acepto=aceptada#top$/);
   await expect(
     page.getByText("Listo: usted aceptó esta recepción"),
-  ).toBeVisible();
+  ).toBeInViewport({ ratio: 1 });
   expect((await row(id)).accepted_by).toBe("Dora Ñ Sin Guion");
 });
 
@@ -391,7 +406,10 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
       .locator('input[name="seen"]')
       .evaluate((e: HTMLInputElement) => (e.value = "9".repeat(200)));
     await accept(page, "Dora Ñ Falla");
-    await expect(failed(page)).toBeVisible();
+    // Where the page is: its top without the scripts, the form with them, its name as typed (F2-K).
+    await expect(failed(page)).toBeInViewport({ ratio: 1 });
+    await expect(failed(page)).toHaveCount(1);
+    await expect(nameField(page)).toHaveValue(scripts ? "Dora Ñ Falla" : "");
     expect((await row(id)).accepted_at).toBeNull();
   }
   const { first: page } = await guest(browser);
@@ -402,6 +420,89 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
     page.getByText("Listo: usted aceptó esta recepción"),
   ).toBeVisible();
   await expect(failed(page)).toHaveCount(0);
+});
+
+// F2-K: each answer where the page opens. What was noted changed: reviewed again from the top, where it is said.
+test("without scripts, «Cambió lo anotado» and a failed «Salir» are said where the page opens, its top; with them, a failed «Salir» at its button", async ({
+  browser,
+}) => {
+  const t = await team("arriba");
+  const { id, email } = await receivedPending(t);
+  const path = await makeLink(await as(browser, t.admin), id);
+  const { first: page } = await guest(browser, { scripts: false });
+  await unlock(page, path, email, { scripts: false });
+  await written(
+    t.owner,
+    "UPDATE receptions SET odometer_km = odometer_km + 1, odometer_unreadable = false WHERE id = $1 RETURNING id",
+    [id],
+  );
+  await accept(page, "Dora Ñ Arriba");
+  await expect(page).toHaveURL(/\?acepto=cambio#top$/);
+  await expect(page.getByText("Cambió lo anotado")).toBeInViewport({
+    ratio: 1,
+  });
+  expect((await row(id)).accepted_at).toBeNull();
+
+  const out = (p: Page) => p.getByRole("button", { name: "Salir" });
+  const stayed = (p: Page) => p.getByText("No se pudo salir");
+  // A character the server refuses in any form (F2-G2): the request itself fails.
+  await out(page).evaluate((button: HTMLButtonElement) => {
+    const extra = document.createElement("input");
+    extra.name = "extra";
+    extra.value = "\0";
+    extra.type = "hidden";
+    button.form!.append(extra);
+  });
+  await out(page).click();
+  await expect(page).toHaveURL(/\?salir=error#top$/);
+  await expect(stayed(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("No se pudo enviar su aceptación")).toHaveCount(
+    0,
+  );
+
+  const { first: phone } = await guest(browser);
+  await codeMinuteOver(db, path);
+  await unlock(phone, path, email);
+  await phone.route(`**${path}*`, (r) =>
+    r.request().method() === "POST" ? r.abort() : r.continue(),
+  );
+  await out(phone).click();
+  await expect(stayed(phone)).toBeInViewport({ ratio: 1 });
+  await expect(phone.getByText("No se pudo enviar su aceptación")).toHaveCount(
+    0,
+  );
+});
+
+// F2-K, the review of F2-J5's fixes: a page older than a deploy never says to try again.
+test("an «Acepto» the server no longer knows, after a deploy: the page says to load it again", async ({
+  browser,
+}) => {
+  const t = await team("version");
+  const { id, email } = await receivedPending(t);
+  const path = await makeLink(await as(browser, t.admin), id);
+  const { first: page } = await guest(browser);
+  await unlock(page, path, email);
+  await page.route(`**${path}*`, (r) =>
+    r.request().method() === "POST"
+      ? r.fulfill({
+          status: 404,
+          headers: { "x-nextjs-action-not-found": "1" },
+          contentType: "text/plain",
+          body: "Server action not found.",
+        })
+      : r.continue(),
+  );
+  await accept(page, "Dora Ñ Versión");
+  await expect(
+    page.getByText("Hay una versión nueva de esta página"),
+  ).toBeVisible();
+  await expect(nameField(page)).toHaveValue("Dora Ñ Versión");
+  await expect(page.getByText("No se pudo enviar su aceptación")).toHaveCount(
+    0,
+  );
+  const loaded = page.waitForEvent("load");
+  await page.getByRole("button", { name: "Recargar" }).click();
+  await loaded;
 });
 
 test("the scripts arriving move nothing on a received reception's page: «Agregar una foto» keeps its room before them", async ({

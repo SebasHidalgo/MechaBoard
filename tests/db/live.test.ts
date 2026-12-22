@@ -433,8 +433,8 @@ describe("signals", () => {
     );
   });
 
-  // F2-J5: wrong codes counted, or a link made, are no change its page shows.
-  it("a customer's link locked by wrong codes: its reception's page hears it, once", async () => {
+  // F2-K: made, replaced and revoked too; F2-J5: wrong codes counted are no change its page shows.
+  it("a customer's link made, locked by wrong codes or revoked: its reception's page hears it, once each", async () => {
     const d = await draft();
     await receiveAsOwner(owner, "id = $1", [d.id], { set: "damages = '[]'" });
     await owner.query(
@@ -450,6 +450,9 @@ describe("signals", () => {
       [shop.shopId, d.id, token],
     );
     expect(made).toHaveLength(1);
+    const heard = [`shop:${shop.shopId}:customers reception ${d.id}`];
+    expect(said(await sent())).toEqual(heard);
+    await clear();
     const wrong = (n: number) =>
       owner.query(
         "UPDATE reception_links SET wrong_codes = $2 WHERE token_hash = $1",
@@ -458,9 +461,16 @@ describe("signals", () => {
     await wrong(9);
     expect(await sent()).toEqual([]);
     await wrong(10);
-    expect(said(await sent())).toEqual([
-      `shop:${shop.shopId}:customers reception ${d.id}`,
-    ]);
+    expect(said(await sent())).toEqual(heard);
+    await clear();
+    const revoked = await as(
+      "app_user",
+      ctx(shop, "reception"),
+      "UPDATE reception_links SET revoked_at = now() WHERE id = $1 RETURNING id",
+      [(made as { id: string }[])[0].id],
+    );
+    expect(revoked).toHaveLength(1);
+    expect(said(await sent())).toEqual(heard);
   });
 
   it("the team, and the person whose access changed", async () => {

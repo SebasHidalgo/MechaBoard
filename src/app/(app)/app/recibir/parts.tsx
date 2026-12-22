@@ -28,6 +28,7 @@ import type { Draft, PlateFound } from "@/server/modules/receptions/receptions";
 import { topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 import { Region, RegionTitle } from "@/components/ui/region";
+import { TypedLink } from "../clientes/SearchTyped";
 import { ActionBar } from "./ActionBar";
 
 // Recibir's pieces the server renders (F2-F; docs/f2.md, R8).
@@ -305,8 +306,9 @@ export function PlateResult({
             </p>
           </Region>
           <ActionBar>
-            <Link
+            <TypedLink
               href={receptionVehicleHref(fresh, null)}
+              param="placa"
               className={buttonVariants({
                 size: "lg",
                 className: "flex-1",
@@ -314,7 +316,7 @@ export function PlateResult({
             >
               <Plus aria-hidden="true" weight="bold" />
               Agregar vehículo
-            </Link>
+            </TypedLink>
           </ActionBar>
         </>
       ) : (
@@ -326,13 +328,14 @@ export function PlateResult({
                 registró.
               </span>
               {free && (
-                <Link
+                <TypedLink
                   href={receptionVehicleHref(free, null)}
+                  param="placa"
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
                   <Plus aria-hidden="true" weight="bold" />
                   Agregarlo sin placa
-                </Link>
+                </TypedLink>
               )}
             </span>
           </Notice>

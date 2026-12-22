@@ -50,7 +50,7 @@ export async function makeLink(
   receptionId: string,
   { byWhatsApp = false } = {},
 ): Promise<
-  | { ok: true; token: string; whatsapp: WhatsAppTo | null }
+  | { ok: true; id: string; token: string; whatsapp: WhatsAppTo | null }
   | {
       ok: false;
       code:
@@ -96,9 +96,10 @@ export async function makeLink(
     if (byWhatsApp && !to.whatsapp)
       return { ok: false as const, code: "cliente.sin-whatsapp" as const };
     const token = randomBytes(32).toString("base64url");
-    await db.$executeRaw`
+    const [{ id }] = await db.$queryRaw<{ id: string }[]>`
       INSERT INTO reception_links (shop_id, reception_id, token_hash)
-      VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})`;
+      VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
+      RETURNING id`;
     let whatsapp: WhatsAppTo | null = null;
     if (to.whatsapp && to.phone) {
       const shop = await db.shop.findUniqueOrThrow({
@@ -114,7 +115,7 @@ export async function makeLink(
         pending: r.acceptedVia === "link" && r.acceptedAt === null,
       };
     }
-    return { ok: true as const, token, whatsapp };
+    return { ok: true as const, id, token, whatsapp };
   }).catch((e: unknown) => {
     // Voided, erased or the email removed between the read and the write: the guard's answer, said as the read's.
     if (e instanceof CustomerErasedError)

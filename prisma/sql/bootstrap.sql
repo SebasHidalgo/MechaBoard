@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110110000', true);
+SELECT set_config('app.bootstrap_version', '20270110120000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2194,8 +2194,12 @@ BEGIN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, detail)
       VALUES (NEW.shop_id, app.profile_id(), 'customer.updated', NEW.id, changed);
     END IF;
-    -- Their links' sessions end with the address (F2-J5): the one before, written again, brings none back.
+    -- Their links' codes and sessions end with the address (F2-J5, F2-K): the one before, written again, brings none back. An ended code still counts in its link's limits.
     IF NEW.email IS DISTINCT FROM OLD.email THEN
+      UPDATE public.link_codes k SET used_at = now()
+      FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
+      WHERE k.shop_id = NEW.shop_id AND k.used_at IS NULL AND k.expires_at > now()
+        AND l.shop_id = k.shop_id AND l.id = k.link_id AND r.customer_id = NEW.id;
       UPDATE public.link_sessions s SET ended_at = now()
       FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
       WHERE s.shop_id = NEW.shop_id AND s.ended_at IS NULL AND l.shop_id = s.shop_id AND l.id = s.link_id AND r.customer_id = NEW.id;
@@ -3952,6 +3956,8 @@ BEGIN
   IF hit.link_id IS NULL THEN
     RETURN NULL;
   END IF;
+  -- Held first (F2-K): a session that ends while this one waits accepts nothing.
+  PERFORM app.hold_reception(hit.reception_id);
   SELECT * INTO live FROM app.link_session_live(link_hash, session_hash);
   IF live.reception_id IS NULL THEN
     RETURN 'sesion';
@@ -4139,7 +4145,7 @@ BEGIN
       PERFORM app.live_send(people, 'reception', p.reception_id);
     END;
   ELSIF TG_TABLE_NAME = 'reception_links' THEN
-    -- Locked by wrong codes (F2-J5): its reception's page shows it.
+    -- Made, revoked (F2-K) or locked by wrong codes (F2-J5): its reception's page shows it.
     PERFORM app.live_send(people, 'reception', NEW.reception_id);
   ELSIF TG_TABLE_NAME = 'memberships' THEN
     DECLARE
@@ -4167,7 +4173,9 @@ CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.reception_links
-  FOR EACH ROW WHEN (OLD.locked_at IS DISTINCT FROM NEW.locked_at) EXECUTE FUNCTION app.live_signal();
+  FOR EACH ROW WHEN ((OLD.locked_at, OLD.revoked_at) IS DISTINCT FROM (NEW.locked_at, NEW.revoked_at)) EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal_made AFTER INSERT ON public.reception_links
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitations

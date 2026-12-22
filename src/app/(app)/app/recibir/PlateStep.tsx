@@ -8,6 +8,7 @@ import {
 } from "@/server/modules/receptions/receptions";
 import { topics } from "@/shared/live";
 import { CustomerSearch } from "../clientes/CustomerSearch";
+import { SearchTyped } from "../clientes/SearchTyped";
 import { Frame } from "./Frame";
 import { PlateResult, type ReceiveCtx } from "./parts";
 import { StartForm } from "./StartForm";
@@ -65,39 +66,41 @@ export async function PlateStep({
           />
         )
       )}
-      <CustomerSearch
-        face
-        query={typed}
-        path="/app/recibir"
-        param="placa"
-        label="Placa del vehículo"
-        name="Buscar la placa"
-        placeholder="Ej.: ABC-123"
-        hint="Escríbala con o sin guion, en mayúscula o minúscula."
-        maxLength={PLATE_MAX}
-      />
-      <p aria-live="polite" className="sr-only">
-        {found && said(found)}
-      </p>
-      {found && (
-        <PlateResult
-          shopId={ctx.shopId}
-          since={since}
-          typed={typed}
-          found={found}
-          start={
-            exact && (
-              <StartForm
-                shopId={ctx.shopId}
-                vehicleId={exact.vehicle.id}
-                plate={typed}
-                formToken={newFormToken()}
-                answer={answer}
-              />
-            )
-          }
+      <SearchTyped>
+        <CustomerSearch
+          face
+          query={typed}
+          path="/app/recibir"
+          param="placa"
+          label="Placa del vehículo"
+          name="Buscar la placa"
+          placeholder="Ej.: ABC-123"
+          hint="Escríbala con o sin guion, en mayúscula o minúscula."
+          maxLength={PLATE_MAX}
         />
-      )}
+        <p aria-live="polite" className="sr-only">
+          {found && said(found)}
+        </p>
+        {found && (
+          <PlateResult
+            shopId={ctx.shopId}
+            since={since}
+            typed={typed}
+            found={found}
+            start={
+              exact && (
+                <StartForm
+                  shopId={ctx.shopId}
+                  vehicleId={exact.vehicle.id}
+                  plate={typed}
+                  formToken={newFormToken()}
+                  answer={answer}
+                />
+              )
+            }
+          />
+        )}
+      </SearchTyped>
     </Frame>
   );
 }

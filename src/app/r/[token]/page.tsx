@@ -14,7 +14,6 @@ import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawi
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
-import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
 import {
@@ -49,6 +48,7 @@ import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
 import { acceptReceiptAction, leaveLinkAction } from "./actions";
 import { CODE_ANSWERS, CodeAsk, CodeNotices, type CodeSaid } from "./CodeAsk";
 import { Gate } from "./Gate";
+import { NameInput } from "./KeptInput";
 import { PageForm } from "./PageForm";
 import {
   Block,
@@ -127,7 +127,16 @@ export default async function Page({
       />
     );
   const said = ANSWERS.find((a) => a === q.acepto) ?? null;
-  return <ReceiptPage r={r} g={g} token={v.token} said={said} code={code} />;
+  return (
+    <ReceiptPage
+      r={r}
+      g={g}
+      token={v.token}
+      said={said}
+      code={code}
+      stayed={q.salir === "error"}
+    />
+  );
 }
 
 function ReceiptPage({
@@ -136,12 +145,15 @@ function ReceiptPage({
   token,
   said,
   code,
+  stayed,
 }: {
   r: Receipt;
   g: GateState;
   token: string;
   said: Said | null;
   code: CodeSaid | null;
+  // «Salir» failed before the scripts: the session is still open.
+  stayed: boolean;
 }) {
   const now = new Date();
   const voided = r.status === "voided";
@@ -173,11 +185,20 @@ function ReceiptPage({
       Intente de nuevo. Si sigue sin poder, llame o escriba al taller.
     </Notice>
   );
+  const notLeft = (
+    <Notice tone="danger" title="No se pudo salir" className="text-ink">
+      Su sesión sigue abierta. Intente de nuevo.
+    </Notice>
+  );
   return (
     <div className="surface-app min-h-svh bg-surface">
       <ShopHeader name={r.shop_name} phone={r.shop_phone}>
         {/* «Salir»: the session ends now, here and in the database (F2-J4). */}
-        <PageForm action={leaveLinkAction} failed={failed}>
+        <PageForm
+          action={leaveLinkAction}
+          failed={notLeft}
+          className="grid justify-items-end gap-2"
+        >
           <input type="hidden" name="token" value={token} />
           <button
             type="submit"
@@ -189,6 +210,15 @@ function ReceiptPage({
         </PageForm>
       </ShopHeader>
       <main className="mx-auto grid max-w-2xl gap-8 px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
+        {/* A request's answer, where the page opens (F2-K); with the scripts a failure is said in its form. */}
+        {stayed && notLeft}
+        {said === "error" && pending && g.fresh && failed}
+        {said === "cambio" && pending && (
+          <Notice tone="warning" title="Cambió lo anotado">
+            El taller lo cambió mientras usted lo revisaba: todavía no quedó
+            aceptada. Revíselo de nuevo y, si está de acuerdo, acepte al final.
+          </Notice>
+        )}
         {said === "aceptada" && r.accepted_via === "link" && r.accepted_at && (
           <Notice tone="success" title="Listo: usted aceptó esta recepción">
             Quedó guardada con su nombre, la fecha y la hora. El taller ya lo
@@ -473,12 +503,6 @@ function ReceiptPage({
         {pending ? (
           // Their «Acepto» (F2-J3): the text and its version, their name as their signature; no reject here, the shop's phone below.
           <Block id="acepto" title="Revise y acepte">
-            {said === "cambio" && (
-              <Notice tone="warning" title="Cambió lo anotado">
-                El taller lo cambió mientras usted lo revisaba. Revíselo de
-                nuevo y, si está de acuerdo, acepte.
-              </Notice>
-            )}
             {(g.fresh || !g.locked) && (
               <p>
                 {g.fresh
@@ -506,45 +530,38 @@ function ReceiptPage({
                 tried={said === "renovar"}
               />
             ) : (
-              <>
-                {/* A failure: here before the scripts, in the form with them. */}
-                {said === "error" && failed}
-                <PageForm
-                  action={acceptReceiptAction}
-                  formToken={newFormToken()}
-                  failed={failed}
-                  className="grid gap-4"
-                >
-                  <input type="hidden" name="token" value={token} />
-                  {/* What this page showed: changed meanwhile, the database asks to review it again. */}
-                  <input type="hidden" name="seen" value={r.seen} />
-                  <div className="grid gap-1.5">
-                    <label
-                      htmlFor="nombre"
-                      className="text-app-label font-bold"
-                    >
-                      Su nombre completo
-                    </label>
-                    <Input
-                      id="nombre"
-                      name="name"
-                      required
-                      maxLength={ACCEPTED_BY_MAX}
-                      autoComplete="name"
-                      autoCapitalize="words"
-                      aria-invalid={nameProblem ? true : undefined}
-                      aria-describedby={
-                        nameProblem ? "nombre-error texto" : "texto"
-                      }
-                      className="sm:max-w-md"
-                    />
-                    {nameProblem && (
-                      <FieldError id="nombre-error">{nameProblem}</FieldError>
-                    )}
-                  </div>
-                  <SubmitButton>Acepto</SubmitButton>
-                </PageForm>
-              </>
+              <PageForm
+                action={acceptReceiptAction}
+                formToken={newFormToken()}
+                failed={failed}
+                className="grid gap-4"
+              >
+                <input type="hidden" name="token" value={token} />
+                {/* What this page showed: changed meanwhile, the database asks to review it again. */}
+                <input type="hidden" name="seen" value={r.seen} />
+                <div id="firma" className="grid scroll-mt-28 gap-1.5">
+                  <label htmlFor="nombre" className="text-app-label font-bold">
+                    Su nombre completo
+                  </label>
+                  <NameInput
+                    id="nombre"
+                    name="name"
+                    required
+                    maxLength={ACCEPTED_BY_MAX}
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    aria-invalid={nameProblem ? true : undefined}
+                    aria-describedby={
+                      nameProblem ? "nombre-error texto" : "texto"
+                    }
+                    className="sm:max-w-md"
+                  />
+                  {nameProblem && (
+                    <FieldError id="nombre-error">{nameProblem}</FieldError>
+                  )}
+                </div>
+                <SubmitButton>Acepto</SubmitButton>
+              </PageForm>
             )}
             <p className="text-app-label text-ink-muted">
               ¿Algo no está bien? No acepte:{" "}
@@ -634,7 +651,7 @@ function Renew({
   tried: boolean;
 }) {
   return (
-    <>
+    <div id="renovar" className="grid scroll-mt-4 gap-3">
       {tried && (
         <Notice tone="warning" title="Todavía no quedó aceptada">
           Su último código ya tenía más de 30 minutos.
@@ -667,7 +684,7 @@ function Renew({
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }
 

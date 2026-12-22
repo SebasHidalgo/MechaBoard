@@ -4,6 +4,7 @@ import { CircleNotch } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { useCallback, useRef } from "react";
 import { useLiveHold } from "@/components/live/context";
+import { returnFocus, sectionsOf } from "@/lib/return-focus";
 import { useAction } from "@/lib/use-action";
 import { withEmails } from "./email";
 import { isToastEvent } from "./toast";
@@ -81,7 +82,7 @@ export function ConfirmDialog({
   };
   // Radix refocuses its own trigger, unused here: focus returns to whatever was active on open.
   const opener = useRef<HTMLElement | null>(null);
-  const section = useRef<HTMLElement | null>(null);
+  const around = useRef<Element[]>([]);
   // Everything behind is inert while open, undone on unmount before Radix refocuses the opener.
   const inertBehind = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -107,17 +108,11 @@ export function ConfirmDialog({
           onInteractOutside={holdOutside}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null;
-            section.current = opener.current?.closest("section") ?? null;
+            around.current = sectionsOf(opener.current);
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            if (opener.current?.isConnected) return opener.current.focus();
-            // Its row is gone (changed elsewhere): the section's heading, never the page's start.
-            const heading =
-              section.current?.querySelector<HTMLElement>("h1, h2, h3");
-            if (!heading?.isConnected) return;
-            heading.tabIndex = -1;
-            heading.focus();
+            returnFocus(opener.current, around.current);
           }}
           className={cn(
             "surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-4 overflow-y-auto rounded-t-panel border-2 bg-surface-paper px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",

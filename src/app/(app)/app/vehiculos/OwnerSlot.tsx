@@ -20,12 +20,10 @@ import {
 import { LIMITS } from "@/lib/customers";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useSearchPause } from "@/lib/use-search-pause";
 import { cn } from "@/lib/utils";
 import { useOwnerFlow } from "./OwnerFlow";
 import type { Owner } from "./owner";
-
-// R11's pause after typing, as Clientes' search.
-const PAUSE_MS = 200;
 
 const row =
   "flex min-h-tap-lg w-full items-center gap-3 rounded-control border-2 border-border-subtle bg-surface-raised px-4 py-2.5 text-left transition-colors duration-(--duration-fast) ease-standard";
@@ -98,18 +96,16 @@ export function OwnerSlot({
   const [value, setValue] = useState(flow.query);
   // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
   const [tooLong, setTooLong] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pause = useSearchPause();
   const box = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Typed before the scripts arrived: React would draw the box as the page did, so it takes it and searches it.
-    const typed = box.current?.value ?? "";
-    if (typed !== value) {
-      setValue(typed);
-      timer.current = setTimeout(() => flow.search(typed), PAUSE_MS);
-    }
-    return () => clearTimeout(timer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
+    // Typed before the scripts arrived, or left for another page before it was searched: React would draw the box as the page did, so it takes it and searches it.
+    const typed = box.current?.value ?? value;
+    if (typed !== value) setValue(typed);
+    if (typed.trim() !== flow.query) pause.soon(() => flow.search(typed));
+    return pause.drop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive or the page is back
   }, []);
   useEffect(() => {
     if (flow.focus?.to === "card") card.current?.focus();
@@ -118,7 +114,7 @@ export function OwnerSlot({
 
   const choose = (owner: Owner) => {
     // A search still waiting goes: the box says again what the list answers.
-    clearTimeout(timer.current);
+    pause.drop();
     setValue(flow.query);
     onChosen?.();
     flow.choose(owner);
@@ -199,7 +195,7 @@ export function OwnerSlot({
             aria-label="Buscar al dueño"
             onSubmit={(e) => {
               e.preventDefault();
-              clearTimeout(timer.current);
+              pause.drop();
               flow.search(value, true);
             }}
             className="grid gap-2"
@@ -235,9 +231,8 @@ export function OwnerSlot({
                   onChange={(e) => {
                     setTooLong(null);
                     setValue(e.target.value);
-                    clearTimeout(timer.current);
                     const q = e.target.value;
-                    timer.current = setTimeout(() => flow.search(q), PAUSE_MS);
+                    pause.soon(() => flow.search(q));
                   }}
                   maxLength={LIMITS.name}
                   placeholder="Ej.: Mora, 8888-1234 o 1-0234-0567"
@@ -327,7 +322,7 @@ export function OwnerSlot({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    clearTimeout(timer.current);
+                    pause.drop();
                     flow.add(value);
                   }}
                 >

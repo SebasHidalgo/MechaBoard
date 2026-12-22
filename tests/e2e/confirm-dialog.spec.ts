@@ -40,3 +40,46 @@ test.describe("the confirmation dialog on a wide screen", () => {
     ).toBeFocused();
   });
 });
+
+// F2-K: a row that leaves after its dialog closed took the focus with it, back to the page's start.
+test.describe("the focus once the button that opened the dialog leaves", () => {
+  const name = "Confirmación destructiva";
+  const confirmed = async (page: Page) => {
+    await openDemo(page, name);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sí, quitar" })
+      .click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const opener = page.getByRole("button", { name, exact: true });
+    await expect(opener).toBeFocused();
+    return opener;
+  };
+  const leaves = (page: Page) =>
+    page
+      .getByRole("button", { name, exact: true })
+      .evaluate((button) => button.remove());
+
+  test("goes to its section's heading, without moving the page", async ({
+    page,
+  }) => {
+    await confirmed(page);
+    const before = await page.evaluate(() => window.scrollY);
+    await leaves(page);
+    await expect(
+      page.locator("#confirmaciones").getByRole("heading").first(),
+    ).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test("stays where the person has moved on to", async ({ page }) => {
+    await confirmed(page);
+    const other = page.getByRole("button", {
+      name: "Confirmación",
+      exact: true,
+    });
+    await other.focus();
+    await leaves(page);
+    await expect(other).toBeFocused();
+  });
+});

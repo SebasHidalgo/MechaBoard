@@ -5,7 +5,8 @@ import { waitShown } from "@/lib/acceptance";
 import { phoneShown } from "@/lib/customer-display";
 import type { Gate } from "@/server/modules/receptions/link-access";
 import { confirmLinkCodeAction, sendLinkCodeAction } from "./actions";
-import { CodeBoxes, RememberBox } from "./CodeBoxes";
+import { CodeBoxes } from "./CodeBoxes";
+import { RememberBox } from "./KeptInput";
 import { PageForm } from "./PageForm";
 import { SubmitButton } from "./SubmitButton";
 
@@ -179,12 +180,20 @@ export function CodeAsk({
             </span>
           </label>
         )}
-        <CodeBoxes
-          key={now.getTime()}
-          lead={`${id}-lead`}
-          error={error}
-          focus={!from || said !== null}
-        />
+        {/* A wrong code's answer lands here (actions.ts). */}
+        <div id="codigo" className="scroll-mt-28">
+          <CodeBoxes
+            key={now.getTime()}
+            lead={`${id}-lead`}
+            hint={
+              from
+                ? "Al completar el sexto dígito, se confirma de una vez."
+                : "Al completar el sexto dígito, se abre la recepción."
+            }
+            error={error}
+            focus={!from || said !== null}
+          />
+        </div>
         <SubmitButton>Confirmar</SubmitButton>
       </PageForm>
       <div className="grid gap-3 border-t-2 border-border-subtle pt-4">

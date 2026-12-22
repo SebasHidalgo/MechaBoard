@@ -29,6 +29,7 @@ import { can } from "@/shared/permissions";
 import { Region, RegionTitle } from "@/components/ui/region";
 import { CustomerSearch } from "./CustomerSearch";
 import { NoAccess } from "./NoAccess";
+import { SearchTyped, TypedLink } from "./SearchTyped";
 
 export const metadata: Metadata = {
   title: "Clientes",
@@ -90,61 +91,65 @@ export default async function Page({
           </Link>
         }
       />
-      <div className="max-w-3xl">
-        <CustomerSearch query={query} asked={asked} />
-      </div>
-      <Region className="grid gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <RegionTitle className="font-display text-app-title font-extrabold break-words">
-            {query ? `Resultados para «${query}»` : "Todos los clientes"}
-          </RegionTitle>
-          <p
-            aria-live="polite"
-            className="numeric text-app-label text-ink-muted"
-          >
-            {query
-              ? count === 1
-                ? "1 cliente"
-                : `${count} clientes${count === LIMITS.searchResults ? `, los ${LIMITS.searchResults} primeros` : ""}`
-              : list.total === 1
-                ? "1 cliente"
-                : `${list.total} clientes`}
-          </p>
+      <SearchTyped>
+        <div className="max-w-3xl">
+          <CustomerSearch query={query} asked={asked} />
         </div>
-        {list.idLimited && <Notice tone="warning">{ID_SEARCH_LIMITED}</Notice>}
-        {/* Mounted while empty too: the first row that arrives is marked. */}
-        <LiveRows>
-          {count ? (
-            <Rows rows={list.rows} searched={!!query} />
-          ) : query ? (
-            <Empty
-              icon="search"
-              title={`Nadie con «${query}»`}
-              line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
-              action={{
-                href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
-                label: "Agregarlo como cliente",
-              }}
-            />
-          ) : (
-            <Empty
-              icon="none"
-              title="Todavía no hay clientes"
-              line="Cada cliente que agregue queda aquí, con sus vehículos."
+        <Region className="grid gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <RegionTitle className="font-display text-app-title font-extrabold break-words">
+              {query ? `Resultados para «${query}»` : "Todos los clientes"}
+            </RegionTitle>
+            <p
+              aria-live="polite"
+              className="numeric text-app-label text-ink-muted"
+            >
+              {query
+                ? count === 1
+                  ? "1 cliente"
+                  : `${count} clientes${count === LIMITS.searchResults ? `, los ${LIMITS.searchResults} primeros` : ""}`
+                : list.total === 1
+                  ? "1 cliente"
+                  : `${list.total} clientes`}
+            </p>
+          </div>
+          {list.idLimited && (
+            <Notice tone="warning">{ID_SEARCH_LIMITED}</Notice>
+          )}
+          {/* Mounted while empty too: the first row that arrives is marked. */}
+          <LiveRows>
+            {count ? (
+              <Rows rows={list.rows} searched={!!query} />
+            ) : query ? (
+              <Empty
+                icon="search"
+                title={`Nadie con «${query}»`}
+                line="Pruebe con otra parte de la placa, del nombre o del teléfono, o agréguelo como cliente nuevo."
+                action={{
+                  href: `/app/clientes/nuevo?buscado=${encodeURIComponent(query)}`,
+                  label: "Agregarlo como cliente",
+                }}
+              />
+            ) : (
+              <Empty
+                icon="none"
+                title="Todavía no hay clientes"
+                line="Cada cliente que agregue queda aquí, con sus vehículos."
+              />
+            )}
+          </LiveRows>
+          {!query && (
+            <Pagination
+              label="Páginas de clientes"
+              page={list.page}
+              pages={list.pages}
+              href={(p) =>
+                p === 1 ? "/app/clientes" : `/app/clientes?pagina=${p}`
+              }
             />
           )}
-        </LiveRows>
-        {!query && (
-          <Pagination
-            label="Páginas de clientes"
-            page={list.page}
-            pages={list.pages}
-            href={(p) =>
-              p === 1 ? "/app/clientes" : `/app/clientes?pagina=${p}`
-            }
-          />
-        )}
-      </Region>
+        </Region>
+      </SearchTyped>
     </div>
   );
 }
@@ -288,15 +293,16 @@ function Empty({
       </p>
       <p className="max-w-[48ch] text-ink-muted">{line}</p>
       {action && (
-        <Link
+        <TypedLink
           href={action.href}
+          param="buscado"
           className={buttonVariants({
             variant: "outline",
             className: "mt-2 w-full sm:w-auto",
           })}
         >
           {action.label}
-        </Link>
+        </TypedLink>
       )}
     </div>
   );

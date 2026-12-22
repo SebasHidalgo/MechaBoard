@@ -206,14 +206,14 @@ describe("the link's code through its actions (F2-J4)", () => {
     const email = `ana.codigo.${stamp()}@example.com`;
     const token = await linked(email);
     expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
-      `/r/${token}?codigo=enviado`,
+      `/r/${token}?codigo=enviado#top`,
     );
     expect(mailed.map((m) => m.to)).toEqual([email]);
     const code = /Su código: (\d{6})/.exec(mailed[0].text)![1];
     const wrong = code === "000000" ? "111111" : "000000";
     expect(
       landing(await run(confirmLinkCodeAction, { token, code: wrong })),
-    ).toBe(`/r/${token}?codigo=mal`);
+    ).toBe(`/r/${token}?codigo=mal#codigo`);
     expect(fake.jar.has(SESSION_COOKIE)).toBe(false);
     expect(
       landing(
@@ -222,14 +222,14 @@ describe("the link's code through its actions (F2-J4)", () => {
           code: ` ${code.slice(0, 3)} ${code.slice(3)} `,
         }),
       ),
-    ).toBe(`/r/${token}`);
+    ).toBe(`/r/${token}#top`);
     const session = fake.jar.get(SESSION_COOKIE)!;
     expect(session).toMatch(/^[\w-]{43}$/);
     expect(await receiptOf(token, fake.ip, session)).toMatchObject({
       reported: "Frenos.",
     });
     expect(landing(await run(leaveLinkAction, { token }))).toBe(
-      `/r/${token}?codigo=salio`,
+      `/r/${token}?codigo=salio#top`,
     );
     expect(fake.jar.has(SESSION_COOKIE)).toBe(false);
     expect(await receiptOf(token, fake.ip, session)).toBeNull();
@@ -253,12 +253,12 @@ describe("the link's code through its actions (F2-J4)", () => {
           remember: "on",
         }),
       ),
-    ).toBe(`/r/${token}?codigo=mal&recordar=1`);
+    ).toBe(`/r/${token}?codigo=mal&recordar=1#codigo`);
     expect(
       landing(
         await run(confirmLinkCodeAction, { token, code, remember: "on" }),
       ),
-    ).toBe(`/r/${token}`);
+    ).toBe(`/r/${token}#top`);
     expect(fake.maxAge).toBe(7 * 24 * 3600);
     const kept = fake.jar.get(SESSION_COOKIE)!;
     await sessionAged(kept, "6 days");
@@ -294,11 +294,11 @@ describe("the link's code through its actions (F2-J4)", () => {
       session: true,
       fresh: false,
     });
-    expect(await accept()).toBe(`/r/${token}?acepto=renovar#acepto`);
+    expect(await accept()).toBe(`/r/${token}?acepto=renovar#renovar`);
     await codesAged(token);
     expect(
       landing(await run(sendLinkCodeAction, { token, from: "acepto" })),
-    ).toBe(`/r/${token}?codigo=enviado#acepto`);
+    ).toBe(`/r/${token}?codigo=enviado#renovar`);
     const again = /Su código: (\d{6})/.exec(mailed.at(-1)!.text)![1];
     expect(
       landing(
@@ -308,7 +308,7 @@ describe("the link's code through its actions (F2-J4)", () => {
           from: "acepto",
         }),
       ),
-    ).toBe(`/r/${token}?codigo=mal#acepto`);
+    ).toBe(`/r/${token}?codigo=mal#codigo`);
     expect(
       landing(
         await run(confirmLinkCodeAction, {
@@ -321,7 +321,7 @@ describe("the link's code through its actions (F2-J4)", () => {
     expect(fake.maxAge).toBe(7 * 24 * 3600);
     expect(fake.jar.get(SESSION_COOKIE)).not.toBe(old);
     expect(await receiptOf(token, fake.ip, old)).toBeNull();
-    expect(await accept()).toBe(`/r/${token}?acepto=aceptada`);
+    expect(await accept()).toBe(`/r/${token}?acepto=aceptada#top`);
   });
 
   it("ten wrong codes in a row lock the link: the page knows, no code is sent, and the right one starts nothing", async () => {
@@ -332,11 +332,11 @@ describe("the link's code through its actions (F2-J4)", () => {
     for (const typed of [notThat(code), code])
       expect(
         landing(await run(confirmLinkCodeAction, { token, code: typed })),
-      ).toBe(`/r/${token}?codigo=bloqueado`);
+      ).toBe(`/r/${token}?codigo=bloqueado#top`);
     expect(fake.jar.has(SESSION_COOKIE)).toBe(false);
     await codesAged(token);
     expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
-      `/r/${token}?codigo=bloqueado`,
+      `/r/${token}?codigo=bloqueado#top`,
     );
     expect(mailed).toEqual([]);
     expect(await gateOf(token, fake.ip, undefined)).toMatchObject({
@@ -349,7 +349,7 @@ describe("the link's code through its actions (F2-J4)", () => {
     const email = `no-llega.${stamp()}@example.com`;
     const token = await linked(email);
     expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
-      `/r/${token}?codigo=no-salio`,
+      `/r/${token}?codigo=no-salio#top`,
     );
     expect(mailed).toEqual([]);
     expect(fake.sentry).toEqual([

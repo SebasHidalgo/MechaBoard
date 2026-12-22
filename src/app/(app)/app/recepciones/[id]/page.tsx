@@ -151,7 +151,11 @@ export default async function Page({
             owner={`${ctx.profileId}:${ctx.shopId}`}
             name="correo-enlace"
           >
-            <LinkEmailForm shopId={ctx.shopId} receptionId={r.id} />
+            <LinkEmailForm
+              shopId={ctx.shopId}
+              receptionId={r.id}
+              customerId={r.owner.id}
+            />
           </KeptForm>
           {live && (
             <CustomerLink

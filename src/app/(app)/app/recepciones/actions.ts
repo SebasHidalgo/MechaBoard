@@ -210,6 +210,7 @@ export const makeLinkAction = shopAction(
       });
     const link = `${appUrl()}/r/${made.token}`;
     return {
+      id: made.id,
       link,
       whatsapp:
         made.whatsapp &&
@@ -255,6 +256,8 @@ export const revokeLinkAction = shopAction(
     if (!(await revokeLink(ctx, input.receptionId, input.linkId)))
       throw new Refusal("Ese enlace ya no servía: lo revocaron o venció.", {
         reason: "enlace.terminado",
+        rowChanged: true,
+        tone: "info",
       });
     return null;
   },
