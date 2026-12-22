@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Arial as wide and as tall as Big Shoulders at 800, a title's weight (docs/design-system.md, "Type"). */
+@font-face {
+  font-family: "Title Fallback";
+  src: local("Arial");
+  size-adjust: 89%;
+  ascent-override: 110.73%;
+  descent-override: 24.1%;
+  line-gap-override: 0%;
+}
+
 /* ---- MechaBoard design tokens (direction E, «¿Ya está?»): the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
 @theme static {
   /* ---- colour: surfaces ---- */

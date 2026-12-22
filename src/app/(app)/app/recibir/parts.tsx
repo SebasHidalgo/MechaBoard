@@ -27,6 +27,7 @@ import type { requireShopSession } from "@/server/auth/session";
 import type { Draft, PlateFound } from "@/server/modules/receptions/receptions";
 import { topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { ActionBar } from "./ActionBar";
 
 // Recibir's pieces the server renders (F2-F; docs/f2.md, R8).
@@ -156,19 +157,19 @@ function Match({
   const { vehicle, owner, lastVisit, lastKm, draft } = found;
   return (
     <>
-      <section
-        aria-labelledby="es-este"
-        className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5"
-      >
+      <Region className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5">
         {/* Its vehicle or owner edited, or a draft of it started, gone or received; its draft's saves come by PlateStep. */}
         <LiveRefresh
           topic={topics.customers(shopId)}
           since={since}
           ids={[vehicle.id, owner.id]}
         />
-        <h3 id="es-este" className="font-display text-app-title font-extrabold">
+        <RegionTitle
+          as="h3"
+          className="font-display text-app-title font-extrabold"
+        >
           ¿Es este?
-        </h3>
+        </RegionTitle>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PlateBadge plate={plateShown(vehicle.plate, vehicle.noPlate)} />
           <p className="min-w-0 font-display text-app-heading font-extrabold break-words">
@@ -216,7 +217,7 @@ function Match({
             </p>
           </>
         )}
-      </section>
+      </Region>
       <ActionBar>
         {draft ? (
           <Link
@@ -264,10 +265,13 @@ export function PlateResult({
   return (
     <>
       {found.near.length > 0 && (
-        <section aria-labelledby="alguna" className="grid gap-2">
-          <h3 id="alguna" className="text-app-label font-bold text-ink-muted">
+        <Region className="grid gap-2">
+          <RegionTitle
+            as="h3"
+            className="text-app-label font-bold text-ink-muted"
+          >
             ¿Alguna de estas?
-          </h3>
+          </RegionTitle>
           <ul className="flex flex-wrap gap-2">
             {found.near.map(({ vehicle }) => (
               <li key={vehicle.id}>
@@ -284,25 +288,22 @@ export function PlateResult({
               </li>
             ))}
           </ul>
-        </section>
+        </Region>
       )}
       {fresh ? (
         <>
-          <section
-            aria-labelledby="nuevo"
-            className="grid gap-1 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5"
-          >
-            <h3
-              id="nuevo"
+          <Region className="grid gap-1 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5">
+            <RegionTitle
+              as="h3"
               className="font-display text-app-title font-extrabold break-words"
             >
               {plateShown(fresh, false)} es nuevo aquí
-            </h3>
+            </RegionTitle>
             <p className="text-app-label text-ink-muted">
               Los datos del vehículo y de quién es, en este mismo paso. Lo demás
               se puede completar después.
             </p>
-          </section>
+          </Region>
           <ActionBar>
             <Link
               href={receptionVehicleHref(fresh, null)}
@@ -359,13 +360,10 @@ export function InProgress({
   }[];
 }) {
   return (
-    <section aria-labelledby="en-curso" className="grid gap-3">
-      <h2
-        id="en-curso"
-        className="font-display text-app-heading font-extrabold"
-      >
+    <Region className="grid gap-3">
+      <RegionTitle className="font-display text-app-heading font-extrabold">
         En curso
-      </h2>
+      </RegionTitle>
       <LiveRefresh topic={topics.receptions(shopId)} since={since} />
       {/* Mounted while empty too: the first row that arrives is marked. */}
       <LiveRows>
@@ -411,7 +409,7 @@ export function InProgress({
       <p className="text-app-meta text-ink-muted">
         Una recepción sin cambios por {DRAFT_DAYS} días se descarta sola.
       </p>
-    </section>
+    </Region>
   );
 }
 
@@ -432,10 +430,10 @@ export function AwaitingAcceptance({
   }[];
 }) {
   return (
-    <section aria-labelledby="esperan" className="grid gap-3">
-      <h2 id="esperan" className="font-display text-app-heading font-extrabold">
+    <Region className="grid gap-3">
+      <RegionTitle className="font-display text-app-heading font-extrabold">
         Esperan aceptación
-      </h2>
+      </RegionTitle>
       <LiveRefresh topic={topics.receptions(shopId)} since={since} />
       <LiveRows>
         {receptions.length === 0 ? (
@@ -478,7 +476,7 @@ export function AwaitingAcceptance({
           Se muestran las {IN_PROGRESS_MAX} que más esperan.
         </p>
       )}
-    </section>
+    </Region>
   );
 }
 

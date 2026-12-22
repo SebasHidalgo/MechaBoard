@@ -21,6 +21,7 @@ import { sendInvitation } from "../../actions";
 import { DRAFT_COOKIE } from "@/server/auth/rules";
 import { draftKey, readDraft } from "../../draft";
 import { HowItWorks } from "@/components/ui/how-it-works";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { day } from "../parts";
 import { type Draft, InviteForm } from "./InviteForm";
 
@@ -301,19 +302,13 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby="card-title"
-      className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
-    >
+    <Region className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
       <div className="surface-inverse bg-surface-inverse px-5 py-4 sm:px-6">
-        <h2
-          id="card-title"
-          className="font-display text-app-title font-extrabold text-ink-inverse"
-        >
+        <RegionTitle className="font-display text-app-title font-extrabold text-ink-inverse">
           {title}
-        </h2>
+        </RegionTitle>
       </div>
       <div className="grid gap-5 p-5 sm:p-6">{children}</div>
-    </section>
+    </Region>
   );
 }

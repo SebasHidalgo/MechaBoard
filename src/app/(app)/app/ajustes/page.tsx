@@ -17,6 +17,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/utils";
 import { ShopShown } from "@/components/session-guard";
+import { Region, RegionTitle } from "@/components/ui/region";
 
 export const metadata: Metadata = {
   title: "Ajustes",
@@ -69,7 +70,6 @@ export default async function Page({
 
       <div className="divide-y-2 divide-border-subtle">
         <Row
-          id="details-title"
           title="Datos del taller"
           note="El nombre, la ubicación y el teléfono del taller."
         >
@@ -122,7 +122,6 @@ export default async function Page({
 
         {team && (
           <Row
-            id="team-title"
             title="Equipo"
             note="Quién trabaja en el taller, con qué rol, y las invitaciones pendientes."
           >
@@ -165,7 +164,6 @@ export default async function Page({
         )}
 
         <Row
-          id="danger-title"
           title="Zona delicada"
           danger
           note="Lo que se hace aquí cambia quién manda en el taller o su lugar en él. Siempre se le pregunta antes."
@@ -227,36 +225,30 @@ export default async function Page({
 
 // One setting: its name and what it is about on the left from 1024 px, above on narrower screens.
 function Row({
-  id,
   title,
   note,
   danger = false,
   children,
 }: {
-  id: string;
   title: string;
   note: string;
   danger?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="grid gap-4 py-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10 lg:py-10"
-    >
+    <Region className="grid gap-4 py-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10 lg:py-10">
       <div className="grid content-start gap-1.5">
-        <h2
-          id={id}
+        <RegionTitle
           className={cn(
             "font-display text-app-title font-extrabold",
             danger && "text-danger",
           )}
         >
           {title}
-        </h2>
+        </RegionTitle>
         <p className="max-w-[48ch] text-app-label text-ink-muted">{note}</p>
       </div>
       <div className="min-w-0">{children}</div>
-    </section>
+    </Region>
   );
 }

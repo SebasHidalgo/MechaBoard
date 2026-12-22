@@ -11,14 +11,13 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { toast } from "@/components/ui/toast";
-import { crDay } from "@/lib/acceptance";
-import { dayLong } from "@/lib/calendar";
 import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { makeLinkAction, revokeLinkAction } from "../actions";
 
-type Made = { link: string; expiresAt: string; whatsapp: string | null };
+type Made = { link: string; whatsapp: string | null };
 
 // Plain-http pages (the local e2e) have no clipboard API: the copy event carries the text instead.
 function copyByEvent(text: string) {
@@ -71,8 +70,8 @@ export function CustomerLink({
   shopId: string;
   receptionId: string;
   formToken: string;
-  // The link the customer holds now, as the page words it; null when none is live.
-  live: { id: string; line: string } | null;
+  // The link the customer holds now, locked by wrong codes or not (F2-J5); null when none is live.
+  live: { id: string; locked: boolean } | null;
   // One was made before and has ended (expired or revoked): «Reenviar enlace» replaces it in one step (F2-J3).
   before: boolean;
   // Why no new link: voided, or its customer erased; the live one may still be revoked.
@@ -154,18 +153,12 @@ export function CustomerLink({
   const again = useAction(resend);
   return (
     <div className="grid gap-4">
-      {made ? (
+      {made && !live?.locked ? (
         <div
           role="status"
           className="@container grid gap-3 rounded-control border-2 border-border-strong bg-accent p-4"
         >
-          <p className="font-bold">
-            Enlace listo. Se muestra una sola vez y vence el{" "}
-            <span className="numeric whitespace-nowrap">
-              {dayLong(crDay(new Date(made.expiresAt)))}
-            </span>
-            .
-          </p>
+          <p className="font-bold">Enlace listo. Se muestra una sola vez.</p>
           <input
             ref={linkField}
             readOnly
@@ -204,11 +197,17 @@ export function CustomerLink({
           )}
         </div>
       ) : live ? (
-        <p className="numeric text-ink-muted">{live.line}</p>
+        live.locked ? (
+          <Notice tone="danger" title="Bloqueado por intentos fallidos">
+            {`Se escribieron 10 códigos equivocados seguidos: el enlace ya no recibe códigos.${closed || revokeOnly ? "" : " Reenvíelo para que el cliente pueda entrar."}`}
+          </Notice>
+        ) : (
+          <p className="text-ink-muted">El cliente tiene un enlace activo.</p>
+        )
       ) : null}
       {closed && <p className="text-app-label text-ink-muted">{closed}</p>}
       {live ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
           {!closed && !revokeOnly && (
             <Button
               type="button"
@@ -223,7 +222,8 @@ export function CustomerLink({
             type="button"
             variant="ghost"
             onClick={(e) => (e.currentTarget.focus(), setAsking("revoke"))}
-            className="px-3 text-danger"
+            // Its word on the column's edge once it wraps, its tap room past it.
+            className="-mx-3.5 px-3 text-danger"
           >
             Revocar
           </Button>

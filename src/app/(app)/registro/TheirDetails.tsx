@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
@@ -40,6 +40,7 @@ export function TheirDetails({
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const nameError = errors.name;
   const refused = refusalToast(state, ["name"]);
+  const id = useId();
   const [name, setName] = useState(suggested);
   return (
     <AuthFrame
@@ -71,9 +72,9 @@ export function TheirDetails({
         {token && <input type="hidden" name="token" value={token} />}
         {next && <input type="hidden" name="next" value={next} />}
         <div className="grid gap-1.5">
-          <Label htmlFor="name">Nombre y apellido</Label>
+          <Label htmlFor={id}>Nombre y apellido</Label>
           <Input
-            id="name"
+            id={id}
             name="name"
             autoComplete="name"
             defaultValue={failed?.values?.name ?? suggested}
@@ -84,9 +85,9 @@ export function TheirDetails({
             maxLength={120}
             className="h-14"
             aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? "name-error" : undefined}
+            aria-describedby={nameError ? `${id}-error` : undefined}
           />
-          {nameError && <FieldError id="name-error">{nameError}</FieldError>}
+          {nameError && <FieldError id={`${id}-error`}>{nameError}</FieldError>}
         </div>
         <RoleFormChoice
           options={["Dueño · Mecánico", "Dueña · Mecánica"]}

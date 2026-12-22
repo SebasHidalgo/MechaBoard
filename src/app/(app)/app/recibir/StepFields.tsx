@@ -229,24 +229,23 @@ export function StepFields({
           data-step-missing={!!errors[STEP_PROBLEM] || undefined}
           className="grid gap-4"
         >
-          {live && (
-            <fieldset className="grid gap-2">
-              <legend className={legendClass}>Toque lo que reporta</legend>
-              <OptionTiles>
-                {REPORT_SHORTCUTS.map((s) => (
-                  <OptionButton
-                    key={s}
-                    pressed={reported
-                      .split(/(?<=\.)\s+/)
-                      .some((p) => p.trim() === `${s}.`)}
-                    onClick={() => shortcut(s)}
-                  >
-                    {s}
-                  </OptionButton>
-                ))}
-              </OptionTiles>
-            </fieldset>
-          )}
+          {/* Drawn with the page, off until its scripts run: they move nothing (F2-J5). */}
+          <fieldset disabled={!live} className="grid gap-2 noscript:hidden">
+            <legend className={legendClass}>Toque lo que reporta</legend>
+            <OptionTiles>
+              {REPORT_SHORTCUTS.map((s) => (
+                <OptionButton
+                  key={s}
+                  pressed={reported
+                    .split(/(?<=\.)\s+/)
+                    .some((p) => p.trim() === `${s}.`)}
+                  onClick={() => shortcut(s)}
+                >
+                  {s}
+                </OptionButton>
+              ))}
+            </OptionTiles>
+          </fieldset>
           <div className="grid gap-1.5">
             <label
               htmlFor={id("reported")}

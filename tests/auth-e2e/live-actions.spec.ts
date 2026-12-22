@@ -121,7 +121,9 @@ for (const pace of ["fast", "slow"] as const) {
     );
     await signIn(page, o.email);
     await page.goto(`/app/recibir?recepcion=${r}&paso=3`);
-    await expect(page.getByText("Toque lo que reporta")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Revisión general" }),
+    ).toBeEnabled();
     const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
     await words.fill("Ruido al frenar");
     await expect(words).toHaveValue("Ruido al frenar");

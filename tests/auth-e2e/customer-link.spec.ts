@@ -354,8 +354,11 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   // Back from the mail app, a live code opens the page at its field; pasted with its spaces, it is read.
   await customer.goto(path(link));
   await expect(codeField(customer)).toBeVisible();
+  // The countdown: the scripts run, so the sixth digit sends it.
+  await expect(
+    customer.getByRole("button", { name: /^Enviar otro código/ }),
+  ).toBeVisible();
   await codeField(customer).fill(` ${code.slice(0, 3)} ${code.slice(3)} `);
-  await customer.getByRole("button", { name: "Confirmar" }).click();
   await expect(
     customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
   ).toBeVisible();
@@ -423,7 +426,7 @@ test("without scripts the receipt shows whole: the drawing, the thumbnails, and 
   const { t, id, email } = await received(browser, "Guion");
   const link = await makeLink(await as(browser, t.owner), id);
   const customer = await guest(browser, { scripts: false });
-  await unlock(customer, path(link), email);
+  await unlock(customer, path(link), email, { scripts: false });
   await expect(
     customer.getByRole("heading", { name: "Daños que ya tenía" }),
   ).toBeVisible();
@@ -501,7 +504,7 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   await codeMinuteOver(db, path(third));
   await unlock(visitor, path(third), email);
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
-  await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(visitor.getByText("Queda solo para consulta")).toBeVisible();
   await expect(estimate).toHaveCount(0);
   await expect(when).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);

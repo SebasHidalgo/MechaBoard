@@ -2,24 +2,19 @@
 
 import { ArrowClockwise, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import {
-  useActionState,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CodeField } from "@/components/ui/code-field";
 import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { WaitButton } from "@/components/ui/wait-button";
 import { refusalToast } from "@/lib/answer";
 import { brand } from "@/lib/brand";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { AuthFrame } from "../../AuthFrame";
-import { CodeField } from "../../CodeField";
 import { codeStep } from "../../actions";
 
 // One form; each button's intent says what to do, so it posts before the scripts arrive.
@@ -49,6 +44,7 @@ export function CodeStep({
   resendIn: number;
   resendAfter: number;
 }) {
+  const lead = useId();
   const [state, action, pending] = useActionState(
     staleSafe(codeStep),
     useKept().answer,
@@ -103,7 +99,7 @@ export function CodeStep({
       title="Revise su correo"
       lead={
         fromInvitation ? (
-          <p id="code-lead">
+          <p id={lead}>
             Le mandamos un código de 6 dígitos a{" "}
             <b className="text-ink">
               <Email address={email} />
@@ -111,7 +107,7 @@ export function CodeStep({
             , el correo de la invitación. Vence en 10 minutos.
           </p>
         ) : (
-          <p id="code-lead">
+          <p id={lead}>
             Si su correo está registrado en {brand.name}, le mandamos un código
             de 6 dígitos a{" "}
             <b className="text-ink">
@@ -149,7 +145,7 @@ export function CodeStep({
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="next" value={next} />
         <CodeField
-          lead="code-lead"
+          lead={lead}
           hint="Puede pegarlo completo. Al completar el sexto dígito, entra de una vez."
           digits={code.digits}
           error={error}
@@ -173,10 +169,17 @@ export function CodeStep({
           {pending ? "Revisando…" : "Entrar"}
         </Button>
         <div className="grid gap-2 min-[420px]:grid-cols-2">
-          <ResendButton
+          {/* A minute after each send (Auth refuses sooner); the first wait comes from the server. */}
+          <WaitButton
             key={code.sends}
-            pending={pending}
             wait={code.sends ? resendAfter : resendIn}
+            icon={<ArrowClockwise aria-hidden="true" weight="bold" />}
+            label="Otro código"
+            name="intent"
+            value="resend"
+            variant="outline"
+            size="sm"
+            className="px-2"
           />
           <Button
             type="submit"
@@ -204,38 +207,5 @@ export function CodeStep({
         </>
       )}
     </AuthFrame>
-  );
-}
-
-// A minute after each send (Auth refuses sooner); the first wait comes from the server.
-function ResendButton({ pending, wait }: { pending: boolean; wait: number }) {
-  const [left, setLeft] = useState(wait);
-  useEffect(() => {
-    if (left <= 0) return;
-    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
-  return (
-    <Button
-      type="submit"
-      name="intent"
-      value="resend"
-      variant="outline"
-      size="sm"
-      className="px-2"
-      disabled={pending || left > 0}
-    >
-      <ArrowClockwise aria-hidden="true" weight="bold" />
-      {left > 0 ? (
-        <span>
-          Otro código{" "}
-          <span className="numeric">
-            ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
-          </span>
-        </span>
-      ) : (
-        "Otro código"
-      )}
-    </Button>
   );
 }

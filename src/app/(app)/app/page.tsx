@@ -20,6 +20,7 @@ import {
 import { AwaitingAcceptance, InProgress } from "./recibir/parts";
 import { liveSince } from "@/shared/live";
 import { ShopShown } from "@/components/session-guard";
+import { Region, RegionTitle } from "@/components/ui/region";
 
 export const metadata: Metadata = {
   title: "Inicio",
@@ -133,20 +134,17 @@ export default async function Page() {
         <InProgress shopId={ctx.shopId} since={since} drafts={drafts} />
       )}
 
-      <aside
-        aria-labelledby="shop-title"
+      <Region
+        as="aside"
         className="grid overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised lg:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]"
       >
         <div className="surface-inverse bg-surface-inverse px-5 py-4">
           <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
             Su taller
           </p>
-          <h2
-            id="shop-title"
-            className="mt-1 font-display text-app-title font-extrabold break-words text-ink-inverse"
-          >
+          <RegionTitle className="mt-1 font-display text-app-title font-extrabold break-words text-ink-inverse">
             {shop.name}
-          </h2>
+          </RegionTitle>
         </div>
         <dl className="grid sm:grid-cols-3">
           {facts.map(([term, value]) => (
@@ -167,7 +165,7 @@ export default async function Page() {
             </div>
           ))}
         </dl>
-      </aside>
+      </Region>
     </div>
   );
 }

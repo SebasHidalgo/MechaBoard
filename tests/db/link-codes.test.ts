@@ -1,8 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CODE_TRIES,
   LINK_CODES_PER_HOUR,
+  REMEMBER_DAYS,
   SESSION_MINUTES,
 } from "@/server/modules/receptions/link-access";
 import { deleteOldLinkTries } from "@/server/modules/receptions/links";
@@ -15,7 +17,9 @@ import {
   codeHash,
   codesAged,
   ipHash,
+  sessionAged,
   sessionOn,
+  wrongCodes,
 } from "./support/link-session";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
@@ -133,11 +137,20 @@ const emailSet = (customer: string, email: string | null) =>
     email,
   ]);
 
+// The superuser alone may write as the owner and then be the guest or the job, in one transaction: one now() for all.
+const adminUrl = new URL(
+  process.env.TEST_ADMIN_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
+);
+adminUrl.pathname = new URL(process.env.DIRECT_URL!).pathname;
+const admin = new pg.Pool({ connectionString: adminUrl.toString(), max: 1 });
+
 beforeAll(async () => {
   shop = await teamShop("codigo");
   other = await teamShop("codigo otro");
 });
 afterAll(async () => {
+  await admin.end();
   await owner.query("DELETE FROM link_tries");
   await shop.cleanUp();
   await other.cleanUp();
@@ -152,6 +165,8 @@ describe("the page before the code", () => {
       [
         "code_until",
         "email_masked",
+        "fresh",
+        "locked",
         "next_code_at",
         "session",
         "shop_name",
@@ -164,6 +179,8 @@ describe("the page before the code", () => {
       code_until: null,
       next_code_at: null,
       session: false,
+      fresh: false,
+      locked: false,
     });
     expect(await codesOf(p.token)).toHaveLength(0);
   });
@@ -232,6 +249,23 @@ describe("a code", () => {
     expect(await checked(p.token, latest.code)).toBe("vencido");
   });
 
+  // Defaults that the code deployed before F2-J5 calls by.
+  it("«Confirmar» as the code before F2-J5 sends it still starts 30 minutes", async () => {
+    const p = await pending();
+    const { code } = await codeFor(p.token);
+    const s = randomBytes(32).toString("base64url");
+    expect(
+      await as(
+        "app_guest",
+        {},
+        "SELECT app.link_code_check($1, $2, $3, $4) AS answer",
+        [hash(p.token), ipHash(), code, hash(s)],
+      ),
+    ).toEqual([{ answer: "ok" }]);
+    await sessionAged(s, "31 minutes");
+    expect(await receipt(p.token, s)).toEqual([]);
+  });
+
   it("lasts 10 minutes", async () => {
     const p = await pending();
     const c = await codeFor(p.token);
@@ -275,6 +309,8 @@ describe("a code", () => {
   it("the server's limits are the database's", async () => {
     const r = await owner.query(
       `SELECT app.link_code_tries() AS tries, app.link_codes_per_hour() AS per_hour,
+         app.link_codes_per_day() AS per_day, app.link_wrong_codes() AS wrong,
+         extract(epoch FROM app.link_code_fresh())::int / 60 AS fresh,
          (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'link_codes_expires_at') AS code,
          (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'link_sessions_expires_at') AS session`,
     );
@@ -283,7 +319,13 @@ describe("a code", () => {
     expect(r.rows[0].code).toContain(
       `'00:${String(CODE_MINUTES).padStart(2, "0")}:00'`,
     );
+    expect(r.rows[0]).toMatchObject({
+      per_day: 20,
+      wrong: 10,
+      fresh: SESSION_MINUTES,
+    });
     expect(r.rows[0].session).toContain(`'00:${SESSION_MINUTES}:00'`);
+    expect(r.rows[0].session).toContain(`'${REMEMBER_DAYS * 24}:00:00'`);
   });
 });
 
@@ -322,17 +364,48 @@ describe("a session", () => {
     expect(typeof g !== "string" && g[0].session).toBe(true);
   });
 
-  it("lasts 30 minutes", async () => {
+  it("lasts 30 minutes, or 7 days on a remembered device, and no other length", async () => {
     const p = await pending();
     const s = await sessionOn(p.token);
-    await owner.query(
-      "UPDATE link_sessions SET created_at = now() - interval '30 minutes 1 second', expires_at = now() - interval '1 second' WHERE token_hash = $1",
-      [hash(s)],
-    );
+    await sessionAged(s, "29 minutes 50 seconds");
+    expect(await receipt(p.token, s)).toHaveLength(1);
+    await sessionAged(s, "11 seconds");
     expect(await receipt(p.token, s)).toEqual([]);
+    const kept = await sessionOn(p.token, { remember: true });
+    await sessionAged(kept, "167 hours 59 minutes 50 seconds");
+    expect(await receipt(p.token, kept)).toHaveLength(1);
+    await sessionAged(kept, "11 seconds");
+    expect(await receipt(p.token, kept)).toEqual([]);
+    for (const [remembered, length] of [
+      [true, "169 hours"],
+      [true, "30 minutes"],
+      [false, "168 hours"],
+    ] as const)
+      await expect(
+        owner.query(
+          `UPDATE link_sessions SET remembered = $2, expires_at = created_at + $3::interval WHERE token_hash = $1`,
+          [hash(kept), remembered, length],
+        ),
+        `${remembered} ${length}`,
+      ).rejects.toMatchObject({ constraint: "link_sessions_expires_at" });
   });
 
-  it("ends at once when the link is replaced, the reception voided, the customer erased, their address changed, the link expired, or «Salir»", async () => {
+  it("a new code on the same browser takes the old session's place, remembered if that one was; another link's session carries nothing", async () => {
+    const p = await pending();
+    const kept = await sessionOn(p.token, { remember: true });
+    await sessionAged(kept, "5 days");
+    const again = await sessionOn(p.token, { current: kept });
+    expect(await receipt(p.token, kept)).toEqual([]);
+    await sessionAged(again, "6 days");
+    expect(await receipt(p.token, again)).toHaveLength(1);
+    const q = await pending();
+    const theirs = await sessionOn(q.token, { current: again });
+    expect(await receipt(p.token, again)).toHaveLength(1);
+    await sessionAged(theirs, "31 minutes");
+    expect(await receipt(q.token, theirs)).toEqual([]);
+  });
+
+  it("ends, remembered or not, at once when the link is replaced, the reception voided, the customer erased, their address changed, the link expired, or «Salir»", async () => {
     const ends: Record<
       string,
       (p: Awaited<ReturnType<typeof pending>>, s: string) => Promise<unknown>
@@ -376,13 +449,15 @@ describe("a session", () => {
           hash(s),
         ]),
     };
-    for (const [why, end] of Object.entries(ends)) {
-      const p = await pending();
-      const s = await sessionOn(p.token);
-      expect((await receipt(p.token, s)) as unknown[], why).toHaveLength(1);
-      await end(p, s);
-      expect(await receipt(p.token, s), why).toEqual([]);
-    }
+    for (const [why, end] of Object.entries(ends))
+      for (const remember of [false, true]) {
+        const p = await pending();
+        const s = await sessionOn(p.token, { remember });
+        const said = `${why}, ${remember ? "remembered" : "30 minutes"}`;
+        expect((await receipt(p.token, s)) as unknown[], said).toHaveLength(1);
+        await end(p, s);
+        expect(await receipt(p.token, s), said).toEqual([]);
+      }
   });
 
   it("a voided reception's page opens again after a new code, said voided", async () => {
@@ -392,6 +467,214 @@ describe("a session", () => {
     const s = await sessionOn(p.token);
     const r = await receipt(p.token, s);
     expect(typeof r !== "string" && r[0].status).toBe("voided");
+  });
+});
+
+// F2-J5: guessing ends at ten; only a new link, «Reenviar enlace», opens again.
+describe("the lock", () => {
+  const linkRow = (token: string) =>
+    owner
+      .query(
+        "SELECT id, wrong_codes, locked_at FROM reception_links WHERE token_hash = $1",
+        [hash(token)],
+      )
+      .then((r) => r.rows[0]);
+
+  it("ten wrong codes in a row, over several codes, lock the link: no code goes, and the right one opens nothing", async () => {
+    const p = await pending();
+    const answers = await wrongCodes(p.token, 9);
+    expect(answers).not.toContain("bloqueado");
+    expect(await gate(p.token)).toMatchObject([{ locked: false }]);
+    await codesAged(p.token);
+    const { code } = await codeFor(p.token);
+    expect(await checked(p.token, "f".repeat(64))).toBe("bloqueado");
+    expect(await gate(p.token)).toMatchObject([
+      { locked: true, code_until: null },
+    ]);
+    expect(await checked(p.token, code)).toBe("bloqueado");
+    await codesAged(p.token);
+    expect((await codeFor(p.token)).answer).toBe("bloqueado");
+    expect((await linkRow(p.token)).wrong_codes).toBe(10);
+  });
+
+  it("a right code starts the count again", async () => {
+    const p = await pending();
+    await wrongCodes(p.token, 9);
+    await sessionOn(p.token);
+    expect((await linkRow(p.token)).wrong_codes).toBe(0);
+    expect(await wrongCodes(p.token, 9)).not.toContain("bloqueado");
+    expect((await linkRow(p.token)).locked_at).toBeNull();
+  });
+
+  it("two wrong codes at once after nine: one lock, counted ten", async () => {
+    const p = await pending();
+    await wrongCodes(p.token, 9);
+    await codesAged(p.token);
+    await codeFor(p.token);
+    expect(
+      await Promise.all([1, 2].map(() => checked(p.token, "f".repeat(64)))),
+    ).toEqual(["bloqueado", "bloqueado"]);
+    expect((await linkRow(p.token)).wrong_codes).toBe(10);
+  });
+
+  it("an open session goes on: whoever guesses throws no customer out", async () => {
+    const p = await pending();
+    const s = await sessionOn(p.token);
+    await wrongCodes(p.token, 10);
+    expect(await receipt(p.token, s)).toHaveLength(1);
+  });
+
+  it("only a new link opens again: the locked one never does, whoever writes it", async () => {
+    const p = await pending();
+    await wrongCodes(p.token, 10);
+    const { locked_at } = await linkRow(p.token);
+    for (const set of ["wrong_codes = 0", "wrong_codes = 3, locked_at = NULL"])
+      await owner.query(
+        `UPDATE reception_links SET ${set} WHERE token_hash = $1`,
+        [hash(p.token)],
+      );
+    expect(await linkRow(p.token)).toMatchObject({
+      wrong_codes: 10,
+      locked_at,
+    });
+    for (const set of ["wrong_codes = 0", "locked_at = NULL"])
+      expect(
+        await as(
+          "app_user",
+          ctx(shop, "owner"),
+          `UPDATE reception_links SET ${set} WHERE id = $1`,
+          [(await linkRow(p.token)).id],
+        ),
+        set,
+      ).toBe("42501");
+    const again = await linkOf(shop, p.id);
+    expect(await gate(p.token)).toEqual([]);
+    expect(await gate(again)).toMatchObject([{ locked: false }]);
+    expect(await sessionOn(again)).toBeTruthy();
+  });
+
+  it("the roles that see the link see when it was locked; a mechanic and another shop nothing", async () => {
+    const p = await pending();
+    await wrongCodes(p.token, 10);
+    const read = (t: Team, role: Role, column = "locked_at") =>
+      as(
+        "app_user",
+        ctx(t, role),
+        `SELECT ${column} FROM reception_links WHERE reception_id = $1`,
+        [p.id],
+      );
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await read(shop, role), role).toEqual([
+        { locked_at: expect.any(Date) },
+      ]);
+    expect(await read(shop, "mechanic")).toEqual([]);
+    expect(await read(other, "owner")).toEqual([]);
+    expect(await read(shop, "owner", "wrong_codes")).toBe("42501");
+  });
+});
+
+// F2-J5: twenty codes a link and Costa Rica's day (UTC-6, no summer time), whatever the hour of the test.
+describe("the day's limit", () => {
+  const sent = (token: string, times: number, at: string) =>
+    owner.query(
+      `INSERT INTO link_codes (shop_id, link_id, code_hash, email_hash, created_at, expires_at)
+       SELECT l.shop_id, l.id, repeat('a', 64), repeat('b', 64), $3::timestamptz, $3::timestamptz + interval '10 minutes'
+       FROM reception_links l, generate_series(1, $2::int) WHERE l.token_hash = $1`,
+      [hash(token), times, at],
+    );
+  const next = (token: string, at: string) =>
+    owner
+      .query(
+        "SELECT app.link_code_next(l.shop_id, l.id, $2::timestamptz) AS n FROM reception_links l WHERE l.token_hash = $1",
+        [hash(token), at],
+      )
+      .then((r) => (r.rows[0].n as Date | null)?.toISOString());
+
+  it("twenty codes of a day hold the next until Costa Rica's midnight, not UTC's", async () => {
+    const p = await pending();
+    // 00:00 to 10:00 of 22 December in Costa Rica; UTC changes day at 18:00.
+    await sent(p.token, 19, "2026-12-22T06:00:00Z");
+    expect(await next(p.token, "2026-12-22T20:00:00Z")).not.toBe(
+      "2026-12-23T06:00:00.000Z",
+    );
+    await sent(p.token, 1, "2026-12-22T16:00:00Z");
+    for (const at of ["2026-12-22T20:00:00Z", "2026-12-23T05:59:59Z"])
+      expect(await next(p.token, at), at).toBe("2026-12-23T06:00:00.000Z");
+    // Midnight there: only the minute and the hour are left, long past.
+    expect(await next(p.token, "2026-12-23T06:00:00Z")).toBe(
+      "2026-12-22T16:01:00.000Z",
+    );
+  });
+
+  it("yesterday's codes, a second before midnight, count for nothing today", async () => {
+    const p = await pending();
+    await sent(p.token, 20, "2026-12-22T05:59:59Z");
+    expect(await next(p.token, "2026-12-22T08:00:00Z")).toBe(
+      "2026-12-22T06:00:59.000Z",
+    );
+  });
+
+  it("a code the provider refused counts too; the page says when, and none goes", async () => {
+    const p = await pending();
+    const c = await admin.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        `INSERT INTO link_codes (shop_id, link_id, code_hash, email_hash, created_at, expires_at, failed)
+         SELECT l.shop_id, l.id, repeat('a', 64), repeat('b', 64), now(), now() + interval '10 minutes', true
+         FROM reception_links l, generate_series(1, 20) WHERE l.token_hash = $1`,
+        [hash(p.token)],
+      );
+      const midnight = await c.query(
+        `SELECT greatest(date_trunc('day', now(), 'America/Costa_Rica') + interval '24 hours', now() + interval '1 hour') AS at`,
+      );
+      await c.query("SET LOCAL ROLE app_guest");
+      const g = await c.query("SELECT * FROM app.link_gate($1, $2, $3)", [
+        hash(p.token),
+        ipHash(),
+        hash(""),
+      ]);
+      expect(g.rows[0].next_code_at).toEqual(midnight.rows[0].at);
+      const made = await c.query(
+        "SELECT answer FROM app.link_code_new($1, $2, $3)",
+        [hash(p.token), ipHash(), codeHash()],
+      );
+      expect(made.rows[0].answer).toBe("espera");
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+  });
+
+  it("the daily job keeps the day's codes, which the limit counts, and deletes the days' before", async () => {
+    const p = await pending();
+    const c = await admin.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        `INSERT INTO link_codes (shop_id, link_id, code_hash, email_hash, created_at, expires_at)
+         SELECT l.shop_id, l.id, repeat(k.mark, 64), repeat('b', 64), k.at, k.at + interval '10 minutes'
+         FROM reception_links l, (VALUES
+           ('a', date_trunc('day', now(), 'America/Costa_Rica')),
+           ('c', date_trunc('day', now(), 'America/Costa_Rica') - interval '1 hour 1 second')) AS k(mark, at)
+         WHERE l.token_hash = $1`,
+        [hash(p.token)],
+      );
+      await c.query("SET LOCAL ROLE app_job");
+      await c.query(
+        "SELECT set_config('app.job_kind', 'link_try_retention', true)",
+      );
+      await c.query("DELETE FROM link_codes");
+      await c.query("RESET ROLE");
+      const left = await c.query(
+        "SELECT left(k.code_hash, 1) AS mark FROM link_codes k JOIN reception_links l ON l.shop_id = k.shop_id AND l.id = k.link_id WHERE l.token_hash = $1",
+        [hash(p.token)],
+      );
+      expect(left.rows).toEqual([{ mark: "a" }]);
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
   });
 });
 
@@ -470,6 +753,28 @@ describe("«Acepto» within a session", () => {
       accepted_by: null,
       accepted_email: null,
     });
+  });
+
+  // F2-J5: a remembered device reads for 7 days; what binds needs the email's owner there now.
+  it("needs a code of the last 30 minutes: a remembered session's older one answers 'renovar' and changes nothing; a new code, then it goes", async () => {
+    const p = await pending();
+    const s = await sessionOn(p.token, { remember: true });
+    await sessionAged(s, "29 minutes 50 seconds");
+    expect(await gate(p.token, s)).toMatchObject([
+      { session: true, fresh: true },
+    ]);
+    await sessionAged(s, "11 seconds");
+    expect(await gate(p.token, s)).toMatchObject([
+      { session: true, fresh: false },
+    ]);
+    expect(await accept(p.token, s, await seenOf(p.id))).toBe("renovar");
+    const r = await owner.query(
+      "SELECT accepted_at, accepted_by FROM receptions WHERE id = $1",
+      [p.id],
+    );
+    expect(r.rows[0]).toEqual({ accepted_at: null, accepted_by: null });
+    const again = await sessionOn(p.token, { current: s });
+    expect(await accept(p.token, again, await seenOf(p.id))).toBe("aceptada");
   });
 
   it("stores the address the code went to with the typed name; the roles that see contacts read it, a mechanic and the receptions' columns never", async () => {
@@ -621,7 +926,7 @@ describe("codes and sessions, for the shop", () => {
     ).toEqual([]);
   });
 
-  it("the daily job deletes codes past their hour and sessions past their 30 minutes, nothing younger", async () => {
+  it("the daily job deletes a session past its end, and no code within its hour", async () => {
     const p = await pending();
     const s = await sessionOn(p.token);
     await codeFor(p.token).catch(() => null);
@@ -630,11 +935,7 @@ describe("codes and sessions, for the shop", () => {
       [hash(s)],
     );
     await deleteOldLinkTries();
-    const left = await codesOf(p.token);
-    expect(
-      left.every((k) => k.created_at > new Date(Date.now() - 3_600_000)),
-    ).toBe(true);
-    expect(left.length).toBeGreaterThan(0);
+    expect((await codesOf(p.token)).length).toBeGreaterThan(0);
     const sessions = await owner.query(
       "SELECT 1 FROM link_sessions WHERE token_hash = $1",
       [hash(s)],

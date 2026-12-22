@@ -10,6 +10,12 @@ import {
   vi,
 } from "vitest";
 import { teamShop } from "./support/team";
+import {
+  codeFor,
+  codesAged,
+  sessionAged,
+  wrongCodes,
+} from "./support/link-session";
 import { mobile, plateOf, stamp, testIp } from "../support/unique";
 
 // The link's code through its actions (F2-J4): sent, confirmed, left; refused by the provider; never the code, the tokens or the address in the logs, Sentry or PostHog.
@@ -17,6 +23,8 @@ import { mobile, plateOf, stamp, testIp } from "../support/unique";
 const fake = vi.hoisted(() => ({
   ip: "203.0.113.9",
   jar: new Map<string, string>(),
+  // The last cookie's life, in seconds.
+  maxAge: 0,
   sentry: [] as unknown[],
   tracked: [] as unknown[],
 }));
@@ -26,7 +34,10 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
       fake.jar.has(name) ? { name, value: fake.jar.get(name) } : undefined,
-    set: (c: { name: string; value: string }) => fake.jar.set(c.name, c.value),
+    set: (c: { name: string; value: string; maxAge: number }) => {
+      fake.jar.set(c.name, c.value);
+      fake.maxAge = c.maxAge;
+    },
     delete: (c: { name: string }) => fake.jar.delete(c.name),
   }),
 }));
@@ -43,8 +54,13 @@ vi.mock("@/server/analytics", () => ({
   track: async (...a: unknown[]) => void fake.tracked.push(a),
 }));
 
-const { confirmLinkCodeAction, leaveLinkAction, sendLinkCodeAction } =
-  await import("@/app/r/[token]/actions");
+const {
+  acceptReceiptAction,
+  confirmLinkCodeAction,
+  leaveLinkAction,
+  sendLinkCodeAction,
+} = await import("@/app/r/[token]/actions");
+const { newFormToken } = await import("@/server/actions/once");
 const { createCustomer } = await import("@/server/modules/customers/customers");
 const { createVehicle } = await import("@/server/modules/customers/vehicles");
 const {
@@ -75,8 +91,16 @@ const form = (fields: Record<string, string>) => {
 const run = (action: (f: FormData) => Promise<unknown>, fields: object) =>
   action(form(fields as Record<string, string>)).catch((e: unknown) => e);
 
-// A reception received at the counter, its customer's email the one given, and its link.
-async function linked(email: string) {
+// A code mailed for the link, past the minute and the hour of those before.
+async function mailedCode(token: string) {
+  await codesAged(token);
+  await run(sendLinkCodeAction, { token });
+  return /Su código: (\d{6})/.exec(mailed.at(-1)!.text)![1];
+}
+const notThat = (code: string) => (code === "000000" ? "111111" : "000000");
+
+// A reception received at the counter, or by the link when said, its customer's email the one given, and its link.
+async function linked(email: string, via: "counter" | "link" = "counter") {
   const ctx = shop.ctx.reception;
   const customer = (
     await createCustomer(shop.ctx.owner, {
@@ -133,9 +157,13 @@ async function linked(email: string) {
   );
   const d = await draftById(ctx, id);
   const received = await receiveReception(ctx, id, {
-    via: "counter",
-    agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
-    acceptedBy: "Ana Ñ Acepta",
+    ...(via === "link"
+      ? { via }
+      : {
+          via,
+          agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
+          acceptedBy: "Ana Ñ Acepta",
+        }),
   });
   if (!received.ok) throw new Error(received.codes.join());
   const made = await makeLink(ctx, id);
@@ -211,6 +239,110 @@ describe("the link's code through its actions (F2-J4)", () => {
     for (const secret of [code, token, session, email, email.split("@")[0]])
       expect(out, secret).not.toContain(secret);
     expect(fake.tracked).toEqual([]);
+  });
+
+  // F2-J5.
+  it("«Recordar este dispositivo por 7 días» gives the cookie 7 days, and 30 minutes without it; a wrong code keeps the box as it was", async () => {
+    const token = await linked(`ana.recuerda.${stamp()}@example.com`);
+    let code = await mailedCode(token);
+    expect(
+      landing(
+        await run(confirmLinkCodeAction, {
+          token,
+          code: notThat(code),
+          remember: "on",
+        }),
+      ),
+    ).toBe(`/r/${token}?codigo=mal&recordar=1`);
+    expect(
+      landing(
+        await run(confirmLinkCodeAction, { token, code, remember: "on" }),
+      ),
+    ).toBe(`/r/${token}`);
+    expect(fake.maxAge).toBe(7 * 24 * 3600);
+    const kept = fake.jar.get(SESSION_COOKIE)!;
+    await sessionAged(kept, "6 days");
+    expect(await receiptOf(token, fake.ip, kept)).not.toBeNull();
+    fake.jar.clear();
+    code = await mailedCode(token);
+    await run(confirmLinkCodeAction, { token, code });
+    expect(fake.maxAge).toBe(30 * 60);
+    const short = fake.jar.get(SESSION_COOKIE)!;
+    await sessionAged(short, "31 minutes");
+    expect(await receiptOf(token, fake.ip, short)).toBeNull();
+  });
+
+  it("«Acepto» with a code older than 30 minutes asks for a new one where it is, and the acceptance goes on there, the device still remembered", async () => {
+    const token = await linked(`ana.renueva.${stamp()}@example.com`, "link");
+    const code = await mailedCode(token);
+    await run(confirmLinkCodeAction, { token, code, remember: "on" });
+    const old = fake.jar.get(SESSION_COOKIE)!;
+    await sessionAged(old, "31 minutes");
+    const accept = async () => {
+      const r = await receiptOf(token, fake.ip, fake.jar.get(SESSION_COOKIE));
+      if (!r || r === "limit") throw new Error("no receipt");
+      return landing(
+        await run(acceptReceiptAction, {
+          token,
+          name: "Ana Ñ Código",
+          seen: r.seen,
+          formToken: newFormToken(),
+        }),
+      );
+    };
+    expect(await gateOf(token, fake.ip, old)).toMatchObject({
+      session: true,
+      fresh: false,
+    });
+    expect(await accept()).toBe(`/r/${token}?acepto=renovar#acepto`);
+    await codesAged(token);
+    expect(
+      landing(await run(sendLinkCodeAction, { token, from: "acepto" })),
+    ).toBe(`/r/${token}?codigo=enviado#acepto`);
+    const again = /Su código: (\d{6})/.exec(mailed.at(-1)!.text)![1];
+    expect(
+      landing(
+        await run(confirmLinkCodeAction, {
+          token,
+          code: notThat(again),
+          from: "acepto",
+        }),
+      ),
+    ).toBe(`/r/${token}?codigo=mal#acepto`);
+    expect(
+      landing(
+        await run(confirmLinkCodeAction, {
+          token,
+          code: again,
+          from: "acepto",
+        }),
+      ),
+    ).toBe(`/r/${token}#acepto`);
+    expect(fake.maxAge).toBe(7 * 24 * 3600);
+    expect(fake.jar.get(SESSION_COOKIE)).not.toBe(old);
+    expect(await receiptOf(token, fake.ip, old)).toBeNull();
+    expect(await accept()).toBe(`/r/${token}?acepto=aceptada`);
+  });
+
+  it("ten wrong codes in a row lock the link: the page knows, no code is sent, and the right one starts nothing", async () => {
+    const token = await linked(`ana.bloqueo.${stamp()}@example.com`);
+    await wrongCodes(token, 9);
+    const code = await mailedCode(token);
+    mailed.length = 0;
+    for (const typed of [notThat(code), code])
+      expect(
+        landing(await run(confirmLinkCodeAction, { token, code: typed })),
+      ).toBe(`/r/${token}?codigo=bloqueado`);
+    expect(fake.jar.has(SESSION_COOKIE)).toBe(false);
+    await codesAged(token);
+    expect(landing(await run(sendLinkCodeAction, { token }))).toBe(
+      `/r/${token}?codigo=bloqueado`,
+    );
+    expect(mailed).toEqual([]);
+    expect(await gateOf(token, fake.ip, undefined)).toMatchObject({
+      locked: true,
+    });
+    expect((await codeFor(token)).answer).toBe("bloqueado");
   });
 
   it("a provider that refuses: the page says it was not sent, Sentry hears only the error's kind, and the code does not count as live", async () => {

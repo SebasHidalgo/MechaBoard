@@ -108,6 +108,10 @@ export function dayLong(day: string) {
   return `${d} de ${MONTHS[m - 1]} de ${y}`;
 }
 
+/** A date's words where a line or a sentence starts: Spanish gives days and months no capital elsewhere. */
+export const atStart = (words: string) =>
+  `${words[0].toUpperCase()}${words.slice(1)}`;
+
 /** «jueves 17 de diciembre». */
 export function dayWords(day: string) {
   const [, m, d] = parts(day);
@@ -117,8 +121,7 @@ export function dayWords(day: string) {
 /** «Diciembre de 2026». */
 export function monthTitle(day: string) {
   const [y, m] = parts(day);
-  const name = MONTHS[m - 1];
-  return `${name[0].toUpperCase()}${name.slice(1)} de ${y}`;
+  return `${atStart(MONTHS[m - 1])} de ${y}`;
 }
 
 /** The month's weeks from Monday, its first day given; a day of another month is null. */

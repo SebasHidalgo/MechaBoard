@@ -27,7 +27,7 @@ export const juridica = () => `3101${serial()}`;
 /** A plate: the letters given and six digits. */
 export const plateOf = (letters: string) => `${letters}${serial()}`;
 
-const count = counter(1_000_000, 0);
+const count = counter(1_000_000);
 /** Digits for an email or a name no other run has used. */
 export const stamp = () => `${Date.now()}${count()}`;
 

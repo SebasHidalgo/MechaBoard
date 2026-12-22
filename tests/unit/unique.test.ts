@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fisica,
   juridica,
@@ -12,6 +12,8 @@ import {
 } from "../support/unique";
 
 // F2-J5: the catalog's test drew a plate its shop already had, and failed once in hundreds of runs.
+afterEach(() => vi.useRealTimers());
+
 describe("the tests' own values", () => {
   it.each([
     ["mobile", mobile],
@@ -39,6 +41,16 @@ describe("the tests' own values", () => {
       expect(new Set(drawn.map((v) => v.slice(-3))).size).toBe(200);
     },
   );
+
+  // Two of Playwright's workers made the same account in the same millisecond.
+  it("stamp differs between two workers at one moment of the clock", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const worker = async () => {
+      vi.resetModules();
+      return (await import("../support/unique")).stamp();
+    };
+    expect(await worker()).not.toBe(await worker());
+  });
 
   it("come from the counter alone: no test draws one at random", () => {
     const files = readdirSync("tests", { recursive: true, encoding: "utf8" })

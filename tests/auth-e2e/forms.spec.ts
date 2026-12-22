@@ -229,7 +229,7 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill("no-es-un-correo");
   await page.getByRole("button", { name: "Enviarme un código" }).click();
-  await expect(page.locator("#email-error")).toHaveText(
+  await expect(page.getByLabel("Correo")).toHaveAccessibleDescription(
     "Escriba un correo válido, por ejemplo nombre@gmail.com.",
   );
   await expect(page.getByLabel("Correo")).toHaveValue("no-es-un-correo");
@@ -246,7 +246,7 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   const phone = page.getByLabel(/^Teléfono/);
   await phone.fill("123");
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page.locator("#phone-error")).toHaveText(
+  await expect(phone).toHaveAccessibleDescription(
     "Escriba los 8 dígitos de su teléfono, o déjelo vacío.",
   );
   await expect(phone).toHaveValue("123");

@@ -979,9 +979,9 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     .fill("Beto Ñ Sin");
   await next(page);
 
-  // No shortcuts without scripts: the text alone.
+  // The shortcuts are off without scripts: the text alone.
   await expect(page).toHaveURL(STEP(3));
-  await expect(page.getByRole("button", { name: "Frenos" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Frenos" })).toBeDisabled();
   await page
     .getByRole("textbox", { name: "Lo que dice el cliente" })
     .fill("Ruido atrás.");
@@ -991,8 +991,9 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await page.getByText("Lleno", { exact: true }).click();
   await next(page);
 
-  // Step 5 without scripts: no drawing, the vehicle's zones as a list (its own spec: damages.spec.ts).
+  // Step 5 without scripts: the vehicle's zones as a list, under the drawing (its own spec: damages.spec.ts).
   await expect(page).toHaveURL(STEP(5));
+  await page.getByText("Marcar en una lista", { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Capó: daño" })
     .selectOption("Golpe");
@@ -1034,12 +1035,12 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     damages: [{ zone: "hood", kind: "dent" }],
   });
 
-  // Step 8 without scripts: the two ways to accept are the browser's own radios, no date (F2-J3); the chips for the name need the scripts.
+  // Step 8 without scripts: the two ways to accept are the browser's own radios, no date (F2-J3); the chips for the name are off.
   await expect(
     page.getByRole("radio", { name: "El cliente está aquí: acepta ahora" }),
   ).toBeChecked();
   await expect(page.getByLabel("Fecha", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Beto Ñ Sin" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Beto Ñ Sin" })).toBeDisabled();
   const who = page.getByRole("textbox", { name: "Nombre de quien acepta" });
   await who.fill("Beto Ñ Sin");
   // The box left empty: back at its place as sent (docs/forms.md, "Before the scripts"), nothing received.
@@ -1323,7 +1324,9 @@ test("without scripts, two saves of one step: the choice comes as a page, «Guar
   const saveAs = async (p: Page, text: string) => {
     await p.goto(step3);
     // Typed once the page runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
-    await expect(p.getByText("Toque lo que reporta")).toBeVisible();
+    await expect(
+      p.getByRole("button", { name: "Revisión general" }),
+    ).toBeEnabled();
     await words(p).fill(text);
     await next(p);
     await expect(p).toHaveURL(STEP(4));
@@ -1696,7 +1699,7 @@ test("step 8 and the estimated date by keyboard on a computer: the arrows choose
     page.getByText("Mañana, 4:00 p. m.", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Historial" })).toContainText(
-    "Fecha estimada: Mañana, 4:00 p. m.",
+    "Fecha estimada: mañana, 4:00 p. m.",
   );
   await expect(
     page.getByRole("link", { name: "Cambiar fecha estimada" }),

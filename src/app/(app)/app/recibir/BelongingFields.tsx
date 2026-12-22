@@ -75,7 +75,7 @@ const waits =
 const stops =
   "group-has-[[data-none]:checked]/belongings:border-border-subtle group-has-[[data-none]:checked]/belongings:bg-surface-sunken group-has-[[data-none]:checked]/belongings:text-ink-muted group-has-[[data-none]:checked]/belongings:hover:border-border-subtle";
 const stepButton =
-  "grid w-tap cursor-pointer place-items-center hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken aria-disabled:cursor-not-allowed aria-disabled:text-ink-placeholder aria-disabled:hover:bg-transparent";
+  "absolute inset-y-0 grid w-tap cursor-pointer place-items-center hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken aria-disabled:cursor-not-allowed aria-disabled:text-ink-placeholder aria-disabled:hover:bg-transparent";
 
 export function BelongingFields({
   fields,
@@ -198,7 +198,7 @@ export function BelongingFields({
                   }
                   extra={
                     counted && (
-                      // How many, once chosen: its room kept while hidden, so choosing moves nothing; a field before the scripts, with its two buttons after, in the same room.
+                      // How many, once chosen: its room kept while hidden, so choosing moves nothing; the field, and its two buttons over its ends once the scripts run.
                       <div
                         className={cn(
                           "relative box-content flex w-[calc(var(--spacing-tap)*3)] items-stretch border-x-2 border-border-strong bg-surface-raised text-ink",
@@ -213,7 +213,7 @@ export function BelongingFields({
                             aria-label={`${label}: una menos`}
                             aria-disabled={count(id) <= 1 || undefined}
                             onClick={() => step(id, label, -1)}
-                            className={stepButton}
+                            className={cn(stepButton, "left-0")}
                           >
                             <Minus aria-hidden="true" weight="bold" />
                           </button>
@@ -239,7 +239,7 @@ export function BelongingFields({
                               count(id) >= BELONGINGS_QTY_MAX || undefined
                             }
                             onClick={() => step(id, label, 1)}
-                            className={stepButton}
+                            className={cn(stepButton, "right-0")}
                           >
                             <Plus aria-hidden="true" weight="bold" />
                           </button>

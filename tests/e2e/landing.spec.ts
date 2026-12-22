@@ -1,5 +1,36 @@
 import { expect, test } from "@playwright/test";
 
+// What Next sizes a fallback by: Arial's average width over these letters, in ems.
+const LETTERS = "aaabcdeeeefghiijklmnnoopqrrssttuvwxyz      ";
+const ARIAL = 934.5116 / 2048;
+
+test("a title keeps its width as its face arrives: the fallback is sized for the weight titles use (F2-J5)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const { real, sized } = await page.evaluate(
+    async ([letters, arial]) => {
+      const title = getComputedStyle(document.querySelector("h1")!);
+      const [face, fallback] = title.fontFamily.split(", ");
+      await document.fonts.load(`${title.fontWeight} 40px ${face}`, letters);
+      const span = document.createElement("span");
+      span.style.cssText = `font:${title.fontWeight} 40px ${face};white-space:pre;position:absolute`;
+      span.textContent = letters;
+      document.body.append(span);
+      const rule = [...document.styleSheets]
+        .flatMap((s) => [...s.cssRules])
+        .filter((r) => r instanceof CSSFontFaceRule)
+        .find((r) => r.style.getPropertyValue("font-family") === fallback);
+      return {
+        real: span.getBoundingClientRect().width / letters.length / 40 / arial,
+        sized: parseFloat(rule!.style.getPropertyValue("size-adjust")) / 100,
+      };
+    },
+    [LETTERS, ARIAL] as const,
+  );
+  expect(Math.abs(sized / real - 1)).toBeLessThan(0.03);
+});
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

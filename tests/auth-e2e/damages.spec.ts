@@ -556,8 +556,9 @@ test("without scripts the step is a list of zones, each with its kind and its no
     page.getByRole("textbox", { name: `${zone}: nota`, exact: true });
   const none = page.getByRole("checkbox", { name: "Sin daños visibles" });
 
-  // No drawing: the pickup's zones, by name.
-  await expect(page.locator("svg [data-zone]")).toHaveCount(0);
+  // The drawing only shows what is marked: the pickup's zones are a list folded under it, by name.
+  await expect(page.getByRole("combobox", { name: /: daño$/ })).toHaveCount(0);
+  await page.getByText("Marcar en una lista", { exact: true }).click();
   await expect(page.getByRole("combobox", { name: /: daño$/ })).toHaveCount(
     DRAWINGS.pickup.length,
   );
@@ -602,6 +603,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
 
   // The page left open while the owner saves the step: the choice, both versions in words.
   await page.goto(stepUrl(d.id));
+  await page.getByText("Marcar en una lista", { exact: true }).click();
   await expect(kind("Cajón")).toHaveValue("scratch");
   await kind("Compuerta").selectOption("Golpe");
   await written(

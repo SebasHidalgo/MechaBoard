@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
@@ -35,6 +35,8 @@ export function InviteForm({
   // This variant's address, where a refusal posted before the scripts comes back.
   page: string;
 }) {
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const [state, action, pending] = useActionState(
     staleSafe(reviewInvitation),
     useKept().answer,
@@ -47,7 +49,7 @@ export function InviteForm({
   const errorOf = (name: string) =>
     errors[name] && (
       <p
-        id={`${name}-error`}
+        id={id(`${name}-error`)}
         className="text-app-label font-semibold text-danger"
       >
         {errors[name]}
@@ -56,16 +58,17 @@ export function InviteForm({
   const invalid = (name: string, hint?: string) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint].filter(Boolean).join(" ") ||
-      undefined,
+      [errors[name] && id(`${name}-error`), hint && id(hint)]
+        .filter(Boolean)
+        .join(" ") || undefined,
   });
   const shopField = (
     <div className="grid gap-1.5">
-      <Label htmlFor="shopName">
+      <Label htmlFor={id("shopName")}>
         {owners ? "Nombre del taller nuevo" : "Nombre del taller"}
       </Label>
       <Input
-        id="shopName"
+        id={id("shopName")}
         name="shopName"
         autoComplete="off"
         defaultValue={value("shopName")}
@@ -152,9 +155,9 @@ export function InviteForm({
             </Notice>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="personName">Nombre de la persona</Label>
+            <Label htmlFor={id("personName")}>Nombre de la persona</Label>
             <Input
-              id="personName"
+              id={id("personName")}
               name="personName"
               autoComplete="off"
               defaultValue={value("personName")}
@@ -164,16 +167,19 @@ export function InviteForm({
               {...invalid("personName", "personName-hint")}
             />
             {errorOf("personName")}
-            <p id="personName-hint" className="text-app-label text-ink-muted">
+            <p
+              id={id("personName-hint")}
+              className="text-app-label text-ink-muted"
+            >
               Si el correo ya tiene cuenta, no hace falta: la invitación será
               para otro taller.
             </p>
           </div>
           {shopField}
           <div className="grid gap-1.5">
-            <Label htmlFor="email">Correo</Label>
+            <Label htmlFor={id("email")}>Correo</Label>
             <Input
-              id="email"
+              id={id("email")}
               name="email"
               type="email"
               inputMode="email"
@@ -189,7 +195,7 @@ export function InviteForm({
               {...invalid("email", "email-hint")}
             />
             {errorOf("email")}
-            <p id="email-hint" className="text-app-label text-ink-muted">
+            <p id={id("email-hint")} className="text-app-label text-ink-muted">
               Solo con este correo se puede abrir el taller. La invitación sirve
               14 días y una sola vez.
             </p>

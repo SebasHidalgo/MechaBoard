@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import {
   addDays,
   addMonths,
@@ -8,12 +8,15 @@ import {
   monthTitle,
   weekdayIndex,
 } from "../../src/lib/calendar";
+import { oneDay } from "../support/test";
 
 // The date and time pickers on the living guide, the browser in English (docs/forms.md, "Dates and times", F2-H2).
 
+const test = base.extend<{ oneDay: void }>({ oneDay });
+
 test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
-// Costa Rica's day as each test starts, not as the worker did: the page's own is read as it is drawn, a moment later.
+// Costa Rica's day as each test starts, not as the worker did; the page's own is the same day (oneDay).
 let today = "";
 test.beforeEach(() => {
   today = new Intl.DateTimeFormat("en-CA", {

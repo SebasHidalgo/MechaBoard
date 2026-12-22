@@ -6,10 +6,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cn } from "@/lib/utils";
 import { discardDraftAction } from "./actions";
 import { sentTyped } from "./carried";
 
-// «Descartar recepción»: through its confirmation, so it needs the scripts; untouched, a draft goes by itself after 7 days.
+// «Descartar recepción»: through its confirmation, so it needs the scripts, its room kept until they run; untouched, a draft goes by itself after 7 days.
 export function DiscardDraft({
   shopId,
   receptionId,
@@ -24,7 +25,6 @@ export function DiscardDraft({
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const live = useHydrated();
-  if (!live) return null;
   return (
     <>
       <Button
@@ -32,7 +32,7 @@ export function DiscardDraft({
         variant="ghost"
         size="lg"
         onClick={() => setOpen(true)}
-        className="px-0"
+        className={cn("px-0", !live && "invisible noscript:hidden")}
       >
         <Trash aria-hidden="true" weight="bold" />
         Descartar recepción

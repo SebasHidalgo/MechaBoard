@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { topics } from "@/shared/live";
 import type { Draft } from "@/server/modules/receptions/receptions";
+import { Region } from "@/components/ui/region";
 import { DiscardDraft } from "./DiscardDraft";
 import { PresenceLine } from "./ReceptionLive";
 import { missingLine, summaryOf } from "./Recorded";
@@ -114,7 +115,7 @@ function StepList({
                   formNoValidate
                   className={cn(
                     opens,
-                    "cursor-pointer group-has-[#nuevo-dueno]/pasos:hidden",
+                    "cursor-pointer group-has-[[data-new-owner]]/pasos:hidden",
                   )}
                 >
                   {inner}
@@ -123,7 +124,7 @@ function StepList({
                   href={stepHref(draft.id, s.n)}
                   className={cn(
                     opens,
-                    "hidden group-has-[#nuevo-dueno]/pasos:flex",
+                    "hidden group-has-[[data-new-owner]]/pasos:flex",
                   )}
                 >
                   {inner}
@@ -213,10 +214,7 @@ export function Frame({
         />
       </aside>
 
-      <section
-        aria-labelledby="step-title"
-        className="grid min-w-0 content-start gap-4"
-      >
+      <Region className="grid min-w-0 content-start gap-4">
         <div className="relative grid gap-3 lg:hidden">
           {/* Its own row's end holds «Salir»; the steps open under the count, a new step closed again. */}
           <details key={current} className="group">
@@ -284,7 +282,7 @@ export function Frame({
             />
           </div>
         )}
-      </section>
+      </Region>
     </div>
   );
 }

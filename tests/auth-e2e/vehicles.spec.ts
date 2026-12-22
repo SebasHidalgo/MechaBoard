@@ -411,7 +411,6 @@ test("the plate and the type are independent: the whole plate as written, an exa
     0,
   );
   await expect(page.getByText("Otra placa")).toHaveCount(0);
-  await expect(page.locator("#plate-class")).toHaveCount(0);
 
   // Written whole, letters included; no type moves or refuses it, only its example follows the type.
   await plate(page).pressSequentially("mot123456");

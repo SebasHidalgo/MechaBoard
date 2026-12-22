@@ -3,6 +3,7 @@
 import { Check } from "@phosphor-icons/react/dist/ssr";
 import { useId } from "react";
 import { FieldError } from "@/components/ui/field-error";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 // A step's choices as chips (steps 4 to 6): a checkbox each, ink once chosen, the keyboard's ring around the whole of it.
@@ -31,7 +32,7 @@ export function NoneChoice({
   name: string;
   label: string;
   defaultChecked: boolean;
-  // With scripts, while the part holds something: the line says how to free it.
+  // While the part holds something: the line says how to free it, before the scripts too, so they move nothing (F2-J5).
   held: boolean;
   heldNote: string;
   problem?: string;
@@ -41,17 +42,20 @@ export function NoneChoice({
   holds: () => boolean;
 }) {
   const id = useId();
+  const stops = useHydrated() && held;
+  // Both chosen before the scripts: the refusal alone says it.
+  const noted = held && !problem;
   return (
     <div className="grid gap-1.5">
       <div
         data-step-missing={missing || undefined}
-        className={cn(chip, held && heldChip)}
+        className={cn(chip, stops && heldChip)}
       >
         <label
           className={cn(
             chipLabel,
             "justify-center",
-            held && "cursor-not-allowed",
+            stops && "cursor-not-allowed",
           )}
         >
           <input
@@ -59,10 +63,10 @@ export function NoneChoice({
             name={name}
             value="1"
             defaultChecked={defaultChecked}
-            aria-disabled={held || undefined}
+            aria-disabled={stops || undefined}
             aria-invalid={problem ? true : undefined}
             aria-describedby={
-              [held && `${id}-nota`, problem && `${id}-error`]
+              [noted && `${id}-nota`, problem && `${id}-error`]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
@@ -78,7 +82,7 @@ export function NoneChoice({
           {label}
         </label>
       </div>
-      {held && (
+      {noted && (
         <p id={`${id}-nota`} className="text-app-label text-ink-muted">
           {heldNote}
         </p>

@@ -25,6 +25,7 @@ CREATE TRIGGER profiles_account AFTER DELETE ON public.profiles FOR EACH ROW EXE
 CREATE TRIGGER profiles_link AFTER INSERT OR UPDATE OF id ON public.profiles FOR EACH ROW EXECUTE FUNCTION app.profiles_link()
 CREATE TRIGGER reception_conflicts_guard BEFORE INSERT OR UPDATE ON public.reception_conflicts FOR EACH ROW EXECUTE FUNCTION app.reception_conflicts_guard()
 CREATE TRIGGER reception_evidence_gone AFTER DELETE ON public.reception_evidence FOR EACH ROW EXECUTE FUNCTION app.reception_evidence_gone()
+CREATE TRIGGER live_signal AFTER UPDATE ON public.reception_links FOR EACH ROW WHEN ((old.locked_at IS DISTINCT FROM new.locked_at)) EXECUTE FUNCTION app.live_signal()
 CREATE TRIGGER reception_links_guard BEFORE INSERT OR UPDATE ON public.reception_links FOR EACH ROW EXECUTE FUNCTION app.reception_links_guard()
 CREATE TRIGGER live_signal AFTER INSERT OR DELETE ON public.reception_photos FOR EACH ROW EXECUTE FUNCTION app.live_signal()
 CREATE TRIGGER reception_photos_gone AFTER DELETE ON public.reception_photos FOR EACH ROW EXECUTE FUNCTION app.reception_photos_gone()

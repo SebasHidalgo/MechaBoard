@@ -13,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { crDay, estimateShown, receptionNumber } from "@/lib/acceptance";
 import { brand } from "@/lib/brand";
-import { dayLong } from "@/lib/calendar";
+import { atStart, dayLong } from "@/lib/calendar";
 import {
   CORRECT_TITLE,
   correctHref,
@@ -33,6 +33,7 @@ import { withThumbs } from "@/server/modules/receptions/photos";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { Heading, Row } from "../../clientes/parts";
 import { AddPhoto } from "../../recibir/AddPhoto";
 import { ownerName } from "../../recibir/parts";
@@ -101,7 +102,7 @@ export default async function Page({
           ? `${roleName("reception")} corrige solo el día en que se recibió. Para corregirla, pídaselo a ${roleName("admin")} o al ${roleName("owner")}.`
           : null
       : null;
-  // Each estimated date set and the acceptance through the link, newest first, with who and when.
+  // Each estimated date set, the acceptance through the link and each lock of one (F2-J5, for the roles that see it), newest first, with who and when.
   const history = [
     ...r.estimates.map((e) => ({
       key: e.id,
@@ -119,14 +120,24 @@ export default async function Page({
           },
         ]
       : []),
+    ...(links?.lines ?? []).flatMap((l) =>
+      l.lockedAt
+        ? [
+            {
+              key: `bloqueo-${l.id}`,
+              what: "Enlace bloqueado por intentos fallidos",
+              who: "Después de 10 códigos equivocados seguidos",
+              at: l.lockedAt,
+            },
+          ]
+        : [],
+    ),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
-  // The link the customer holds now, as the page words it.
-  const liveLine = liveLink
-    ? {
-        id: liveLink.id,
-        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayLong(crDay(liveLink.expiresAt))}.`,
-      }
-    : null;
+  // The link the customer holds now; its dates are its line's, below.
+  const live = liveLink && {
+    id: liveLink.id,
+    locked: liveLink.lockedAt !== null,
+  };
   // Send, resend, copy and revoke, or the email the link needs first (F2-J4), and each link made: in the acceptance while it waits, apart after.
   const linkActions = links && (
     <>
@@ -142,12 +153,12 @@ export default async function Page({
           >
             <LinkEmailForm shopId={ctx.shopId} receptionId={r.id} />
           </KeptForm>
-          {liveLine && (
+          {live && (
             <CustomerLink
               shopId={ctx.shopId}
               receptionId={r.id}
               formToken={newFormToken()}
-              live={liveLine}
+              live={live}
               before
               closed={null}
               whatsapp={links.whatsapp}
@@ -160,7 +171,7 @@ export default async function Page({
           shopId={ctx.shopId}
           receptionId={r.id}
           formToken={newFormToken()}
-          live={liveLine}
+          live={live ?? null}
           before={links.lines.length > 0}
           closed={
             links.closed === "anulada"
@@ -186,9 +197,13 @@ export default async function Page({
                   ? ended(
                       `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
                     )
-                  : l.expiresAt > now
-                    ? `Activo: vence el ${dayLong(crDay(l.expiresAt))}.`
-                    : `Venció el ${dayLong(crDay(l.expiresAt))}.`}
+                  : l.expiresAt > now && l.lockedAt
+                    ? ended(
+                        `Bloqueado por intentos fallidos el ${momentShown(l.lockedAt)}`,
+                      )
+                    : l.expiresAt > now
+                      ? `Activo: vence el ${dayLong(crDay(l.expiresAt))}.`
+                      : `Venció el ${dayLong(crDay(l.expiresAt))}.`}
               </span>
             </li>
           ))}
@@ -228,7 +243,7 @@ export default async function Page({
         lead={ended(`Recibida el ${momentShown(r.receivedAt)}`)}
       />
       {r.voided && (
-        <Notice tone="danger" title="Esta recepción está anulada">
+        <Notice tone="danger" title="Queda solo para consulta">
           <span className="grid gap-1">
             <span className="numeric">
               {ended(
@@ -259,14 +274,14 @@ export default async function Page({
       )}
       <div className="grid items-start gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-10">
         <div className="grid gap-8 md:gap-10">
-          <section aria-labelledby="entrega" className="grid gap-4">
-            <Heading id="entrega">Entrega</Heading>
+          <Region className="grid gap-4">
+            <Heading>Entrega</Heading>
             <div className="overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
               <dl className="divide-y-2 divide-border-subtle">
                 <Row term="Fecha estimada">
                   {r.promisedAt ? (
                     <span className="numeric text-app-field font-bold">
-                      {estimateShown(r.promisedAt, now)}
+                      {atStart(estimateShown(r.promisedAt, now))}
                     </span>
                   ) : (
                     <span className="font-semibold">
@@ -274,7 +289,10 @@ export default async function Page({
                     </span>
                   )}
                   {r.estimateClosed === null && (
-                    <Link href={estimateHref(r.id)} className={link}>
+                    <Link
+                      href={estimateHref(r.id)}
+                      className={cn(link, "-mb-2.5")}
+                    >
                       {r.promisedAt
                         ? "Cambiar fecha estimada"
                         : "Poner fecha estimada"}
@@ -284,7 +302,7 @@ export default async function Page({
                 <Row term="Vehículo">
                   <Link
                     href={`/app/vehiculos/${r.vehicle.id}`}
-                    className="inline-flex min-h-tap items-center gap-3 rounded-control focus-visible:outline-3 focus-visible:outline-focus"
+                    className="-my-2.5 inline-flex min-h-tap items-center gap-3 rounded-control focus-visible:outline-3 focus-visible:outline-focus"
                   >
                     <PlateBadge size="sm" plate={plate} />
                     <span className="font-semibold break-words underline underline-offset-4">
@@ -294,7 +312,10 @@ export default async function Page({
                 </Row>
                 <Row term="Cliente">
                   {r.owner.name ? (
-                    <Link href={`/app/clientes/${r.owner.id}`} className={link}>
+                    <Link
+                      href={`/app/clientes/${r.owner.id}`}
+                      className={cn(link, "-my-2.5")}
+                    >
                       {r.owner.name}
                     </Link>
                   ) : (
@@ -340,22 +361,20 @@ export default async function Page({
                 <blockquote className="break-words">{accepted.text}</blockquote>
               </figure>
             </div>
-          </section>
+          </Region>
           {links && !pending && (
             // The customer's copy (R10, F2-J), where it sat before F2-J3; only the roles that see contacts.
-            <section aria-labelledby="enlace" className="grid gap-4">
-              <Heading id="enlace">Enlace del cliente</Heading>
+            <Region className="grid gap-4">
+              <Heading>Enlace del cliente</Heading>
               <p className="max-w-[62ch] text-ink-muted">
                 {`El cliente abre su comprobante en el teléfono, sin entrar a ${brand.name}, con un código que le llega a su correo: lo anotado, los daños, las fotos y lo que aceptó.`}
               </p>
               {linkActions}
-            </section>
+            </Region>
           )}
           {history.length > 0 && (
-            <section aria-labelledby="historial" className="grid gap-4">
-              <Heading id="historial" count={history.length}>
-                Historial
-              </Heading>
+            <Region className="grid gap-4">
+              <Heading count={history.length}>Historial</Heading>
               <ol className={listClass}>
                 {history.map((h) => (
                   <li key={h.key} className="grid gap-0.5 px-4 py-3">
@@ -366,12 +385,12 @@ export default async function Page({
                   </li>
                 ))}
               </ol>
-            </section>
+            </Region>
           )}
         </div>
         <div className="grid gap-8 md:gap-10">
-          <section aria-labelledby="anotado" className="grid gap-4">
-            <Heading id="anotado">Lo anotado</Heading>
+          <Region className="grid gap-4">
+            <Heading>Lo anotado</Heading>
             <Recorded
               shown={{
                 ...r,
@@ -400,12 +419,10 @@ export default async function Page({
                 extras={r.photos.filter((p) => p.slot === "extra").length}
               />
             )}
-          </section>
+          </Region>
           {r.corrections.length > 0 && (
-            <section aria-labelledby="correcciones" className="grid gap-4">
-              <Heading id="correcciones" count={r.corrections.length}>
-                Correcciones
-              </Heading>
+            <Region className="grid gap-4">
+              <Heading count={r.corrections.length}>Correcciones</Heading>
               <ol className={listClass}>
                 {r.corrections.map((c) => {
                   const sides = correctionSides({
@@ -446,21 +463,15 @@ export default async function Page({
                   );
                 })}
               </ol>
-            </section>
+            </Region>
           )}
         </div>
       </div>
       {r.canVoid && (
-        <section
-          aria-labelledby="anular"
-          className="grid justify-items-start gap-3 border-t-2 border-border-subtle pt-6"
-        >
-          <h2
-            id="anular"
-            className="font-display text-app-title font-extrabold"
-          >
+        <Region className="grid justify-items-start gap-3 border-t-2 border-border-subtle pt-6">
+          <RegionTitle className="font-display text-app-title font-extrabold">
             Anular
-          </h2>
+          </RegionTitle>
           <p className="max-w-[62ch] text-ink-muted">
             Si se recibió por error, anúlela. Conserva su número, que no se usa
             de nuevo, y lo que se anotó queda para consulta.
@@ -476,7 +487,7 @@ export default async function Page({
           >
             Anular recepción
           </Link>
-        </section>
+        </Region>
       )}
     </div>
   );

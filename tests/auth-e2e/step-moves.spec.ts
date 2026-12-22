@@ -29,8 +29,8 @@ const words = (page: Page) =>
 // Step 3 loaded: its shortcuts come with the scripts, so its field is hydrated (React rewrites a textarea's value then).
 async function typable(page: Page) {
   await expect(
-    page.getByRole("group", { name: "Toque lo que reporta" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Revisión general" }),
+  ).toBeEnabled();
   return words(page);
 }
 // A step of the list: a button on a step's form, a link elsewhere; the phone's step header opens it.
@@ -92,7 +92,7 @@ test("a step chosen in the list saves what was typed and goes, never asking, on 
   await go(page, "Revisión y aceptación");
   await expect(page).toHaveURL(at(d.id, 8));
   expect(await row(d.id)).toMatchObject({ step: 7, reported: null });
-  const missing = page.locator("#faltan-pasos");
+  const missing = page.locator(`#faltan-${d.id}`);
   await expect(
     missing.getByRole("link", { name: /^Paso 3, Qué reporta el cliente/ }),
   ).toBeVisible();

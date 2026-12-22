@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, overLabel } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -104,33 +104,32 @@ export function ShopFields({
             <Label id={id("province-label")} htmlFor={id("province")}>
               Provincia
             </Label>
-            <div className="flex flex-wrap items-start gap-2">
-              <div className="min-w-40 flex-1">
-                <Select
-                  id={id("province")}
-                  name="province"
-                  labelId={id("province-label")}
-                  placeholder="Elija la provincia"
-                  options={PROVINCES.map((p) => ({
-                    value: p.code,
-                    label: p.name,
-                  }))}
-                  defaultValue={defaults.province}
-                  // A province chosen before the scripts ran is the one the canton list follows.
-                  onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
-                  required
-                  invalid={!!error("canton")}
-                  describedBy={error("canton") ? id("canton-error") : undefined}
-                />
-              </div>
+            <div className="relative">
+              <Select
+                id={id("province")}
+                name="province"
+                labelId={id("province-label")}
+                placeholder="Elija la provincia"
+                options={PROVINCES.map((p) => ({
+                  value: p.code,
+                  label: p.name,
+                }))}
+                defaultValue={defaults.province}
+                // A province chosen before the scripts ran is the one the canton list follows.
+                onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
+                required
+                invalid={!!error("canton")}
+                describedBy={error("canton") ? id("canton-error") : undefined}
+              />
               {!live && (
                 <Button
                   type="submit"
                   name={RELOAD}
                   value="cantones"
                   variant="outline"
+                  size="sm"
                   formNoValidate
-                  className="min-h-13 shrink-0"
+                  className={overLabel}
                 >
                   Ver cantones
                 </Button>

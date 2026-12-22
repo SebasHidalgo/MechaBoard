@@ -336,7 +336,7 @@ test("the name step keeps what was typed before the scripts arrived", async ({
   await page.getByText("Dueña · Mecánica").click();
   release();
   await page.waitForFunction(() =>
-    Object.keys(document.getElementById("name") ?? {}).some((k) =>
+    Object.keys(document.querySelector('input[name="name"]') ?? {}).some((k) =>
       k.startsWith("__reactProps"),
     ),
   );

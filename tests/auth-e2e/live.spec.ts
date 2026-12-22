@@ -151,7 +151,7 @@ const words = (page: Page) =>
   page.getByRole("textbox", { name: "Lo que dice el cliente" });
 // A step's page once it runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
 const running = (page: Page) =>
-  expect(page.getByText("Toque lo que reporta")).toBeVisible();
+  expect(page.getByRole("button", { name: "Revisión general" })).toBeEnabled();
 const presence = (page: Page) => page.locator("[data-presence]");
 const stepUrl = (id: string, n: number) =>
   `/app/recibir?recepcion=${id}&paso=${n}`;
@@ -1031,7 +1031,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
   await owner.getByRole("button", { name: "Anular recepción" }).click();
   await owner.getByRole("button", { name: "Sí, anular" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
-  await expect(lucia.getByText("Esta recepción está anulada")).toBeVisible();
+  await expect(lucia.getByText("Queda solo para consulta")).toBeVisible();
   await expect(lucia.getByText("Motivo: Se recibió por error.")).toBeVisible();
   await expect(lucia.getByRole("link", { name: /^Corregir/ })).toHaveCount(0);
   for (const page of [admin, lucia])

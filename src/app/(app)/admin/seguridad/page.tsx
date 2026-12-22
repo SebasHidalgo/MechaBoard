@@ -18,6 +18,7 @@ import { ListHead, date } from "../(panel)/parts";
 import { EnrolButton } from "./EnrolButton";
 import { FactorRow } from "./FactorRow";
 import { NotFoundPage } from "@/components/page-answers";
+import { Region, RegionList, RegionTitle } from "@/components/ui/region";
 
 export const generateMetadata = adminTitle({
   title: "Seguridad",
@@ -124,16 +125,9 @@ export default async function Page({
           }
         />
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
-          <section aria-labelledby="apps-title" className="grid min-w-0 gap-3">
-            <ListHead
-              id="apps-title"
-              title="Sus apps autenticadoras"
-              count={factors.length}
-            />
-            <ul
-              aria-labelledby="apps-title"
-              className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
-            >
+          <Region className="grid min-w-0 gap-3">
+            <ListHead title="Sus apps autenticadoras" count={factors.length} />
+            <RegionList className="divide-y-2 divide-border-subtle overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
               {factors.map((f) => (
                 <FactorRow
                   key={f.id}
@@ -143,24 +137,21 @@ export default async function Page({
                   left={factors.length - 1}
                 />
               ))}
-            </ul>
+            </RegionList>
             {!two && (
               <p className="text-app-label text-ink-muted">
                 Con una sola app no se puede quitar: Administración siempre pide
                 un código.
               </p>
             )}
-          </section>
-          <aside
-            aria-labelledby="add-title"
+          </Region>
+          <Region
+            as="aside"
             className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-paper p-5"
           >
-            <h2
-              id="add-title"
-              className="font-display text-app-title font-extrabold"
-            >
+            <RegionTitle className="font-display text-app-title font-extrabold">
               Otra app
-            </h2>
+            </RegionTitle>
             {scanning && <Expired />}
             {two ? (
               <p className="text-app-label text-ink-muted">
@@ -186,7 +177,7 @@ export default async function Page({
             >
               <a href="/admin">Ir a Administración</a>
             </Button>
-          </aside>
+          </Region>
         </div>
       </div>
     </AdminFrame>

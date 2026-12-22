@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
+import { CodeField } from "@/components/ui/code-field";
 import { PageHeader } from "@/components/ui/page-header";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { brand } from "@/lib/brand";
@@ -13,7 +14,6 @@ import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { AuthFrame } from "../AuthFrame";
 import { HowItWorks } from "@/components/ui/how-it-works";
-import { CodeField } from "../CodeField";
 import { confirmFactor, verifyFactor } from "./factor-actions";
 
 // A new app's QR and its first code, or the code on the way in, typed into six boxes.

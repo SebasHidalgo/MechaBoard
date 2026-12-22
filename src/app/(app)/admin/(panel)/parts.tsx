@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { TARGET_ROW } from "@/components/ui/trail-text";
+import { RegionList, RegionTitle } from "@/components/ui/region";
 
 // What Administración's pages share: a list's head, a table that stacks on phones, an empty list, and the dates.
 
@@ -33,20 +34,12 @@ export const longDay = (d: Date) => longDayFmt.format(d);
 export const hour = (d: Date) => hourFmt.format(d);
 
 // A list's heading with how many it holds, as Equipo's.
-export function ListHead({
-  id,
-  title,
-  count,
-}: {
-  id: string;
-  title: string;
-  count: number;
-}) {
+export function ListHead({ title, count }: { title: string; count: number }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 id={id} className="font-display text-app-title font-extrabold">
+      <RegionTitle className="font-display text-app-title font-extrabold">
         {title}
-      </h2>
+      </RegionTitle>
       <span
         aria-hidden="true"
         className="grid h-7 min-w-7 place-items-center rounded-pill border-2 border-border-strong bg-surface-paper px-2 numeric text-app-label font-bold"
@@ -59,13 +52,11 @@ export function ListHead({
 
 // A white panel: from 1024 px a paper head row over hairline rows, the columns `grid` sets; on phones each row a card of its own lines.
 export function Table({
-  labelledBy,
   label,
   heads,
   grid,
   children,
 }: {
-  labelledBy?: string;
   label?: string;
   heads: string[];
   grid: string;
@@ -86,13 +77,12 @@ export function Table({
           </span>
         ))}
       </div>
-      <ul
-        aria-labelledby={labelledBy}
+      <RegionList
         aria-label={label}
         className="divide-y-2 divide-border-subtle"
       >
         {children}
-      </ul>
+      </RegionList>
     </div>
   );
 }

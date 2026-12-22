@@ -24,7 +24,7 @@ import {
   receptionNumber,
 } from "@/lib/acceptance";
 import { belongingShown, storedBelongings } from "@/lib/belongings";
-import { dayLong } from "@/lib/calendar";
+import { atStart, dayLong } from "@/lib/calendar";
 import { ended, momentShown } from "@/lib/corrections";
 import { plateShown, vehicleLine, whatsappLink } from "@/lib/customer-display";
 import {
@@ -41,17 +41,26 @@ import { cn } from "@/lib/utils";
 import { newFormToken } from "@/server/actions/once";
 import { clientIp } from "@/server/ip";
 import {
+  type Gate as GateState,
   gateOf,
   SESSION_COOKIE,
 } from "@/server/modules/receptions/link-access";
 import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
 import { acceptReceiptAction, leaveLinkAction } from "./actions";
-import { CODE_ANSWERS, Gate } from "./Gate";
+import { CODE_ANSWERS, CodeAsk, CodeNotices, type CodeSaid } from "./CodeAsk";
+import { Gate } from "./Gate";
 import { PageForm } from "./PageForm";
-import { Block, Limited, ShopFooter, ShopHeader, Unavailable } from "./parts";
+import {
+  Block,
+  Limited,
+  ShopContact,
+  ShopFooter,
+  ShopHeader,
+  Unavailable,
+} from "./parts";
 import { SubmitButton } from "./SubmitButton";
 
-// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too; F2-J4: only within a session after a code by email.
+// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too; F2-J4: only within a session after a code by email; F2-J5: «Acepto» only with a code of the last 30 minutes, asked where it is.
 export const instant = false;
 
 // The link, the request's IP and this browser's session cookie, for the link's path alone.
@@ -81,7 +90,14 @@ export async function generateMetadata(
 }
 
 // «Acepto»'s answer, by its code in the address; each shown only when the page's own state agrees.
-const ANSWERS = ["aceptada", "ya", "nombre", "cambio", "error"] as const;
+const ANSWERS = [
+  "aceptada",
+  "ya",
+  "nombre",
+  "cambio",
+  "renovar",
+  "error",
+] as const;
 type Said = (typeof ANSWERS)[number];
 
 export default async function Page({
@@ -98,27 +114,33 @@ export default async function Page({
   // Nothing of the reception is read before the session: the gate's own facts alone (F2-J4).
   const r = g.session ? await receiptOf(v.token, v.ip, v.session) : null;
   if (r === "limit") return <Limited />;
+  const code = CODE_ANSWERS.find((a) => a === q.codigo) ?? null;
   if (!r)
     return (
       <Gate
         g={g}
         token={v.token}
-        said={CODE_ANSWERS.find((a) => a === q.codigo) ?? null}
+        said={code}
+        remember={q.recordar === "1"}
         ended={q.acepto === "sesion"}
       />
     );
   const said = ANSWERS.find((a) => a === q.acepto) ?? null;
-  return <ReceiptPage r={r} token={v.token} said={said} />;
+  return <ReceiptPage r={r} g={g} token={v.token} said={said} code={code} />;
 }
 
 function ReceiptPage({
   r,
+  g,
   token,
   said,
+  code,
 }: {
   r: Receipt;
+  g: GateState;
   token: string;
   said: Said | null;
+  code: CodeSaid | null;
 }) {
   const now = new Date();
   const voided = r.status === "voided";
@@ -178,11 +200,11 @@ function ReceiptPage({
           </Notice>
         )}
         {voided && (
-          <Notice tone="danger" title="Esta recepción está anulada">
+          <Notice tone="danger" title="Queda solo para consulta">
             <span className="numeric">
               {r.voided_at
-                ? `${ended(`El taller la anuló el ${momentShown(r.voided_at)}`)} Lo anotado queda aquí para consulta.`
-                : "Lo anotado queda aquí para consulta."}
+                ? ended(`El taller la anuló el ${momentShown(r.voided_at)}`)
+                : "Si tiene dudas, llame al taller."}
             </span>
           </Notice>
         )}
@@ -250,8 +272,8 @@ function ReceiptPage({
               </p>
               {r.promised_at ? (
                 <>
-                  <p className="font-display numeric text-app-title font-extrabold first-letter:uppercase">
-                    {estimateShown(r.promised_at, now)}
+                  <p className="font-display numeric text-app-title font-extrabold">
+                    {atStart(estimateShown(r.promised_at, now))}
                   </p>
                   {r.estimate_set_at && (
                     <p className="numeric text-app-label text-ink-muted">
@@ -457,8 +479,9 @@ function ReceiptPage({
               </Notice>
             )}
             <p>
-              Si lo anotado está bien, escriba su nombre completo y toque
-              «Acepto». Su nombre queda como su firma, con la fecha y la hora.
+              {g.fresh
+                ? "Si lo anotado está bien, escriba su nombre completo y toque «Acepto». Su nombre queda como su firma, con la fecha y la hora."
+                : "Si lo anotado está bien, confirme con un código nuevo que es usted. Después escriba su nombre completo y toque «Acepto»."}
             </p>
             <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
               <figcaption className="text-app-label text-ink-muted">
@@ -472,40 +495,54 @@ function ReceiptPage({
                 {r.terms_text}
               </blockquote>
             </figure>
-            {/* A failure: here before the scripts, in the form with them. */}
-            {said === "error" && failed}
-            <PageForm
-              action={acceptReceiptAction}
-              formToken={newFormToken()}
-              failed={failed}
-              className="grid gap-4"
-            >
-              <input type="hidden" name="token" value={token} />
-              {/* What this page showed: changed meanwhile, the database asks to review it again. */}
-              <input type="hidden" name="seen" value={r.seen} />
-              <div className="grid gap-1.5">
-                <label htmlFor="nombre" className="text-app-label font-bold">
-                  Su nombre completo
-                </label>
-                <Input
-                  id="nombre"
-                  name="name"
-                  required
-                  maxLength={ACCEPTED_BY_MAX}
-                  autoComplete="name"
-                  autoCapitalize="words"
-                  aria-invalid={nameProblem ? true : undefined}
-                  aria-describedby={
-                    nameProblem ? "nombre-error texto" : "texto"
-                  }
-                  className="sm:max-w-md"
-                />
-                {nameProblem && (
-                  <FieldError id="nombre-error">{nameProblem}</FieldError>
-                )}
-              </div>
-              <SubmitButton>Acepto</SubmitButton>
-            </PageForm>
+            {!g.fresh ? (
+              <Renew
+                g={g}
+                token={token}
+                code={code}
+                tried={said === "renovar"}
+              />
+            ) : (
+              <>
+                {/* A failure: here before the scripts, in the form with them. */}
+                {said === "error" && failed}
+                <PageForm
+                  action={acceptReceiptAction}
+                  formToken={newFormToken()}
+                  failed={failed}
+                  className="grid gap-4"
+                >
+                  <input type="hidden" name="token" value={token} />
+                  {/* What this page showed: changed meanwhile, the database asks to review it again. */}
+                  <input type="hidden" name="seen" value={r.seen} />
+                  <div className="grid gap-1.5">
+                    <label
+                      htmlFor="nombre"
+                      className="text-app-label font-bold"
+                    >
+                      Su nombre completo
+                    </label>
+                    <Input
+                      id="nombre"
+                      name="name"
+                      required
+                      maxLength={ACCEPTED_BY_MAX}
+                      autoComplete="name"
+                      autoCapitalize="words"
+                      aria-invalid={nameProblem ? true : undefined}
+                      aria-describedby={
+                        nameProblem ? "nombre-error texto" : "texto"
+                      }
+                      className="sm:max-w-md"
+                    />
+                    {nameProblem && (
+                      <FieldError id="nombre-error">{nameProblem}</FieldError>
+                    )}
+                  </div>
+                  <SubmitButton>Acepto</SubmitButton>
+                </PageForm>
+              </>
+            )}
             <p className="text-app-label text-ink-muted">
               ¿Algo no está bien? No acepte:{" "}
               <a
@@ -577,6 +614,57 @@ function ReceiptPage({
         </ShopFooter>
       </main>
     </div>
+  );
+}
+
+// The acceptance on a remembered device whose code is older than 30 minutes (F2-J5): a new one, asked where «Acepto» will be.
+function Renew({
+  g,
+  token,
+  code,
+  tried,
+}: {
+  g: GateState;
+  token: string;
+  code: CodeSaid | null;
+  // «Acepto» was pressed on a page left open past the 30 minutes.
+  tried: boolean;
+}) {
+  return (
+    <>
+      {tried && (
+        <Notice tone="warning" title="Todavía no quedó aceptada">
+          Su último código ya tenía más de 30 minutos. Confirme con uno nuevo y
+          acepte de nuevo.
+        </Notice>
+      )}
+      <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-5 sm:p-7">
+        <div className="grid gap-1.5">
+          <h3 className="font-display text-app-heading font-extrabold">
+            {g.locked ? "Este enlace está bloqueado" : "Confirme que es usted"}
+          </h3>
+          <p className="text-pretty text-ink-muted">
+            {g.locked
+              ? "Lo bloqueamos por seguridad: se escribieron muchos códigos equivocados seguidos. Para aceptar, pídale al taller un enlace nuevo."
+              : "Para aceptar hace falta un código de los últimos 30 minutos."}
+          </p>
+        </div>
+        {g.locked ? (
+          <ShopContact phone={g.shopPhone} whatsapp={g.shopWhatsapp} />
+        ) : (
+          <>
+            <CodeNotices g={g} said={code} />
+            <CodeAsk
+              g={g}
+              token={token}
+              said={code}
+              remember={null}
+              from="acepto"
+            />
+          </>
+        )}
+      </div>
+    </>
   );
 }
 

@@ -89,17 +89,25 @@ export function estimateOf(
 export const hourKept = (printed: string) =>
   printed.replace(/\s*([ap])\.\s*m\./u, "\u00a0$1.\u00a0m.");
 
-/** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
+/** «hoy, 4:00 p. m.», «mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.»; where a line starts, through atStart. */
 export function estimateShown(at: Date, now: Date) {
   const day = crDay(at);
   const today = crDay(now);
   const words =
     day === today
-      ? "Hoy"
+      ? "hoy"
       : day === addDays(today, 1)
-        ? "Mañana"
+        ? "mañana"
         : dayWords(day);
   return `${words}, ${hourKept(timeShown(crTime(at)))}`;
+}
+
+/** When a wait ends, inside a sentence: «a las 3:45 p. m.» of today, or «mañana, 12:00 a. m.»; to the minute it is over. */
+export function waitShown(until: Date, now: Date) {
+  const at = new Date(Math.ceil(until.getTime() / 60_000) * 60_000);
+  if (crDay(at) !== crDay(now)) return estimateShown(at, now);
+  const hour = hourKept(timeShown(crTime(at)));
+  return `${hour.startsWith("1:") ? "a la" : "a las"} ${hour}`;
 }
 
 /** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now; each cause its own words (F2-H2). */

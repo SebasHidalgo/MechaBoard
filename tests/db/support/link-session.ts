@@ -31,24 +31,50 @@ export async function checked(
   code: string,
   session = randomBytes(32).toString("base64url"),
   ip = ipHash(),
+  { remember = false, current = "" } = {},
 ) {
   const rows = await as(
     "app_guest",
     {},
-    "SELECT app.link_code_check($1, $2, $3, $4) AS answer",
-    [hash(token), ip, code, hash(session)],
+    "SELECT app.link_code_check($1, $2, $3, $4, $5, $6) AS answer",
+    [hash(token), ip, code, hash(session), remember, hash(current)],
   );
   if (typeof rows === "string") return rows;
   return rows[0].answer as string | null;
 }
 
-/** A live session's token on the link: a new code, confirmed. */
-export async function sessionOn(token: string) {
+/** A live session's token on the link: a new code, confirmed; remembered for 7 days, or in the place of this browser's `current` one, when said. */
+export async function sessionOn(
+  token: string,
+  on: { remember?: boolean; current?: string } = {},
+) {
   await codesAged(token);
   const { code, answer } = await codeFor(token);
   if (answer !== "enviado") throw new Error(`no code: ${answer}`);
   const session = randomBytes(32).toString("base64url");
-  const ok = await checked(token, code, session);
-  if (ok !== "ok") throw new Error(`no session: ${ok}`);
+  const ok = await checked(token, code, session, ipHash(), on);
+  if (ok !== "ok" && ok !== "recordado") throw new Error(`no session: ${ok}`);
   return session;
+}
+
+/** A session begun that long ago, its end moved with it. */
+export const sessionAged = (session: string, by: string) =>
+  owner.query(
+    `UPDATE link_sessions SET created_at = created_at - $2::interval, expires_at = expires_at - $2::interval
+     WHERE token_hash = $1`,
+    [hash(session), by],
+  );
+
+/** So many wrong codes in a row, three to a code; their answers. */
+export async function wrongCodes(token: string, times: number) {
+  const answers: (string | null)[] = [];
+  for (let i = 0; i < times; i++) {
+    if (i % 3 === 0) {
+      await codesAged(token);
+      const { answer } = await codeFor(token);
+      if (answer !== "enviado") throw new Error(`no code: ${answer}`);
+    }
+    answers.push(await checked(token, "f".repeat(64)));
+  }
+  return answers;
 }

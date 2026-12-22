@@ -41,6 +41,7 @@ export function LandlineWhatsapp({
         defaultChecked={defaultChecked && !left}
         onChecked={onChecked}
         hint={live ? undefined : hint}
+        off
       />
     );
   return (
@@ -52,16 +53,23 @@ export function LandlineWhatsapp({
   );
 }
 
-// With a hint's id, «Solo cuenta si…» under it, as its description.
+// With a hint's id, «Solo cuenta si…» under it, as its description; `off`, only where JavaScript is off, since a landline typed shows the box itself and the scripts move nothing (F2-J5).
 function Mark({
   defaultChecked,
   onChecked,
   hint,
+  off = false,
 }: {
   defaultChecked: boolean;
   onChecked?: (checked: boolean) => void;
   hint?: string;
+  off?: boolean;
 }) {
+  const line = hint && (
+    <p id={hint} className="text-app-label text-ink-muted">
+      Solo cuenta si el teléfono es fijo: empieza con 2 o 4.
+    </p>
+  );
   return (
     <div className="grid gap-1.5">
       <label className="flex min-h-13 cursor-pointer items-center gap-3 rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-2 has-checked:border-border-strong">
@@ -75,11 +83,7 @@ function Mark({
         />
         <span className="font-bold">¿Este fijo tiene WhatsApp?</span>
       </label>
-      {hint && (
-        <p id={hint} className="text-app-label text-ink-muted">
-          Solo cuenta si el teléfono es fijo: empieza con 2 o 4.
-        </p>
-      )}
+      {line && (off ? <noscript>{line}</noscript> : line)}
     </div>
   );
 }

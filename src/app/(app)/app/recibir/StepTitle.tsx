@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { RegionTitle } from "@/components/ui/region";
 
 // The step's title; reached from another step, it takes the focus, so a screen reader starts there (F2-F4, as the prototype).
 export function StepTitle({
@@ -19,13 +20,12 @@ export function StepTitle({
     ref.current?.focus({ preventScroll: true });
   }, [at]);
   return (
-    <h2
-      id="step-title"
+    <RegionTitle
       ref={ref}
       tabIndex={-1}
       className="font-display text-app-title font-extrabold text-balance outline-none sm:text-app-hero"
     >
       {children}
-    </h2>
+    </RegionTitle>
   );
 }

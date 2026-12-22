@@ -53,15 +53,15 @@ describe("«Hoy» and «Mañana»", () => {
   const tomorrowMorning = cr("2026-12-22T10:00:00");
   it("say Costa Rica's day on both sides of both midnights", () => {
     expect(estimateShown(tomorrowMorning, BEFORE_UTC_MIDNIGHT)).toMatch(
-      /^Mañana, /,
+      /^mañana, /,
     );
     expect(estimateShown(tomorrowMorning, AFTER_UTC_MIDNIGHT)).toMatch(
-      /^Mañana, /,
+      /^mañana, /,
     );
     expect(estimateShown(tomorrowMorning, BEFORE_CR_MIDNIGHT)).toMatch(
-      /^Mañana, /,
+      /^mañana, /,
     );
-    expect(estimateShown(tomorrowMorning, AFTER_CR_MIDNIGHT)).toMatch(/^Hoy, /);
+    expect(estimateShown(tomorrowMorning, AFTER_CR_MIDNIGHT)).toMatch(/^hoy, /);
   });
 });
 

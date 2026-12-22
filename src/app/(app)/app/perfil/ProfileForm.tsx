@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useId } from "react";
 import { useKept } from "@/components/kept-form";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -26,6 +26,8 @@ export function ProfileForm({
   options: [string, string] | null;
   roleLabel: string;
 }) {
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const { answer, saved } = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(saveProfileAction),
@@ -67,9 +69,9 @@ export function ProfileForm({
       )}
       <fieldset disabled={pending} className="grid gap-5">
         <div className="grid gap-1.5">
-          <Label htmlFor="name">Nombre y apellido</Label>
+          <Label htmlFor={id("name")}>Nombre y apellido</Label>
           <Input
-            id="name"
+            id={id("name")}
             name="name"
             autoComplete="name"
             defaultValue={v.name}
@@ -77,21 +79,21 @@ export function ProfileForm({
             minLength={2}
             maxLength={120}
             aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? "name-error" : undefined}
+            aria-describedby={errors.name ? id("name-error") : undefined}
           />
           {errors.name && (
-            <FieldError id="name-error">{errors.name}</FieldError>
+            <FieldError id={id("name-error")}>{errors.name}</FieldError>
           )}
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="phone">
+          <Label htmlFor={id("phone")}>
             Teléfono
             <span className="font-normal text-ink-muted">
               (8 dígitos, opcional)
             </span>
           </Label>
           <MaskedInput
-            id="phone"
+            id={id("phone")}
             name="phone"
             format={PHONE}
             placeholder="Ej.: 8888-1234"
@@ -99,10 +101,10 @@ export function ProfileForm({
             defaultValue={v.phone}
             onProblem={(p) => setProblem("phone", p)}
             aria-invalid={errors.phone ? true : undefined}
-            aria-describedby={errors.phone ? "phone-error" : undefined}
+            aria-describedby={errors.phone ? id("phone-error") : undefined}
           />
           {errors.phone && (
-            <FieldError id="phone-error">{errors.phone}</FieldError>
+            <FieldError id={id("phone-error")}>{errors.phone}</FieldError>
           )}
         </div>
         {options ? (

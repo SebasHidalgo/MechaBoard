@@ -666,7 +666,9 @@ test("an existing account is invited to another shop: from its row in Talleres, 
     .getByLabel("Correo")
     .fill(`nuevo-sin-nombre+${stamp()}@mechaboard.test`);
   await page.getByRole("button", { name: "Revisar y mandar" }).click();
-  await expect(page.locator("#personName-error")).toHaveText(
-    "Ese correo no tiene cuenta todavía: escriba el nombre de la persona, por lo menos 2 letras.",
+  await expect(
+    page.getByLabel("Nombre de la persona"),
+  ).toHaveAccessibleDescription(
+    /^Ese correo no tiene cuenta todavía: escriba el nombre de la persona, por lo menos 2 letras\./,
   );
 });

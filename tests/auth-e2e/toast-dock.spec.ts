@@ -172,7 +172,9 @@ for (const size of [
     // A sheet as tall as the screen (two long reports to compare): a refusal over it covers none of its buttons, its top's included (F2-F4).
     const long = (word: string) => `${word} `.repeat(150).trim();
     await page.goto(`/app/recibir?recepcion=${rows[0].id}&paso=3`);
-    await expect(page.getByText("Toque lo que reporta")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Revisión general" }),
+    ).toBeEnabled();
     await page
       .getByRole("textbox", { name: "Lo que dice el cliente" })
       .fill(long("Mío"));

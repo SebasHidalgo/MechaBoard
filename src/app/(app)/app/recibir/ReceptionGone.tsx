@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -46,6 +46,7 @@ export function ReceptionGone({
   formToken: string;
 }) {
   const router = useRouter();
+  const uid = useId();
   const [pending, start] = useTransition();
   // Read once, as the page is drawn again: what the step's form held then, if it differs from what was saved.
   const [typed] = useState(() => {
@@ -164,39 +165,39 @@ export function ReceptionGone({
       <section aria-label="Lo que usted escribió" className="grid gap-6">
         {fields.map((f) => (
           <div key={f} className="grid gap-1.5">
-            <label htmlFor={`kept-${f}`} className="text-app-label font-bold">
+            <label htmlFor={`${uid}-${f}`} className="text-app-label font-bold">
               {FIELD_NAMES[f]}
             </label>
             {lists[f] !== undefined ? (
               <Textarea
-                id={`kept-${f}`}
+                id={`${uid}-${f}`}
                 readOnly
                 rows={lists[f].split("\n").length + 1}
                 defaultValue={lists[f]}
               />
             ) : f === "reported" || f === "belongingsNote" ? (
               <Textarea
-                id={`kept-${f}`}
+                id={`${uid}-${f}`}
                 readOnly
                 rows={f === "reported" ? 5 : 3}
                 defaultValue={typed.values[f]}
               />
             ) : f === "fuel" ? (
               <Input
-                id={`kept-${f}`}
+                id={`${uid}-${f}`}
                 readOnly
                 defaultValue={fuel?.name ?? ""}
               />
             ) : f === ODOMETER_UNREADABLE || f === FUEL_UNREADABLE ? (
               <Input
-                id={`kept-${f}`}
+                id={`${uid}-${f}`}
                 readOnly
                 defaultValue={shownValue(f, typed.values[f])}
                 className="sm:max-w-md"
               />
             ) : (
               <Input
-                id={`kept-${f}`}
+                id={`${uid}-${f}`}
                 readOnly
                 defaultValue={typed.values[f]}
                 className="sm:max-w-md"

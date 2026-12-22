@@ -11,7 +11,7 @@ import {
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, overLabel } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -45,6 +45,7 @@ import {
   TYPE_OPTIONS,
 } from "@/lib/vehicle-options";
 import type { Existing } from "@/shared/result";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { ActionBar } from "../recibir/ActionBar";
 import { OwnerSlot } from "./OwnerSlot";
 import {
@@ -158,8 +159,9 @@ export function VehicleForm({
         name={RELOAD}
         value={what}
         variant="outline"
+        size="sm"
         formNoValidate
-        className="min-h-13 shrink-0"
+        className={overLabel}
       >
         {text}
       </Button>
@@ -373,26 +375,24 @@ export function VehicleForm({
           >
             Tipo de vehículo
           </label>
-          <div className="flex flex-wrap items-start gap-2">
-            <div className="min-w-48 flex-1">
-              <Select
-                // A refusal sends the form back: the select starts again from it.
-                key={v.type}
-                id={id("type")}
-                name="type"
-                labelId={id("type-label")}
-                placeholder="Elija el tipo"
-                options={TYPE_OPTIONS}
-                shown={[COMMON_TYPES]}
-                more="Más tipos"
-                search={false}
-                value={type}
-                onValue={onType}
-                required
-                invalid={!!errors.type}
-                describedBy={errors.type ? id("type-error") : undefined}
-              />
-            </div>
+          <div className="relative">
+            <Select
+              // A refusal sends the form back: the select starts again from it.
+              key={v.type}
+              id={id("type")}
+              name="type"
+              labelId={id("type-label")}
+              placeholder="Elija el tipo"
+              options={TYPE_OPTIONS}
+              shown={[COMMON_TYPES]}
+              more="Más tipos"
+              search={false}
+              value={type}
+              onValue={onType}
+              required
+              invalid={!!errors.type}
+              describedBy={errors.type ? id("type-error") : undefined}
+            />
             {reload("marcas", "Ver marcas")}
           </div>
           {err("type")}
@@ -407,68 +407,64 @@ export function VehicleForm({
             >
               {label("Marca", true)}
             </label>
-            <div className="flex flex-wrap items-start gap-2">
-              <div className="min-w-48 flex-1">
-                <Select
-                  id={id("make")}
-                  name="make"
-                  labelId={id("make-label")}
-                  placeholder="Ej.: Toyota"
-                  waits={!kind && "Primero elija el tipo"}
-                  options={makes.map((m) => m.name)}
-                  lead={{
-                    count: cat.lead,
-                    label: "Las más usadas en su taller",
-                    rest: "Todas, por nombre",
-                  }}
-                  fallback={[
-                    ...makes.map((m) => m.name),
-                    ...(cat.misfitMake ? [make] : []),
-                  ]}
-                  native={{
-                    empty: kind
-                      ? "Elija la marca"
-                      : "Elija el tipo y toque «Ver marcas»",
-                    value: OTHER_CHOICE.make,
-                    label: "Otra marca",
-                    name: otherField("make"),
-                    field: "Nombre de la marca",
-                  }}
-                  free={(typed) =>
-                    makes.some((m) => fold(m.name) === fold(typed)) ||
-                    (cat.misfitMake && fold(typed) === fold(make))
-                      ? null
-                      : `Otra marca: «${typed}»`
-                  }
-                  value={make}
-                  onValue={(value, picked) => {
-                    // Another make, picked or typed whole: the model was the other one's.
-                    const next = makes.find(
-                      (m) => fold(m.name) === fold(value),
-                    );
-                    const other = picked
-                      ? fold(value) !== fold(make)
-                      : !!next && next.id !== known?.id;
-                    if (!value.trim() || other) setModel("");
-                    setMake(value);
-                  }}
-                  onBlur={() => {
-                    if (known && known.name !== make) setMake(known.name);
-                  }}
-                  clearable
-                  maxLength={LIMITS.makeOrModel}
-                  invalid={!!errors.make}
-                  describedBy={
-                    [
-                      errors.make && id("make-error"),
-                      makeHint && id("make-hint"),
-                      cat.misfitMake && id("make-misfit"),
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                />
-              </div>
+            <div className="relative">
+              <Select
+                id={id("make")}
+                name="make"
+                labelId={id("make-label")}
+                placeholder="Ej.: Toyota"
+                waits={!kind && "Primero elija el tipo"}
+                options={makes.map((m) => m.name)}
+                lead={{
+                  count: cat.lead,
+                  label: "Las más usadas en su taller",
+                  rest: "Todas, por nombre",
+                }}
+                fallback={[
+                  ...makes.map((m) => m.name),
+                  ...(cat.misfitMake ? [make] : []),
+                ]}
+                native={{
+                  empty: kind
+                    ? "Elija la marca"
+                    : "Elija el tipo y toque «Ver marcas»",
+                  value: OTHER_CHOICE.make,
+                  label: "Otra marca",
+                  name: otherField("make"),
+                  field: "Nombre de la marca",
+                }}
+                free={(typed) =>
+                  makes.some((m) => fold(m.name) === fold(typed)) ||
+                  (cat.misfitMake && fold(typed) === fold(make))
+                    ? null
+                    : `Otra marca: «${typed}»`
+                }
+                value={make}
+                onValue={(value, picked) => {
+                  // Another make, picked or typed whole: the model was the other one's.
+                  const next = makes.find((m) => fold(m.name) === fold(value));
+                  const other = picked
+                    ? fold(value) !== fold(make)
+                    : !!next && next.id !== known?.id;
+                  if (!value.trim() || other) setModel("");
+                  setMake(value);
+                }}
+                onBlur={() => {
+                  if (known && known.name !== make) setMake(known.name);
+                }}
+                clearable
+                maxLength={LIMITS.makeOrModel}
+                invalid={!!errors.make}
+                describedBy={
+                  [
+                    errors.make && id("make-error"),
+                    makeHint && id("make-hint"),
+                    cat.misfitMake && id("make-misfit"),
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+              />
               {reload("modelos", "Ver modelos")}
             </div>
             {makeHint && (
@@ -737,16 +733,16 @@ export function VehicleForm({
         problem={errors.customerId}
         onChosen={() => clear("customerId")}
       />
-      <section aria-labelledby="vehiculo-titulo" className="grid gap-3">
+      <Region className="grid gap-3">
         {/* With its owner only in reception's step 1, under the step's title (F2-F4). */}
-        <h3
-          id="vehiculo-titulo"
+        <RegionTitle
+          as="h3"
           className="font-display text-app-heading font-extrabold"
         >
           Vehículo
-        </h3>
+        </RegionTitle>
         {form}
-      </section>
+      </Region>
     </div>
   ) : (
     form

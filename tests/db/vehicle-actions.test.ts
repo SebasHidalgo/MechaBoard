@@ -61,7 +61,6 @@ const { newFormToken } = await import("@/server/actions/once");
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 let shop: Awaited<ReturnType<typeof teamShop>>;
 let other: Awaited<ReturnType<typeof teamShop>>;
-const NEXT_YEAR = lastYear();
 // A plate of its own for each test: BÑ and four digits.
 const plate = () => plateOf("BÑ");
 
@@ -285,7 +284,7 @@ describe("a new vehicle", () => {
         type: "Elija el tipo de vehículo.",
         make: "La marca lleva hasta 60 letras.",
         model: "El modelo lleva hasta 60 letras.",
-        year: `El año va de 1950 a ${NEXT_YEAR}.`,
+        year: `El año va de 1950 a ${lastYear()}.`,
         color: "Elija un color de la lista.",
         vin: "El VIN tiene 17 letras y números, sin I, O ni Q.",
         fuel: "Elija un combustible de la lista.",

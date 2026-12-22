@@ -18,21 +18,27 @@ import { hashToken, linkHashOf, overLimit, sessionHashOf } from "./link-token";
 
 /** The session's cookie, one per link: its path is the link's own. */
 export const SESSION_COOKIE = "mb_enlace";
-/** How long a session lasts, fixed, as the database's link_sessions holds it. @internal */
+/** How long a session lasts, and on a remembered device (F2-J5), as the database's link_sessions holds them. @internal */
 export const SESSION_MINUTES = 30;
+/** @internal */
+export const REMEMBER_DAYS = 7;
 /** The code's wrong tries and the codes an hour per link, as the database's own (app.link_code_tries, app.link_codes_per_hour). @internal */
 export const CODE_TRIES = 5;
 /** @internal */
 export const LINK_CODES_PER_HOUR = 5;
 
 /** The cookie's options: this link's pages only, never read by scripts, sent on a link opened from a chat. */
-export const sessionCookie = (token: string, secure: boolean) => ({
+export const sessionCookie = (
+  token: string,
+  secure: boolean,
+  remembered: boolean,
+) => ({
   name: SESSION_COOKIE,
   path: `/r/${token}`,
   httpOnly: true,
   secure,
   sameSite: "lax" as const,
-  maxAge: SESSION_MINUTES * 60,
+  maxAge: remembered ? REMEMBER_DAYS * 24 * 3600 : SESSION_MINUTES * 60,
 });
 
 // Keyed with the server's own key for codes: the database never holds one it could test offline.
@@ -55,9 +61,11 @@ export type Gate = {
   codeUntil: Date | null;
   nextCodeAt: Date | null;
   session: boolean;
+  fresh: boolean;
+  locked: boolean;
 };
 
-/** The page before the code: the shop, the address masked, the code's and this browser's session's state; none for a wrong or ended link, "limit" past the IP's tries. Once a request. */
+/** The page before the code: the shop, the address masked, the code's, the lock's and this browser's session's state; none for a wrong or ended link, "limit" past the IP's tries. Once a request. */
 export const gateOf = cache(
   async (
     token: string,
@@ -81,11 +89,14 @@ export const gateOf = cache(
       codeUntil: row.code_until,
       nextCodeAt: row.next_code_at,
       session: row.session,
+      fresh: row.fresh,
+      locked: row.locked,
     };
   },
 );
 
-type SendAnswer = "enviado" | "espera" | "sin-correo" | "no-salio";
+type SendAnswer =
+  "enviado" | "espera" | "sin-correo" | "no-salio" | "bloqueado";
 
 /** «Enviarme el código»: a new code to the customer's address now, within the link's limits; "no-salio" when the provider refused it. */
 export async function sendCode(
@@ -117,14 +128,15 @@ export async function sendCode(
   return "enviado";
 }
 
-/** «Confirmar»: the latest code once; a right one starts a session whose token goes to the cookie alone. */
+/** «Confirmar»: the latest code once; a right one starts a session, in the place of this browser's `current` one, whose token goes to the cookie alone. */
 export async function checkCode(
   token: string,
   ip: string,
   typed: string,
+  { remember, current }: { remember: boolean; current: string | undefined },
 ): Promise<
-  | { answer: "ok"; session: string }
-  | { answer: "formato" | "mal" | "agotado" | "vencido" }
+  | { answer: "ok"; session: string; remembered: boolean }
+  | { answer: "formato" | "mal" | "agotado" | "vencido" | "bloqueado" }
   | "limit"
   | null
 > {
@@ -139,10 +151,14 @@ export async function checkCode(
     ipHash,
     codeHash(linkHash, code),
     hashToken(session),
+    remember,
+    sessionHashOf(current),
   );
   if (answer === "limit" || answer === null) return answer;
   logStep("link.code_checked", { answer });
-  return answer === "ok" ? { answer, session } : { answer };
+  return answer === "ok" || answer === "recordado"
+    ? { answer: "ok", session, remembered: answer === "recordado" }
+    : { answer };
 }
 
 /** «Salir»: this browser's session on the link ends now. */

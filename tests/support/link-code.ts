@@ -45,8 +45,13 @@ export async function codeMinuteOver(db: pg.Pool, path: string) {
 export const codeField = (page: Page) =>
   page.getByRole("textbox", { name: "Código de 6 números" });
 
-/** Opens the link and confirms it's them: «Enviarme el código», the code from the email, «Confirmar»; the receipt shows. */
-export async function unlock(page: Page, path: string, email: string) {
+/** Opens the link and confirms it's them: «Enviarme el código», the code from the email, sent by its sixth digit, or by «Confirmar» without scripts; the receipt shows. */
+export async function unlock(
+  page: Page,
+  path: string,
+  email: string,
+  { scripts = true } = {},
+) {
   await page.goto(path);
   await expect(
     page.getByRole("heading", { level: 1, name: "Confirme que es usted" }),
@@ -55,7 +60,7 @@ export async function unlock(page: Page, path: string, email: string) {
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await expect(codeField(page)).toBeVisible();
   await codeField(page).fill(await linkCode(email, seen));
-  await page.getByRole("button", { name: "Confirmar" }).click();
+  if (!scripts) await page.getByRole("button", { name: "Confirmar" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
   ).toBeVisible();
