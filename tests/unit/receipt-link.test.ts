@@ -44,7 +44,9 @@ describe("the WhatsApp message", () => {
   it("says a code will reach their email before the page opens, before the link (F2-J4)", () => {
     for (const pending of [false, true]) {
       const m = receiptMessage({ ...base, pending });
-      expect(m).toContain("Para verla, le enviaremos un código a su correo.");
+      expect(m).toContain(
+        "El enlace le pide un código que le enviamos a su correo.",
+      );
       expect(m.indexOf("código")).toBeLessThan(m.indexOf(link));
     }
   });

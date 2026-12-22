@@ -403,6 +403,49 @@ describe("receiving (F2-H)", () => {
     expect(await edits(e.customer)).toEqual(["email"]);
   });
 
+  it("«por enlace» waits for an edit of the customer under way: the email that edit saves stays, the one typed is not written over it (F2-J4)", async () => {
+    const d = await ready();
+    const sent = await step8(d.id, {
+      via: "link",
+      agreed: "",
+      acceptedBy: "",
+      email: "ana.tecleado@example.com",
+    });
+    const editing = await owner.connect();
+    try {
+      await editing.query("BEGIN");
+      await editing.query("UPDATE customers SET email = $2 WHERE id = $1", [
+        d.customer,
+        "ana.editado@example.com",
+      ]);
+      const receiving = receive(sent);
+      // Receiving waits on the customer's row (FOR SHARE) until the edit commits.
+      await expect
+        .poll(
+          async () =>
+            (
+              await owner.query(
+                "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'",
+              )
+            ).rows[0].n,
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
+      await editing.query("COMMIT");
+      expect(landing(await receiving)).toBe(
+        `/app/recepciones/${d.id}?aviso=recepcion-pendiente`,
+      );
+    } finally {
+      await editing.query("ROLLBACK");
+      editing.release();
+    }
+    const { rows } = await owner.query(
+      "SELECT email FROM customers WHERE id = $1",
+      [d.customer],
+    );
+    expect(rows[0].email).toBe("ana.editado@example.com");
+  });
+
   it("refuses a page left behind: someone saved a step since, so the box goes and step 8 is drawn again", async () => {
     const d = await ready();
     const sent = await step8(d.id);

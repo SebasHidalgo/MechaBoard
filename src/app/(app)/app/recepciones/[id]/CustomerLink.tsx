@@ -66,6 +66,7 @@ export function CustomerLink({
   before,
   closed,
   whatsapp,
+  revokeOnly = false,
 }: {
   shopId: string;
   receptionId: string;
@@ -78,6 +79,8 @@ export function CustomerLink({
   closed: string | null;
   // The customer's phone offers WhatsApp now (R1, F2-J2); the server's answer has the last word.
   whatsapp: boolean;
+  // The customer has no email yet (F2-J4): nothing to send, but the live link may still be revoked.
+  revokeOnly?: boolean;
 }) {
   const [made, setMade] = useState<Made | null>(null);
   const [asking, setAsking] = useState<"resend" | "revoke" | null>(null);
@@ -206,7 +209,7 @@ export function CustomerLink({
       {closed && <p className="text-app-label text-ink-muted">{closed}</p>}
       {live ? (
         <div className="flex flex-wrap gap-2">
-          {!closed && (
+          {!closed && !revokeOnly && (
             <Button
               type="button"
               variant="outline"
@@ -227,6 +230,7 @@ export function CustomerLink({
         </div>
       ) : (
         !closed &&
+        !revokeOnly &&
         (before ? (
           // The one before ended: nothing to confirm, the new one goes out as «Reenviar enlace» does.
           <Button

@@ -8,10 +8,11 @@ import {
 import { deleteOldLinkTries } from "@/server/modules/receptions/links";
 import { CODE_MINUTES } from "@/server/email/link-code";
 import type { Role } from "@/shared/permissions";
-import { as, hash, owner } from "./support/contexts";
+import { as, hash, owner, runtime } from "./support/contexts";
 import {
   checked,
   codeFor,
+  codeHash,
   codesAged,
   ipHash,
   sessionOn,
@@ -372,8 +373,58 @@ describe("a session", () => {
   });
 });
 
+describe("two at once, as a double tap or two tabs send them", () => {
+  it("«Enviarme el código» while another send is under way waits for it, and meets its minute: one code", async () => {
+    const p = await pending();
+    const first = await runtime.connect();
+    try {
+      await first.query("BEGIN");
+      await first.query("SET LOCAL ROLE app_guest");
+      const made = await first.query(
+        "SELECT answer FROM app.link_code_new($1, $2, $3)",
+        [hash(p.token), ipHash(), codeHash()],
+      );
+      expect(made.rows[0].answer).toBe("enviado");
+      const second = codeFor(p.token);
+      // The second waits on the link's lock until the first commits.
+      await expect
+        .poll(
+          async () =>
+            (
+              await owner.query(
+                "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = 'advisory'",
+              )
+            ).rows[0].n,
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
+      await first.query("COMMIT");
+      expect((await second).answer).toBe("espera");
+    } finally {
+      await first.query("ROLLBACK");
+      first.release();
+    }
+    expect(await codesOf(p.token)).toHaveLength(1);
+  });
+
+  it("the right code confirmed three times at the same moment starts one session: it works once", async () => {
+    const p = await pending();
+    const { code } = await codeFor(p.token);
+    const answers = await Promise.all(
+      [1, 2, 3].map(() => checked(p.token, code)),
+    );
+    expect(answers.filter((a) => a === "ok")).toHaveLength(1);
+    const { rows } = await owner.query(
+      `SELECT count(*)::int AS n FROM link_sessions k JOIN reception_links l ON l.shop_id = k.shop_id AND l.id = k.link_id
+       WHERE l.token_hash = $1`,
+      [hash(p.token)],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+});
+
 describe("«Acepto» within a session", () => {
-  it("without one, or after it ended, answers 'sesion' and changes nothing; the session-less call stays main's until the follow-up", async () => {
+  it("without one, or after it ended, answers 'sesion' and changes nothing", async () => {
     const p = await pending();
     expect(
       await accept(

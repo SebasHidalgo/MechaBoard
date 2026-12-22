@@ -306,6 +306,10 @@ test("a customer without an email: their link's page says the shop needs it and 
   await expect(
     delivery(lucia).getByRole("button", { name: "Reenviar enlace" }),
   ).toHaveCount(0);
+  // The link the customer holds may still be revoked meanwhile.
+  await expect(
+    delivery(lucia).getByRole("button", { name: "Revocar" }),
+  ).toBeVisible();
   const field = delivery(lucia).getByRole("textbox", {
     name: "Correo del cliente",
   });

@@ -120,6 +120,13 @@ export default async function Page({
         ]
       : []),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  // The link the customer holds now, as the page words it.
+  const liveLine = liveLink
+    ? {
+        id: liveLink.id,
+        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayLong(crDay(liveLink.expiresAt))}.`,
+      }
+    : null;
   // Send, resend, copy and revoke, or the email the link needs first (F2-J4), and each link made: in the acceptance while it waits, apart after.
   const linkActions = links && (
     <>
@@ -135,20 +142,25 @@ export default async function Page({
           >
             <LinkEmailForm shopId={ctx.shopId} receptionId={r.id} />
           </KeptForm>
+          {liveLine && (
+            <CustomerLink
+              shopId={ctx.shopId}
+              receptionId={r.id}
+              formToken={newFormToken()}
+              live={liveLine}
+              before
+              closed={null}
+              whatsapp={links.whatsapp}
+              revokeOnly
+            />
+          )}
         </>
       ) : (
         <CustomerLink
           shopId={ctx.shopId}
           receptionId={r.id}
           formToken={newFormToken()}
-          live={
-            liveLink
-              ? {
-                  id: liveLink.id,
-                  line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayLong(crDay(liveLink.expiresAt))}.`,
-                }
-              : null
-          }
+          live={liveLine}
           before={links.lines.length > 0}
           closed={
             links.closed === "anulada"

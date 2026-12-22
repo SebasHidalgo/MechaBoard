@@ -23,7 +23,7 @@ export function receiptMessage(r: {
   const ask = r.pending
     ? "Revise lo anotado y las fotos, y acéptelo aquí:"
     : "Aquí está el comprobante, con lo anotado y las fotos:";
-  return `Hola, le escribimos de ${r.shopName}. Recibimos ${vehicle}. ${estimate} Para verla, le enviaremos un código a su correo. ${ask} ${r.link}`;
+  return `Hola, le escribimos de ${r.shopName}. Recibimos ${vehicle}. ${estimate} El enlace le pide un código que le enviamos a su correo. ${ask} ${r.link}`;
 }
 
 /** The customer's chat with the message written, for a phone that offers WhatsApp (R1, F2-D2). */

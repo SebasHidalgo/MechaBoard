@@ -162,6 +162,19 @@ describe("every email the app sends", () => {
     }
   });
 
+  it("a shop's name with a comma, a period or a colon goes quoted, or the sender would read as two addresses (F2-J4)", async () => {
+    real();
+    process.env.VERCEL_ENV = "preview";
+    await sendLinkCodeEmail({
+      to: "dora@example.com",
+      shopName: "Taller Mora, S.A.: frenos; (Sur) @ \\ casa\r\nBcc: x",
+      code: "048213",
+    });
+    expect(sent[0].from).toBe(
+      '"Taller Mora, S.A.: frenos; (Sur) @  casa Bcc: x vía MechaBoard" <hola@mechaboard.com>',
+    );
+  });
+
   it("a link's code off Vercel goes to the test mailbox, never to Resend; without one it is not sent", async () => {
     real();
     delete process.env.VERCEL_ENV;
