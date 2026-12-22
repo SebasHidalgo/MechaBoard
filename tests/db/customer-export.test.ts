@@ -26,9 +26,12 @@ const fake = vi.hoisted(() => ({
     ctx: { profileId: string; shopId: string; role: Role };
   },
   files: new Map<string, Uint8Array>(),
-  // A photo whose answer breaks before its end, and what each read may be stopped with.
+  // A photo whose answer breaks before its end, and one that never answers.
   cut: null as string | null,
-  signals: [] as unknown[],
+  hung: null as string | null,
+  // Reads under way at once, now and at most.
+  now: 0,
+  most: 0,
 }));
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
@@ -56,7 +59,7 @@ let other: Team;
 let c: Awaited<ReturnType<typeof customer>>;
 
 // A customer whose every text is a word of their own.
-async function customer(s: Team, tag: string) {
+async function customer(s: Team, tag: string, photos = 2) {
   const { rows } = await owner.query(
     `INSERT INTO customers (shop_id, kind, name, phone, email, id_type, id_number, notes)
      VALUES ($1, 'person', $2, $3, $4, 'cedula_fisica', $5, $6) RETURNING id`,
@@ -89,7 +92,8 @@ async function customer(s: Team, tag: string) {
       )
     ).rows[0].id as string;
   const reception = await draft();
-  const paths = ["a", "b"].map(
+  const paths = Array.from(
+    { length: photos },
     () => `${s.shopId}/${reception}/${crypto.randomUUID()}/photo.jpg`,
   );
   await owner.query(
@@ -149,7 +153,7 @@ async function customer(s: Team, tag: string) {
     had.rows[0].id,
     buyer.rows[0].id,
   ]);
-  return { id, paths, sold };
+  return { id, paths, sold, soldId: had.rows[0].id as string };
 }
 
 const download = async (
@@ -163,10 +167,10 @@ const download = async (
   });
 };
 // The database's own answer, as the app asks it for that person.
-const held = (ctx: ShopContext) =>
+const held = (ctx: ShopContext, id = c.id) =>
   withShop(ctx, async (db) => {
     const [row] = await db.$queryRaw<{ data: CustomerData | null }[]>`
-      SELECT app.customer_export(${c.id}::uuid) AS data`;
+      SELECT app.customer_export(${id}::uuid) AS data`;
     return row.data;
   });
 const opened = async (r: Response) => {
@@ -188,7 +192,18 @@ beforeAll(async () => {
   await customer(shop, "Otra");
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url).split("storage.test/")[1];
-    fake.signals.push(init?.signal);
+    fake.most = Math.max(fake.most, ++fake.now);
+    try {
+      if (path === fake.hung)
+        await new Promise((_, gone) =>
+          init?.signal?.addEventListener("abort", () =>
+            gone(new Error("aborted")),
+          ),
+        );
+      await new Promise((r) => setTimeout(r, 5));
+    } finally {
+      fake.now--;
+    }
     if (path === fake.cut)
       return new Response(
         new ReadableStream({
@@ -213,7 +228,8 @@ afterAll(async () => {
 beforeEach(() => {
   fake.files = new Map(c.paths.map((p) => [p, new Uint8Array([255, 216, 1])]));
   fake.cut = null;
-  fake.signals = [];
+  fake.hung = null;
+  fake.most = 0;
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -322,10 +338,49 @@ describe("what it holds", () => {
     expect(zip.names).toContain("datos.json");
   });
 
-  it("a photo that never answers is given up, never waited for", async () => {
-    await download(c.id).then(opened);
-    expect(fake.signals).toHaveLength(c.paths.length);
-    for (const s of fake.signals) expect(s).toBeInstanceOf(AbortSignal);
+  it("a photo that never answers is given up in half a minute at most, and the others come in order, four at a time", async () => {
+    const many = await customer(shop, "Muchas", 9);
+    for (const p of many.paths) fake.files.set(p, new Uint8Array([255, 216]));
+    fake.hung = many.paths[4];
+    const asked: number[] = [];
+    // The wait itself is cut short here; what was asked for is what counts.
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((ms) => {
+        asked.push(ms);
+        const c = new AbortController();
+        setTimeout(() => c.abort(), 50);
+        return c.signal;
+      });
+    const zip = await opened(await download(many.id));
+    timeout.mockRestore();
+    expect(zip.names.filter((n) => n.endsWith(".jpg"))).toEqual(
+      [1, 2, 3, 4, 6, 7, 8, 9].map((n) =>
+        expect.stringMatching(new RegExp(`/0${n}-muchas-foto-${n}\\.jpg$`)),
+      ),
+    );
+    expect(zip.text("LEAME.txt")).toContain("05-muchas-foto-5.jpg");
+    expect(asked).toHaveLength(9);
+    expect(Math.max(...asked)).toBeLessThanOrEqual(30_000);
+    expect(fake.most).toBe(4);
+  });
+
+  it("a car sold and given another plate since: its new owner's plate is not in it", async () => {
+    const plate = plateOf("NP");
+    const was = await customer(shop, "Vende");
+    expect((await held(shop.ctx.owner, was.id))!.former[0].plate).toBe(
+      was.sold,
+    );
+    await owner.query("UPDATE vehicles SET plate = $2 WHERE id = $1", [
+      was.soldId,
+      plate,
+    ]);
+    const data = await held(shop.ctx.owner, was.id);
+    expect(data!.former).toEqual([
+      expect.objectContaining({ plate: null, make: "Vende vendida" }),
+    ]);
+    const zip = await opened(await download(was.id));
+    expect(zip.all).not.toContain(plateShown(plate, false));
   });
 
   // A table or a column added later is handed over, or named here with why not.

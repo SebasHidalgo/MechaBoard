@@ -143,7 +143,7 @@ describe("a customer's data, to hand over", () => {
     for (const name of Object.keys(files))
       if (name !== "LEAME.txt") expect(files["LEAME.txt"]).toContain(name);
     expect(files["LEAME.txt"]).toContain(
-      "No incluye qué persona del taller hizo cada cosa, ni los enlaces que se le enviaron.",
+      "No incluye qué persona del taller hizo cada cosa, el registro de cuándo cambiaron sus datos ni los enlaces que se le enviaron.",
     );
     const json = JSON.parse(files["datos.json"]);
     expect(json).toMatchObject({
@@ -202,7 +202,7 @@ describe("a customer's data, to hand over", () => {
             {
               archivo: "fotos/R-0142/01-frente.jpg",
               que_muestra: "Frente",
-              tomada: momentShown(new Date("2026-12-22T14:50:00Z")),
+              agregada: momentShown(new Date("2026-12-22T14:50:00Z")),
             },
             {
               archivo: "fotos/R-0142/02-rayon-tapa.jpg",
@@ -227,7 +227,7 @@ describe("a customer's data, to hand over", () => {
     expect(JSON.parse(files["datos.json"]).recepciones[0].fotos[1]).toEqual({
       archivo: null,
       que_muestra: "Rayón / tapa",
-      tomada: momentShown(new Date("2026-12-22T14:55:00Z")),
+      agregada: momentShown(new Date("2026-12-22T14:55:00Z")),
     });
   });
 

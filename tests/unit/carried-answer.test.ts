@@ -119,8 +119,11 @@ describe("a refusal posted before the scripts", () => {
     const to = await landing(save(form({ name: "Ñ", why: "x" })));
     expect(await carriedAnswer({})).toBeNull();
     expect(await carriedAnswer({ [ANSWER_PARAM]: "otro" })).toBeNull();
-    const cookie = req.jar.get(ANSWER_COOKIE)!;
-    req.jar.set(ANSWER_COOKIE, { value: `${cookie.value.slice(0, -2)}AA` });
+    const { value } = req.jar.get(ANSWER_COOKIE)!;
+    // A character in the middle: the last ones may decode to the same bytes.
+    req.jar.set(ANSWER_COOKIE, {
+      value: `${value.slice(0, 20)}${value[20] === "A" ? "B" : "A"}${value.slice(21)}`,
+    });
     expect(await carriedAnswer({ [ANSWER_PARAM]: nonceOf(to) })).toBeNull();
   });
 

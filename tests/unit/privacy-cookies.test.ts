@@ -224,7 +224,7 @@ describe("/privacidad", () => {
     ],
     [
       "the session's own hash of the address (R10)",
-      "también una huella del correo; se borra en la limpieza diaria, después de que ese acceso termina",
+      "también una huella del correo; se borran en la limpieza diaria, después de que ese acceso termina, también si terminó con «Salir»",
     ],
     ["the lock (R10)", "con 10 seguidos, el enlace se bloquea"],
     [
@@ -233,7 +233,7 @@ describe("/privacidad", () => {
     ],
     [
       "the hash of an identification Recepción checks (R12)",
-      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta por un día",
+      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta por un día, y las revisiones siguientes la borran; si el taller borra al cliente, la de su identificación se borra de una vez",
     ],
     [
       "what the export holds, and no more (R16)",

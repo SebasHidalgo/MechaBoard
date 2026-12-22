@@ -70,6 +70,7 @@ column public.link_codes.used_at: app_user SELECT
 column public.link_file_keys.expires_at: app_job SELECT
 column public.link_file_keys.key_hash: app_job SELECT
 column public.link_sessions.created_at: app_user SELECT
+column public.link_sessions.ended_at: app_job SELECT
 column public.link_sessions.ended_at: app_user SELECT
 column public.link_sessions.expires_at: app_job SELECT
 column public.link_sessions.expires_at: app_user SELECT

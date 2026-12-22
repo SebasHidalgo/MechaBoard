@@ -149,6 +149,8 @@ export function CustomerForm({
   // A vehicle's new owner (F2-F2): saved, it is chosen in the vehicle's form.
   forOwner?: NewOwnerOf;
 }) {
+  // As the page first showed it: a live fetch changes no field under who types; KeptForm draws the form again (docs/realtime.md, rule 6).
+  const [shown] = useState(() => ({ initial, keptId }));
   const kept = useKept();
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
@@ -163,8 +165,12 @@ export function CustomerForm({
   );
   const sent = state?.ok === false ? state.values : undefined;
   const v: CustomerValues = sent
-    ? { ...initial, ...sent, landlineWhatsapp: sent.landlineWhatsapp ?? "" }
-    : initial;
+    ? {
+        ...shown.initial,
+        ...sent,
+        landlineWhatsapp: sent.landlineWhatsapp ?? "",
+      }
+    : shown.initial;
   const changeId = sent ? sent.idChange === "on" : false;
   const [idType, setIdType] = useState<IdType | null>(
     (v.idType || null) as IdType | null,
@@ -452,10 +458,10 @@ export function CustomerForm({
             </span>
             <span className={companyWord}>Cédula jurídica</span>
           </legend>
-          {keptId && (
+          {shown.keptId && (
             <div className="grid gap-3 rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3">
               <input type="hidden" name="idKept" value="1" />
-              <p className="numeric font-semibold">{keptId}</p>
+              <p className="numeric font-semibold">{shown.keptId}</p>
               <label className="flex min-h-tap cursor-pointer items-center gap-3">
                 <input
                   type="checkbox"
@@ -469,7 +475,7 @@ export function CustomerForm({
               {err("idChange")}
             </div>
           )}
-          <div className={cn("grid gap-3", keptId && whenChanging)}>
+          <div className={cn("grid gap-3", shown.keptId && whenChanging)}>
             <div
               className={cn(
                 "grid gap-x-4 gap-y-6 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]",

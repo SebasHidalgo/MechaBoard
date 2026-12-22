@@ -64,9 +64,9 @@ export type CustomerData = {
     created_at: string;
     from_at: string | null;
   }[];
-  // Theirs before: until when, never whose now.
+  // Theirs before: until when, never whose now; no plate once another was given to it.
   former: {
-    plate: string;
+    plate: string | null;
     no_plate: boolean;
     type: VehicleType;
     make: string | null;
@@ -137,7 +137,7 @@ const filesOf = (r: Reception) =>
   inStepOrder(r.photos).map((p, i) => ({
     path: p.path,
     shows: photoName(p),
-    taken: when(p.created_at),
+    added: when(p.created_at),
     name: `fotos/${labelOf(r)}/${String(i + 1).padStart(2, "0")}-${slug(photoName(p)) || "foto"}.jpg`,
   }));
 
@@ -269,7 +269,7 @@ export function exportFiles(
     de_este_cliente_desde: when(v.from_at),
   }));
   const anteriores = data.former.map((v) => ({
-    placa: plateShown(v.plate, v.no_plate),
+    placa: v.plate && plateShown(v.plate, v.no_plate),
     tipo: VEHICLE_TYPE_LABEL[v.type],
     marca: v.make,
     modelo: v.model,
@@ -299,7 +299,7 @@ export function exportFiles(
       fotos: filesOf(r).map((f) => ({
         archivo: gone.has(f.path) ? null : f.name,
         que_muestra: f.shows,
-        tomada: f.taken,
+        agregada: f.added,
       })),
     })),
   };
@@ -313,7 +313,7 @@ export function exportFiles(
     "datos.json: lo mismo que las tablas, en un solo archivo.",
     "fotos: las fotos de cada recepción, en una carpeta con su número.",
     "",
-    "No incluye qué persona del taller hizo cada cosa, ni los enlaces que se le enviaron.",
+    "No incluye qué persona del taller hizo cada cosa, el registro de cuándo cambiaron sus datos ni los enlaces que se le enviaron.",
     ...(lost.length
       ? [
           "",

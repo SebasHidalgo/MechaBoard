@@ -92,7 +92,7 @@ export default async function Page({
           <KeptForm
             owner={`${ctx.profileId}:${ctx.shopId}`}
             answer={answer}
-            saved={initial}
+            saved={{ ...initial, keptId }}
           >
             <CustomerForm
               shopId={ctx.shopId}

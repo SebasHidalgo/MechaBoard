@@ -120,6 +120,8 @@ export function VehicleForm({
   // Reception's unknown plate (F2-F2): «Dueño» is chosen in the form, inside an OwnerFlow.
   withOwner?: boolean;
 }) {
+  // One token while the form is on screen: its own save makes a live fetch, and a second tap must still be the same send.
+  const [token] = useState(formToken);
   const kept = useKept();
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
@@ -310,7 +312,7 @@ export function VehicleForm({
         <input type="hidden" name="customerId" value={customerId} />
       )}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
-      {formToken && <input type="hidden" name="formToken" value={formToken} />}
+      {token && <input type="hidden" name="formToken" value={token} />}
       {receive && <input type="hidden" name="recibir" value="on" />}
       {!live && (
         <>

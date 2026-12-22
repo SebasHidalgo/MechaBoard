@@ -990,6 +990,25 @@ describe("codes and sessions, for the shop", () => {
     ).toEqual([]);
   });
 
+  it("the daily job deletes a session ended before its time, a remembered one too, and never a live one", async () => {
+    const [ended, live] = [await pending(), await pending()];
+    const [gone, stays] = [
+      await sessionOn(ended.token),
+      await sessionOn(live.token),
+    ];
+    // «Salir», as a changed email does too.
+    await as("app_guest", {}, "SELECT app.link_session_end($1, $2)", [
+      hash(ended.token),
+      hash(gone),
+    ]);
+    await deleteOldLinkTries();
+    const { rows } = await owner.query<{ token_hash: string }>(
+      "SELECT token_hash FROM link_sessions WHERE token_hash = ANY($1)",
+      [[hash(gone), hash(stays)]],
+    );
+    expect(rows.map((r) => r.token_hash)).toEqual([hash(stays)]);
+  });
+
   it("the daily job deletes a session past its end, and no code within its hour", async () => {
     const p = await pending();
     const s = await sessionOn(p.token);

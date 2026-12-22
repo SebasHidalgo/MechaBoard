@@ -249,7 +249,8 @@ export default function Privacidad() {
             Cuando alguien con el rol Recepción escribe una identificación,
             guardamos una huella (hash) de ella, para limitar cuántas puede
             revisar. Cuenta por un día, y las revisiones siguientes la borran;
-            si el taller borra al cliente, se borra de una vez.
+            si el taller borra al cliente, la de su identificación se borra de
+            una vez.
           </p>
           {/* R13: Supabase, Vercel and Resend. */}
           <p>
@@ -299,13 +300,13 @@ export default function Privacidad() {
             De cada código guardamos solo una huella (hash), y otra del correo
             al que llegó; se borran en la limpieza diaria, después de terminado
             ese día. Mientras un navegador puede ver la recepción, guardamos de
-            él la huella de su cookie y también una huella del correo; se borra
-            en la limpieza diaria, después de que ese acceso termina. Contamos
-            los códigos equivocados: con 10 seguidos, el enlace se bloquea.
-            Cuando alguien abre un enlace que no sirve o escribe un código
-            equivocado, guardamos una huella cifrada de su dirección IP, nunca
-            la dirección: sirve una hora, para limitar los intentos, y se borra
-            en la limpieza diaria siguiente.
+            él la huella de su cookie y también una huella del correo; se borran
+            en la limpieza diaria, después de que ese acceso termina, también si
+            terminó con «Salir». Contamos los códigos equivocados: con 10
+            seguidos, el enlace se bloquea. Cuando alguien abre un enlace que no
+            sirve o escribe un código equivocado, guardamos una huella cifrada
+            de su dirección IP, nunca la dirección: sirve una hora, para limitar
+            los intentos, y se borra en la limpieza diaria siguiente.
           </p>
           {/* R12, R13, R16. */}
           <p>

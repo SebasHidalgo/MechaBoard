@@ -2133,10 +2133,10 @@ BEGIN
     DELETE FROM public.link_sessions k
     USING public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
     WHERE k.shop_id = NEW.shop_id AND l.shop_id = k.shop_id AND l.id = k.link_id AND r.customer_id = NEW.id;
-    -- Reception's check of their identification goes too: its hash is short enough to reverse (R12, F2-K).
+    -- Reception's check of their identification goes too, under any type the number fits: its hash is short enough to reverse (R12, F2-K).
     DELETE FROM public.customer_id_checks k
-    WHERE k.shop_id = NEW.shop_id
-      AND k.id_hash = app.id_check_hash(NEW.shop_id, OLD.id_type, app.id_number_key(OLD.id_type, OLD.id_number));
+    USING unnest(enum_range(NULL::public.id_type)) t (typ)
+    WHERE k.shop_id = NEW.shop_id AND k.id_hash = app.id_check_hash(NEW.shop_id, t.typ, app.id_number_key(t.typ, OLD.id_number));
     -- What the erasure takes out is queued with no one as queued_by: no member reads it, not even who erased (F2-J).
     PERFORM set_config('app.erasing', 'on', true);
     -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would (F2-I3); found by Storage's own index on the name.
@@ -2950,7 +2950,11 @@ BEGIN
         LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
         WHERE v.shop_id = shop AND v.customer_id = c.id), '[]'),
       'former', coalesce((
-        SELECT jsonb_agg(jsonb_build_object('plate', v.plate, 'no_plate', v.no_plate, 'type', v.type,
+        -- A plate given to it since is its new owner's, not theirs to read.
+        SELECT jsonb_agg(jsonb_build_object('plate', CASE WHEN NOT EXISTS (
+              SELECT 1 FROM public.customer_events x WHERE x.shop_id = shop AND x.vehicle_id = v.id AND x.action = 'vehicle.updated'
+                AND x.created_at >= o.to_at AND 'plate' = ANY (string_to_array(x.detail, ','))) THEN v.plate END,
+          'no_plate', v.no_plate, 'type', v.type,
           'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other),
           'from_at', o.from_at, 'to_at', o.to_at) ORDER BY o.from_at, o.id)
         FROM public.vehicle_owners o JOIN public.vehicles v ON v.shop_id = o.shop_id AND v.id = o.vehicle_id
@@ -4103,7 +4107,7 @@ CREATE POLICY link_sessions_senders ON public.link_sessions
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 -- The daily job keeps no code past the hour and Costa Rica's day its limits count, nor a session past its end.
 GRANT SELECT (shop_id, id, created_at), DELETE ON public.link_codes TO app_job;
-GRANT SELECT (shop_id, id, expires_at), DELETE ON public.link_sessions TO app_job;
+GRANT SELECT (shop_id, id, expires_at, ended_at), DELETE ON public.link_sessions TO app_job;
 DROP POLICY IF EXISTS link_codes_expired_read ON public.link_codes;
 CREATE POLICY link_codes_expired_read ON public.link_codes
   FOR SELECT TO app_job
@@ -4117,11 +4121,11 @@ CREATE POLICY link_codes_expired_delete ON public.link_codes
 DROP POLICY IF EXISTS link_sessions_expired_read ON public.link_sessions;
 CREATE POLICY link_sessions_expired_read ON public.link_sessions
   FOR SELECT TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND (expires_at < now() OR ended_at IS NOT NULL));
 DROP POLICY IF EXISTS link_sessions_expired_delete ON public.link_sessions;
 CREATE POLICY link_sessions_expired_delete ON public.link_sessions
   FOR DELETE TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND (expires_at < now() OR ended_at IS NOT NULL));
 
 -- 19. Live updates (docs/realtime.md): a change sends its kind and id on a private topic, never its data; Realtime asks app.live_allowed who hears it.
 

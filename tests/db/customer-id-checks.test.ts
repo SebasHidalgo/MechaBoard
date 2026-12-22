@@ -251,6 +251,36 @@ describe("the database holds it with the server skipped", () => {
     expect(await kept()).toContain(hash(another));
   });
 
+  it("a NITE searched by reception, counted as the first kind it fits, goes with its customer too", async () => {
+    const nite = `31${fisica().slice(1)}`.padEnd(10, "7").slice(0, 10);
+    const { id: customer } = await createCustomer(shop.ctx.owner, {
+      kind: "person",
+      name: "Ñ Con NITE",
+      phone: mobile(),
+      idType: "nite",
+      idNumber: nite,
+    });
+    const search = await sqlAs(
+      "reception",
+      "SELECT customer FROM app.search_customers($1, true, true)",
+      [nite],
+    );
+    expect(search).toEqual([{ customer }]);
+    const hashes = (["cedula_juridica", "nite"] as const).map((k) =>
+      idCheckHash(shop.shopId, k, nite),
+    );
+    const kept = async () =>
+      (
+        await owner.query(
+          "SELECT 1 FROM customer_id_checks WHERE id_hash = ANY($1)",
+          [hashes],
+        )
+      ).rowCount;
+    expect(await kept()).toBe(1);
+    await eraseCustomer(shop.ctx.owner, customer);
+    expect(await kept()).toBe(0);
+  });
+
   it("reception reads only its own checks, and writes none by hand", async () => {
     await check("reception", fisica());
     await fill("admin", 2);

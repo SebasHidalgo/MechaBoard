@@ -9,7 +9,7 @@ const PHOTO_BUCKET = "reception-photos";
 /** A thumbnail's link lasts as long as a page is read; the full photo's only to open it. */
 export const THUMB_SECONDS = 600;
 export const PHOTO_SECONDS = 60;
-/** A customer's whole export (F2-K) reads its photos one by one as it downloads. */
+/** A customer's whole export (F2-K) reads its photos as it downloads. */
 export const EXPORT_SECONDS = 3600;
 
 /** Both files of a photo, as the person: Storage refuses a path their role may not write. */
