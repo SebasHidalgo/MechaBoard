@@ -8,7 +8,7 @@ export const fakeBoundary = () =>
 // Without a domain, Resend's onboarding address only delivers to the account's own address.
 export const fromAddress = () =>
   process.env.APP_EMAIL_FROM || "onboarding@resend.dev";
-// No quote, angle, backslash or control of its own; quoted when RFC 5322's specials remain, or a comma would split the sender.
+// No quote, angle, backslash or control of its own; quoted when the mail standard's specials remain, or a comma would split the sender.
 const shownName = (name: string) => {
   const clean = name.replace(/[\r\n]+/g, " ").replace(/["<>\\\p{Cc}]/gu, "");
   return /[(),.:;@[\]]/.test(clean) ? `"${clean}"` : clean;
