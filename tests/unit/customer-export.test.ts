@@ -1,5 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { momentShown } from "@/lib/corrections";
+import { plateShown } from "@/lib/customer-display";
 import {
   exportFiles,
   photoFiles,
@@ -41,12 +43,29 @@ const reception: CustomerData["receptions"][number] = {
   voided_at: null,
   void_reason: null,
   photos: [
-    { slot: "front", zone: null, caption: null, path: "s/r/a/photo.jpg" },
+    {
+      slot: "front",
+      zone: null,
+      caption: null,
+      path: "s/r/a/photo.jpg",
+      created_at: "2026-12-22T14:50:00Z",
+    },
     {
       slot: "extra",
       zone: null,
       caption: "Rayón / tapa",
       path: "s/r/b/photo.jpg",
+      created_at: "2026-12-22T14:55:00Z",
+    },
+  ],
+  estimates: [
+    {
+      estimated_at: "2026-12-23T22:00:00Z",
+      created_at: "2026-12-22T15:00:00Z",
+    },
+    {
+      estimated_at: "2026-12-24T22:00:00Z",
+      created_at: "2026-12-22T18:00:00Z",
     },
   ],
   corrections: [
@@ -87,6 +106,18 @@ const data: CustomerData = {
       fuel: "gasoline",
       engine: "1.5",
       created_at: "2026-12-01T15:00:00Z",
+      from_at: "2026-12-01T15:00:00Z",
+    },
+  ],
+  former: [
+    {
+      plate: "CL123456",
+      no_plate: false,
+      type: "pickup",
+      make: "Isuzu",
+      model: null,
+      from_at: "2025-03-01T15:00:00Z",
+      to_at: "2026-11-30T15:00:00Z",
     },
   ],
   receptions: [reception],
@@ -103,9 +134,17 @@ describe("a customer's data, to hand over", () => {
       "cliente.csv",
       "correcciones.csv",
       "datos.json",
+      "fechas-estimadas.csv",
       "recepciones.csv",
+      "vehiculos-anteriores.csv",
       "vehiculos.csv",
     ]);
+    // Each file is explained, and what is left out is said.
+    for (const name of Object.keys(files))
+      if (name !== "LEAME.txt") expect(files["LEAME.txt"]).toContain(name);
+    expect(files["LEAME.txt"]).toContain(
+      "No incluye qué persona del taller hizo cada cosa, ni los enlaces que se le enviaron.",
+    );
     const json = JSON.parse(files["datos.json"]);
     expect(json).toMatchObject({
       taller: { nombre: "Taller Ñ", telefono: "2222-3333" },
@@ -126,6 +165,16 @@ describe("a customer's data, to hand over", () => {
           vin: "JTDBR32E720123456",
         },
       ],
+      vehiculos_anteriores: [
+        {
+          placa: plateShown("CL123456", false),
+          tipo: "Pickup",
+          marca: "Isuzu",
+          modelo: null,
+          desde: momentShown(new Date("2025-03-01T15:00:00Z")),
+          hasta: momentShown(new Date("2026-11-30T15:00:00Z")),
+        },
+      ],
       recepciones: [
         {
           numero: "R-0142",
@@ -139,8 +188,22 @@ describe("a customer's data, to hand over", () => {
           correo_de_la_aceptacion: "begona@example.com",
           texto_aceptado: "El cliente revisó.",
           correcciones: [{ que: "Qué reporta el cliente", antes: "Suena" }],
+          fechas_estimadas: [
+            {
+              fecha: momentShown(new Date("2026-12-23T22:00:00Z")),
+              anotada: momentShown(new Date("2026-12-22T15:00:00Z")),
+            },
+            {
+              fecha: momentShown(new Date("2026-12-24T22:00:00Z")),
+              anotada: momentShown(new Date("2026-12-22T18:00:00Z")),
+            },
+          ],
           fotos: [
-            { archivo: "fotos/R-0142/01-frente.jpg", que_muestra: "Frente" },
+            {
+              archivo: "fotos/R-0142/01-frente.jpg",
+              que_muestra: "Frente",
+              tomada: momentShown(new Date("2026-12-22T14:50:00Z")),
+            },
             {
               archivo: "fotos/R-0142/02-rayon-tapa.jpg",
               que_muestra: "Rayón / tapa",
@@ -164,6 +227,7 @@ describe("a customer's data, to hand over", () => {
     expect(JSON.parse(files["datos.json"]).recepciones[0].fotos[1]).toEqual({
       archivo: null,
       que_muestra: "Rayón / tapa",
+      tomada: momentShown(new Date("2026-12-22T14:55:00Z")),
     });
   });
 

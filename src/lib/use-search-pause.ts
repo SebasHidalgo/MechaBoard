@@ -7,6 +7,8 @@ const PAUSE_MS = 200;
 
 // A link that opens here, in this tab: another tab's, or a place on this same page, leaves the search be.
 function leads(e: Event) {
+  // Held already by a form with unsaved changes, which asks first (KeptForm): nothing opens yet.
+  if (e.defaultPrevented) return false;
   if (e.type === "submit") return true;
   const { button, metaKey, ctrlKey, shiftKey, altKey } = e as MouseEvent;
   if (button || metaKey || ctrlKey || shiftKey || altKey) return false;

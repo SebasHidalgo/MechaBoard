@@ -222,7 +222,23 @@ describe("/privacidad", () => {
       "the hashes and their end (R10)",
       "De cada código guardamos solo una huella (hash), y otra del correo al que llegó; se borran en la limpieza diaria, después de terminado ese día",
     ],
+    [
+      "the session's own hash of the address (R10)",
+      "también una huella del correo; se borra en la limpieza diaria, después de que ese acceso termina",
+    ],
     ["the lock (R10)", "con 10 seguidos, el enlace se bloquea"],
+    [
+      "who brought it, their phone too (R8, R12)",
+      "quién lo trajo, con su teléfono si el taller lo anota",
+    ],
+    [
+      "the hash of an identification Recepción checks (R12)",
+      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta por un día",
+    ],
+    [
+      "what the export holds, and no more (R16)",
+      "puede descargar los datos del cliente, de sus vehículos y de sus recepciones, con las fotos, y puede borrarlo",
+    ],
     [
       "a missed try's IP hash (R10)",
       "guardamos una huella cifrada de su dirección IP, nunca la dirección: sirve una hora",
@@ -233,6 +249,11 @@ describe("/privacidad", () => {
     ],
   ])("the shops' customers: says %s", (_, text) => {
     expect(customers).toContain(text);
+  });
+
+  // The export leaves out who did each thing, the links and the trail (docs/f2.md, F2-K).
+  it("never says the shop can download all it holds of a customer", () => {
+    expect(customers).not.toContain("todo lo que guarda");
   });
 
   it("promises no deletion of a customer that nothing does yet (R15)", () => {

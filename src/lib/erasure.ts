@@ -7,6 +7,8 @@ import { roleName } from "@/shared/roles";
 type Counts = {
   vehicles: number;
   drafts: number;
+  // Links that open today: they stop, their record stays.
+  links: number;
   waiting: number;
   received: number;
   kept: number;
@@ -23,9 +25,7 @@ export function erasureLines(c: Counts) {
   const goes = [
     "Su nombre, teléfono, correo, identificación, persona de contacto y notas.",
     ...(c.received || c.drafts
-      ? [
-          "Quién trajo el vehículo en cada recepción, y los enlaces que se le enviaron.",
-        ]
+      ? ["Quién trajo el vehículo en cada recepción."]
       : []),
     ...(c.drafts
       ? [
@@ -59,6 +59,13 @@ export function erasureLines(c: Counts) {
     ...(c.received
       ? [
           "Se encuentran por la placa, y cada recepción por su número en el historial del vehículo.",
+        ]
+      : []),
+    ...(c.links
+      ? [
+          c.links === 1
+            ? "El enlace que se le envió deja de abrir."
+            : `Los ${c.links} enlaces que se le enviaron dejan de abrir.`,
         ]
       : []),
     ...(c.waiting

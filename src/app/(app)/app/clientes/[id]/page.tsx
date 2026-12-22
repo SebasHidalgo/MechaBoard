@@ -124,6 +124,7 @@ export default async function Page({
               {/* A file, not a page: a plain link, so nothing is fetched ahead. */}
               <a
                 href={`/app/clientes/${c.id}/exportar`}
+                download
                 className={buttonVariants({ variant: "outline" })}
               >
                 <DownloadSimple aria-hidden="true" weight="bold" />

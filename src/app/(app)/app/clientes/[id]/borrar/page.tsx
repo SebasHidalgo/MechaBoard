@@ -45,7 +45,7 @@ export default async function Page({
   if (!can(ctx.role, { action: "eraseCustomer" }))
     return (
       <Closed
-        shopId={ctx.shopId}
+        shown={<ShopShown shopId={ctx.shopId} />}
         back={back}
         title={`Borrar un cliente es para el ${roleName("owner")}`}
       >
@@ -58,7 +58,7 @@ export default async function Page({
   if (c.erased || c.name === null)
     return (
       <Closed
-        shopId={ctx.shopId}
+        shown={<ShopShown shopId={ctx.shopId} />}
         back={back}
         title="Los datos de este cliente ya se borraron"
       >
@@ -100,6 +100,7 @@ export default async function Page({
             </p>
             <a
               href={`/app/clientes/${c.id}/exportar`}
+              download
               className={buttonVariants({
                 variant: "outline",
                 className: "w-full",
@@ -164,19 +165,19 @@ function Part({
 
 // Why nothing is erased here: the page's own state (R12, R16).
 function Closed({
-  shopId,
+  shown,
   back,
   title,
   children,
 }: {
-  shopId: string;
+  shown: React.ReactNode;
   back: { href: string; label: string };
   title: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="grid gap-8 md:gap-10">
-      <ShopShown shopId={shopId} />
+      {shown}
       <PageHeader back={back} title="Borrar cliente" />
       <div className="grid max-w-2xl justify-items-start gap-5">
         <Notice title={title}>{children}</Notice>

@@ -61,6 +61,13 @@ test("the owner erases a customer: what goes and stays is said first, the name c
   const theirs = await open(url(c.id));
   const pending = await open(`/app/recepciones/${c.reception}`);
   const inicio = await open("/app");
+  // Two forms of theirs, one with something typed.
+  const editing = await open(`${url(c.id)}/editar`);
+  const adding = await open(`${url(c.id)}/vehiculos/nuevo`);
+  await editing
+    .getByRole("textbox", { name: "Notas" })
+    .fill("Una nota sin guardar");
+  await expect(adding.locator("main")).toContainText(`De ${NAME}`);
   await expect(theirs.getByRole("heading", { name: NAME })).toBeVisible();
   await expect(pending.getByText("El cliente aún no acepta")).toBeVisible();
   const waiting = inicio.getByRole("region", { name: "Esperan aceptación" });
@@ -119,6 +126,12 @@ test("the owner erases a customer: what goes and stays is said first, the name c
     theirs.getByRole("heading", { level: 1, name: "Cliente borrado" }),
   ).toBeVisible();
   await expect(theirs.locator("main")).not.toContainText("Dora");
+  for (const form of [editing, adding]) {
+    await expect(
+      form.getByText("Este cliente fue borrado").first(),
+    ).toBeVisible();
+    await expect(form.locator("main")).not.toContainText("Dora");
+  }
   await expect(pending.getByText("Quedó sin aceptar").first()).toBeVisible();
   await expect(pending.getByText("Pendiente de aceptación")).toHaveCount(0);
   await expect(pending.locator("main")).not.toContainText("Dora");
@@ -205,6 +218,59 @@ test("without scripts, the page is the confirmation: a wrong name comes back at 
   await page.getByRole("button", { name: "Borrar para siempre" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Cliente borrado" }),
+  ).toBeVisible();
+});
+
+test("renamed while the dialog is open: nothing is erased, the page shows the new name and says why", async ({
+  page,
+}) => {
+  const t = await arrange.team("borrarnombre");
+  const c = await customer(t);
+  await signIn(page, t.owner.email);
+  await page.goto(`${url(c.id)}/borrar`);
+  await field(page).fill(NAME);
+  await page.getByRole("button", { name: "Borrar para siempre" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await db.query("UPDATE customers SET name = 'Lía Ñ Nueva' WHERE id = $1", [
+    c.id,
+  ]);
+  await page.getByRole("button", { name: "Sí, borrar" }).click();
+  await expect(
+    toast(
+      page,
+      "status",
+      "El nombre de este cliente cambió mientras tanto. Escríbalo como aparece ahora.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.locator("main form").getByText("Lía Ñ Nueva"),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT erased_at FROM customers WHERE id = $1",
+    [c.id],
+  );
+  expect(rows[0].erased_at).toBeNull();
+});
+
+test("the name typed and nothing sent: the download and «Cancelar» ask nothing", async ({
+  page,
+}) => {
+  const t = await arrange.team("borrarcancela");
+  const c = await customer(t);
+  await signIn(page, t.owner.email);
+  await page.goto(`${url(c.id)}/borrar`);
+  await field(page).fill(NAME);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Descargar sus datos" }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.zip$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect(page).toHaveURL(new RegExp(`${url(c.id)}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: NAME }),
   ).toBeVisible();
 });
 

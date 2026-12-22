@@ -26,13 +26,14 @@ import {
 import { inStepOrder, photoName } from "./photos";
 import { readingShown } from "./reception";
 
-// An access request's answer (docs/f2.md, R16, F2-K): what the shop holds about a customer, in the screens' words, as JSON and CSV beside their photos.
+// An access request's answer (docs/f2.md, R16, F2-K, which lists what it leaves out): a customer's data in the screens' words, as JSON and CSV beside their photos.
 
 type Photo = {
   slot: string;
   zone: string | null;
   caption: string | null;
   path: string;
+  created_at: string;
 };
 /** app.customer_export's answer. */
 export type CustomerData = {
@@ -61,6 +62,17 @@ export type CustomerData = {
     fuel: string | null;
     engine: string | null;
     created_at: string;
+    from_at: string | null;
+  }[];
+  // Theirs before: until when, never whose now.
+  former: {
+    plate: string;
+    no_plate: boolean;
+    type: VehicleType;
+    make: string | null;
+    model: string | null;
+    from_at: string;
+    to_at: string;
   }[];
   receptions: {
     number: number | null;
@@ -92,6 +104,7 @@ export type CustomerData = {
     voided_at: string | null;
     void_reason: string | null;
     photos: Photo[];
+    estimates: { estimated_at: string; created_at: string }[];
     corrections: {
       part: string;
       before: unknown;
@@ -124,6 +137,7 @@ const filesOf = (r: Reception) =>
   inStepOrder(r.photos).map((p, i) => ({
     path: p.path,
     shows: photoName(p),
+    taken: when(p.created_at),
     name: `fotos/${labelOf(r)}/${String(i + 1).padStart(2, "0")}-${slug(photoName(p)) || "foto"}.jpg`,
   }));
 
@@ -186,6 +200,12 @@ const correctionRows = (r: Reception) =>
     };
   });
 
+const estimateRows = (r: Reception) =>
+  r.estimates.map((e) => ({
+    fecha: when(e.estimated_at),
+    anotada: when(e.created_at),
+  }));
+
 type Cell = string | number | null;
 // A spreadsheet runs a cell that starts so as a formula: an apostrophe keeps it text.
 const FORMULA = /^[=+\-@\t\r]/;
@@ -205,7 +225,7 @@ const csvOf = (rows: Record<string, Cell>[]) =>
     .map((line) => `${line.map(cell).join(";")}\r\n`)
     .join("")}`;
 
-/** The ZIP's text files: everything in datos.json, the same in tables, and what each file is. */
+/** The ZIP's text files: all of it in datos.json, the same in tables, and what each file is. */
 export function exportFiles(
   data: CustomerData,
   {
@@ -246,19 +266,40 @@ export function exportFiles(
     combustible: v.fuel && (FUEL_LABEL[v.fuel] ?? v.fuel),
     motor: v.engine,
     agregado: when(v.created_at),
+    de_este_cliente_desde: when(v.from_at),
   }));
+  const anteriores = data.former.map((v) => ({
+    placa: plateShown(v.plate, v.no_plate),
+    tipo: VEHICLE_TYPE_LABEL[v.type],
+    marca: v.make,
+    modelo: v.model,
+    desde: when(v.from_at),
+    hasta: when(v.to_at),
+  }));
+  const perReception = (rows: (r: Reception) => Record<string, Cell>[]) =>
+    csvOf(
+      data.receptions.flatMap((r) =>
+        rows(r).map((row) => ({
+          recepcion: r.number === null ? null : receptionNumber(r.number),
+          ...row,
+        })),
+      ),
+    );
   const gone = new Set(missing);
   const json = {
     generado: momentShown(at),
     taller: { nombre: shop.name, telefono: shop.phone },
     cliente,
     vehiculos,
+    vehiculos_anteriores: anteriores,
     recepciones: data.receptions.map((r) => ({
       ...receptionRow(r),
+      fechas_estimadas: estimateRows(r),
       correcciones: correctionRows(r),
       fotos: filesOf(r).map((f) => ({
         archivo: gone.has(f.path) ? null : f.name,
         que_muestra: f.shows,
+        tomada: f.taken,
       })),
     })),
   };
@@ -266,9 +307,13 @@ export function exportFiles(
   const readme = [
     `Datos de ${c.name} en ${shop.name}, al ${momentShown(at)}`,
     "",
-    "datos.json: todo, en un solo archivo.",
-    "cliente.csv, vehiculos.csv, recepciones.csv y correcciones.csv: lo mismo en tablas, para abrir en Excel.",
+    "cliente.csv: sus datos y las notas del taller.",
+    "vehiculos.csv y vehiculos-anteriores.csv: los que tiene y los que tuvo.",
+    "recepciones.csv, correcciones.csv y fechas-estimadas.csv: cada recepción, lo que se le corrigió y cada fecha estimada.",
+    "datos.json: lo mismo que las tablas, en un solo archivo.",
     "fotos: las fotos de cada recepción, en una carpeta con su número.",
+    "",
+    "No incluye qué persona del taller hizo cada cosa, ni los enlaces que se le enviaron.",
     ...(lost.length
       ? [
           "",
@@ -283,18 +328,10 @@ export function exportFiles(
     { name: "datos.json", text: `${JSON.stringify(json, null, 2)}\n` },
     { name: "cliente.csv", text: csvOf([cliente]) },
     { name: "vehiculos.csv", text: csvOf(vehiculos) },
+    { name: "vehiculos-anteriores.csv", text: csvOf(anteriores) },
     { name: "recepciones.csv", text: csvOf(data.receptions.map(receptionRow)) },
-    {
-      name: "correcciones.csv",
-      text: csvOf(
-        data.receptions.flatMap((r) =>
-          correctionRows(r).map((row) => ({
-            recepcion: r.number === null ? null : receptionNumber(r.number),
-            ...row,
-          })),
-        ),
-      ),
-    },
+    { name: "correcciones.csv", text: perReception(correctionRows) },
+    { name: "fechas-estimadas.csv", text: perReception(estimateRows) },
   ];
 }
 

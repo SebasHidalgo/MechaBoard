@@ -323,6 +323,7 @@ export async function customerTrail(
 type ErasureRow = {
   vehicles: number;
   drafts: number;
+  links: number;
   waiting: number;
   received: number;
   kept: number;
@@ -344,6 +345,8 @@ export async function erasureOf(ctx: ShopContext, id: string) {
              (SELECT count(*)::int FROM receptions d WHERE d.status = 'draft'
                 AND (d.customer_id = ${id}::uuid
                      OR d.vehicle_id IN (SELECT v.id FROM vehicles v WHERE v.customer_id = ${id}::uuid))) AS drafts,
+             (SELECT count(*)::int FROM reception_links l JOIN receptions t ON t.id = l.reception_id
+              WHERE t.customer_id = ${id}::uuid AND l.revoked_at IS NULL AND l.locked_at IS NULL AND l.expires_at > now()) AS links,
              count(*) FILTER (WHERE r.status = 'received' AND r.accepted_via = 'link' AND r.accepted_at IS NULL)::int AS waiting,
              count(*)::int AS received,
              count(*) FILTER (WHERE r.received_at + interval '12 months' > now())::int AS kept,

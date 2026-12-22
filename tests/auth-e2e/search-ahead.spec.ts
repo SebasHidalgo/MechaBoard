@@ -140,6 +140,35 @@ test("Recibir: «Sí, es este» before the search goes starts that vehicle's rec
   ).toHaveValue(`${fresh.slice(0, 2)}-${fresh.slice(2)}5`);
 });
 
+test("a link held by «¿Salir sin guardar?» drops no search: kept on the form, the results are the ones typed", async ({
+  page,
+}) => {
+  const t = await team("seguir");
+  await customer(t, "Nora Ñ Seguir");
+  await signIn(page, t.reception.email);
+  await page.clock.install();
+  await page.goto("/app/recibir");
+  await plateBox(page).fill(`WÑ${serial().slice(0, 4)}`);
+  await page.clock.runFor(1_000);
+  await page.getByRole("link", { name: "Agregar vehículo" }).click();
+  // Something of the vehicle typed: leaving asks first.
+  await page
+    .getByRole("textbox", { name: "Placa", exact: true })
+    .fill(plateOf("WW"));
+  const find = page.getByRole("searchbox", { name: /dueño/i });
+  await expect(find).toBeVisible();
+  await pause(page);
+  await find.fill("nora");
+  await page
+    .getByRole("link", { name: "Cancelar" })
+    .filter({ visible: true })
+    .first()
+    .click({ timeout: 10_000 });
+  await page.clock.resume();
+  await page.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(page.getByText("Nora Ñ Seguir")).toBeVisible();
+});
+
 test("«Cambiar dueño»: a link tapped before the owner's search goes opens, however slow", async ({
   page,
 }) => {

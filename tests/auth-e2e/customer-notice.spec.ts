@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
@@ -5,6 +6,7 @@ import { arranged, stepUrl } from "../support/damages";
 import { linked } from "../support/link-code";
 import { ANSWERED } from "../support/received";
 import { expect, test } from "../support/test";
+import { testIp } from "../support/unique";
 
 // The shop's privacy notice to its customers (docs/f2.md, R14, F2-K): from the link before its code, from step 8, from Ajustes, and «Sin aviso» on the customer's page.
 
@@ -46,11 +48,26 @@ test("the link's page opens it before any code, without scripts, saying nothing 
   await expect(page).toHaveURL(new RegExp(`${path}$`));
 });
 
-test("a link that opens nothing opens no notice", async ({ page }) => {
+test("a link that opens nothing opens no notice, and each one counts: past 30 in an hour, the right one waits too", async ({
+  page,
+}) => {
+  const t = await arrange.team("avisolimite");
+  const { path } = await linked(arrange, t);
   await page.goto(`/r/${"x".repeat(43)}/aviso`);
   await expect(
     page.getByRole("heading", { name: "Este enlace no está disponible" }),
   ).toBeVisible();
+  // A connection of its own: the limit counts by it.
+  const headers = { "x-forwarded-for": testIp() };
+  for (let i = 0; i < 30; i++) {
+    const r = await page.request.get(
+      `/r/${randomBytes(32).toString("base64url")}/aviso`,
+      { headers },
+    );
+    expect(await r.text()).toContain("Este enlace no está disponible");
+  }
+  const right = await page.request.get(`${path}/aviso`, { headers });
+  expect(await right.text()).toContain("Demasiados intentos");
 });
 
 test("reception shows it at the counter: from step 8 in another tab, and from Ajustes", async ({

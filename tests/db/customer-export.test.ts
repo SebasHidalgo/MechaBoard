@@ -9,6 +9,8 @@ import {
   it,
   vi,
 } from "vitest";
+import { momentShown } from "@/lib/corrections";
+import { plateShown } from "@/lib/customer-display";
 import type { CustomerData } from "@/lib/customer-export";
 import { type ShopContext, withShop } from "@/server/db";
 import type { Role } from "@/shared/permissions";
@@ -24,6 +26,9 @@ const fake = vi.hoisted(() => ({
     ctx: { profileId: string; shopId: string; role: Role };
   },
   files: new Map<string, Uint8Array>(),
+  // A photo whose answer breaks before its end, and what each read may be stopped with.
+  cut: null as string | null,
+  signals: [] as unknown[],
 }));
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
@@ -44,6 +49,7 @@ vi.mock("@/server/photos/storage", async (original) => ({
 const { GET } = await import("@/app/(app)/app/clientes/[id]/exportar/route");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+const shownAt = (iso: string) => momentShown(new Date(iso));
 type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
@@ -115,7 +121,35 @@ async function customer(s: Team, tag: string) {
     );
   await owner.query("ALTER TABLE reception_photos ENABLE TRIGGER USER");
   await draft();
-  return { id, paths };
+  // The estimated date set, then changed; and a car sold since to someone else.
+  for (const at of ["2027-01-04T21:00:00Z", "2027-01-05T22:30:00Z"])
+    await owner.query(
+      "INSERT INTO reception_estimates (shop_id, reception_id, estimated_at) VALUES ($1, $2, $3)",
+      [s.shopId, reception, at],
+    );
+  await owner.query(
+    "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after) VALUES ($1, $2, 'reported', $3, $4)",
+    [
+      s.shopId,
+      reception,
+      JSON.stringify({ reported: `${tag} dijo antes` }),
+      JSON.stringify({ reported: `${tag} reporta` }),
+    ],
+  );
+  const sold = plateOf("EV");
+  const buyer = await owner.query(
+    "INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', $2, $3) RETURNING id",
+    [s.shopId, `Compra ${tag.toUpperCase()}`, `+506${mobile()}`],
+  );
+  const had = await owner.query(
+    "INSERT INTO vehicles (shop_id, customer_id, plate, type, make_other, model_other) VALUES ($1, $2, $3, 'pickup', $4, $5) RETURNING id",
+    [s.shopId, id, sold, `${tag} vendida`, `${tag} anterior`],
+  );
+  await owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+    had.rows[0].id,
+    buyer.rows[0].id,
+  ]);
+  return { id, paths, sold };
 }
 
 const download = async (
@@ -152,8 +186,19 @@ beforeAll(async () => {
   other = await teamShop("Exporta vecino");
   c = await customer(shop, "Zeta");
   await customer(shop, "Otra");
-  vi.stubGlobal("fetch", async (url: string) => {
-    const bytes = fake.files.get(String(url).split("storage.test/")[1]);
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url).split("storage.test/")[1];
+    fake.signals.push(init?.signal);
+    if (path === fake.cut)
+      return new Response(
+        new ReadableStream({
+          start(out) {
+            out.enqueue(new Uint8Array([255, 216]));
+            out.error(new Error("cut"));
+          },
+        }),
+      );
+    const bytes = fake.files.get(path);
     return bytes
       ? new Response(bytes as Uint8Array<ArrayBuffer>)
       : new Response(null, { status: 404 });
@@ -167,6 +212,8 @@ afterAll(async () => {
 });
 beforeEach(() => {
   fake.files = new Map(c.paths.map((p) => [p, new Uint8Array([255, 216, 1])]));
+  fake.cut = null;
+  fake.signals = [];
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -220,12 +267,38 @@ describe("what it holds", () => {
       "Zeta valija",
       "Zeta trae",
       "Zeta sin cámara",
+      "Zeta dijo antes",
       "Ana Ñ Acepta",
       "El cliente revisó y está de acuerdo.",
       "En curso",
     ])
       expect(zip.all, word).toContain(word);
     expect(zip.all).not.toContain("Otra");
+    // A car they no longer have, and until when; never whose it is now.
+    const json = JSON.parse(zip.text("datos.json"));
+    expect(json.vehiculos).toEqual([
+      expect.objectContaining({
+        marca: "Zeta marca",
+        de_este_cliente_desde: expect.any(String),
+      }),
+    ]);
+    expect(json.vehiculos_anteriores).toEqual([
+      {
+        placa: plateShown(c.sold, false),
+        tipo: "Pickup",
+        marca: "Zeta vendida",
+        modelo: "Zeta anterior",
+        desde: expect.any(String),
+        hasta: expect.any(String),
+      },
+    ]);
+    expect(zip.all).not.toContain("Compra ZETA");
+    // Every estimated date it was given, not the last one alone.
+    expect(
+      json.recepciones[0].fechas_estimadas.map(
+        (e: { fecha: string }) => e.fecha,
+      ),
+    ).toEqual(["2027-01-04T21:00:00Z", "2027-01-05T22:30:00Z"].map(shownAt));
     expect(zip.names.filter((n) => n.endsWith(".jpg"))).toEqual([
       expect.stringMatching(/^fotos\/R-\d{4}\/01-zeta-foto-1\.jpg$/),
       expect.stringMatching(/^fotos\/R-\d{4}\/02-zeta-foto-2\.jpg$/),
@@ -239,7 +312,50 @@ describe("what it holds", () => {
     expect(zip.text("LEAME.txt")).toContain("02-zeta-foto-2.jpg");
   });
 
-  // A column added later is handed over, or named here with why not.
+  it("a photo whose bytes stop halfway is said too: the download does not end there", async () => {
+    fake.cut = c.paths[0];
+    const zip = await opened(await download(c.id));
+    expect(zip.names.filter((n) => n.endsWith(".jpg"))).toEqual([
+      expect.stringMatching(/02-zeta-foto-2\.jpg$/),
+    ]);
+    expect(zip.text("LEAME.txt")).toContain("01-zeta-foto-1.jpg");
+    expect(zip.names).toContain("datos.json");
+  });
+
+  it("a photo that never answers is given up, never waited for", async () => {
+    await download(c.id).then(opened);
+    expect(fake.signals).toHaveLength(c.paths.length);
+    for (const s of fake.signals) expect(s).toBeInstanceOf(AbortSignal);
+  });
+
+  // A table or a column added later is handed over, or named here with why not.
+  it("every table that names a customer or a reception is in it, or left out on purpose", async () => {
+    const GIVEN = [
+      "reception_corrections",
+      "reception_estimates",
+      "reception_photos",
+      "receptions",
+      "vehicle_owners",
+      "vehicles",
+    ];
+    const LEFT_OUT = {
+      customer_events: "who of the shop did what, and when: never a value",
+      membership_events: "the shop's own record, naming no customer",
+      reception_conflicts: "a draft's unsaved copy, one person's",
+      reception_evidence: "only an erased customer's, who has no export",
+      reception_links: "when one was made and ended; the email holds the link",
+    };
+    const { rows } = await owner.query<{ t: string }>(
+      `SELECT DISTINCT c.table_name AS t FROM information_schema.columns c
+       JOIN information_schema.tables b USING (table_schema, table_name)
+       WHERE table_schema = 'public' AND b.table_type = 'BASE TABLE'
+         AND c.column_name IN ('customer_id', 'other_customer_id', 'reception_id')`,
+    );
+    expect(rows.map((r) => r.t).sort()).toEqual(
+      [...GIVEN, ...Object.keys(LEFT_OUT)].sort(),
+    );
+  });
+
   it("every column that tells of the customer is in it", async () => {
     const LEFT_OUT: Record<string, string[]> = {
       // Ids, and what the database derives.
@@ -282,6 +398,22 @@ describe("what it holds", () => {
         "updated_at",
         "updated_by",
       ],
+      // The vehicle comes as its plate, make and model.
+      vehicle_owners: ["id", "shop_id", "vehicle_id", "customer_id"],
+      reception_estimates: ["id", "shop_id", "reception_id", "actor_id"],
+      reception_corrections: ["id", "shop_id", "reception_id", "actor_id"],
+      // The copy for the lists, and the file's own measures.
+      reception_photos: [
+        "id",
+        "shop_id",
+        "reception_id",
+        "thumb_path",
+        "bytes",
+        "width",
+        "height",
+        "seen",
+        "created_by",
+      ],
     };
     const { rows } = await owner.query(
       "SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1)",
@@ -292,6 +424,10 @@ describe("what it holds", () => {
       customers: data.customer,
       vehicles: data.vehicles[0],
       receptions: data.receptions[0],
+      vehicle_owners: data.former[0],
+      reception_estimates: data.receptions[0].estimates[0],
+      reception_corrections: data.receptions[0].corrections[0],
+      reception_photos: data.receptions[0].photos[0],
     };
     for (const { t, c: column } of rows)
       if (!LEFT_OUT[t].includes(column))

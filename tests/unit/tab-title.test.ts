@@ -36,12 +36,14 @@ const TITLES: Record<string, string> = {
   "(app)/elegir-taller/page.tsx": "Elegir taller",
   "(app)/app/page.tsx": "Inicio",
   "(app)/app/ajustes/page.tsx": "Ajustes",
+  "(app)/app/ajustes/aviso/page.tsx": "Aviso de privacidad",
   "(app)/app/ajustes/equipo/page.tsx": "Equipo",
   "(app)/app/ajustes/equipo/historial/page.tsx": "Historial",
   "(app)/app/perfil/page.tsx": "Mi perfil",
   "(app)/app/clientes/page.tsx": "Clientes",
   "(app)/app/clientes/nuevo/page.tsx": "Nuevo cliente",
   "(app)/app/clientes/[id]/page.tsx": "Cliente",
+  "(app)/app/clientes/[id]/borrar/page.tsx": "Borrar cliente",
   "(app)/app/clientes/[id]/editar/page.tsx": "Editar cliente",
   "(app)/app/clientes/[id]/vehiculos/nuevo/page.tsx": "Nuevo vehículo",
   "(app)/app/vehiculos/[id]/page.tsx": "Vehículo",
@@ -61,6 +63,7 @@ const TITLES: Record<string, string> = {
   "(app)/admin/verificar/page.tsx": "Código de seguridad",
   "design/page.tsx": "Sistema de diseño",
   "r/[token]/page.tsx": "Comprobante",
+  "r/[token]/aviso/page.tsx": "Aviso de privacidad",
   "not-found.tsx": "Página no encontrada",
 };
 // Pages that only throw, to show the error page and its own title.

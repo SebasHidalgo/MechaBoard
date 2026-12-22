@@ -1964,6 +1964,10 @@ CREATE OR REPLACE FUNCTION app.customer_id_checks_per_hour() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 30 $$;
 CREATE OR REPLACE FUNCTION app.customer_id_checks_per_day() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 100 $$;
+-- A check's hash, as idCheckHash in the server (tests/db/customer-id-checks.test.ts holds the two alike).
+CREATE OR REPLACE FUNCTION app.id_check_hash(shop uuid, id_kind public.id_type, id_key text) RETURNS text
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex') $$;
 -- Reception's identifications checked, by hash, under the person's lock: a new one past either limit is refused (MB031).
 CREATE OR REPLACE FUNCTION app.record_id_check(id_kind public.id_type, id_key text) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -1977,7 +1981,7 @@ BEGIN
      OR app.actor_role() IS DISTINCT FROM 'reception' THEN
     RETURN;
   END IF;
-  h := encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex');
+  h := app.id_check_hash(shop, id_kind, id_key);
   PERFORM pg_advisory_xact_lock(hashtext('customer_id_checks:' || shop::text || ':' || who::text));
   -- Up to 100 expired rows, anyone's, skipping those another check is sweeping: the counts below read only the day.
   WITH gone AS MATERIALIZED (
@@ -2129,6 +2133,10 @@ BEGIN
     DELETE FROM public.link_sessions k
     USING public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
     WHERE k.shop_id = NEW.shop_id AND l.shop_id = k.shop_id AND l.id = k.link_id AND r.customer_id = NEW.id;
+    -- Reception's check of their identification goes too: its hash is short enough to reverse (R12, F2-K).
+    DELETE FROM public.customer_id_checks k
+    WHERE k.shop_id = NEW.shop_id
+      AND k.id_hash = app.id_check_hash(NEW.shop_id, OLD.id_type, app.id_number_key(OLD.id_type, OLD.id_number));
     -- What the erasure takes out is queued with no one as queued_by: no member reads it, not even who erased (F2-J).
     PERFORM set_config('app.erasing', 'on', true);
     -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would (F2-I3); found by Storage's own index on the name.
@@ -2916,7 +2924,7 @@ BEGIN
 END
 $$;
 
--- Everything the shop holds of a customer, to hand over when they ask (R16, F2-K): the owner's alone (R12), in their shop; nothing once erased.
+-- What the shop holds of a customer, to hand over when they ask (R16, F2-K; what it leaves out is in docs/f2.md): the owner's alone (R12), in their shop; nothing once erased.
 CREATE OR REPLACE FUNCTION app.customer_export(customer uuid) RETURNS jsonb
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2934,11 +2942,21 @@ BEGIN
       'vehicles', coalesce((
         SELECT jsonb_agg(jsonb_build_object('plate', v.plate, 'no_plate', v.no_plate, 'type', v.type,
           'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other), 'year', v.year, 'color', v.color,
-          'vin', v.vin, 'fuel', v.fuel, 'engine', v.engine, 'created_at', v.created_at) ORDER BY v.created_at, v.id)
+          'vin', v.vin, 'fuel', v.fuel, 'engine', v.engine, 'created_at', v.created_at, 'from_at', (
+            SELECT o.from_at FROM public.vehicle_owners o
+            WHERE o.shop_id = shop AND o.vehicle_id = v.id AND o.customer_id = c.id AND o.to_at IS NULL)) ORDER BY v.created_at, v.id)
         FROM public.vehicles v
         LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
         LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
         WHERE v.shop_id = shop AND v.customer_id = c.id), '[]'),
+      'former', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('plate', v.plate, 'no_plate', v.no_plate, 'type', v.type,
+          'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other),
+          'from_at', o.from_at, 'to_at', o.to_at) ORDER BY o.from_at, o.id)
+        FROM public.vehicle_owners o JOIN public.vehicles v ON v.shop_id = o.shop_id AND v.id = o.vehicle_id
+        LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+        LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
+        WHERE o.shop_id = shop AND o.customer_id = c.id AND o.to_at IS NOT NULL), '[]'),
       'receptions', coalesce((
         SELECT jsonb_agg(jsonb_build_object('number', r.number, 'status', r.status,
           'plate', coalesce(r.plate_snapshot, v.plate), 'no_plate', v.no_plate, 'type', v.type,
@@ -2951,9 +2969,12 @@ BEGIN
           'accepted_by', r.accepted_by, 'accepted_email', r.accepted_email, 'accepted_at', r.accepted_at,
           'terms_version', r.terms_version, 'terms_text', r.terms_text, 'voided_at', r.voided_at, 'void_reason', r.void_reason,
           'photos', coalesce((
-            SELECT jsonb_agg(jsonb_build_object('slot', p.slot, 'zone', p.zone, 'caption', p.caption, 'path', p.path)
+            SELECT jsonb_agg(jsonb_build_object('slot', p.slot, 'zone', p.zone, 'caption', p.caption, 'path', p.path, 'created_at', p.created_at)
                              ORDER BY p.created_at, p.id)
             FROM public.reception_photos p WHERE p.shop_id = shop AND p.reception_id = r.id), '[]'),
+          'estimates', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('estimated_at', e.estimated_at, 'created_at', e.created_at) ORDER BY e.created_at, e.id)
+            FROM public.reception_estimates e WHERE e.shop_id = shop AND e.reception_id = r.id), '[]'),
           'corrections', coalesce((
             SELECT jsonb_agg(jsonb_build_object('part', x.part, 'before', x.before, 'after', x.after,
                              'phone_before', x.phone_before, 'phone_after', x.phone_after, 'created_at', x.created_at)
@@ -3493,11 +3514,11 @@ BEGIN
       VALUES (NEW.shop_id, app.profile_id(), 'reception.voided', NEW.vehicle_id, NEW.id);
     END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
+    -- An erased customer's draft names no vehicle: beside the erasure's line, its plate would say whose (R16, F2-K).
     INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id)
-    VALUES (OLD.shop_id, app.profile_id(),
-            CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
-                 WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END,
-            OLD.vehicle_id);
+    SELECT OLD.shop_id, app.profile_id(), a.action, CASE WHEN a.action <> 'reception.erased' THEN OLD.vehicle_id END
+    FROM (SELECT CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
+                      WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END AS action) a;
   END IF;
   RETURN NULL;
 END

@@ -14,8 +14,22 @@ import { assertCan } from "@/shared/permissions";
 
 // Storage signs this many paths a call.
 const SIGNED_AT_ONCE = 100;
+// Photos read ahead of the download, and how long one may take.
+const READ_AHEAD = 4;
+const PHOTO_MS = 30_000;
 
-/** Everything the shop holds of a customer, as a ZIP that streams (docs/f2.md, R16, F2-K): the owner's alone; null for one who is not there or was erased. */
+/** A photo's bytes, or null: refused, cut halfway or too slow. It never throws, so one photo never ends the download. */
+async function bytesOf(url: string | undefined) {
+  if (!url) return null;
+  try {
+    const answer = await fetch(url, { signal: AbortSignal.timeout(PHOTO_MS) });
+    return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A customer's data, as a ZIP that streams (docs/f2.md, R16, F2-K, which lists what it leaves out): the owner's alone; null for one who is not there or was erased. */
 export async function customerExport(ctx: ShopContext, id: string) {
   if (!z.uuid().safeParse(id).success) return null;
   const found = await withShop(ctx, async (db, me) => {
@@ -42,14 +56,12 @@ export async function customerExport(ctx: ShopContext, id: string) {
   const at = new Date();
   async function* files() {
     const missing: string[] = [];
-    for (const p of photos) {
-      const url = links.get(p.path);
-      const answer = url ? await fetch(url).catch(() => null) : null;
-      if (answer?.ok)
-        yield {
-          name: p.name,
-          bytes: new Uint8Array(await answer.arrayBuffer()),
-        };
+    const reading: ReturnType<typeof bytesOf>[] = [];
+    for (const [i, p] of photos.entries()) {
+      for (const ahead of photos.slice(i + reading.length, i + READ_AHEAD))
+        reading.push(bytesOf(links.get(ahead.path)));
+      const bytes = await reading.shift();
+      if (bytes) yield { name: p.name, bytes };
       else missing.push(p.path);
     }
     if (missing.length)

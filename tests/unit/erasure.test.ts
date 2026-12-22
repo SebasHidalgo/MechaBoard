@@ -7,6 +7,7 @@ import { erasureLines, erasureStays } from "@/lib/erasure";
 const none = {
   vehicles: 0,
   drafts: 0,
+  links: 0,
   waiting: 0,
   received: 0,
   kept: 0,
@@ -33,6 +34,7 @@ describe("what erasing a customer takes and leaves", () => {
     const c = {
       vehicles: 2,
       drafts: 1,
+      links: 1,
       waiting: 1,
       received: 4,
       kept: 3,
@@ -41,6 +43,7 @@ describe("what erasing a customer takes and leaves", () => {
     const { goes, kept, stays } = erasureLines(c);
     expect(goes).toEqual(
       expect.arrayContaining([
+        "Quién trajo el vehículo en cada recepción.",
         "1 recepción en curso, que se descarta con sus fotos.",
         "Lo que reportó, las notas y las fotos de 1 recepción de hace más de 12 meses.",
       ]),
@@ -59,6 +62,9 @@ describe("what erasing a customer takes and leaves", () => {
     expect(stays).toContain(
       "1 recepción espera que el cliente acepte: ya no se podrá aceptar.",
     );
+    // The link ends; its record is not deleted, so it is never said to go.
+    expect(goes.join(" ")).not.toContain("enlace");
+    expect(stays).toContain("El enlace que se le envió deja de abrir.");
     expect(erasureStays(c)).toBe(
       "Sus recepciones quedan sin nombre; su respaldo lo ven solo el Dueño y Administración, hasta el 3 de mayo de 2027.",
     );
@@ -67,6 +73,10 @@ describe("what erasing a customer takes and leaves", () => {
   it("receptions of a vehicle that passed to someone else are said with no vehicle", () => {
     const { stays } = erasureLines({ ...none, received: 1 });
     expect(stays[0]).toMatch(/^1 recepción, como «Cliente borrado»/);
+    expect(stays.join(" ")).not.toContain("enlace");
+    expect(erasureLines({ ...none, received: 2, links: 2 }).stays).toContain(
+      "Los 2 enlaces que se le enviaron dejan de abrir.",
+    );
   });
 });
 

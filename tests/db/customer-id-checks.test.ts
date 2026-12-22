@@ -12,6 +12,7 @@ import {
 } from "@/server/modules/customers/id-checks";
 import type { Role } from "@/shared/permissions";
 import { as, cleanUp, owner } from "./support/contexts";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { fisica, mobile } from "../support/unique";
 
@@ -223,6 +224,31 @@ describe("the database holds it with the server skipped", () => {
         [mine],
       ),
     ).toEqual([{ name: "Ñ Cambiada" }]);
+  });
+
+  it("an erased customer's goes at once, whoever checked it; the other ones stay (R16, F2-K)", async () => {
+    const [theirs, another] = [fisica(), fisica()];
+    const { id: customer } = await createCustomer(shop.ctx.reception, {
+      kind: "person",
+      name: "Ñ Se Borra",
+      phone: mobile(),
+      ...byId(theirs),
+    });
+    await check("reception", another);
+    const kept = () =>
+      owner
+        .query<{ id_hash: string }>(
+          "SELECT id_hash FROM customer_id_checks WHERE shop_id = $1",
+          [shop.shopId],
+        )
+        .then((r) => r.rows.map((x) => x.id_hash));
+    const hash = (id: string) => idCheckHash(shop.shopId, "cedula_fisica", id);
+    expect(await kept()).toEqual(
+      expect.arrayContaining([hash(theirs), hash(another)]),
+    );
+    await eraseCustomer(shop.ctx.owner, customer);
+    expect(await kept()).not.toContain(hash(theirs));
+    expect(await kept()).toContain(hash(another));
   });
 
   it("reception reads only its own checks, and writes none by hand", async () => {

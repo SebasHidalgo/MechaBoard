@@ -7,10 +7,10 @@ import {
   customerFieldErrors,
   NO_NAME,
   NOT_THE_NAME,
+  RENAMED,
 } from "@/lib/customer-form";
-import { ID_TYPES } from "@/lib/customers";
+import { ID_TYPES, LIMITS, sameName } from "@/lib/customers";
 import type { FlashCode } from "@/lib/flash";
-import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import {
   ownerChangeHref,
@@ -137,7 +137,15 @@ export const updateCustomerAction = shopAction<typeof sent, Owner | undefined>(
   },
 );
 
-function nameRefused(typed: string) {
+// `shown`, the name the page asked for: typed right and refused, the customer was renamed meanwhile, and the page is drawn again.
+function nameRefused(typed: string, shown: string) {
+  if (sameName(typed, shown))
+    return new Refusal(RENAMED, {
+      fieldErrors: { name: RENAMED },
+      reason: "nombre.cambio",
+      rowChanged: true,
+      tone: "info",
+    });
   const name = typed.trim() ? NOT_THE_NAME : NO_NAME;
   return new Refusal(name, { fieldErrors: { name }, reason: "nombre" });
 }
@@ -147,6 +155,7 @@ export const eraseCustomerAction = shopAction(
   {
     schema: sent,
     once: "customerErase",
+    revalidate: [["/app/clientes/[id]/borrar", "page"]],
     page: (form) => {
       const id = String(form.get("customerId") ?? "");
       return UUID.test(id) ? `/app/clientes/${id}/borrar` : null;
@@ -161,7 +170,8 @@ export const eraseCustomerAction = shopAction(
     } catch (e) {
       if (e instanceof NotFoundError)
         redirect("/app/clientes?aviso=cliente-no-esta");
-      if (e instanceof OtherNameError) throw nameRefused(typed);
+      if (e instanceof OtherNameError)
+        throw nameRefused(typed, form.shown ?? "");
       if (!(e instanceof CustomerErasedError)) throw e;
       done = "cliente-ya-borrado";
     }

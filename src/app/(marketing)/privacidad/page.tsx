@@ -211,10 +211,10 @@ export default function Privacidad() {
               el color y otros datos del vehículo, como el VIN.
             </li>
             <li>
-              De cada recepción: cuándo entró el vehículo, quién lo trajo, lo
-              que reportó, el kilometraje, el combustible, los daños, lo que
-              quedó adentro, la fecha estimada y las correcciones, con quién las
-              hizo y cuándo.
+              De cada recepción: cuándo entró el vehículo, quién lo trajo, con
+              su teléfono si el taller lo anota, lo que reportó, el kilometraje,
+              el combustible, los daños, lo que quedó adentro, la fecha estimada
+              y las correcciones, con quién las hizo y cuándo.
             </li>
             {/* R9. */}
             <li>
@@ -243,6 +243,13 @@ export default function Privacidad() {
             recepciones, con las fotos. El teléfono, el correo y las notas no
             los ve el rol Mecánico. La identificación completa la ven los roles
             Dueño y Administración del taller; Recepción, solo el final.
+          </p>
+          {/* R12: customer_id_checks. */}
+          <p>
+            Cuando alguien con el rol Recepción escribe una identificación,
+            guardamos una huella (hash) de ella, para limitar cuántas puede
+            revisar. Cuenta por un día, y las revisiones siguientes la borran;
+            si el taller borra al cliente, se borra de una vez.
           </p>
           {/* R13: Supabase, Vercel and Resend. */}
           <p>
@@ -291,18 +298,21 @@ export default function Privacidad() {
           <p>
             De cada código guardamos solo una huella (hash), y otra del correo
             al que llegó; se borran en la limpieza diaria, después de terminado
-            ese día. Contamos los códigos equivocados: con 10 seguidos, el
-            enlace se bloquea. Cuando alguien abre un enlace que no sirve o
-            escribe un código equivocado, guardamos una huella cifrada de su
-            dirección IP, nunca la dirección: sirve una hora, para limitar los
-            intentos, y se borra en la limpieza diaria siguiente.
+            ese día. Mientras un navegador puede ver la recepción, guardamos de
+            él la huella de su cookie y también una huella del correo; se borra
+            en la limpieza diaria, después de que ese acceso termina. Contamos
+            los códigos equivocados: con 10 seguidos, el enlace se bloquea.
+            Cuando alguien abre un enlace que no sirve o escribe un código
+            equivocado, guardamos una huella cifrada de su dirección IP, nunca
+            la dirección: sirve una hora, para limitar los intentos, y se borra
+            en la limpieza diaria siguiente.
           </p>
           {/* R12, R13, R16. */}
           <p>
             Para ver, corregir o borrar sus datos, el cliente se lo pide a su
-            taller. El Dueño del taller puede descargar todo lo que guarda de un
-            cliente, con las fotos, y puede borrarlo. Si el taller necesita
-            ayuda para responder, nos escribe a{" "}
+            taller. El Dueño del taller puede descargar los datos del cliente,
+            de sus vehículos y de sus recepciones, con las fotos, y puede
+            borrarlo. Si el taller necesita ayuda para responder, nos escribe a{" "}
             <a href={`mailto:${brand.email}`}>{brand.email}</a> y le ayudamos en
             5 días hábiles como máximo.
           </p>
@@ -342,8 +352,8 @@ export default function Privacidad() {
           </p>
           <p>
             La aplicación guarda los datos de su cuenta y de su taller en
-            Supabase, y manda con Resend los correos: el código para entrar y
-            las invitaciones.
+            Supabase, y manda con Resend los correos: el código para entrar, las
+            invitaciones y el código con que un cliente abre su recepción.
           </p>
 
           <h2>Errores y uso del sitio</h2>

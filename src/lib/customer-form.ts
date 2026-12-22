@@ -58,6 +58,8 @@ function repeatedText(field: string, name: string | null) {
 export const NO_NAME = "Escriba el nombre del cliente para confirmar.";
 export const NOT_THE_NAME =
   "No es el nombre de este cliente. Escríbalo como aparece.";
+export const RENAMED =
+  "El nombre de este cliente cambió mientras tanto. Escríbalo como aparece ahora.";
 
 /** Each code's words at its field; `cliente.*` is not a field's, so it shows as a toast. */
 export function customerFieldErrors(

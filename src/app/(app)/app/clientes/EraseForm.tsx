@@ -75,6 +75,7 @@ export function EraseForm({
         )}
         <input type="hidden" name="shopId" value={shopId} />
         <input type="hidden" name="customerId" value={customerId} />
+        <input type="hidden" name="shown" value={name} />
         <input type="hidden" name="formToken" value={formToken} />
         <div className="grid grid-cols-1 gap-1.5">
           <label htmlFor={field} className="text-app-label font-bold">
@@ -114,6 +115,7 @@ export function EraseForm({
           </Button>
           <Link
             href={cancelHref}
+            data-leaves-form
             className={buttonVariants({
               variant: "ghost",
               size: "lg",

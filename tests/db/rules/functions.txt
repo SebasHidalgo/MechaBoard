@@ -49,6 +49,7 @@ app.form_submissions_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, s
 app.has_owner(uuid) → boolean: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.hold_reception(uuid) → void: sql, volatile, invoker, search_path="", owner <owner>
 app.hold_shop(uuid) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.id_check_hash(uuid,id_type,text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.id_number_key(id_type,text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

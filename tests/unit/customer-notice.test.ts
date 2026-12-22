@@ -55,6 +55,8 @@ describe("the customer's privacy notice", () => {
       `${REMEMBER_DAYS} días si marca «Recordar este dispositivo»`,
     );
     expect(text).toContain(SESSION_COOKIE);
+    // It goes only when they ask for it.
+    expect(text).toContain("si usted toca «Enviarme el código»");
   });
 
   it("says what an erasure leaves, for whom and until when, and that nothing goes on its own before (R15, R16)", () => {

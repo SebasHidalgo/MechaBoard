@@ -23,6 +23,7 @@ const fake = vi.hoisted(() => ({
   jar: new Map<string, string>(),
   after: [] as Promise<unknown>[],
   removed: [] as string[],
+  revalidated: [] as string[],
   storage: async () => {},
 }));
 vi.mock("@/server/auth/session", async (original) => ({
@@ -39,7 +40,9 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string) => fake.jar.set(name, value),
   }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/cache", () => ({
+  revalidatePath: (path: string) => fake.revalidated.push(path),
+}));
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   after: (fn: () => Promise<unknown>) => fake.after.push(fn()),
@@ -145,12 +148,13 @@ const queued = async (receptionId: string) =>
 const erase = (
   customerId: string,
   name: string | null,
-  { s = shop, token = newFormToken() } = {},
+  { s = shop, token = newFormToken(), shown = NAME } = {},
 ) => {
   const f = new FormData();
   f.set("shopId", s.shopId);
   f.set("formToken", token);
   f.set("customerId", customerId);
+  f.set("shown", shown);
   if (name !== null) f.set("name", name);
   return eraseCustomerAction(null, f).catch((e: unknown) => e);
 };
@@ -171,6 +175,7 @@ beforeEach(() => {
   fake.scripts = true;
   fake.after = [];
   fake.removed = [];
+  fake.revalidated = [];
   fake.storage = async () => {};
   vi.unstubAllEnvs();
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -222,7 +227,9 @@ describe("«Borrar cliente» (R12, R16)", () => {
     );
   });
 
-  it("the name is the one the customer has now, not the one the page was opened with", async () => {
+  it("renamed since the page was opened: nothing is erased, and the answer says so and draws the page again", async () => {
+    const said =
+      "El nombre de este cliente cambió mientras tanto. Escríbalo como aparece ahora.";
     const c = await customer();
     await owner.query("UPDATE customers SET name = 'Otra Ñ' WHERE id = $1", [
       c.id,
@@ -230,9 +237,23 @@ describe("«Borrar cliente» (R12, R16)", () => {
     as("owner");
     expect(await erase(c.id, NAME)).toMatchObject({
       ok: false,
-      fieldErrors: { name: expect.stringContaining("No es el nombre") },
+      error: said,
+      tone: "info",
+      rowChanged: true,
     });
+    expect(fake.revalidated).toEqual(["/app/clientes/[id]/borrar"]);
     expect(await erasedAt(c.id)).toBeNull();
+    // Before the scripts, on the page again, at its field.
+    fake.scripts = false;
+    const to = landing(await erase(c.id, NAME));
+    expect(
+      await carriedAnswer({ respuesta: to.split("respuesta=")[1] }),
+    ).toMatchObject({ fieldErrors: { name: said } });
+    // With the new name in sight, it is erased.
+    fake.scripts = true;
+    expect(landing(await erase(c.id, "otra ñ", { shown: "Otra Ñ" }))).toMatch(
+      /aviso=cliente-borrado$/,
+    );
   });
 
   it("another shop's customer is not there, for its owner either", async () => {
@@ -289,6 +310,7 @@ describe("what its page says before (R16)", () => {
       erased: false,
       vehicles: 0,
       drafts: 0,
+      links: 0,
       waiting: 0,
       received: 0,
       kept: 0,
@@ -298,7 +320,16 @@ describe("what its page says before (R16)", () => {
     await received(c.id, "12 months 1 hour");
     const last = await received(c.id, "1 month");
     await received(c.id, "12 months -1 hour");
-    await waiting(c.id);
+    // One link that opens, and one already revoked: only the first stops.
+    for (const id of [await waiting(c.id), last])
+      await owner.query(
+        "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3)",
+        [shop.shopId, id, id.replaceAll("-", "").padEnd(64, "0")],
+      );
+    await owner.query(
+      "UPDATE reception_links SET revoked_at = now() WHERE reception_id = $1",
+      [last],
+    );
     const { rows } = await owner.query(
       "SELECT max(received_at) + interval '12 months' AS until FROM receptions WHERE customer_id = $1",
       [c.id],
@@ -310,6 +341,7 @@ describe("what its page says before (R16)", () => {
       erased: false,
       vehicles: 5,
       drafts: 1,
+      links: 1,
       waiting: 1,
       received: 4,
       kept: 3,
@@ -327,6 +359,7 @@ describe("what its page says before (R16)", () => {
       erased: true,
       name: null,
       drafts: 0,
+      links: 0,
       received: 4,
     });
   });
@@ -335,10 +368,23 @@ describe("what its page says before (R16)", () => {
 describe("Equipo's Historial (R16)", () => {
   it("keeps who erased and when, with nothing of the customer", async () => {
     const c = await customer();
+    // Their draft goes with them, and its line names no vehicle either.
+    const d = await draft(c.id);
+    const { rows: car } = await owner.query(
+      "SELECT v.id, v.plate FROM vehicles v JOIN receptions r ON r.vehicle_id = v.id WHERE r.id = $1",
+      [d],
+    );
     as("owner");
     await erase(c.id, NAME);
     const at = await erasedAt(c.id);
     const { events } = await listMembershipEvents(shop.ctx.owner);
+    expect(events.find((e) => e.action === "reception.erased")).toMatchObject({
+      actorId: shop.ctx.owner.profileId,
+      detail: null,
+      vehicle: null,
+      reception: null,
+      createdAt: at,
+    });
     const line = events.filter((e) => e.action === "customer.erased")[0];
     expect(line).toMatchObject({
       actorId: shop.ctx.owner.profileId,
@@ -348,14 +394,24 @@ describe("Equipo's Historial (R16)", () => {
       reception: null,
       createdAt: at,
     });
+    // Neither line, nor any other written with them, holds a word of theirs.
     const { rows } = await owner.query(
-      "SELECT to_jsonb(e)::text AS all FROM membership_events e WHERE e.id = $1",
-      [line.id],
+      "SELECT to_jsonb(e)::text AS all FROM membership_events e WHERE e.id = ANY($1) OR (e.shop_id = $2 AND date_trunc('milliseconds', e.created_at) = $3)",
+      [[line.id], shop.shopId, at],
     );
-    for (const word of [c.id, "Zoraida", "Zoraida".toLowerCase(), c.number])
-      expect(rows[0].all).not.toContain(word);
-    expect(rows[0].all).not.toContain(c.phone.slice(4));
-    expect(rows[0].all).not.toContain(EMAIL);
+    expect(rows).toHaveLength(2);
+    for (const word of [
+      c.id,
+      "Zoraida",
+      "zoraida",
+      c.number,
+      c.phone.slice(4),
+      EMAIL,
+      d,
+      car[0].id,
+      car[0].plate,
+    ])
+      for (const r of rows) expect(r.all, word).not.toContain(word);
   });
 
   it("another shop's owner never reads it", async () => {
@@ -416,6 +472,32 @@ describe("the files it queued (R9, F2-K)", () => {
     for (const p of kept) expect(fake.removed).not.toContain(p);
     expect(await queued(d)).toEqual([]);
     expect(await queued(old)).toEqual([]);
+  });
+
+  it("only the erasure's own shop's: another shop's queue and what a member took out wait for the daily job", async () => {
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
+    const others = [
+      `${other.shopId}/${crypto.randomUUID()}/x/photo.jpg`,
+      `${shop.shopId}/${crypto.randomUUID()}/x/photo.jpg`,
+    ];
+    await owner.query(
+      "INSERT INTO photo_deletions (path, queued_by) VALUES ($1, NULL), ($2, $3)",
+      [...others, shop.ctx.reception.profileId],
+    );
+    const c = await customer();
+    const d = await draft(c.id);
+    await owner.query("ALTER TABLE reception_photos DISABLE TRIGGER USER");
+    const due = await photo(d);
+    await owner.query("ALTER TABLE reception_photos ENABLE TRIGGER USER");
+    as("owner");
+    await erase(c.id, NAME);
+    await Promise.all(fake.after);
+    expect(fake.removed.sort()).toEqual(due.sort());
+    const { rows } = await owner.query(
+      "DELETE FROM photo_deletions WHERE path = ANY($1) RETURNING path",
+      [others],
+    );
+    expect(rows).toHaveLength(2);
   });
 
   it("wait in their queue when Storage fails, or without the key; the erasure stands", async () => {

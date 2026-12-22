@@ -2,7 +2,7 @@ import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
 type File = { name: string; bytes: Uint8Array };
 
-/** A ZIP written file by file as it downloads, so only one is ever in memory; a JPEG goes as it is, already compressed. */
+/** A ZIP written file by file as it downloads, so only a few are ever in memory; a JPEG goes as it is, already compressed. */
 export function zipStream(files: AsyncIterable<File>) {
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   const zip = new Zip((error, chunk) => {

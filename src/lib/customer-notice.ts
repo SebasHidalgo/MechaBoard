@@ -22,7 +22,7 @@ export function customerNotice(shop: { name: string; phone: string }): {
       lines: [
         "De usted: su nombre, su teléfono y, si los da, su correo, su identificación y una persona de contacto. También las notas que el taller anote.",
         "De su vehículo: la placa, el tipo, la marca, el modelo, el año, el color y otros datos del vehículo, como el VIN.",
-        "De cada recepción: quién lo trajo, lo que usted reportó, el kilometraje, el combustible, los daños, lo que quedó adentro y las fotos.",
+        "De cada recepción: quién lo trajo, con su teléfono si lo da, lo que usted reportó, el kilometraje, el combustible, los daños, lo que quedó adentro y las fotos.",
         "De su aceptación: el nombre de quien aceptó, la fecha, la hora y el texto. Si aceptó con el enlace, también el correo al que llegó el código.",
       ],
     },
@@ -47,7 +47,7 @@ export function customerNotice(shop: { name: string; phone: string }): {
     {
       title: "Si abre su recepción con un enlace",
       lines: [
-        "Antes de mostrarla, la página le envía un código a su correo.",
+        "Para mostrarla, la página pide un código: le llega a su correo si usted toca «Enviarme el código».",
         // R10: SESSION_MINUTES, REMEMBER_DAYS and the cookie's name, held by its test.
         "Con el código, la recepción queda abierta en ese navegador 30 minutos, o 7 días si marca «Recordar este dispositivo». Para eso se guarda ahí una cookie (mb_enlace), y solo para eso.",
       ],
